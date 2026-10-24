@@ -1,0 +1,148 @@
+name: Build RexMee
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    env:
+      SOURCE_ZIP: RexMee-source.zip
+      REXMEE_KEYSTORE_BASE64: ${{ secrets.REXMEE_KEYSTORE_BASE64 }}
+      REXMEE_KEYSTORE_PASSWORD: ${{ secrets.REXMEE_KEYSTORE_PASSWORD }}
+      REXMEE_KEY_PASSWORD: ${{ secrets.REXMEE_KEY_PASSWORD }}
+      REXMEE_KEY_ALIAS: ${{ secrets.REXMEE_KEY_ALIAS }}
+      REXMEE_CERT_SHA256: ${{ vars.REXMEE_CERT_SHA256 }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract source and lock identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$SOURCE_ZIP"
+          unzip -q "$SOURCE_ZIP" -d extracted
+          PROJECT_DIR="$(find extracted -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -n "$PROJECT_DIR"
+          test -f "$PROJECT_DIR/settings.gradle.kts"
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          # Only allow known package and displayed name for RexMee.
+          grep -Eq 'applicationId[[:space:]]*=[[:space:]]*"com\.rexmee\.app"' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -Fq '<string name="app_name">RexMee</string>' "$PROJECT_DIR/app/src/main/res/values/strings.xml"
+          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"/\1/p' "$PROJECT_DIR/app/build.gradle.kts" | head -n 1)"
+          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode = \([0-9]*\)/\1/p' "$PROJECT_DIR/app/build.gradle.kts" | head -n 1)"
+          test -n "$VERSION_NAME" && [[ "$VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.14
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+
+      - name: Require permanent RexMee signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          for x in REXMEE_KEYSTORE_BASE64 REXMEE_KEYSTORE_PASSWORD REXMEE_KEY_PASSWORD REXMEE_KEY_ALIAS REXMEE_CERT_SHA256; do
+            if [[ -z "${!x}" ]]; then
+              echo "::error::Missing fixed signing input: $x"
+              exit 1
+            fi
+          done
+          test "$REXMEE_KEY_ALIAS" = 'rexmee-release'
+
+      - name: Test release, lint release, build unsigned release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          gradle --no-daemon --console=plain clean :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          # Debug APK and unsigned APK are never deliverables.
+
+      - name: Zipalign and sign with fixed RexMee certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          export KEYSTORE="$RUNNER_TEMP/rexmee-release.p12"
+          export UNSIGNED="$PROJECT_DIR/app/build/outputs/apk/release/app-release-unsigned.apk"
+          export ALIGNED="$RUNNER_TEMP/RexMee-aligned.apk"
+          export SIGNED="dist/RexMee-${VERSION_NAME}.apk"
+          trap 'rm -f "$KEYSTORE" "$ALIGNED"' EXIT
+          (umask 077; printf '%s' "$REXMEE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE")
+          test -s "$KEYSTORE"
+          "$ANDROID_HOME/build-tools/35.0.1/zipalign" -f -p 4 "$UNSIGNED" "$ALIGNED"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" sign \
+            --ks "$KEYSTORE" \
+            --ks-type PKCS12 \
+            --ks-key-alias "$REXMEE_KEY_ALIAS" \
+            --ks-pass env:REXMEE_KEYSTORE_PASSWORD \
+            --key-pass env:REXMEE_KEY_PASSWORD \
+            --v4-signing-enabled false \
+            --out "$SIGNED" "$ALIGNED"
+          "$ANDROID_HOME/build-tools/35.0.1/zipalign" -c -p 4 "$SIGNED"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$SIGNED" > "$RUNNER_TEMP/rexmee-signature-report.txt"
+          # Cert SHA-256, not the SHA-256 of the APK itself.
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/rexmee-signature-report.txt" | head -n 1)"
+          normalize() { printf '%s' "$1" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]'; }
+          if [[ -z "$actual" || "$(normalize "$actual")" != "$(normalize "$REXMEE_CERT_SHA256")" ]]; then
+            echo '::error::RexMee signing certificate does not match the pinned SHA-256'
+            exit 1
+          fi
+          # Validate package and exact versionCode from Gradle, not from a hard-coded number.
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$SIGNED" | grep -F "package: name='com.rexmee.app' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'"
+          cp "$RUNNER_TEMP/rexmee-signature-report.txt" "dist/RexMee-${VERSION_NAME}-SIGNATURE.txt"
+          (cd dist && sha256sum "RexMee-${VERSION_NAME}.apk" > "RexMee-${VERSION_NAME}-SHA256SUMS.txt")
+
+      - name: Upload signed Release APK only
+        uses: actions/upload-artifact@v4
+        with:
+          name: RexMee-${{ env.VERSION_NAME }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish dev-latest private prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view dev-latest >/dev/null 2>&1; then
+            gh release delete dev-latest --cleanup-tag --yes
+          fi
+          gh release create dev-latest \
+            dist/*.apk \
+            dist/*SHA256SUMS.txt \
+            dist/*SIGNATURE.txt \
+            --title "RexMee ${VERSION_NAME}" \
+            --notes "Signed RexMee M1 development Release from ${GITHUB_SHA}. Not yet product-accepted." \
+            --prerelease \
+            --latest=false \
+            --target "${GITHUB_SHA}"
