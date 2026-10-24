@@ -56,7 +56,7 @@ jobs:
           gradle-version: '8.14'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install Android SDK 35
         shell: bash
