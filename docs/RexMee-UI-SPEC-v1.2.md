@@ -134,3 +134,9 @@ Options: System (default), Light, Dark. Theme selection persists locally. System
 ## 8. What is **not** accepted by UI-01 tests alone
 
 A Kotlin smoke test or ZIP integrity check is not an Android Release build. A successful CI build is not automatically a successful device UX test. UI-01 must remain **implementation candidate** until GitHub Actions Release and real-device light/dark, navigation, login and AI smoke verification pass.
+
+## 9. UI-02 acceptance and UI-03 implementation (2026-10-28)
+
+**UI-02 accepted:** GitHub Actions signed Release build `40623974011` succeeded for `0.4.2-ui02` (commit `ab55df73b41413ab540f8baffdfa4b1183f54dae`), and the user confirmed successful on-device UI-02 testing. Search and Resource Details are an accepted baseline for UI-03.
+
+**UI-03 candidate:** theme-consistent Sources, Drives, Organize and AI screens. See `UI-03-IMPLEMENTATION-VALIDATION.md`. Neither UI-03 Release nor device acceptance has been established. No drive transfer or STRM capability is implied.
