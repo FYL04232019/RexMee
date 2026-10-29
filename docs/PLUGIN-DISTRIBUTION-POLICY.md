@@ -1,16 +1,14 @@
-# RexMee Plugin Distribution Policy
+# RexMee Plugin Package Distribution
 
-## Stable plugin file names
+## File extension
 
-The repository `plugins/` directory contains **one current `.rexplugin` per website**, without the redundant app-name prefix or version suffix:
+Canonical RexMee plugin files use **`.rxp`** (RexMee Plugin), following the common practice of short, application-specific extension suffixes. This is a RexMee-defined convention, **not an industry-registered plugin file standard**.
 
-- `plugins/FilmyHub.rexplugin` — site ID `filmy-hub`, current version **0.3.0**, schema v6.
-- `plugins/HMXZ.rexplugin` — current 海绵小站 v1.2.0.
+- `plugins/FilmyHub.rxp` — stable plugin ID `filmy-hub`, version `0.3.0`, schema v6.
+- `plugins/HMXZ.rxp` — plugin ID `hmxz`, version `1.2.0`, schema v3.
 
-Future releases must **replace those files at their existing paths**, never add another filename merely for a new version. Git history preserves earlier releases.
+Current RexMee imports packages by their bounded ZIP data and exact root `manifest.json`, not by file suffix. Therefore existing `.rexplugin` packages remain importable on the same app version. A `.rxp` package is the same restricted ZIP format, **not executable code**.
 
-Filename is presentation and distribution metadata only; manifest ID, site origin, permissions, internal version and Android installed-state handling are independent of the filename.
+Use a stable, site-only filename and replace its contents on each release. Preserve the plugin manifest ID across updates. Historical versions remain in Git history; do not create parallel versions under `plugins/`.
 
-Changing paths in the repository does not update installed Android plugins. Re-importing the latest file is still required to upgrade a device's installed plugin, subject to the host's explicit permission and migration checks.
-
-This commit only renames distribution files and revises this policy. `RexMee-source.zip`, Android APK, release workflow, signing keys and WebView cookies are unchanged.
+Renaming the repository file does not update user-installed plugins, change plugin identity or grant additional capabilities. User import/upgrade approval remains required where relevant. No APK, root `RexMee-source.zip`, signing workflow, embedded plugin or cookies are modified in this commit.
