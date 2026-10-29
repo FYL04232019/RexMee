@@ -1,0 +1,46 @@
+package com.rexmee.app.core
+
+import java.net.URI
+
+/** M6-01: a drive plugin is data-only; opening a login page never grants file access. */
+enum class DrivePluginCapability { WEB_LOGIN }
+
+data class DrivePluginSpec(
+    val id: String,
+    val name: String,
+    val version: String,
+    val baseUrl: String,
+    val capabilities: Set<DrivePluginCapability>
+) {
+    init {
+        require(id.matches(Regex("[a-z][a-z0-9-]{2,47}"))) { "网盘插件 ID 无效" }
+        require(name.isNotBlank() && name.length <= 60 && name.none { it.isISOControl() }) { "网盘插件名称无效" }
+        require(version.matches(Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}"))) { "网盘插件版本无效" }
+        val uri = try { URI(baseUrl) } catch (_: Exception) { throw IllegalArgumentException("网盘地址无效") }
+        val host = uri.host.orEmpty().lowercase()
+        require(uri.scheme == "https" && host.contains('.') &&
+            !host.endsWith('.') && !host.endsWith(".localhost") &&
+            !host.matches(Regex("[0-9.]+")) && uri.userInfo == null &&
+            uri.port == -1 && (uri.path.isNullOrEmpty() || uri.path == "/") &&
+            uri.query == null && uri.fragment == null) { "网盘插件仅允许 HTTPS 官方站点根地址" }
+        require(capabilities == setOf(DrivePluginCapability.WEB_LOGIN)) {
+            "M6-01 仅允许 WEB_LOGIN，不开放读取或转存权限"
+        }
+    }
+    fun versionNumbers() = version.split('.').map { it.toInt() }
+    fun sameIdentity(other: DrivePluginSpec) = id == other.id && baseUrl == other.baseUrl && capabilities == other.capabilities
+}
+
+/** User-reported website usability; not a server authentication proof. */
+enum class DriveSessionStage { NOT_STARTED, WEB_REPORTED }
+
+object DriveLoginGuard {
+    fun webReported(@Suppress("UNUSED_PARAMETER") stage: DriveSessionStage) = DriveSessionStage.WEB_REPORTED
+    fun restart(@Suppress("UNUSED_PARAMETER") stage: DriveSessionStage) = DriveSessionStage.NOT_STARTED
+
+    /** Compatibility with M6-01 preferences: legacy device checks never gate WebView access. */
+    fun legacyStage(raw: String?): DriveSessionStage = when (raw) {
+        "WEB_REPORTED", "DEVICES_CONFIRMED" -> DriveSessionStage.WEB_REPORTED
+        else -> DriveSessionStage.NOT_STARTED // Legacy PAUSED is intentionally not preserved.
+    }
+}

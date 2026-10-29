@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""M6-02B source-home, drawer and minimal browser chrome safeguards."""
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+ui=(root/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
+core=(root/'app/src/main/java/com/rexmee/app/core/SourceHome.kt').read_text()
+icons=(root/'app/src/main/java/com/rexmee/app/ui/RexMeeUi.kt').read_text()
+nav=(root/'app/src/main/java/com/rexmee/app/core/NavigationConfig.kt').read_text()
+assert 'RexMeeDestinations.SOURCES -> showSourceHome()' in ui
+assert 'private fun showSourceHome()' in ui and 'private fun showSourceDetail(item: SourceHomeItem)' in ui
+assert 'SourceHomeIndex.build(' in ui
+assert 'private fun showAddSourceMenu()' in ui
+assert 'showSitePluginManager(ui)' in ui and 'private fun showSourcePluginManagement()' in ui
+assert 'sitePluginStore.resetBuiltinRules(' in ui and 'sitePluginStore.rollback(' in ui
+assert 'sitePluginStore.uninstall(' in ui and 'sitePluginStore.setEnabled(' in ui
+assert 'SOURCES -> "来源"' in nav
+assert 'header.addView(button("全部功能")' not in ui
+assert 'header.addView(button("设置")' not in ui
+assert 'RexMeeMenuIcon(' in ui and 'private fun openDrawer()' in ui and 'private fun closeDrawer()' in ui
+assert 'drawerScrim.setOnClickListener' in ui or 'setOnClickListener { closeDrawer() }' in ui
+assert 'drawerVisible -> closeDrawer()' in ui
+assert all('entry("'+s+'")' in ui for s in ("全部功能","设置","插件管理","关于 RexMee"))
+assert 'BrowserAction.' not in ui
+assert not any('toolbar.addView(button("'+x+'")' in ui for x in ('关闭','后退','前进','刷新','外部'))
+assert 'internal class RexMeeMenuIcon' in icons
+assert 'plugins.filter { it.id !in linked }' in core and 'singleOrNull()' in core
+assert 'com.rexmee.app.core.SourceHomeIndex' in ui
+assert 'versionCode = 43' in (root/'app/build.gradle.kts').read_text()
+print('PASS source cards, drawer, native-only site operations')

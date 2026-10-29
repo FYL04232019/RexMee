@@ -1,0 +1,36 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),path=require('path'),assert=require('assert');
+const dir=process.argv[2];
+const js=n=>fs.readFileSync(path.join(dir,n+'.js'),'utf8');
+const form={action:'https://www.hmxz.org/post-create-26737-1.htm',method:'post',isConnected:true,scrolled:false,scrollIntoView(){this.scrolled=true;}, querySelector(selector){return {"select[name=\"quick_reply_message\"]":select,"textarea[name=\"message\"]":message,"input[name=\"vcode\"]":code,"button[type=\"submit\"]":button,"img[src*=\"/GG_vcode/model/vcode.php\"]":img}[selector]||null;}, requestSubmit(b){assert.strictEqual(b,button); submits++}};
+const select={options:[{value:'1',textContent:'感谢分享！'}],value:'',dispatchEvent(){}};
+const message={value:'',dispatchEvent(){},focus(){}};
+const code={value:'',dispatchEvent(){},focus(){}};
+const button={};
+const img={src:'https://www.hmxz.org/plugin/GG_vcode/model/vcode.php',complete:true,naturalWidth:90,naturalHeight:35};
+let submits=0, queued=[];
+const base={URL, location:{origin:'https://www.hmxz.org',pathname:'/thread-26737.htm',href:'https://www.hmxz.org/thread-26737.htm'},Event:class Event {constructor(n,o){this.type=n;this.bubbles=o?.bubbles}},document:{querySelector(s){assert.equal(s,'form#quick_reply_form');return form},createElement(){return {width:0,height:0,getContext(){return {drawImage(){}}},toDataURL(){return 'data:image/png;base64,iVBORw0KGgo='}}}},setTimeout(fn){queued.push(fn)},Date};
+function run(src, overrides={}){return JSON.parse(vm.runInNewContext(js(src),{...base,...overrides}))}
+assert.equal(run('prefill').state,'READY');
+assert.equal(message.value,'感谢分享！');
+assert.equal(select.value,'1');
+assert.equal(submits,0,'prefill must never POST');
+assert.equal(run('captcha').state,'READY');
+assert.equal(run('refresh').state,'REFRESHING');
+assert.equal(submits,0,'CAPTCHA display/refresh must never POST');
+assert.equal(run('submit').state,'SUBMIT_REQUESTED');
+assert.equal(submits,0,'request is queued only after user invoked submit');
+assert.equal(queued.length,1);queued.pop()();assert.equal(submits,1);
+// Changed action must fail closed even when same origin; no second queued submission.
+form.action='https://www.hmxz.org/post-create-999-1.htm';
+assert.equal(run('submit').state,'FORM_CHANGED');assert.equal(queued.length,0);assert.equal(submits,1);
+form.action='https://evil.example/post-create-26737-1.htm';
+assert.equal(run('prefill').state,'FORM_CHANGED');
+form.action='https://www.hmxz.org/post-create-26737-1.htm';
+select.options[0].textContent='改变过的选项';
+assert.equal(run('prefill').state,'OPTION_CHANGED');
+select.options[0].textContent='感谢分享！';
+assert.equal(run('prefill',{location:{origin:'https://evil.example',pathname:'/thread-26737.htm',href:'https://evil.example/thread-26737.htm'}}).state,'INVALID_PAGE');
+img.src='https://evil.example/captcha.png';
+assert.equal(run('captcha').state,'INVALID_IMAGE_URL');
+console.log('PASS: M5-03 generated reply DOM; no implicit POST, exact form and origin checks, human-confirmed submit path');
