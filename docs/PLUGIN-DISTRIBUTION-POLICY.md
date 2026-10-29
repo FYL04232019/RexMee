@@ -1,18 +1,16 @@
 # RexMee Plugin Distribution Policy
 
-## One stable download path per site
+## Stable plugin file names
 
-The `plugins/` directory is a **current-distribution directory**, not a version archive. It contains exactly one file for each currently supported site:
+The repository `plugins/` directory contains **one current `.rexplugin` per website**, without the redundant app-name prefix or version suffix:
 
-- `plugins/RexMee-FilmyHub.rexplugin` — manifest ID `filmy-hub`, current version 0.2.1; declares migration from legacy `filmy-hub-catalog` in hosts that support M5-07 v5.
-- `plugins/RexMee-HMXZ.rexplugin` — current Hmxz manifest v1.2.0, compatible with current host.
+- `plugins/FilmyHub.rexplugin` — site ID `filmy-hub`, current version **0.3.0**, schema v6.
+- `plugins/HMXZ.rexplugin` — current 海绵小站 v1.2.0.
 
-Both paths **must stay unchanged** on subsequent plugin updates. Update the blob contents at those same paths, without creating version-suffixed files in `plugins/`. Releases and Git history provide historical versions.
+Future releases must **replace those files at their existing paths**, never add another filename merely for a new version. Git history preserves earlier releases.
 
-## Separation of states
+Filename is presentation and distribution metadata only; manifest ID, site origin, permissions, internal version and Android installed-state handling are independent of the filename.
 
-Updating a repository file does not automatically update plugins installed on Android devices. Installing/re-importing a `.rexplugin` package must still pass the host's ID, origin, version, permission and migration checks; previously installed aliases are merged only after explicit user confirmation.
+Changing paths in the repository does not update installed Android plugins. Re-importing the latest file is still required to upgrade a device's installed plugin, subject to the host's explicit permission and migration checks.
 
-This commit only tidies the GitHub distribution directory. No host source ZIP, APK, build workflow, keystore, signed artifact, or user device state is changed.
-
-Old versioned files remain available in prior Git commits, but their `main` branch paths are removed and should no longer be linked as current downloads.
+This commit only renames distribution files and revises this policy. `RexMee-source.zip`, Android APK, release workflow, signing keys and WebView cookies are unchanged.
