@@ -106,6 +106,9 @@ class MainActivity : Activity() {
     private lateinit var browser: LinearLayout
     private lateinit var tabs: LinearLayout
     private lateinit var content: LinearLayout
+    private lateinit var toolbarLeading: FrameLayout
+    private lateinit var toolbarTitle: TextView
+    private lateinit var toolbarActions: LinearLayout
     private var webView: WebView? = null
     private var activeTab: Int = 0
     private var activeDriveDetail: DriveHomeItem? = null
@@ -209,7 +212,9 @@ class MainActivity : Activity() {
             webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
             showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
             activeDriveDetail != null -> if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
-            activeTab == RexMeeDestinations.SEARCH && !discoveryMode && siteDetailId == null -> {
+            activeTab == RexMeeDestinations.SEARCH && !discoveryMode && siteDetailId != null ->
+                showTab(RexMeeDestinations.SEARCH)
+            activeTab == RexMeeDestinations.SEARCH && !discoveryMode -> {
                 discoveryMode = true
                 showTab(RexMeeDestinations.SEARCH)
             }
@@ -261,23 +266,27 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(8), dp(16), dp(6))
+            setPadding(dp(14), dp(6), dp(16), dp(6))
         }
-        val menu = FrameLayout(this).apply {
-            contentDescription = "打开侧边导航"
+        toolbarLeading = FrameLayout(this).apply {
             isFocusable = true
             isClickable = true
-            addView(RexMeeMenuIcon(this@MainActivity, palette.text),
-                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-            setOnClickListener { openDrawer() }
         }
-        header.addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+        header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
             rightMargin = dp(4)
         })
-        header.addView(label("RexMee", 24f, true), LinearLayout.LayoutParams(0, dp(56), 1f).apply {
+        toolbarTitle = label("", 21f, true).apply {
             gravity = Gravity.CENTER_VERTICAL
-        })
-        home.addView(header)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(48), 1f))
+        toolbarActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(48)))
+        home.addView(header, LinearLayout.LayoutParams(-1, dp(60)))
         content = column().apply { setPadding(dp(18), dp(10), dp(18), dp(24)) }
         homeScroll = ScrollView(this).apply {
             clipToPadding = false
@@ -328,6 +337,59 @@ class MainActivity : Activity() {
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 insets
             }
+        }
+    }
+
+    /** One shared top bar for five destinations and their native subpages. */
+    private fun setToolbar(
+        title: String,
+        back: (() -> Unit)? = null,
+        actionIcon: Int? = null,
+        actionLabel: String = "",
+        action: (() -> Unit)? = null
+    ) {
+        toolbarTitle.text = title
+        toolbarLeading.removeAllViews()
+        toolbarLeading.contentDescription = if (back == null) "打开侧边导航" else "返回"
+        val leadingIcon = if (back == null) RexMeeMenuIcon(this, palette.text)
+            else materialSymbolView(this, com.rexmee.app.R.drawable.ms_arrow_back, palette.text)
+        toolbarLeading.addView(leadingIcon,
+            FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        toolbarLeading.setOnClickListener { if (back == null) openDrawer() else back() }
+        toolbarActions.removeAllViews()
+        if (actionIcon != null && action != null) {
+            val control = FrameLayout(this).apply {
+                contentDescription = actionLabel
+                isClickable = true
+                isFocusable = true
+                background = roundedFill(this@MainActivity, palette.selected, 10f)
+                addView(materialSymbolView(this@MainActivity, actionIcon, palette.accent),
+                    FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                setOnClickListener { action() }
+            }
+            toolbarActions.addView(control, LinearLayout.LayoutParams(dp(44), dp(44)))
+        }
+    }
+
+    private fun setMainToolbar(id: Int) {
+        when (id) {
+            RexMeeDestinations.SEARCH -> setToolbar("发现",
+                actionIcon = com.rexmee.app.R.drawable.ms_search,
+                actionLabel = "搜索资源") {
+                siteQuery = ""
+                discoveryMode = false
+                showTab(RexMeeDestinations.SEARCH)
+            }
+            RexMeeDestinations.SOURCES -> setToolbar("来源",
+                actionIcon = com.rexmee.app.R.drawable.ms_add,
+                actionLabel = "添加来源") { showAddSourceMenu() }
+            RexMeeDestinations.DRIVES -> setToolbar("网盘",
+                actionIcon = com.rexmee.app.R.drawable.ms_add,
+                actionLabel = "添加网盘") { showAddDriveMenu() }
+            RexMeeDestinations.ORGANIZE -> setToolbar("整理")
+            RexMeeDestinations.AI -> setToolbar("AI",
+                actionIcon = com.rexmee.app.R.drawable.ms_code,
+                actionLabel = "AI API 设置") { showAiProfiles() }
         }
     }
 
@@ -408,6 +470,7 @@ class MainActivity : Activity() {
         // Navigation away from a detail screen cancels its one pending read.
         stopSiteDetailCheck()
         drawNavigation()
+        setMainToolbar(index)
         content.removeAllViews()
         if (switched) homeScroll.scrollTo(0, 0)
         when (index) {
@@ -597,10 +660,6 @@ class MainActivity : Activity() {
     private fun showSourceHome() {
         val ui = HubWidgets(this, palette)
         val items = sourceHomeItems()
-        val top = ui.row()
-        top.addView(ui.heading("来源"), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(homeAddIcon("添加来源") { showAddSourceMenu() }, LinearLayout.LayoutParams(dp(46), dp(46)))
-        content.addView(top, LinearLayout.LayoutParams(-1, dp(60)))
         if (items.isEmpty()) {
             val panel = ui.panel()
             panel.addView(ui.subheading("还没有添加来源"))
@@ -735,11 +794,10 @@ class MainActivity : Activity() {
         showingSourcePluginManagement = true
         activeTab = RexMeeDestinations.SOURCES
         drawNavigation()
+        setToolbar("插件管理", back = { showTab(RexMeeDestinations.SOURCES) })
         content.removeAllViews()
         homeScroll.scrollTo(0, 0)
         val ui = HubWidgets(this, palette)
-        content.addView(ui.backAction("来源") { showTab(RexMeeDestinations.SOURCES) },
-            LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         showSitePluginManager(ui)
         // Legacy RSS/WebDAV records are not auto-migrated or silently dropped.
         val oldKinds = listOf(AccountKind.RSS, AccountKind.WEBDAV)
@@ -767,11 +825,6 @@ class MainActivity : Activity() {
     private fun showDriveHome() {
         val ui = HubWidgets(this, palette)
         val items = driveHomeItems()
-        val heading = ui.row()
-        heading.addView(ui.heading("网盘"), LinearLayout.LayoutParams(0, -2, 1f))
-        heading.addView(homeAddIcon("添加网盘") { showAddDriveMenu() },
-            LinearLayout.LayoutParams(dp(46), dp(46)))
-        content.addView(heading, LinearLayout.LayoutParams(-1, dp(60)))
 
         if (items.isEmpty()) {
             val panel = ui.panel()
@@ -839,16 +892,13 @@ class MainActivity : Activity() {
         quarkWebReadBusy = false
         val ui = HubWidgets(this, palette)
         activeDriveDetail = item
+        setToolbar(item.name,
+            back = { showTab(RexMeeDestinations.DRIVES) },
+            actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
+            actionLabel = "网盘操作") { showDriveActions(item) }
         content.removeAllViews()
         homeScroll.scrollTo(0, 0)
-        val header = ui.row()
-        header.addView(ui.backAction("网盘") { showTab(RexMeeDestinations.DRIVES) },
-            LinearLayout.LayoutParams(0, dp(46), 1f))
-        header.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz, "网盘操作") { showDriveActions(item) },
-            LinearLayout.LayoutParams(dp(58), dp(46)))
-        content.addView(header)
         val panel = ui.panel()
-        panel.addView(ui.heading(item.name))
         panel.addView(ui.caption(item.domain).apply { setPadding(0, dp(2), 0, dp(12)) })
         val isQuark = item.pluginId == "quark" ||
             com.rexmee.app.core.DriveWebLoginPolicy.isQuarkDriveUrl(item.website)
@@ -2161,10 +2211,7 @@ class MainActivity : Activity() {
         val inspecting = siteActiveDetailScanId == item.hit.id
         content.removeAllViews()
         homeScroll.scrollTo(0, 0)
-
-        val back = ui.backAction("返回搜索结果") { showTab(RexMeeDestinations.SEARCH) }
-        content.addView(back, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(14) })
-        content.addView(ui.heading("资源详情"))
+        setToolbar("资源详情", back = { showTab(RexMeeDestinations.SEARCH) })
         val hero = ui.panel()
         hero.addView(ui.text(item.hit.title, 18f, true), LinearLayout.LayoutParams(-1, -2))
         hero.addView(ui.caption("${activePluginName()}  ·  ${if (replyPluginRules(item.hit.sourceId) == null) "资源" else "帖子"} #${item.hit.id}").apply {
@@ -2327,16 +2374,11 @@ class MainActivity : Activity() {
             return
         }
         siteDetailId = null
-        val ui = SearchWidgets(this, palette)
-        val navigation = ui.row()
-        navigation.addView(ui.action("‹ 发现") {
+        setToolbar("资源搜索", back = {
             discoveryMode = true
             showTab(RexMeeDestinations.SEARCH)
-        }, LinearLayout.LayoutParams(dp(102), dp(44)).apply { rightMargin = dp(8) })
-        navigation.addView(ui.heading("资源搜索"))
-        content.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(9)
         })
+        val ui = SearchWidgets(this, palette)
         val form = ui.panel()
         val searchRow = ui.row()
         val query = ui.input("输入资源名称、关键词", siteQuery)
@@ -2462,7 +2504,6 @@ class MainActivity : Activity() {
 
     private fun showOrganize() {
         val ui = HubWidgets(this, palette)
-        content.addView(ui.heading("整理"))
         content.addView(ui.caption("先从文件名生成可靠的命名建议；不会修改任何网盘文件。")
             .apply { setPadding(0, 0, 0, dp(16)) })
         val panel = ui.panel()
@@ -2504,10 +2545,6 @@ class MainActivity : Activity() {
 
     private fun showAi() {
         val ui = HubWidgets(this, palette)
-        val head = ui.row()
-        head.addView(ui.heading("AI 助手"), LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(ui.action("API 设置") { showAiProfiles() }, LinearLayout.LayoutParams(-2, dp(48)))
-        content.addView(head, LinearLayout.LayoutParams(-1, dp(58)))
         val profile = try { aiSettings.active() } catch (_: Exception) { null }
         if (profile == null) {
             val empty = ui.panel()
