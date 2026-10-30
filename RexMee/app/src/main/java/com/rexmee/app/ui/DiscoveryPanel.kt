@@ -44,26 +44,7 @@ internal class DiscoveryPanel(private val activity: Activity,
     fun attach(parent: LinearLayout) {
         val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         parent.addView(panel)
-        val head = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        head.addView(ui.heading("发现"), LinearLayout.LayoutParams(0, -2, 1f))
-        val searchButton = FrameLayout(activity).apply {
-            contentDescription = "搜索资源"
-            isClickable = true
-            isFocusable = true
-            background = roundedFill(activity, colors.selected, 10f)
-            addView(materialSymbolView(activity, com.rexmee.app.R.drawable.ms_search, colors.accent),
-                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-            setOnClickListener { searchResource("") }
-        }
-        head.addView(searchButton, LinearLayout.LayoutParams(dp(44), dp(44)))
-        // A real margin between separate rows prevents the last header action
-        // from visually touching the category chips on narrow screens.
-        panel.addView(head, LinearLayout.LayoutParams(-1, dp(50)).apply {
-            bottomMargin = dp(14)
-        })
+        // Discover title and search action are owned by the shared top toolbar.
         val strip = android.widget.HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false }
         val categories = ui.row()
         DiscoveryCategory.entries.forEach { c ->
@@ -89,7 +70,9 @@ internal class DiscoveryPanel(private val activity: Activity,
             categories.addView(chip, LinearLayout.LayoutParams(-2, dp(36)).apply { rightMargin = dp(8) })
         }
         strip.addView(categories)
-        panel.addView(strip)
+        panel.addView(strip, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(10)
+        })
         status = ui.caption("").apply { visibility = View.GONE }
         panel.addView(status, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(10); bottomMargin = dp(8)
