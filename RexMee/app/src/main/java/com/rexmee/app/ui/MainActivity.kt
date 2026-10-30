@@ -83,6 +83,7 @@ import com.rexmee.app.storage.AccountRecord
 import com.rexmee.app.storage.AccountStore
 import com.rexmee.app.storage.AiSettingsStore
 import com.rexmee.app.storage.NavigationPreferences
+import com.rexmee.app.storage.DiscoverySettingsStore
 import com.rexmee.app.core.RexMeeDestinations
 import com.rexmee.app.core.NavigationConfig
 import com.rexmee.app.core.NavigationPolicy
@@ -132,6 +133,9 @@ class MainActivity : Activity() {
     private val aiHistory = mutableListOf<AiMessage>()
     private data class SiteResultItem(val hit: ResourceHit, val tags: List<String>, val author: String? = null)
     private var siteQuery = ""
+    private var discoveryMode = true
+    private lateinit var discoverySettings: DiscoverySettingsStore
+    private var activeDiscoveryPanel: DiscoveryPanel? = null
     private var siteStatus = ""
     private var siteItems = emptyList<SiteResultItem>()
     // Results are kept only for this app session; no link is invented or cached persistently.
@@ -170,6 +174,7 @@ class MainActivity : Activity() {
         sitePluginRuntime = SitePluginRuntime { sitePluginStore.registry() }
         activeSearchPluginId = sitePluginStore.defaultPluginId()
         aiSettings = AiSettingsStore(this)
+        discoverySettings = DiscoverySettingsStore(this)
         updateColors()
         CookieManager.getInstance().setAcceptCookie(true)
         buildShell()
@@ -182,6 +187,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        activeDiscoveryPanel?.dispose()
+        activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
         activeQuarkBrowser?.dispose()
         activeQuarkBrowser = null
@@ -202,6 +209,10 @@ class MainActivity : Activity() {
             webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
             showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
             activeDriveDetail != null -> if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
+            activeTab == RexMeeDestinations.SEARCH && !discoveryMode && siteDetailId == null -> {
+                discoveryMode = true
+                showTab(RexMeeDestinations.SEARCH)
+            }
             else -> super.onBackPressed()
         }
     }
@@ -375,11 +386,13 @@ class MainActivity : Activity() {
 
     private fun showAbout() {
         AlertDialog.Builder(this).setTitle("关于 RexMee")
-            .setMessage("RexMee · 统一搜索、来源、网盘、整理与 AI。网盘文件接口未授权前不会展示虚构数据。")
+            .setMessage("RexMee · 发现影视、搜索资源站、网盘转存、整理与 AI。影视元数据来自 TMDB；This product uses the TMDB API but is not endorsed or certified by TMDB.")
             .setPositiveButton("关闭", null).show()
     }
 
     private fun showTab(index: Int) {
+        activeDiscoveryPanel?.dispose()
+        activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
         activeQuarkBrowser?.dispose()
         activeQuarkBrowser = null
@@ -416,7 +429,10 @@ class MainActivity : Activity() {
                 isSelected = selected
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { showTab(id) }
+                setOnClickListener {
+                    if (id == RexMeeDestinations.SEARCH) discoveryMode = true
+                    showTab(id)
+                }
             }
             // Only the icon has a subtle active pill. Don't fill the entire 70dp tab.
             val iconHolder = FrameLayout(this).apply {
@@ -638,6 +654,7 @@ class MainActivity : Activity() {
             SitePluginAction.SEARCH in sitePluginRuntime.supported(plugin.id)) {
             add("前往搜索") {
                 activeSearchPluginId = plugin.id
+                discoveryMode = false
                 showTab(RexMeeDestinations.SEARCH)
             }
         }
@@ -1191,6 +1208,7 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
                 actions.addView(ui.action("前往搜索", true) {
                     activeSearchPluginId = spec.id
+                    discoveryMode = false
                     showTab(RexMeeDestinations.SEARCH)
                 }, LinearLayout.LayoutParams(0, dp(48), 1f))
             } else {
@@ -2286,10 +2304,29 @@ class MainActivity : Activity() {
         content.addView(source)
     }
 
+    /** Discover is the main destination. Resource search stays a nested screen. */
     private fun showSearch() {
+        if (discoveryMode) {
+            val panel = DiscoveryPanel(this, palette, discoverySettings) { title ->
+                siteQuery = title
+                discoveryMode = false
+                showTab(RexMeeDestinations.SEARCH)
+            }
+            activeDiscoveryPanel = panel
+            panel.attach(content)
+            return
+        }
         siteDetailId = null
         val ui = SearchWidgets(this, palette)
-        content.addView(ui.heading("搜索资源"))
+        val navigation = ui.row()
+        navigation.addView(ui.action("‹ 发现") {
+            discoveryMode = true
+            showTab(RexMeeDestinations.SEARCH)
+        }, LinearLayout.LayoutParams(dp(102), dp(44)).apply { rightMargin = dp(8) })
+        navigation.addView(ui.heading("资源搜索"))
+        content.addView(navigation, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(9)
+        })
         val form = ui.panel()
         val searchRow = ui.row()
         val query = ui.input("输入资源名称、关键词", siteQuery)

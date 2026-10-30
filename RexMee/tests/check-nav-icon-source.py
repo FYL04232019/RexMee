@@ -11,7 +11,7 @@ assert 'internal class RexMeeMenuIcon' in src
 assert 'internal class RexMeeBrowserIcon' in src
 assert 'android.widget.ImageView(context)' in src
 assert 'onDraw(' not in src and 'canvas.draw' not in src
-for icon in ('search','language','cloud','folder','auto_awesome','menu','close','arrow_back',
+for icon in ('explore','language','cloud','folder','auto_awesome','menu','close','arrow_back',
              'arrow_forward','refresh','open_in_new'):
     assert 'R.drawable.ms_'+icon in src
 assert 'ms_add' in main and 'ms_chevron_right' in main

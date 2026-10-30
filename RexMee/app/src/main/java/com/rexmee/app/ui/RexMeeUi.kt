@@ -111,7 +111,7 @@ internal class RexMeeTabIcon(context: Context, destination: Int, ink: Int) :
     android.widget.ImageView(context) {
     init {
         val icon = when (destination) {
-            RexMeeDestinations.SEARCH -> com.rexmee.app.R.drawable.ms_search
+            RexMeeDestinations.SEARCH -> com.rexmee.app.R.drawable.ms_explore
             RexMeeDestinations.SOURCES -> com.rexmee.app.R.drawable.ms_language
             RexMeeDestinations.DRIVES -> com.rexmee.app.R.drawable.ms_cloud
             RexMeeDestinations.ORGANIZE -> com.rexmee.app.R.drawable.ms_folder

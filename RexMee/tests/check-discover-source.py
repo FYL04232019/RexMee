@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""M6-14: Discover is the first stable destination and real TMDB poster wall."""
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+core=(root/'app/src/main/java/com/rexmee/app/core/DiscoveryCatalog.kt').read_text()
+panel=(root/'app/src/main/java/com/rexmee/app/ui/DiscoveryPanel.kt').read_text()
+store=(root/'app/src/main/java/com/rexmee/app/storage/DiscoverySettingsStore.kt').read_text()
+main=(root/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
+navigation=(root/'app/src/main/java/com/rexmee/app/core/NavigationConfig.kt').read_text()
+icons=(root/'app/src/main/java/com/rexmee/app/ui/RexMeeUi.kt').read_text()
+workflow=(root.parent/'.github/workflows/build.yml').read_text()
+assert 'const val SEARCH = 2' in navigation
+assert 'SEARCH -> "发现"' in navigation
+assert 'const val SOURCES = 0' in navigation and 'const val DRIVES = 1' in navigation
+assert 'RexMeeDestinations.SEARCH -> com.rexmee.app.R.drawable.ms_explore' in icons
+assert (root/'app/src/main/res/drawable/ms_explore.xml').exists()
+assert 'private var discoveryMode = true' in main
+assert 'private fun showSearch()' in main
+assert 'if (discoveryMode)' in main
+assert 'DiscoveryPanel(this, palette, discoverySettings)' in main
+assert 'siteQuery = title' in main
+assert 'discoveryMode = false' in main
+assert 'private fun showResourceDetail(' in main
+assert 'siteItems.forEach { item ->' in main
+assert 'openBrowser(url, siteSearch = true)' in main
+assert 'activeSearchPluginId = plugin.id' in main
+assert 'CredentialVault()' in store
+assert 'vault.encrypt(value)' in store and 'vault.decrypt(encrypted)' in store
+assert 'rexmee.discovery.v1' in store
+assert 'https://$API_HOST/3/' in core and 'Authorization", "Bearer $token"' in core
+assert 'requestMethod = "GET"' in core and 'instanceFollowRedirects = false' in core
+assert 'image.tmdb.org/t/p/w342' in core
+assert 'DiscoveryCategory.TRENDING' in panel
+assert 'searchResource(movie.title)' in panel and 'searchResource("")' in panel
+assert 'This product uses the TMDB API but is not endorsed or certified by TMDB.' in panel
+assert 'TMDB 评分，不是豆瓣评分' in panel
+assert 'fun dispose()' in panel
+assert 'python3 tests/check-discover-source.py' in workflow
+assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
+assert 'versionCode = 62' in (root/'app/build.gradle.kts').read_text()
+print('PASS M6-14 discover home, real authenticated TMDB, source-search preservation')

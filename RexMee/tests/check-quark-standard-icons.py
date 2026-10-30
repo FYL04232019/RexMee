@@ -3,7 +3,7 @@
 from pathlib import Path
 import xml.etree.ElementTree as ET
 root=Path(__file__).resolve().parents[1]
-names=("search","language","cloud","folder","auto_awesome","menu","close","arrow_back",
+names=("search","explore","language","cloud","folder","auto_awesome","menu","close","arrow_back",
        "arrow_forward","refresh","open_in_new","add","chevron_right","more_horiz",
        "video_file","image","folder_zip","graphic_eq","description","apk_document",
        "terminal","table_chart","code","draft")

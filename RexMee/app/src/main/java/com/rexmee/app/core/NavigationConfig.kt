@@ -10,7 +10,7 @@ object RexMeeDestinations {
     val all: List<Int> = listOf(SEARCH, SOURCES, DRIVES, ORGANIZE, AI)
     const val MIN_VISIBLE = 3
     fun title(id: Int): String = when (id) {
-        SEARCH -> "搜索"
+        SEARCH -> "发现"
         SOURCES -> "来源"
         DRIVES -> "网盘"
         ORGANIZE -> "整理"
