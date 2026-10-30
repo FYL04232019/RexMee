@@ -7,7 +7,8 @@ core=(root/'app/src/main/java/com/rexmee/app/core/SourceHome.kt').read_text()
 icons=(root/'app/src/main/java/com/rexmee/app/ui/RexMeeUi.kt').read_text()
 nav=(root/'app/src/main/java/com/rexmee/app/core/NavigationConfig.kt').read_text()
 assert 'RexMeeDestinations.SOURCES -> showSourceHome()' in ui
-assert 'private fun showSourceHome()' in ui and 'private fun showSourceDetail(item: SourceHomeItem)' in ui
+assert 'private fun showSourceHome()' in ui and 'private fun showSourceActions(item: SourceHomeItem)' in ui
+assert 'private fun showSourceDetail(' not in ui
 assert 'SourceHomeIndex.build(' in ui
 assert 'private fun showAddSourceMenu()' in ui
 assert 'showSitePluginManager(ui)' in ui and 'private fun showSourcePluginManagement()' in ui
@@ -25,5 +26,5 @@ assert not any('toolbar.addView(button("'+x+'")' in ui for x in ('关闭','后�
 assert 'internal class RexMeeMenuIcon' in icons
 assert 'plugins.filter { it.id !in linked }' in core and 'singleOrNull()' in core
 assert 'com.rexmee.app.core.SourceHomeIndex' in ui
-assert 'versionCode = 43' in (root/'app/build.gradle.kts').read_text()
+assert 'versionCode = 61' in (root/'app/build.gradle.kts').read_text()
 print('PASS source cards, drawer, native-only site operations')

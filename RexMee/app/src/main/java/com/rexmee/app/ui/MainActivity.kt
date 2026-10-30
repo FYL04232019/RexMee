@@ -112,7 +112,6 @@ class MainActivity : Activity() {
     private var quarkWebReadBusy = false
     private var activeQuarkBrowser: QuarkNativeBrowserPanel? = null
     private var activeQuarkVerificationStatus: TextView? = null
-    private var activeSourceDetail: SourceHomeItem? = null
     private var showingSourcePluginManagement = false
     private lateinit var drawer: LinearLayout
     private lateinit var drawerScrim: View
@@ -201,7 +200,7 @@ class MainActivity : Activity() {
         when {
             drawerVisible -> closeDrawer()
             webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
-            activeSourceDetail != null || showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
+            showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
             activeDriveDetail != null -> if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
             else -> super.onBackPressed()
         }
@@ -390,7 +389,6 @@ class MainActivity : Activity() {
         val switched = index != activeTab
         activeTab = index
         activeDriveDetail = null
-        activeSourceDetail = null
         showingSourcePluginManagement = false
         if (drawerVisible) closeDrawer()
         if (webView != null) closeBrowser() // cancel an offscreen site operation on navigation
@@ -586,10 +584,10 @@ class MainActivity : Activity() {
         val registry = sitePluginStore.registry()
         items.forEach { item ->
             val panel = ui.panel().apply {
-                contentDescription = "${item.name}，查看来源详情"
+                contentDescription = "${item.name}，来源操作"
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { showSourceDetail(item) }
+                setOnClickListener { showSourceActions(item) }
             }
             val row = ui.row()
             val mark = FrameLayout(this).apply {
@@ -609,8 +607,10 @@ class MainActivity : Activity() {
                 registry.isEnabled(plugin.id) -> "已启用"
                 else -> "未启用"
             }))
-            row.addView(materialSymbolView(this, com.rexmee.app.R.drawable.ms_chevron_right,
-                palette.secondaryText), LinearLayout.LayoutParams(dp(24), dp(24)).apply { leftMargin = dp(8) })
+            row.addView(ui.iconAction(
+                com.rexmee.app.R.drawable.ms_more_horiz, "${item.name} · 更多操作") {
+                showSourceActions(item)
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(8) })
             panel.addView(row)
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
@@ -626,55 +626,43 @@ class MainActivity : Activity() {
             }.setNegativeButton("取消", null).show()
     }
 
-    private fun showSourceDetail(item: SourceHomeItem) {
-        activeSourceDetail = item
-        showingSourcePluginManagement = false
-        content.removeAllViews()
-        homeScroll.scrollTo(0, 0)
-        val ui = HubWidgets(this, palette)
-        val header = ui.row()
-        header.addView(ui.backAction("来源") { showTab(RexMeeDestinations.SOURCES) },
-            LinearLayout.LayoutParams(0, dp(46), 1f))
-        header.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz, "来源操作") { showSourceActions(item) },
-            LinearLayout.LayoutParams(dp(58), dp(46)))
-        content.addView(header)
-        val panel = ui.panel()
-        panel.addView(ui.heading(item.name))
-        panel.addView(ui.caption(item.domain).apply { setPadding(0, dp(4), 0, dp(12)) })
-        val plugin = item.pluginId?.let { sitePluginStore.registry().find(it) }
-        if (plugin != null) {
-            val available = sitePluginRuntime.supported(plugin.id)
-            panel.addView(ui.caption("v${plugin.version} · " +
-                (if (plugin.builtin) "内置插件" else if (sitePluginStore.registry().isEnabled(plugin.id)) "已启用" else "未启用")))
-            val abilities = buildList {
-                if (SitePluginAction.OPEN in available) add("站点适配")
-                if (SitePluginAction.SEARCH in available) add("后台搜索")
-                if (SitePluginAction.RESULTS in available) add("搜索解析")
-                if (SitePluginAction.THREAD in available) add("后台原帖检查")
-                if (SitePluginCapability.SHARE_EXTRACT in plugin.capabilities) add("分享提取")
-                if (SitePluginAction.REPLY in available) add("人工回复")
-            }
-            panel.addView(ui.caption(abilities.joinToString(" · ")).apply { setPadding(0, dp(10), 0, dp(12)) })
-        } else panel.addView(ui.caption("此来源尚无原生数据适配器；无法直接执行搜索或读取资源。")
-            .apply { setPadding(0, dp(10), 0, dp(12)) })
-        panel.addView(ui.action("登录 / 授权") { showSourceAuthentication(item.name, item.website) },
-            LinearLayout.LayoutParams(-1, dp(48)))
-        if (plugin != null && sitePluginStore.registry().isEnabled(plugin.id) &&
-            SitePluginAction.SEARCH in sitePluginRuntime.supported(plugin.id)) {
-            panel.addView(ui.action("前往搜索") {
-                activeSearchPluginId = plugin.id
-                showTab(RexMeeDestinations.SEARCH)
-            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        }
-        content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-    }
-
-    /** All previously supported plugin actions remain reachable on the detail screen. */
+    /** Direct source-card overflow: all old detail actions and plugin operations stay here. */
     private fun showSourceActions(item: SourceHomeItem) {
         val plugin = item.pluginId?.let { sitePluginStore.registry().find(it) }
         val labels = mutableListOf<String>()
         val tasks = mutableListOf<() -> Unit>()
         fun add(label: String, action: () -> Unit) { labels += label; tasks += action }
+        // The redundant detail screen has been removed. All functions are reachable here.
+        add("登录 / 授权") { showSourceAuthentication(item.name, item.website) }
+        if (plugin != null && sitePluginStore.registry().isEnabled(plugin.id) &&
+            SitePluginAction.SEARCH in sitePluginRuntime.supported(plugin.id)) {
+            add("前往搜索") {
+                activeSearchPluginId = plugin.id
+                showTab(RexMeeDestinations.SEARCH)
+            }
+        }
+        add("查看来源信息") {
+            val abilities = if (plugin == null) "网页收藏 · 尚无原生搜索适配器"
+                else buildList {
+                    val supported = sitePluginRuntime.supported(plugin.id)
+                    if (SitePluginAction.OPEN in supported) add("站点适配")
+                    if (SitePluginAction.SEARCH in supported) add("后台搜索")
+                    if (SitePluginAction.RESULTS in supported) add("搜索解析")
+                    if (SitePluginAction.THREAD in supported) add("后台原帖检查")
+                    if (SitePluginCapability.SHARE_EXTRACT in plugin.capabilities) add("分享提取")
+                    if (SitePluginAction.REPLY in supported) add("人工回复")
+                }.joinToString(" · ").ifBlank { "暂无可用适配能力" }
+            val details = buildString {
+                append("网站：").append(item.domain).append("\n")
+                if (plugin != null) {
+                    append("插件：v").append(plugin.version)
+                        .append(if (plugin.builtin) " · 内置" else " · 已安装").append("\n")
+                }
+                append("能力：").append(abilities)
+            }
+            AlertDialog.Builder(this).setTitle(item.name)
+                .setMessage(details).setPositiveButton("关闭", null).show()
+        }
         if (plugin != null) {
             if (plugin.builtin) add("恢复内置规则") {
                 try { sitePluginStore.resetBuiltinRules(plugin.id); onSitePluginChanged(plugin.id); showTab(RexMeeDestinations.SOURCES) }
@@ -717,7 +705,6 @@ class MainActivity : Activity() {
     }
 
     private fun showSourcePluginManagement() {
-        activeSourceDetail = null
         showingSourcePluginManagement = true
         activeTab = RexMeeDestinations.SOURCES
         drawNavigation()
