@@ -1735,6 +1735,33 @@ class MainActivity : Activity() {
         capture()
     }
 
+    /** Preflight is read-only; only CLEAR may enter any resource extractor. */
+    private fun checkSiteReplyGate(
+        view: WebView, plugin: SitePluginSpec, read: SiteReadRules,
+        threadId: String, isCurrent: () -> Boolean,
+        onResult: (String) -> Unit
+    ) {
+        if (!isCurrent() || read.threadId(plugin.baseUrl, view.url) != threadId) return
+        view.evaluateJavascript(read.replyGateScript(plugin.baseUrl)) { encoded ->
+            if (!isCurrent() || read.threadId(plugin.baseUrl, view.url) != threadId) return@evaluateJavascript
+            val gate = try {
+                JSONObject(JSONTokener(encoded).nextValue() as String).optString("state")
+            } catch (_: Exception) { "UNRECOGNIZED" }
+            onResult(gate.takeIf {
+                it in setOf("CLEAR", "REPLY_REQUIRED", "LOGIN_REQUIRED")
+            } ?: "UNRECOGNIZED")
+        }
+    }
+
+    private fun blockedThreadState(gate: String): SiteThreadState {
+        val message = when (gate) {
+            "REPLY_REQUIRED" -> "原帖仍有回复后可见内容，请先完成回复再提取资源"
+            "LOGIN_REQUIRED" -> "原帖提示登录后才可查看资源"
+            else -> "无法确认是否需要回复，已停止资源提取；可重新检查原帖"
+        }
+        return SiteThreadState(message, emptyList(), emptyList(), gate)
+    }
+
     /** Host-controlled, bounded tab collection. Plugins only supply validated selectors.
      * A tab click is never a link open or a form submission; every result is checked again
      * against the currently loaded detail URL and the active plugin ticket.
@@ -1859,7 +1886,7 @@ class MainActivity : Activity() {
     /** Read only human-visible first-post content on the actual thread. */
     private fun inspectSiteThread(
         view: WebView, request: Int, statusView: TextView?, copyButton: Button?, interactive: Boolean,
-        onLinksFound: (() -> Unit)? = null
+        onChecked: ((SiteThreadState) -> Unit)? = null
     ) {
         if (webView !== view || request != siteRequest) return
         val plugin = sitePluginStore.registry().find(activeSearchPluginId) ?: return
@@ -1882,7 +1909,7 @@ class MainActivity : Activity() {
             siteChecked[checkedKey(threadId)] = checked
             statusView?.text = "资源状态：${checked.status}"
             copyButton?.isEnabled = hasShare
-            if (hasShare) onLinksFound?.invoke()
+            onChecked?.invoke(checked)
             if (!interactive && webView === view &&
                 activeTab == RexMeeDestinations.SEARCH && siteDetailId == threadId) {
                 siteItems.find { it.hit.id == threadId }?.let { showResourceDetail(it) }
@@ -1890,17 +1917,25 @@ class MainActivity : Activity() {
             if (interactive && hasShare) chooseSiteShare(checked.links, checked.shareTexts)
             else if (interactive) notice(checked.status)
         }
-        if (plugin.tabbedShares != null) {
-            inspectAllSitePlatforms(view, plugin, rules, threadId, {
-                webView === view && request == siteRequest && sitePluginRuntime.isCurrent(ticket)
-            }, ::apply)
-        } else view.evaluateJavascript(rules.threadScript(plugin.baseUrl)) { encoded ->
-            if (webView !== view || request != siteRequest || !sitePluginRuntime.isCurrent(ticket))
-                return@evaluateJavascript
-            try { apply(parseSiteThreadState(encoded)) } catch (_: Exception) {
-                statusView?.text = "资源状态：" + sitePluginRuntime.failed(ticket, SitePluginFailure.PARSE)
-                copyButton?.isEnabled = false
-                if (interactive) notice("帖子状态读取失败，请稍后重试")
+        checkSiteReplyGate(view, plugin, rules, threadId, {
+            webView === view && request == siteRequest && sitePluginRuntime.isCurrent(ticket)
+        }) { gate ->
+            if (gate != "CLEAR") {
+                apply(blockedThreadState(gate))
+                return@checkSiteReplyGate
+            }
+            if (plugin.tabbedShares != null) {
+                inspectAllSitePlatforms(view, plugin, rules, threadId, {
+                    webView === view && request == siteRequest && sitePluginRuntime.isCurrent(ticket)
+                }, ::apply)
+            } else view.evaluateJavascript(rules.threadScript(plugin.baseUrl)) { encoded ->
+                if (webView !== view || request != siteRequest || !sitePluginRuntime.isCurrent(ticket))
+                    return@evaluateJavascript
+                try { apply(parseSiteThreadState(encoded)) } catch (_: Exception) {
+                    statusView?.text = "资源状态：" + sitePluginRuntime.failed(ticket, SitePluginFailure.PARSE)
+                    copyButton?.isEnabled = false
+                    if (interactive) notice("帖子状态读取失败，请稍后重试")
+                }
             }
         }
     }
@@ -1913,6 +1948,10 @@ class MainActivity : Activity() {
             ?: throw IllegalArgumentException("无法读取帖子内容")
         val json = JSONObject(raw)
         val state = json.optString("state")
+        if (state in setOf("REPLY_REQUIRED", "LOGIN_REQUIRED", "UNRECOGNIZED")) {
+            // Do not trust or expose share fields returned alongside a locked state.
+            return blockedThreadState(state)
+        }
         val list = json.optJSONArray("links") ?: JSONArray()
         val links = (0 until minOf(list.length(), 10)).mapNotNull { index ->
             try { SharePayloadValidator.quarkShareUrl(list.optString(index)) }
@@ -1997,17 +2036,26 @@ class MainActivity : Activity() {
                     finishSiteDetailCheck(generation, id, null, ticket, SitePluginFailure.WRONG_PAGE)
                     return
                 }
-                if (plugin.tabbedShares != null) {
-                    inspectAllSitePlatforms(view, plugin, rules, id, {
-                        siteDetailView === view && siteDetailGeneration == generation &&
-                            siteActiveDetailScanId == id && sitePluginRuntime.isCurrent(ticket)
-                    }) { state -> finishSiteDetailCheck(generation, id, state, ticket) }
-                } else view.evaluateJavascript(rules.threadScript(plugin.baseUrl)) { encoded ->
-                    if (siteDetailView !== view || siteDetailGeneration != generation ||
-                        siteActiveDetailScanId != id || !sitePluginRuntime.isCurrent(ticket))
-                        return@evaluateJavascript
-                    val state = try { parseSiteThreadState(encoded) } catch (_: Exception) { null }
-                    finishSiteDetailCheck(generation, id, state, ticket)
+                checkSiteReplyGate(view, plugin, rules, id, {
+                    siteDetailView === view && siteDetailGeneration == generation &&
+                        siteActiveDetailScanId == id && sitePluginRuntime.isCurrent(ticket)
+                }) { gate ->
+                    if (gate != "CLEAR") {
+                        finishSiteDetailCheck(generation, id, blockedThreadState(gate), ticket)
+                        return@checkSiteReplyGate
+                    }
+                    if (plugin.tabbedShares != null) {
+                        inspectAllSitePlatforms(view, plugin, rules, id, {
+                            siteDetailView === view && siteDetailGeneration == generation &&
+                                siteActiveDetailScanId == id && sitePluginRuntime.isCurrent(ticket)
+                        }) { state -> finishSiteDetailCheck(generation, id, state, ticket) }
+                    } else view.evaluateJavascript(rules.threadScript(plugin.baseUrl)) { encoded ->
+                        if (siteDetailView !== view || siteDetailGeneration != generation ||
+                            siteActiveDetailScanId != id || !sitePluginRuntime.isCurrent(ticket))
+                            return@evaluateJavascript
+                        val state = try { parseSiteThreadState(encoded) } catch (_: Exception) { null }
+                        finishSiteDetailCheck(generation, id, state, ticket)
+                    }
                 }
             }
             override fun onReceivedError(view: WebView, request: WebResourceRequest,
