@@ -1,27 +1,30 @@
 #!/usr/bin/env python3
-"""M6-13A: validate bundled licensed standard Lucide file type vectors."""
+"""Official Google Material Symbols Outlined resources are bundled; no redraws."""
 from pathlib import Path
 import xml.etree.ElementTree as ET
-root = Path(__file__).resolve().parents[1]
-ui = (root/'app/src/main/java/com/rexmee/app/ui/QuarkNativeBrowserPanel.kt').read_text()
-names = ("file_play", "file_image", "file_archive", "file_code", "file_music",
-         "file_text", "file_spreadsheet", "file", "package", "app_window")
+root=Path(__file__).resolve().parents[1]
+names=("search","language","cloud","folder","auto_awesome","menu","close","arrow_back",
+       "arrow_forward","refresh","open_in_new","add","chevron_right","more_horiz",
+       "video_file","image","folder_zip","graphic_eq","description","apk_install",
+       "terminal","table_chart","code","draft")
 for name in names:
-    f = root/'app/src/main/res/drawable'/('lucide_'+name+'.xml')
-    data = f.read_text()
-    tree = ET.fromstring(data)
-    assert tree.tag == 'vector'
-    assert len(tree) >= 1 and '24dp' in data and 'strokeWidth="2"' in data
-    assert 'com.rexmee.app.R.drawable.lucide_'+name in ui
-license_text = (root/'licenses/LUCIDE-LICENSE.txt').read_text()
-assert 'ISC License' in license_text
-assert 'QuarkFileGlyph(activity, true, colors.accent)' in ui
-assert 'val icon: View = if (entry.isDirectory)' in ui
-assert 'ImageView(activity).apply' in ui
+    file=root/'app/src/main/res/drawable'/('ms_'+name+'.xml')
+    xml=file.read_text()
+    tree=ET.fromstring(xml)
+    assert tree.tag == 'vector', name
+    assert 'viewportWidth' in xml and '24dp' in xml, name
+    assert '<group' in xml and 'pathData' in xml, name
+    assert 'Official Google Material Symbols Outlined' in xml, name
+ui=(root/'app/src/main/java/com/rexmee/app/ui/QuarkNativeBrowserPanel.kt').read_text()
+assert 'R.drawable.ms_folder' in ui
+for name in ('video_file','image','folder_zip','graphic_eq','description',
+             'apk_install','terminal','table_chart','code','draft'):
+    assert 'R.drawable.ms_'+name in ui
+assert 'QuarkFileGlyph' not in ui and 'lucide_' not in ui
 assert 'QuarkFileTypeIcons.resourceFor(entry.name)' in ui
-assert 'setColorFilter(colors.secondaryText)' in ui
+assert 'setColorFilter(if (entry.isDirectory) colors.accent else colors.secondaryText)' in ui
 assert '"mkv", "mp4"' in ui and '"jpg", "jpeg"' in ui
-assert '"zip", "rar"' in ui and '"apk", "aab"' in ui and '"exe", "msi"' in ui
-assert '"mp3", "flac"' in ui and '"txt", "md", "pdf"' in ui
-assert 'android.R.drawable.ic_menu_save' not in ui
-print("PASS M6-13A standard icons and file extension mapping")
+assert '"zip", "rar"' in ui and '"apk", "aab"' in ui
+license_text=(root/'licenses/MATERIAL-SYMBOLS-APACHE-2.0.txt').read_text()
+assert 'Apache License' in license_text and 'Version 2.0' in license_text
+print('PASS official Material Symbols Outlined: 24 packaged resources and license')

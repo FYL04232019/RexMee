@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 56
-        versionName = "0.6.19-m6-13a-standard-icons"
+        versionCode = 57
+        versionName = "0.6.20-m6-13a-material-global"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

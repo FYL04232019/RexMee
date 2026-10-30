@@ -20,6 +20,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -99,20 +100,18 @@ internal class SourceAuthDialog(private val activity: Activity) {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
-        fun navButton(text: String, description: String): Button = Button(activity).apply {
-            this.text = text
+        fun navButton(iconRes: Int, description: String): ImageButton = ImageButton(activity).apply {
+            // The actual graphic is an official Google Material Symbols Outlined vector.
+            setImageResource(iconRes)
+            setColorFilter(android.graphics.Color.DKGRAY)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            background = null
             contentDescription = description
-            textSize = 17f
-            isAllCaps = false
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(dp(4), 0, dp(4), 0)
+            setPadding(dp(9), dp(9), dp(9), dp(9))
         }
-        val back = navButton("‹", "返回上一网页")
-        val forward = navButton("›", "前往下一网页")
-        val reload = navButton("↻", "刷新官方网站")
+        val back = navButton(com.rexmee.app.R.drawable.ms_arrow_back, "返回上一网页")
+        val forward = navButton(com.rexmee.app.R.drawable.ms_arrow_forward, "前往下一网页")
+        val reload = navButton(com.rexmee.app.R.drawable.ms_refresh, "刷新官方网站")
         val address = TextView(activity).apply {
             text = host
             textSize = 12f

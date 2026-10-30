@@ -1,14 +1,29 @@
 #!/usr/bin/env python3
-"""Guard against double-density icon strokes and unrelated app changes."""
+"""Global UI icons must reuse the official Material Symbols Outlined resources."""
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
-src = (root/'app/src/main/java/com/rexmee/app/ui/RexMeeUi.kt').read_text()
-activity = (root/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
-assert 'strokeWidth = 1.8f' in src, 'Expected uniform normalized 1.8 unit stroke'
-assert 'strokeWidth = context.rexDp(' not in src, 'Double density scaling regression'
-assert 'canvas.scale(unit, unit)' in src, 'One normalized density scale required'
-assert src.count('RexMeeDestinations.') >= 5, 'Five destinations need distinct icons'
-assert 'FrameLayout.LayoutParams(dp(24), dp(24), android.view.Gravity.CENTER)' in activity
-assert 'item.addView(iconHolder, LinearLayout.LayoutParams(dp(52), dp(32)))' in activity
-assert 'if (selected) palette.selected else palette.surface' in activity
-print('PASS: five normalized 24dp outline icons, single density stroke scale, capsule active state')
+src=(root/'app/src/main/java/com/rexmee/app/ui/RexMeeUi.kt').read_text()
+main=(root/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
+hub=(root/'app/src/main/java/com/rexmee/app/ui/HubWidgets.kt').read_text()
+dialog=(root/'app/src/main/java/com/rexmee/app/ui/SourceAuthDialog.kt').read_text()
+assert 'internal class RexMeeTabIcon' in src
+assert 'internal class RexMeeMenuIcon' in src
+assert 'internal class RexMeeBrowserIcon' in src
+assert 'android.widget.ImageView(context)' in src
+assert 'onDraw(' not in src and 'canvas.draw' not in src
+for icon in ('search','language','cloud','folder','auto_awesome','menu','close','arrow_back',
+             'arrow_forward','refresh','open_in_new'):
+    assert 'R.drawable.ms_'+icon in src
+assert 'ms_add' in main and 'ms_chevron_right' in main
+assert 'ui.iconAction(' in main and 'ui.backAction(' in main
+assert 'ms_more_horiz' in main
+assert 'R.drawable.ms_arrow_back' in dialog
+assert 'R.drawable.ms_arrow_forward' in dialog
+assert 'R.drawable.ms_refresh' in dialog
+assert 'val back = navButton("‹"' not in dialog
+assert 'materialSymbolView(' in hub
+assert 'iconAction(' in hub and 'backAction(' in hub
+assert 'FrameLayout.LayoutParams(dp(24), dp(24), android.view.Gravity.CENTER)' in main
+assert 'item.addView(iconHolder, LinearLayout.LayoutParams(dp(52), dp(32)))' in main
+assert 'if (selected) palette.selected else palette.surface' in main
+print('PASS official Material Symbols for app-owned navigation and controls')

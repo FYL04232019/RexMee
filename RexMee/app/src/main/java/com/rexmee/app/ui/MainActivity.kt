@@ -561,15 +561,14 @@ class MainActivity : Activity() {
         store.all(AccountKind.WEB_SOURCE).map { SourceBookmark(it.id, it.name, it.endpoint) }
     )
 
-    private fun homeAddIcon(description: String, tap: () -> Unit): View = TextView(this).apply {
-        text = "+"
-        textSize = 29f
-        gravity = Gravity.CENTER
-        setTextColor(palette.accent)
+    private fun homeAddIcon(description: String, tap: () -> Unit): View = FrameLayout(this).apply {
         background = roundedFill(this@MainActivity, palette.selected, 14f)
         contentDescription = description
         isClickable = true
         isFocusable = true
+        addView(materialSymbolView(this@MainActivity,
+            com.rexmee.app.R.drawable.ms_add, palette.accent),
+            FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         setOnClickListener { tap() }
     }
 
@@ -612,7 +611,8 @@ class MainActivity : Activity() {
                 registry.isEnabled(plugin.id) -> "已启用"
                 else -> "未启用"
             }))
-            row.addView(ui.text("›", 25f, secondary = true).apply { setPadding(dp(8), 0, 0, 0) })
+            row.addView(materialSymbolView(this, com.rexmee.app.R.drawable.ms_chevron_right,
+                palette.secondaryText), LinearLayout.LayoutParams(dp(24), dp(24)).apply { leftMargin = dp(8) })
             panel.addView(row)
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
@@ -635,9 +635,9 @@ class MainActivity : Activity() {
         homeScroll.scrollTo(0, 0)
         val ui = HubWidgets(this, palette)
         val header = ui.row()
-        header.addView(ui.action("‹ 来源") { showTab(RexMeeDestinations.SOURCES) },
+        header.addView(ui.backAction("来源") { showTab(RexMeeDestinations.SOURCES) },
             LinearLayout.LayoutParams(0, dp(46), 1f))
-        header.addView(ui.action("···") { showSourceActions(item) },
+        header.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz, "来源操作") { showSourceActions(item) },
             LinearLayout.LayoutParams(dp(58), dp(46)))
         content.addView(header)
         val panel = ui.panel()
@@ -726,7 +726,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         homeScroll.scrollTo(0, 0)
         val ui = HubWidgets(this, palette)
-        content.addView(ui.action("‹ 来源") { showTab(RexMeeDestinations.SOURCES) },
+        content.addView(ui.backAction("来源") { showTab(RexMeeDestinations.SOURCES) },
             LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         showSitePluginManager(ui)
         // Legacy RSS/WebDAV records are not auto-migrated or silently dropped.
@@ -790,8 +790,9 @@ class MainActivity : Activity() {
             val plugin = item.pluginId?.let { drivePluginStore.find(it) }
             // A website login is not proof that RexMee can read files or capacity.
             row.addView(ui.pill(if (plugin != null && !drivePluginStore.isEnabled(plugin.id)) "未启用" else "已添加"))
-            row.addView(ui.text("›", 25f, secondary = true).apply {
-                setPadding(dp(8), 0, 0, 0)
+            row.addView(materialSymbolView(this, com.rexmee.app.R.drawable.ms_chevron_right,
+                palette.secondaryText), LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                leftMargin = dp(8)
             })
             panel.addView(row)
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
@@ -829,9 +830,9 @@ class MainActivity : Activity() {
         content.removeAllViews()
         homeScroll.scrollTo(0, 0)
         val header = ui.row()
-        header.addView(ui.action("‹ 网盘") { showTab(RexMeeDestinations.DRIVES) },
+        header.addView(ui.backAction("网盘") { showTab(RexMeeDestinations.DRIVES) },
             LinearLayout.LayoutParams(0, dp(46), 1f))
-        header.addView(ui.action("···") { showDriveActions(item) },
+        header.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz, "网盘操作") { showDriveActions(item) },
             LinearLayout.LayoutParams(dp(58), dp(46)))
         content.addView(header)
         val panel = ui.panel()
@@ -2123,7 +2124,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         homeScroll.scrollTo(0, 0)
 
-        val back = ui.action("‹  返回搜索结果") { showTab(RexMeeDestinations.SEARCH) }
+        val back = ui.backAction("返回搜索结果") { showTab(RexMeeDestinations.SEARCH) }
         content.addView(back, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(14) })
         content.addView(ui.heading("资源详情"))
         val hero = ui.panel()

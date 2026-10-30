@@ -97,163 +97,55 @@ internal fun flatActionButton(
 }
 
 /**
- * Native 24×24dp outline icons used by all five destinations.
- *
- * Geometry and stroke widths are specified in a normalized 24-unit coordinate
- * space. Canvas is scaled once to density — NEVER scale the Paint's strokeWidth
- * as well. UI-01 did both, producing oversized, almost-solid icons on phones.
+ * App-owned icons reuse official Google Material Symbols Outlined VectorDrawable
+ * resources. No custom Canvas geometry, no Lucide and no runtime icon downloads.
  */
-internal class RexMeeTabIcon(context: Context, private val destination: Int, private val ink: Int) : View(context) {
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ink
-        strokeWidth = 1.8f // 24-unit design coordinates; canvas applies density once
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        style = Paint.Style.STROKE
+internal fun materialSymbolView(context: Context, resId: Int, ink: Int): android.widget.ImageView =
+    android.widget.ImageView(context).apply {
+        setImageResource(resId)
+        setColorFilter(ink)
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
     }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val unit = context.rexDp(1f)
-        val saved = canvas.save()
-        canvas.translate((width - 24f * unit) / 2f, (height - 24f * unit) / 2f)
-        canvas.scale(unit, unit)
-        when (destination) {
-            RexMeeDestinations.SEARCH -> {
-                canvas.drawCircle(10.8f, 10.8f, 7.0f, line)
-                canvas.drawLine(16f, 16f, 21f, 21f, line)
-            }
-            RexMeeDestinations.SOURCES -> {
-                // Globe: one unambiguous icon for all resource websites.
-                canvas.drawCircle(12f, 12f, 9f, line)
-                canvas.drawOval(8f, 3f, 16f, 21f, line)
-                canvas.drawLine(3f, 12f, 21f, 12f, line)
-            }
-            RexMeeDestinations.DRIVES -> {
-                val cloud = Path().apply {
-                    moveTo(7f, 19f)
-                    cubicTo(4.3f, 19f, 2.5f, 17.2f, 2.5f, 14.6f)
-                    cubicTo(2.5f, 12.3f, 4.2f, 10.3f, 6.5f, 10f)
-                    cubicTo(7.5f, 6.6f, 10.6f, 4.8f, 13.7f, 5.5f)
-                    cubicTo(16.2f, 6.1f, 18f, 8.1f, 18.2f, 10.5f)
-                    cubicTo(20.4f, 10.9f, 21.5f, 12.5f, 21.5f, 14.8f)
-                    cubicTo(21.5f, 17.3f, 19.8f, 19f, 17.2f, 19f)
-                    close()
-                }
-                canvas.drawPath(cloud, line)
-            }
-            RexMeeDestinations.ORGANIZE -> {
-                // Folder outline with a tab; no filled block geometry.
-                val folder = Path().apply {
-                    moveTo(3f, 7.5f)
-                    cubicTo(3f, 6.2f, 4f, 5.2f, 5.3f, 5.2f)
-                    lineTo(9.2f, 5.2f)
-                    lineTo(11.7f, 7.7f)
-                    lineTo(18.7f, 7.7f)
-                    cubicTo(20f, 7.7f, 21f, 8.7f, 21f, 10f)
-                    lineTo(21f, 18.1f)
-                    cubicTo(21f, 19.4f, 20f, 20.4f, 18.7f, 20.4f)
-                    lineTo(5.3f, 20.4f)
-                    cubicTo(4f, 20.4f, 3f, 19.4f, 3f, 18.1f)
-                    close()
-                }
-                canvas.drawPath(folder, line)
-            }
-            RexMeeDestinations.AI -> {
-                // Small constellation of simple 4-point sparkles, not a star badge.
-                val large = Path().apply {
-                    moveTo(14f, 4.5f)
-                    lineTo(16.1f, 9.9f)
-                    lineTo(21.5f, 12f)
-                    lineTo(16.1f, 14.1f)
-                    lineTo(14f, 19.5f)
-                    lineTo(11.9f, 14.1f)
-                    lineTo(6.5f, 12f)
-                    lineTo(11.9f, 9.9f)
-                    close()
-                }
-                val small = Path().apply {
-                    moveTo(5f, 2.5f); lineTo(5.7f, 4.3f)
-                    lineTo(7.5f, 5f); lineTo(5.7f, 5.7f)
-                    lineTo(5f, 7.5f); lineTo(4.3f, 5.7f)
-                    lineTo(2.5f, 5f); lineTo(4.3f, 4.3f); close()
-                }
-                canvas.drawPath(large, line)
-                canvas.drawPath(small, line)
-                canvas.drawLine(5f, 18f, 5f, 21f, line)
-                canvas.drawLine(3.5f, 19.5f, 6.5f, 19.5f, line)
-            }
+internal class RexMeeTabIcon(context: Context, destination: Int, ink: Int) :
+    android.widget.ImageView(context) {
+    init {
+        val icon = when (destination) {
+            RexMeeDestinations.SEARCH -> com.rexmee.app.R.drawable.ms_search
+            RexMeeDestinations.SOURCES -> com.rexmee.app.R.drawable.ms_language
+            RexMeeDestinations.DRIVES -> com.rexmee.app.R.drawable.ms_cloud
+            RexMeeDestinations.ORGANIZE -> com.rexmee.app.R.drawable.ms_folder
+            RexMeeDestinations.AI -> com.rexmee.app.R.drawable.ms_auto_awesome
+            else -> com.rexmee.app.R.drawable.ms_draft
         }
-        canvas.restoreToCount(saved)
+        setImageResource(icon)
+        setColorFilter(ink)
+        scaleType = ScaleType.FIT_CENTER
     }
 }
 
-/** Navigation drawer glyph: standard 24-unit 3-stroke menu, same stroke weight as tab icons. */
-internal class RexMeeMenuIcon(context: Context, ink: Int) : View(context) {
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ink
-        strokeWidth = 1.8f
-        strokeCap = Paint.Cap.ROUND
-        style = Paint.Style.STROKE
-    }
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val unit = context.rexDp(1f)
-        val saved = canvas.save()
-        canvas.translate((width - 24f * unit) / 2f, (height - 24f * unit) / 2f)
-        canvas.scale(unit, unit)
-        for (y in floatArrayOf(6.5f, 12f, 17.5f)) canvas.drawLine(4f, y, 20f, y, stroke)
-        canvas.restoreToCount(saved)
+internal class RexMeeMenuIcon(context: Context, ink: Int) :
+    android.widget.ImageView(context) {
+    init {
+        setImageResource(com.rexmee.app.R.drawable.ms_menu)
+        setColorFilter(ink)
+        scaleType = ScaleType.FIT_CENTER
     }
 }
 
-/** Browser toolbar: five 24-unit outlines; no large textual button backplates. */
 internal enum class BrowserAction { CLOSE, BACK, FORWARD, RELOAD, EXTERNAL }
-internal class RexMeeBrowserIcon(context: Context, private val action: BrowserAction, ink: Int) : View(context) {
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ink
-        strokeWidth = 1.8f
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        style = Paint.Style.STROKE
-    }
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val unit = context.rexDp(1f)
-        val save = canvas.save()
-        canvas.translate((width - 24f * unit) / 2f, (height - 24f * unit) / 2f)
-        canvas.scale(unit, unit)
-        when (action) {
-            BrowserAction.CLOSE -> {
-                canvas.drawLine(5f, 5f, 19f, 19f, stroke)
-                canvas.drawLine(19f, 5f, 5f, 19f, stroke)
-            }
-            BrowserAction.BACK -> {
-                canvas.drawLine(19f, 12f, 5f, 12f, stroke)
-                canvas.drawLine(11f, 6f, 5f, 12f, stroke)
-                canvas.drawLine(5f, 12f, 11f, 18f, stroke)
-            }
-            BrowserAction.FORWARD -> {
-                canvas.drawLine(5f, 12f, 19f, 12f, stroke)
-                canvas.drawLine(13f, 6f, 19f, 12f, stroke)
-                canvas.drawLine(19f, 12f, 13f, 18f, stroke)
-            }
-            BrowserAction.RELOAD -> {
-                canvas.drawArc(4f, 4f, 20f, 20f, -45f, 290f, false, stroke)
-                canvas.drawLine(19f, 4.8f, 20.2f, 10f, stroke)
-                canvas.drawLine(20.2f, 10f, 15f, 8.9f, stroke)
-            }
-            BrowserAction.EXTERNAL -> {
-                canvas.drawLine(13f, 5f, 20f, 5f, stroke)
-                canvas.drawLine(20f, 5f, 20f, 12f, stroke)
-                canvas.drawLine(20f, 5f, 10f, 15f, stroke)
-                val box = Path().apply {
-                    moveTo(17f, 14.5f); lineTo(17f, 19f)
-                    lineTo(5f, 19f); lineTo(5f, 7f); lineTo(9.5f, 7f)
-                }
-                canvas.drawPath(box, stroke)
-            }
+internal class RexMeeBrowserIcon(context: Context, action: BrowserAction, ink: Int) :
+    android.widget.ImageView(context) {
+    init {
+        val icon = when (action) {
+            BrowserAction.CLOSE -> com.rexmee.app.R.drawable.ms_close
+            BrowserAction.BACK -> com.rexmee.app.R.drawable.ms_arrow_back
+            BrowserAction.FORWARD -> com.rexmee.app.R.drawable.ms_arrow_forward
+            BrowserAction.RELOAD -> com.rexmee.app.R.drawable.ms_refresh
+            BrowserAction.EXTERNAL -> com.rexmee.app.R.drawable.ms_open_in_new
         }
-        canvas.restoreToCount(save)
+        setImageResource(icon)
+        setColorFilter(ink)
+        scaleType = ScaleType.FIT_CENTER
     }
 }

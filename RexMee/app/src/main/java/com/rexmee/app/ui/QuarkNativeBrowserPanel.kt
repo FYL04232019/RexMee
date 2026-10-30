@@ -2,11 +2,6 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.view.Gravity
 import android.text.TextUtils
 import android.view.View
 import android.webkit.CookieManager
@@ -206,17 +201,13 @@ internal class QuarkNativeBrowserPanel(
             isFocusable = true
             contentDescription = (if (entry.isDirectory) "文件夹 " else "文件 ") + entry.name
         }
-        val icon: View = if (entry.isDirectory) {
-            // Preserve the already accepted folder glyph exactly.
-            QuarkFileGlyph(activity, true, colors.accent)
-        } else {
-            ImageView(activity).apply {
-                // Official Lucide vector assets packaged locally. Never loaded from the network.
-                setImageResource(QuarkFileTypeIcons.resourceFor(entry.name))
-                setColorFilter(colors.secondaryText)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "文件类型"
-            }
+        val icon: View = ImageView(activity).apply {
+            // Official Google Material Symbols Outlined for folders and every file type.
+            setImageResource(if (entry.isDirectory)
+                com.rexmee.app.R.drawable.ms_folder else QuarkFileTypeIcons.resourceFor(entry.name))
+            setColorFilter(if (entry.isDirectory) colors.accent else colors.secondaryText)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = if (entry.isDirectory) "文件夹" else "文件类型"
         }
         row.addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
             rightMargin = dp(12)
@@ -230,9 +221,9 @@ internal class QuarkNativeBrowserPanel(
         texts.addView(ui.caption(detail + (date(entry.updatedAtMillis)?.let { " · " + it } ?: "")))
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
         if (entry.isDirectory) {
-            row.addView(ui.text("›", 20f, secondary = true).apply {
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(dp(20), dp(32)))
+            row.addView(materialSymbolView(activity,
+                com.rexmee.app.R.drawable.ms_chevron_right, colors.secondaryText),
+                LinearLayout.LayoutParams(dp(20), dp(32)))
             row.setOnClickListener { enter(entry) }
         } else {
             row.setOnClickListener {
@@ -249,93 +240,32 @@ internal class QuarkNativeBrowserPanel(
 }
 
 
-/** Folder and document icons use the same 24-unit / 1.8-stroke system as RexMee tabs. */
-internal class QuarkFileGlyph(context: Context, private val folder: Boolean, ink: Int) :
-    android.view.View(context) {
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ink
-        strokeWidth = 1.8f
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        style = Paint.Style.STROKE
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val unit = minOf(width, height) / 24f
-        if (unit <= 0f) return
-        val saved = canvas.save()
-        canvas.translate((width - 24 * unit) / 2f, (height - 24 * unit) / 2f)
-        canvas.scale(unit, unit)
-        if (folder) {
-            val outline = Path().apply {
-                moveTo(3f, 7.5f)
-                cubicTo(3f, 6.2f, 4f, 5.2f, 5.3f, 5.2f)
-                lineTo(9.2f, 5.2f)
-                lineTo(11.7f, 7.7f)
-                lineTo(18.7f, 7.7f)
-                cubicTo(20f, 7.7f, 21f, 8.7f, 21f, 10f)
-                lineTo(21f, 18.1f)
-                cubicTo(21f, 19.4f, 20f, 20.4f, 18.7f, 20.4f)
-                lineTo(5.3f, 20.4f)
-                cubicTo(4f, 20.4f, 3f, 19.4f, 3f, 18.1f)
-                close()
-            }
-            canvas.drawPath(outline, stroke)
-        } else {
-            val sheet = Path().apply {
-                moveTo(6f, 2.8f)
-                lineTo(14f, 2.8f)
-                lineTo(19f, 7.8f)
-                lineTo(19f, 19f)
-                cubicTo(19f, 20.2f, 18.2f, 21f, 17f, 21f)
-                lineTo(6f, 21f)
-                cubicTo(4.8f, 21f, 4f, 20.2f, 4f, 19f)
-                lineTo(4f, 5f)
-                cubicTo(4f, 3.8f, 4.8f, 2.8f, 6f, 2.8f)
-                close()
-            }
-            canvas.drawPath(sheet, stroke)
-            val corner = Path().apply {
-                moveTo(14f, 3f)
-                lineTo(14f, 8f)
-                lineTo(19f, 8f)
-            }
-            canvas.drawPath(corner, stroke)
-            canvas.drawLine(8f, 12.5f, 15f, 12.5f, stroke)
-            canvas.drawLine(8f, 16.5f, 14f, 16.5f, stroke)
-        }
-        canvas.restoreToCount(saved)
-    }
-}
-
-
-/** Exact Lucide standard file-type vectors, selected by extension (case-insensitive). */
+/** Official Google Material Symbols Outlined by file extension (case-insensitive). */
 internal object QuarkFileTypeIcons {
     fun resourceFor(filename: String): Int {
         val extension = filename.substringAfterLast('.', "").lowercase(Locale.ROOT)
         return when (extension) {
             "mkv", "mp4", "avi", "mov", "wmv", "flv", "webm", "m4v", "m2ts", "mts", "mpg", "mpeg", "3gp" ->
-                com.rexmee.app.R.drawable.lucide_file_play
+                com.rexmee.app.R.drawable.ms_video_file
             "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "svg", "tif", "tiff" ->
-                com.rexmee.app.R.drawable.lucide_file_image
+                com.rexmee.app.R.drawable.ms_image
             "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst", "tgz", "iso" ->
-                com.rexmee.app.R.drawable.lucide_file_archive
+                com.rexmee.app.R.drawable.ms_folder_zip
             "apk", "aab", "apks", "xapk" ->
-                com.rexmee.app.R.drawable.lucide_package
+                com.rexmee.app.R.drawable.ms_apk_install
             "exe", "msi", "msix", "appimage", "dmg" ->
-                com.rexmee.app.R.drawable.lucide_app_window
+                com.rexmee.app.R.drawable.ms_terminal
             "mp3", "flac", "m4a", "aac", "wav", "ogg", "opus", "wma", "ape" ->
-                com.rexmee.app.R.drawable.lucide_file_music
+                com.rexmee.app.R.drawable.ms_graphic_eq
             "csv", "xls", "xlsx", "ods" ->
-                com.rexmee.app.R.drawable.lucide_file_spreadsheet
+                com.rexmee.app.R.drawable.ms_table_chart
             "json", "xml", "yaml", "yml", "js", "ts", "py", "sh", "bat", "cmd", "kt",
             "java", "html", "css", "php", "go", "rs", "strm" ->
-                com.rexmee.app.R.drawable.lucide_file_code
+                com.rexmee.app.R.drawable.ms_code
             "txt", "md", "pdf", "doc", "docx", "odt", "rtf", "srt", "ass", "ssa", "vtt",
             "epub", "mobi" ->
-                com.rexmee.app.R.drawable.lucide_file_text
-            else -> com.rexmee.app.R.drawable.lucide_file
+                com.rexmee.app.R.drawable.ms_description
+            else -> com.rexmee.app.R.drawable.ms_draft
         }
     }
 }

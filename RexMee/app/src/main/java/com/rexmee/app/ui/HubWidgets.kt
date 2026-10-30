@@ -8,6 +8,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.FrameLayout
 
 /** UI-03: theme-aware panels shared by Sources, Drives, Organize and AI.
  * Presentation only: all persistent data and side effects remain in their existing owners.
@@ -40,6 +41,31 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         flatActionButton(context, value,
             if (primary) colors.buttonText else colors.accent,
             if (primary) colors.accent else colors.selected, 13f, onClick)
+    /** App-owned icon controls only use bundled Google Material Symbols vectors. */
+    fun iconAction(resource: Int, description: String, onClick: () -> Unit): FrameLayout =
+        FrameLayout(context).apply {
+            background = roundedFill(context, colors.selected, 12f)
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            addView(materialSymbolView(context, resource, colors.accent),
+                FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER))
+            setOnClickListener { onClick() }
+        }
+
+    fun backAction(label: String, onClick: () -> Unit): LinearLayout =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = roundedFill(context, colors.selected, 12f)
+            contentDescription = "返回" + label
+            isClickable = true
+            isFocusable = true
+            addView(materialSymbolView(context, com.rexmee.app.R.drawable.ms_arrow_back, colors.accent),
+                LinearLayout.LayoutParams(px(20), px(20)).apply { rightMargin = px(6) })
+            addView(text(label, 13f).apply { setTextColor(colors.accent) })
+            setOnClickListener { onClick() }
+        }
     fun input(hintValue: String, multiline: Boolean = false) = flatTextInput(context, colors).apply {
         hint = hintValue
         if (multiline) {
