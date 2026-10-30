@@ -489,9 +489,7 @@ class MainActivity : Activity() {
             body.addView(muted("显示 3–5 个主入口。隐藏的模块仍可从左侧导航「全部功能」进入。"))
             body.addView(label("显示与排序", 17f, true))
             draft.order.forEach { id ->
-                val row = LinearLayout(this).apply {
-                    gravity = android.view.Gravity.CENTER_VERTICAL
-                    orientation = LinearLayout.HORIZONTAL
+                val row = RexMeeActionRow(this).apply {
                     setPadding(0, dp(5), 0, dp(5))
                 }
                 val check = CheckBox(this).apply {

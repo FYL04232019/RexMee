@@ -75,10 +75,8 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
                 android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         } else { isSingleLine = true }
     }
-    fun row() = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-    }
+    // All app-owned horizontal action bars share an 8dp minimum control gap.
+    fun row(): LinearLayout = RexMeeActionRow(context)
     fun threadLabel(value: String) = text(value, 14f, true).apply {
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END

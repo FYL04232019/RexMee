@@ -96,10 +96,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         }
         content.addView(title, LinearLayout.LayoutParams(-1, dp(35)))
 
-        val tools = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-        }
+        val tools = RexMeeActionRow(activity)
         fun navButton(iconRes: Int, description: String): ImageButton = ImageButton(activity).apply {
             // The actual graphic is an official Google Material Symbols Outlined vector.
             setImageResource(iconRes)
@@ -179,8 +176,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         // WebView fills remaining dialog height; no fixed 410dp browsing window.
         content.addView(site, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val footer = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val footer = RexMeeActionRow(activity).apply {
             gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
         }
         val cancel = Button(activity).apply {

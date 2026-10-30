@@ -74,8 +74,6 @@ internal class SearchWidgets(private val context: Context, private val colors: R
 
     fun divider(): View = View(context).apply { setBackgroundColor(colors.outline) }
 
-    fun row(): LinearLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-    }
+    // Match Sources/Drives: adjacent clickable controls never share a visual edge.
+    fun row(): LinearLayout = RexMeeActionRow(context)
 }
