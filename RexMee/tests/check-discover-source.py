@@ -32,7 +32,7 @@ assert 'https://$API_HOST/3/' in core and 'Authorization", "Bearer $token"' in c
 assert 'requestMethod = "GET"' in core and 'instanceFollowRedirects = false' in core
 assert 'image.tmdb.org/t/p/w342' in core
 assert 'DiscoveryCategory.TRENDING' in panel
-assert 'searchResource(movie.title)' in panel and 'searchResource("")' in panel
+assert 'searchResource(movie.title)' in panel and 'searchResource("")' not in panel
 assert 'This product uses the TMDB API but is not endorsed or certified by TMDB.' in tmdb_settings
 assert 'TMDB 评分，不是豆瓣评分' in tmdb_settings
 assert 'This product uses the TMDB API but is not endorsed or certified by TMDB.' not in panel
@@ -82,12 +82,14 @@ assert 'LinearLayout.LayoutParams(0, dp(18), 1f)' in panel
 assert 'col.addView(ui.text(movie.title' not in panel
 assert 'GradientDrawable.Orientation.BOTTOM_TOP' in panel
 assert 'FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM)' in panel
-assert 'val searchButton = FrameLayout(activity)' in panel
-assert 'com.rexmee.app.R.drawable.ms_search' in panel
-assert 'materialSymbolView(activity,' in panel
-assert 'searchResource("")' in panel
-assert 'ui.action("搜索资源")' not in panel
-assert 'bottomMargin = dp(14)' in panel
+assert 'val searchButton = FrameLayout(activity)' not in panel
+assert 'ui.heading("发现")' not in panel
+assert 'com.rexmee.app.R.drawable.ms_search' in main
+assert 'setMainToolbar(index)' in main
+assert 'actionLabel = "搜索资源"' in main
+assert 'siteQuery = ""' in main
+assert 'panel.addView(strip, LinearLayout.LayoutParams(-1, -2).apply {' in panel
+assert 'bottomMargin = dp(10)' in panel
 assert 'col.addView(ui.caption(' not in panel
 assert 'TMDB %.1f' not in panel and ' · TMDB · ' not in panel
 assert 'https://movie.douban.com' not in panel
@@ -98,4 +100,4 @@ assert 'Discover is the main destination' in main
 assert 'python3 tests/check-discover-source.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 # Version identity is validated centrally in the signed Release workflow.
-print('PASS M6-14H separated Discover header, native search icon and single-line poster title/year footer')
+print('PASS M6-14I Discover under shared primary toolbar, poster metadata and source search intact')
