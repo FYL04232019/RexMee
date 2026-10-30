@@ -1,0 +1,101 @@
+package com.rexmee.app.core
+
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+
+data class DiscoveryTitle(val id: Int, val title: String, val originalTitle: String,
+    val overview: String, val year: String, val rating: Double?,
+    val posterPath: String?, val mediaType: String)
+data class DiscoveryResult(val titles: List<DiscoveryTitle>, val totalPages: Int)
+enum class DiscoveryCategory(val label: String, val path: String) {
+    TRENDING("本周热门", "trending/all/week"),
+    MOVIES("热门电影", "movie/popular"),
+    SERIES("热门剧集", "tv/popular"),
+    TOP_RATED("高分电影", "movie/top_rated")
+}
+enum class DiscoveryFailure { NETWORK, AUTH, RATE_LIMIT, UNEXPECTED }
+class DiscoveryException(val type: DiscoveryFailure) : Exception()
+
+/** TMDB read-only metadata. Never attribute its scores to Douban. */
+object DiscoveryCatalog {
+    private const val API_HOST = "api.themoviedb.org"
+    private val POSTER = Regex("/[A-Za-z0-9_.-]{1,180}")
+
+    fun posterUrl(path: String?): URL? {
+        if (path == null || !POSTER.matches(path)) return null
+        return URL("https://image.tmdb.org/t/p/w342$path")
+    }
+
+    fun load(category: DiscoveryCategory, page: Int, token: String): DiscoveryResult {
+        require(page in 1..20)
+        require(token.isNotBlank() && token.length <= 4096 && token.none { it == '\r' || it == '\n' })
+        val url = URL("https://$API_HOST/3/${category.path}?language=zh-CN&page=$page")
+        require(url.protocol == "https" && url.host == API_HOST && url.port == -1)
+        var conn: HttpsURLConnection? = null
+        try {
+            conn = (url.openConnection() as HttpsURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = 12000
+                readTimeout = 12000
+                useCaches = false
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Accept", "application/json")
+            }
+            when (conn.responseCode) {
+                401, 403 -> throw DiscoveryException(DiscoveryFailure.AUTH)
+                429 -> throw DiscoveryException(DiscoveryFailure.RATE_LIMIT)
+                200 -> {}
+                else -> throw DiscoveryException(DiscoveryFailure.NETWORK)
+            }
+            val body = conn.inputStream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    if (out.size() + n > 1024 * 1024)
+                        throw DiscoveryException(DiscoveryFailure.UNEXPECTED)
+                    out.write(buffer, 0, n)
+                }
+                out.toString("UTF-8")
+            }
+            return parse(body, category)
+        } catch (e: DiscoveryException) { throw e }
+        catch (_: Exception) { throw DiscoveryException(DiscoveryFailure.NETWORK) }
+        finally { conn?.disconnect() }
+    }
+
+    fun parse(body: String, category: DiscoveryCategory): DiscoveryResult {
+        val json = try { JSONObject(body) }
+            catch (_: Exception) { throw DiscoveryException(DiscoveryFailure.UNEXPECTED) }
+        val array = json.optJSONArray("results") ?: throw DiscoveryException(DiscoveryFailure.UNEXPECTED)
+        val items = ArrayList<DiscoveryTitle>()
+        val seen = HashSet<String>()
+        for (i in 0 until array.length()) {
+            val row = array.optJSONObject(i) ?: continue
+            if (row.optBoolean("adult", false)) continue
+            val kind = when (category) {
+                DiscoveryCategory.MOVIES, DiscoveryCategory.TOP_RATED -> "movie"
+                DiscoveryCategory.SERIES -> "tv"
+                else -> row.optString("media_type")
+            }
+            if (kind != "movie" && kind != "tv") continue
+            val id = row.optInt("id", 0)
+            val title = (if (kind == "movie") row.optString("title") else row.optString("name")).trim()
+            if (id <= 0 || title.isBlank() || !seen.add("$kind:$id")) continue
+            val original = if (kind == "movie") row.optString("original_title") else row.optString("original_name")
+            val date = if (kind == "movie") row.optString("release_date") else row.optString("first_air_date")
+            val year = if (date.length >= 4) date.substring(0, 4) else ""
+            val rating = row.optDouble("vote_average", Double.NaN).takeIf {
+                it.isFinite() && it in 0.0..10.0 && row.optInt("vote_count", 0) > 0
+            }
+            val poster = row.optString("poster_path").takeIf { POSTER.matches(it) }
+            items.add(DiscoveryTitle(id, title.take(180), original.take(180),
+                row.optString("overview").take(1200), year, rating, poster, kind))
+        }
+        return DiscoveryResult(items, json.optInt("total_pages", 1).coerceIn(1, 20))
+    }
+}

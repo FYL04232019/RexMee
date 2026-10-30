@@ -26,5 +26,5 @@ assert not any('toolbar.addView(button("'+x+'")' in ui for x in ('关闭','后�
 assert 'internal class RexMeeMenuIcon' in icons
 assert 'plugins.filter { it.id !in linked }' in core and 'singleOrNull()' in core
 assert 'com.rexmee.app.core.SourceHomeIndex' in ui
-assert 'versionCode = 63' in (root/'app/build.gradle.kts').read_text()
+assert 'versionCode = 64' in (root/'app/build.gradle.kts').read_text()
 print('PASS source cards, drawer, native-only site operations')

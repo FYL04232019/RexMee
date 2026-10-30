@@ -83,6 +83,7 @@ import com.rexmee.app.storage.AccountRecord
 import com.rexmee.app.storage.AccountStore
 import com.rexmee.app.storage.AiSettingsStore
 import com.rexmee.app.storage.NavigationPreferences
+import com.rexmee.app.storage.DiscoverySettingsStore
 import com.rexmee.app.core.RexMeeDestinations
 import com.rexmee.app.core.NavigationConfig
 import com.rexmee.app.core.NavigationPolicy
@@ -120,7 +121,6 @@ class MainActivity : Activity() {
     private var gestureStartY = 0f
     private lateinit var aiSettings: AiSettingsStore
     private lateinit var homeScroll: ScrollView
-    private lateinit var discoveryHost: FrameLayout
     private lateinit var navigationPrefs: NavigationPreferences
     private var navigationConfig = NavigationPolicy.default
     private var palette = RexMeeColors.forDark(false)
@@ -134,6 +134,7 @@ class MainActivity : Activity() {
     private data class SiteResultItem(val hit: ResourceHit, val tags: List<String>, val author: String? = null)
     private var siteQuery = ""
     private var discoveryMode = true
+    private lateinit var discoverySettings: DiscoverySettingsStore
     private var activeDiscoveryPanel: DiscoveryPanel? = null
     private var siteStatus = ""
     private var siteItems = emptyList<SiteResultItem>()
@@ -173,13 +174,7 @@ class MainActivity : Activity() {
         sitePluginRuntime = SitePluginRuntime { sitePluginStore.registry() }
         activeSearchPluginId = sitePluginStore.defaultPluginId()
         aiSettings = AiSettingsStore(this)
-        // Retire obsolete TMDB credentials once; other stored credentials are untouched.
-        val migrations = getSharedPreferences("rexmee.migrations.v1", Context.MODE_PRIVATE)
-        if (!migrations.getBoolean("removed_tmdb_discover", false)) {
-            val cleared = getSharedPreferences("rexmee.discovery.v1", Context.MODE_PRIVATE)
-                .edit().clear().commit()
-            if (cleared) migrations.edit().putBoolean("removed_tmdb_discover", true).apply()
-        }
+        discoverySettings = DiscoverySettingsStore(this)
         updateColors()
         CookieManager.getInstance().setAcceptCookie(true)
         buildShell()
@@ -214,8 +209,6 @@ class MainActivity : Activity() {
             webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
             showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
             activeDriveDetail != null -> if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
-            activeTab == RexMeeDestinations.SEARCH && discoveryMode &&
-                activeDiscoveryPanel?.goBack() == true -> Unit
             activeTab == RexMeeDestinations.SEARCH && !discoveryMode && siteDetailId == null -> {
                 discoveryMode = true
                 showTab(RexMeeDestinations.SEARCH)
@@ -291,14 +284,7 @@ class MainActivity : Activity() {
             addView(content)
             setBackgroundColor(palette.background)
         }
-        val pageArea = FrameLayout(this)
-        pageArea.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
-        discoveryHost = FrameLayout(this).apply {
-            visibility = View.GONE
-            setBackgroundColor(palette.background)
-        }
-        pageArea.addView(discoveryHost, FrameLayout.LayoutParams(-1, -1))
-        home.addView(pageArea, LinearLayout.LayoutParams(-1, 0, 1f))
+        home.addView(homeScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val edge = View(this).apply { setBackgroundColor(palette.outline) }
         home.addView(edge, LinearLayout.LayoutParams(-1, dp(1)))
         tabs = LinearLayout(this).apply {
@@ -400,16 +386,13 @@ class MainActivity : Activity() {
 
     private fun showAbout() {
         AlertDialog.Builder(this).setTitle("关于 RexMee")
-            .setMessage("RexMee · 通过豆瓣官方网页发现影视，使用现有资源站搜索和夸克转存。豆瓣网页内容由豆瓣提供，RexMee 不抓取或复制其评分、海报及榜单。")
+            .setMessage("RexMee · 发现影视、搜索资源站、网盘转存、整理与 AI。影视元数据来自 TMDB；This product uses the TMDB API but is not endorsed or certified by TMDB.")
             .setPositiveButton("关闭", null).show()
     }
 
     private fun showTab(index: Int) {
         activeDiscoveryPanel?.dispose()
         activeDiscoveryPanel = null
-        discoveryHost.removeAllViews()
-        discoveryHost.visibility = View.GONE
-        homeScroll.visibility = View.VISIBLE
         activeQuarkVerificationStatus = null
         activeQuarkBrowser?.dispose()
         activeQuarkBrowser = null
@@ -2324,15 +2307,13 @@ class MainActivity : Activity() {
     /** Discover is the main destination. Resource search stays a nested screen. */
     private fun showSearch() {
         if (discoveryMode) {
-            val panel = DiscoveryPanel(this, palette) { title ->
+            val panel = DiscoveryPanel(this, palette, discoverySettings) { title ->
                 siteQuery = title
                 discoveryMode = false
                 showTab(RexMeeDestinations.SEARCH)
             }
             activeDiscoveryPanel = panel
-            homeScroll.visibility = View.GONE
-            discoveryHost.visibility = View.VISIBLE
-            panel.attach(discoveryHost)
+            panel.attach(content)
             return
         }
         siteDetailId = null
