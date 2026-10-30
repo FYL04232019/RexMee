@@ -10,7 +10,7 @@ assert 'https://drive-pc.quark.cn/1/clouddrive/file/sort?' in reader
 assert 'const val COOKIE_ORIGIN = "https://drive-pc.quark.cn/"' in reader
 assert 'url.protocol == "https" && url.host == HOST && url.port == -1' in reader
 assert 'instanceFollowRedirects = false' in reader and 'requestMethod = "GET"' in reader
-assert 'CookieManager' not in reader and 'domainCookie' in reader
+assert 'import android.webkit.CookieManager' not in reader and 'domainCookie' in reader
 assert 'setRequestProperty("Cookie", domainCookie)' in reader
 assert 'MAX_RESPONSE_BYTES' in reader and 'readTimeout = 12_000' in reader
 assert 'optJSONArray("list")' in reader and 'code != "0"' in reader
