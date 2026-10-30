@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 65
-        versionName = "0.6.28-m6-14c-tmdb-settings"
+        versionCode = 66
+        versionName = "0.6.29-m6-14d-poster-cards"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

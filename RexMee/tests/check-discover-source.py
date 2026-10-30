@@ -44,6 +44,17 @@ assert 'fun token()' in store and 'fun clear()' in store
 assert 'action("测试连接")' in tmdb_settings
 assert 'action("清除令牌")' in tmdb_settings
 assert 'fun dispose()' in panel
+# M6-14D: poster-only metadata overlays and theme-safe rounded frame.
+assert 'clipToOutline = true' in panel
+assert 'FrameLayout.LayoutParams(-2, dp(23), Gravity.TOP or Gravity.START)' in panel
+assert 'FrameLayout.LayoutParams(-2, dp(23), Gravity.TOP or Gravity.END)' in panel
+assert 'FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END)' in panel
+assert 'if (isSeries) "剧集" else "电影"' in panel
+assert 'String.format(Locale.US, "%.1f", score)' in panel
+assert 'android.R.drawable.btn_star_big_on' in panel
+assert 'ui.text(movie.title, 13f, true)' in panel
+assert 'col.addView(ui.caption(' not in panel
+assert 'TMDB %.1f' not in panel and ' · TMDB · ' not in panel
 assert 'https://movie.douban.com' not in panel
 assert 'removed_tmdb_discover' not in main
 assert 'discoveryHost' not in main
@@ -52,4 +63,4 @@ assert 'Discover is the main destination' in main
 assert 'python3 tests/check-discover-source.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 # Version identity is validated centrally in the signed Release workflow.
-print('PASS M6-14C TMDB settings in drawer, real authenticated discovery and resource search preserved')
+print('PASS M6-14D native poster overlays, rounded masks, TMDB settings and resource search preserved')
