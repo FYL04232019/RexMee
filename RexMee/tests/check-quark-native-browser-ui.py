@@ -20,7 +20,7 @@ assert 'QuarkWebSessionReader.probe(cookie, ua)' in verify
 assert 'quarkWebReadGeneration' in verify
 assert 'class QuarkFileGlyph' in files
 assert 'strokeWidth = 1.8f' in files and 'canvas.drawPath(' in files
-assert 'QuarkFileGlyph(activity, entry.isDirectory' in files
+assert 'QuarkFileGlyph(activity, true, colors.accent)' in files
 assert 'android.R.drawable.ic_menu_agenda' not in files
 assert 'android.R.drawable.ic_menu_save' not in files
 assert 'minimumHeight = dp(60)' in files

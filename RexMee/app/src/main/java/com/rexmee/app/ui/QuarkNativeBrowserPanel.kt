@@ -12,6 +12,7 @@ import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkDriveBrowser
@@ -205,8 +206,18 @@ internal class QuarkNativeBrowserPanel(
             isFocusable = true
             contentDescription = (if (entry.isDirectory) "文件夹 " else "文件 ") + entry.name
         }
-        val icon = QuarkFileGlyph(activity, entry.isDirectory,
-            if (entry.isDirectory) colors.accent else colors.secondaryText)
+        val icon: View = if (entry.isDirectory) {
+            // Preserve the already accepted folder glyph exactly.
+            QuarkFileGlyph(activity, true, colors.accent)
+        } else {
+            ImageView(activity).apply {
+                // Official Lucide vector assets packaged locally. Never loaded from the network.
+                setImageResource(QuarkFileTypeIcons.resourceFor(entry.name))
+                setColorFilter(colors.secondaryText)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "文件类型"
+            }
+        }
         row.addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
             rightMargin = dp(12)
         })
@@ -295,5 +306,36 @@ internal class QuarkFileGlyph(context: Context, private val folder: Boolean, ink
             canvas.drawLine(8f, 16.5f, 14f, 16.5f, stroke)
         }
         canvas.restoreToCount(saved)
+    }
+}
+
+
+/** Exact Lucide standard file-type vectors, selected by extension (case-insensitive). */
+internal object QuarkFileTypeIcons {
+    fun resourceFor(filename: String): Int {
+        val extension = filename.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return when (extension) {
+            "mkv", "mp4", "avi", "mov", "wmv", "flv", "webm", "m4v", "m2ts", "mts", "mpg", "mpeg", "3gp" ->
+                com.rexmee.app.R.drawable.lucide_file_play
+            "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "svg", "tif", "tiff" ->
+                com.rexmee.app.R.drawable.lucide_file_image
+            "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst", "tgz", "iso" ->
+                com.rexmee.app.R.drawable.lucide_file_archive
+            "apk", "aab", "apks", "xapk" ->
+                com.rexmee.app.R.drawable.lucide_package
+            "exe", "msi", "msix", "appimage", "dmg" ->
+                com.rexmee.app.R.drawable.lucide_app_window
+            "mp3", "flac", "m4a", "aac", "wav", "ogg", "opus", "wma", "ape" ->
+                com.rexmee.app.R.drawable.lucide_file_music
+            "csv", "xls", "xlsx", "ods" ->
+                com.rexmee.app.R.drawable.lucide_file_spreadsheet
+            "json", "xml", "yaml", "yml", "js", "ts", "py", "sh", "bat", "cmd", "kt",
+            "java", "html", "css", "php", "go", "rs", "strm" ->
+                com.rexmee.app.R.drawable.lucide_file_code
+            "txt", "md", "pdf", "doc", "docx", "odt", "rtf", "srt", "ass", "ssa", "vtt",
+            "epub", "mobi" ->
+                com.rexmee.app.R.drawable.lucide_file_text
+            else -> com.rexmee.app.R.drawable.lucide_file
+        }
     }
 }
