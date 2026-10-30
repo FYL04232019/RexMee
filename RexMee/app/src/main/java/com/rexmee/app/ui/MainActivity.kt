@@ -1422,11 +1422,17 @@ class MainActivity : Activity() {
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         view.webChromeClient = WebChromeClient()
-        fun updateThreadAndReturnIfReady() {
+        fun updateThreadAndReturnIfReady(onChecked: (SiteThreadState) -> Unit = {}) {
             if (!siteThread || webView !== view || request != siteRequest) return
             if (currentThreadId(view.url) != requestedThreadId) return
-            inspectSiteThread(view, request, threadStatus, threadCopy, false) {
-                if (autoReturnOnLinks && webView === view && request == siteRequest) {
+            inspectSiteThread(view, request, threadStatus, threadCopy, false) { checked ->
+                if (webView !== view || request != siteRequest) return@inspectSiteThread
+                onChecked(checked)
+                // After a submitted reply, first reload the GET thread: POST/old
+                // DOM must never be interpreted as a verified unlock.
+                if (autoReturnOnLinks && webView === view && request == siteRequest &&
+                    checked.state in setOf("LINK_AVAILABLE", "NO_LINK_VISIBLE") &&
+                    (!replySubmitted || reloadCount > 0)) {
                     autoReturnOnLinks = false
                     closeBrowser()
                     showTab(RexMeeDestinations.SEARCH)
@@ -1445,13 +1451,15 @@ class MainActivity : Activity() {
                     if (!autoReturnOnLinks || webView !== view || request != siteRequest ||
                         isFinishing || isDestroyed) return
                     if (currentThreadId(view.url) == requestedThreadId) {
-                        updateThreadAndReturnIfReady()
                         if (replySubmitted && reloadCount < 3) {
                             reloadCount++
-                            // Each retry fetches the *real original post*, not stale DOM.
+                            // Only a fresh GET of the exact original thread can
+                            // verify that the reply restriction has disappeared.
                             handler.postDelayed({
                                 if (autoReturnOnLinks && webView === view && request == siteRequest &&
-                                    currentThreadId(view.url) == requestedThreadId) view.reload()
+                                    currentThreadId(view.url) == requestedThreadId &&
+                                    requestedThreadId != null && threadReadRules != null)
+                                    view.loadUrl(threadReadRules.threadUrl(threadBase, requestedThreadId))
                             }, 1300L)
                         }
                     } else if (replySubmitted && reloadCount < 3) {
@@ -1464,7 +1472,7 @@ class MainActivity : Activity() {
                     }
                     if (reloadCount < 3 || !replySubmitted) handler.postDelayed(this, 4300L)
                     else if (autoReturnOnLinks) {
-                        threadStatus?.text = "尚未从原帖取得分享链接。若验证码或回帖失败，请按网站提示重新操作。"
+                        threadStatus?.text = "原帖尚未确认解锁；若仍提示回复，请检查验证码和回帖状态后重新验证。"
                     }
                 }
             }
@@ -1557,33 +1565,40 @@ class MainActivity : Activity() {
                 }
                 if (siteThread && currentThreadId(url) != null &&
                     currentThreadId(url) == requestedThreadId) {
-                    updateThreadAndReturnIfReady()
-                    // Only one prefill attempt per selected reply, never auto-post.
-                    val choice = pendingQuickReply
-                    if (choice != null) {
-                        pendingQuickReply = null
-                        val script = if (threadReadRules != null && threadReplyRules != null &&
-                            requestedThreadId != null)
-                            threadReplyRules.prefillJs(threadBase, threadReadRules, requestedThreadId, choice)
-                        else return
-                        view.evaluateJavascript(script) { encoded ->
-                            if (webView !== view || request != siteRequest) return@evaluateJavascript
-                            val state = try {
-                                val jsonText = JSONTokener(encoded).nextValue() as String
-                                JSONObject(jsonText).optString("state")
-                            } catch (_: Exception) { "ERROR" }
-                            if (state == "READY") {
-                                threadStatus?.text = "快捷回复已预填。请在验证码对话框中输入图片文字，确认后由网站提交回帖。"
-                                showSiteReplyDialog(view, request, requestedThreadId!!, choice,
-                                    threadBase, threadReadRules!!, threadReplyRules!!) {
-                                    replySubmitted = true
-                                    reloadCount = 0
-                                    threadStatus?.text = "已请求网站提交回复，正在等待并重新读取原帖；仅提取实际可见链接。"
-                                    beginReplyMonitor()
+                    updateThreadAndReturnIfReady { checked ->
+                        // The site-owned reply form is available ONLY when the
+                        // reply-only precheck confirms an active restriction.
+                        if (checked.state == "REPLY_REQUIRED") {
+                            val choice = pendingQuickReply
+                            if (choice != null) {
+                                pendingQuickReply = null
+                                if (threadReadRules != null && threadReplyRules != null &&
+                                    requestedThreadId != null) {
+                                    val script = threadReplyRules.prefillJs(
+                                        threadBase, threadReadRules, requestedThreadId, choice)
+                                    view.evaluateJavascript(script) { encoded ->
+                                        if (webView !== view || request != siteRequest) return@evaluateJavascript
+                                        val state = try {
+                                            val jsonText = JSONTokener(encoded).nextValue() as String
+                                            JSONObject(jsonText).optString("state")
+                                        } catch (_: Exception) { "ERROR" }
+                                        if (state == "READY") {
+                                            threadStatus?.text = "快捷回复已预填。请填写验证码并确认提交。"
+                                            showSiteReplyDialog(view, request, requestedThreadId, choice,
+                                                threadBase, threadReadRules, threadReplyRules) {
+                                                replySubmitted = true
+                                                reloadCount = 0
+                                                threadStatus?.text = "回复已提交给网站，等待重新打开原帖验证解锁。"
+                                                beginReplyMonitor()
+                                            }
+                                        } else {
+                                            threadStatus?.text = "网站快捷回复未就绪（$state），请在原帖内手动回复。"
+                                        }
+                                    }
                                 }
-                            } else {
-                                threadStatus?.text = "网站快捷回复未就绪（$state），请在原帖内手动回复。"
                             }
+                        } else if (checked.state == "UNRECOGNIZED") {
+                            threadStatus?.text = "无法确认回复限制，已停止提取。请重新打开原帖检查。"
                         }
                     }
                 }
