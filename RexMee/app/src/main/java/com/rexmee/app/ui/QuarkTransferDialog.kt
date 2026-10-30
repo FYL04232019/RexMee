@@ -41,6 +41,9 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
     private var selectedParent = "0"
     private var destination: Folder? = null
     private var destinationPath = ""
+    private var destinationIsDefault = false
+    private var defaultLookupTicket = 0
+    private var defaultDestinationStatus = "正在查找默认目录：根目录 / Library…"
     private var stoken: String? = null
     private lateinit var share: QuarkShareRef
     private var cookie: String? = null
@@ -95,7 +98,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         status = ui.caption("正在读取真实分享内容…")
         breadcrumb = ui.caption("分享根目录")
         selectedLabel = ui.caption("尚未选择分享文件")
-        destinationLabel = ui.caption("未选择目标目录")
+        destinationLabel = ui.caption(defaultDestinationStatus)
         list = box()
         more = button("加载更多分享文件") { loadShare() }
         save = ui.action("确认转存所选文件", true) { confirmSave() }
@@ -150,13 +153,68 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
             }
         updateSelected()
         readTokenAndRoot()
+        resolveDefaultDestination()
+    }
+
+    /** Find an existing, exact-name folder in the real Quark drive root.
+     * The display path is not an ID: only a verified server FID may be saved to.
+     * Missing/unreadable/ambiguous paths never silently fall back to root.
+     */
+    private fun resolveDefaultDestination() {
+        if (closed || saving || destination != null) return
+        val lookup = ++defaultLookupTicket
+        defaultDestinationStatus = "正在查找默认目录：根目录 / Library…"
+        updateSelected()
+        session()
+        val c = cookie
+        val agent = ua
+        Thread {
+            var found: Folder? = null
+            var duplicate = false
+            var verified = false
+            var unreadable = false
+            for (page in 1..1000) {
+                val result = QuarkDriveBrowser.listFolder("0", page, c, agent)
+                if (result.status != QuarkWebReadStatus.VERIFIED_READ) {
+                    unreadable = true
+                    break
+                }
+                result.entries.filter { it.isDirectory && it.name == "Library" }.forEach { folder ->
+                    if (found != null && found!!.id != folder.fid) duplicate = true
+                    else found = Folder(folder.fid, folder.name)
+                }
+                if (duplicate) break
+                if (!result.hasMore) {
+                    verified = true
+                    break
+                }
+            }
+            activity.runOnUiThread {
+                if (closed || activity.isFinishing || activity.isDestroyed ||
+                    lookup != defaultLookupTicket || destination != null) return@runOnUiThread
+                if (verified && !duplicate && found != null) {
+                    destination = found
+                    destinationPath = "根目录 / Library"
+                    destinationIsDefault = true
+                    defaultDestinationStatus = ""
+                } else {
+                    defaultDestinationStatus = when {
+                        duplicate -> "根目录发现多个 Library 文件夹，请手动选择目标位置"
+                        verified -> "根目录未找到 Library；请先在夸克网盘创建此文件夹，或手动选择其他目录"
+                        unreadable -> "无法验证 /Library，请确认夸克电脑版已登录，或手动选择目录"
+                        else -> "默认目录查询未完成，请手动选择目标目录"
+                    }
+                }
+                updateSelected()
+            }
+        }.start()
     }
 
     private fun updateSelected() {
         if (!::selectedLabel.isInitialized) return
         selectedLabel.text = selected?.let { "分享文件：" + it.name } ?: "尚未选择分享文件"
-        destinationLabel.text = if (destination == null) "未选择目标目录"
-            else "目标位置：" + destinationPath
+        destinationLabel.text = if (destination == null) defaultDestinationStatus
+            else (if (destinationIsDefault) "默认目标：" else "目标位置：") + destinationPath
         save.isEnabled = selected != null && destination != null && stoken != null && !busy && !saving
     }
 
@@ -275,7 +333,9 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         holder.addView(up, 2)
         val choose = button("选择此文件夹") {
             if (!verified || inFlight || saving) return@button
+            defaultLookupTicket++ // Manual selection wins over any pending default lookup.
             destination = folders.last()
+            destinationIsDefault = false
             destinationPath = folders.joinToString(" / ") { it.label }
             updateSelected()
             picker.dismiss()
