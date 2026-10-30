@@ -15,7 +15,9 @@ for icon in ('explore','language','cloud','folder','auto_awesome','menu','close'
              'arrow_forward','refresh','open_in_new'):
     assert 'R.drawable.ms_'+icon in src
 assert 'ms_add' in main and 'ms_chevron_right' in main
-assert 'ui.iconAction(' in main and 'ui.backAction(' in main
+assert 'setToolbar(item.name,' in main and 'setToolbar("资源搜索", back = {' in main
+assert 'com.rexmee.app.R.drawable.ms_more_horiz' in main
+assert 'com.rexmee.app.R.drawable.ms_arrow_back' in main
 assert 'ms_more_horiz' in main
 assert 'R.drawable.ms_arrow_back' in dialog
 assert 'R.drawable.ms_arrow_forward' in dialog
