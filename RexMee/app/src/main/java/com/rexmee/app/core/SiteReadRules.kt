@@ -213,8 +213,77 @@ data class SiteReadRules(
               .filter(visible).map(function(el){return (el.innerText||'').trim().replace(/\s+/g,' ');})
               .filter(function(s){return s.length>=20 && s.length<=500 && /夸克/.test(s) &&
                 /\/~[A-Za-z0-9]{6,64}~:\//.test(s) && /(复制|口令|打开)/.test(s);}))).slice(0,5);
+            // Extract structured records in DOM order. A title, share and access
+            // code belong to their local group, never to a different resource.
+            const allowedLinks = new Set(links);
+            const allowedCommands = new Set(commands);
+            const entries = [];
+            const seen = new Set();
+            let title = '';
+            let pendingLink = null;
+            const titleLike = function(value) {
+              return value.length >= 8 && value.length <= 240 &&
+                !/^(?:链接|提取码|访问码|复制整段|您好|◎|IMDb|简介|剧情)/.test(value) &&
+                !/https?:\/\//.test(value) &&
+                /(?:19|20)[0-9]{2}|(?:720|1080|2160)p|BluRay|Remux|WEB[- .]?DL|x26[45]|4K|HDR|S[0-9]{2}E[0-9]{2}/i.test(value);
+            };
+            const blocks = Array.from(body.querySelectorAll('p,h2,h3,h4,h5,blockquote,.alert'));
+            blocks.filter(visible).forEach(function(block) {
+              const visibleText = (block.innerText || '').trim();
+              if (/^(?:P|H[2-5])$/.test(block.tagName) &&
+                  !block.querySelector('a[href]') && titleLike(visibleText)) {
+                title = visibleText.replace(/\s+/g, ' ');
+                pendingLink = null;
+                return;
+              }
+              const childAnchors = Array.from(block.querySelectorAll(${js(linkSelector)}))
+                .filter(visible).map(function(el){return el.href || '';});
+              const inlineUrls = visibleText.match(/https:\/\/pan\.quark\.cn\/s\/[A-Za-z0-9]+(?:\?pwd=[A-Za-z0-9]+)?/g) || [];
+              const found = Array.from(new Set(childAnchors.concat(inlineUrls)))
+                .filter(function(url){return allowedLinks.has(url);});
+              const added = [];
+              found.forEach(function(url) {
+                const key = 'url\u0000' + title + '\u0000' + url;
+                if (seen.has(key)) return;
+                seen.add(key);
+                const entry = {kind:'url',title:title,raw:url,passcode:''};
+                entries.push(entry);
+                added.push(entry);
+              });
+              if (added.length === 1) pendingLink = added[0];
+              else if (added.length > 1) pendingLink = null;
+              const localCodes = Array.from(new Set(Array.from(visibleText.matchAll(
+                /(?:提取码|访问码)\s*[:：]?\s*([A-Za-z0-9]{4,8})(?![A-Za-z0-9])/g
+              )).map(function(match){return match[1];})));
+              // A code after a single share, before the next resource title,
+              // belongs to that share. No cross-resource or multi-link guessing.
+              if (localCodes.length === 1 && pendingLink && !pendingLink.passcode) {
+                pendingLink.passcode = localCodes[0];
+                pendingLink = null;
+              }
+              const command = visibleText.replace(/\s+/g, ' ');
+              if (block.matches(${js(commandSelector)}) && allowedCommands.has(command)) {
+                const key = 'app\u0000' + title + '\u0000' + command;
+                if (!seen.has(key)) {
+                  entries.push({kind:'app',title:title,raw:command,passcode:''});
+                  seen.add(key);
+                }
+                pendingLink = null;
+              }
+            });
+            // Retain all vetted values if a site uses unusual markup. Such items
+            // have no invented title or password.
+            links.forEach(function(url) {
+              if (!entries.some(function(e){return e.kind === 'url' && e.raw === url;}))
+                entries.push({kind:'url',title:'',raw:url,passcode:''});
+            });
+            commands.forEach(function(command) {
+              if (!entries.some(function(e){return e.kind === 'app' && e.raw === command;}))
+                entries.push({kind:'app',title:'',raw:command,passcode:''});
+            });
             const state = (links.length || commands.length) ? 'LINK_AVAILABLE' : 'NO_LINK_VISIBLE';
-            return JSON.stringify({state:state,links:links,shareTexts:commands,passcode:passcode});
+            return JSON.stringify({state:state,links:links,shareTexts:commands,passcode:passcode,
+              entries:entries.slice(0,10)});
           } catch(e){return JSON.stringify({state:'UNRECOGNIZED',links:[],shareTexts:[]});}
         })();
         """.trimIndent()
