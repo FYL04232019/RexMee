@@ -228,7 +228,13 @@ data class SiteReadRules(
                 /(?:19|20)[0-9]{2}|(?:720|1080|2160)p|BluRay|Remux|WEB[- .]?DL|x26[45]|4K|HDR|S[0-9]{2}E[0-9]{2}/i.test(value);
             };
             const blocks = Array.from(body.querySelectorAll('p,h2,h3,h4,h5,blockquote,.alert'));
-            blocks.filter(visible).forEach(function(block) {
+            blocks.filter(function(block) {
+              // A blockquote/alert can wrap a paragraph carrying the same
+              // URL. Consume only the outermost matching block to prevent
+              // the inner paragraph from clearing the pending access code.
+              return visible(block) &&
+                !(block.parentElement && block.parentElement.closest('blockquote,.alert'));
+            }).forEach(function(block) {
               const visibleText = (block.innerText || '').trim();
               if (/^(?:P|H[2-5])$/.test(block.tagName) &&
                   !block.querySelector('a[href]') && titleLike(visibleText)) {
@@ -251,7 +257,7 @@ data class SiteReadRules(
                 added.push(entry);
               });
               if (added.length === 1) pendingLink = added[0];
-              else if (added.length > 1) pendingLink = null;
+              else if (found.length > 0) pendingLink = null;
               const localCodes = Array.from(new Set(Array.from(visibleText.matchAll(
                 /(?:提取码|访问码)\s*[:：]?\s*([A-Za-z0-9]{4,8})(?![A-Za-z0-9])/g
               )).map(function(match){return match[1];})));
