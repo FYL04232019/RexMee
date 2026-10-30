@@ -8,7 +8,7 @@ capabilities = (root / "app/src/main/java/com/rexmee/app/core/DrivePlugins.kt").
 workflow = (root.parent / ".github/workflows/build.yml").read_text()
 detail = ui.split("private fun showDriveDetail(")[1].split("private fun showDriveActions(")[0]
 entry = ui.split("private fun openDriveOfficialWebsite(")[1].split("private fun requestDrivePluginImport(")[0]
-assert 'ui.action("打开官网 / 登录", true)' in detail
+assert 'if (quarkDesktopOnly) "打开夸克电脑版 / 登录" else "打开官网 / 登录"' in detail
 assert 'openDriveOfficialWebsite(item, external = false)' in detail
 assert 'openDriveOfficialWebsite(item, external = true)' in detail
 assert 'showNativeAccountDialog(item.name, true)' not in ui
