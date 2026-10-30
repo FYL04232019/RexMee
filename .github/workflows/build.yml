@@ -3,14 +3,14 @@ name: Build RexMee
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/m6-10-quark-web-entry]
+    branches: [main]
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.ref == 'refs/heads/feature/m6-10-quark-web-entry'
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
