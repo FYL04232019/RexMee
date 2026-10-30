@@ -51,5 +51,5 @@ assert 'private fun enterMovieName' not in panel
 assert 'Discover is the main destination' in main
 assert 'python3 tests/check-discover-source.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
-assert 'versionCode = 65' in (root/'app/build.gradle.kts').read_text()
+# Version identity is validated centrally in the signed Release workflow.
 print('PASS M6-14C TMDB settings in drawer, real authenticated discovery and resource search preserved')
