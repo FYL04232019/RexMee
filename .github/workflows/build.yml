@@ -91,6 +91,7 @@ jobs:
           python3 tests/check-global-action-spacing.py
           python3 tests/check-source-card-overflow.py
           python3 tests/check-discover-source.py
+          python3 tests/check-global-toolbar-source.py
           python3 tests/check-source-drawer-source.py
           python3 tests/check-nav-icon-source.py
           gradle --no-daemon --console=plain clean :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
