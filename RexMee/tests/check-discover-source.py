@@ -63,7 +63,8 @@ assert 'Color.rgb(255, 247, 225)' in panel
 assert 'ui.caption("影视发现 · 点击海报可搜索对应资源站资源")' not in panel
 assert 'background = roundedFill(activity, colors.subtle, 6f)' in panel
 assert 'typeBadge' not in panel
-assert 'leftMargin = dp(5)' in panel and 'rightMargin = dp(5)' in panel
+assert 'leftMargin = dp(6)' in panel and 'topMargin = dp(6)' in panel  # film/series dot
+assert 'rightMargin = dp(5)' in panel and 'bottomMargin = dp(5)' in panel  # rating/year
 assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.END)' in panel
 assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.BOTTOM or Gravity.END)' in panel
 assert 'String.format(Locale.US, "%.1f", score)' in panel
