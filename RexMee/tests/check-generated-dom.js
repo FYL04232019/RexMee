@@ -22,12 +22,17 @@ assert.equal(JSON.parse(vm.runInNewContext(scripts[0],ctx,{timeout:1000})).state
 ctx.location={origin:'https://www.hmxz.org',pathname:'/thread-26737.htm'};
 const url='https://pan.quark.cn/s/abc123?pwd=7890';
 const cmd='复制整段内容，打开夸克APP。 奇咯咧 /~98a83alRlk~:/';
-const item1=el('',{href:url});const item2=el(cmd);
+const item1=el('',{href:url});const item2=el(cmd,{
+ tagName:'BLOCKQUOTE',
+ matches(s){return s.includes('blockquote');},
+ querySelector(){return null;},querySelectorAll(){return [];}
+});
 const warning=el('回复后可见');
 let share=true;
 const body={innerText:url+' '+cmd,querySelectorAll(s){
  if(s==='.alert-warning')return share? [warning] : [warning];
  if(s==='a[href]')return share?[item1]:[];
+ if(s==='p,h2,h3,h4,h5,blockquote,.alert')return share?[item2]:[];
  if(s.includes('blockquote'))return share?[item2]:[];
  return [];
 }};
@@ -46,9 +51,48 @@ output=JSON.parse(vm.runInNewContext(scripts[1],ctx,{timeout:1000}));
 assert.equal(output.passcode,''); // Ambiguous labels must not pair.
 item1.href=url;
 
+// Unlocked real-post structure: each title owns its next share and access
+// code. The App command belongs to its own, different resource.
+const titleA='大话西游之月光宝盒[国粤多音轨+粤语配音+中文字幕].1995.1080p.BluRay.Remux.AVC.DTS-HD.MA.6.1.2Audio-SONYHD';
+const titleB='大话西游之月光宝盒[国粤多音轨+简繁英字幕].1995.1080p.USA.BluRay.x265.10bit.DTS.2Audio-QuickIO';
+const realUrl='https://pan.quark.cn/s/019913cb6aa4',realCmd='复制整段内容，打开「夸克网盘APP」即可获取。 亝另五词七并诶娃侬冉为忛 /~5ade3aWNPp~:/';
+const anchor=el(realUrl,{href:realUrl});
+function block(tagName,value,kind) {return el(value,{
+ tagName,
+ matches(s){return kind==='alert' ? s.includes('.alert-success') :
+   tagName==='P' ? s.includes(', p') || s==='p' : s.includes('blockquote');},
+ querySelector(){return null;},
+ querySelectorAll(s){return kind==='link' && s==='a[href]' ? [anchor] : [];}
+});}
+const titleAEl=block('P',titleA,'title'),linkEl=block('BLOCKQUOTE','链接：'+realUrl,'link');
+const codeEl=block('DIV','提取码：XFRx','alert');
+const titleBEl=block('P',titleB,'title'),commandEl=block('DIV',realCmd,'alert');
+const previousQuery=body.querySelectorAll;
+body.innerText=[titleA,realUrl,'提取码：XFRx',titleB,realCmd].join('\n');
+body.querySelectorAll=function(s) {
+ if(s==='.alert-warning')return [];
+ if(s==='a[href]')return [anchor];
+ if(s==='p,h2,h3,h4,h5,blockquote,.alert')
+   return [titleAEl,linkEl,codeEl,titleBEl,commandEl];
+ if(s.includes('blockquote'))return [linkEl,commandEl];
+ return [];
+};
+output=JSON.parse(vm.runInNewContext(scripts[1],ctx,{timeout:1000}));
+assert.equal(output.state,'LINK_AVAILABLE');
+assert.equal(output.entries.length,2);
+assert.equal(output.entries[0].kind,'url');
+assert.equal(output.entries[0].title,titleA);
+assert.equal(output.entries[0].raw,realUrl);
+assert.equal(output.entries[0].passcode,'XFRx');
+assert.equal(output.entries[1].kind,'app');
+assert.equal(output.entries[1].title,titleB);
+assert.equal(output.entries[1].raw,realCmd);
+assert.equal(output.entries[1].passcode,'');
+body.querySelectorAll=previousQuery;
+
 share=false; body.innerText='请回复后可见';
 output=JSON.parse(vm.runInNewContext(scripts[1],ctx,{timeout:1000}));
 assert.equal(output.state,'REPLY_REQUIRED');
 ctx.location.pathname='/thread-evil.htm';
 assert.equal(JSON.parse(vm.runInNewContext(scripts[1],ctx,{timeout:1000})).state,'UNRECOGNIZED');
-console.log('PASS: generated v2 search/thread JS reads mock DOM; author, URL, App command, reply status and host lock');
+console.log('PASS: generated v2 DOM with separate HMXZ title/share/code groups, reply status and host lock');

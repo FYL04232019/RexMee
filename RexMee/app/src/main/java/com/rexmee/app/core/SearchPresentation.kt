@@ -21,7 +21,10 @@ object SearchPresentation {
     }
 
     /** View model for each individually tappable, exact source value. */
-    data class ShareEntry(val label: String, val raw: String, val isAppCommand: Boolean)
+    data class ShareEntry(
+        val label: String, val raw: String, val isAppCommand: Boolean,
+        val title: String = "", val passcode: String? = null
+    )
 
     fun shareEntries(links: List<String>, commands: List<String>): List<ShareEntry> =
         links.mapIndexed { index, raw ->

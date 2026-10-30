@@ -149,7 +149,8 @@ class MainActivity : Activity() {
         val status: String, val links: List<String>, val shareTexts: List<String>, val state: String,
         val passcode: String? = null,
         val platforms: List<SitePlatformLink> = emptyList(),
-        val platformStatus: List<SitePlatformStatus> = emptyList()
+        val platformStatus: List<SitePlatformStatus> = emptyList(),
+        val entries: List<SearchPresentation.ShareEntry> = emptyList()
     )
     private val siteChecked = mutableMapOf<String, SiteThreadState>()
     private fun checkedKey(id: String, siteId: String = activeSearchPluginId): String = "$siteId:$id"
@@ -1986,6 +1987,31 @@ class MainActivity : Activity() {
             try { SharePayloadValidator.quarkAppShareText(textsJson.optString(index)) }
             catch (_: Exception) { null }
         }.distinct().take(5)
+        // The plugin's ordered grouping is advisory until every raw payload
+        // is validated and proved to be one of the already-approved shares.
+        // Never attach a title, URL or access code to another resource.
+        val entriesJson = json.optJSONArray("entries") ?: JSONArray()
+        val entries = (0 until minOf(entriesJson.length(), 20)).mapNotNull { index ->
+            val candidate = entriesJson.optJSONObject(index) ?: return@mapNotNull null
+            val isCommand = when (candidate.optString("kind")) {
+                "url" -> false
+                "app" -> true
+                else -> return@mapNotNull null
+            }
+            val raw = try {
+                if (isCommand) SharePayloadValidator.quarkAppShareText(candidate.optString("raw"))
+                else SharePayloadValidator.quarkShareUrl(candidate.optString("raw"))
+            } catch (_: Exception) { return@mapNotNull null }
+            if (if (isCommand) raw !in shareTexts else raw !in links) return@mapNotNull null
+            val title = candidate.optString("title").trim().replace(Regex("\\s+"), " ")
+                .takeIf { it.length in 8..240 && it.none(Char::isISOControl) }.orEmpty()
+            val entryCode = candidate.optString("passcode").trim()
+                .takeIf { !isCommand && it.matches(Regex("[A-Za-z0-9]{4,8}")) }
+            SearchPresentation.ShareEntry(
+                if (isCommand) "分享口令" else "分享链接",
+                raw, isCommand, title, entryCode
+            )
+        }.distinctBy { Triple(it.isAppCommand, it.title, it.raw) }.take(10)
         val status = when {
             links.isNotEmpty() || shareTexts.isNotEmpty() ->
                 "已获取 ${links.size} 条分享链接、${shareTexts.size} 条夸克 App 分享口令（未验证有效性）"
@@ -1995,7 +2021,7 @@ class MainActivity : Activity() {
             state == "NO_LINK_VISIBLE" -> "原帖当前没有可提取的分享信息"
             else -> "帖子状态无法确认，请查看原帖"
         }
-        return SiteThreadState(status, links, shareTexts, state, passcode)
+        return SiteThreadState(status, links, shareTexts, state, passcode, entries = entries)
     }
 
     /** Inspect only the thread whose Resource Detail the user opened.
@@ -2322,10 +2348,17 @@ class MainActivity : Activity() {
             }
             // Each raw share is an independent touch target: tap copies its exact,
             // original payload, not the display label or all other shares.
-            SearchPresentation.shareEntries(state.links, state.shareTexts).forEach { entry ->
-                val copiedValue = if (!entry.isAppCommand && state.links.size == 1 &&
+            val entries = state.entries.ifEmpty {
+                SearchPresentation.shareEntries(state.links, state.shareTexts)
+            }
+            entries.forEach { entry ->
+                // A code is bound to this record only. Legacy tabbed readers
+                // retain their existing single-link fallback.
+                val entryCode = if (state.entries.isNotEmpty()) entry.passcode
+                    else state.passcode.takeIf { state.links.size == 1 }
+                val copiedValue = if (!entry.isAppCommand && entryCode != null &&
                     entry.raw.startsWith("https://pan.quark.cn/s/"))
-                    SharePayloadValidator.withQuarkPasscode(entry.raw, state.passcode)
+                    SharePayloadValidator.withQuarkPasscode(entry.raw, entryCode)
                     else entry.raw
                 val copyTile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -2340,12 +2373,18 @@ class MainActivity : Activity() {
                     contentDescription = "${entry.label}，点按复制完整内容"
                     setOnClickListener { copyDetailShare(copiedValue, entry.isAppCommand) }
                 }
+                if (entry.title.isNotBlank()) {
+                    copyTile.addView(ui.text(entry.title, 14f, true).apply {
+                        setTextColor(palette.text)
+                        setPadding(0, 0, 0, dp(9))
+                    })
+                }
                 val titleRow = ui.row()
                 val platformLink = state.platforms.firstOrNull { it.url == entry.raw }
                 val shareLabel = platformLink?.let {
                     "${it.platform} · ${it.name.ifBlank { "分享资源" }}${it.date.takeIf { d -> d.isNotBlank() }?.let { d -> " · $d" } ?: ""}"
                 } ?: entry.label
-                titleRow.addView(ui.text(if (!entry.isAppCommand && state.passcode != null && state.links.size == 1)
+                titleRow.addView(ui.text(if (!entry.isAppCommand && entryCode != null)
                     "访问链接（已附提取码）" else shareLabel, 13f, true).apply {
                     setTextColor(palette.accent)
                 }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -2364,9 +2403,17 @@ class MainActivity : Activity() {
                     share.addView(ui.action("预览分享并转存至夸克") {
                         openQuarkShareTransfer(copiedValue)
                     }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+                    if (entryCode != null) {
+                        share.addView(ui.action("提取码：$entryCode · 点击复制") {
+                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Quark access code", entryCode))
+                            notice("已复制提取码")
+                        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+                    }
                 }
             }
-            if (state.links.size == 1) {
+            // Only the older readers need the global single-link actions.
+            if (state.entries.isEmpty() && state.links.size == 1) {
                 val code = state.passcode
                 if (code != null) {
                     share.addView(ui.action("提取码：$code · 点击复制") {

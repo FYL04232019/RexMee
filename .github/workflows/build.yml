@@ -92,6 +92,7 @@ jobs:
           python3 tests/check-source-card-overflow.py
           python3 tests/check-discover-source.py
           python3 tests/check-reply-first-source.py
+          python3 tests/check-hmxz-resource-titles-source.py
           python3 tests/check-global-toolbar-source.py
           python3 tests/check-source-drawer-source.py
           python3 tests/check-nav-icon-source.py
