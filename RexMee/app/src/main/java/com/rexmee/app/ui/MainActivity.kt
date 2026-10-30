@@ -873,7 +873,7 @@ class MainActivity : Activity() {
             )
             panel.addView(ui.caption(if (apiState ==
                 com.rexmee.app.core.DriveApiAuthState.ADAPTER_UNAVAILABLE)
-                "原生浏览只读，尚不支持自动转存、删除或修改文件。"
+                "原生浏览只读；分享转存需在确认对话框中单独操作。不支持删除或修改已有文件。"
                 else "文件 API 授权仍需验证。"))
         } else {
             panel.addView(ui.subheading("官方网站"))
@@ -912,6 +912,9 @@ class MainActivity : Activity() {
             option("验证网页版文件读取（只读）") {
                 verifyQuarkWebRead(item)
             }
+            option("转存夸克分享链接") {
+                promptQuarkTransfer()
+            }
         }
         if (plugin != null) {
             option(if (drivePluginStore.isEnabled(plugin.id))
@@ -924,6 +927,28 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(item.name)
             .setItems(choices.toTypedArray()) { _, which -> commands[which].invoke() }
             .setNegativeButton("取消", null).show()
+    }
+
+    /** Explicit user action only; accepts a validated Quark link, never generic URLs. */
+    private fun openQuarkShareTransfer(raw: String) {
+        QuarkTransferDialog(this, palette).show(raw)
+    }
+
+    private fun promptQuarkTransfer() {
+        val input = EditText(this).apply {
+            hint = "https://pan.quark.cn/s/..."
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            filters = arrayOf(android.text.InputFilter.LengthFilter(2048))
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+        AlertDialog.Builder(this).setTitle("转存夸克分享")
+            .setMessage("粘贴夸克分享链接，先读取分享内容，再选择目标目录。")
+            .setView(input)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("预览") { _, _ -> openQuarkShareTransfer(input.text.toString()) }
+            .show()
     }
 
     private fun verifyQuarkWebRead(item: DriveHomeItem) {
@@ -2206,6 +2231,12 @@ class MainActivity : Activity() {
                 share.addView(copyTile, LinearLayout.LayoutParams(-1, -2).apply {
                     topMargin = dp(10)
                 })
+                if (!entry.isAppCommand &&
+                    copiedValue.startsWith("https://pan.quark.cn/s/")) {
+                    share.addView(ui.action("预览分享并转存至夸克") {
+                        openQuarkShareTransfer(copiedValue)
+                    }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+                }
             }
             if (state.links.size == 1) {
                 val code = state.passcode

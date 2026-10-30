@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""M6-13B: native Quark transfer is confirmed, bounded and never fakes completion."""
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+core=(r/'app/src/main/java/com/rexmee/app/core/QuarkShareTransfer.kt').read_text()
+dialog=(r/'app/src/main/java/com/rexmee/app/ui/QuarkTransferDialog.kt').read_text()
+main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
+workflow=(r.parent/'.github/workflows/build.yml').read_text()
+assert 'SharePayloadValidator.quarkShareUrl(raw.trim())' in core
+assert 'https://drive-pc.quark.cn/1/clouddrive/' in core
+assert 'url.protocol != "https" || url.host != HOST || url.port != -1' in core
+assert 'instanceFollowRedirects = false' in core
+assert 'requestMethod = if (payload == null) "GET" else "POST"' in core
+assert 'setRequestProperty("Cookie", cookie)' in core
+assert 'share/sharepage/token' in core and 'share/sharepage/detail' in core
+assert 'share/sharepage/save' in core and 'fun task(' in core
+assert '"fid_list", JSONArray().put(item.fid)' in core
+assert '"fid_token_list", JSONArray().put(item.token)' in core
+assert '"to_pdir_fid", target' in core and '"pdir_fid", sourceParent' in core
+assert 'QuarkTransferState.DONE' in dialog
+assert 'QuarkShareTransfer.verify(target.id, entry.name, saved, c, agent)' in dialog
+assert 'if (ids.isEmpty()) return false' in core # no filename-only verification
+assert 'current !in setOf(QuarkTransferState.PENDING, QuarkTransferState.RUNNING)' in dialog
+assert 'Thread.sleep(800)' in dialog
+assert 'if (!verified || inFlight || saving)' in dialog
+assert '.setPositiveButton("确认转存")' in dialog
+assert 'QuarkShareTransfer.save(ref, t, parent, entry, target.id, c, agent)' in dialog
+assert 'if (saving || closed)' in dialog
+assert 'CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)' in dialog
+assert 'com.rexmee.app.R.drawable.ms_folder' in dialog
+assert 'QuarkTransferDialog(this, palette).show(raw)' in main
+assert 'option("转存夸克分享链接")' in main
+assert 'openQuarkShareTransfer(copiedValue)' in main
+assert 'if (!entry.isAppCommand &&' in main
+assert 'python3 tests/check-quark-share-transfer.py' in workflow
+assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
+for forbidden in ['removeAllCookies', 'document.cookie', 'CookieManager.getInstance().remove',
+                  'requestMethod = "DELETE"', 'api-album.quark.cn', 'drive-m.quark.cn']:
+    assert forbidden not in core and forbidden not in dialog
+print('PASS M6-13B validated Quark share preview and confirmed one-item transfer')
