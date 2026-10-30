@@ -2,12 +2,16 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.Gravity
 import android.text.TextUtils
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.Button
-import android.widget.ImageView
 import android.widget.LinearLayout
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkDriveBrowser
@@ -22,7 +26,8 @@ import java.util.Locale
 internal class QuarkNativeBrowserPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
-    private val enabled: () -> Boolean
+    private val enabled: () -> Boolean,
+    private val colors: RexMeeColors
 ) {
     private data class Folder(val fid: String, val title: String)
     private val stack = mutableListOf(Folder("0", "根目录"))
@@ -194,16 +199,14 @@ internal class QuarkNativeBrowserPanel(
 
     private fun addEntry(entry: QuarkDriveEntry) {
         val row = ui.row().apply {
-            setPadding(0, dp(9), 0, dp(9))
+            setPadding(0, dp(11), 0, dp(11))
+            minimumHeight = dp(60)
             isClickable = true
             isFocusable = true
             contentDescription = (if (entry.isDirectory) "文件夹 " else "文件 ") + entry.name
         }
-        val icon = ImageView(activity).apply {
-            setImageResource(if (entry.isDirectory) android.R.drawable.ic_menu_agenda
-                else android.R.drawable.ic_menu_save)
-            alpha = 0.7f
-        }
+        val icon = QuarkFileGlyph(activity, entry.isDirectory,
+            if (entry.isDirectory) colors.accent else colors.secondaryText)
         row.addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
             rightMargin = dp(12)
         })
@@ -216,7 +219,9 @@ internal class QuarkNativeBrowserPanel(
         texts.addView(ui.caption(detail + (date(entry.updatedAtMillis)?.let { " · " + it } ?: "")))
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
         if (entry.isDirectory) {
-            row.addView(ui.caption("›"), LinearLayout.LayoutParams(dp(18), -2))
+            row.addView(ui.text("›", 20f, secondary = true).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(20), dp(32)))
             row.setOnClickListener { enter(entry) }
         } else {
             row.setOnClickListener {
@@ -229,5 +234,66 @@ internal class QuarkNativeBrowserPanel(
         }
         items.addView(row, LinearLayout.LayoutParams(-1, -2))
         items.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+    }
+}
+
+
+/** Folder and document icons use the same 24-unit / 1.8-stroke system as RexMee tabs. */
+internal class QuarkFileGlyph(context: Context, private val folder: Boolean, ink: Int) :
+    android.view.View(context) {
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ink
+        strokeWidth = 1.8f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        style = Paint.Style.STROKE
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val unit = minOf(width, height) / 24f
+        if (unit <= 0f) return
+        val saved = canvas.save()
+        canvas.translate((width - 24 * unit) / 2f, (height - 24 * unit) / 2f)
+        canvas.scale(unit, unit)
+        if (folder) {
+            val outline = Path().apply {
+                moveTo(3f, 7.5f)
+                cubicTo(3f, 6.2f, 4f, 5.2f, 5.3f, 5.2f)
+                lineTo(9.2f, 5.2f)
+                lineTo(11.7f, 7.7f)
+                lineTo(18.7f, 7.7f)
+                cubicTo(20f, 7.7f, 21f, 8.7f, 21f, 10f)
+                lineTo(21f, 18.1f)
+                cubicTo(21f, 19.4f, 20f, 20.4f, 18.7f, 20.4f)
+                lineTo(5.3f, 20.4f)
+                cubicTo(4f, 20.4f, 3f, 19.4f, 3f, 18.1f)
+                close()
+            }
+            canvas.drawPath(outline, stroke)
+        } else {
+            val sheet = Path().apply {
+                moveTo(6f, 2.8f)
+                lineTo(14f, 2.8f)
+                lineTo(19f, 7.8f)
+                lineTo(19f, 19f)
+                cubicTo(19f, 20.2f, 18.2f, 21f, 17f, 21f)
+                lineTo(6f, 21f)
+                cubicTo(4.8f, 21f, 4f, 20.2f, 4f, 19f)
+                lineTo(4f, 5f)
+                cubicTo(4f, 3.8f, 4.8f, 2.8f, 6f, 2.8f)
+                close()
+            }
+            canvas.drawPath(sheet, stroke)
+            val corner = Path().apply {
+                moveTo(14f, 3f)
+                lineTo(14f, 8f)
+                lineTo(19f, 8f)
+            }
+            canvas.drawPath(corner, stroke)
+            canvas.drawLine(8f, 12.5f, 15f, 12.5f, stroke)
+            canvas.drawLine(8f, 16.5f, 14f, 16.5f, stroke)
+        }
+        canvas.restoreToCount(saved)
     }
 }

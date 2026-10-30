@@ -17,7 +17,7 @@ assert 'shouldInterceptRequest(' in dialog
 assert 'shouldOverrideUrlLoading(' in dialog
 assert 'onPageStarted(' in dialog
 assert 'quarkDesktopOnly = quarkDesktopOnly' in entry
-assert 'if (quarkDesktopOnly)' in entry and 'if (!quarkDesktopOnly)' in detail
+assert 'if (quarkDesktopOnly)' in entry and 'if (isQuark)' in detail
 assert 'isQuarkDriveUrl' in entry and 'isQuarkDriveUrl' in detail
 assert 'h5.sm.cn' in policy and 'm.quark.cn' in policy
 assert 'setOnTouchListener' not in dialog

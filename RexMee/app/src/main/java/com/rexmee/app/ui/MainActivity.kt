@@ -111,6 +111,7 @@ class MainActivity : Activity() {
     private var quarkWebReadGeneration = 0
     private var quarkWebReadBusy = false
     private var activeQuarkBrowser: QuarkNativeBrowserPanel? = null
+    private var activeQuarkVerificationStatus: TextView? = null
     private var activeSourceDetail: SourceHomeItem? = null
     private var showingSourcePluginManagement = false
     private lateinit var drawer: LinearLayout
@@ -182,6 +183,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        activeQuarkVerificationStatus = null
         activeQuarkBrowser?.dispose()
         activeQuarkBrowser = null
         quarkWebReadGeneration++
@@ -379,6 +381,7 @@ class MainActivity : Activity() {
     }
 
     private fun showTab(index: Int) {
+        activeQuarkVerificationStatus = null
         activeQuarkBrowser?.dispose()
         activeQuarkBrowser = null
         quarkWebReadGeneration++
@@ -816,6 +819,7 @@ class MainActivity : Activity() {
 
     /** Native detail shell, never an HTML mirror. File operations require a provider. */
     private fun showDriveDetail(item: DriveHomeItem) {
+        activeQuarkVerificationStatus = null
         activeQuarkBrowser?.dispose()
         activeQuarkBrowser = null
         quarkWebReadGeneration++
@@ -842,7 +846,7 @@ class MainActivity : Activity() {
                 .apply { setPadding(0, dp(6), 0, dp(10)) })
             nativeBrowser = QuarkNativeBrowserPanel(this, ui, {
                 item.pluginId?.let { drivePluginStore.isEnabled(it) } ?: true
-            })
+            }, palette)
             activeQuarkBrowser = nativeBrowser
             panel.addView(nativeBrowser.view)
             panel.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)).apply {
@@ -850,99 +854,40 @@ class MainActivity : Activity() {
             })
         }
         val plugin = item.pluginId?.let { drivePluginStore.find(it) }
-        panel.addView(ui.subheading("官方网站"))
-        panel.addView(ui.caption("通过官网网页自行扫码、登录或操作。网站会话可保留，但不代表 RexMee 已取得文件管理授权。")
-            .apply { setPadding(0, dp(8), 0, dp(10)) })
-        val quarkDesktopOnly = plugin?.id == "quark" ||
-            com.rexmee.app.core.DriveWebLoginPolicy.isQuarkDriveUrl(item.website)
-        panel.addView(ui.action(
-            if (quarkDesktopOnly) "打开夸克电脑版 / 登录" else "打开官网 / 登录", true
-        ) {
-            openDriveOfficialWebsite(item, external = false)
-        }, LinearLayout.LayoutParams(-1, dp(48)))
-        if (!quarkDesktopOnly) {
-            panel.addView(ui.action("系统浏览器打开官网") {
-                openDriveOfficialWebsite(item, external = true)
-            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        }
-        panel.addView(ui.caption(if (quarkDesktopOnly)
-            "夸克只走电脑版网页，移动版及推广入口已屏蔽；不自动降级为手机版。"
-            else "若官网限制内嵌网页或要求跨站验证，请使用系统浏览器。系统浏览器与 RexMee 的网页登录会话通常不共享。")
-            .apply { setPadding(0, dp(10), 0, dp(14)) })
-        if (quarkDesktopOnly) {
-            panel.addView(ui.subheading("网页登录会话读取验证"))
-            panel.addView(ui.caption(
-                "登录夸克电脑版后，可在本机验证网页接口是否允许读取根目录；不会执行转存或更改网盘文件。"
-            ).apply { setPadding(0, dp(8), 0, dp(10)) })
-            val readStatus = ui.caption("尚未验证。网页会话与官方 OAuth 授权是两回事。")
-            panel.addView(ui.action("验证网页版文件读取（只读）", true) {
-                val current = item.pluginId?.let { drivePluginStore.find(it) }
-                if (current != null && !drivePluginStore.isEnabled(current.id)) {
-                    notice("夸克插件未启用")
-                } else if (!quarkWebReadBusy) {
-                    // CookieManager must be accessed on the UI/WebView thread.
-                    // Never substitute cookies from pan.quark.cn for this API host.
-                    val cookie = CookieManager.getInstance().getCookie(
-                        com.rexmee.app.core.QuarkWebSessionReader.COOKIE_ORIGIN)
-                    val ua = com.rexmee.app.core.DriveWebLoginPolicy.desktopBrowserUserAgent(
-                        WebSettings.getDefaultUserAgent(this))
-                    val generation = ++quarkWebReadGeneration
-                    quarkWebReadBusy = true
-                    readStatus.text = "正在验证根目录只读接口…"
-                    Thread {
-                        val result = com.rexmee.app.core.QuarkWebSessionReader.probe(cookie, ua)
-                        runOnUiThread {
-                            if (generation == quarkWebReadGeneration) quarkWebReadBusy = false
-                            if (generation == quarkWebReadGeneration && !isFinishing && !isDestroyed &&
-                                activeDriveDetail == item) {
-                                readStatus.text = when (result.status) {
-                                    com.rexmee.app.core.QuarkWebReadStatus.VERIFIED_READ ->
-                                        "网页版文件读取成功（非官方 OAuth 授权）。本页 ${result.pageCount} 项" +
-                                            (result.totalCount?.let { "，目录总计 ${it} 项" } ?: "") +
-                                            (if (result.sampleNames.isNotEmpty())
-                                                "\n示例：" + result.sampleNames.joinToString("、")
-                                             else "，目录为空") +
-                                            "\n此结果不代表已获得转存权限。"
-                                    com.rexmee.app.core.QuarkWebReadStatus.NO_DOMAIN_COOKIE ->
-                                        "未获取到适用于 drive-pc.quark.cn 的登录 Cookie。请先在 RexMee 内登录夸克电脑版后重试；不会复制其他域名的 Cookie。"
-                                    com.rexmee.app.core.QuarkWebReadStatus.DESKTOP_UA_UNAVAILABLE ->
-                                        "当前 WebView 无法提供电脑版标识，已停止验证。"
-                                    com.rexmee.app.core.QuarkWebReadStatus.LOGIN_REQUIRED ->
-                                        "网页文件接口要求重新登录或拒绝当前会话，请检查夸克电脑版登录状态。"
-                                    com.rexmee.app.core.QuarkWebReadStatus.REJECTED ->
-                                        "夸克接口未认可此次请求；不能据此认定文件读取已授权。"
-                                    com.rexmee.app.core.QuarkWebReadStatus.HTTP_FAILURE ->
-                                        "夸克文件接口返回 HTTP ${result.httpStatus ?: 0}，未取得读取权限。"
-                                    com.rexmee.app.core.QuarkWebReadStatus.UNEXPECTED_RESPONSE ->
-                                        "夸克返回的数据不是受支持的文件列表，验证未通过。"
-                                    com.rexmee.app.core.QuarkWebReadStatus.NETWORK_FAILURE ->
-                                        "网络或 HTTPS 请求失败，未取得读取验证。"
-                                }
-                            }
-                        }
-                    }.start()
-                }
-            }, LinearLayout.LayoutParams(-1, dp(48)))
-            panel.addView(readStatus.apply { setPadding(0, dp(8), 0, dp(12)) })
-        }
-        panel.addView(ui.subheading("文件管理授权"))
-        if (quarkDesktopOnly) {
-            // M6-12: explicit fail-closed gate. WEB_LOGIN never supplies file API proof.
+        if (isQuark) {
+            // Quark's native file browser is the primary screen. Advanced actions belong to overflow.
+            panel.addView(ui.caption("登录或验证网页会话：右上角 ···。原生浏览会自动读取文件。")
+                .apply { setPadding(0, dp(12), 0, dp(6)) })
+            val statusLabel = ui.caption("网页读取验证：尚未执行。")
+                .apply { setPadding(0, dp(2), 0, dp(5)) }
+            activeQuarkVerificationStatus = statusLabel
+            panel.addView(statusLabel)
             val apiState = com.rexmee.app.core.DriveApiAuthorizationGate.state(
                 providerId = "quark",
-                adapterAvailable = false, // No approved native Quark API credentials/adapter.
+                adapterAvailable = false, // There is no approved third-party file API adapter.
                 tokenPresent = false,
                 tokenExpiresAtMillis = null,
                 proof = null,
                 nowMillis = System.currentTimeMillis()
             )
-            panel.addView(ui.caption(when (apiState) {
-                com.rexmee.app.core.DriveApiAuthState.ADAPTER_UNAVAILABLE ->
-                    "文件 API 未授权：尚无可供 RexMee 使用的官方授权适配器。官网登录只保留网页会话，不能自动转存。"
-                else -> "文件 API 授权需经过真实接口验证。"
-            }).apply { setPadding(0, dp(8), 0, dp(10)) })
+            panel.addView(ui.caption(if (apiState ==
+                com.rexmee.app.core.DriveApiAuthState.ADAPTER_UNAVAILABLE)
+                "原生浏览只读，尚不支持自动转存、删除或修改文件。"
+                else "文件 API 授权仍需验证。"))
         } else {
-            panel.addView(ui.caption("尚未接入获得许可的文件 API，不能在原生界面读取网盘文件、选择转存目录或自动转存。")
+            panel.addView(ui.subheading("官方网站"))
+            panel.addView(ui.caption("通过官网网页登录或操作，网站会话不等于文件管理授权。")
+                .apply { setPadding(0, dp(8), 0, dp(10)) })
+            panel.addView(ui.action("打开官网 / 登录", true) {
+                openDriveOfficialWebsite(item, external = false)
+            }, LinearLayout.LayoutParams(-1, dp(48)))
+            panel.addView(ui.action("系统浏览器打开官网") {
+                openDriveOfficialWebsite(item, external = true)
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+            panel.addView(ui.caption("系统浏览器与 RexMee 的网页会话通常不共享。")
+                .apply { setPadding(0, dp(10), 0, dp(14)) })
+            panel.addView(ui.subheading("文件管理授权"))
+            panel.addView(ui.caption("尚未接入获得许可的文件 API，不能在原生界面读取或自动转存。")
                 .apply { setPadding(0, dp(8), 0, dp(10)) })
         }
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
@@ -951,16 +896,83 @@ class MainActivity : Activity() {
 
     private fun showDriveActions(item: DriveHomeItem) {
         val plugin = item.pluginId?.let { drivePluginStore.find(it) }
+        val isQuark = plugin?.id == "quark" ||
+            com.rexmee.app.core.DriveWebLoginPolicy.isQuarkDriveUrl(item.website)
         val choices = mutableListOf<String>()
-        if (plugin != null) choices += if (drivePluginStore.isEnabled(plugin.id)) "停用网盘插件" else "启用网盘插件"
-        choices += "从首页移除"
+        val commands = mutableListOf<() -> Unit>()
+        fun option(label: String, action: () -> Unit) {
+            choices.add(label)
+            commands.add(action)
+        }
+        if (isQuark) {
+            option("打开夸克电脑版 / 登录") {
+                openDriveOfficialWebsite(item, external = false)
+            }
+            option("验证网页版文件读取（只读）") {
+                verifyQuarkWebRead(item)
+            }
+        }
+        if (plugin != null) {
+            option(if (drivePluginStore.isEnabled(plugin.id))
+                "停用网盘插件" else "启用网盘插件") {
+                drivePluginStore.setEnabled(plugin.id, !drivePluginStore.isEnabled(plugin.id))
+                showDriveDetail(item)
+            }
+        }
+        option("从首页移除") { confirmRemoveDrive(item) }
         AlertDialog.Builder(this).setTitle(item.name)
-            .setItems(choices.toTypedArray()) { _, which ->
-                if (plugin != null && which == 0) {
-                    drivePluginStore.setEnabled(plugin.id, !drivePluginStore.isEnabled(plugin.id))
-                    showDriveDetail(item)
-                } else confirmRemoveDrive(item)
-            }.setNegativeButton("取消", null).show()
+            .setItems(choices.toTypedArray()) { _, which -> commands[which].invoke() }
+            .setNegativeButton("取消", null).show()
+    }
+
+    private fun verifyQuarkWebRead(item: DriveHomeItem) {
+        val statusLabel = activeQuarkVerificationStatus ?: return
+        val current = item.pluginId?.let { drivePluginStore.find(it) }
+        if (current != null && !drivePluginStore.isEnabled(current.id)) {
+            notice("夸克插件未启用")
+        } else if (!quarkWebReadBusy) {
+            // CookieManager must be accessed on the UI/WebView thread.
+            // Never substitute cookies from pan.quark.cn for this API host.
+            val cookie = CookieManager.getInstance().getCookie(
+                com.rexmee.app.core.QuarkWebSessionReader.COOKIE_ORIGIN)
+            val ua = com.rexmee.app.core.DriveWebLoginPolicy.desktopBrowserUserAgent(
+                WebSettings.getDefaultUserAgent(this))
+            val generation = ++quarkWebReadGeneration
+            quarkWebReadBusy = true
+            statusLabel.text = "正在验证根目录只读接口…"
+            Thread {
+                val result = com.rexmee.app.core.QuarkWebSessionReader.probe(cookie, ua)
+                runOnUiThread {
+                    if (generation == quarkWebReadGeneration) quarkWebReadBusy = false
+                    if (generation == quarkWebReadGeneration && !isFinishing && !isDestroyed &&
+                        activeDriveDetail == item) {
+                        statusLabel.text = when (result.status) {
+                            com.rexmee.app.core.QuarkWebReadStatus.VERIFIED_READ ->
+                                "网页版文件读取成功（非官方 OAuth 授权）。本页 ${result.pageCount} 项" +
+                                    (result.totalCount?.let { "，目录总计 ${it} 项" } ?: "") +
+                                    (if (result.sampleNames.isNotEmpty())
+                                        "\n示例：" + result.sampleNames.joinToString("、")
+                                     else "，目录为空") +
+                                    "\n此结果不代表已获得转存权限。"
+                            com.rexmee.app.core.QuarkWebReadStatus.NO_DOMAIN_COOKIE ->
+                                "未获取到适用于 drive-pc.quark.cn 的登录 Cookie。请先在 RexMee 内登录夸克电脑版后重试；不会复制其他域名的 Cookie。"
+                            com.rexmee.app.core.QuarkWebReadStatus.DESKTOP_UA_UNAVAILABLE ->
+                                "当前 WebView 无法提供电脑版标识，已停止验证。"
+                            com.rexmee.app.core.QuarkWebReadStatus.LOGIN_REQUIRED ->
+                                "网页文件接口要求重新登录或拒绝当前会话，请检查夸克电脑版登录状态。"
+                            com.rexmee.app.core.QuarkWebReadStatus.REJECTED ->
+                                "夸克接口未认可此次请求；不能据此认定文件读取已授权。"
+                            com.rexmee.app.core.QuarkWebReadStatus.HTTP_FAILURE ->
+                                "夸克文件接口返回 HTTP ${result.httpStatus ?: 0}，未取得读取权限。"
+                            com.rexmee.app.core.QuarkWebReadStatus.UNEXPECTED_RESPONSE ->
+                                "夸克返回的数据不是受支持的文件列表，验证未通过。"
+                            com.rexmee.app.core.QuarkWebReadStatus.NETWORK_FAILURE ->
+                                "网络或 HTTPS 请求失败，未取得读取验证。"
+                        }
+                    }
+                }
+            }.start()
+        }
     }
 
     private fun confirmRemoveDrive(item: DriveHomeItem) {
