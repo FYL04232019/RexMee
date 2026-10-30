@@ -645,7 +645,7 @@ class MainActivity : Activity() {
             panel.addView(ui.caption(abilities.joinToString(" · ")).apply { setPadding(0, dp(10), 0, dp(12)) })
         } else panel.addView(ui.caption("此来源尚无原生数据适配器；无法直接执行搜索或读取资源。")
             .apply { setPadding(0, dp(10), 0, dp(12)) })
-        panel.addView(ui.action("账号与授权") { showNativeAccountDialog(item.name, false) },
+        panel.addView(ui.action("登录 / 授权") { showSourceAuthentication(item.name, item.website) },
             LinearLayout.LayoutParams(-1, dp(48)))
         if (plugin != null && sitePluginStore.registry().isEnabled(plugin.id) &&
             SitePluginAction.SEARCH in sitePluginRuntime.supported(plugin.id)) {
@@ -856,7 +856,15 @@ class MainActivity : Activity() {
             }.show()
     }
 
-    /** Account UI never impersonates a provider login or treats a saved Cookie as API authorization. */
+    /** Explicitly invoked login within RexMee; not a background authorization check. */
+    private fun showSourceAuthentication(
+        name: String, sourceUrl: String, loginUrl: String? = null,
+        onContinue: (() -> Unit)? = null
+    ) {
+        SourceAuthDialog(this).show(name, sourceUrl, loginUrl, onContinue)
+    }
+
+    /** Drive API authorization is not implemented without a provider-approved adapter. */
     private fun showNativeAccountDialog(name: String, drive: Boolean) {
         val detail = if (drive)
             "当前网盘插件只声明网页入口，没有受支持的授权登录及文件 API。" +
@@ -1006,7 +1014,7 @@ class MainActivity : Activity() {
             }
             card.addView(ui.caption(declared.joinToString(" · ")))
             val actions = ui.row()
-            actions.addView(ui.action("账号与授权") { showNativeAccountDialog(spec.name, false) },
+            actions.addView(ui.action("登录 / 授权") { showSourceAuthentication(spec.name, spec.baseUrl) },
                 LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
             if (spec.builtin) {
                 actions.addView(ui.action("恢复内置规则") {
@@ -1143,7 +1151,9 @@ class MainActivity : Activity() {
         var replySubmitted = false
         var reloadCount = 0
         var formSearchAttempted = false
-        var promptedForLogin = false // Only a concrete login redirect can open the auth notice.
+        var promptedForLogin = false // Only a real login redirect starts user interaction.
+        val interruptedUrl = url
+        val interruptedSourceId = activeSearchPluginId
         // Keep RexMee's native screens visible while the site plugin's DOM rules
         // execute in a bounded, offscreen WebView behind the opaque app shell.
         home.visibility = View.VISIBLE
@@ -1244,14 +1254,23 @@ class MainActivity : Activity() {
                 } catch (_: Exception) { "" }
                 if (!promptedForLogin && (siteSearch || siteThread) &&
                     currentHost != null && currentHost == requestedHost &&
-                    lastPathSegment in setOf("login", "signin", "sign-in", "dologin")) {
+                    lastPathSegment in setOf("login", "signin", "sign-in", "dologin", "login.php", "signin.php")) {
                     promptedForLogin = true
                     siteStatus = "当前操作需要登录：请先完成站点认证"
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("需要登录")
-                        .setMessage("网站在当前操作中跳转到了登录页面。RexMee 尚无此站点可用的原生登录适配器，暂不能在 App 内完成登录。")
-                        .setPositiveButton("知道了", null)
-                        .show()
+                    if (webView === view && request == siteRequest) {
+                        closeBrowser()
+                        showSourceAuthentication(
+                            threadPlugin?.name ?: activePluginName(), threadBase, url
+                        ) {
+                            if (!isFinishing && !isDestroyed &&
+                                activeSearchPluginId == interruptedSourceId) {
+                                siteStatus = "认证步骤结束，重新执行原操作…"
+                                openBrowser(interruptedUrl,
+                                    siteSearch = siteSearch, siteThread = siteThread,
+                                    quickReplyChoice = quickReplyChoice)
+                            }
+                        }
+                    }
                     return
                 }
                 if (siteSearch && readPluginRules()?.isSearchPage(activePluginBase(), url) == true) {
@@ -2116,7 +2135,7 @@ class MainActivity : Activity() {
                     openBrowser(url, siteSearch = true)
                 } else {
                     siteStatus = "${plugin.name}：未提供受支持的搜索结果适配规则。"
-                    showNativeAccountDialog(plugin.name, false)
+                    notice("来源缺少搜索解析适配器，无法直接执行搜索")
                 }
             } catch (e: Exception) { notice(e.message ?: "搜索关键词不合法") }
         }
@@ -2209,13 +2228,13 @@ class MainActivity : Activity() {
                 panel.addView(ui.caption("暂未接入自动搜索").apply {
                     setPadding(0, dp(8), 0, dp(8))
                 })
-                panel.addView(ui.action("账号与授权") { showNativeAccountDialog(record.name, false) },
+                panel.addView(ui.action("登录 / 授权") { showSourceAuthentication(record.name, record.endpoint) },
                     LinearLayout.LayoutParams(-1, dp(48)))
                 content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
             }
         }
-        content.addView(ui.action("账号与授权") {
-            showNativeAccountDialog(activePluginName(), false)
+        content.addView(ui.action("登录 / 授权") {
+            showSourceAuthentication(activePluginName(), activePluginBase())
         },
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
     }

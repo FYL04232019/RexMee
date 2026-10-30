@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 45
-        versionName = "0.6.8-m6-05-on-demand-auth"
+        versionCode = 46
+        versionName = "0.6.9-m6-06-source-auth-dialog"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
