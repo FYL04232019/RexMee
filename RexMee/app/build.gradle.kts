@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 70
-        versionName = "0.6.33-m6-14h-poster-title"
+        versionCode = 71
+        versionName = "0.6.34-m6-14i-global-toolbar"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
