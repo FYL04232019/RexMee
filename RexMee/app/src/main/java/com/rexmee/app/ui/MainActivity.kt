@@ -1463,12 +1463,14 @@ class MainActivity : Activity() {
                             }, 1300L)
                         }
                     } else if (replySubmitted && reloadCount < 3) {
-                        // A submitted form might navigate to /post-create. Allow the
-                        // website time to redirect and avoid re-posting on a POST page.
+                        // The site may remain on its POST route after CAPTCHA or
+                        // submission. Reopen the original GET thread; never replay POST.
                         reloadCount++
-                        if (reloadCount == 3) {
-                            threadStatus?.text = "网站没有返回原帖。请确认验证码是否正确，再点「已回帖 → 刷新帖子」。"
-                        }
+                        handler.postDelayed({
+                            if (autoReturnOnLinks && webView === view && request == siteRequest &&
+                                requestedThreadId != null && threadReadRules != null)
+                                view.loadUrl(threadReadRules.threadUrl(threadBase, requestedThreadId))
+                        }, 1300L)
                     }
                     if (reloadCount < 3 || !replySubmitted) handler.postDelayed(this, 4300L)
                     else if (autoReturnOnLinks) {
