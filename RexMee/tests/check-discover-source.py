@@ -46,12 +46,21 @@ assert 'action("清除令牌")' in tmdb_settings
 assert 'fun dispose()' in panel
 # M6-14D: poster-only metadata overlays and theme-safe rounded frame.
 assert 'clipToOutline = true' in panel
-assert 'FrameLayout.LayoutParams(-2, dp(23), Gravity.TOP or Gravity.START)' in panel
-assert 'FrameLayout.LayoutParams(-2, dp(23), Gravity.TOP or Gravity.END)' in panel
-assert 'FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END)' in panel
+assert 'private fun overlayBadge(label: String, fill: Int, goldOutline: Boolean = false): TextView' in panel
+assert 'ui.text(label, 10f, true)' in panel
+assert 'background = roundedFill(activity, fill, 6f)' in panel
+assert 'setPadding(dp(5), 0, dp(5), 0)' in panel
+assert panel.count('FrameLayout.LayoutParams(-2, dp(20), Gravity.') == 3
+assert 'FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP or Gravity.START)' in panel
+assert 'FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP or Gravity.END)' in panel
+assert 'FrameLayout.LayoutParams(-2, dp(20), Gravity.BOTTOM or Gravity.END)' in panel
 assert 'if (isSeries) "剧集" else "电影"' in panel
 assert 'String.format(Locale.US, "%.1f", score)' in panel
-assert 'android.R.drawable.btn_star_big_on' in panel
+assert 'val ratingBadge = overlayBadge(' in panel
+assert 'val yearBadge = overlayBadge(movie.year,' in panel
+assert 'android.R.drawable.btn_star_big_on' not in panel
+assert 'val star = ImageView' not in panel
+assert 'LayoutParams(dp(13), dp(13))' not in panel
 assert 'ui.text(movie.title, 13f, true)' in panel
 assert 'col.addView(ui.caption(' not in panel
 assert 'TMDB %.1f' not in panel and ' · TMDB · ' not in panel
@@ -63,4 +72,4 @@ assert 'Discover is the main destination' in main
 assert 'python3 tests/check-discover-source.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 # Version identity is validated centrally in the signed Release workflow.
-print('PASS M6-14D native poster overlays, rounded masks, TMDB settings and resource search preserved')
+print('PASS M6-14E unified compact content-width poster badges, numeric rating only')
