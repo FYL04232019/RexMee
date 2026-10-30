@@ -57,6 +57,10 @@ internal class SearchWidgets(private val context: Context, private val colors: R
             if (prominent) colors.buttonText else colors.accent,
             if (prominent) colors.accent else colors.selected, 13f, onClick)
 
+    /** Shared Material Symbols return control for the Search detail screen. */
+    fun backAction(label: String, onClick: () -> Unit): LinearLayout =
+        HubWidgets(context, colors).backAction(label, onClick)
+
     fun input(hintValue: String, current: String): EditText = flatTextInput(context, colors).apply {
         hint = hintValue
         setSingleLine(true)
