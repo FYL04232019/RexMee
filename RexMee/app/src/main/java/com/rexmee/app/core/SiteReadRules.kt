@@ -133,7 +133,7 @@ data class SiteReadRules(
         """.trimIndent()
     }
 
-    /** Check the first post for reply restrictions before extracting anything. */
+    /** Read-only gate; never expose link, code or tab data before verifying unlock. */
     fun replyGateScript(base: String): String {
         val origin = base.trimEnd('/')
         val prefix = threadPathTemplate.substringBefore("{id}")
@@ -146,56 +146,7 @@ data class SiteReadRules(
               !path.startsWith(${js(prefix)}) || !path.endsWith(${js(suffix)}))
             return JSON.stringify({state:'UNRECOGNIZED'});
           const id = path.slice(${prefix.length}, path.length-${suffix.length});
-          if (!/^[1-9][0-9]{0,11}${'
-        val origin = base.trimEnd('/')
-        val prefix = threadPathTemplate.substringBefore("{id}")
-        val suffix = threadPathTemplate.substringAfter("{id}")
-        return """
-        (function() {
-          'use strict';
-          const path = location.pathname;
-          if (location.origin !== ${js(origin)} || !path.startsWith(${js(prefix)}) ||
-              !path.endsWith(${js(suffix)}))
-            return JSON.stringify({state:'UNRECOGNIZED',links:[],shareTexts:[]});
-          const id = path.slice(${prefix.length}, path.length-${suffix.length});
           if (!/^[1-9][0-9]{0,11}${'$'}/.test(id))
-            return JSON.stringify({state:'UNRECOGNIZED',links:[],shareTexts:[]});
-          try {
-            const body = document.querySelector(${js(firstPostSelector)});
-            if (!body) return JSON.stringify({state:'UNRECOGNIZED',links:[],shareTexts:[]});
-            const visible = function(el) {
-              if (!el || !el.isConnected || el.closest('[hidden],[aria-hidden="true"]')) return false;
-              const css = window.getComputedStyle(el);
-              return css.display !== 'none' && css.visibility !== 'hidden' && el.getClientRects().length > 0;
-            };
-            const warning = Array.from(body.querySelectorAll(${js(warningSelector)}))
-              .filter(visible).map(function(el){return el.innerText || '';}).join(' ');
-            const anchors = Array.from(body.querySelectorAll(${js(linkSelector)}))
-              .filter(visible).map(function(el){return el.href || '';});
-            const text = body.innerText || '';
-            const plain = text.match(/https:\/\/pan\.quark\.cn\/s\/[A-Za-z0-9]+(?:\?pwd=[A-Za-z0-9]+)?/g) || [];
-            const links = Array.from(new Set(anchors.concat(plain)))
-              .filter(function(s){return /^https:\/\/pan\.quark\.cn\/s\/[A-Za-z0-9]+(?:[?#]|${'$'})/.test(s);}).slice(0,5);
-            // A labelled access code belongs to this share only when both are unique.
-            // Do not guess pairings for multi-link posts; never read other posts.
-            const codes = Array.from(new Set(Array.from(text.matchAll(
-              /(?:提取码|访问码)\s*[:：]?\s*([A-Za-z0-9]{4,8})(?![A-Za-z0-9])/g
-            )).map(function(match){return match[1];})));
-            const passcode = links.length === 1 && codes.length === 1 ? codes[0] : '';
-            const commands = Array.from(new Set(Array.from(body.querySelectorAll(${js(commandSelector)}))
-              .filter(visible).map(function(el){return (el.innerText||'').trim().replace(/\s+/g,' ');})
-              .filter(function(s){return s.length>=20 && s.length<=500 && /夸克/.test(s) &&
-                /\/~[A-Za-z0-9]{6,64}~:\//.test(s) && /(复制|口令|打开)/.test(s);}))).slice(0,5);
-            const state = (links.length || commands.length) ? 'LINK_AVAILABLE' :
-              warning.includes(${js(replyWarning)}) ? 'REPLY_REQUIRED' :
-              warning.includes(${js(loginWarning)}) ? 'LOGIN_REQUIRED' : 'NO_LINK_VISIBLE';
-            return JSON.stringify({state:state,links:links,shareTexts:commands,passcode:passcode});
-          } catch(e){return JSON.stringify({state:'UNRECOGNIZED',links:[],shareTexts:[]});}
-        })();
-        """.trimIndent()
-    }
-}
-}/.test(id))
             return JSON.stringify({state:'UNRECOGNIZED'});
           try {
             const body = document.querySelector(${js(firstPostSelector)});
@@ -241,7 +192,7 @@ data class SiteReadRules(
             };
             const warning = Array.from(body.querySelectorAll(${js(warningSelector)}))
               .filter(visible).map(function(el){return el.innerText || '';}).join(' ');
-            // Fail closed if a restriction appears between gate and extraction.
+            // Defensive recheck: never parse shares from a newly locked DOM.
             if (warning.includes(${js(replyWarning)}))
               return JSON.stringify({state:'REPLY_REQUIRED',links:[],shareTexts:[]});
             if (warning.includes(${js(loginWarning)}))
