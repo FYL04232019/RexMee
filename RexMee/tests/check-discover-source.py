@@ -51,7 +51,7 @@ assert 'ui.text(label, 9f, true)' in panel
 assert 'includeFontPadding = false' in panel
 assert 'background = roundedFill(activity, fill, 4f)' in panel
 assert 'setPadding(dp(3), 0, dp(3), 0)' in panel
-assert panel.count('FrameLayout.LayoutParams(-2, dp(16), Gravity.') == 2
+assert panel.count('FrameLayout.LayoutParams(-2, dp(16), Gravity.') == 1  # rating only; year now shares footer row
 assert 'FrameLayout.LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.START)' in panel
 assert 'setColor(if (isSeries) seriesDotColor else movieDotColor)' in panel
 assert 'GradientDrawable.OVAL' in panel
@@ -64,7 +64,7 @@ assert 'ui.caption("影视发现 · 点击海报可搜索对应资源站资源")
 assert 'background = roundedFill(activity, colors.subtle, 6f)' in panel
 assert 'typeBadge' not in panel
 assert 'leftMargin = dp(6)' in panel and 'topMargin = dp(6)' in panel  # film/series dot
-assert 'rightMargin = dp(5)' in panel and 'bottomMargin = dp(5)' in panel  # rating/year
+assert 'rightMargin = dp(5)' in panel and 'setPadding(dp(6), 0, dp(5), dp(5))' in panel  # rating / footer insets
 assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.END)' in panel
 assert 'LinearLayout.LayoutParams(-2, dp(16))' in panel
 assert 'FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)' in panel
