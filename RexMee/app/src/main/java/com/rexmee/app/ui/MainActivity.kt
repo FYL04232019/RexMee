@@ -1425,6 +1425,9 @@ class MainActivity : Activity() {
         fun updateThreadAndReturnIfReady(onChecked: (SiteThreadState) -> Unit = {}) {
             if (!siteThread || webView !== view || request != siteRequest) return
             if (currentThreadId(view.url) != requestedThreadId) return
+            // A POST submission never authorizes reading the previous DOM.
+            // Wait until the monitor explicitly issues a new GET of the thread.
+            if (replySubmitted && reloadCount == 0) return
             inspectSiteThread(view, request, threadStatus, threadCopy, false) { checked ->
                 if (webView !== view || request != siteRequest) return@inspectSiteThread
                 onChecked(checked)
