@@ -1,0 +1,156 @@
+package com.rexmee.app.ui
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.text.InputType
+import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
+import com.rexmee.app.core.DiscoveryCatalog
+import com.rexmee.app.core.DiscoveryCategory
+import com.rexmee.app.core.DiscoveryException
+import com.rexmee.app.core.DiscoveryFailure
+import com.rexmee.app.storage.DiscoverySettingsStore
+
+/** The only UI entry point for TMDB credential management and attribution. */
+internal class TmdbSettingsDialog(
+    private val activity: Activity,
+    private val colors: RexMeeColors,
+    private val store: DiscoverySettingsStore,
+    private val onCredentialsChanged: () -> Unit
+) {
+    private val ui = SearchWidgets(activity, colors)
+    private fun dp(value: Int) = (value * activity.resources.displayMetrics.density + 0.5f).toInt()
+
+    fun show() {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val configured = store.configured()
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+        }
+        body.addView(ui.text("状态：" + if (configured) "已配置" else "未配置", 16f, true))
+        body.addView(ui.caption(
+            if (configured) "读取令牌已加密保存在本机。"
+            else "未连接 TMDB 时不展示虚构影视数据，资源站搜索不受影响。"
+        ).apply { setPadding(0, dp(6), 0, dp(12)) })
+
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("TMDB 数据源")
+            .setView(body)
+            .setNegativeButton("关闭", null)
+            .create()
+        fun action(label: String, run: () -> Unit) {
+            body.addView(ui.action(label) { dialog.dismiss(); run() },
+                LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(8) })
+        }
+        action(if (configured) "修改读取令牌" else "配置读取令牌") { editToken() }
+        if (configured) {
+            action("测试连接") { testConnection() }
+            action("清除令牌") { confirmClear() }
+        }
+        body.addView(ui.caption("评分为 TMDB 评分，不是豆瓣评分。").apply {
+            setPadding(0, dp(10), 0, dp(6))
+        })
+        body.addView(ui.caption(
+            "This product uses the TMDB API but is not endorsed or certified by TMDB."
+        ))
+        dialog.show()
+    }
+
+    private fun editToken() {
+        val input = EditText(activity).apply {
+            hint = "TMDB API Read Access Token"
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            addView(ui.caption(
+                "在 themoviedb.org 账户设置的 API 页面获取 API Read Access Token。令牌只加密保存在本机，并只发送给 api.themoviedb.org。"
+            ))
+            addView(input)
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("TMDB 读取令牌")
+            .setView(body)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val entered = input.text.toString().trim()
+                if (entered.isEmpty()) {
+                    input.error = "请输入读取令牌"
+                    return@setOnClickListener
+                }
+                try {
+                    store.save(entered)
+                    dialog.dismiss()
+                    onCredentialsChanged()
+                    show()
+                } catch (_: Exception) {
+                    input.error = "令牌格式无效或保存失败"
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun confirmClear() {
+        AlertDialog.Builder(activity)
+            .setTitle("清除 TMDB 令牌")
+            .setMessage("将清除本机保存的 TMDB 令牌，发现页将不再加载影视内容。资源站搜索不受影响。")
+            .setNegativeButton("取消") { _, _ -> show() }
+            .setPositiveButton("清除") { _, _ ->
+                try {
+                    store.clear()
+                    onCredentialsChanged()
+                    show()
+                } catch (_: Exception) {
+                    AlertDialog.Builder(activity).setTitle("清除失败")
+                        .setMessage("无法清除本机令牌，请重试。")
+                        .setPositiveButton("关闭", null).show()
+                }
+            }.show()
+    }
+
+    private fun testConnection() {
+        val token = try { store.token() }
+        catch (_: Exception) {
+            AlertDialog.Builder(activity).setTitle("TMDB 连接测试")
+                .setMessage("无法读取已保存的令牌，请重新配置。")
+                .setPositiveButton("关闭", null).show()
+            return
+        }
+        val progress = AlertDialog.Builder(activity)
+            .setTitle("TMDB 连接测试")
+            .setMessage("正在连接 api.themoviedb.org…")
+            .setNegativeButton("关闭", null)
+            .create()
+        progress.show()
+        Thread {
+            val message = try {
+                DiscoveryCatalog.load(DiscoveryCategory.TRENDING, 1, token)
+                "连接成功，TMDB 影视数据可正常读取。"
+            } catch (e: DiscoveryException) {
+                when (e.type) {
+                    DiscoveryFailure.AUTH -> "连接失败：读取令牌无效或未授权。"
+                    DiscoveryFailure.RATE_LIMIT -> "连接受限：请求过于频繁，请稍后重试。"
+                    DiscoveryFailure.UNEXPECTED -> "连接失败：TMDB 返回了无法识别的数据。"
+                    DiscoveryFailure.NETWORK -> "连接失败：请检查网络后重试。"
+                }
+            } catch (_: Exception) {
+                "连接失败：请检查网络或重新配置令牌。"
+            }
+            activity.runOnUiThread {
+                if (!activity.isFinishing && !activity.isDestroyed && progress.isShowing) {
+                    progress.setMessage(message)
+                }
+            }
+        }.start()
+    }
+}

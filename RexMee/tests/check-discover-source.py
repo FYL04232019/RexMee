@@ -4,6 +4,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 core=(root/'app/src/main/java/com/rexmee/app/core/DiscoveryCatalog.kt').read_text()
 panel=(root/'app/src/main/java/com/rexmee/app/ui/DiscoveryPanel.kt').read_text()
+tmdb_settings=(root/'app/src/main/java/com/rexmee/app/ui/TmdbSettingsDialog.kt').read_text()
 store=(root/'app/src/main/java/com/rexmee/app/storage/DiscoverySettingsStore.kt').read_text()
 main=(root/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 navigation=(root/'app/src/main/java/com/rexmee/app/core/NavigationConfig.kt').read_text()
@@ -32,8 +33,16 @@ assert 'requestMethod = "GET"' in core and 'instanceFollowRedirects = false' in 
 assert 'image.tmdb.org/t/p/w342' in core
 assert 'DiscoveryCategory.TRENDING' in panel
 assert 'searchResource(movie.title)' in panel and 'searchResource("")' in panel
-assert 'This product uses the TMDB API but is not endorsed or certified by TMDB.' in panel
-assert 'TMDB 评分，不是豆瓣评分' in panel
+assert 'This product uses the TMDB API but is not endorsed or certified by TMDB.' in tmdb_settings
+assert 'TMDB 评分，不是豆瓣评分' in tmdb_settings
+assert 'This product uses the TMDB API but is not endorsed or certified by TMDB.' not in panel
+assert 'TMDB 数据源设置' not in panel and '设置 TMDB 令牌' not in panel
+assert 'private fun showTmdbSettings()' in main
+assert 'TmdbSettingsDialog(this, palette, discoverySettings)' in main
+assert '"TMDB 数据源"' in main
+assert 'fun token()' in store and 'fun clear()' in store
+assert 'action("测试连接")' in tmdb_settings
+assert 'action("清除令牌")' in tmdb_settings
 assert 'fun dispose()' in panel
 assert 'https://movie.douban.com' not in panel
 assert 'removed_tmdb_discover' not in main
@@ -42,5 +51,5 @@ assert 'private fun enterMovieName' not in panel
 assert 'Discover is the main destination' in main
 assert 'python3 tests/check-discover-source.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
-assert 'versionCode = 64' in (root/'app/build.gradle.kts').read_text()
-print('PASS M6-14 discover home, real authenticated TMDB, source-search preservation')
+assert 'versionCode = 65' in (root/'app/build.gradle.kts').read_text()
+print('PASS M6-14C TMDB settings in drawer, real authenticated discovery and resource search preserved')

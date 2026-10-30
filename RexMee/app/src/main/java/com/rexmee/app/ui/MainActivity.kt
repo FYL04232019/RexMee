@@ -386,7 +386,7 @@ class MainActivity : Activity() {
 
     private fun showAbout() {
         AlertDialog.Builder(this).setTitle("关于 RexMee")
-            .setMessage("RexMee · 发现影视、搜索资源站、网盘转存、整理与 AI。影视元数据来自 TMDB；This product uses the TMDB API but is not endorsed or certified by TMDB.")
+            .setMessage("RexMee · 发现影视、搜索资源站、网盘转存、整理与 AI。")
             .setPositiveButton("关闭", null).show()
     }
 
@@ -458,14 +458,24 @@ class MainActivity : Activity() {
     private fun showSettings() {
         AlertDialog.Builder(this)
             .setTitle("RexMee 设置")
-            .setItems(arrayOf("导航布局与默认启动页", "外观主题", "全部功能", "关于 RexMee")) { _, choice ->
+            .setItems(arrayOf("导航布局与默认启动页", "外观主题", "TMDB 数据源", "全部功能", "关于 RexMee")) { _, choice ->
                 when (choice) {
                     0 -> showNavigationSettings()
                     1 -> showThemeSettings()
-                    2 -> showAllFeatures()
-                    3 -> showAbout()
+                    2 -> showTmdbSettings()
+                    3 -> showAllFeatures()
+                    4 -> showAbout()
                 }
             }.show()
+    }
+
+    private fun showTmdbSettings() {
+        TmdbSettingsDialog(this, palette, discoverySettings) {
+            // Immediately refresh the currently visible native Discover panel after credential changes.
+            if (activeTab == RexMeeDestinations.SEARCH && discoveryMode) {
+                showTab(RexMeeDestinations.SEARCH)
+            }
+        }.show()
     }
 
     private fun showAllFeatures() {

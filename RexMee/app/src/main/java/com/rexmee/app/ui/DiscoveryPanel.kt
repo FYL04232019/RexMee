@@ -3,10 +3,8 @@ package com.rexmee.app.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.BitmapFactory
-import android.text.InputType
 import android.text.TextUtils
 import android.view.View
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -83,63 +81,14 @@ internal class DiscoveryPanel(private val activity: Activity,
         panel.addView(results)
         more = ui.action("加载更多") { fetch() }
         panel.addView(more, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-        panel.addView(ui.caption("评分为 TMDB 评分，不是豆瓣评分。").apply {
-            setPadding(0, dp(12), 0, dp(5))
-        })
-        panel.addView(ui.caption("This product uses the TMDB API but is not endorsed or certified by TMDB."))
-        panel.addView(ui.action("TMDB 数据源设置") { configure() },
-            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         if (store.configured()) fetch() else setup()
     }
 
     private fun setup() {
-        status.text = "配置 TMDB 读取令牌即可加载真实热门影视数据。"
+        // No configuration controls in Discover: all TMDB management is under drawer Settings.
+        status.text = "暂无影视内容，可使用「搜索资源」继续查找资源。"
         results.removeAllViews()
         more.visibility = View.GONE
-        val card = ui.panel()
-        card.addView(ui.text("影视发现", 17f, true))
-        card.addView(ui.caption("不使用虚构海报或榜单。未配置 TMDB 时仍可正常搜索资源站。")
-            .apply { setPadding(0, dp(8), 0, dp(12)) })
-        card.addView(ui.action("设置 TMDB 令牌", true) { configure() })
-        results.addView(card)
-    }
-
-    private fun configure() {
-        val input = EditText(activity).apply {
-            hint = if (store.configured()) "留空保留现有令牌" else "TMDB API Read Access Token"
-            isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            setPadding(dp(18), dp(12), dp(18), dp(12))
-        }
-        val box = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            addView(ui.caption("在 themoviedb.org 账户设置的 API 页面取得 API Read Access Token；令牌仅加密保存在本机，只发送给 api.themoviedb.org。"))
-            addView(input)
-        }
-        val dialog = AlertDialog.Builder(activity).setTitle("影视发现 · TMDB 配置")
-            .setView(box).setNegativeButton("取消", null)
-            .setNeutralButton("清除令牌", null)
-            .setPositiveButton("保存并加载", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                try {
-                    val entered = input.text.toString().trim()
-                    if (entered.isNotEmpty()) store.save(entered)
-                    if (!store.configured()) { input.error = "请填写读取令牌"; return@setOnClickListener }
-                    dialog.dismiss()
-                    ticket++; loading = false; page = 1; maxPage = 1
-                    results.removeAllViews(); fetch()
-                } catch (_: Exception) { input.error = "令牌无法保存" }
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                store.clear()
-                dialog.dismiss()
-                ticket++; loading = false; page = 1; maxPage = 1; setup()
-            }
-        }
-        dialog.show()
     }
 
     private fun fetch() {
