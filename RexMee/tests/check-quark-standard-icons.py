@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 root=Path(__file__).resolve().parents[1]
 names=("search","language","cloud","folder","auto_awesome","menu","close","arrow_back",
        "arrow_forward","refresh","open_in_new","add","chevron_right","more_horiz",
-       "video_file","image","folder_zip","graphic_eq","description","apk_install",
+       "video_file","image","folder_zip","graphic_eq","description","apk_document",
        "terminal","table_chart","code","draft")
 for name in names:
     file=root/'app/src/main/res/drawable'/('ms_'+name+'.xml')
@@ -17,8 +17,10 @@ for name in names:
     assert 'Official Google Material Symbols Outlined' in xml, name
 ui=(root/'app/src/main/java/com/rexmee/app/ui/QuarkNativeBrowserPanel.kt').read_text()
 assert 'R.drawable.ms_folder' in ui
+assert 'R.drawable.ms_apk_document' in ui and 'R.drawable.ms_apk_install' not in ui
+assert '"apk", "aab", "apks", "xapk"' in ui
 for name in ('video_file','image','folder_zip','graphic_eq','description',
-             'apk_install','terminal','table_chart','code','draft'):
+             'apk_document','terminal','table_chart','code','draft'):
     assert 'R.drawable.ms_'+name in ui
 assert 'QuarkFileGlyph' not in ui and 'lucide_' not in ui
 assert 'QuarkFileTypeIcons.resourceFor(entry.name)' in ui

@@ -252,7 +252,7 @@ internal object QuarkFileTypeIcons {
             "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst", "tgz", "iso" ->
                 com.rexmee.app.R.drawable.ms_folder_zip
             "apk", "aab", "apks", "xapk" ->
-                com.rexmee.app.R.drawable.ms_apk_install
+                com.rexmee.app.R.drawable.ms_apk_document
             "exe", "msi", "msix", "appimage", "dmg" ->
                 com.rexmee.app.R.drawable.ms_terminal
             "mp3", "flac", "m4a", "aac", "wav", "ogg", "opus", "wma", "ape" ->
