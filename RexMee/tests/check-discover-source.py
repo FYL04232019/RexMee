@@ -51,12 +51,21 @@ assert 'ui.text(label, 9f, true)' in panel
 assert 'includeFontPadding = false' in panel
 assert 'background = roundedFill(activity, fill, 4f)' in panel
 assert 'setPadding(dp(3), 0, dp(3), 0)' in panel
-assert panel.count('FrameLayout.LayoutParams(-2, dp(16), Gravity.') == 3
+assert panel.count('FrameLayout.LayoutParams(-2, dp(16), Gravity.') == 2
+assert 'FrameLayout.LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.START)' in panel
+assert 'setColor(if (isSeries) seriesDotColor else movieDotColor)' in panel
+assert 'GradientDrawable.OVAL' in panel
+assert 'private fun styleCategoryChip(chip: TextView, category: DiscoveryCategory, selected: Boolean)' in panel
+assert 'DiscoveryCategory.MOVIES, DiscoveryCategory.TOP_RATED -> movieDotColor' in panel
+assert 'DiscoveryCategory.SERIES -> seriesDotColor' in panel
+assert 'Color.rgb(255, 241, 224)' in panel
+assert 'Color.rgb(255, 247, 225)' in panel
+assert 'ui.caption("影视发现 · 点击海报可搜索对应资源站资源")' not in panel
+assert 'background = roundedFill(activity, colors.subtle, 6f)' in panel
+assert 'typeBadge' not in panel
 assert 'leftMargin = dp(5)' in panel and 'rightMargin = dp(5)' in panel
-assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.START)' in panel
 assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.END)' in panel
 assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.BOTTOM or Gravity.END)' in panel
-assert 'if (isSeries) "剧集" else "电影"' in panel
 assert 'String.format(Locale.US, "%.1f", score)' in panel
 assert 'val ratingBadge = overlayBadge(' in panel
 assert 'val yearBadge = overlayBadge(movie.year,' in panel
@@ -74,4 +83,4 @@ assert 'Discover is the main destination' in main
 assert 'python3 tests/check-discover-source.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 # Version identity is validated centrally in the signed Release workflow.
-print('PASS M6-14F ultra-compact matching poster badges (16dp / 9sp), numeric-only rating')
+print('PASS M6-14G category palette, blue/purple media dots, 6dp poster radius and simplified Discover')

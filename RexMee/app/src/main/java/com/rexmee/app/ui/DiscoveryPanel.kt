@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -48,13 +49,11 @@ internal class DiscoveryPanel(private val activity: Activity,
         head.addView(ui.action("搜索资源") { searchResource("") },
             LinearLayout.LayoutParams(dp(100), dp(44)))
         panel.addView(head)
-        panel.addView(ui.caption("影视发现 · 点击海报可搜索对应资源站资源").apply {
-            setPadding(0, 0, 0, dp(9))
-        })
         val strip = android.widget.HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false }
         val categories = ui.row()
         DiscoveryCategory.entries.forEach { c ->
             val chip = ui.chip(c.label, c == category).apply {
+                styleCategoryChip(this, c, c == category)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
@@ -66,8 +65,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                         for (i in 0 until categories.childCount) {
                             val v = categories.getChildAt(i) as TextView
                             val active = DiscoveryCategory.entries[i] == category
-                            v.background = roundedFill(activity, if (active) colors.selected else colors.subtle, 8f)
-                            v.setTextColor(if (active) colors.accent else colors.secondaryText)
+                            styleCategoryChip(v, DiscoveryCategory.entries[i], active)
                         }
                         fetch()
                     }
@@ -133,7 +131,48 @@ internal class DiscoveryPanel(private val activity: Activity,
         }.start()
     }
 
-    /** All three poster labels share height, typography, radius, inset and content-width sizing. */
+
+    private val movieDotColor = Color.rgb(28, 116, 223)
+    private val seriesDotColor = Color.rgb(142, 76, 204)
+
+    /** Four quiet category tints; blue = movie and purple = series across chips and posters. */
+    private fun styleCategoryChip(chip: TextView, category: DiscoveryCategory, selected: Boolean) {
+        val dark = Color.luminance(colors.background) < 0.3
+        val palette = when (category) {
+            DiscoveryCategory.TRENDING -> intArrayOf(
+                Color.rgb(255, 241, 224), Color.rgb(255, 225, 190), Color.rgb(163, 91, 30),
+                Color.rgb(69, 48, 31), Color.rgb(108, 69, 37), Color.rgb(255, 191, 125))
+            DiscoveryCategory.MOVIES -> intArrayOf(
+                Color.rgb(234, 244, 255), Color.rgb(214, 232, 255), Color.rgb(25, 103, 193),
+                Color.rgb(32, 53, 77), Color.rgb(37, 77, 123), Color.rgb(152, 203, 255))
+            DiscoveryCategory.SERIES -> intArrayOf(
+                Color.rgb(246, 236, 255), Color.rgb(231, 212, 255), Color.rgb(112, 57, 169),
+                Color.rgb(54, 41, 72), Color.rgb(81, 53, 116), Color.rgb(222, 187, 255))
+            DiscoveryCategory.TOP_RATED -> intArrayOf(
+                Color.rgb(255, 247, 225), Color.rgb(255, 232, 173), Color.rgb(142, 104, 24),
+                Color.rgb(65, 55, 35), Color.rgb(105, 83, 39), Color.rgb(255, 220, 139))
+        }
+        val base = if (dark) 3 else 0
+        chip.background = roundedFill(activity, palette[base + if (selected) 1 else 0], 8f)
+        chip.setTextColor(palette[base + 2])
+        chip.contentDescription = category.label + if (selected) "，已选中" else ""
+        val dotColor = when (category) {
+            DiscoveryCategory.MOVIES, DiscoveryCategory.TOP_RATED -> movieDotColor
+            DiscoveryCategory.SERIES -> seriesDotColor
+            DiscoveryCategory.TRENDING -> null
+        }
+        val indicator = dotColor?.let { color ->
+            GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(color)
+                setBounds(0, 0, dp(7), dp(7))
+            }
+        }
+        chip.setCompoundDrawablesRelative(indicator, null, null, null)
+        chip.compoundDrawablePadding = if (indicator == null) 0 else dp(5)
+    }
+
+    /** Rating and year share the original compact overlay style. */
     private fun overlayBadge(label: String, fill: Int, goldOutline: Boolean = false): TextView =
         ui.text(label, 9f, true).apply {
             includeFontPadding = false
@@ -159,7 +198,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                 if (i < titles.size) {
                     val movie = titles[i]
                     val posterFrame = FrameLayout(activity).apply {
-                        background = roundedFill(activity, colors.subtle, 12f)
+                        background = roundedFill(activity, colors.subtle, 6f)
                         outlineProvider = ViewOutlineProvider.BACKGROUND
                         clipToOutline = true
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -170,14 +209,19 @@ internal class DiscoveryPanel(private val activity: Activity,
                     }
                     posterFrame.addView(poster, FrameLayout.LayoutParams(-1, -1))
 
-                    // Keep actual TMDB media type; the label is not inferred from the title.
+                    // One colored point replaces the large film/series label.
                     val isSeries = movie.mediaType == "tv"
-                    val typeBadge = overlayBadge(if (isSeries) "剧集" else "电影",
-                        if (isSeries) Color.rgb(129, 56, 169) else Color.rgb(20, 111, 208))
-                    posterFrame.addView(typeBadge,
-                        FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.START).apply {
-                            leftMargin = dp(5)
-                            topMargin = dp(5)
+                    val mediaDot = View(activity).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(if (isSeries) seriesDotColor else movieDotColor)
+                            setStroke(dp(1), Color.WHITE)
+                        }
+                    }
+                    posterFrame.addView(mediaDot,
+                        FrameLayout.LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.START).apply {
+                            leftMargin = dp(6)
+                            topMargin = dp(6)
                         })
 
                     // The rating is numeric only; no star or TMDB text on the poster.

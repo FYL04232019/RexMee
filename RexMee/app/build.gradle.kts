@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 68
-        versionName = "0.6.31-m6-14f-small-badges"
+        versionCode = 69
+        versionName = "0.6.32-m6-14g-category-colors"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
