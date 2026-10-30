@@ -25,7 +25,9 @@ assert 'val tools = RexMeeActionRow(activity)' in auth
 assert 'val footer = RexMeeActionRow(activity)' in auth
 assert 'val row = RexMeeActionRow(this).apply' in main
 # These are the screenshot-proven sites; each inherits the shared policy.
-assert 'val header = ui.row()' in main
+assert 'val header = LinearLayout(this).apply' in main
+assert 'toolbarActions = LinearLayout(this).apply' in main
+assert 'header.addView(toolbarActions' in main
 assert 'val toolbar = ui.row()' in drive
 assert 'val row = ui.row()' in transfer
 assert 'row.addView(button(if (selectedHere) "已选" else "选择")' in transfer
