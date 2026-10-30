@@ -45,6 +45,8 @@ assert 'onChecked?.invoke(checked)' in interactive
 assert 'if (checked.state == "REPLY_REQUIRED")' in app
 assert 'view.loadUrl(threadReadRules.threadUrl(threadBase, requestedThreadId))' in app
 assert '(!replySubmitted || reloadCount > 0)' in app
+assert 'if (replySubmitted && reloadCount == 0) return' in app
+assert 'view.loadUrl(threadReadRules.threadUrl(threadBase, requestedThreadId))' in app
 assert 'siteChecked[checkedKey(threadId)] = checked' in interactive
 assert 'if (state in setOf("REPLY_REQUIRED", "LOGIN_REQUIRED", "UNRECOGNIZED"))' in app
 assert 'python3 tests/check-reply-first-source.py' in workflow
