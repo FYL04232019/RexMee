@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 50
-        versionName = "0.6.13-m6-10-drive-official-web"
+        versionCode = 51
+        versionName = "0.6.14-m6-11-quark-desktop-only"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

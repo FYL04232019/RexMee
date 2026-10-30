@@ -12,8 +12,11 @@ assert 'ui.action("打开官网 / 登录", true)' in detail
 assert 'openDriveOfficialWebsite(item, external = false)' in detail
 assert 'openDriveOfficialWebsite(item, external = true)' in detail
 assert 'showNativeAccountDialog(item.name, true)' not in ui
-assert 'SourceAuthDialog(this).show(item.name, uri.toASCIIString())' in entry
+assert 'SourceAuthDialog(this).show(item.name, uri.toASCIIString(),' in entry
+assert 'quarkDesktopOnly = quarkDesktopOnly' in entry
 assert 'Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri.toASCIIString()))' in entry
+assert 'if (quarkDesktopOnly)' in entry
+assert 'if (!quarkDesktopOnly)' in detail
 assert 'drivePluginStore.isEnabled(plugin.id)' in entry
 assert 'uri.scheme.equals("https", true)' in entry
 assert 'WEB_LOGIN' in capabilities and 'IMPORT_SHARE' not in capabilities

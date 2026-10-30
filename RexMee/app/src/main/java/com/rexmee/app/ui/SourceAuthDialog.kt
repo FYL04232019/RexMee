@@ -2,6 +2,9 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.Dialog
+import com.rexmee.app.core.DriveWebLoginPolicy
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
 import android.content.DialogInterface
 import android.net.http.SslError
 import android.view.KeyEvent
@@ -35,7 +38,8 @@ internal class SourceAuthDialog(private val activity: Activity) {
         name: String,
         sourceUrl: String,
         loginUrl: String? = null,
-        onContinue: (() -> Unit)? = null
+        onContinue: (() -> Unit)? = null,
+        quarkDesktopOnly: Boolean = false
     ) {
         val origin = try { URI(sourceUrl) } catch (_: Exception) { null }
         val host = origin?.host?.lowercase()
@@ -54,6 +58,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         fun permitted(url: String): Boolean = try {
             val uri = URI(url)
             val targetHost = uri.host?.lowercase()
+            (!quarkDesktopOnly || !DriveWebLoginPolicy.isBlockedQuarkMobileUrl(url)) &&
             uri.scheme.equals("https", true) && uri.port == -1 &&
                 uri.userInfo == null && targetHost != null &&
                 (targetHost == canonicalHost || targetHost == "www.$canonicalHost")
@@ -61,6 +66,15 @@ internal class SourceAuthDialog(private val activity: Activity) {
 
         val target = loginUrl?.takeIf(::permitted)
             ?: sourceUrl.takeIf(::permitted) ?: "https://$host/"
+        val desktopUa = if (quarkDesktopOnly)
+            DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        else null
+        if (quarkDesktopOnly && desktopUa == null) {
+            android.app.AlertDialog.Builder(activity)
+                .setMessage("当前 WebView 不支持电脑版浏览器标识，已阻止打开夸克，不会自动切换手机版。")
+                .setPositiveButton("知道了", null).show()
+            return
+        }
         var closed = false
 
         val dialog = Dialog(activity)
@@ -153,12 +167,13 @@ internal class SourceAuthDialog(private val activity: Activity) {
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 safeBrowsingEnabled = true
                 useWideViewPort = true
-                loadWithOverviewMode = false
+                loadWithOverviewMode = quarkDesktopOnly
+                if (quarkDesktopOnly && desktopUa != null) userAgentString = desktopUa
                 setSupportZoom(true)
                 builtInZoomControls = true
                 displayZoomControls = false
                 textZoom = 100
-                // Use WebView's unmodified default mobile user-agent.
+                // Non-Quark sources retain their normal mobile user-agent.
             }
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(site, false)
@@ -219,15 +234,25 @@ internal class SourceAuthDialog(private val activity: Activity) {
                 view: WebView, request: WebResourceRequest
             ): Boolean {
                 if (!request.isForMainFrame) return false
-                if (permitted(request.url.toString())) return false
-                showProblem("网站请求跳转至其他域名或非 HTTPS 页面。此站点尚未接入跨站认证。")
+                val next = request.url.toString()
+                if (permitted(next)) return false
+                showProblem(if (quarkDesktopOnly && DriveWebLoginPolicy.isBlockedQuarkMobileUrl(next))
+                    "已拦截夸克移动版网页或推广跳转。仅允许电脑版。"
+                    else "网站请求跳转至其他域名或非 HTTPS 页面。此站点尚未接入跨站认证。")
                 return true
+            }
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (quarkDesktopOnly && DriveWebLoginPolicy.isBlockedQuarkMobileUrl(request.url.toString()))
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                return super.shouldInterceptRequest(view, request)
             }
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 if (closed) return
                 if (!permitted(url)) {
                     view.stopLoading()
-                    showProblem("已阻止非本站的网页跳转。")
+                    showProblem(if (quarkDesktopOnly && DriveWebLoginPolicy.isBlockedQuarkMobileUrl(url))
+                        "已阻止夸克移动版网页。仅允许电脑版。"
+                        else "已阻止非本站的网页跳转。")
                     return
                 }
                 clearProblem()
@@ -235,6 +260,11 @@ internal class SourceAuthDialog(private val activity: Activity) {
             }
             override fun onPageFinished(view: WebView, url: String) {
                 if (closed) return
+                if (quarkDesktopOnly && !permitted(url)) {
+                    view.stopLoading()
+                    showProblem("已阻止夸克移动版或非本站网页。仅使用电脑版。")
+                    return
+                }
                 CookieManager.getInstance().flush()
                 updateControls()
             }

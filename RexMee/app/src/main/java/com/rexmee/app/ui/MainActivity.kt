@@ -822,13 +822,21 @@ class MainActivity : Activity() {
         panel.addView(ui.subheading("官方网站"))
         panel.addView(ui.caption("通过官网网页自行扫码、登录或操作。网站会话可保留，但不代表 RexMee 已取得文件管理授权。")
             .apply { setPadding(0, dp(8), 0, dp(10)) })
-        panel.addView(ui.action("打开官网 / 登录", true) {
+        val quarkDesktopOnly = plugin?.id == "quark" ||
+            com.rexmee.app.core.DriveWebLoginPolicy.isQuarkDriveUrl(item.website)
+        panel.addView(ui.action(
+            if (quarkDesktopOnly) "打开夸克电脑版 / 登录" else "打开官网 / 登录", true
+        ) {
             openDriveOfficialWebsite(item, external = false)
         }, LinearLayout.LayoutParams(-1, dp(48)))
-        panel.addView(ui.action("系统浏览器打开官网") {
-            openDriveOfficialWebsite(item, external = true)
-        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        panel.addView(ui.caption("若官网限制内嵌网页或要求跨站验证，请使用系统浏览器。系统浏览器与 RexMee 的网页登录会话通常不共享。")
+        if (!quarkDesktopOnly) {
+            panel.addView(ui.action("系统浏览器打开官网") {
+                openDriveOfficialWebsite(item, external = true)
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        }
+        panel.addView(ui.caption(if (quarkDesktopOnly)
+            "夸克只走电脑版网页，移动版及推广入口已屏蔽；不自动降级为手机版。"
+            else "若官网限制内嵌网页或要求跨站验证，请使用系统浏览器。系统浏览器与 RexMee 的网页登录会话通常不共享。")
             .apply { setPadding(0, dp(10), 0, dp(14)) })
         panel.addView(ui.subheading("文件管理授权"))
         panel.addView(ui.caption("尚未接入获得许可的文件 API，不能在原生界面读取网盘文件、选择转存目录或自动转存。")
@@ -872,7 +880,7 @@ class MainActivity : Activity() {
     /**
      * The drive plugin grants WEB_LOGIN only, not file access. WebView is
      * opened solely after the user taps the button and shares this app's
-     * existing WebView cookies. The external browser is an explicit fallback.
+     * existing WebView cookies. Only Quark enforces desktop-only; other drives keep fallback.
      */
     private fun openDriveOfficialWebsite(item: DriveHomeItem, external: Boolean) {
         val plugin = item.pluginId?.let { drivePluginStore.find(it) }
@@ -888,12 +896,24 @@ class MainActivity : Activity() {
                 uri.port == -1 && uri.userInfo == null) {
                 "仅支持 HTTPS 官网地址"
             }
+            val quarkDesktopOnly = plugin?.id == "quark" ||
+                com.rexmee.app.core.DriveWebLoginPolicy.isQuarkDriveUrl(uri.toASCIIString())
+            if (quarkDesktopOnly &&
+                com.rexmee.app.core.DriveWebLoginPolicy.isBlockedQuarkMobileUrl(uri.toASCIIString())) {
+                notice("夸克移动版入口已加入黑名单")
+                return
+            }
             if (external) {
+                if (quarkDesktopOnly) {
+                    notice("夸克仅允许应用内电脑版，已禁用无法保证桌面 UA 的系统浏览器入口")
+                    return
+                }
                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri.toASCIIString())))
             } else {
-                // The user interacts directly with the actual official website.
-                // Closing its dialog never marks API authorization as granted.
-                SourceAuthDialog(this).show(item.name, uri.toASCIIString())
+                // Quark is desktop-only from the first load; other sites retain mobile defaults.
+                // Closing the dialog never marks drive file authorization as granted.
+                SourceAuthDialog(this).show(item.name, uri.toASCIIString(),
+                    quarkDesktopOnly = quarkDesktopOnly)
             }
         } catch (e: Exception) {
             notice("无法打开官网：${e.message ?: "未找到可用的网页应用"}")
