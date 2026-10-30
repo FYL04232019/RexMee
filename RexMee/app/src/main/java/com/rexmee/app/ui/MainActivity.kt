@@ -110,6 +110,7 @@ class MainActivity : Activity() {
     private var activeDriveDetail: DriveHomeItem? = null
     private var quarkWebReadGeneration = 0
     private var quarkWebReadBusy = false
+    private var activeQuarkBrowser: QuarkNativeBrowserPanel? = null
     private var activeSourceDetail: SourceHomeItem? = null
     private var showingSourcePluginManagement = false
     private lateinit var drawer: LinearLayout
@@ -181,6 +182,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        activeQuarkBrowser?.dispose()
+        activeQuarkBrowser = null
         quarkWebReadGeneration++
         quarkWebReadBusy = false
         aiRequestId++
@@ -197,7 +200,7 @@ class MainActivity : Activity() {
             drawerVisible -> closeDrawer()
             webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
             activeSourceDetail != null || showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
-            activeDriveDetail != null -> showTab(RexMeeDestinations.DRIVES)
+            activeDriveDetail != null -> if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
             else -> super.onBackPressed()
         }
     }
@@ -376,6 +379,8 @@ class MainActivity : Activity() {
     }
 
     private fun showTab(index: Int) {
+        activeQuarkBrowser?.dispose()
+        activeQuarkBrowser = null
         quarkWebReadGeneration++
         quarkWebReadBusy = false
         if (index !in RexMeeDestinations.all) return
@@ -811,6 +816,8 @@ class MainActivity : Activity() {
 
     /** Native detail shell, never an HTML mirror. File operations require a provider. */
     private fun showDriveDetail(item: DriveHomeItem) {
+        activeQuarkBrowser?.dispose()
+        activeQuarkBrowser = null
         quarkWebReadGeneration++
         quarkWebReadBusy = false
         val ui = HubWidgets(this, palette)
@@ -826,6 +833,22 @@ class MainActivity : Activity() {
         val panel = ui.panel()
         panel.addView(ui.heading(item.name))
         panel.addView(ui.caption(item.domain).apply { setPadding(0, dp(2), 0, dp(12)) })
+        val isQuark = item.pluginId == "quark" ||
+            com.rexmee.app.core.DriveWebLoginPolicy.isQuarkDriveUrl(item.website)
+        var nativeBrowser: QuarkNativeBrowserPanel? = null
+        if (isQuark) {
+            panel.addView(ui.subheading("网盘文件 · 原生浏览"))
+            panel.addView(ui.caption("本机读取夸克网盘文件。点击文件夹进入，支持返回上级、刷新和分页；只读不修改。")
+                .apply { setPadding(0, dp(6), 0, dp(10)) })
+            nativeBrowser = QuarkNativeBrowserPanel(this, ui, {
+                item.pluginId?.let { drivePluginStore.isEnabled(it) } ?: true
+            })
+            activeQuarkBrowser = nativeBrowser
+            panel.addView(nativeBrowser.view)
+            panel.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)).apply {
+                topMargin = dp(16); bottomMargin = dp(16)
+            })
+        }
         val plugin = item.pluginId?.let { drivePluginStore.find(it) }
         panel.addView(ui.subheading("官方网站"))
         panel.addView(ui.caption("通过官网网页自行扫码、登录或操作。网站会话可保留，但不代表 RexMee 已取得文件管理授权。")
@@ -923,6 +946,7 @@ class MainActivity : Activity() {
                 .apply { setPadding(0, dp(8), 0, dp(10)) })
         }
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        nativeBrowser?.loadRoot()
     }
 
     private fun showDriveActions(item: DriveHomeItem) {
