@@ -5,7 +5,6 @@ import android.app.Dialog
 import android.content.DialogInterface
 import android.net.http.SslError
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
@@ -162,10 +161,6 @@ internal class SourceAuthDialog(private val activity: Activity) {
                 // Use WebView's unmodified default mobile user-agent.
             }
         }
-        site.setOnTouchListener { view, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) view.requestFocusFromTouch()
-            false // The original website receives touches, selection and gestures.
-        }
         CookieManager.getInstance().setAcceptThirdPartyCookies(site, false)
         // WebView fills remaining dialog height; no fixed 410dp browsing window.
         content.addView(site, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -285,6 +280,10 @@ internal class SourceAuthDialog(private val activity: Activity) {
                 (dm.heightPixels * 0.90f).toInt()
             )
         }
+        // Focus the WebView once on the newly shown dialog, not on every tap.
+        // Per-touch requestFocusFromTouch() can reset document scroll and
+        // interfere with DOM hit testing on scrollable mobile pages.
+        site.requestFocus()
         updateControls()
         site.loadUrl(target)
     }
