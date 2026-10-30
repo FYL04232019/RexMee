@@ -47,13 +47,15 @@ assert 'fun dispose()' in panel
 # M6-14D: poster-only metadata overlays and theme-safe rounded frame.
 assert 'clipToOutline = true' in panel
 assert 'private fun overlayBadge(label: String, fill: Int, goldOutline: Boolean = false): TextView' in panel
-assert 'ui.text(label, 10f, true)' in panel
-assert 'background = roundedFill(activity, fill, 6f)' in panel
-assert 'setPadding(dp(5), 0, dp(5), 0)' in panel
-assert panel.count('FrameLayout.LayoutParams(-2, dp(20), Gravity.') == 3
-assert 'FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP or Gravity.START)' in panel
-assert 'FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP or Gravity.END)' in panel
-assert 'FrameLayout.LayoutParams(-2, dp(20), Gravity.BOTTOM or Gravity.END)' in panel
+assert 'ui.text(label, 9f, true)' in panel
+assert 'includeFontPadding = false' in panel
+assert 'background = roundedFill(activity, fill, 4f)' in panel
+assert 'setPadding(dp(3), 0, dp(3), 0)' in panel
+assert panel.count('FrameLayout.LayoutParams(-2, dp(16), Gravity.') == 3
+assert 'leftMargin = dp(5)' in panel and 'rightMargin = dp(5)' in panel
+assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.START)' in panel
+assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.END)' in panel
+assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.BOTTOM or Gravity.END)' in panel
 assert 'if (isSeries) "剧集" else "电影"' in panel
 assert 'String.format(Locale.US, "%.1f", score)' in panel
 assert 'val ratingBadge = overlayBadge(' in panel
@@ -72,4 +74,4 @@ assert 'Discover is the main destination' in main
 assert 'python3 tests/check-discover-source.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 # Version identity is validated centrally in the signed Release workflow.
-print('PASS M6-14E unified compact content-width poster badges, numeric rating only')
+print('PASS M6-14F ultra-compact matching poster badges (16dp / 9sp), numeric-only rating')

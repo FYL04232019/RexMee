@@ -135,13 +135,14 @@ internal class DiscoveryPanel(private val activity: Activity,
 
     /** All three poster labels share height, typography, radius, inset and content-width sizing. */
     private fun overlayBadge(label: String, fill: Int, goldOutline: Boolean = false): TextView =
-        ui.text(label, 10f, true).apply {
+        ui.text(label, 9f, true).apply {
+            includeFontPadding = false
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            background = roundedFill(activity, fill, 6f).apply {
+            background = roundedFill(activity, fill, 4f).apply {
                 if (goldOutline) setStroke(dp(1), Color.rgb(194, 148, 36))
             }
-            setPadding(dp(5), 0, dp(5), 0)
+            setPadding(dp(3), 0, dp(3), 0)
         }
 
     /** Rounded native poster card. Source metadata is unchanged; only presentation moves into overlays. */
@@ -174,9 +175,9 @@ internal class DiscoveryPanel(private val activity: Activity,
                     val typeBadge = overlayBadge(if (isSeries) "剧集" else "电影",
                         if (isSeries) Color.rgb(129, 56, 169) else Color.rgb(20, 111, 208))
                     posterFrame.addView(typeBadge,
-                        FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP or Gravity.START).apply {
-                            leftMargin = dp(6)
-                            topMargin = dp(6)
+                        FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.START).apply {
+                            leftMargin = dp(5)
+                            topMargin = dp(5)
                         })
 
                     // The rating is numeric only; no star or TMDB text on the poster.
@@ -187,18 +188,18 @@ internal class DiscoveryPanel(private val activity: Activity,
                             goldOutline = true
                         )
                         posterFrame.addView(ratingBadge,
-                            FrameLayout.LayoutParams(-2, dp(20), Gravity.TOP or Gravity.END).apply {
-                                rightMargin = dp(6)
-                                topMargin = dp(6)
+                            FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.END).apply {
+                                rightMargin = dp(5)
+                                topMargin = dp(5)
                             })
                     }
 
                     if (movie.year.isNotBlank()) {
                         val yearBadge = overlayBadge(movie.year, Color.argb(171, 0, 0, 0))
                         posterFrame.addView(yearBadge,
-                            FrameLayout.LayoutParams(-2, dp(20), Gravity.BOTTOM or Gravity.END).apply {
-                                rightMargin = dp(6)
-                                bottomMargin = dp(6)
+                            FrameLayout.LayoutParams(-2, dp(16), Gravity.BOTTOM or Gravity.END).apply {
+                                rightMargin = dp(5)
+                                bottomMargin = dp(5)
                             })
                     }
 
