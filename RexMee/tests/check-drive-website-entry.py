@@ -18,7 +18,9 @@ assert 'drivePluginStore.isEnabled(plugin.id)' in entry
 assert 'uri.scheme.equals("https", true)' in entry
 assert 'WEB_LOGIN' in capabilities and 'IMPORT_SHARE' not in capabilities
 assert 'CookieManager.getInstance().flush()' in dialog
-assert 'setOnTouchListener' not in dialog and 'requestFocusFromTouch()' not in dialog.split('site.requestFocus()')[0]
+assert 'setOnTouchListener' not in dialog
+assert not any('requestFocusFromTouch()' in line for line in dialog.splitlines()
+               if not line.strip().startswith('//'))
 assert 'removeAllCookies' not in dialog and 'document.cookie' not in dialog
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 print("PASS: manual drive web entry, native dialog, browser fallback, no fabricated file API")
