@@ -66,14 +66,28 @@ assert 'typeBadge' not in panel
 assert 'leftMargin = dp(6)' in panel and 'topMargin = dp(6)' in panel  # film/series dot
 assert 'rightMargin = dp(5)' in panel and 'bottomMargin = dp(5)' in panel  # rating/year
 assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.END)' in panel
-assert 'FrameLayout.LayoutParams(-2, dp(16), Gravity.BOTTOM or Gravity.END)' in panel
+assert 'LinearLayout.LayoutParams(-2, dp(16))' in panel
+assert 'FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)' in panel
 assert 'String.format(Locale.US, "%.1f", score)' in panel
 assert 'val ratingBadge = overlayBadge(' in panel
 assert 'val yearBadge = overlayBadge(movie.year,' in panel
 assert 'android.R.drawable.btn_star_big_on' not in panel
 assert 'val star = ImageView' not in panel
 assert 'LayoutParams(dp(13), dp(13))' not in panel
-assert 'ui.text(movie.title, 13f, true)' in panel
+assert 'ui.text(movie.title, 11f, true)' in panel
+assert 'maxLines = 1' in panel
+assert 'isSingleLine = true' in panel
+assert 'ellipsize = TextUtils.TruncateAt.END' in panel
+assert 'LinearLayout.LayoutParams(0, dp(18), 1f)' in panel
+assert 'col.addView(ui.text(movie.title' not in panel
+assert 'GradientDrawable.Orientation.BOTTOM_TOP' in panel
+assert 'FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM)' in panel
+assert 'val searchButton = FrameLayout(activity)' in panel
+assert 'com.rexmee.app.R.drawable.ms_search' in panel
+assert 'materialSymbolView(activity,' in panel
+assert 'searchResource("")' in panel
+assert 'ui.action("搜索资源")' not in panel
+assert 'bottomMargin = dp(14)' in panel
 assert 'col.addView(ui.caption(' not in panel
 assert 'TMDB %.1f' not in panel and ' · TMDB · ' not in panel
 assert 'https://movie.douban.com' not in panel
@@ -84,4 +98,4 @@ assert 'Discover is the main destination' in main
 assert 'python3 tests/check-discover-source.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 # Version identity is validated centrally in the signed Release workflow.
-print('PASS M6-14G category palette, blue/purple media dots, 6dp poster radius and simplified Discover')
+print('PASS M6-14H separated Discover header, native search icon and single-line poster title/year footer')

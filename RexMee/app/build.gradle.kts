@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 69
-        versionName = "0.6.32-m6-14g-category-colors"
+        versionCode = 70
+        versionName = "0.6.33-m6-14h-poster-title"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

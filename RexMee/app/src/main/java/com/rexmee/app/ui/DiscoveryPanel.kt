@@ -44,11 +44,26 @@ internal class DiscoveryPanel(private val activity: Activity,
     fun attach(parent: LinearLayout) {
         val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         parent.addView(panel)
-        val head = ui.row()
+        val head = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         head.addView(ui.heading("发现"), LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(ui.action("搜索资源") { searchResource("") },
-            LinearLayout.LayoutParams(dp(100), dp(44)))
-        panel.addView(head)
+        val searchButton = FrameLayout(activity).apply {
+            contentDescription = "搜索资源"
+            isClickable = true
+            isFocusable = true
+            background = roundedFill(activity, colors.selected, 10f)
+            addView(materialSymbolView(activity, com.rexmee.app.R.drawable.ms_search, colors.accent),
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            setOnClickListener { searchResource("") }
+        }
+        head.addView(searchButton, LinearLayout.LayoutParams(dp(44), dp(44)))
+        // A real margin between separate rows prevents the last header action
+        // from visually touching the category chips on narrow screens.
+        panel.addView(head, LinearLayout.LayoutParams(-1, dp(50)).apply {
+            bottomMargin = dp(14)
+        })
         val strip = android.widget.HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false }
         val categories = ui.row()
         DiscoveryCategory.entries.forEach { c ->
@@ -238,22 +253,48 @@ internal class DiscoveryPanel(private val activity: Activity,
                             })
                     }
 
+                    // A clipped bottom gradient keeps white overlay text legible.
+                    posterFrame.addView(View(activity).apply {
+                        background = GradientDrawable(
+                            GradientDrawable.Orientation.BOTTOM_TOP,
+                            intArrayOf(
+                                Color.argb(224, 0, 0, 0),
+                                Color.argb(130, 0, 0, 0),
+                                Color.TRANSPARENT
+                            )
+                        )
+                    }, FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
+
+                    // Single-line, END-ellipsized title has flexible width.
+                    // A separate wrap-content year occupies the right-hand side;
+                    // both live in one horizontal row and can never overlap.
+                    val footer = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(6), 0, dp(5), dp(5))
+                    }
+                    val posterTitle = ui.text(movie.title, 11f, true).apply {
+                        setTextColor(Color.WHITE)
+                        includeFontPadding = false
+                        maxLines = 1
+                        isSingleLine = true
+                        ellipsize = TextUtils.TruncateAt.END
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    footer.addView(posterTitle,
+                        LinearLayout.LayoutParams(0, dp(18), 1f))
                     if (movie.year.isNotBlank()) {
                         val yearBadge = overlayBadge(movie.year, Color.argb(171, 0, 0, 0))
-                        posterFrame.addView(yearBadge,
-                            FrameLayout.LayoutParams(-2, dp(16), Gravity.BOTTOM or Gravity.END).apply {
-                                rightMargin = dp(5)
-                                bottomMargin = dp(5)
+                        footer.addView(yearBadge,
+                            LinearLayout.LayoutParams(-2, dp(16)).apply {
+                                leftMargin = dp(4)
                             })
                     }
+                    posterFrame.addView(footer,
+                        FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
                     col.addView(posterFrame,
                         LinearLayout.LayoutParams(-1, (width * 1.5f).toInt()))
-                    col.addView(ui.text(movie.title, 13f, true).apply {
-                        maxLines = 2
-                        ellipsize = TextUtils.TruncateAt.END
-                        setPadding(0, dp(6), 0, 0)
-                    })
                     col.contentDescription = buildString {
                         append(movie.title)
                         append(if (isSeries) "，剧集" else "，电影")
