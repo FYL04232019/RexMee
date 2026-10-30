@@ -839,7 +839,25 @@ class MainActivity : Activity() {
             else "若官网限制内嵌网页或要求跨站验证，请使用系统浏览器。系统浏览器与 RexMee 的网页登录会话通常不共享。")
             .apply { setPadding(0, dp(10), 0, dp(14)) })
         panel.addView(ui.subheading("文件管理授权"))
-        panel.addView(ui.caption("尚未接入获得许可的文件 API，不能在原生界面读取网盘文件、选择转存目录或自动转存。")
+        if (quarkDesktopOnly) {
+            // M6-12: explicit fail-closed gate. WEB_LOGIN never supplies file API proof.
+            val apiState = com.rexmee.app.core.DriveApiAuthorizationGate.state(
+                providerId = "quark",
+                adapterAvailable = false, // No approved native Quark API credentials/adapter.
+                tokenPresent = false,
+                tokenExpiresAtMillis = null,
+                proof = null,
+                nowMillis = System.currentTimeMillis()
+            )
+            panel.addView(ui.caption(when (apiState) {
+                com.rexmee.app.core.DriveApiAuthState.ADAPTER_UNAVAILABLE ->
+                    "文件 API 未授权：尚无可供 RexMee 使用的官方授权适配器。官网登录只保留网页会话，不能自动转存。"
+                else -> "文件 API 授权需经过真实接口验证。"
+            }).apply { setPadding(0, dp(8), 0, dp(10)) })
+        } else {
+            panel.addView(ui.caption("尚未接入获得许可的文件 API，不能在原生界面读取网盘文件、选择转存目录或自动转存。")
+                .apply { setPadding(0, dp(8), 0, dp(10)) })
+        }
             .apply { setPadding(0, dp(8), 0, dp(10)) })
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
     }

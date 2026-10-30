@@ -82,6 +82,7 @@ jobs:
           cd "$PROJECT_DIR"
           python3 tests/check-drive-website-entry.py
           python3 tests/check-quark-desktop-only.py
+          python3 tests/check-quark-authorization-gate.py
           gradle --no-daemon --console=plain clean :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
           # Debug APK and unsigned APK are never deliverables.

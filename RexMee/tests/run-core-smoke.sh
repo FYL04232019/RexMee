@@ -19,16 +19,18 @@ kotlinc \
   "$ROOT/app/src/main/java/com/rexmee/app/core/DriveHome.kt" \
   "$ROOT/app/src/main/java/com/rexmee/app/core/SourceHome.kt" \
   "$ROOT/app/src/main/java/com/rexmee/app/core/DriveWebLoginPolicy.kt" \
+  "$ROOT/app/src/main/java/com/rexmee/app/core/DriveApiAuthorization.kt" \
   "$ROOT/app/src/main/java/com/rexmee/app/core/AiProtocol.kt" \
   "$ROOT/app/src/main/java/com/rexmee/app/core/NavigationConfig.kt" \
   "$ROOT/app/src/main/java/com/rexmee/app/core/SearchPresentation.kt" \
   "$ROOT/tests/Smoke.kt" "$ROOT/tests/PluginSmoke.kt" "$ROOT/tests/DriveLoginSmoke.kt" "$ROOT/tests/DriveHomeSmoke.kt" "$ROOT/tests/SourceHomeSmoke.kt" "$ROOT/tests/DriveWebLoginPolicySmoke.kt" \
+  "$ROOT/tests/DriveApiAuthorizationSmoke.kt" \
   "$ROOT/tests/ReadRulesSmoke.kt" "$ROOT/tests/ReplyRulesSmoke.kt" \
   "$ROOT/tests/ReplyJsFixtures.kt" "$ROOT/tests/PluginLifecycleSmoke.kt" \
   "$ROOT/tests/SharePasscodeSmoke.kt" "$ROOT/tests/PluginRuntimeSmoke.kt" \
   "$ROOT/tests/CatalogRulesSmoke.kt" "$ROOT/tests/TabbedSharesSmoke.kt" \
   -include-runtime -d "$TEMP/core-tests.jar"
-for class in DriveWebLoginPolicySmokeKt DriveLoginSmokeKt DriveHomeSmokeKt SourceHomeSmokeKt SmokeKt PluginSmokeKt ReadRulesSmokeKt ReplyRulesSmokeKt ReplyJsFixturesKt PluginLifecycleSmokeKt SharePasscodeSmokeKt PluginRuntimeSmokeKt CatalogRulesSmokeKt TabbedSharesSmokeKt; do
+for class in DriveApiAuthorizationSmokeKt DriveWebLoginPolicySmokeKt DriveLoginSmokeKt DriveHomeSmokeKt SourceHomeSmokeKt SmokeKt PluginSmokeKt ReadRulesSmokeKt ReplyRulesSmokeKt ReplyJsFixturesKt PluginLifecycleSmokeKt SharePasscodeSmokeKt PluginRuntimeSmokeKt CatalogRulesSmokeKt TabbedSharesSmokeKt; do
   java -cp "$TEMP/core-tests.jar" "$class" "$TEMP"
 done
 node --check "$TEMP/search.js"
