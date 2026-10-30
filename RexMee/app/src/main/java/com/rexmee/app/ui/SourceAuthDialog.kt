@@ -11,6 +11,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.MotionEvent
+import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.net.URI
@@ -49,6 +51,10 @@ internal class SourceAuthDialog(private val activity: Activity) {
         }
         container.addView(hint, LinearLayout.LayoutParams(-1, -2))
         val site = WebView(activity).apply {
+            // AlertDialog's content is a WebView, not an Android EditText.
+            // Explicit focus is required so HTML inputs can create an InputConnection.
+            isFocusable = true
+            isFocusableInTouchMode = true
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -59,6 +65,12 @@ internal class SourceAuthDialog(private val activity: Activity) {
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 safeBrowsingEnabled = true
             }
+        }
+        site.setOnTouchListener { view, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                view.requestFocusFromTouch()
+            }
+            false // Preserve the website's own click, field focus and typing events.
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(site, false)
         container.addView(site, LinearLayout.LayoutParams(-1, dp(410)))
@@ -102,6 +114,16 @@ internal class SourceAuthDialog(private val activity: Activity) {
             site.destroy()
         }
         dialog.show()
+        // Android may classify a WebView-only AlertDialog as a non-text-input
+        // window and set FLAG_ALT_FOCUSABLE_IM, which blocks the soft keyboard.
+        // Clear it AFTER show(), when AlertDialog has applied its window flags.
+        dialog.window?.apply {
+            clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+            )
+        }
         site.loadUrl(target)
     }
 }
