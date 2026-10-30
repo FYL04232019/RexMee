@@ -858,7 +858,6 @@ class MainActivity : Activity() {
             panel.addView(ui.caption("尚未接入获得许可的文件 API，不能在原生界面读取网盘文件、选择转存目录或自动转存。")
                 .apply { setPadding(0, dp(8), 0, dp(10)) })
         }
-            .apply { setPadding(0, dp(8), 0, dp(10)) })
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
     }
 
