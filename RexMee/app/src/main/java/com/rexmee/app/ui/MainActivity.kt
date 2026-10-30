@@ -819,15 +819,20 @@ class MainActivity : Activity() {
         panel.addView(ui.heading(item.name))
         panel.addView(ui.caption(item.domain).apply { setPadding(0, dp(2), 0, dp(12)) })
         val plugin = item.pluginId?.let { drivePluginStore.find(it) }
-        panel.addView(ui.subheading("文件浏览"))
-        panel.addView(ui.caption("尚未接入授权文件接口，暂不能在 RexMee 中列出文件、读取容量或选择转存目录。")
-            .apply { setPadding(0, dp(8), 0, dp(14)) })
-        panel.addView(ui.subheading("账号与授权"))
-        panel.addView(ui.caption("网盘使用原生界面；未获得服务商授权的文件 API 前，不提供网页模拟登录或后台文件操作。")
-            .apply { setPadding(0, dp(8), 0, dp(12)) })
-        panel.addView(ui.action("登录 / 连接状态", true) {
-            showNativeAccountDialog(item.name, true)
+        panel.addView(ui.subheading("官方网站"))
+        panel.addView(ui.caption("通过官网网页自行扫码、登录或操作。网站会话可保留，但不代表 RexMee 已取得文件管理授权。")
+            .apply { setPadding(0, dp(8), 0, dp(10)) })
+        panel.addView(ui.action("打开官网 / 登录", true) {
+            openDriveOfficialWebsite(item, external = false)
         }, LinearLayout.LayoutParams(-1, dp(48)))
+        panel.addView(ui.action("系统浏览器打开官网") {
+            openDriveOfficialWebsite(item, external = true)
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        panel.addView(ui.caption("若官网限制内嵌网页或要求跨站验证，请使用系统浏览器。系统浏览器与 RexMee 的网页登录会话通常不共享。")
+            .apply { setPadding(0, dp(10), 0, dp(14)) })
+        panel.addView(ui.subheading("文件管理授权"))
+        panel.addView(ui.caption("尚未接入获得许可的文件 API，不能在原生界面读取网盘文件、选择转存目录或自动转存。")
+            .apply { setPadding(0, dp(8), 0, dp(10)) })
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
     }
 
@@ -864,20 +869,35 @@ class MainActivity : Activity() {
         SourceAuthDialog(this).show(name, sourceUrl, loginUrl, onContinue)
     }
 
-    /** Drive API authorization is not implemented without a provider-approved adapter. */
-    private fun showNativeAccountDialog(name: String, drive: Boolean) {
-        val detail = if (drive)
-            "当前网盘插件只声明网页入口，没有受支持的授权登录及文件 API。" +
-                "\n\nRexMee 不会抓取 Cookie、模拟官方客户端或以输入账号密码的假对话框代替真正的登录。" +
-                "\n\n接入经服务商允许的授权方式后，这里将展示扫码、验证码或 OAuth 授权界面。"
-        else "当前来源尚未提供可验证的原生账号登录协议。" +
-            "\n\n现有站点解析仍可在有效会话下运行；如需登录、验证或重新授权，必须先有对应的合规适配器。" +
-            "\n\nRexMee 不会收集无法验证和提交的账号密码。"
-        AlertDialog.Builder(this)
-            .setTitle("$name · 账号与授权")
-            .setMessage(detail)
-            .setPositiveButton("知道了", null)
-            .show()
+    /**
+     * The drive plugin grants WEB_LOGIN only, not file access. WebView is
+     * opened solely after the user taps the button and shares this app's
+     * existing WebView cookies. The external browser is an explicit fallback.
+     */
+    private fun openDriveOfficialWebsite(item: DriveHomeItem, external: Boolean) {
+        val plugin = item.pluginId?.let { drivePluginStore.find(it) }
+        if (plugin != null && !drivePluginStore.isEnabled(plugin.id)) {
+            notice("网盘插件尚未启用，请先在右上角菜单启用")
+            return
+        }
+        val url = plugin?.baseUrl ?: item.website
+        try {
+            val uri = java.net.URI(url)
+            require(uri.scheme.equals("https", true) &&
+                !uri.host.isNullOrBlank() && uri.host.contains('.') &&
+                uri.port == -1 && uri.userInfo == null) {
+                "仅支持 HTTPS 官网地址"
+            }
+            if (external) {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri.toASCIIString())))
+            } else {
+                // The user interacts directly with the actual official website.
+                // Closing its dialog never marks API authorization as granted.
+                SourceAuthDialog(this).show(item.name, uri.toASCIIString())
+            }
+        } catch (e: Exception) {
+            notice("无法打开官网：${e.message ?: "未找到可用的网页应用"}")
+        }
     }
 
     private fun requestDrivePluginImport() {

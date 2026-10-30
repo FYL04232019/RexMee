@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 49
-        versionName = "0.6.12-m6-09-webview-touch-focus"
+        versionCode = 50
+        versionName = "0.6.13-m6-10-drive-official-web"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
