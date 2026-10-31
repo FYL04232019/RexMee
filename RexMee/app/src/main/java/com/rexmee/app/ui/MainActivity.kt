@@ -992,6 +992,17 @@ class MainActivity : Activity() {
             .setNegativeButton("取消", null).show()
     }
 
+    // Block duplicate direct submissions while the current operation is active.
+    private var directQuarkTransferBusy = false
+    private fun directQuarkShareTransfer(raw: String) {
+        if (directQuarkTransferBusy) {
+            notice("已有转存任务正在处理，请勿重复提交")
+            return
+        }
+        directQuarkTransferBusy = true
+        QuarkDirectTransfer(this).start(raw) { directQuarkTransferBusy = false }
+    }
+
     /** Explicit user action only; accepts a validated Quark link, never generic URLs. */
     private fun openQuarkShareTransfer(raw: String) {
         QuarkTransferDialog(this, palette).show(raw)
@@ -2400,8 +2411,8 @@ class MainActivity : Activity() {
                 })
                 if (!entry.isAppCommand &&
                     copiedValue.startsWith("https://pan.quark.cn/s/")) {
-                    share.addView(ui.action("预览分享并转存至夸克") {
-                        openQuarkShareTransfer(copiedValue)
+                    share.addView(ui.action("转存到 Library") {
+                        directQuarkShareTransfer(copiedValue)
                     }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
                     if (entryCode != null) {
                         share.addView(ui.action("提取码：$entryCode · 点击复制") {

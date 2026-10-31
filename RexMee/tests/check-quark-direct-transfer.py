@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""One-tap saves full observed share root to verified Quark /Library."""
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+main=(root/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
+direct=(root/'app/src/main/java/com/rexmee/app/ui/QuarkDirectTransfer.kt').read_text()
+core=(root/'app/src/main/java/com/rexmee/app/core/QuarkShareTransfer.kt').read_text()
+dialog=(root/'app/src/main/java/com/rexmee/app/ui/QuarkTransferDialog.kt').read_text()
+workflow=(root.parent/'.github/workflows/build.yml').read_text()
+assert 'ui.action("转存到 Library")' in main
+assert 'directQuarkShareTransfer(copiedValue)' in main
+assert 'if (directQuarkTransferBusy)' in main
+assert 'QuarkDirectTransfer(this).start(raw)' in main
+assert 'QuarkTransferDialog(this, palette).show(raw)' in main
+assert 'QuarkShareTransfer.token(ref, cookie, ua)' in direct
+assert 'QuarkShareTransfer.list(ref, stoken, "0", page, cookie, ua)' in direct
+assert 'QuarkDriveBrowser.listFolder("0", page, cookie, ua)' in direct
+assert 'result.status != QuarkWebReadStatus.VERIFIED_READ' in direct
+assert 'it.isDirectory && it.name == "Library"' in direct
+assert 'if (!finishedRoot)' in direct
+assert 'val target = libraryId ?: throw IllegalStateException' in direct
+assert 'QuarkShareTransfer.saveBatch(ref, stoken, "0", entries, target, cookie, ua)' in direct
+assert direct.count('QuarkShareTransfer.saveBatch(') == 1
+assert 'QuarkShareTransfer.verifyBatch(target, entries.size, savedIds, cookie, ua)' in direct
+assert 'items.isEmpty() || items.size > 200' in core
+assert 'items.map { it.fid }.distinct().size != items.size' in core
+assert '.put("fid_list", ids)' in core and '.put("fid_token_list", tokens)' in core
+assert 'target == "0"' in core
+assert 'fids.distinct().size != expectedCount' in core
+assert 'QuarkTransferState.DONE' in direct and 'QuarkTransferState.FAILED' in direct
+assert 'Thread.sleep(800L)' in direct
+assert 'QuarkShareTransfer.save(ref, t, parent, entry, target.id, c, agent)' in dialog
+assert 'python3 tests/check-quark-direct-transfer.py' in workflow
+print("PASS direct-transfer full share -> verified /Library with single POST and fallback")

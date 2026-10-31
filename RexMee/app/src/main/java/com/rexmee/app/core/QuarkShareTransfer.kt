@@ -163,6 +163,50 @@ object QuarkShareTransfer {
         return task
     }
 
+
+    /** One explicit tap saves all observed top-level entries in one POST, never to root. */
+    fun saveBatch(ref: QuarkShareRef, stoken: String, sourceParent: String,
+                  items: List<QuarkShareEntry>, target: String, cookie: String?, ua: String?): String {
+        if (!ID.matches(ref.shareId) || !TOKEN.matches(stoken) ||
+            !QuarkDriveBrowser.validFolderId(sourceParent) ||
+            !QuarkDriveBrowser.validFolderId(target) || target == "0" ||
+            items.isEmpty() || items.size > 200 ||
+            items.map { it.fid }.distinct().size != items.size ||
+            items.any { !ID.matches(it.fid) || !TOKEN.matches(it.token) })
+            throw QuarkTransferError(QuarkTransferError.Reason.FORMAT)
+        val ids = JSONArray()
+        val tokens = JSONArray()
+        items.forEach { ids.put(it.fid); tokens.put(it.token) }
+        val json = JSONObject()
+            .put("fid_list", ids).put("fid_token_list", tokens)
+            .put("pwd_id", ref.shareId).put("stoken", stoken)
+            .put("pdir_fid", sourceParent).put("to_pdir_fid", target)
+            .put("pdir_save_all", false).put("exclude_fids", JSONArray())
+            .put("scene", "link")
+        val task = request(endpoint("share/sharepage/save"), cookie, ua, json)
+            .optJSONObject("data")?.optString("task_id").orEmpty()
+        if (!ID.matches(task)) throw QuarkTransferError(QuarkTransferError.Reason.FORMAT)
+        return task
+    }
+
+    /** Confirm all returned new top-level IDs in destination, not filename matches. */
+    fun verifyBatch(target: String, expectedCount: Int, fids: List<String>,
+                    cookie: String?, ua: String?): Boolean {
+        if (!QuarkDriveBrowser.validFolderId(target) || target == "0" ||
+            expectedCount !in 1..200 || fids.size != expectedCount ||
+            fids.any { !ID.matches(it) } || fids.distinct().size != expectedCount) return false
+        val wanted = fids.toSet()
+        val found = HashSet<String>()
+        for (page in 1..1000) {
+            val result = QuarkDriveBrowser.listFolder(target, page, cookie, ua)
+            if (result.status != QuarkWebReadStatus.VERIFIED_READ) return false
+            result.entries.forEach { if (it.fid in wanted) found.add(it.fid) }
+            if (found.size == wanted.size) return true
+            if (!result.hasMore) break
+        }
+        return false
+    }
+
     fun task(taskId: String, cookie: String?, ua: String?): QuarkTransferTask {
         if (!ID.matches(taskId)) throw QuarkTransferError(QuarkTransferError.Reason.FORMAT)
         val data = request(endpoint("task", "task_id=${esc(taskId)}&retry_index=0"), cookie, ua)
