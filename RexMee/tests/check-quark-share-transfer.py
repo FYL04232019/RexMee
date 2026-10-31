@@ -30,7 +30,9 @@ assert 'CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGI
 assert 'com.rexmee.app.R.drawable.ms_folder' in dialog
 assert 'QuarkTransferDialog(this, palette).show(raw)' in main
 assert 'option("转存夸克分享链接")' in main
-assert 'openQuarkShareTransfer(copiedValue)' in main
+# Resource Detail is direct one-tap, but the manual preview entry remains.
+assert 'directQuarkShareTransfer(copiedValue)' in main
+assert 'openQuarkShareTransfer(input.text.toString())' in main
 assert 'if (!entry.isAppCommand &&' in main
 assert 'python3 tests/check-quark-share-transfer.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
