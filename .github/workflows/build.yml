@@ -94,6 +94,7 @@ jobs:
           python3 tests/check-dual-library-scan.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
+          python3 tests/check-media-return.py
           python3 tests/check-media-naming-standard.py
           python3 tests/check-global-action-spacing.py
           python3 tests/check-source-card-overflow.py

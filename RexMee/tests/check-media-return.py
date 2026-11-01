@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""M6-18: Media -> Library return requires a verified published record and a manual target."""
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+core=(r/'app/src/main/java/com/rexmee/app/core/QuarkMediaReturner.kt').read_text()
+panel=(r/'app/src/main/java/com/rexmee/app/ui/MediaReturnPanel.kt').read_text()
+publisher=(r/'app/src/main/java/com/rexmee/app/core/QuarkLibraryPublisher.kt').read_text()
+probe=(r/'app/src/main/java/com/rexmee/app/core/QuarkMoveProbe.kt').read_text()
+main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
+workflow=(r.parent/'.github/workflows/build.yml').read_text()
+build=(r/'app/build.gradle.kts').read_text()
+spec=(r.parent/'docs/architecture/LIBRARY_MEDIA_LIFECYCLE.md').read_text()
+for s in ['"MEDIA_PUBLISHED_VERIFIED"', 'publishedItems(ctx)', 'snapshot.library.complete && snapshot.media.complete',
+          'record.mediaFolderPath', 'it == source', 'source.name == record.name',
+          'record.sizeBytes == null || source.size == record.sizeBytes',
+          'target.path == "/Library"', 'source.path',
+          'target.path', 'QuarkLibraryPublisher.targetMatches(record.mediaType',
+          'verifyRoute(plan.mediaChain', 'verifyRoute(plan.libraryChain',
+          'QuarkDriveBrowser.listFolder(fid, page, cookie, ua)', 'batch.total == null || all.size == batch.total',
+          'targetRows.any', 'sourceRows.none', 'put("action_type", 1)',
+          'put("to_pdir_fid", destination)', 'put("filelist", JSONArray().put(id))',
+          'requestMethod = "POST"', 'instanceFollowRedirects = false',
+          '"MEDIA_REVOKED_PENDING_RETURN"', 'putString(PENDING, makePending(plan))',
+          'fun reconcile(', '"LIBRARY_RETURNED_VERIFIED"', '.remove("published:" + plan.record.fileId)',
+          'QuarkMoveGate.monitor', 'if (!userConfirmed)',
+          'QuarkLibraryPublisher.hasPending(ctx)', 'QuarkMoveProbe.hasPending(ctx)']:
+    assert s in core, s
+for bad in ['/file/delete', '/file/rename', '/file/copy', 'requestMethod = "DELETE"',
+            'removeAllCookies', 'removeSessionCookies', 'deleteFile(', 'saveBatch(']:
+    assert bad not in core, bad
+for s in ['QuarkMediaReturner.publishedItems(', 'QuarkMediaReturner.plan(',
+          'QuarkMediaReturner.execute(', 'QuarkMediaReturner.reconcile(',
+          'setPositiveButton("确认下架并回库")', 'val root = ScannedCloudItem("Library"',
+          'QuarkMediaReturner.hasPending(']:
+    assert s in panel, s
+assert 'activeMediaReturner?.dispose()' in main
+assert 'MediaReturnPanel(this, ui, palette)' in main
+assert 'returner.acceptScan(it)' in main
+assert '.put("originalLibraryPath"' in publisher
+assert '.put("originalLibraryFolderId"' in publisher
+assert '.put("sizeBytes"' in publisher
+assert 'QuarkMediaReturner.hasPending(ctx)' in publisher
+assert 'QuarkMediaReturner.hasPending(ctx)' in probe
+assert 'versionCode = 81' in build and '0.6.44-m6-18-unpublish-return' in build
+assert 'python3 tests/check-media-return.py' in workflow
+assert '## 15. 0.6.44' in spec
+print("PASS M6-18: manual-only, one-FID, fail-closed return without deletion")

@@ -106,7 +106,8 @@ object QuarkMediaReturner {
             "双库扫描不完整，不能执行下架")
         requireSafe(source.area == "Media" && !source.folder &&
             snapshot.media.entries.count { it == source && it.fid == record.fileId } == 1 &&
-            source.name == record.name && source.size == record.sizeBytes.takeIf { it != null } .let { it ?: source.size },
+            source.name == record.name &&
+            (record.sizeBytes == null || source.size == record.sizeBytes),
             "来源未与上架记录和 Media 扫描匹配")
         val rootTarget = snapshot.library.rootFid == target.fid &&
             target.path == "/Library" && target.folder && target.area == "Library"
@@ -187,8 +188,10 @@ object QuarkMediaReturner {
             !it.isDirectory && it.fid == id && it.name == name &&
                 (plan.source.size == null || it.sizeBytes == plan.source.size)
         } == 1
-        val conflicts = targetRows.any { it.fid == id && it.name != name ||
-            it.fid != id && it.name == name }
+        val conflicts = targetRows.any {
+            (it.fid == id && it.name != name) ||
+            (it.fid != id && it.name == name)
+        }
         return if (!after) {
             requireSafe(before && !afterwards && !conflicts,
                 "Media 来源文件变化，或 Library 目标已有同名／ID 冲突")
@@ -353,7 +356,7 @@ object QuarkMediaReturner {
             QuarkMoveGate.active = true
             val existing = prefs(ctx).getString("published:" + current.fileId, null)
             val stored = try { JSONObject(existing.orEmpty()) } catch (_: Exception) { null }
-            if (stored?.optString("state") != "MEDIA_PUBLISHED_VERIFIED") {
+            if (stored == null || stored.optString("state") != "MEDIA_PUBLISHED_VERIFIED") {
                 running = false
                 QuarkMoveGate.active = false
                 return ReturnOutcome(false, "发布状态已改变，拒绝下架")
