@@ -7,9 +7,17 @@ direct=(root/'app/src/main/java/com/rexmee/app/ui/QuarkDirectTransfer.kt').read_
 core=(root/'app/src/main/java/com/rexmee/app/core/QuarkShareTransfer.kt').read_text()
 dialog=(root/'app/src/main/java/com/rexmee/app/ui/QuarkTransferDialog.kt').read_text()
 workflow=(root.parent/'.github/workflows/build.yml').read_text()
-assert 'ui.action("转存到 Library")' in main
-assert 'directQuarkShareTransfer(copiedValue)' in main
-assert 'if (directQuarkTransferBusy)' in main
+assert 'ui.action("转存")' in main
+assert 'directQuarkShareTransfer(copiedValue, transferButton, transferSpinner)' in main
+assert 'android.R.attr.progressBarStyleSmall' in main
+assert 'spinner.visibility = View.VISIBLE' in main
+assert 'spinner.visibility = View.GONE' in main
+assert 'button.text = ""' in main and 'button.text = "转存"' in main
+assert 'if (directQuarkTransferBusy) return' in main
+assert 'AlertDialog' not in direct
+assert 'status.setMessage(' not in direct
+assert 'Toast.makeText(activity, outcome, Toast.LENGTH_LONG).show()' in direct
+assert 'if (directQuarkTransferBusy) return' in main
 assert 'QuarkDirectTransfer(this).start(raw)' in main
 assert 'QuarkTransferDialog(this, palette).show(raw)' in main
 assert 'QuarkShareTransfer.token(ref, cookie, ua)' in direct

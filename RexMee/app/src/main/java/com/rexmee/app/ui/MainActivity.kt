@@ -40,6 +40,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -994,13 +995,22 @@ class MainActivity : Activity() {
 
     // Block duplicate direct submissions while the current operation is active.
     private var directQuarkTransferBusy = false
-    private fun directQuarkShareTransfer(raw: String) {
-        if (directQuarkTransferBusy) {
-            notice("已有转存任务正在处理，请勿重复提交")
-            return
-        }
+    private fun directQuarkShareTransfer(raw: String, button: Button, spinner: ProgressBar) {
+        // Repeated taps do nothing while a transfer is active: no textual
+        // progress toast or blocking dialog. The button carries the spinner.
+        if (directQuarkTransferBusy) return
         directQuarkTransferBusy = true
-        QuarkDirectTransfer(this).start(raw) { directQuarkTransferBusy = false }
+        button.text = ""
+        button.contentDescription = "转存中"
+        button.isEnabled = false
+        spinner.visibility = View.VISIBLE
+        QuarkDirectTransfer(this).start(raw) {
+            directQuarkTransferBusy = false
+            spinner.visibility = View.GONE
+            button.text = "转存"
+            button.contentDescription = "转存"
+            button.isEnabled = true
+        }
     }
 
     /** Explicit user action only; accepts a validated Quark link, never generic URLs. */
@@ -2411,9 +2421,27 @@ class MainActivity : Activity() {
                 })
                 if (!entry.isAppCommand &&
                     copiedValue.startsWith("https://pan.quark.cn/s/")) {
-                    share.addView(ui.action("转存到 Library") {
-                        directQuarkShareTransfer(copiedValue)
-                    }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+                    val transferFrame = FrameLayout(this)
+                    val transferSpinner = ProgressBar(
+                        this, null, android.R.attr.progressBarStyleSmall
+                    ).apply {
+                        isIndeterminate = true
+                        indeterminateTintList = ColorStateList.valueOf(palette.accent)
+                        visibility = View.GONE
+                        contentDescription = "转存中"
+                    }
+                    val transferButton = ui.action("转存") {}
+                    transferButton.contentDescription = "转存"
+                    transferButton.isEnabled = !directQuarkTransferBusy
+                    transferButton.setOnClickListener {
+                        directQuarkShareTransfer(copiedValue, transferButton, transferSpinner)
+                    }
+                    transferFrame.addView(transferButton, FrameLayout.LayoutParams(-1, -1))
+                    transferFrame.addView(transferSpinner,
+                        FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                    share.addView(transferFrame, LinearLayout.LayoutParams(-1, dp(46)).apply {
+                        topMargin = dp(5)
+                    })
                     if (entryCode != null) {
                         share.addView(ui.action("提取码：$entryCode · 点击复制") {
                             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

@@ -1,7 +1,6 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.Toast
@@ -40,18 +39,6 @@ internal class QuarkDirectTransfer(private val activity: Activity) {
         // CookieManager is read only on the UI thread.
         val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
         val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
-        val status = AlertDialog.Builder(activity)
-            .setTitle("转存到 Library")
-            .setMessage("正在确认分享和目标文件夹…")
-            .setNegativeButton("关闭", null).create()
-        status.show()
-
-        fun progress(message: String) {
-            activity.runOnUiThread {
-                if (!activity.isFinishing && !activity.isDestroyed && status.isShowing)
-                    status.setMessage(message)
-            }
-        }
         Thread {
             var posted = false
             var taskId = ""
@@ -92,7 +79,6 @@ internal class QuarkDirectTransfer(private val activity: Activity) {
                     "夸克网盘根目录没有 Library 文件夹，请先创建")
                 if (target == "0") throw IllegalStateException("未验证有效目标目录，拒绝转存")
 
-                progress("正在将分享根目录的 ${entries.size} 项转存到 /Library…")
                 taskId = QuarkShareTransfer.saveBatch(ref, stoken, "0", entries, target, cookie, ua)
                 posted = true
                 var state = QuarkTransferState.UNKNOWN
@@ -121,7 +107,6 @@ internal class QuarkDirectTransfer(private val activity: Activity) {
             activity.runOnUiThread {
                 onFinished()
                 if (!activity.isFinishing && !activity.isDestroyed) {
-                    if (status.isShowing) status.setMessage(outcome)
                     Toast.makeText(activity, outcome, Toast.LENGTH_LONG).show()
                 }
             }
