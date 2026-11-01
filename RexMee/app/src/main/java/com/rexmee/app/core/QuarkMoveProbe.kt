@@ -195,8 +195,9 @@ object QuarkMoveProbe {
      */
     fun execute(ctx: Context, fromLibrary: Boolean, fileId: String, name: String,
                 cookie: String?, ua: String?): QuarkMoveTestResult {
-        if (hasPending(ctx)) return QuarkMoveTestResult(false,
-            "上次移动尚未核实，请先执行核实操作；禁止再次提交")
+        if (hasPending(ctx) || QuarkLibraryPublisher.hasPending(ctx))
+            return QuarkMoveTestResult(false,
+                "仍有未核实的移动操作，请先完成核实；禁止再次提交")
         val env = try { inspect(cookie, ua) } catch (e: Exception) {
             return QuarkMoveTestResult(false, "提交前检查失败：" +
                 (e as? QuarkMoveProbeError)?.detail.orEmpty())
@@ -207,13 +208,16 @@ object QuarkMoveProbe {
             return QuarkMoveTestResult(false, "文件不符合测试白名单，或来源／目标存在冲突；未提交")
         val sourceId = env.sourceId(fromLibrary)
         val targetId = env.destinationId(fromLibrary)
-        synchronized(this) {
-            if (posting || hasPending(ctx)) return QuarkMoveTestResult(false,
+        synchronized(QuarkMoveGate.monitor) {
+            if (posting || hasPending(ctx) || QuarkMoveGate.active ||
+                QuarkLibraryPublisher.hasPending(ctx)) return QuarkMoveTestResult(false,
                 "已有尚未核实的测试操作，不能重复提交")
             posting = true
+            QuarkMoveGate.active = true
             if (!record(ctx).edit().putString(PENDING,
                     pendingJson(fromLibrary, sourceId, targetId, file).toString()).commit()) {
                 posting = false
+                QuarkMoveGate.active = false
                 return QuarkMoveTestResult(false, "无法保存防重状态；未发起移动")
             }
         }
@@ -252,7 +256,10 @@ object QuarkMoveProbe {
             return if (responseNote.isBlank() || checked.confirmed) checked else
                 checked.copy(message = responseNote + "；" + checked.message)
         } finally {
-            synchronized(this) { posting = false }
+            synchronized(QuarkMoveGate.monitor) {
+                posting = false
+                QuarkMoveGate.active = false
+            }
         }
     }
 

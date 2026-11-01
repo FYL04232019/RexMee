@@ -7,6 +7,12 @@ import java.io.ByteArrayOutputStream
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
+/** Cross-feature lock to prevent simultaneous experimental and production Move. */
+internal object QuarkMoveGate {
+    val monitor = Any()
+    var active = false
+}
+
 /** Manual classification is required; TMDB and actual cloud renaming are not claimed. */
 enum class PublishMediaType { MOVIE, SERIES }
 data class PublishFolder(val id: String, val name: String)
@@ -313,7 +319,8 @@ object QuarkLibraryPublisher {
 
     /** Must be called from worker thread, after the user's explicit final confirmation. */
     fun execute(ctx: Context, draft: LibraryPublishDraft,
-                cookie: String?, ua: String?): LibraryPublishResult {
+                approvedByUser: Boolean, cookie: String?, ua: String?): LibraryPublishResult {
+        if (!approvedByUser) return LibraryPublishResult(false, "缺少上架前人工审核授权")
         if (hasPending(ctx) || QuarkMoveProbe.hasPending(ctx))
             return LibraryPublishResult(false, "仍有未核实的 Move 操作；请先处理后再上架")
         try {
@@ -322,14 +329,17 @@ object QuarkLibraryPublisher {
             return LibraryPublishResult(false, "未提交：预检查未通过；" +
                 (e as? LibraryPublishBlocked)?.description.orEmpty())
         }
-        synchronized(this) {
-            if (moving || hasPending(ctx) || QuarkMoveProbe.hasPending(ctx))
+        synchronized(QuarkMoveGate.monitor) {
+            if (moving || QuarkMoveGate.active ||
+                hasPending(ctx) || QuarkMoveProbe.hasPending(ctx))
                 return LibraryPublishResult(false, "已有 Move 操作在进行或等待核实")
             if (prefs(ctx).contains("published:" + draft.source.fid))
                 return LibraryPublishResult(false, "此文件已有发布记录，禁止重复发布")
             moving = true
+            QuarkMoveGate.active = true
             if (!prefs(ctx).edit().putString(PENDING, serialize(draft)).commit()) {
                 moving = false
+                QuarkMoveGate.active = false
                 return LibraryPublishResult(false, "无法持久化防重复记录；未提交")
             }
         }
@@ -365,7 +375,10 @@ object QuarkLibraryPublisher {
                 (if (issue.isNotBlank()) "；" + issue else "") +
                 "；请使用只读核实功能，禁止重复提交")
         } finally {
-            synchronized(this) { moving = false }
+            synchronized(QuarkMoveGate.monitor) {
+                moving = false
+                QuarkMoveGate.active = false
+            }
         }
     }
 

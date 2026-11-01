@@ -259,7 +259,7 @@ internal class LibraryPublishPanel(
         AlertDialog.Builder(activity).setTitle("确认上架 · 真实 Move")
             .setMessage("来源：" + draft.source.path +
                 "\n目标：" + draft.target.path + "/" + draft.source.name +
-                "\n类型：" + if (draft.type == PublishMediaType.MOVIE) "电影" else "剧集" +
+                "\n类型：" + (if (draft.type == PublishMediaType.MOVIE) "电影" else "剧集") +
                 "\n命名预览：" + draft.namingPreview +
                 "\n\n本次仅移动这一份实际文件；不会重命名、复制、删除或补齐字幕等配套资源。" +
                 "确认后只提交一次 Move；网络超时、状态未知时禁止重复提交。" +
@@ -278,7 +278,7 @@ internal class LibraryPublishPanel(
         val (cookie, ua) = session()
         Thread {
             val result = QuarkLibraryPublisher.execute(activity.applicationContext,
-                draft, cookie, ua)
+                draft, approved.isChecked, cookie, ua)
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
