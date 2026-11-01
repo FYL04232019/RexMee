@@ -1,0 +1,86 @@
+package com.rexmee.app.ui
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** A short, non-modal result overlay. Unknown results are never shown as success. */
+internal enum class TransferFeedbackState { SUCCESS, FAILURE, UNCERTAIN }
+
+internal object TransferResultOverlay {
+    private const val RESULT_TAG = "rexmee_transfer_result_overlay"
+
+    fun show(activity: Activity, colors: RexMeeColors,
+             state: TransferFeedbackState, detail: String) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val root = activity.window.decorView as? FrameLayout ?: return
+        val iconRes: Int
+        val iconTint: Int
+        val label: String
+        val duration: Long
+        when (state) {
+            TransferFeedbackState.SUCCESS -> {
+                iconRes = com.rexmee.app.R.drawable.ms_check_circle
+                iconTint = Color.rgb(24, 160, 90)
+                label = "已转存"
+                duration = 1200L
+            }
+            TransferFeedbackState.FAILURE -> {
+                iconRes = com.rexmee.app.R.drawable.ms_highlight_off
+                iconTint = Color.rgb(222, 57, 70)
+                label = "转存失败"
+                duration = 1900L
+            }
+            TransferFeedbackState.UNCERTAIN -> {
+                iconRes = com.rexmee.app.R.drawable.ms_error_outline
+                iconTint = Color.rgb(191, 123, 38)
+                label = "状态待确认"
+                duration = 2300L
+            }
+        }
+        root.findViewWithTag<View>(RESULT_TAG)?.let { old ->
+            (old.parent as? ViewGroup)?.removeView(old)
+        }
+        val px = { value: Float -> activity.rexDp(value).toInt() }
+        val card = LinearLayout(activity).apply {
+            tag = RESULT_TAG
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = roundedFill(activity, colors.surface, 16f)
+            elevation = activity.rexDp(8f)
+            setPadding(px(10f), px(16f), px(10f), px(12f))
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            contentDescription = "$label。$detail"
+        }
+        card.addView(materialSymbolView(activity, iconRes, iconTint),
+            LinearLayout.LayoutParams(px(40f), px(40f)))
+        card.addView(TextView(activity).apply {
+            text = label
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(colors.text)
+            typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(9f) })
+        root.addView(card, FrameLayout.LayoutParams(px(144f), px(112f), Gravity.CENTER))
+        card.alpha = 0f
+        card.animate().alpha(1f).setDuration(140L).start()
+        card.announceForAccessibility("$label。$detail")
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (card.parent != null) {
+                card.animate().alpha(0f).setDuration(140L).withEndAction {
+                    (card.parent as? ViewGroup)?.removeView(card)
+                }.start()
+            }
+        }, duration)
+    }
+}

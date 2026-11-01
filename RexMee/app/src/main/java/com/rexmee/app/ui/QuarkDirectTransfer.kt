@@ -3,7 +3,6 @@ package com.rexmee.app.ui
 import android.app.Activity
 import android.webkit.CookieManager
 import android.webkit.WebSettings
-import android.widget.Toast
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkDriveBrowser
 import com.rexmee.app.core.QuarkShareEntry
@@ -17,7 +16,7 @@ import com.rexmee.app.core.QuarkWebSessionReader
  * One explicit tap saves the entire share root to an existing verified /Library.
  * No picker, repeat POST, invented folder ID, partial selection or root fallback.
  */
-internal class QuarkDirectTransfer(private val activity: Activity) {
+internal class QuarkDirectTransfer(private val activity: Activity, private val colors: RexMeeColors) {
     private fun failure(e: Exception): String = when ((e as? QuarkTransferError)?.reason) {
         QuarkTransferError.Reason.LINK -> "分享链接无效"
         QuarkTransferError.Reason.SESSION -> "夸克电脑版未登录，请先登录后重试"
@@ -32,7 +31,7 @@ internal class QuarkDirectTransfer(private val activity: Activity) {
     fun start(raw: String, onFinished: () -> Unit) {
         val ref = try { QuarkShareTransfer.parseLink(raw) }
         catch (e: Exception) {
-            Toast.makeText(activity, failure(e), Toast.LENGTH_LONG).show()
+            TransferResultOverlay.show(activity, colors, TransferFeedbackState.FAILURE, failure(e))
             onFinished()
             return
         }
@@ -41,8 +40,10 @@ internal class QuarkDirectTransfer(private val activity: Activity) {
         val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
             var posted = false
+            var saveAttempted = false
             var taskId = ""
             var outcome: String
+            var feedback = TransferFeedbackState.FAILURE
             try {
                 val stoken = QuarkShareTransfer.token(ref, cookie, ua)
                 val entries = ArrayList<QuarkShareEntry>()
@@ -79,6 +80,7 @@ internal class QuarkDirectTransfer(private val activity: Activity) {
                     "夸克网盘根目录没有 Library 文件夹，请先创建")
                 if (target == "0") throw IllegalStateException("未验证有效目标目录，拒绝转存")
 
+                saveAttempted = true
                 taskId = QuarkShareTransfer.saveBatch(ref, stoken, "0", entries, target, cookie, ua)
                 posted = true
                 var state = QuarkTransferState.UNKNOWN
@@ -91,23 +93,35 @@ internal class QuarkDirectTransfer(private val activity: Activity) {
                     Thread.sleep(800L)
                 }
                 outcome = when (state) {
-                    QuarkTransferState.DONE ->
-                        if (QuarkShareTransfer.verifyBatch(target, entries.size, savedIds, cookie, ua))
-                            "已转存到 /Library：${entries.size} 项，目标文件 ID 已核对"
-                        else "夸克报告转存完成，但无法逐项核对 /Library 中的新文件；请在网盘中检查，勿重复提交"
-                    QuarkTransferState.FAILED -> "夸克报告转存失败，请检查分享和网盘空间"
-                    else -> "已提交转存任务但未确认完成，请到 /Library 核实，勿重复提交"
+                    QuarkTransferState.DONE -> {
+                        val verified = QuarkShareTransfer.verifyBatch(
+                            target, entries.size, savedIds, cookie, ua)
+                        feedback = if (verified) TransferFeedbackState.SUCCESS
+                            else TransferFeedbackState.UNCERTAIN
+                        if (verified) "已转存到 /Library：${entries.size} 项，目标文件 ID 已核对"
+                        else "任务报告完成，但未能核对所有文件；请检查 /Library，勿重复提交"
+                    }
+                    QuarkTransferState.FAILED -> {
+                        feedback = TransferFeedbackState.FAILURE
+                        "夸克报告转存失败，请检查分享和网盘空间"
+                    }
+                    else -> {
+                        feedback = TransferFeedbackState.UNCERTAIN
+                        "转存任务未确认完成，请检查 /Library，勿重复提交"
+                    }
                 }
             } catch (e: Exception) {
-                outcome = if (posted || taskId.isNotBlank())
-                    "转存请求可能已经提交，状态查询失败；请到 /Library 核实，勿重复提交"
+                feedback = if (saveAttempted || posted || taskId.isNotBlank())
+                    TransferFeedbackState.UNCERTAIN else TransferFeedbackState.FAILURE
+                outcome = if (feedback == TransferFeedbackState.UNCERTAIN)
+                    "转存请求可能已经发送，请检查 /Library，勿重复提交"
                 else if (e is IllegalStateException) e.message ?: "未发起转存"
-                else failure(e) + "；如请求已发送，请先在 /Library 核实，勿重复提交"
+                else failure(e)
             }
             activity.runOnUiThread {
                 onFinished()
                 if (!activity.isFinishing && !activity.isDestroyed) {
-                    Toast.makeText(activity, outcome, Toast.LENGTH_LONG).show()
+                    TransferResultOverlay.show(activity, colors, feedback, outcome)
                 }
             }
         }.start()

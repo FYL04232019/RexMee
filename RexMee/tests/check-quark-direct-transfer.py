@@ -16,9 +16,13 @@ assert 'button.text = ""' in main and 'button.text = "转存"' in main
 assert 'if (directQuarkTransferBusy) return' in main
 assert 'AlertDialog' not in direct
 assert 'status.setMessage(' not in direct
-assert 'Toast.makeText(activity, outcome, Toast.LENGTH_LONG).show()' in direct
+assert 'TransferResultOverlay.show(activity, colors, feedback, outcome)' in direct
+assert 'Toast.makeText(activity, outcome,' not in direct
+assert 'saveAttempted = true' in direct
+assert 'feedback = if (verified) TransferFeedbackState.SUCCESS' in direct
+assert 'TransferFeedbackState.UNCERTAIN' in direct
 assert 'if (directQuarkTransferBusy) return' in main
-assert 'QuarkDirectTransfer(this).start(raw)' in main
+assert 'QuarkDirectTransfer(this, palette).start(raw)' in main
 assert 'QuarkTransferDialog(this, palette).show(raw)' in main
 assert 'QuarkShareTransfer.token(ref, cookie, ua)' in direct
 assert 'QuarkShareTransfer.list(ref, stoken, "0", page, cookie, ua)' in direct

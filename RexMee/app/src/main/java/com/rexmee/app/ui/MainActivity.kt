@@ -1004,7 +1004,7 @@ class MainActivity : Activity() {
         button.contentDescription = "转存中"
         button.isEnabled = false
         spinner.visibility = View.VISIBLE
-        QuarkDirectTransfer(this).start(raw) {
+        QuarkDirectTransfer(this, palette).start(raw) {
             directQuarkTransferBusy = false
             spinner.visibility = View.GONE
             button.text = "转存"
