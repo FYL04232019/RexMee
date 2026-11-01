@@ -137,7 +137,7 @@ object QuarkMoveProbe {
         if (!QuarkDriveBrowser.validFolderId(fid) ||
             !QuarkDriveBrowser.validFolderId(targetId) || targetId == "0" ||
             cookie.isNullOrBlank() || cookie.length > 16_384 ||
-            cookie.any { it == '\\n' || it == '\\r' } ||
+            cookie.any { it == '\n' || it == '\r' } ||
             ua.isNullOrBlank() || !ua.contains("X11; Linux x86_64"))
             throw QuarkMoveProbeError("移动参数或登录会话无效")
         val url = URL(MOVE_URL)
@@ -223,14 +223,14 @@ object QuarkMoveProbe {
                 val task = moveOne(fileId, targetId, cookie, ua)
                 if (task != null) {
                     // A task completion is never treated as file-position proof.
-                    repeat(8) {
+                    for (i in 0 until 8) {
                         val state = try { QuarkShareTransfer.task(task, cookie, ua).state }
                             catch (_: Exception) { QuarkTransferState.UNKNOWN }
                         if (state != QuarkTransferState.PENDING &&
-                            state != QuarkTransferState.RUNNING) return@repeat
+                            state != QuarkTransferState.RUNNING) break
                         try { Thread.sleep(700) } catch (_: InterruptedException) {
                             Thread.currentThread().interrupt()
-                            return@repeat
+                            break
                         }
                     }
                 }

@@ -38,9 +38,9 @@ internal class QuarkMoveProbePanel(
     init {
         view.addView(ui.subheading("原生 Move · 隔离测试"))
         view.addView(ui.caption("必须先在夸克网盘手工建立以下两个目录：" +
-            "\\n/Library/RexMee-Move-Test" +
-            "\\n/Media/RexMee-Move-Test" +
-            "\\n只允许移动文件名以 RexMee-move-test- 开头、扩展名为 .txt、" +
+            "\n/Library/RexMee-Move-Test" +
+            "\n/Media/RexMee-Move-Test" +
+            "\n只允许移动文件名以 RexMee-move-test- 开头、扩展名为 .txt、" +
             "不大于 1 MB 的普通文件。不会创建目录、复制或删除。").apply {
             setPadding(0, dp(8), 0, dp(12))
         })
@@ -142,11 +142,11 @@ internal class QuarkMoveProbePanel(
             AlertDialog.Builder(activity).setTitle("确认真实文件移动（实验性）")
                 .setMessage("来源：/" + source + "/" + QuarkMoveProbe.FOLDER +
                     "/" + file.name +
-                    "\\n目标：/" + target + "/" + QuarkMoveProbe.FOLDER +
-                    "\\n文件 ID：" + file.fid +
-                    "\\n\\n只提交一次 POST。移动后将核查两侧文件 ID。" +
-                    "\\n网盘接口尚未经真实账户验证；失败或超时不自动重试。" +
-                    "\\n此操作会真实改变你的测试文件位置。")
+                    "\n目标：/" + target + "/" + QuarkMoveProbe.FOLDER +
+                    "\n文件 ID：" + file.fid +
+                    "\n\n只提交一次 POST。移动后将核查两侧文件 ID。" +
+                    "\n网盘接口尚未经真实账户验证；失败或超时不自动重试。" +
+                    "\n此操作会真实改变你的测试文件位置。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("确认移动测试") { _, _ ->
                     submit(file, direction)
