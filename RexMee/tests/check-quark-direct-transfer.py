@@ -33,7 +33,7 @@ assert 'if (!finishedRoot)' in direct
 assert 'val target = libraryId ?: throw IllegalStateException' in direct
 assert 'QuarkShareTransfer.saveBatch(ref, stoken, "0", entries, target, cookie, ua)' in direct
 assert direct.count('QuarkShareTransfer.saveBatch(') == 1
-assert 'QuarkShareTransfer.verifyBatch(target, entries.size, savedIds, cookie, ua)' in direct
+assert 'QuarkShareTransfer.verifyBatch(' in direct and 'target, entries.size, savedIds, cookie, ua)' in direct
 assert 'items.isEmpty() || items.size > 200' in core
 assert 'items.map { it.fid }.distinct().size != items.size' in core
 assert '.put("fid_list", ids)' in core and '.put("fid_token_list", tokens)' in core
