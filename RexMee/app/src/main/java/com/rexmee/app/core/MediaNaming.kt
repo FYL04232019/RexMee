@@ -5,13 +5,15 @@ data class EpisodeIdentity(val title: String, val season: Int, val episode: Int)
 
 /** Preview-only naming. Does not rename or delete remote files. */
 object MediaNaming {
-    private val movie = Regex("^(.+?)[ ._\\-]+(19\\d{2}|20\\d{2})(?=[ ._\\-]|$)")
+    // Plex/Jellyfin Title (Year) and legacy Title.Year are both previewable.
+    private val movie = Regex("^(.+?)[ ._\\-]+(?:\\((19\\d{2}|20\\d{2})\\)|(19\\d{2}|20\\d{2}))(?=[ ._\\-]|$)")
     private val episode = Regex("^(.+?)[ ._\\-]+[sS](\\d{1,2})[eE](\\d{1,3})(?=[ ._\\-]|$)")
     fun movieIdentity(filename: String): MovieIdentity? {
         val match = movie.find(filename) ?: return null
         val title = tidy(match.groupValues[1])
         if (title.isBlank()) return null
-        return MovieIdentity(title, match.groupValues[2].toInt())
+        val year = match.groupValues[2].ifBlank { match.groupValues[3] }.toInt()
+        return MovieIdentity(title, year)
     }
     fun episodeIdentity(filename: String): EpisodeIdentity? {
         val match = episode.find(filename) ?: return null
