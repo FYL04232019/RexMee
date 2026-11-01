@@ -117,6 +117,7 @@ class MainActivity : Activity() {
     private var quarkWebReadBusy = false
     private var activeQuarkBrowser: QuarkNativeBrowserPanel? = null
     private var activeDualLibraryScan: LibraryMediaScanPanel? = null
+    private var activeQuarkMoveProbe: QuarkMoveProbePanel? = null
     private var activeQuarkVerificationStatus: TextView? = null
     private var showingSourcePluginManagement = false
     private lateinit var drawer: LinearLayout
@@ -193,6 +194,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        activeQuarkMoveProbe?.dispose()
+        activeQuarkMoveProbe = null
         activeDualLibraryScan?.dispose()
         activeDualLibraryScan = null
         activeDiscoveryPanel?.dispose()
@@ -458,6 +461,8 @@ class MainActivity : Activity() {
     }
 
     private fun showTab(index: Int) {
+        activeQuarkMoveProbe?.dispose()
+        activeQuarkMoveProbe = null
         activeDualLibraryScan?.dispose()
         activeDualLibraryScan = null
         activeDiscoveryPanel?.dispose()
@@ -2668,6 +2673,11 @@ class MainActivity : Activity() {
         content.addView(scanner.view, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(16)
         })
+        val moveProbe = QuarkMoveProbePanel(this, ui, palette)
+        activeQuarkMoveProbe = moveProbe
+        content.addView(moveProbe.view, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(16)
+        })
         content.addView(ui.caption("单文件命名预览；不会修改任何网盘文件。")
             .apply { setPadding(0, 0, 0, dp(16)) })
         val panel = ui.panel()
@@ -2692,7 +2702,7 @@ class MainActivity : Activity() {
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
         content.addView(ui.subheading("更多整理功能").apply { setPadding(0, 0, 0, dp(10)) })
         val roadmap = listOf(
-            "上架 / 下架" to "网盘真实移动能力尚未验证；此版本仅提供扫描和建议",
+            "上架 / 下架" to "仅隔离测试目录已接入移动实验；正式上架与下架仍未开放",
             "资源处置" to "删除权限仅属于 Library；此版本没有文件删除操作",
             "STRM / NFO" to "尚未生成文件，不会伪报完成"
         )
