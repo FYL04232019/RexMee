@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""M6-17 audited single-file Library -> Media Move with fail-closed recovery."""
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+core=(r/'app/src/main/java/com/rexmee/app/core/QuarkLibraryPublisher.kt').read_text()
+panel=(r/'app/src/main/java/com/rexmee/app/ui/LibraryPublishPanel.kt').read_text()
+scanner=(r/'app/src/main/java/com/rexmee/app/ui/LibraryMediaScanPanel.kt').read_text()
+main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
+probe=(r/'app/src/main/java/com/rexmee/app/core/QuarkMoveProbe.kt').read_text()
+build=(r/'app/build.gradle.kts').read_text()
+workflow=(r.parent/'.github/workflows/build.yml').read_text()
+for s in ['snapshot.library.complete && snapshot.media.complete',
+          'source.area == "Library" && !source.folder',
+          'target.area == "Media" && target.folder',
+          'source.path == pathOf(from)', 'target.path == pathOf(to)',
+          'targetMatches(type, target.path)',
+          'QuarkDriveBrowser.listFolder(fid, page, cookie, ua)',
+          'verifyChain(draft.from', 'verifyChain(draft.to',
+          'chunk.total == null || found.size == chunk.total',
+          'origin.any { it.name == name && it.fid != id }',
+          'destination.any { it.name == name && it.fid != id }',
+          '!atOrigin && atTarget && !conflict',
+          '.put("action_type", 1)', '.put("filelist", JSONArray().put(fid))',
+          'requestMethod = "POST"', 'putString(PENDING',
+          'fun reconcile(', 'if (!approvedByUser)',
+          '"state", "MEDIA_PUBLISHED_VERIFIED"',
+          '.remove(PENDING).commit()', 'QuarkMoveGate.monitor',
+          'QuarkMoveProbe.hasPending(ctx)']:
+    assert s in core, s
+for s in ['/file/delete', '/file/rename', '/file/copy',
+          'requestMethod = "DELETE"', 'removeSessionCookies', 'removeAllCookies', 'saveBatch(']:
+    assert s not in core, s
+for s in ['approved.isChecked', 'setPositiveButton("确认真实上架")',
+          'QuarkLibraryPublisher.execute(activity.applicationContext',
+          'QuarkLibraryPublisher.reconcile(activity.applicationContext',
+          'targetMatches(kind, it.path)', 'draft, approved.isChecked, cookie, ua)']:
+    assert s in panel, s
+assert 'onScan: (DualScanResult) -> Unit' in scanner
+assert 'onLibraryFileTap: (ScannedCloudItem) -> Unit' in scanner
+assert 'onScan(snapshot)' in scanner and 'onLibraryFileTap(item)' in scanner
+assert 'activeLibraryPublisher?.dispose()' in main
+assert 'LibraryPublishPanel(this, ui, palette)' in main
+assert 'publisher.acceptScan(it)' in main and 'publisher.selectSource(it)' in main
+assert 'QuarkLibraryPublisher.hasPending(ctx)' in probe and 'QuarkMoveGate.monitor' in probe
+assert 'versionCode = 80' in build and '0.6.43-m6-17-single-publish' in build
+assert 'python3 tests/check-library-publish.py' in workflow
+print('PASS M6-17: audited single-file Library publication; no delete/rename/copy')

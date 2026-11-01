@@ -93,6 +93,7 @@ jobs:
           python3 tests/check-quark-feedback-icons.py
           python3 tests/check-dual-library-scan.py
           python3 tests/check-quark-move-probe.py
+          python3 tests/check-library-publish.py
           python3 tests/check-global-action-spacing.py
           python3 tests/check-source-card-overflow.py
           python3 tests/check-discover-source.py

@@ -19,7 +19,7 @@ for must in ('RexMee-Move-Test', 'RexMee-move-test-', 'MAX_FILE_BYTES',
              'target.count { it.fid == id && it.name == name } == 1',
              'source.none { it.fid == id || it.name == name }',
              'putString(PENDING', '.commit()', 'hasPending(ctx)',
-             'if (posting || hasPending(ctx))', 'fun reconcile(',
+             'if (posting || hasPending(ctx) || QuarkMoveGate.active', 'fun reconcile(',
              'if (checked.confirmed) record(ctx).edit().remove(PENDING).commit()'):
     assert must in src, must
 for forbidden in ('/file/delete', '/file/rename', '/file/copy',
@@ -33,6 +33,6 @@ assert 'setPositiveButton("确认移动测试")' in ui
 assert 'private var activeQuarkMoveProbe: QuarkMoveProbePanel?' in main
 assert 'activeQuarkMoveProbe?.dispose()' in main
 assert 'QuarkMoveProbePanel(this, ui, palette)' in main
-assert 'versionCode = 79' in build and '0.6.42-m6-16-quark-move-probe' in build
+assert 'versionCode = 80' in build and '0.6.43-m6-17-single-publish' in build
 assert 'python3 tests/check-quark-move-probe.py' in wf
 print("PASS M6-16: isolated test-only Move, exact FID readback, persistent no-retry guard")

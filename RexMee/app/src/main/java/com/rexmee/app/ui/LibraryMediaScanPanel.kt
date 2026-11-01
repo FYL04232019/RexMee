@@ -20,7 +20,9 @@ import com.rexmee.app.core.ScannedCloudItem
 internal class LibraryMediaScanPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
-    private val colors: RexMeeColors
+    private val colors: RexMeeColors,
+    private val onScan: (DualScanResult) -> Unit = {},
+    private val onLibraryFileTap: (ScannedCloudItem) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -48,8 +50,8 @@ internal class LibraryMediaScanPanel(
     init {
         val top = ui.panel()
         top.addView(ui.subheading("Library / Media · 只读扫描"))
-        top.addView(ui.caption("完整分页读取现有英文目录；扫描受上限保护，失败不会误报完整。" +
-            "此版本不会创建、移动、重命名或删除资源。").apply {
+        top.addView(ui.caption("只读扫描真实英文目录；点击 Library 的视频文件可交给上方上架面板。" +
+            "扫描不会移动、重命名、删除或创建资源。").apply {
             setPadding(0, dp(7), 0, dp(12))
         })
         top.addView(button, LinearLayout.LayoutParams(-1, dp(48)))
@@ -104,6 +106,7 @@ internal class LibraryMediaScanPanel(
                 button.isEnabled = true
                 button.text = "重新扫描 Library / Media"
                 result = snapshot
+                onScan(snapshot)
                 previews = MediaScanPlanner.preview(snapshot.media)
                 shownLibrary = 0; shownMedia = 0; shownPreview = 0
                 libRows.removeAllViews()
@@ -175,6 +178,13 @@ internal class LibraryMediaScanPanel(
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.MIDDLE
         })
+        if (item.area == "Library" && !item.folder &&
+            result?.library?.complete == true && result?.media?.complete == true) {
+            line.isClickable = true
+            line.isFocusable = true
+            line.contentDescription = "选择上架资源：" + item.path
+            line.setOnClickListener { onLibraryFileTap(item) }
+        }
         host.addView(line)
         host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
     }

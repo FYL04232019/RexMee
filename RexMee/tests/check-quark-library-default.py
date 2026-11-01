@@ -23,6 +23,6 @@ assert 'save.isEnabled = selected != null && destination != null' in dialog
 assert 'QuarkShareTransfer.save(ref, t, parent, entry, target.id, c, agent)' in dialog
 assert 'QuarkShareTransfer.verify(target.id, entry.name, saved, c, agent)' in dialog
 assert 'fun validFolderId(fid: String)' in browser
-assert 'versionCode = 79' in build and '0.6.42-m6-16-quark-move-probe' in build
+assert 'versionCode = 80' in build and '0.6.43-m6-17-single-publish' in build
 assert 'python3 tests/check-quark-library-default.py' in workflow
 print('PASS default /Library root lookup, fail-closed destination, manual override, verified transfer')

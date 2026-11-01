@@ -117,6 +117,7 @@ class MainActivity : Activity() {
     private var quarkWebReadBusy = false
     private var activeQuarkBrowser: QuarkNativeBrowserPanel? = null
     private var activeDualLibraryScan: LibraryMediaScanPanel? = null
+    private var activeLibraryPublisher: LibraryPublishPanel? = null
     private var activeQuarkMoveProbe: QuarkMoveProbePanel? = null
     private var activeQuarkVerificationStatus: TextView? = null
     private var showingSourcePluginManagement = false
@@ -194,6 +195,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        activeLibraryPublisher?.dispose()
+        activeLibraryPublisher = null
         activeQuarkMoveProbe?.dispose()
         activeQuarkMoveProbe = null
         activeDualLibraryScan?.dispose()
@@ -461,6 +464,8 @@ class MainActivity : Activity() {
     }
 
     private fun showTab(index: Int) {
+        activeLibraryPublisher?.dispose()
+        activeLibraryPublisher = null
         activeQuarkMoveProbe?.dispose()
         activeQuarkMoveProbe = null
         activeDualLibraryScan?.dispose()
@@ -2668,7 +2673,14 @@ class MainActivity : Activity() {
 
     private fun showOrganize() {
         val ui = HubWidgets(this, palette)
-        val scanner = LibraryMediaScanPanel(this, ui, palette)
+        val publisher = LibraryPublishPanel(this, ui, palette)
+        activeLibraryPublisher = publisher
+        content.addView(publisher.view, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(16)
+        })
+        val scanner = LibraryMediaScanPanel(this, ui, palette,
+            onScan = { publisher.acceptScan(it) },
+            onLibraryFileTap = { publisher.selectSource(it) })
         activeDualLibraryScan = scanner
         content.addView(scanner.view, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(16)
@@ -2702,7 +2714,7 @@ class MainActivity : Activity() {
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
         content.addView(ui.subheading("更多整理功能").apply { setPadding(0, 0, 0, dp(10)) })
         val roadmap = listOf(
-            "上架 / 下架" to "仅隔离测试目录已接入移动实验；正式上架与下架仍未开放",
+            "下架回库" to "0.6.43 仅提供单视频文件人工上架；下架回库尚未开放",
             "资源处置" to "删除权限仅属于 Library；此版本没有文件删除操作",
             "STRM / NFO" to "尚未生成文件，不会伪报完成"
         )
