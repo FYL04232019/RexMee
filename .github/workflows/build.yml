@@ -91,6 +91,7 @@ jobs:
           python3 tests/check-quark-library-default.py
           python3 tests/check-quark-direct-transfer.py
           python3 tests/check-quark-feedback-icons.py
+          python3 tests/check-dual-library-scan.py
           python3 tests/check-global-action-spacing.py
           python3 tests/check-source-card-overflow.py
           python3 tests/check-discover-source.py

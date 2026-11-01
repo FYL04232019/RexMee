@@ -1,0 +1,194 @@
+package com.rexmee.app.ui
+
+import android.app.Activity
+import android.text.TextUtils
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.WebSettings
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.rexmee.app.core.DriveWebLoginPolicy
+import com.rexmee.app.core.DualScanResult
+import com.rexmee.app.core.MediaScanPlanner
+import com.rexmee.app.core.QuarkDualLibraryScanner
+import com.rexmee.app.core.QuarkWebSessionReader
+import com.rexmee.app.core.ScanSuggestion
+import com.rexmee.app.core.ScannedArea
+import com.rexmee.app.core.ScannedCloudItem
+
+/** Read-only scan panel: UI starts a bounded worker only after explicit user tap. */
+internal class LibraryMediaScanPanel(
+    private val activity: Activity,
+    private val ui: HubWidgets,
+    private val colors: RexMeeColors
+) {
+    @Volatile private var disposed = false
+    @Volatile private var generation = 0
+    private var scanning = false
+    private var result: DualScanResult? = null
+    private var previews = emptyList<ScanSuggestion>()
+    private var shownLibrary = 0
+    private var shownMedia = 0
+    private var shownPreview = 0
+    private val pageSize = 40
+    val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val status = ui.caption("未扫描：点击按钮后只读取云盘，不修改资源。")
+    private val button = ui.action("扫描 Library / Media", true) { start() }
+    private val libCount = ui.caption("尚未读取")
+    private val medCount = ui.caption("尚未读取")
+    private val previewCount = ui.caption("扫描 Media 后生成建议")
+    private val libRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val medRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val previewRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val moreLib = ui.action("Library · 加载更多") { more("Library") }
+    private val moreMed = ui.action("Media · 加载更多") { more("Media") }
+    private val morePreview = ui.action("整理建议 · 加载更多") { more("Preview") }
+    private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
+
+    init {
+        val top = ui.panel()
+        top.addView(ui.subheading("Library / Media · 只读扫描"))
+        top.addView(ui.caption("完整分页读取现有英文目录；扫描受上限保护，失败不会误报完整。" +
+            "此版本不会创建、移动、重命名或删除资源。").apply {
+            setPadding(0, dp(7), 0, dp(12))
+        })
+        top.addView(button, LinearLayout.LayoutParams(-1, dp(48)))
+        top.addView(status.apply { setPadding(0, dp(10), 0, 0) })
+        view.addView(top)
+        view.addView(section("Library · 资源库", libCount, libRows, moreLib),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        view.addView(section("Media · 发布库", medCount, medRows, moreMed),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        view.addView(section("目录标准化建议 · 仅预览", previewCount, previewRows, morePreview),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        moreLib.visibility = View.GONE
+        moreMed.visibility = View.GONE
+        morePreview.visibility = View.GONE
+    }
+    private fun section(title: String, counter: TextView,
+                        rows: LinearLayout, more: View) = ui.panel().apply {
+        addView(ui.subheading(title))
+        addView(counter.apply { setPadding(0, dp(6), 0, dp(10)) })
+        addView(rows)
+        addView(more, LinearLayout.LayoutParams(-1, dp(44)))
+    }
+
+    fun dispose() {
+        generation++
+        disposed = true
+    }
+
+    private fun start() {
+        if (disposed || scanning || activity.isFinishing || activity.isDestroyed) return
+        val ticket = ++generation
+        scanning = true
+        button.isEnabled = false
+        status.text = "正在寻找 /Library 与 /Media…"
+        // Android CookieManager must be consulted on the main thread.
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val snapshot = QuarkDualLibraryScanner.scan(cookie, ua,
+                { disposed || ticket != generation },
+                { progress ->
+                    activity.runOnUiThread {
+                        if (!disposed && ticket == generation) status.text = progress
+                    }
+                })
+            activity.runOnUiThread {
+                if (disposed || ticket != generation ||
+                    activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                scanning = false
+                button.isEnabled = true
+                button.text = "重新扫描 Library / Media"
+                result = snapshot
+                previews = MediaScanPlanner.preview(snapshot.media)
+                shownLibrary = 0; shownMedia = 0; shownPreview = 0
+                libRows.removeAllViews()
+                medRows.removeAllViews()
+                previewRows.removeAllViews()
+                libCount.text = summary(snapshot.library)
+                medCount.text = summary(snapshot.media)
+                val candidates = previews.count { it.suggested != null && it.label != "符合建议" }
+                val unknown = previews.count { it.suggested == null }
+                previewCount.text = previews.size.toString() + " 个视频 · " +
+                    candidates + " 条待审核路径 · " + unknown + " 条待识别" +
+                    if (snapshot.media.complete) "（未进行 TMDB 识别）"
+                    else "（扫描不完整，仅统计已读取项）"
+                status.text = if (snapshot.library.complete && snapshot.media.complete)
+                    "两个资源库扫描完成 · 本次没有修改网盘"
+                    else "扫描未完整完成，仅展示已读取部分"
+                more("Library"); more("Media"); more("Preview")
+            }
+        }.start()
+    }
+
+    private fun summary(area: ScannedArea) =
+        (if (area.complete) "完整" else "不完整") + " · " +
+            area.folders + " 文件夹 · " + area.files + " 文件 · " + area.message
+
+    private fun more(which: String) {
+        val current = result ?: return
+        when (which) {
+            "Library" -> {
+                val end = minOf(shownLibrary + pageSize, current.library.entries.size)
+                for (i in shownLibrary until end) addItem(libRows, current.library.entries[i])
+                shownLibrary = end
+                moreLib.visibility = if (end < current.library.entries.size) View.VISIBLE else View.GONE
+            }
+            "Media" -> {
+                val end = minOf(shownMedia + pageSize, current.media.entries.size)
+                for (i in shownMedia until end) addItem(medRows, current.media.entries[i])
+                shownMedia = end
+                moreMed.visibility = if (end < current.media.entries.size) View.VISIBLE else View.GONE
+            }
+            "Preview" -> {
+                val end = minOf(shownPreview + pageSize, previews.size)
+                for (i in shownPreview until end) addPreview(previews[i])
+                shownPreview = end
+                morePreview.visibility = if (end < previews.size) View.VISIBLE else View.GONE
+            }
+        }
+    }
+
+    private fun addItem(host: LinearLayout, item: ScannedCloudItem) {
+        val line = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val indent = (item.path.count { it == '/' } - 2).coerceIn(0, 5)
+            setPadding(dp(indent * 8), dp(7), 0, dp(7))
+        }
+        val top = ui.row()
+        top.addView(materialSymbolView(activity,
+            if (item.folder) com.rexmee.app.R.drawable.ms_folder
+            else QuarkFileTypeIcons.resourceFor(item.name),
+            if (item.folder) colors.accent else colors.secondaryText),
+            LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(8) })
+        top.addView(ui.text(item.name, 12f, item.folder).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            contentDescription = item.path
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        line.addView(top)
+        line.addView(ui.caption(item.path + " · ID: " + item.fid.take(10)).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        })
+        host.addView(line)
+        host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+    }
+
+    private fun addPreview(s: ScanSuggestion) {
+        val line = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(9), 0, dp(9))
+        }
+        line.addView(ui.text(s.label, 13f, true))
+        line.addView(ui.caption("现有：" + s.original))
+        line.addView(ui.caption("建议：" + (s.suggested ?: "无法安全推断，等待人工核验")))
+        line.addView(ui.caption(s.reason))
+        previewRows.addView(line)
+        previewRows.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+    }
+}

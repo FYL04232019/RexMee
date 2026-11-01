@@ -116,6 +116,7 @@ class MainActivity : Activity() {
     private var quarkWebReadGeneration = 0
     private var quarkWebReadBusy = false
     private var activeQuarkBrowser: QuarkNativeBrowserPanel? = null
+    private var activeDualLibraryScan: LibraryMediaScanPanel? = null
     private var activeQuarkVerificationStatus: TextView? = null
     private var showingSourcePluginManagement = false
     private lateinit var drawer: LinearLayout
@@ -192,6 +193,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        activeDualLibraryScan?.dispose()
+        activeDualLibraryScan = null
         activeDiscoveryPanel?.dispose()
         activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
@@ -455,6 +458,8 @@ class MainActivity : Activity() {
     }
 
     private fun showTab(index: Int) {
+        activeDualLibraryScan?.dispose()
+        activeDualLibraryScan = null
         activeDiscoveryPanel?.dispose()
         activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
@@ -2658,7 +2663,12 @@ class MainActivity : Activity() {
 
     private fun showOrganize() {
         val ui = HubWidgets(this, palette)
-        content.addView(ui.caption("先从文件名生成可靠的命名建议；不会修改任何网盘文件。")
+        val scanner = LibraryMediaScanPanel(this, ui, palette)
+        activeDualLibraryScan = scanner
+        content.addView(scanner.view, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(16)
+        })
+        content.addView(ui.caption("单文件命名预览；不会修改任何网盘文件。")
             .apply { setPadding(0, 0, 0, dp(16)) })
         val panel = ui.panel()
         panel.addView(ui.subheading("文件命名预览"))
@@ -2682,8 +2692,8 @@ class MainActivity : Activity() {
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(20) })
         content.addView(ui.subheading("更多整理功能").apply { setPadding(0, 0, 0, dp(10)) })
         val roadmap = listOf(
-            "资源库" to "资源索引与已转存文件管理尚未接通",
-            "云端整理" to "需要真实网盘文件读写接口，尚不可用",
+            "上架 / 下架" to "网盘真实移动能力尚未验证；此版本仅提供扫描和建议",
+            "资源处置" to "删除权限仅属于 Library；此版本没有文件删除操作",
             "STRM / NFO" to "尚未生成文件，不会伪报完成"
         )
         roadmap.forEach { (title, detail) ->
