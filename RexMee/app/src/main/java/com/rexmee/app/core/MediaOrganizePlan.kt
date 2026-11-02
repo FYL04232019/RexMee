@@ -15,6 +15,21 @@ data class MovieOrganizePlan(
 )
 
 object MediaOrganizePlan {
+    /**
+     * Prefer actual TMDB original English title; fallback is only for an
+     * obviously ASCII movie title already present in the source filename.
+     */
+    fun englishTitle(
+        match: com.rexmee.app.storage.ConfirmedMovieMatch,
+        source: ScannedCloudItem
+    ): String? = listOf(match.originalTitle,
+        MediaNaming.movieIdentity(source.name)?.title.orEmpty(), match.title)
+        .firstOrNull { candidate ->
+            candidate.isNotBlank() && candidate.all { it.code in 32..126 } &&
+                candidate.any { it in 'A'..'Z' || it in 'a'..'z' } &&
+                MediaNaming.safeComponent(candidate).isNotBlank()
+        }
+
     private val movieYear = Regex("(?:\\((?:19|20)\\d{2}\\)|(?:19|20)\\d{2})(?=[ ._\\-]|$)")
     private val extensions = setOf("mkv", "mp4", "avi", "mov", "m4v",
         "webm", "wmv", "m2ts", "ts", "mpg", "mpeg")

@@ -98,6 +98,20 @@ object LibraryResourcePolicy {
                 "状态，必须先在 Library 中明确解除，禁止上架")
     }
 
+    /**
+     * Rename must not silently rewrite a protection/restriction/audit identity.
+     * Even a NORMAL explicit state record or a returned-resource record needs
+     * separate lifecycle migration, so reject such files in M6-23.
+     */
+    fun requireRenameSafe(ctx: Context, file: ScannedCloudItem) {
+        requirePublishable(ctx, file)
+        deny(!preferences(ctx).contains(POLICY + file.fid),
+            "文件已有 Library 状态管理记录，本版禁止更名以免破坏保全审计")
+        deny(!ctx.getSharedPreferences("rexmee_quark_publication_v1",
+            Context.MODE_PRIVATE).contains("returned:" + file.fid),
+            "此文件存在已下架历史，禁止更名破坏回库追踪")
+    }
+
     fun canPublish(ctx: Context, file: ScannedCloudItem): Boolean =
         try { requirePublishable(ctx, file); true } catch (_: Exception) { false }
 

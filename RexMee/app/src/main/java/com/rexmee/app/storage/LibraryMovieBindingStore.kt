@@ -50,6 +50,37 @@ internal class LibraryMovieBindingStore(context: Context) {
         }
     }
 
+    /**
+     * Called only after a fresh cloud GET verified the same FID, same file size and
+     * new exact Library path. Idempotent if the first metadata write succeeded
+     * but the enclosing pending ticket could not be cleared after a crash.
+     */
+    fun migrateVerifiedRename(before: ScannedCloudItem, newName: String,
+                              expectedTmdbId: Int): Boolean {
+        if (before.area != "Library" || before.folder ||
+            before.name == newName || expectedTmdbId <= 0 ||
+            newName.isBlank() || newName.contains('/')) return false
+        val raw = prefs.getString(key(before), null) ?: return false
+        return try {
+            val obj = JSONObject(raw)
+            if (obj.optString("fid") != before.fid ||
+                obj.optString("parentFid") != before.parentFid ||
+                !obj.has("size") ||
+                (if (obj.isNull("size")) null else obj.getLong("size")) != before.size ||
+                obj.optInt("tmdbId") != expectedTmdbId) return false
+            val newPath = before.path.substringBeforeLast('/') + "/" + newName
+            val original = obj.optString("path") == before.path &&
+                obj.optString("name") == before.name
+            val migrated = obj.optString("path") == newPath &&
+                obj.optString("name") == newName
+            if (!original && !migrated) return false
+            if (migrated) return true
+            obj.put("path", newPath).put("name", newName)
+                .put("renamedAt", System.currentTimeMillis())
+            prefs.edit().putString(key(before), obj.toString()).commit()
+        } catch (_: Exception) { false }
+    }
+
     fun clear(file: ScannedCloudItem) {
         check(prefs.edit().remove(key(file)).commit()) { "解除电影绑定失败" }
     }
