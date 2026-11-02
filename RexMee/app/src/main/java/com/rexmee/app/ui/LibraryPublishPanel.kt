@@ -281,13 +281,10 @@ internal class LibraryPublishPanel(
             moviePlan == null -> "作品整理计划：电影年份／格式与 TMDB 身份冲突，必须人工核对"
             else -> "整理目标（仅预览）：" + moviePlan.suggestedFolder +
                 "/" + moviePlan.suggestedName +
-                "
-是否需要 Rename：" + (if (moviePlan.namingRequired) "是" else "否") +
+                "\n是否需要 Rename：" + (if (moviePlan.namingRequired) "是" else "否") +
                 " · 是否需要 Create Folder：" + (if (moviePlan.needsNewFolder) "是" else "否") +
-                "
-" + moviePlan.note +
-                "
-本版不会对真实电影执行 Create Folder 或 Rename，也不会直接上架。"
+                "\n" + moviePlan.note +
+                "\n本版不会对真实电影执行 Create Folder 或 Rename，也不会直接上架。"
         }
         typeButton.isEnabled = !disposed && !busy && s != null && scanned?.jointlyScanned == true
         targetButton.isEnabled = !disposed && !busy && s != null && kind != null && scanned?.jointlyScanned == true
