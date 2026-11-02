@@ -4,7 +4,7 @@
 
 ## 本版的具体能力
 
-- 复用 Library 文件的 TMDB 人工绑定，生成标准电影文件夹与文件名预览；保留原始 release／画质／编码／音轨等文件名后缀，不凭空制造媒体技术元数据。人工选择已有 Media 分类父目录后，结合已扫描的真实目录 ID，提示需不需要 Rename／Create Folder、目标目录是否存在以及同名冲突。
+- 复用 Library 文件的 TMDB 人工绑定，生成标准电影文件夹与文件名预览；保留原始 release／画质／编码／音轨等文件名后缀，不凭空制造媒体技术元数据。人工选择已有 Media 分类父目录后，优先使用 TMDB 英文原名或从原文件名核对的英文标题；无可靠英文名称时拒绝建议新建 Media 目录。结合已扫描的真实目录 ID，提示需不需要 Rename／Create Folder、目标目录是否存在以及同名冲突。
 - **生产文件的命名和目录规划仅是只读预览，绝不以此触发 Rename、Create Folder 或自动 Move**。只有原有的独立人工上架按钮可触发既有真实 Move，且保持原有完整核验。
 - 新增实验面板，用户需手工先建立 `/Library/RexMee-Organize-Test`；只准在其下创建固定子目录 `RexMee-Organize-Probe`，或对唯一的 `RexMee-organize-test-original.txt` ↔ `RexMee-organize-test-renamed.txt` 进行重命名。测试文件必须为不大于 1 MiB 的普通文件。
 - 使用非官方夸克 PC 网页接口 `POST /1/clouddrive/file`（Create Folder）及 `POST /1/clouddrive/file/rename`（Rename）。在发 POST 前分别做只读位置和冲突核验，要求人工二次确认，并同步写入持久防重记录。每种动作只发一次 POST，不盲目重试。

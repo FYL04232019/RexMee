@@ -6,7 +6,9 @@ import com.rexmee.app.core.ScannedCloudItem
 import org.json.JSONObject
 
 /** Device-local metadata binding; not a publication grant. */
-internal data class ConfirmedMovieMatch(val id: Int, val title: String, val year: String)
+internal data class ConfirmedMovieMatch(
+    val id: Int, val title: String, val year: String, val originalTitle: String = ""
+)
 
 internal class LibraryMovieBindingStore(context: Context) {
     private val prefs = context.getSharedPreferences("rexmee.library.movie-match.v1", Context.MODE_PRIVATE)
@@ -28,7 +30,7 @@ internal class LibraryMovieBindingStore(context: Context) {
             val title = obj.getString("title").trim()
             val year = obj.getString("year")
             if (id <= 0 || title.isBlank() || !Regex("^(19|20)\\d{2}$").matches(year)) null
-            else ConfirmedMovieMatch(id, title, year)
+            else ConfirmedMovieMatch(id, title, year, obj.optString("originalTitle").take(180))
         } catch (_: Exception) { null }
     }
 
@@ -42,6 +44,7 @@ internal class LibraryMovieBindingStore(context: Context) {
             .put("size", file.size ?: JSONObject.NULL)
             .put("tmdbId", title.id).put("title", title.title.take(180))
             .put("year", title.year)
+            .put("originalTitle", title.originalTitle.take(180))
         check(prefs.edit().putString(key(file), obj.toString()).commit()) {
             "电影绑定本机保存失败"
         }

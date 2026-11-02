@@ -272,13 +272,21 @@ internal class LibraryPublishPanel(
             } ?: "文件名缺少 SxxExx 标记，不允许上架"
         }
         val match = s?.let { LibraryMovieBindingStore(activity.applicationContext).read(it) }
-        val moviePlan = if (s != null && match != null && scanned != null)
-            MediaOrganizePlan.preview(s, match.title, match.year.toInt(), scanned!!.media, t)
+        val englishTitle = if (s != null && match != null)
+            listOf(match.originalTitle, MediaNaming.movieIdentity(s.name)?.title.orEmpty(),
+                match.title).firstOrNull { name ->
+                name.isNotBlank() && name.all { it.code in 32..126 } &&
+                    name.any { it in 'A'..'Z' || it in 'a'..'z' }
+            }
+        else null
+        val moviePlan = if (s != null && match != null && scanned != null &&
+            englishTitle != null)
+            MediaOrganizePlan.preview(s, englishTitle, match.year.toInt(), scanned!!.media, t)
         else null
         organizeText.text = when {
             s == null -> "作品整理计划：未选择 Library 文件"
             match == null -> "作品整理计划：尚无有效 TMDB 人工绑定，仅可按文件名建议；不能自动整理"
-            moviePlan == null -> "作品整理计划：电影年份／格式与 TMDB 身份冲突，必须人工核对"
+            moviePlan == null -> "作品整理计划：英文作品名、年份或文件格式无法安全确认；请人工核对"
             else -> "整理目标（仅预览）：" + moviePlan.suggestedFolder +
                 "/" + moviePlan.suggestedName +
                 "\n是否需要 Rename：" + (if (moviePlan.namingRequired) "是" else "否") +

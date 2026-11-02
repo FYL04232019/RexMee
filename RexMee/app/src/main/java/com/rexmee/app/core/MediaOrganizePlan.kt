@@ -24,6 +24,9 @@ object MediaOrganizePlan {
                 media: ScannedArea, selectedParent: ScannedCloudItem?): MovieOrganizePlan? {
         if (source.area != "Library" || source.folder ||
             tmdbYear !in 1900..2099 || tmdbTitle.isBlank() ||
+            // Keep the actual Media directory tree English-only.
+            tmdbTitle.any { it.code !in 32..126 } ||
+            tmdbTitle.none { it in 'A'..'Z' || it in 'a'..'z' } ||
             source.name.length > 260) return null
         val ext = source.name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
         if (ext !in extensions) return null
