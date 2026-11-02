@@ -15,10 +15,12 @@ import android.widget.ListView
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.LibraryPublishDraft
+import com.rexmee.app.core.LibraryResourcePolicy
 import com.rexmee.app.core.MediaNaming
 import com.rexmee.app.core.PublishMediaType
 import com.rexmee.app.core.QuarkLibraryPublisher
 import com.rexmee.app.core.QuarkMoveProbe
+import com.rexmee.app.core.QuarkMediaReturner
 import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.core.ScannedCloudItem
 
@@ -118,7 +120,9 @@ internal class LibraryPublishPanel(
         target = null
         category = null
         approved.isChecked = false
-        status.text = "已选择来源。请核对分类，并选择现有 Media 目标目录。"
+        status.text = if (LibraryResourcePolicy.canPublish(activity.applicationContext, item))
+            "已选择来源。请核对分类和 Media 目录；需人工确认后才能上架。"
+        else "当前文件被保全／受限或记录异常拦截，上架功能已禁用。"
         refresh()
     }
 
@@ -209,10 +213,23 @@ internal class LibraryPublishPanel(
     private fun currentDraft(): LibraryPublishDraft? {
         val s = scanned ?: return null
         val a = source ?: return null
+        if (!LibraryResourcePolicy.canPublish(activity.applicationContext, a)) return null
         val b = target ?: return null
         val t = category ?: return null
         return try { QuarkLibraryPublisher.plan(s, a, b, t) }
             catch (_: Exception) { null }
+    }
+
+    fun refreshLibraryPolicy() {
+        if (disposed || busy) return
+        approved.isChecked = false
+        val item = source
+        if (item != null) {
+            status.text = if (LibraryResourcePolicy.canPublish(activity.applicationContext, item))
+                "当前 Library 状态允许继续人工上架审核。请重新确认发布资格。"
+            else "该资源受到保全、受限或状态异常拦截；不能进行上架 Move。"
+        }
+        refresh()
     }
 
     private fun refresh() {
@@ -240,7 +257,8 @@ internal class LibraryPublishPanel(
         publishButton.isEnabled = !disposed && !busy && approved.isChecked &&
             currentDraft() != null &&
             !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
-            !QuarkMoveProbe.hasPending(activity.applicationContext)
+            !QuarkMoveProbe.hasPending(activity.applicationContext) &&
+            !QuarkMediaReturner.hasPending(activity.applicationContext)
         recoveryButton.isEnabled = !disposed && !busy &&
             QuarkLibraryPublisher.hasPending(activity.applicationContext)
     }
@@ -251,7 +269,9 @@ internal class LibraryPublishPanel(
             status.text = "文件名、类型或目标路径不符合本版条件，请重新检查"
             return
         }
-        if (QuarkLibraryPublisher.hasPending(activity) || QuarkMoveProbe.hasPending(activity)) {
+        if (QuarkLibraryPublisher.hasPending(activity) ||
+            QuarkMoveProbe.hasPending(activity) ||
+            !LibraryResourcePolicy.canPublish(activity.applicationContext, draft.source)) {
             status.text = "存在未决操作，不能重复上架"
             refresh()
             return

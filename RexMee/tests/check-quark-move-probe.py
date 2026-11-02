@@ -33,6 +33,6 @@ assert 'setPositiveButton("确认移动测试")' in ui
 assert 'private var activeQuarkMoveProbe: QuarkMoveProbePanel?' in main
 assert 'activeQuarkMoveProbe?.dispose()' in main
 assert 'QuarkMoveProbePanel(this, ui, palette)' in main
-assert 'versionCode = 81' in build and '0.6.44-m6-18-unpublish-return' in build
+assert 'versionCode = 82' in build and '0.6.45-m6-19-library-policy' in build
 assert 'python3 tests/check-quark-move-probe.py' in wf
 print("PASS M6-16: isolated test-only Move, exact FID readback, persistent no-retry guard")

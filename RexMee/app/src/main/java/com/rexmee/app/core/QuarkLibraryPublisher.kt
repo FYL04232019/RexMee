@@ -328,10 +328,12 @@ object QuarkLibraryPublisher {
             QuarkMediaReturner.hasPending(ctx))
             return LibraryPublishResult(false, "仍有未核实的 Move 操作；请先处理后再上架")
         try {
+            LibraryResourcePolicy.requirePublishable(ctx, draft.source)
             inspect(draft, cookie, ua, after = false)
         } catch (e: Exception) {
-            return LibraryPublishResult(false, "未提交：预检查未通过；" +
-                (e as? LibraryPublishBlocked)?.description.orEmpty())
+            return LibraryPublishResult(false, "未提交：状态／来源预检查未通过；" +
+                ((e as? LibraryPublishBlocked)?.description
+                    ?: (e as? LibraryCareBlocked)?.detail ?: "未知错误"))
         }
         synchronized(QuarkMoveGate.monitor) {
             if (moving || QuarkMoveGate.active ||
@@ -340,6 +342,10 @@ object QuarkLibraryPublisher {
                 return LibraryPublishResult(false, "已有 Move 操作在进行或等待核实")
             if (prefs(ctx).contains("published:" + draft.source.fid))
                 return LibraryPublishResult(false, "此文件已有发布记录，禁止重复发布")
+            try { LibraryResourcePolicy.requirePublishable(ctx, draft.source) }
+            catch (_: Exception) {
+                return LibraryPublishResult(false, "文件目前不处于普通状态，Move 已被业务层拒绝")
+            }
             moving = true
             QuarkMoveGate.active = true
             if (!prefs(ctx).edit().putString(PENDING, serialize(draft)).commit()) {

@@ -102,8 +102,8 @@ internal class LibraryCarePanel(
             try {
                 val info = LibraryResourcePolicy.inspect(activity.applicationContext, file)
                 stateText.text = "当前：" + label(info.state) +
-                    if (info.returned) " · 已核实回库历史" else "" +
-                    if (info.reason.isNotBlank()) " · 原因：" + info.reason else ""
+                    (if (info.returned) " · 已核实回库历史" else "") +
+                    (if (info.reason.isNotBlank()) " · 原因：" + info.reason else "")
             } catch (_: Exception) {
                 stateText.text = "本机状态记录不一致或损坏：禁止上架与修改"
             }

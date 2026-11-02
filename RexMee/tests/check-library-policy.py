@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""M6-19: persistent care/restriction policy + business-level fail-closed Move gate."""
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+core=(r/'app/src/main/java/com/rexmee/app/core/LibraryResourcePolicy.kt').read_text()
+panel=(r/'app/src/main/java/com/rexmee/app/ui/LibraryCarePanel.kt').read_text()
+pub=(r/'app/src/main/java/com/rexmee/app/core/QuarkLibraryPublisher.kt').read_text()
+pubui=(r/'app/src/main/java/com/rexmee/app/ui/LibraryPublishPanel.kt').read_text()
+main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
+build=(r/'app/build.gradle.kts').read_text()
+workflow=(r.parent/'.github/workflows/build.yml').read_text()
+spec=(r.parent/'docs/architecture/LIBRARY_MEDIA_LIFECYCLE.md').read_text()
+for s in ['enum class LibraryCareState { NORMAL, PROTECTED, RESTRICTED }',
+          'PREF = "rexmee_library_resource_policy_v1"',
+          'val returned = returnHistory(ctx, fid, name)',
+          '"LIBRARY_RETURNED_VERIFIED"', '"rexmee_quark_publication_v1"',
+          'LibraryCareState.RESTRICTED', 'LibraryCareState.PROTECTED',
+          'fun requirePublishable(', 'fun canPublish(', 'fun change(',
+          'QuarkDualLibraryScanner.scan(cookie, ua, { false }, {})',
+          'fresh.library.complete && fresh.media.complete',
+          'it.fid == file.fid && it.name == file.name',
+          'it.path == file.path && !it.folder',
+          'synchronized(QuarkMoveGate.monitor)',
+          '!QuarkMoveGate.active', '!QuarkLibraryPublisher.hasPending(ctx)',
+          '!QuarkMediaReturner.hasPending(ctx)', '!QuarkMoveProbe.hasPending(ctx)',
+          'explicitlyClearRestriction', 'val next = JSONArray()',
+          'MAX_HISTORY = 120', 'putString(POLICY + file.fid',
+          'putString(HISTORY, next.toString())', '.commit()',
+          'j.optString("fid") != fid', 'j.optString("name") != name']:
+    assert s in core, s
+assert 'LibraryResourcePolicy.requirePublishable(ctx, draft.source)' in pub
+assert pub.count('LibraryResourcePolicy.requirePublishable(ctx, draft.source)') == 2
+assert 'LibraryResourcePolicy.canPublish(activity.applicationContext, a)' in pubui
+assert 'fun refreshLibraryPolicy()' in pubui
+assert 'private var activeLibraryCare: LibraryCarePanel?' in main
+assert 'activeLibraryCare?.dispose()' in main
+assert 'LibraryCarePanel(this, ui, palette' in main
+assert 'care.acceptScan(it)' in main and 'care.selectSource(it)' in main
+assert 'publisher.refreshLibraryPolicy()' in main
+assert 'setPositiveButton("确认解除限制")' in panel
+assert 'LibraryResourcePolicy.change(activity.applicationContext' in panel
+for forbidden in ['/file/delete', '/file/rename', '/file/copy',
+                  'requestMethod = "POST"', 'requestMethod = "DELETE"',
+                  'saveBatch(', 'removeAllCookies', 'removeSessionCookies']:
+    assert forbidden not in core and forbidden not in panel, forbidden
+assert 'versionCode = 82' in build and '0.6.45-m6-19-library-policy' in build
+assert 'python3 tests/check-library-policy.py' in workflow
+assert '## 16. 0.6.45' in spec
+print('PASS M6-19: persistent policies, dual-boundary publication gate, audit, no deletes')
