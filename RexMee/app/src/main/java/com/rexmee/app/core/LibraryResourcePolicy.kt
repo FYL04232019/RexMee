@@ -173,7 +173,7 @@ object LibraryResourcePolicy {
                     next.put(existing.get(i))
                 next.put(item)
                 val stateRecord = JSONObject().put("fid", file.fid)
-                    .put("name", file.name).put("size", file.size)
+                    .put("name", file.name).put("size", file.size ?: JSONObject.NULL)
                     .put("state", newState.name).put("reason", clean)
                     .put("updatedAt", at)
                 val persisted = prefs.edit()
