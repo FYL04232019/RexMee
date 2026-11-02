@@ -66,16 +66,16 @@ internal class LibraryCarePanel(
         if (disposed || busy) return
         snapshot = scan
         selected = null
-        statusText.text = if (scan.library.complete && scan.media.complete)
-            "扫描完成。请选择 Library 文件，检查或变更它的本机管理状态。"
-        else "扫描不完整：禁止修改状态，重新扫描两库后再操作。"
+        statusText.text = if (scan.library.complete)
+            "Library 扫描完成，可查看本机保全状态；变更前将重新扫描真实双库。"
+        else "Library 扫描不完整；禁止更改状态。"
         refresh()
     }
 
     fun selectSource(file: ScannedCloudItem) {
         if (disposed || busy) return
         val current = snapshot ?: return
-        if (!current.library.complete || !current.media.complete ||
+        if (!current.library.complete ||
             file.area != "Library" || file.folder ||
             current.library.entries.count { it == file } != 1) {
             statusText.text = "文件不在完整的 Library 扫描结果中，拒绝选择。"
@@ -111,7 +111,7 @@ internal class LibraryCarePanel(
                 audit.addView(ui.caption(row).apply { setPadding(0, dp(3), 0, dp(3)) })
         }
         stateButton.isEnabled = !busy && !disposed && file != null &&
-            snapshot?.library?.complete == true && snapshot?.media?.complete == true &&
+            snapshot?.library?.complete == true &&
             !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
             !QuarkMediaReturner.hasPending(activity.applicationContext) &&
             !QuarkMoveProbe.hasPending(activity.applicationContext)
