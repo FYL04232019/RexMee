@@ -185,8 +185,9 @@ object QuarkMovieOrganizer {
                     it.folder && categoryParent(it)
             } == 1, "Media 分类目录已改变")
             val workName = j.getString("movieFolder")
-            check(workName.isNotBlank() && workName == MediaNaming.safeComponent(workName) &&
-                workName.none { it.code !in 32..126 } && !workName.contains('/'),
+            check(workName.length in 1..150 &&
+                workName.none { it.code !in 32..126 || it in "<>:\"/\\|?*" } &&
+                !workName.endsWith('.') && !workName.endsWith(' '),
                 "作品文件夹名称不合法")
             val children = actual.media.entries.filter {
                 it.parentFid == mediaParentId && it.name == workName

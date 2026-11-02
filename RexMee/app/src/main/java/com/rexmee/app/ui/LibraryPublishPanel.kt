@@ -75,7 +75,8 @@ internal class LibraryPublishPanel(
         view.addView(ui.subheading("单资源上架 · Library → Media"))
         view.addView(ui.caption("先使用下方「扫描全部」。点选 Library 视频文件，" +
             "然后在此处确认媒体分类和 Media 现有英文目标目录。" +
-            "不移动文件夹，不自动改名、创建目录、复制、删除或生成播放器链接。").apply {
+            "电影可逐步人工执行真实建目录与重命名；上架仍需单独确认。" +
+            "不复制、不删除，也不自动生成播放器链接。").apply {
             setPadding(0, dp(8), 0, dp(10))
         })
         view.addView(sourceText)
@@ -287,7 +288,7 @@ internal class LibraryPublishPanel(
         namingText.text = if (s == null || kind == null) "命名建议：等待选择"
         else when (kind) {
             PublishMediaType.MOVIE -> movieMatch.previewFor(s) ?: MediaNaming.movieIdentity(s.name)?.let {
-                "建议作品目录：" + MediaNaming.movieFolder(it) + "（本版不执行重命名）"
+                "建议作品目录：" + MediaNaming.movieFolder(it) + "（正式整理需要 TMDB 身份确认）"
             } ?: "文件名缺少可靠电影标题和年份，不允许上架"
             PublishMediaType.SERIES -> MediaNaming.episodeIdentity(s.name)?.let {
                 "建议剧集标记：" + MediaNaming.episodeBase(it) + "（本版不执行重命名）"

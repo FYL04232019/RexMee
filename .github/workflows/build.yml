@@ -94,6 +94,7 @@ jobs:
           python3 tests/check-dual-library-scan.py
           python3 tests/check-scoped-library-scan.py
           python3 tests/check-organize-probe.py
+          python3 tests/check-movie-organize.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

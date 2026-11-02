@@ -49,8 +49,10 @@ for old in (pubcore, returner, moveprobe, policy):
     assert 'QuarkOrganizeProbe.hasPending(ctx)' in old
 assert "activeQuarkOrganizeProbe?.dispose()" in main
 assert "QuarkOrganizeProbePanel(this, ui, palette)" in main
-assert 'versionCode = 85' in gradle
-assert 'versionName = "0.6.48-m6-22-organize-probe"' in gradle
+import re
+m = re.search(r'versionCode\s*=\s*(\d+)', gradle)
+assert m and int(m.group(1)) >= 85
+assert 'versionName = "0.6.' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-probe.py' in wf
 print("PASS M6-22: test allowlist, one-shot writes, recovery, Move interlocks, read-only plan")

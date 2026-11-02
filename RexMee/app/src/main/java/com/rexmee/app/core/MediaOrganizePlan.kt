@@ -19,7 +19,7 @@ object MediaOrganizePlan {
      * Prefer actual TMDB original English title; fallback is only for an
      * obviously ASCII movie title already present in the source filename.
      */
-    fun englishTitle(
+    internal fun englishTitle(
         match: com.rexmee.app.storage.ConfirmedMovieMatch,
         source: ScannedCloudItem
     ): String? = listOf(match.originalTitle,
