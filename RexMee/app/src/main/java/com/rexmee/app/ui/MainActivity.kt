@@ -121,6 +121,7 @@ class MainActivity : Activity() {
     private var activeLibraryCare: LibraryCarePanel? = null
     private var activeMediaReturner: MediaReturnPanel? = null
     private var activeQuarkMoveProbe: QuarkMoveProbePanel? = null
+    private var activeQuarkOrganizeProbe: QuarkOrganizeProbePanel? = null
     private var activeQuarkVerificationStatus: TextView? = null
     private var showingSourcePluginManagement = false
     private lateinit var drawer: LinearLayout
@@ -205,6 +206,8 @@ class MainActivity : Activity() {
         activeLibraryPublisher = null
         activeQuarkMoveProbe?.dispose()
         activeQuarkMoveProbe = null
+        activeQuarkOrganizeProbe?.dispose()
+        activeQuarkOrganizeProbe = null
         activeDualLibraryScan?.dispose()
         activeDualLibraryScan = null
         activeDiscoveryPanel?.dispose()
@@ -478,6 +481,8 @@ class MainActivity : Activity() {
         activeLibraryPublisher = null
         activeQuarkMoveProbe?.dispose()
         activeQuarkMoveProbe = null
+        activeQuarkOrganizeProbe?.dispose()
+        activeQuarkOrganizeProbe = null
         activeDualLibraryScan?.dispose()
         activeDualLibraryScan = null
         activeDiscoveryPanel?.dispose()
@@ -2716,6 +2721,11 @@ class MainActivity : Activity() {
         val moveProbe = QuarkMoveProbePanel(this, ui, palette)
         activeQuarkMoveProbe = moveProbe
         content.addView(moveProbe.view, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(16)
+        })
+        val organizeProbe = QuarkOrganizeProbePanel(this, ui, palette)
+        activeQuarkOrganizeProbe = organizeProbe
+        content.addView(organizeProbe.view, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(16)
         })
         content.addView(ui.caption("单文件命名预览；不会修改任何网盘文件。")

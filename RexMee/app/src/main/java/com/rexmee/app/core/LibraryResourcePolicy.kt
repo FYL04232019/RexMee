@@ -146,7 +146,8 @@ object LibraryResourcePolicy {
                 deny(!QuarkMoveGate.active &&
                     !QuarkLibraryPublisher.hasPending(ctx) &&
                     !QuarkMediaReturner.hasPending(ctx) &&
-                    !QuarkMoveProbe.hasPending(ctx),
+                    !QuarkMoveProbe.hasPending(ctx) &&
+                    !QuarkOrganizeProbe.hasPending(ctx),
                     "存在进行中或待核实的 Move，请先处理后再改状态")
                 val previous = load(ctx, file.fid, file.name, file.size)
                 deny(previous.state != newState, "新旧状态相同，无需重复写入")
