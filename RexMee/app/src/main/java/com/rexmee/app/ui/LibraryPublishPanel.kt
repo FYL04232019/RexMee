@@ -18,6 +18,9 @@ import com.rexmee.app.core.LibraryPublishDraft
 import com.rexmee.app.core.LibraryResourcePolicy
 import com.rexmee.app.core.MediaNaming
 import com.rexmee.app.core.MediaOrganizePlan
+import com.rexmee.app.core.QuarkMovieOrganizer
+import com.rexmee.app.core.MovieOrganizePreparation
+import com.rexmee.app.core.MediaOrganizePlan
 import com.rexmee.app.core.PublishMediaType
 import com.rexmee.app.core.QuarkLibraryPublisher
 import com.rexmee.app.core.QuarkMoveProbe
@@ -53,6 +56,8 @@ internal class LibraryPublishPanel(
     private val status = ui.caption("未上架任何文件；需要人工确认后才会真正移动。")
     private val typeButton = ui.action("选择电影 / 剧集分类") { chooseCategory() }
     private val targetButton = ui.action("选择 Media 目标文件夹") { chooseTarget() }
+    private val organizeButton = ui.action("执行单步正式整理", true) { confirmOrganize() }
+    private val organizeRecovery = ui.action("只读核实未决正式整理") { reconcileOrganize() }
     private val publishButton = ui.action("确认单资源上架", true) { confirm() }
     private val recoveryButton = ui.action("核实未决上架（只读）") { reconcile() }
     private val approved = CheckBox(activity).apply {
@@ -87,6 +92,12 @@ internal class LibraryPublishPanel(
         view.addView(targetText)
         view.addView(namingText.apply { setPadding(0, dp(8), 0, dp(8)) })
         view.addView(organizeText.apply { setPadding(0, dp(8), 0, dp(12)) })
+        view.addView(organizeButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(6)
+        })
+        view.addView(organizeRecovery, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(8); bottomMargin = dp(12)
+        })
         view.addView(approved, LinearLayout.LayoutParams(-1, -2))
         view.addView(publishButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(10)
@@ -251,6 +262,17 @@ internal class LibraryPublishPanel(
         refresh()
     }
 
+    private fun currentOrganize(): MovieOrganizePreparation? {
+        val scan = scanned ?: return null
+        val item = source ?: return null
+        val parent = target ?: return null
+        if (category != PublishMediaType.MOVIE || !QuarkMovieOrganizer.categoryParent(parent))
+            return null
+        return try {
+            QuarkMovieOrganizer.prepare(activity.applicationContext, scan, item, parent)
+        } catch (_: Exception) { null }
+    }
+
     private fun refresh() {
         val s = source
         val t = target
@@ -273,12 +295,7 @@ internal class LibraryPublishPanel(
         }
         val match = s?.let { LibraryMovieBindingStore(activity.applicationContext).read(it) }
         val englishTitle = if (s != null && match != null)
-            listOf(match.originalTitle, MediaNaming.movieIdentity(s.name)?.title.orEmpty(),
-                match.title).firstOrNull { name ->
-                name.isNotBlank() && name.all { it.code in 32..126 } &&
-                    name.any { it in 'A'..'Z' || it in 'a'..'z' }
-            }
-        else null
+            MediaOrganizePlan.englishTitle(match, s) else null
         val moviePlan = if (s != null && match != null && scanned != null &&
             englishTitle != null)
             MediaOrganizePlan.preview(s, englishTitle, match.year.toInt(), scanned!!.media, t)
@@ -287,21 +304,33 @@ internal class LibraryPublishPanel(
             s == null -> "作品整理计划：未选择 Library 文件"
             match == null -> "作品整理计划：尚无有效 TMDB 人工绑定，仅可按文件名建议；不能自动整理"
             moviePlan == null -> "作品整理计划：英文作品名、年份或文件格式无法安全确认；请人工核对"
-            else -> "整理目标（仅预览）：" + moviePlan.suggestedFolder +
+            else -> "整理目标：" + moviePlan.suggestedFolder +
                 "/" + moviePlan.suggestedName +
                 "\n是否需要 Rename：" + (if (moviePlan.namingRequired) "是" else "否") +
                 " · 是否需要 Create Folder：" + (if (moviePlan.needsNewFolder) "是" else "否") +
                 "\n" + moviePlan.note +
-                "\n该整理计划不执行真实 Create Folder / Rename；原人工上架属于独立的真实 Move 操作。"
+                "\n单次操作必须二次确认，完成后重新扫描全部；上架仍是独立的人工 Move。"
         }
+        val prep = currentOrganize()
+        val pending = QuarkMovieOrganizer.hasPending(activity.applicationContext)
+        organizeButton.isEnabled = !disposed && !busy && !pending &&
+            prep?.operation != null &&
+            !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
+            !QuarkMediaReturner.hasPending(activity.applicationContext) &&
+            !QuarkMoveProbe.hasPending(activity.applicationContext) &&
+            !QuarkOrganizeProbe.hasPending(activity.applicationContext)
+        organizeRecovery.isEnabled = !disposed && !busy && pending
         typeButton.isEnabled = !disposed && !busy && s != null && scanned?.jointlyScanned == true
         targetButton.isEnabled = !disposed && !busy && s != null && kind != null && scanned?.jointlyScanned == true
         publishButton.isEnabled = !disposed && !busy && approved.isChecked &&
-            currentDraft() != null &&
+            currentDraft()?.let {
+                QuarkMovieOrganizer.readyForPublication(activity.applicationContext, it)
+            } == true &&
             !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
             !QuarkMoveProbe.hasPending(activity.applicationContext) &&
             !QuarkMediaReturner.hasPending(activity.applicationContext) &&
-            !QuarkOrganizeProbe.hasPending(activity.applicationContext)
+            !QuarkOrganizeProbe.hasPending(activity.applicationContext) &&
+            !QuarkMovieOrganizer.hasPending(activity.applicationContext)
         recoveryButton.isEnabled = !disposed && !busy &&
             QuarkLibraryPublisher.hasPending(activity.applicationContext)
     }
@@ -315,6 +344,8 @@ internal class LibraryPublishPanel(
         if (QuarkLibraryPublisher.hasPending(activity) ||
             QuarkMoveProbe.hasPending(activity) ||
             QuarkOrganizeProbe.hasPending(activity) ||
+            QuarkMovieOrganizer.hasPending(activity) ||
+            !QuarkMovieOrganizer.readyForPublication(activity, draft) ||
             !LibraryResourcePolicy.canPublish(activity.applicationContext, draft.source)) {
             status.text = "存在未决操作，不能重复上架"
             refresh()

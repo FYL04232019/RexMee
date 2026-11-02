@@ -329,6 +329,8 @@ object QuarkLibraryPublisher {
             return LibraryPublishResult(false, "仍有未核实的 Move 操作；请先处理后再上架")
         try {
             LibraryResourcePolicy.requirePublishable(ctx, draft.source)
+            need(QuarkMovieOrganizer.readyForPublication(ctx, draft),
+                "电影尚未完成 TMDB 绑定、规范命名和作品目录检查")
             inspect(draft, cookie, ua, after = false)
         } catch (e: Exception) {
             return LibraryPublishResult(false, "未提交：状态／来源预检查未通过；" +
@@ -342,8 +344,11 @@ object QuarkLibraryPublisher {
                 return LibraryPublishResult(false, "已有 Move 操作在进行或等待核实")
             if (prefs(ctx).contains("published:" + draft.source.fid))
                 return LibraryPublishResult(false, "此文件已有发布记录，禁止重复发布")
-            try { LibraryResourcePolicy.requirePublishable(ctx, draft.source) }
-            catch (_: Exception) {
+            try {
+                LibraryResourcePolicy.requirePublishable(ctx, draft.source)
+                need(QuarkMovieOrganizer.readyForPublication(ctx, draft),
+                    "电影整理条件已变化")
+            } catch (_: Exception) {
                 return LibraryPublishResult(false, "文件目前不处于普通状态，Move 已被业务层拒绝")
             }
             moving = true
