@@ -227,6 +227,26 @@ object QuarkMovieOrganizer {
         }
     }
 
+    fun readyForPublication(ctx: Context, draft: LibraryPublishDraft): Boolean {
+        if (draft.type != PublishMediaType.MOVIE) return true
+        return try {
+            LibraryResourcePolicy.requirePublishable(ctx, draft.source)
+            val match = LibraryMovieBindingStore(ctx).read(draft.source) ?: return false
+            val title = MediaOrganizePlan.englishTitle(match, draft.source) ?: return false
+            val naming = MediaOrganizePlan.preview(draft.source, title,
+                match.year.toInt(), ScannedArea("Media", null, emptyList(), false, ""), null)
+                ?: return false
+            val folder = MediaNaming.movieFolder(MovieIdentity(title, match.year.toInt()))
+            val pathParts = draft.target.path.split('/').filter { it.isNotBlank() }
+            pathParts.size == 3 && pathParts[0] == "Media" &&
+                pathParts[1].lowercase(java.util.Locale.ROOT) in
+                    setOf("movies", "movie", "films") &&
+                pathParts[2] == folder && draft.target.name == folder &&
+                draft.target.folder && naming.suggestedName == draft.source.name &&
+                draft.to.lastOrNull()?.id == draft.target.fid
+        } catch (_: Exception) { false }
+    }
+
     /** At most one POST; stage choice is derived fresh, never caller-picked. */
     fun execute(ctx: Context, selected: DualScanResult, source: ScannedCloudItem,
                 mediaParent: ScannedCloudItem, userConfirmed: Boolean,
