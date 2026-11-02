@@ -7,6 +7,9 @@ import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.MediaScanPlanner
@@ -15,6 +18,7 @@ import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.core.ScanSuggestion
 import com.rexmee.app.core.ScannedArea
 import com.rexmee.app.core.ScannedCloudItem
+import com.rexmee.app.core.ScanScope
 
 /** Read-only scan panel: UI starts a bounded worker only after explicit user tap. */
 internal class LibraryMediaScanPanel(
@@ -28,6 +32,8 @@ internal class LibraryMediaScanPanel(
     @Volatile private var generation = 0
     private var scanning = false
     private var result: DualScanResult? = null
+    private var lastLibraryAt: Long? = null
+    private var lastMediaAt: Long? = null
     private var previews = emptyList<ScanSuggestion>()
     private var shownLibrary = 0
     private var shownMedia = 0
@@ -35,7 +41,9 @@ internal class LibraryMediaScanPanel(
     private val pageSize = 40
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val status = ui.caption("未扫描：点击按钮后只读取云盘，不修改资源。")
-    private val button = ui.action("扫描 Library / Media", true) { start() }
+    private val libraryButton = ui.action("扫描 Library") { start(ScanScope.LIBRARY) }
+    private val mediaButton = ui.action("扫描 Media") { start(ScanScope.MEDIA) }
+    private val allButton = ui.action("扫描全部", true) { start(ScanScope.BOTH) }
     private val libCount = ui.caption("尚未读取")
     private val medCount = ui.caption("尚未读取")
     private val previewCount = ui.caption("扫描 Media 后生成建议")
@@ -54,7 +62,15 @@ internal class LibraryMediaScanPanel(
             "扫描不会移动、重命名、删除或创建资源。").apply {
             setPadding(0, dp(7), 0, dp(12))
         })
-        top.addView(button, LinearLayout.LayoutParams(-1, dp(48)))
+        val buttons = ui.row()
+        buttons.addView(libraryButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+        buttons.addView(mediaButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+        top.addView(buttons)
+        top.addView(allButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(8)
+        })
+        top.addView(ui.caption("单库扫描供浏览与 TMDB 识别；上架／下架需同次双库扫描，执行前仍在线核验。")
+            .apply { setPadding(0, dp(8), 0, dp(4)) })
         top.addView(status.apply { setPadding(0, dp(10), 0, 0) })
         view.addView(top)
         view.addView(section("Library · 资源库", libCount, libRows, moreLib),
@@ -80,19 +96,25 @@ internal class LibraryMediaScanPanel(
         disposed = true
     }
 
-    private fun start() {
+    private fun start(scope: ScanScope) {
         if (disposed || scanning || activity.isFinishing || activity.isDestroyed) return
         val ticket = ++generation
         scanning = true
-        button.isEnabled = false
-        status.text = "正在寻找 /Library 与 /Media…"
+        libraryButton.isEnabled = false
+        mediaButton.isEnabled = false
+        allButton.isEnabled = false
+        status.text = when (scope) {
+            ScanScope.LIBRARY -> "正在扫描 Library（只读）…"
+            ScanScope.MEDIA -> "正在扫描 Media（只读）…"
+            ScanScope.BOTH -> "正在依次扫描 Library / Media（只读）…"
+        }
         // Android CookieManager must be consulted on the main thread.
         val cookie = CookieManager.getInstance().getCookie(
             QuarkWebSessionReader.COOKIE_ORIGIN)
         val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
             WebSettings.getDefaultUserAgent(activity))
         Thread {
-            val snapshot = QuarkDualLibraryScanner.scan(cookie, ua,
+            val scanned = QuarkDualLibraryScanner.scanSelected(scope, cookie, ua,
                 { disposed || ticket != generation },
                 { progress ->
                     activity.runOnUiThread {
@@ -103,8 +125,22 @@ internal class LibraryMediaScanPanel(
                 if (disposed || ticket != generation ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 scanning = false
-                button.isEnabled = true
-                button.text = "重新扫描 Library / Media"
+                libraryButton.isEnabled = true
+                mediaButton.isEnabled = true
+                allButton.isEnabled = true
+                val prior = result
+                val stamp = System.currentTimeMillis()
+                // Other-side snapshots can be displayed, never authorize a transaction.
+                val snapshot = DualScanResult(
+                    if (scope == ScanScope.MEDIA)
+                        prior?.library ?: notScanned("Library") else scanned.library,
+                    if (scope == ScanScope.LIBRARY)
+                        prior?.media ?: notScanned("Media") else scanned.media,
+                    scope == ScanScope.BOTH &&
+                        scanned.library.complete && scanned.media.complete
+                )
+                if (scope != ScanScope.MEDIA) lastLibraryAt = stamp
+                if (scope != ScanScope.LIBRARY) lastMediaAt = stamp
                 result = snapshot
                 onScan(snapshot)
                 previews = MediaScanPlanner.preview(snapshot.media)
@@ -112,25 +148,38 @@ internal class LibraryMediaScanPanel(
                 libRows.removeAllViews()
                 medRows.removeAllViews()
                 previewRows.removeAllViews()
-                libCount.text = summary(snapshot.library)
-                medCount.text = summary(snapshot.media)
+                libCount.text = summary(snapshot.library, lastLibraryAt)
+                medCount.text = summary(snapshot.media, lastMediaAt)
                 val candidates = previews.count { it.suggested != null && it.label != "符合建议" }
                 val unknown = previews.count { it.suggested == null }
                 previewCount.text = previews.size.toString() + " 个视频 · " +
                     candidates + " 条待审核路径 · " + unknown + " 条待识别" +
                     if (snapshot.media.complete) "（未进行 TMDB 识别）"
                     else "（扫描不完整，仅统计已读取项）"
-                status.text = if (snapshot.library.complete && snapshot.media.complete)
-                    "两个资源库扫描完成 · 本次没有修改网盘"
-                    else "扫描未完整完成，仅展示已读取部分"
+                status.text = when {
+                    snapshot.jointlyScanned ->
+                        "双库已同次完整扫描 · 真正操作前仍重新核验"
+                    (scope == ScanScope.LIBRARY && scanned.library.complete) ||
+                        (scope == ScanScope.MEDIA && scanned.media.complete) ->
+                        "单库扫描完成 · 其他库旧数据仅供浏览；上架／下架请扫描全部"
+                    else -> "扫描未完整完成，仅展示已读取部分；请检查网络或目录"
+                }
                 more("Library"); more("Media"); more("Preview")
             }
         }.start()
     }
 
-    private fun summary(area: ScannedArea) =
-        (if (area.complete) "完整" else "不完整") + " · " +
-            area.folders + " 文件夹 · " + area.files + " 文件 · " + area.message
+    private fun notScanned(name: String) =
+        ScannedArea(name, null, emptyList(), false, "本次会话尚未扫描")
+
+    private fun summary(area: ScannedArea, time: Long?): String {
+        val at = time?.let {
+            SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(it))
+        } ?: "未扫描"
+        return (if (area.complete) "完整" else "不完整") +
+            " · 扫描于 " + at + "（会话快照） · " + area.folders +
+            " 文件夹 · " + area.files + " 文件 · " + area.message
+    }
 
     private fun more(which: String) {
         val current = result ?: return
@@ -179,10 +228,10 @@ internal class LibraryMediaScanPanel(
             ellipsize = TextUtils.TruncateAt.MIDDLE
         })
         if (item.area == "Library" && !item.folder &&
-            result?.library?.complete == true && result?.media?.complete == true) {
+            result?.library?.complete == true) {
             line.isClickable = true
             line.isFocusable = true
-            line.contentDescription = "选择上架资源：" + item.path
+            line.contentDescription = "选择 Library 资源（识别或审核）：" + item.path
             line.setOnClickListener { onLibraryFileTap(item) }
         }
         host.addView(line)
