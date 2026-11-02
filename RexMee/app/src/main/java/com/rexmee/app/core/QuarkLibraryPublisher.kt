@@ -78,12 +78,19 @@ object QuarkLibraryPublisher {
     }
 
     fun targetMatches(type: PublishMediaType, path: String): Boolean {
-        val segments = path.split('/').filter { it.isNotBlank() }
+        val segments = MediaDirectoryRules.segments(path)
         if (segments.firstOrNull() != "Media" || segments.size < 2) return false
-        if (segments.any { it.equals("RexMee-Move-Test", true) }) return false
-        val names = if (type == PublishMediaType.MOVIE)
-            setOf("movies", "movie", "films") else setOf("tv shows", "tv show", "series")
-        return segments.drop(1).any { it.lowercase(java.util.Locale.ROOT) in names }
+        if (segments.any { it.startsWith("RexMee-") }) return false
+        return when (type) {
+            PublishMediaType.MOVIE ->
+                MediaDirectoryRules.collectionRoot(path, MediaCollectionType.MOVIE) ||
+                    MediaDirectoryRules.movieWorkFolder(path)
+            PublishMediaType.SERIES ->
+                MediaDirectoryRules.collectionRoot(path, MediaCollectionType.SERIES) ||
+                    MediaDirectoryRules.seriesWorkFolder(path) ||
+                    MediaDirectoryRules.collectionRoot(
+                        MediaDirectoryRules.parentPath(path), MediaCollectionType.SERIES)
+        }
     }
 
     /** All selected IDs must belong to the same COMPLETE scanner snapshot. */

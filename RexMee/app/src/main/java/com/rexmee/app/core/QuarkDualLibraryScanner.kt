@@ -171,43 +171,14 @@ object QuarkDualLibraryScanner {
 
 }
 
-/** Only a filename-level proposal: no TMDB lookup, cloud changes or player publishing. */
+/** Legacy preview shares the same Media inventory auditor. No guessed /Media paths. */
 object MediaScanPlanner {
-    private val videos = setOf("mkv", "mp4", "avi", "mov", "wmv", "webm",
-        "m4v", "m2ts", "ts", "mpg", "mpeg")
-    private fun ext(s: String) = s.substringAfterLast('.', "").lowercase(Locale.ROOT)
-    fun preview(root: ScannedArea): List<ScanSuggestion> =
-        root.entries.filter { !it.folder && ext(it.name) in videos }.map(::guess)
-
-    private fun guess(file: ScannedCloudItem): ScanSuggestion {
-        val path = file.path
-        val folders = path.split('/').dropLast(1).map { it.lowercase(Locale.ROOT) }
-        if (folders.any { it in setOf("music", "music videos", "concerts") })
-            return ScanSuggestion(path, null, "需人工确认", "音乐类视频不自动归入影视")
-        val movie = MediaNaming.movieIdentity(file.name)
-        val ep = MediaNaming.episodeIdentity(file.name)
-        val inMovies = folders.any { it in setOf("movies", "films") }
-        val inShows = folders.any { it in setOf("tv shows", "tv show", "series") }
-        val extension = ext(file.name)
-        if (ep != null && !inMovies) {
-            val title = MediaNaming.safeComponent(ep.title)
-            val s = ep.season.toString().padStart(2, '0')
-            val e = ep.episode.toString().padStart(2, '0')
-            val target = "/Media/TV Shows/" + title + "/Season " + s +
-                "/" + title + " - S" + s + "E" + e + "." + extension
-            return ScanSuggestion(path, target,
-                if (path == target) "符合建议" else "待审核迁移",
-                "按季集标记推测，尚未使用 TMDB 确认作品")
+    fun preview(root: ScannedArea): List<ScanSuggestion> {
+        val result = MediaInventoryAuditor.audit(root)
+        if (!result.complete) return emptyList()
+        return result.findings.map { issue ->
+            ScanSuggestion(issue.path, issue.suggestion,
+                issue.code, issue.message)
         }
-        if (movie != null && !inShows) {
-            val title = MediaNaming.movieFolder(movie)
-            val target = "/Media/Movies/" + title + "/" + title + "." + extension
-            return ScanSuggestion(path, target,
-                if (path == target) "符合建议" else "待审核迁移",
-                "按文件名年份推测，尚未使用 TMDB 确认作品")
-        }
-        return ScanSuggestion(path, null, "需人工识别",
-            if (ep != null || movie != null) "目录类型与文件名冲突，不自动决策"
-            else "无法从文件名可靠判断电影年份或季集信息")
     }
 }

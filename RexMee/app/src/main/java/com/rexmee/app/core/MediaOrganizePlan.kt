@@ -60,7 +60,9 @@ object MediaOrganizePlan {
         val finalName = suggested + "." + ext
         if (finalName.length > 220 || finalName == "." + ext) return null
         val parentValid = selectedParent != null && selectedParent.area == "Media" &&
-            selectedParent.folder && media.complete
+            selectedParent.folder && media.complete &&
+            MediaDirectoryRules.collectionRoot(
+                selectedParent.path, MediaCollectionType.MOVIE)
         val expectedFolder = if (parentValid) selectedParent!!.path + "/" + title else title
         val child = if (parentValid)
             media.entries.filter {
@@ -78,7 +80,7 @@ object MediaOrganizePlan {
             nameConflict,
             if (!parentValid) "尚未选择已核实的 Media 目标父目录；仅展示文件名与建议目录"
             else if (nameConflict) "存在同名目标或目录冲突；不允许自动覆盖"
-            else if (existing == null) "目标作品文件夹不存在；创建能力仅处于隔离测试阶段"
+            else if (existing == null) "目标作品文件夹不存在；需明确确认一次 Create Folder，完成后重扫"
             else "现有作品文件夹已在扫描结果中识别；仍需真正执行前重新读取"
         )
     }

@@ -13,6 +13,7 @@ import java.util.Locale
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.MediaScanPlanner
+import com.rexmee.app.core.MediaInventoryAuditor
 import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.core.ScanSuggestion
@@ -143,6 +144,7 @@ internal class LibraryMediaScanPanel(
                 if (scope != ScanScope.LIBRARY) lastMediaAt = stamp
                 result = snapshot
                 onScan(snapshot)
+                val audit = MediaInventoryAuditor.audit(snapshot.media)
                 previews = MediaScanPlanner.preview(snapshot.media)
                 shownLibrary = 0; shownMedia = 0; shownPreview = 0
                 libRows.removeAllViews()
@@ -150,12 +152,12 @@ internal class LibraryMediaScanPanel(
                 previewRows.removeAllViews()
                 libCount.text = summary(snapshot.library, lastLibraryAt)
                 medCount.text = summary(snapshot.media, lastMediaAt)
-                val candidates = previews.count { it.suggested != null && it.label != "符合建议" }
-                val unknown = previews.count { it.suggested == null }
-                previewCount.text = previews.size.toString() + " 个视频 · " +
-                    candidates + " 条待审核路径 · " + unknown + " 条待识别" +
-                    if (snapshot.media.complete) "（未进行 TMDB 识别）"
-                    else "（扫描不完整，仅统计已读取项）"
+                previewCount.text = if (audit.complete)
+                    audit.videoCount.toString() + " 个视频 · " +
+                    audit.reviewCount + " 个待审核问题 · " +
+                    audit.unclassifiedCount + " 个未归类视频" +
+                    if (audit.omittedFindings > 0) "（问题列表仅展示前 600 条）" else ""
+                else "Media 扫描未完整完成，不能输出标准化建议"
                 status.text = when {
                     snapshot.jointlyScanned ->
                         "双库已同次完整扫描 · 真正操作前仍重新核验"

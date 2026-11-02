@@ -341,7 +341,7 @@ internal class LibraryPublishPanel(
         val file = source ?: return
         val mediaParent = target ?: return
         val preparation = currentOrganize() ?: run {
-            status.text = "请确认电影 TMDB 绑定，并选择 Media/Movies 分类父目录。"
+            status.text = "请确认 TMDB，并选择已扫描的电影分类目录（例如 /Media/Videos/Movies）。"
             return
         }
         val action = preparation.operation ?: run {

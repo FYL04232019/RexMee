@@ -38,16 +38,12 @@ object QuarkMovieOrganizer {
             QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx)
 
     /**
-     * The organizer accepts only the actual /Media/Movies (or /Media/Films) category root,
-     * never a user-controlled unrelated folder, or a folder inside another movie.
+     * Shared Media rules validate both /Media/Movies and /Media/Videos/Movies.
+     * Never guess unrelated deep folders as category roots.
      */
     fun categoryParent(parent: ScannedCloudItem): Boolean =
         parent.area == "Media" && parent.folder &&
-            parent.path.split('/').filter { it.isNotBlank() }.let { p ->
-                p.size == 2 && p[0] == "Media" &&
-                    p[1].lowercase(java.util.Locale.ROOT) in
-                        setOf("movies", "movie", "films")
-            }
+            MediaDirectoryRules.collectionRoot(parent.path, MediaCollectionType.MOVIE)
 
     fun prepare(ctx: Context, snapshot: DualScanResult, source: ScannedCloudItem,
                 mediaParent: ScannedCloudItem): MovieOrganizePreparation {
@@ -244,12 +240,11 @@ object QuarkMovieOrganizer {
                 match.year.toInt(), ScannedArea("Media", null, emptyList(), false, ""), null)
                 ?: return false
             val folder = MediaNaming.movieFolder(MovieIdentity(title, match.year.toInt()))
-            val pathParts = draft.target.path.split('/').filter { it.isNotBlank() }
-            pathParts.size == 3 && pathParts[0] == "Media" &&
-                pathParts[1].lowercase(java.util.Locale.ROOT) in
-                    setOf("movies", "movie", "films") &&
-                pathParts[2] == folder && draft.target.name == folder &&
-                draft.target.folder && naming.suggestedName == draft.source.name &&
+            val parent = MediaDirectoryRules.parentPath(draft.target.path)
+            MediaDirectoryRules.collectionRoot(parent, MediaCollectionType.MOVIE) &&
+                draft.target.path == parent + "/" + folder &&
+                draft.target.name == folder && draft.target.folder &&
+                naming.suggestedName == draft.source.name &&
                 draft.to.lastOrNull()?.id == draft.target.fid
         } catch (_: Exception) { false }
     }
