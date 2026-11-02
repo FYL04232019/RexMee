@@ -27,6 +27,7 @@ internal class LibraryMediaScanPanel(
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
     private val onScan: (DualScanResult) -> Unit = {},
+    private val onMediaAreaScanned: (ScannedArea) -> Unit = {},
     private val onLibraryFileTap: (ScannedCloudItem) -> Unit = {}
 ) {
     @Volatile private var disposed = false
@@ -53,7 +54,7 @@ internal class LibraryMediaScanPanel(
     private val previewRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val moreLib = ui.action("Library · 加载更多") { more("Library") }
     private val moreMed = ui.action("Media · 加载更多") { more("Media") }
-    private val morePreview = ui.action("整理建议 · 加载更多") { more("Preview") }
+    private val morePreview = ui.action("审计问题 · 加载更多") { more("Preview") }
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
 
     init {
@@ -78,7 +79,7 @@ internal class LibraryMediaScanPanel(
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         view.addView(section("Media · 发布库", medCount, medRows, moreMed),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        view.addView(section("目录标准化建议 · 仅预览", previewCount, previewRows, morePreview),
+        view.addView(section("Media 存量审计问题 · 仅预览", previewCount, previewRows, morePreview),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         moreLib.visibility = View.GONE
         moreMed.visibility = View.GONE
@@ -144,6 +145,7 @@ internal class LibraryMediaScanPanel(
                 if (scope != ScanScope.LIBRARY) lastMediaAt = stamp
                 result = snapshot
                 onScan(snapshot)
+                if (scope != ScanScope.LIBRARY) onMediaAreaScanned(scanned.media)
                 val audit = MediaInventoryAuditor.audit(snapshot.media)
                 previews = MediaScanPlanner.preview(snapshot.media)
                 shownLibrary = 0; shownMedia = 0; shownPreview = 0

@@ -117,6 +117,7 @@ class MainActivity : Activity() {
     private var quarkWebReadBusy = false
     private var activeQuarkBrowser: QuarkNativeBrowserPanel? = null
     private var activeDualLibraryScan: LibraryMediaScanPanel? = null
+    private var activeMediaInventoryAudit: MediaInventoryAuditPanel? = null
     private var activeLibraryPublisher: LibraryPublishPanel? = null
     private var activeLibraryCare: LibraryCarePanel? = null
     private var activeMediaReturner: MediaReturnPanel? = null
@@ -210,6 +211,8 @@ class MainActivity : Activity() {
         activeQuarkOrganizeProbe = null
         activeDualLibraryScan?.dispose()
         activeDualLibraryScan = null
+        activeMediaInventoryAudit?.dispose()
+        activeMediaInventoryAudit = null
         activeDiscoveryPanel?.dispose()
         activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
@@ -485,6 +488,8 @@ class MainActivity : Activity() {
         activeQuarkOrganizeProbe = null
         activeDualLibraryScan?.dispose()
         activeDualLibraryScan = null
+        activeMediaInventoryAudit?.dispose()
+        activeMediaInventoryAudit = null
         activeDiscoveryPanel?.dispose()
         activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
@@ -2688,9 +2693,31 @@ class MainActivity : Activity() {
 
     private fun showOrganize() {
         val ui = HubWidgets(this, palette)
+        // Media-first: inventory review precedes any Library preparation.
+        val audit = MediaInventoryAuditPanel(this, ui, palette)
+        activeMediaInventoryAudit = audit
+        content.addView(audit.view, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(16)
+        })
         val publisher = LibraryPublishPanel(this, ui, palette)
         val care = LibraryCarePanel(this, ui, palette,
             onStatusChanged = { publisher.refreshLibraryPolicy() })
+        val returner = MediaReturnPanel(this, ui, palette)
+        val scanner = LibraryMediaScanPanel(this, ui, palette,
+            onScan = {
+                care.acceptScan(it)
+                publisher.acceptScan(it)
+                returner.acceptScan(it)
+            },
+            onMediaAreaScanned = { audit.acceptScan(it) },
+            onLibraryFileTap = {
+                care.selectSource(it)
+                publisher.selectSource(it)
+            })
+        activeDualLibraryScan = scanner
+        content.addView(scanner.view, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(16)
+        })
         activeLibraryCare = care
         content.addView(care.view, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(16)
@@ -2699,23 +2726,8 @@ class MainActivity : Activity() {
         content.addView(publisher.view, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(16)
         })
-        val returner = MediaReturnPanel(this, ui, palette)
         activeMediaReturner = returner
         content.addView(returner.view, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(16)
-        })
-        val scanner = LibraryMediaScanPanel(this, ui, palette,
-            onScan = {
-                care.acceptScan(it)
-                publisher.acceptScan(it)
-                returner.acceptScan(it)
-            },
-            onLibraryFileTap = {
-                care.selectSource(it)
-                publisher.selectSource(it)
-            })
-        activeDualLibraryScan = scanner
-        content.addView(scanner.view, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(16)
         })
         val moveProbe = QuarkMoveProbePanel(this, ui, palette)
