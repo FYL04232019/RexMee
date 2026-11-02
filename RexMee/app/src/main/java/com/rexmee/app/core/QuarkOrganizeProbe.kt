@@ -82,7 +82,8 @@ object QuarkOrganizeProbe {
     private fun noOtherWrites(ctx: Context) = !hasPending(ctx) &&
         !QuarkMoveProbe.hasPending(ctx) &&
         !QuarkLibraryPublisher.hasPending(ctx) &&
-        !QuarkMediaReturner.hasPending(ctx)
+        !QuarkMediaReturner.hasPending(ctx) &&
+        !QuarkMovieOrganizer.hasPending(ctx)
 
     private fun session(cookie: String?, ua: String?) {
         need(!cookie.isNullOrBlank() && cookie.length <= 16_384 &&
