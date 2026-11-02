@@ -266,8 +266,8 @@ internal class LibraryPublishPanel(
                 "建议剧集标记：" + MediaNaming.episodeBase(it) + "（本版不执行重命名）"
             } ?: "文件名缺少 SxxExx 标记，不允许上架"
         }
-        typeButton.isEnabled = !disposed && !busy && s != null
-        targetButton.isEnabled = !disposed && !busy && s != null && kind != null
+        typeButton.isEnabled = !disposed && !busy && s != null && scanned?.jointlyScanned == true
+        targetButton.isEnabled = !disposed && !busy && s != null && kind != null && scanned?.jointlyScanned == true
         publishButton.isEnabled = !disposed && !busy && approved.isChecked &&
             currentDraft() != null &&
             !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
