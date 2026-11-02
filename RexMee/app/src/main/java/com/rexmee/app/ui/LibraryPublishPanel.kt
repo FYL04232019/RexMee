@@ -18,6 +18,7 @@ import com.rexmee.app.core.LibraryPublishDraft
 import com.rexmee.app.core.LibraryResourcePolicy
 import com.rexmee.app.core.MediaNaming
 import com.rexmee.app.core.MediaOrganizePlan
+import com.rexmee.app.core.MediaDirectoryRules
 import com.rexmee.app.core.QuarkMovieOrganizer
 import com.rexmee.app.core.MovieOrganizePreparation
 import com.rexmee.app.core.PublishMediaType
@@ -301,6 +302,10 @@ internal class LibraryPublishPanel(
             MediaOrganizePlan.preview(s, englishTitle, match.year.toInt(), scanned!!.media, t)
         else null
         organizeText.text = when {
+            kind == PublishMediaType.MOVIE && t != null &&
+                MediaDirectoryRules.movieWorkFolder(t.path) ->
+                "已选择现有电影作品目录：" + t.path +
+                "\n正式整理需选择电影分类根目录；若名称已经规范，可审核后单独人工 Move。"
             s == null -> "作品整理计划：未选择 Library 文件"
             match == null -> "作品整理计划：尚无有效 TMDB 人工绑定，仅可按文件名建议；不能自动整理"
             moviePlan == null -> "作品整理计划：英文作品名、年份或文件格式无法安全确认；请人工核对"

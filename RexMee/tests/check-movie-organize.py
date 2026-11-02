@@ -28,7 +28,7 @@ for s in [
     if s == 'sendOnce': continue
     assert s in organizer, s
 for s in [
-    'fun categoryParent(', 'p.size == 2', 'fun post(', 'requestMethod = "POST"',
+    'fun categoryParent(', 'MediaDirectoryRules.collectionRoot(parent.path', 'fun post(', 'requestMethod = "POST"',
     'fun verify(', 'matchingSource(actual, source)',
     'migrateVerifiedRename(', 'same FID', 'type == "mkdir" || type == "rename"',
     'return verify(ctx, record, cookie, ua)',
@@ -58,8 +58,9 @@ for s in ['confirmOrganize()', 'submitOrganize(', 'reconcileOrganize()',
           '"执行单步正式整理"']:
     assert s in ui, s
 assert ui.count('import com.rexmee.app.core.MediaOrganizePlan') == 1
-assert 'versionCode = 86' in build
-assert 'versionName = "0.6.49-m6-23-movie-organize"' in build
+m = re.search(r'versionCode\s*=\s*(\d+)', build)
+assert m and int(m.group(1)) >= 86
+assert 'versionName = "0.6.' in build
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'python3 tests/check-movie-organize.py' in wf
 print("PASS M6-23: one-stage cloud writes, TMDB migration, Movie Move gate, GET-only recovery")

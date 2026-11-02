@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 86
-        versionName = "0.6.49-m6-23-movie-organize"
+        versionCode = 87
+        versionName = "0.6.50-m6-24-media-audit"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

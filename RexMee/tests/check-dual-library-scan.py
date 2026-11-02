@@ -10,8 +10,8 @@ for needle in ['QuarkDriveBrowser.listFolder(fid, page, cookie, ua)',
                'readFolder("0", cookie, ua, cancelled, Budget(), MAX_ITEMS)',
                'it.isDirectory && it.name == name', 'MAX_ITEMS', 'MAX_REQUESTS',
                'MAX_FOLDERS', 'MAX_DEPTH', 'response.total', 'response.hasMore',
-               'if (cancelled())', 'MediaNaming.movieIdentity',
-               'MediaNaming.episodeIdentity', '"/Media/Movies/"', '"/Media/TV Shows/"']:
+               'if (cancelled())', 'MediaInventoryAuditor.audit(root)',
+               'ScanSuggestion(issue.path, issue.suggestion']:
     assert needle in scanner, needle
 assert 'scanArea("Library"' in scanner and 'scanArea("Media"' in scanner
 for blocked in ['requestMethod = "POST"', 'requestMethod = "DELETE"',
