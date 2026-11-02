@@ -19,8 +19,10 @@ assert "movieMatch.selectSource(item)" in publish
 assert "movieMatch.dispose()" in publish
 assert "movieMatch.previewFor(s)" in publish
 assert "QuarkLibraryPublisher.execute" in publish
-assert 'versionCode = 83' in gradle
-assert 'versionName = "0.6.46-m6-20-tmdb-match"' in gradle
+import re
+version_match = re.search(r'versionCode\s*=\s*(\d+)', gradle)
+assert version_match and int(version_match.group(1)) >= 83
+assert 'versionName = "0.6.' in gradle
 for source in (lookup, store, panel):
     assert "/file/move" not in source and "/file/delete" not in source
 print("M6-20 manual Library TMDB matching source checks PASS")

@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""M6-21 source regression: independently scoped read-only browsing, no stitched Move permit."""
+from pathlib import Path
+
+r = Path(__file__).resolve().parents[1]
+app = r / "app/src/main/java/com/rexmee/app"
+scanner = (app / "core/QuarkDualLibraryScanner.kt").read_text()
+panel = (app / "ui/LibraryMediaScanPanel.kt").read_text()
+pub = (app / "core/QuarkLibraryPublisher.kt").read_text()
+ret = (app / "core/QuarkMediaReturner.kt").read_text()
+pubui = (app / "ui/LibraryPublishPanel.kt").read_text()
+care = (app / "ui/LibraryCarePanel.kt").read_text()
+policy = (app / "core/LibraryResourcePolicy.kt").read_text()
+retui = (app / "ui/MediaReturnPanel.kt").read_text()
+gradle = (r / "app/build.gradle.kts").read_text()
+workflow = (r.parent / ".github/workflows/build.yml").read_text()
+
+for needle in [
+    "enum class ScanScope { LIBRARY, MEDIA, BOTH }",
+    "fun scanSelected(scope: ScanScope",
+    "if (scope != ScanScope.MEDIA)",
+    "if (scope != ScanScope.LIBRARY)",
+    "scope == ScanScope.BOTH",
+    "scanSelected(ScanScope.BOTH",
+    "jointlyScanned: Boolean",
+    'missing("Library", "本次未扫描")',
+    'missing("Media", "本次未扫描")',
+]:
+    assert needle in scanner, needle
+for needle in [
+    '"扫描 Library"', '"扫描 Media"', '"扫描全部"',
+    "QuarkDualLibraryScanner.scanSelected(scope",
+    "lastLibraryAt", "lastMediaAt", "SimpleDateFormat",
+    "scope == ScanScope.BOTH &&",
+    "onScan(snapshot)", "onLibraryFileTap(item)",
+]:
+    assert needle in panel, needle
+assert "snapshot.jointlyScanned && snapshot.library.complete && snapshot.media.complete" in pub
+assert "snapshot.jointlyScanned && snapshot.library.complete && snapshot.media.complete" in ret
+assert "if (!scanned.jointlyScanned" in retui
+assert "scanned?.jointlyScanned == true" in pubui
+assert "movieMatch.selectSource(item)" in pubui
+assert "if (!current.library.complete ||" in care
+assert "deny(snapshot.library.complete &&" in policy
+assert "val fresh = QuarkDualLibraryScanner.scan(cookie, ua, { false }, {})" in policy
+assert "deny(fresh.library.complete && fresh.media.complete" in policy
+assert "versionCode = 84" in gradle
+assert "0.6.47-m6-21-scoped-scan" in gradle
+assert "python3 tests/check-scoped-library-scan.py" in workflow
+for source in (scanner, panel):
+    assert 'requestMethod = "POST"' not in source
+    assert 'requestMethod = "DELETE"' not in source
+print("PASS M6-21: scoped scan, browse cache, joint-scan gate, fresh policy checks")
