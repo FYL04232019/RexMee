@@ -73,6 +73,10 @@ object QuarkMovieOrganizer {
             source, english, binding.year.toInt(), snapshot.media, mediaParent
         ) ?: throw Block("作品名、年份或文件后缀无法可靠生成标准命名")
         check(!plan.conflict, "目标电影目录或文件发生同名冲突")
+        if (plan.namingRequired) check(snapshot.library.entries.none {
+            it.parentFid == source.parentFid && it.name == plan.suggestedName &&
+                it.fid != source.fid
+        }, "Library 源目录已有同名文件，禁止 Rename 覆盖")
         check(plan.suggestedFolder == mediaParent.path + "/" +
             MediaNaming.movieFolder(MovieIdentity(english, binding.year.toInt())),
             "目标目录命名校验失败")
@@ -198,6 +202,8 @@ object QuarkMovieOrganizer {
                 check(children.single().fid != mediaParentId &&
                     matchingSource(actual, source), "文件状态或新目录发生变化")
             } else {
+                check(children.single().fid == j.getString("existingFolderFid"),
+                    "已有 Media 作品目录 ID 已变化")
                 check(j.getString("newName") != source.name &&
                     j.getString("newName").isNotBlank(), "重命名记录异常")
                 val newName = j.getString("newName")
@@ -285,6 +291,7 @@ object QuarkMovieOrganizer {
                 .put("mediaParent", mediaParent.fid)
                 .put("mediaParentPath", mediaParent.path)
                 .put("movieFolder", folderName)
+                .put("existingFolderFid", checked.plan.folderExistingFid ?: JSONObject.NULL)
                 .put("tmdbId", match.id)
                 .put("newName", checked.plan.suggestedName)
                 .put("startedAt", System.currentTimeMillis())
