@@ -42,6 +42,10 @@ assert 'activeLibraryPublisher?.dispose()' in main
 assert 'LibraryPublishPanel(this, ui, palette)' in main
 assert 'publisher.acceptScan(it)' in main and 'publisher.selectSource(it)' in main
 assert 'QuarkLibraryPublisher.hasPending(ctx)' in probe and 'QuarkMoveGate.monitor' in probe
-assert 'versionCode = 82' in build and '0.6.45-m6-19-library-policy' in build
+# Version checks must survive subsequent nonbreaking releases.
+import re
+version_match = re.search(r'versionCode\s*=\s*(\d+)', build)
+assert version_match and int(version_match.group(1)) >= 82
+assert 'versionName = "0.6.' in build
 assert 'python3 tests/check-library-publish.py' in workflow
 print('PASS M6-17: audited single-file Library publication; no delete/rename/copy')

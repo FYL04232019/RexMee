@@ -41,7 +41,11 @@ assert '.put("originalLibraryFolderId"' in publisher
 assert '.put("sizeBytes"' in publisher
 assert 'QuarkMediaReturner.hasPending(ctx)' in publisher
 assert 'QuarkMediaReturner.hasPending(ctx)' in probe
-assert 'versionCode = 82' in build and '0.6.45-m6-19-library-policy' in build
+# Version checks must survive subsequent nonbreaking releases.
+import re
+version_match = re.search(r'versionCode\s*=\s*(\d+)', build)
+assert version_match and int(version_match.group(1)) >= 82
+assert 'versionName = "0.6.' in build
 assert 'python3 tests/check-media-return.py' in workflow
 assert '## 15. 0.6.44' in spec
 print("PASS M6-18: manual-only, one-FID, fail-closed return without deletion")
