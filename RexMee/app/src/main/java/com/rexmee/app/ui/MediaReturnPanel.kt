@@ -87,8 +87,9 @@ internal class MediaReturnPanel(
         source = null
         target = null
         list.removeAllViews()
-        if (!scanned.media.complete || !scanned.library.complete) {
-            list.addView(ui.caption("扫描不完整，禁止使用部分清单下架。"))
+        if (!scanned.jointlyScanned || !scanned.media.complete ||
+            !scanned.library.complete) {
+            list.addView(ui.caption("下架需要同次扫描全部；分次缓存只能浏览，不能执行 Move。"))
             status.text = "请在下方重新执行完整扫描。"
             refresh()
             return
