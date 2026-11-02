@@ -46,6 +46,7 @@ for path in ['/Library/Movies','/Media/A/Movies','/Media/Movies/A/Movies',
 for token in ['if (!area.complete', 'MediaDirectoryRules.collectionRoots',
               'MediaAuditFinding(', 'MOVIE_FOLDER', 'SEASON_FOLDER',
               'FLAT_MOVIE', 'EPISODE_SEASON', 'DUPLICATE_NAME',
+              'DUPLICATE_FOLDER',
               'MAX_FINDINGS = 600', 'omittedFindings', 'unclassifiedCount']:
     assert token in auditor,token
 for token in ['fun acceptScan(', 'ScanScope.MEDIA', 'private val pageSize = 25',
@@ -55,6 +56,7 @@ for token in ['fun acceptScan(', 'ScanScope.MEDIA', 'private val pageSize = 25',
 assert 'MediaDirectoryRules.collectionRoot(parent.path' in organizer
 assert 'MediaDirectoryRules.collectionRoot(parent, MediaCollectionType.MOVIE)' in organizer
 assert 'MediaDirectoryRules.movieWorkFolder(path)' in publisher
+assert 'MediaDirectoryRules.season(path) != null' in publisher
 assert 'MediaDirectoryRules.collectionRoot(' in planner
 assert 'MediaInventoryAuditor.audit(root)' in scanner
 assert 'onMediaAreaScanned(scanned.media)' in scanpanel

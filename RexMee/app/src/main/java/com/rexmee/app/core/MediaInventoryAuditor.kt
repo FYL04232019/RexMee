@@ -55,6 +55,10 @@ object MediaInventoryAuditor {
             val parent = byId[row.parentFid]
             val parentPath = parent?.path ?: "/Media"
             if (row.folder) {
+                if (siblingNames[row.parentFid to row.name].orEmpty().size > 1) {
+                    note("DUPLICATE_FOLDER", row.path,
+                        "同一父目录存在多个同名文件夹，禁止自动合并")
+                }
                 val isMovieFolder = MediaDirectoryRules.inCollectionWorkFolder(
                     row.path, MediaCollectionType.MOVIE)
                 if (isMovieFolder && !MediaDirectoryRules.movieFolderName(row.name)) {

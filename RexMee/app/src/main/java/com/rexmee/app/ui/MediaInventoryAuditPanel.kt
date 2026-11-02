@@ -138,7 +138,9 @@ internal class MediaInventoryAuditPanel(
         shown = end
         moreButton.visibility = if (end < r.findings.size) View.VISIBLE else View.GONE
         if (end == 0 && r.reviewCount == 0)
-            rows.addView(ui.caption("本次规则未识别出需要人工审核的问题。"))
+            rows.addView(ui.caption(if (r.unclassifiedCount == 0)
+                "本次规则未识别出需要人工审核的问题。"
+            else "已识别分类内没有命名问题；仍有未归类视频需要人工确认。"))
         if (end == r.findings.size && r.omittedFindings > 0)
             rows.addView(ui.caption("还有 " + r.omittedFindings +
                 " 条问题未在页面展开；请缩小 Media 扫描范围后重新核对。"))

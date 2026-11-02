@@ -88,8 +88,9 @@ object QuarkLibraryPublisher {
             PublishMediaType.SERIES ->
                 MediaDirectoryRules.collectionRoot(path, MediaCollectionType.SERIES) ||
                     MediaDirectoryRules.seriesWorkFolder(path) ||
-                    MediaDirectoryRules.collectionRoot(
-                        MediaDirectoryRules.parentPath(path), MediaCollectionType.SERIES)
+                    (MediaDirectoryRules.season(path) != null &&
+                        MediaDirectoryRules.seriesWorkFolder(
+                            MediaDirectoryRules.parentPath(path)))
         }
     }
 
