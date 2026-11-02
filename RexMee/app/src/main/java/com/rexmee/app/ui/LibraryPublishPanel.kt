@@ -335,6 +335,94 @@ internal class LibraryPublishPanel(
             QuarkLibraryPublisher.hasPending(activity.applicationContext)
     }
 
+    private fun confirmOrganize() {
+        if (disposed || busy) return
+        val scan = scanned ?: return
+        val file = source ?: return
+        val mediaParent = target ?: return
+        val preparation = currentOrganize() ?: run {
+            status.text = "请确认电影 TMDB 绑定，并选择 Media/Movies 分类父目录。"
+            return
+        }
+        val action = preparation.operation ?: run {
+            status.text = "目录和文件均已整理；重扫后选择作品目录，人工上架。"
+            return
+        }
+        val detail = if (action == "mkdir")
+            "创建目录：" + preparation.plan.suggestedFolder
+        else "重命名 Library 文件：\n" + file.name +
+            "\n→ " + preparation.plan.suggestedName +
+            "\nFID：" + file.fid
+        AlertDialog.Builder(activity)
+            .setTitle(if (action == "mkdir") "确认真实创建电影目录" else "确认真实重命名电影文件")
+            .setMessage(detail +
+                "\n\n每次只执行一个写操作。不会复制、删除或自动上架。" +
+                "\n所有操作都要重新读取网盘；结果不明时不重试。" +
+                "\n完成后须再次「扫描全部」。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("确认执行当前一步") { _, _ ->
+                submitOrganize(scan, file, mediaParent)
+            }.show()
+    }
+
+    private fun submitOrganize(scan: DualScanResult, file: ScannedCloudItem,
+                               parent: ScannedCloudItem) {
+        if (disposed || busy) return
+        val ticket = ++generation
+        busy = true
+        refresh()
+        status.text = "正在重新核实双库，准备单次正式整理写入…"
+        val (cookie, ua) = session()
+        Thread {
+            val result = QuarkMovieOrganizer.execute(activity.applicationContext,
+                scan, file, parent, true, cookie, ua)
+            activity.runOnUiThread {
+                if (disposed || generation != ticket || activity.isFinishing ||
+                    activity.isDestroyed) return@runOnUiThread
+                busy = false
+                scanned = null
+                source = null
+                movieMatch.selectSource(null)
+                target = null
+                category = null
+                approved.isChecked = false
+                status.text = result.message + if (result.verified)
+                    "；重新扫描全部，再选择资源和目标目录。" else
+                    "；如存在未决防重锁，请使用下方只读核实。"
+                refresh()
+            }
+        }.start()
+    }
+
+    private fun reconcileOrganize() {
+        if (disposed || busy || !QuarkMovieOrganizer.hasPending(activity.applicationContext))
+            return
+        val ticket = ++generation
+        busy = true
+        refresh()
+        status.text = "只读 GET 核实正式整理中断状态，不会再发 POST…"
+        val (cookie, ua) = session()
+        Thread {
+            val result = QuarkMovieOrganizer.reconcile(
+                activity.applicationContext, cookie, ua)
+            activity.runOnUiThread {
+                if (disposed || generation != ticket || activity.isFinishing ||
+                    activity.isDestroyed) return@runOnUiThread
+                busy = false
+                scanned = null
+                source = null
+                movieMatch.selectSource(null)
+                target = null
+                category = null
+                approved.isChecked = false
+                status.text = result.message + if (result.verified)
+                    "；防重锁已解除，请重新扫描全部。" else
+                    "；保留锁定，禁止重复提交。"
+                refresh()
+            }
+        }.start()
+    }
+
     private fun confirm() {
         if (disposed || busy || !approved.isChecked) return
         val draft = currentDraft() ?: run {
