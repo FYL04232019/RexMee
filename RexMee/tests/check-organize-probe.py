@@ -42,7 +42,7 @@ assert 'LibraryMovieBindingStore(activity.applicationContext).read(it)' in publi
 assert 'moviePlan.suggestedFolder' in publish
 assert 'MediaNaming.movieIdentity' in naming
 assert 'tmdbTitle.any { it.code !in 32..126 }' in naming
-assert 'match.originalTitle' in publish
+assert 'MediaOrganizePlan.englishTitle(match, s)' in publish
 assert 'source.name != finalName' in naming
 assert 'parentFid == existing.fid' in naming
 for old in (pubcore, returner, moveprobe, policy):
