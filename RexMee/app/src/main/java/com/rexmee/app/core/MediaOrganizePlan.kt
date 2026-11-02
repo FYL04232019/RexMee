@@ -36,7 +36,7 @@ object MediaOrganizePlan {
         val remainder = raw.substring(found.range.last + 1).trim(' ', '.', '-', '_')
         if (remainder.length > 100 || invalid.containsMatchIn(remainder)) return null
         val title = MediaNaming.movieFolder(MovieIdentity(tmdbTitle, tmdbYear))
-        if (title.isBlank()) return null
+        if (MediaNaming.safeComponent(tmdbTitle).isBlank()) return null
         // Keep original release/codec/audio/source tags; never fabricate technical metadata.
         val suggested = title + if (remainder.isBlank()) "" else "." + remainder
         val finalName = suggested + "." + ext

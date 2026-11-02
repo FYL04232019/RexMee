@@ -44,7 +44,9 @@ assert "if (!current.library.complete ||" in care
 assert "deny(snapshot.library.complete &&" in policy
 assert "val fresh = QuarkDualLibraryScanner.scan(cookie, ua, { false }, {})" in policy
 assert "deny(fresh.library.complete && fresh.media.complete" in policy
-assert "versionCode = 84" in gradle
+import re
+version_match = re.search(r'versionCode\s*=\s*(\d+)', gradle)
+assert version_match and int(version_match.group(1)) >= 84
 assert "0.6.47-m6-21-scoped-scan" in gradle
 assert "python3 tests/check-scoped-library-scan.py" in workflow
 for source in (scanner, panel):

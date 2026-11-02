@@ -202,7 +202,8 @@ internal class MediaReturnPanel(
         returnButton.isEnabled = !disposed && !busy && prepare() != null &&
             !QuarkMediaReturner.hasPending(activity.applicationContext) &&
             !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
-            !QuarkMoveProbe.hasPending(activity.applicationContext)
+            !QuarkMoveProbe.hasPending(activity.applicationContext) &&
+            !com.rexmee.app.core.QuarkOrganizeProbe.hasPending(activity.applicationContext)
         reconcileButton.isEnabled = !disposed && !busy &&
             QuarkMediaReturner.hasPending(activity.applicationContext)
     }

@@ -284,7 +284,7 @@ internal class LibraryPublishPanel(
                 "\n是否需要 Rename：" + (if (moviePlan.namingRequired) "是" else "否") +
                 " · 是否需要 Create Folder：" + (if (moviePlan.needsNewFolder) "是" else "否") +
                 "\n" + moviePlan.note +
-                "\n本版不会对真实电影执行 Create Folder 或 Rename，也不会直接上架。"
+                "\n该整理计划不执行真实 Create Folder / Rename；原人工上架属于独立的真实 Move 操作。"
         }
         typeButton.isEnabled = !disposed && !busy && s != null && scanned?.jointlyScanned == true
         targetButton.isEnabled = !disposed && !busy && s != null && kind != null && scanned?.jointlyScanned == true
