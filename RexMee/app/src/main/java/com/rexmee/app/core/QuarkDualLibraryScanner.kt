@@ -22,7 +22,13 @@ data class ScannedArea(
     val folders: Int get() = entries.count { it.folder }
     val files: Int get() = entries.count { !it.folder }
 }
-data class DualScanResult(val library: ScannedArea, val media: ScannedArea)
+/** A coherent pair is supplied by a single scan of BOTH areas, never assembled from cache. */
+data class DualScanResult(
+    val library: ScannedArea,
+    val media: ScannedArea,
+    val jointlyScanned: Boolean = true
+)
+enum class ScanScope { LIBRARY, MEDIA, BOTH }
 data class ScanSuggestion(
     val original: String, val suggested: String?,
     val label: String, val reason: String
@@ -125,13 +131,17 @@ object QuarkDualLibraryScanner {
         }
     }
 
-    /** Must run on worker thread. Cookie obtained by UI from fixed Quark origin. */
-    fun scan(cookie: String?, ua: String?, cancelled: () -> Boolean,
-             progress: (String) -> Unit): DualScanResult {
+    /** Worker-only: an independent scan lists only the chosen area (after a root lookup). */
+    fun scanSelected(scope: ScanScope, cookie: String?, ua: String?,
+                     cancelled: () -> Boolean, progress: (String) -> Unit): DualScanResult {
         val roots = try {
             readFolder("0", cookie, ua, cancelled, Budget(), MAX_ITEMS)
-        } catch(e: Halt) {
-            return DualScanResult(missing("Library", e.reason), missing("Media", e.reason))
+        } catch (e: Halt) {
+            return DualScanResult(
+                missing("Library", if (scope == ScanScope.MEDIA) "本次未扫描" else e.reason),
+                missing("Media", if (scope == ScanScope.LIBRARY) "本次未扫描" else e.reason),
+                scope == ScanScope.BOTH
+            )
         }
         fun exact(name: String): Pair<QuarkDriveEntry?, String> {
             val found = roots.filter { it.isDirectory && it.name == name }
@@ -141,15 +151,24 @@ object QuarkDualLibraryScanner {
                 else -> null to "存在多个同名 " + name + " 目录，拒绝猜测"
             }
         }
-        val (lib, libError) = exact("Library")
-        val (med, medError) = exact("Media")
+        val lib = if (scope != ScanScope.MEDIA) exact("Library") else null
+        val med = if (scope != ScanScope.LIBRARY) exact("Media") else null
         return DualScanResult(
-            if (lib == null) missing("Library", libError)
-                else scanArea("Library", lib, cookie, ua, cancelled, progress),
-            if (med == null) missing("Media", medError)
-                else scanArea("Media", med, cookie, ua, cancelled, progress)
+            if (lib == null) missing("Library", "本次未扫描")
+            else if (lib.first == null) missing("Library", lib.second)
+            else scanArea("Library", lib.first!!, cookie, ua, cancelled, progress),
+            if (med == null) missing("Media", "本次未扫描")
+            else if (med.first == null) missing("Media", med.second)
+            else scanArea("Media", med.first!!, cookie, ua, cancelled, progress),
+            scope == ScanScope.BOTH
         )
     }
+
+    /** Existing policy integrity checks remain deliberately BOTH-only. */
+    fun scan(cookie: String?, ua: String?, cancelled: () -> Boolean,
+             progress: (String) -> Unit): DualScanResult =
+        scanSelected(ScanScope.BOTH, cookie, ua, cancelled, progress)
+
 }
 
 /** Only a filename-level proposal: no TMDB lookup, cloud changes or player publishing. */

@@ -89,8 +89,8 @@ object QuarkLibraryPublisher {
     /** All selected IDs must belong to the same COMPLETE scanner snapshot. */
     fun plan(snapshot: DualScanResult, source: ScannedCloudItem,
              target: ScannedCloudItem, type: PublishMediaType): LibraryPublishDraft {
-        need(snapshot.library.complete && snapshot.media.complete,
-            "Library 或 Media 扫描不完整，禁止上架")
+        need(snapshot.jointlyScanned && snapshot.library.complete && snapshot.media.complete,
+            "需要同一次完整扫描 Library 和 Media，禁止用分次缓存上架")
         need(source.area == "Library" && !source.folder &&
             snapshot.library.entries.count { it.fid == source.fid && it == source } == 1,
             "必须选择已扫描的 Library 单个文件")

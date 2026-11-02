@@ -128,7 +128,7 @@ object LibraryResourcePolicy {
         val clean = reason.trim()
         try {
             identity(file)
-            deny(snapshot.library.complete && snapshot.media.complete &&
+            deny(snapshot.library.complete &&
                 snapshot.library.entries.count { it == file } == 1,
                 "Library 扫描不完整或选中文件不属于当前结果")
             deny(clean.isNotBlank() && clean.length <= MAX_REASON &&

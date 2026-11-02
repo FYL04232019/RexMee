@@ -102,8 +102,8 @@ object QuarkMediaReturner {
     /** Snapshot-only checks; exact live re-read happens immediately before POST. */
     fun plan(snapshot: DualScanResult, record: PublishedResource,
              source: ScannedCloudItem, target: ScannedCloudItem, reason: String): ReturnPlan {
-        requireSafe(snapshot.library.complete && snapshot.media.complete,
-            "双库扫描不完整，不能执行下架")
+        requireSafe(snapshot.jointlyScanned && snapshot.library.complete && snapshot.media.complete,
+            "需要同一次完整扫描 Library 和 Media，禁止用分次缓存下架")
         requireSafe(source.area == "Media" && !source.folder &&
             snapshot.media.entries.count { it == source && it.fid == record.fileId } == 1 &&
             source.name == record.name &&
