@@ -26,7 +26,7 @@ data class ScannedArea(
 data class DualScanResult(
     val library: ScannedArea,
     val media: ScannedArea,
-    val jointlyScanned: Boolean = true
+    val jointlyScanned: Boolean = false
 )
 enum class ScanScope { LIBRARY, MEDIA, BOTH }
 data class ScanSuggestion(
