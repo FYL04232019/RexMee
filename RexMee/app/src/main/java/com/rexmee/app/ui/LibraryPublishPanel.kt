@@ -20,7 +20,6 @@ import com.rexmee.app.core.MediaNaming
 import com.rexmee.app.core.MediaOrganizePlan
 import com.rexmee.app.core.QuarkMovieOrganizer
 import com.rexmee.app.core.MovieOrganizePreparation
-import com.rexmee.app.core.MediaOrganizePlan
 import com.rexmee.app.core.PublishMediaType
 import com.rexmee.app.core.QuarkLibraryPublisher
 import com.rexmee.app.core.QuarkMoveProbe

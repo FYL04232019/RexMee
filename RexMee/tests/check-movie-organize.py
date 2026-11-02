@@ -57,6 +57,7 @@ for s in ['confirmOrganize()', 'submitOrganize(', 'reconcileOrganize()',
           'setPositiveButton("确认执行当前一步")', 'currentOrganize()',
           '"执行单步正式整理"']:
     assert s in ui, s
+assert ui.count('import com.rexmee.app.core.MediaOrganizePlan') == 1
 assert 'versionCode = 86' in build
 assert 'versionName = "0.6.49-m6-23-movie-organize"' in build
 assert 'applicationId = "com.rexmee.app"' in build
