@@ -96,6 +96,7 @@ jobs:
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
           python3 tests/check-library-policy.py
+          python3 tests/check-library-tmdb.py
           python3 tests/check-media-naming-standard.py
           python3 tests/check-global-action-spacing.py
           python3 tests/check-source-card-overflow.py

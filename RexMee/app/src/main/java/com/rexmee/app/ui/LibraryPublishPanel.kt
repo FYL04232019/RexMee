@@ -41,6 +41,7 @@ internal class LibraryPublishPanel(
     private var source: ScannedCloudItem? = null
     private var target: ScannedCloudItem? = null
     private var category: PublishMediaType? = null
+    private val movieMatch = LibraryMovieMatchPanel(activity, ui, colors) { refresh() }
     private val sourceText = ui.caption("来源：请先扫描，再点击下方 Library 中的一个视频文件")
     private val categoryText = ui.caption("分类：待确认")
     private val targetText = ui.caption("目标：待选择现有 Media 目录")
@@ -69,6 +70,9 @@ internal class LibraryPublishPanel(
             setPadding(0, dp(8), 0, dp(10))
         })
         view.addView(sourceText)
+        view.addView(movieMatch.view, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(10); bottomMargin = dp(10)
+        })
         view.addView(typeButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })
@@ -90,6 +94,7 @@ internal class LibraryPublishPanel(
     fun dispose() {
         generation++
         disposed = true
+        movieMatch.dispose()
         // A submitted cloud request completes on its worker. The persistent pending
         // record prevents a second POST even if the activity is recreated.
     }
@@ -98,6 +103,7 @@ internal class LibraryPublishPanel(
         if (disposed || busy) return
         scanned = snapshot
         source = null
+        movieMatch.selectSource(null)
         target = null
         category = null
         approved.isChecked = false
@@ -117,6 +123,7 @@ internal class LibraryPublishPanel(
             return
         }
         source = item
+        movieMatch.selectSource(item)
         target = null
         category = null
         approved.isChecked = false
@@ -245,7 +252,7 @@ internal class LibraryPublishPanel(
         val kind = category
         namingText.text = if (s == null || kind == null) "命名建议：等待选择"
         else when (kind) {
-            PublishMediaType.MOVIE -> MediaNaming.movieIdentity(s.name)?.let {
+            PublishMediaType.MOVIE -> movieMatch.previewFor(s) ?: MediaNaming.movieIdentity(s.name)?.let {
                 "建议作品目录：" + MediaNaming.movieFolder(it) + "（本版不执行重命名）"
             } ?: "文件名缺少可靠电影标题和年份，不允许上架"
             PublishMediaType.SERIES -> MediaNaming.episodeIdentity(s.name)?.let {
@@ -306,6 +313,7 @@ internal class LibraryPublishPanel(
                 if (result.published) {
                     scanned = null // All pre-Move scan positions are now stale.
                     source = null
+                    movieMatch.selectSource(null)
                     target = null
                     category = null
                     approved.isChecked = false
@@ -335,6 +343,7 @@ internal class LibraryPublishPanel(
                 if (result.published) {
                     scanned = null
                     source = null
+                    movieMatch.selectSource(null)
                     target = null
                     category = null
                     approved.isChecked = false
