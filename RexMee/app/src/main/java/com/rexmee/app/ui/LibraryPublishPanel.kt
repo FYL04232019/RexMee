@@ -107,16 +107,19 @@ internal class LibraryPublishPanel(
         target = null
         category = null
         approved.isChecked = false
-        status.text = if (snapshot.library.complete && snapshot.media.complete)
-            "双库扫描已完成。请点击下方 Library 文件列表中的一个视频。"
-        else "扫描不完整；本版不允许使用部分目录清单进行上架。"
+        status.text = if (snapshot.jointlyScanned &&
+            snapshot.library.complete && snapshot.media.complete)
+            "双库已同次扫描，可审核后人工上架。"
+        else if (snapshot.library.complete)
+            "Library 已扫描，可做 TMDB 识别；上架前必须点击「扫描全部」。"
+        else "Library 未完整扫描，请先扫描 Library 或全部。"
         refresh()
     }
 
     fun selectSource(item: ScannedCloudItem) {
         if (disposed || busy) return
         val snapshot = scanned ?: return
-        if (!snapshot.library.complete || !snapshot.media.complete ||
+        if (!snapshot.library.complete ||
             item.folder || item.area != "Library" ||
             item !in snapshot.library.entries) {
             status.text = "来源不属于已完整读取的 Library 文件，请重新扫描。"
@@ -127,14 +130,17 @@ internal class LibraryPublishPanel(
         target = null
         category = null
         approved.isChecked = false
-        status.text = if (LibraryResourcePolicy.canPublish(activity.applicationContext, item))
-            "已选择来源。请核对分类和 Media 目录；需人工确认后才能上架。"
-        else "当前文件被保全／受限或记录异常拦截，上架功能已禁用。"
+        status.text = if (!LibraryResourcePolicy.canPublish(activity.applicationContext, item))
+            "文件受保全、受限或记录异常拦截；禁止上架，但可检查 TMDB 元数据。"
+        else if (snapshot.jointlyScanned)
+            "已选择来源。请核对分类和现有 Media 目录。"
+        else "已选择 Library 文件，可进行 TMDB 匹配；上架前需「扫描全部」。"
         refresh()
     }
 
     private fun chooseCategory() {
-        if (disposed || busy || source == null || scanned?.media?.complete != true) return
+        if (disposed || busy || source == null ||
+            scanned?.jointlyScanned != true || scanned?.media?.complete != true) return
         val labels = arrayOf("电影 · Movies", "剧集 · TV Shows")
         AlertDialog.Builder(activity).setTitle("确认真实作品类型")
             .setItems(labels) { _, i ->
@@ -150,7 +156,8 @@ internal class LibraryPublishPanel(
         if (disposed || busy) return
         val snapshot = scanned ?: return
         val kind = category ?: return
-        if (source == null || !snapshot.media.complete || !snapshot.library.complete) return
+        if (source == null || !snapshot.jointlyScanned ||
+            !snapshot.media.complete || !snapshot.library.complete) return
         val valid = snapshot.media.entries
             .filter { it.folder && QuarkLibraryPublisher.targetMatches(kind, it.path) }
             .sortedBy { it.path.lowercase(java.util.Locale.ROOT) }
