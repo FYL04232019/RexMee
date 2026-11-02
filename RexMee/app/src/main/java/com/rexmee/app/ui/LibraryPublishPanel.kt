@@ -17,12 +17,15 @@ import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.LibraryPublishDraft
 import com.rexmee.app.core.LibraryResourcePolicy
 import com.rexmee.app.core.MediaNaming
+import com.rexmee.app.core.MediaOrganizePlan
 import com.rexmee.app.core.PublishMediaType
 import com.rexmee.app.core.QuarkLibraryPublisher
 import com.rexmee.app.core.QuarkMoveProbe
+import com.rexmee.app.core.QuarkOrganizeProbe
 import com.rexmee.app.core.QuarkMediaReturner
 import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.core.ScannedCloudItem
+import com.rexmee.app.storage.LibraryMovieBindingStore
 
 /**
  * One selected Library VIDEO FILE -> existing Media movie/series directory.
@@ -46,6 +49,7 @@ internal class LibraryPublishPanel(
     private val categoryText = ui.caption("分类：待确认")
     private val targetText = ui.caption("目标：待选择现有 Media 目录")
     private val namingText = ui.caption("命名建议：等待选择来源与分类")
+    private val organizeText = ui.caption("作品整理计划：需要确认 TMDB 身份（只读）")
     private val status = ui.caption("未上架任何文件；需要人工确认后才会真正移动。")
     private val typeButton = ui.action("选择电影 / 剧集分类") { chooseCategory() }
     private val targetButton = ui.action("选择 Media 目标文件夹") { chooseTarget() }
@@ -64,7 +68,7 @@ internal class LibraryPublishPanel(
 
     init {
         view.addView(ui.subheading("单资源上架 · Library → Media"))
-        view.addView(ui.caption("先使用下方「扫描 Library / Media」。点选 Library 视频文件，" +
+        view.addView(ui.caption("先使用下方「扫描全部」。点选 Library 视频文件，" +
             "然后在此处确认媒体分类和 Media 现有英文目标目录。" +
             "不移动文件夹，不自动改名、创建目录、复制、删除或生成播放器链接。").apply {
             setPadding(0, dp(8), 0, dp(10))
@@ -82,6 +86,7 @@ internal class LibraryPublishPanel(
         })
         view.addView(targetText)
         view.addView(namingText.apply { setPadding(0, dp(8), 0, dp(8)) })
+        view.addView(organizeText.apply { setPadding(0, dp(8), 0, dp(12)) })
         view.addView(approved, LinearLayout.LayoutParams(-1, -2))
         view.addView(publishButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(10)
@@ -266,13 +271,32 @@ internal class LibraryPublishPanel(
                 "建议剧集标记：" + MediaNaming.episodeBase(it) + "（本版不执行重命名）"
             } ?: "文件名缺少 SxxExx 标记，不允许上架"
         }
+        val match = s?.let { LibraryMovieBindingStore(activity.applicationContext).read(it) }
+        val moviePlan = if (s != null && match != null && scanned != null)
+            MediaOrganizePlan.preview(s, match.title, match.year.toInt(), scanned!!.media, t)
+        else null
+        organizeText.text = when {
+            s == null -> "作品整理计划：未选择 Library 文件"
+            match == null -> "作品整理计划：尚无有效 TMDB 人工绑定，仅可按文件名建议；不能自动整理"
+            moviePlan == null -> "作品整理计划：电影年份／格式与 TMDB 身份冲突，必须人工核对"
+            else -> "整理目标（仅预览）：" + moviePlan.suggestedFolder +
+                "/" + moviePlan.suggestedName +
+                "
+是否需要 Rename：" + (if (moviePlan.namingRequired) "是" else "否") +
+                " · 是否需要 Create Folder：" + (if (moviePlan.needsNewFolder) "是" else "否") +
+                "
+" + moviePlan.note +
+                "
+本版不会对真实电影执行 Create Folder 或 Rename，也不会直接上架。"
+        }
         typeButton.isEnabled = !disposed && !busy && s != null && scanned?.jointlyScanned == true
         targetButton.isEnabled = !disposed && !busy && s != null && kind != null && scanned?.jointlyScanned == true
         publishButton.isEnabled = !disposed && !busy && approved.isChecked &&
             currentDraft() != null &&
             !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
             !QuarkMoveProbe.hasPending(activity.applicationContext) &&
-            !QuarkMediaReturner.hasPending(activity.applicationContext)
+            !QuarkMediaReturner.hasPending(activity.applicationContext) &&
+            !QuarkOrganizeProbe.hasPending(activity.applicationContext)
         recoveryButton.isEnabled = !disposed && !busy &&
             QuarkLibraryPublisher.hasPending(activity.applicationContext)
     }
@@ -285,6 +309,7 @@ internal class LibraryPublishPanel(
         }
         if (QuarkLibraryPublisher.hasPending(activity) ||
             QuarkMoveProbe.hasPending(activity) ||
+            QuarkOrganizeProbe.hasPending(activity) ||
             !LibraryResourcePolicy.canPublish(activity.applicationContext, draft.source)) {
             status.text = "存在未决操作，不能重复上架"
             refresh()
