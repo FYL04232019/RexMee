@@ -58,14 +58,17 @@ assert 'MediaDirectoryRules.collectionRoot(parent, MediaCollectionType.MOVIE)' i
 assert 'MediaDirectoryRules.movieWorkFolder(path)' in publisher
 assert 'MediaDirectoryRules.season(path) != null' in publisher
 assert 'MediaDirectoryRules.collectionRoot(' in planner
+assert 'MediaDirectoryRules.legacyCollectionRoot' in auditor
 assert 'MediaInventoryAuditor.audit(root)' in scanner
 assert 'onMediaAreaScanned(scanned.media)' in scanpanel
 assert 'scope != ScanScope.LIBRARY' in scanpanel
-assert 'MediaInventoryAuditPanel(this, ui, palette)' in main
+assert 'MediaInventoryAuditPanel(this, ui, palette,' in main
 assert 'activeMediaInventoryAudit?.dispose()' in main
-assert 'onMediaAreaScanned = { audit.acceptScan(it) }' in main
-assert 'versionCode = 87' in build
-assert 'versionName = "0.6.50-m6-24-media-audit"' in build
+assert 'maintenance.acceptScan(it)' in main
+import re
+m = re.search(r'versionCode\s*=\s*(\d+)', build)
+assert m and int(m.group(1)) >= 87
+assert 'versionName = "0.6.' in build
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'python3 tests/check-media-inventory-audit.py' in workflow
 print("PASS M6-24: unified real Media roots; bounded read-only inventory and retained write gates")

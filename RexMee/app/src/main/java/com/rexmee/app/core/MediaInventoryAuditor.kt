@@ -36,6 +36,8 @@ object MediaInventoryAuditor {
         }
         val movies = MediaDirectoryRules.collectionRoots(area, MediaCollectionType.MOVIE)
         val shows = MediaDirectoryRules.collectionRoots(area, MediaCollectionType.SERIES)
+        val oldMovies = MediaDirectoryRules.legacyRoots(area, MediaCollectionType.MOVIE)
+        val oldShows = MediaDirectoryRules.legacyRoots(area, MediaCollectionType.SERIES)
         val byId = area.entries.associateBy { it.fid }
         val siblingNames = area.entries.groupBy { it.parentFid to it.name }
         var videoCount = 0
@@ -44,6 +46,17 @@ object MediaInventoryAuditor {
         var unknown = 0
         var dropped = 0
         val findings = ArrayList<MediaAuditFinding>()
+
+        fun legacyUnder(path: String, type: MediaCollectionType): Boolean {
+            var parent = path
+            repeat(24) {
+                if (MediaDirectoryRules.legacyCollectionRoot(parent, type) &&
+                    !MediaDirectoryRules.collectionRoot(parent, type)) return true
+                if (parent == "/Media" || parent == "") return false
+                parent = MediaDirectoryRules.parentPath(parent)
+            }
+            return false
+        }
 
         fun note(code: String, path: String, reason: String, proposed: String? = null) {
             review++
@@ -55,6 +68,14 @@ object MediaInventoryAuditor {
             val parent = byId[row.parentFid]
             val parentPath = parent?.path ?: "/Media"
             if (row.folder) {
+                if (oldMovies.any { it.fid == row.fid })
+                    note("LEGACY_MOVIE_ROOT", row.path,
+                        "旧电影分类根必须迁移至固定 /Media/Movies，不能继续作为整理目标",
+                        MediaDirectoryRules.MOVIES)
+                if (oldShows.any { it.fid == row.fid })
+                    note("LEGACY_SERIES_ROOT", row.path,
+                        "旧剧集分类根必须迁移至固定 /Media/TV Shows",
+                        MediaDirectoryRules.SHOWS)
                 if (siblingNames[row.parentFid to row.name].orEmpty().size > 1) {
                     note("DUPLICATE_FOLDER", row.path,
                         "同一父目录存在多个同名文件夹，禁止自动合并")
@@ -92,6 +113,20 @@ object MediaInventoryAuditor {
                 siblingNames[row.parentFid to row.name].orEmpty().size > 1 ->
                     note("DUPLICATE_NAME", row.path,
                         "同一父目录存在重复名称；禁止自动覆盖")
+                legacyUnder(parentPath, MediaCollectionType.MOVIE) -> {
+                    val film = MediaNaming.movieIdentity(row.name)
+                    val expected = film?.let { identity ->
+                        val work = MediaNaming.movieFolder(identity)
+                        if (MediaDirectoryRules.movieFolderName(work))
+                            MediaDirectoryRules.MOVIES + "/" + work + "/" + row.name
+                        else null
+                    }
+                    note("LEGACY_MOVIE", row.path,
+                        "视频仍在旧电影树下，需核对身份后真实 Move 到 /Media/Movies", expected)
+                }
+                legacyUnder(parentPath, MediaCollectionType.SERIES) ->
+                    note("LEGACY_SERIES", row.path,
+                        "剧集仍在旧分类树下，目标为 /Media/TV Shows/作品/Season 01")
                 directMovies -> {
                     val film = MediaNaming.movieIdentity(row.name)
                     val proposed = film?.let { identity ->
@@ -125,10 +160,12 @@ object MediaInventoryAuditor {
                 else -> unknown++
             }
         }
-        if (movies.size > 1) note("MULTIPLE_MOVIE_ROOTS", "/Media",
-            "发现多个电影分类根目录，已有布局保持不变；不得自动合并")
-        if (shows.size > 1) note("MULTIPLE_SERIES_ROOTS", "/Media",
-            "发现多个剧集分类根目录，已有布局保持不变；不得自动合并")
+        if (movies.isEmpty()) note("MISSING_STANDARD_MOVIES", "/Media",
+            "不存在固定标准 /Media/Movies，应先执行真实 Create Folder",
+            MediaDirectoryRules.MOVIES)
+        if (shows.isEmpty()) note("MISSING_STANDARD_SHOWS", "/Media",
+            "不存在固定标准 /Media/TV Shows，应先执行真实 Create Folder",
+            MediaDirectoryRules.SHOWS)
         return MediaInventoryReport(true, "已基于完整 Media 快照完成只读审计",
             movies.map { it.path }, shows.map { it.path },
             videoCount, good, review, unknown, findings, dropped)

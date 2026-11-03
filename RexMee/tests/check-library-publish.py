@@ -13,7 +13,7 @@ for s in ['snapshot.library.complete && snapshot.media.complete',
           'source.area == "Library" && !source.folder',
           'target.area == "Media" && target.folder',
           'source.path == pathOf(from)', 'target.path == pathOf(to)',
-          'targetMatches(type, target.path)',
+          'targetForNewPublication(type, target.path)',
           'QuarkDriveBrowser.listFolder(fid, page, cookie, ua)',
           'verifyChain(draft.from', 'verifyChain(draft.to',
           'chunk.total == null || found.size == chunk.total',
@@ -33,7 +33,7 @@ for s in ['/file/delete', '/file/rename', '/file/copy',
 for s in ['approved.isChecked', 'setPositiveButton("确认真实上架")',
           'QuarkLibraryPublisher.execute(activity.applicationContext',
           'QuarkLibraryPublisher.reconcile(activity.applicationContext',
-          'targetMatches(kind, it.path)', 'draft, approved.isChecked, cookie, ua)']:
+          'targetForNewPublication(kind, it.path)', 'draft, approved.isChecked, cookie, ua)']:
     assert s in panel, s
 assert 'onScan: (DualScanResult) -> Unit' in scanner
 assert 'onLibraryFileTap: (ScannedCloudItem) -> Unit' in scanner
