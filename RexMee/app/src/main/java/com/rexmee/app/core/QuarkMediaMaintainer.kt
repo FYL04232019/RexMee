@@ -41,7 +41,7 @@ object QuarkMediaMaintainer {
     private const val MOVE = "https://drive-pc.quark.cn/1/clouddrive/file/move?pr=ucpro&fr=pc"
     private const val RENAME = "https://drive-pc.quark.cn/1/clouddrive/file/rename?pr=ucpro&fr=pc"
     private const val MAX_BODY = 65_536
-    private val yearToken = Regex("(?<!\\d)(?:19|20)\\d{2}(?!\\d)")
+    private val yearToken = Regex("(?:\\((?:19|20)\\d{2}\\)|(?:19|20)\\d{2})(?=[ ._\\-]|$)")
     private val unsafe = Regex("[\\x00-\\x1f<>:\"/\\\\|?*]")
     @Volatile private var writing = false
 
@@ -126,7 +126,7 @@ object QuarkMediaMaintainer {
         need(suffix.length <= 95 && !unsafe.containsMatchIn(suffix) &&
             suffix.none { it.isISOControl() }, "源文件发布信息过长或包含非法字符")
         val suffixPrefix = if (suffix.startsWith("{") || suffix.startsWith("["))
-            " " else "."
+            " " else " - "
         val targetName = folder +
             (if (suffix.isEmpty()) "" else suffixPrefix + suffix) + "." + ext
         need(targetName.length <= 240, "标准文件名过长")
@@ -159,6 +159,19 @@ object QuarkMediaMaintainer {
         val work = matchingFolders.single()
         need(work.folder && work.path == workPath,
             "同名目标不是标准作品文件夹")
+        // Sidecars must remain paired with their main video. A single-file
+        // move OR rename would orphan matching external subtitles / audio.
+        val originalStem = file.name.substringBeforeLast('.').lowercase(Locale.ROOT)
+        val sidecarExtensions = setOf("srt", "ass", "ssa", "vtt", "sub",
+            "idx", "sup", "aac", "ac3", "dts", "flac", "mka")
+        val hasSidecars = area.entries.any { other ->
+            other.fid != file.fid && other.parentFid == file.parentFid &&
+                !other.folder &&
+                other.name.substringAfterLast('.', "").lowercase(Locale.ROOT) in
+                    sidecarExtensions &&
+                (other.name.lowercase(Locale.ROOT).startsWith(originalStem + ".") ||
+                    other.name.lowercase(Locale.ROOT).startsWith(originalStem + " -"))
+        }
         val conflictAtWork = area.entries.any {
             it.parentFid == work.fid && it.name == file.name && it.fid != file.fid
         }
@@ -168,25 +181,15 @@ object QuarkMediaMaintainer {
         need(!conflictAtWork && !newNameConflict,
             "作品文件夹存在同名文件，禁止覆盖或创建第二份")
         if (file.parentFid != work.fid) {
-            // Moving only the video while leaving matching subtitles/audio behind
-            // would break playback. Defer such groups to a separate multi-asset workflow.
-            val stem = file.name.substringBeforeLast('.').lowercase(Locale.ROOT)
-            val companionExtensions = setOf("srt", "ass", "ssa", "vtt", "sub",
-                "idx", "sup", "aac", "ac3", "dts", "flac", "mka")
-            need(area.entries.none { other ->
-                other.fid != file.fid && other.parentFid == file.parentFid &&
-                    !other.folder &&
-                    other.name.substringAfterLast('.', "").lowercase(Locale.ROOT) in
-                        companionExtensions &&
-                    (other.name.lowercase(Locale.ROOT).startsWith(stem + ".") ||
-                        other.name.lowercase(Locale.ROOT).startsWith(stem + " -"))
-            }, "源目录存在同名字幕／音轨配套文件，禁止孤立移动视频")
+            need(!hasSidecars, "源目录存在同名字幕／音轨配套文件，禁止孤立移动视频")
             return MediaMaintainStep(
             "move", file.path, workPath + "/" + file.name,
             title, releaseYear, folder, targetName,
             work.fid, work.fid, "将同一 FID 的文件移入标准作品目录（不会复制或删除）"
             )
         }
+        need(!hasSidecars || file.name == targetName,
+            "存在与视频文件名绑定的外挂字幕／音轨，禁止只重命名视频")
         if (file.name != targetName) return MediaMaintainStep(
             "rename", file.path, workPath + "/" + targetName,
             title, releaseYear, folder, targetName,
