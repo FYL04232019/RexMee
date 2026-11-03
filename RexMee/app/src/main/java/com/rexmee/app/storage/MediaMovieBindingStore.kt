@@ -57,7 +57,7 @@ internal class MediaMovieBindingStore(context: Context) {
             before.folder || after.folder ||
             before.fid != after.fid || before.name != after.name ||
             before.size != after.size || after.size == null || match.id <= 0 ||
-            match.year.toIntOrNull() !in 1900..2099 ||
+            match.year.toIntOrNull()?.let { it in 1900..2099 } != true ||
             after.path != after.path.substringBeforeLast('/') + "/" + after.name)
             return false
         val existing = prefs.getString(key(after.fid), null)
