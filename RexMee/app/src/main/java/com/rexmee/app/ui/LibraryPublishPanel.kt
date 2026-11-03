@@ -177,8 +177,13 @@ internal class LibraryPublishPanel(
         if (source == null || !snapshot.jointlyScanned ||
             !snapshot.media.complete || !snapshot.library.complete) return
         val valid = snapshot.media.entries
-            .filter { it.folder &&
-                QuarkLibraryPublisher.targetForNewPublication(kind, it.path) }
+            .filter { item ->
+                item.folder && (
+                    (kind == PublishMediaType.MOVIE &&
+                        QuarkMovieOrganizer.categoryParent(item)) ||
+                    QuarkLibraryPublisher.targetForNewPublication(kind, item.path)
+                )
+            }
             .sortedBy { it.path.lowercase(java.util.Locale.ROOT) }
         if (valid.isEmpty()) {
             status.text = "未找到行业标准目标目录；请先使用 Media 正式整理创建目录，再重新扫描。"
