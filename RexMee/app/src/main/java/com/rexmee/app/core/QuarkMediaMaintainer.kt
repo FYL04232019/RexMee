@@ -78,7 +78,9 @@ object QuarkMediaMaintainer {
         common(area)
         val target = MediaDirectoryRules.canonicalRoot(type)
         val name = target.substringAfterLast('/')
-        val same = area.entries.filter { it.parentFid == area.rootFid && it.name == name }
+        val same = area.entries.filter {
+            it.parentFid == area.rootFid && it.name.equals(name, ignoreCase = true)
+        }
         need(same.size <= 1, "Media 根目录存在同名项目，拒绝覆盖")
         if (same.isNotEmpty()) {
             need(same.single().folder && same.single().path == target,
@@ -123,7 +125,10 @@ object QuarkMediaMaintainer {
             .trim(' ', '.', '_', '-')
         need(suffix.length <= 95 && !unsafe.containsMatchIn(suffix) &&
             suffix.none { it.isISOControl() }, "源文件发布信息过长或包含非法字符")
-        val targetName = folder + (if (suffix.isEmpty()) "" else "." + suffix) + "." + ext
+        val suffixPrefix = if (suffix.startsWith("{") || suffix.startsWith("["))
+            " " else "."
+        val targetName = folder +
+            (if (suffix.isEmpty()) "" else suffixPrefix + suffix) + "." + ext
         need(targetName.length <= 240, "标准文件名过长")
         val workPath = MediaDirectoryRules.MOVIES + "/" + folder
         // Move target must be a canonical work folder even if original is
@@ -134,8 +139,8 @@ object QuarkMediaMaintainer {
         need(movieRoot.size <= 1, "Media/Movies 存在同名冲突")
         if (movieRoot.isEmpty()) {
             need(area.entries.none {
-                it.parentFid == area.rootFid && it.name == "Movies"
-            }, "Movies 名称已被占用")
+                it.parentFid == area.rootFid && it.name.equals("Movies", ignoreCase = true)
+            }, "Movies 分类名称已存在大小写冲突，禁止新建同名目录")
             return MediaMaintainStep("mkdir_root", file.path,
                 MediaDirectoryRules.MOVIES, title, releaseYear, folder,
                 targetName, area.rootFid, null, "先创建标准 /Media/Movies 分类根目录")
@@ -320,13 +325,21 @@ object QuarkMediaMaintainer {
             val workName = record.optString("movieFolder")
             val source = area.entries.filter { it.fid == fid }
             if (action == "mkdir_root") {
+                if (fid.isNotBlank()) {
+                    need(source.size == 1 && source.single().path == old &&
+                        source.single().size == size,
+                        "标准分类目录创建后原始电影文件发生变化")
+                }
                 need(to in setOf(MediaDirectoryRules.MOVIES, MediaDirectoryRules.SHOWS) &&
                     destId == area.rootFid, "分类目录记录不合法")
                 val found = area.entries.filter {
                     it.parentFid == area.rootFid && it.path == to && it.folder
                 }
-                need(found.size == 1 && found.single().name == to.substringAfterLast('/'),
-                    "标准分类目录尚未唯一确认")
+                need(found.size == 1 && found.single().name == to.substringAfterLast('/') &&
+                    area.entries.count {
+                        it.parentFid == area.rootFid &&
+                            it.name.equals(to.substringAfterLast('/'), ignoreCase = true)
+                    } == 1, "标准分类目录尚未唯一确认")
             } else if (action == "mkdir_work") {
                 need(to == MediaDirectoryRules.MOVIES + "/" + workName &&
                     area.entries.count {

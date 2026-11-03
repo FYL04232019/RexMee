@@ -164,6 +164,18 @@ internal class MediaMaintenancePanel(
         more.visibility = if (shown < files.size) View.VISIBLE else View.GONE
     }
 
+    private fun proposalError(): String? {
+        val a = media ?: return null
+        val f = selected ?: return null
+        val releaseYear = year.text.toString().toIntOrNull() ?: return null
+        return try {
+            QuarkMediaMaintainer.prepare(activity.applicationContext, a, f,
+                englishName.text.toString(), releaseYear)
+            null
+        } catch (e: MediaMaintainBlocked) { e.reason }
+        catch (_: Exception) { "请检查文件、英文标题及年份" }
+    }
+
     private fun proposal(): MediaMaintainStep? {
         val a = media ?: return null
         val f = selected ?: return null
@@ -198,7 +210,8 @@ internal class MediaMaintenancePanel(
         } else "请先完成 Media 只读扫描"
         summary.text = "行业标准目标：/Media/Movies、/Media/TV Shows\n" + rootInfo
         planText.text = if (p == null) {
-            "尚无有效整理计划：请选择一部 Media 电影，并明确填写安全的英文片名和年份。"
+            "尚无有效整理计划：" + (proposalError()
+                ?: "请选择一部 Media 电影，并明确填写英文片名和年份。")
         } else "当前步骤：" + (p.operation ?: "无需修改") +
             "\n来源：" + p.from + "\n目标：" + p.to +
             "\n" + p.summary +
