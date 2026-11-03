@@ -447,17 +447,19 @@ object QuarkMediaMaintainer {
                     .put("dir_path", "").put("dir_init_lock", false)
                 url = CREATE
             } else if (operation == "move") {
-                need(source != null && step.movieFolderId != null,
-                    "Move 目标目录不存在")
+                val fileForMove = source ?: throw MediaMaintainBlocked("Move 缺少来源文件")
+                val targetId = step.movieFolderId
+                    ?: throw MediaMaintainBlocked("Move 目标目录不存在")
                 data = JSONObject().put("action_type", 1)
-                    .put("to_pdir_fid", step.movieFolderId)
-                    .put("filelist", JSONArray().put(source.fid))
+                    .put("to_pdir_fid", targetId)
+                    .put("filelist", JSONArray().put(fileForMove.fid))
                     .put("exclude_fids", JSONArray())
                 url = MOVE
             } else {
-                need(operation == "rename" && source != null,
-                    "Rename 来源文件不合法")
-                data = JSONObject().put("fid", source.fid).put("file_name", step.filename)
+                need(operation == "rename", "不允许的文件操作")
+                val fileForRename = source ?: throw MediaMaintainBlocked("Rename 缺少来源文件")
+                data = JSONObject().put("fid", fileForRename.fid)
+                    .put("file_name", step.filename)
                 url = RENAME
             }
         } catch (e: Exception) {

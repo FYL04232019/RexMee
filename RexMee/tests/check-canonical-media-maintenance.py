@@ -33,7 +33,8 @@ for token in ['fun rootStep(', 'fun prepare(', 'fun executeMovie(', 'fun execute
               'migratePublication(ctx, record', 'pubPrefs(ctx).edit().putString',
               'MediaDirectoryRules.MOVIES', 'MediaDirectoryRules.SHOWS',
               'data = JSONObject().put("action_type", 1)',
-              'data = JSONObject().put("fid", source.fid)',
+              '.put("filelist", JSONArray().put(fileForMove.fid))',
+              'data = JSONObject().put("fid", fileForRename.fid)',
               'QuarkDriveBrowser.validFolderId', 'area.entries == freshArea.entries',
               'return verify(ctx, json, cookie, agent)']:
     assert token in engine,token
