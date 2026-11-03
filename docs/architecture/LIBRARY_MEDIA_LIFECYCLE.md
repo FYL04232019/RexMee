@@ -253,3 +253,7 @@ Create Folder 和 Rename 经 M6-22 真机测试后，正式范围只开放 **Lib
 - `MediaInventoryAuditor` 通过 **完整且单次** Media GET 扫描快照统计电影／剧集目录、规范视频、需要人工审核的散放电影、作品文件夹、季集标记、命名不一致和同名冲突。未知路径保留未归类，不建议盲目迁移。审计面板位于整理页最上方，有独立 Media 扫描与分页问题列表；下方既有扫描器也复用同一审计结果，不再硬编码建议目标。
 - Library 上架前整理 `QuarkMovieOrganizer`、正式 Move 目录校验 `QuarkLibraryPublisher` 使用同一分类规则；但重命名、建目录、上架仍保持 **单次人工确认、云端回读、持久防重锁**。Media 已上架资源的实际改名与移动暂不启用：不能在 STRM、索引、发布记录完整同步方案验收前破坏路径。
 - 完整规则、验收步骤及厂商标准参见 [M6-24](../M6-24-MEDIA-INVENTORY-AUDIT.md)。
+
+## 22. v0.6.51 — industry-standard target hierarchy and real Media organization
+
+This supersedes M6-24 as a destination policy: legacy paths like /Media/Videos/Movies are SOURCES only, not targets. The fixed category targets are /Media/Movies and /Media/TV Shows. The app can create either root with a confirmed real Quark Create Folder. For ONE Media MOVIE file, a verified English title/year guides work-folder creation, same-FID Move, then same-FID Rename. Every step is independently confirmed and independently verified; changed RexMee publication records are migrated after cloud proof. There are no copies, deletes, folder moves, unattended batch jobs, or automatic follow-on writes. TV series season-aware file migration and companion multi-file work remain future phases. See ../M6-25-CANONICAL-MEDIA-REORGANIZATION.md.
