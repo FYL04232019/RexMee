@@ -40,8 +40,8 @@ for text in (probe, panel, naming):
 assert 'MediaOrganizePlan.preview(' in publish
 assert 'LibraryMovieBindingStore(activity.applicationContext).read(it)' in publish
 assert 'moviePlan.suggestedFolder' in publish
-assert 'MediaNaming.movieIdentity' in naming
-assert 'tmdbTitle.any { it.code !in 32..126 }' in naming
+assert 'MediaScrapeNaming.propose(' in naming
+assert 'tmdbId: Int' in naming
 assert 'MediaOrganizePlan.englishTitle(match, s)' in publish
 assert 'source.name != finalName' in naming
 assert 'parentFid == existing.fid' in naming
