@@ -53,7 +53,8 @@ internal class LibraryMovieMatchPanel(
 
     fun previewFor(file: ScannedCloudItem): String? {
         val match = bindings.read(file) ?: return null
-        val folder = MediaNaming.movieFolder(MovieIdentity(match.title, match.year.toInt()))
+        val folder = MediaScrapeNaming.propose(file.name,
+            match.originalTitle.ifBlank { match.title }, match.year.toInt(), match.id).folder
         return "TMDB 人工确认：#" + match.id + " · " + match.title + " (" + match.year +
             ")\n整理预览：" + folder + "（仅预览，不修改网盘）"
     }
@@ -67,7 +68,11 @@ internal class LibraryMovieMatchPanel(
             inferred == null -> "文件名缺少电影标题和年份；本版不自动改名或猜测绑定。"
             match == null -> "文件名推测：" + inferred.title + " (" + inferred.year + ") · 未绑定 TMDB"
             else -> "已确认 TMDB #" + match.id + " · " + match.title + " (" + match.year + ")" +
-                "\n建议目录：" + MediaNaming.movieFolder(MovieIdentity(match.title, match.year.toInt()))
+                "\n建议目录：" + (try {
+                    MediaScrapeNaming.propose(file.name,
+                        match.originalTitle.ifBlank { match.title },
+                        match.year.toInt(), match.id).folder
+                } catch (_: IllegalArgumentException) { "需人工复核原文件名" })
         }
         searchButton.isEnabled = !disposed && !loading && inferred != null
         clearButton.visibility = if (match != null) View.VISIBLE else View.GONE

@@ -64,7 +64,8 @@ object MediaDirectoryRules {
         legacyCollectionRoot(parentPath(folderPath), type)
 
     fun movieFolderName(name: String): Boolean =
-        name.length in 8..190 && name.all { it.code in 32..126 } &&
+        name.length in 8..190 && name.none { it.isISOControl() } &&
+            name.none { it in "<>:\"/\\|?*" } &&
             filmFolder.matches(name)
 
     fun movieWorkFolder(path: String): Boolean =

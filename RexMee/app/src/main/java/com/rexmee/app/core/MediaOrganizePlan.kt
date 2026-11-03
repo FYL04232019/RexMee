@@ -22,13 +22,10 @@ object MediaOrganizePlan {
     internal fun englishTitle(
         match: com.rexmee.app.storage.ConfirmedMovieMatch,
         source: ScannedCloudItem
-    ): String? = listOf(match.originalTitle,
-        MediaNaming.movieIdentity(source.name)?.title.orEmpty(), match.title)
-        .firstOrNull { candidate ->
-            candidate.isNotBlank() && candidate.all { it.code in 32..126 } &&
-                candidate.any { it in 'A'..'Z' || it in 'a'..'z' } &&
-                MediaNaming.safeComponent(candidate).isNotBlank()
-        }
+    ): String? = try {
+        // Confirmed TMDB identity, never inferred from a mismatching release filename.
+        MediaScrapeNaming.safeTitle(match.originalTitle.ifBlank { match.title })
+    } catch (_: IllegalArgumentException) { null }
 
     private val movieYear = Regex("(?:\\((?:19|20)\\d{2}\\)|(?:19|20)\\d{2})(?=[ ._\\-]|$)")
     private val extensions = setOf("mkv", "mp4", "avi", "mov", "m4v",
@@ -36,29 +33,15 @@ object MediaOrganizePlan {
     private val invalid = Regex("[\\x00-\\x1f<>:\"/\\\\|?*]")
 
     fun preview(source: ScannedCloudItem, tmdbTitle: String, tmdbYear: Int,
-                media: ScannedArea, selectedParent: ScannedCloudItem?): MovieOrganizePlan? {
-        if (source.area != "Library" || source.folder ||
-            tmdbYear !in 1900..2099 || tmdbTitle.isBlank() ||
-            // Keep the actual Media directory tree English-only.
-            tmdbTitle.any { it.code !in 32..126 } ||
-            tmdbTitle.none { it in 'A'..'Z' || it in 'a'..'z' } ||
-            source.name.length > 260) return null
-        val ext = source.name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
-        if (ext !in extensions) return null
-        val original = MediaNaming.movieIdentity(source.name) ?: return null
-        if (MediaNaming.episodeIdentity(source.name) != null) return null
-        if (original.year != tmdbYear) return null // Explicitly resolve identity mismatch first.
-        val raw = source.name.substringBeforeLast('.')
-        val found = movieYear.find(raw) ?: return null
-        if (!found.value.contains(tmdbYear.toString())) return null
-        val remainder = raw.substring(found.range.last + 1).trim(' ', '.', '-', '_')
-        if (remainder.length > 100 || invalid.containsMatchIn(remainder)) return null
-        val title = MediaNaming.movieFolder(MovieIdentity(tmdbTitle, tmdbYear))
-        if (MediaNaming.safeComponent(tmdbTitle).isBlank()) return null
-        // Keep original release/codec/audio/source tags; never fabricate technical metadata.
-        val suggested = title + if (remainder.isBlank()) "" else "." + remainder
-        val finalName = suggested + "." + ext
-        if (finalName.length > 220 || finalName == "." + ext) return null
+                media: ScannedArea, selectedParent: ScannedCloudItem?,
+                tmdbId: Int): MovieOrganizePlan? {
+        if (source.area != "Library" || source.folder || source.name.length > 260 ||
+            source.path.split('/').any { it.startsWith("RexMee-") }) return null
+        val proposal = try {
+            MediaScrapeNaming.propose(source.name, tmdbTitle, tmdbYear, tmdbId)
+        } catch (_: IllegalArgumentException) { return null }
+        val title = proposal.folder
+        val finalName = proposal.filename
         val parentValid = selectedParent != null && selectedParent.area == "Media" &&
             selectedParent.folder && media.complete &&
             MediaDirectoryRules.collectionRoot(

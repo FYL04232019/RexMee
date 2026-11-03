@@ -64,7 +64,7 @@ object QuarkMovieOrganizer {
         val english = MediaOrganizePlan.englishTitle(binding, source)
             ?: throw Block("无法确定规范英文标题")
         val plan = MediaOrganizePlan.preview(
-            source, english, binding.year.toInt(), snapshot.media, mediaParent
+            source, english, binding.year.toInt(), snapshot.media, mediaParent, binding.id
         ) ?: throw Block("作品名、年份或文件后缀无法可靠生成标准命名")
         check(!plan.conflict, "目标电影目录或文件发生同名冲突")
         if (plan.namingRequired) check(snapshot.library.entries.none {
@@ -72,7 +72,8 @@ object QuarkMovieOrganizer {
                 it.fid != source.fid
         }, "Library 源目录已有同名文件，禁止 Rename 覆盖")
         check(plan.suggestedFolder == mediaParent.path + "/" +
-            MediaNaming.movieFolder(MovieIdentity(english, binding.year.toInt())),
+            MediaScrapeNaming.propose(source.name, english, binding.year.toInt(),
+                binding.id).folder,
             "目标目录命名校验失败")
         val operation = when {
             plan.needsNewFolder -> "mkdir"
@@ -235,9 +236,11 @@ object QuarkMovieOrganizer {
             val match = LibraryMovieBindingStore(ctx).read(draft.source) ?: return false
             val title = MediaOrganizePlan.englishTitle(match, draft.source) ?: return false
             val naming = MediaOrganizePlan.preview(draft.source, title,
-                match.year.toInt(), ScannedArea("Media", null, emptyList(), false, ""), null)
+                match.year.toInt(), ScannedArea("Media", null, emptyList(), false, ""),
+                null, match.id)
                 ?: return false
-            val folder = MediaNaming.movieFolder(MovieIdentity(title, match.year.toInt()))
+            val folder = MediaScrapeNaming.propose(draft.source.name, title,
+                match.year.toInt(), match.id).folder
             val parent = MediaDirectoryRules.parentPath(draft.target.path)
             MediaDirectoryRules.collectionRoot(parent, MediaCollectionType.MOVIE) &&
                 draft.target.path == parent + "/" + folder &&

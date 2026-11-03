@@ -306,7 +306,8 @@ internal class LibraryPublishPanel(
             MediaOrganizePlan.englishTitle(match, s) else null
         val moviePlan = if (s != null && match != null && scanned != null &&
             englishTitle != null)
-            MediaOrganizePlan.preview(s, englishTitle, match.year.toInt(), scanned!!.media, t)
+            MediaOrganizePlan.preview(s, englishTitle, match.year.toInt(),
+                scanned!!.media, t, match.id)
         else null
         organizeText.text = when {
             kind == PublishMediaType.MOVIE && t != null &&
