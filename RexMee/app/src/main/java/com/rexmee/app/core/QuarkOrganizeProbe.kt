@@ -83,7 +83,8 @@ object QuarkOrganizeProbe {
         !QuarkMoveProbe.hasPending(ctx) &&
         !QuarkLibraryPublisher.hasPending(ctx) &&
         !QuarkMediaReturner.hasPending(ctx) &&
-        !QuarkMovieOrganizer.hasPending(ctx)
+        !QuarkMovieOrganizer.hasPending(ctx) &&
+        !QuarkMediaMaintainer.hasPending(ctx)
 
     private fun session(cookie: String?, ua: String?) {
         need(!cookie.isNullOrBlank() && cookie.length <= 16_384 &&

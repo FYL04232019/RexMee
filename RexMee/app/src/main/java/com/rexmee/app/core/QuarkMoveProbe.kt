@@ -196,7 +196,8 @@ object QuarkMoveProbe {
     fun execute(ctx: Context, fromLibrary: Boolean, fileId: String, name: String,
                 cookie: String?, ua: String?): QuarkMoveTestResult {
         if (hasPending(ctx) || QuarkLibraryPublisher.hasPending(ctx) ||
-            QuarkMediaReturner.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx))
+            QuarkMediaReturner.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
+            QuarkMediaMaintainer.hasPending(ctx))
             return QuarkMoveTestResult(false,
                 "仍有未核实的移动操作，请先完成核实；禁止再次提交")
         val env = try { inspect(cookie, ua) } catch (e: Exception) {
@@ -213,7 +214,8 @@ object QuarkMoveProbe {
             if (posting || hasPending(ctx) || QuarkMoveGate.active ||
                 QuarkLibraryPublisher.hasPending(ctx) ||
                 QuarkMediaReturner.hasPending(ctx) ||
-                QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx)) return QuarkMoveTestResult(false,
+                QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
+            QuarkMediaMaintainer.hasPending(ctx)) return QuarkMoveTestResult(false,
                 "已有尚未核实的测试操作，不能重复提交")
             posting = true
             QuarkMoveGate.active = true

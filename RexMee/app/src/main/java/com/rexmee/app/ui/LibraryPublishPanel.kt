@@ -20,6 +20,7 @@ import com.rexmee.app.core.MediaNaming
 import com.rexmee.app.core.MediaOrganizePlan
 import com.rexmee.app.core.MediaDirectoryRules
 import com.rexmee.app.core.QuarkMovieOrganizer
+import com.rexmee.app.core.QuarkMediaMaintainer
 import com.rexmee.app.core.MovieOrganizePreparation
 import com.rexmee.app.core.PublishMediaType
 import com.rexmee.app.core.QuarkLibraryPublisher
@@ -324,7 +325,8 @@ internal class LibraryPublishPanel(
             !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
             !QuarkMediaReturner.hasPending(activity.applicationContext) &&
             !QuarkMoveProbe.hasPending(activity.applicationContext) &&
-            !QuarkOrganizeProbe.hasPending(activity.applicationContext)
+            !QuarkOrganizeProbe.hasPending(activity.applicationContext) &&
+            !QuarkMediaMaintainer.hasPending(activity.applicationContext)
         organizeRecovery.isEnabled = !disposed && !busy && pending
         typeButton.isEnabled = !disposed && !busy && s != null && scanned?.jointlyScanned == true
         targetButton.isEnabled = !disposed && !busy && s != null && kind != null && scanned?.jointlyScanned == true
@@ -336,7 +338,8 @@ internal class LibraryPublishPanel(
             !QuarkMoveProbe.hasPending(activity.applicationContext) &&
             !QuarkMediaReturner.hasPending(activity.applicationContext) &&
             !QuarkOrganizeProbe.hasPending(activity.applicationContext) &&
-            !QuarkMovieOrganizer.hasPending(activity.applicationContext)
+            !QuarkMovieOrganizer.hasPending(activity.applicationContext) &&
+            !QuarkMediaMaintainer.hasPending(activity.applicationContext)
         recoveryButton.isEnabled = !disposed && !busy &&
             QuarkLibraryPublisher.hasPending(activity.applicationContext)
     }
@@ -439,6 +442,7 @@ internal class LibraryPublishPanel(
             QuarkMoveProbe.hasPending(activity) ||
             QuarkOrganizeProbe.hasPending(activity) ||
             QuarkMovieOrganizer.hasPending(activity) ||
+            QuarkMediaMaintainer.hasPending(activity) ||
             !QuarkMovieOrganizer.readyForPublication(activity, draft) ||
             !LibraryResourcePolicy.canPublish(activity.applicationContext, draft.source)) {
             status.text = "存在未决操作，不能重复上架"

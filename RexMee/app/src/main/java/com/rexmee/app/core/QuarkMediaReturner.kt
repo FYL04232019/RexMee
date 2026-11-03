@@ -338,7 +338,8 @@ object QuarkMediaReturner {
                 cookie: String?, ua: String?): ReturnOutcome {
         if (!userConfirmed) return ReturnOutcome(false, "没有用户确认，拒绝下架")
         if (hasPending(ctx) || QuarkLibraryPublisher.hasPending(ctx) ||
-            QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx))
+            QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
+            QuarkMediaMaintainer.hasPending(ctx))
             return ReturnOutcome(false, "存在未核实的 Move 任务，禁止继续")
         val current = publishedItems(ctx).singleOrNull {
             it.fileId == plan.record.fileId && it == plan.record
@@ -351,7 +352,8 @@ object QuarkMediaReturner {
         synchronized(QuarkMoveGate.monitor) {
             if (running || QuarkMoveGate.active || hasPending(ctx) ||
                 QuarkLibraryPublisher.hasPending(ctx) || QuarkMoveProbe.hasPending(ctx) ||
-                QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx))
+                QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
+            QuarkMediaMaintainer.hasPending(ctx))
                 return ReturnOutcome(false, "当前还有 Move 操作，禁止并发")
             running = true
             QuarkMoveGate.active = true

@@ -116,7 +116,8 @@ internal class LibraryCarePanel(
             !QuarkMediaReturner.hasPending(activity.applicationContext) &&
             !QuarkMoveProbe.hasPending(activity.applicationContext) &&
             !com.rexmee.app.core.QuarkOrganizeProbe.hasPending(activity.applicationContext) &&
-            !com.rexmee.app.core.QuarkMovieOrganizer.hasPending(activity.applicationContext)
+            !com.rexmee.app.core.QuarkMovieOrganizer.hasPending(activity.applicationContext) &&
+            !com.rexmee.app.core.QuarkMediaMaintainer.hasPending(activity.applicationContext)
     }
 
     private fun selectState() {
