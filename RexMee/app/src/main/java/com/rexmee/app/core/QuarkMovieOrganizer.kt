@@ -37,10 +37,7 @@ object QuarkMovieOrganizer {
         QuarkLibraryPublisher.hasPending(ctx) || QuarkMediaReturner.hasPending(ctx) ||
             QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx)
 
-    /**
-     * Shared Media rules validate both /Media/Movies and /Media/Videos/Movies.
-     * Never guess unrelated deep folders as category roots.
-     */
+    /** Only the canonical /Media/Movies category root is a write destination. */
     fun categoryParent(parent: ScannedCloudItem): Boolean =
         parent.area == "Media" && parent.folder &&
             MediaDirectoryRules.collectionRoot(parent.path, MediaCollectionType.MOVIE)

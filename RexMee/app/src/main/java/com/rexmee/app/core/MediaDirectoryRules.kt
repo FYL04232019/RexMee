@@ -2,13 +2,17 @@ package com.rexmee.app.core
 
 import java.util.Locale
 
-/** One source of truth for media library category paths and standard work folders.
- * Existing /Media/Movies and /Media/Videos/Movies are both valid; the app never
- * assumes that the extra Videos grouping directory must be removed.
+/** Fixed RexMee destination hierarchy based on Plex/Jellyfin naming conventions.
+ * Legacy directories are DISCOVERY SOURCES only, never publish destinations.
  */
 enum class MediaCollectionType { MOVIE, SERIES }
 
 object MediaDirectoryRules {
+    const val MOVIES = "/Media/Movies"
+    const val SHOWS = "/Media/TV Shows"
+    fun canonicalRoot(type: MediaCollectionType): String =
+        if (type == MediaCollectionType.MOVIE) MOVIES else SHOWS
+
     private val movieNames = setOf("movies", "movie", "films")
     private val showNames = setOf("tv shows", "tv show", "shows", "series")
     private val filmFolder = Regex(
@@ -22,8 +26,12 @@ object MediaDirectoryRules {
     fun segments(path: String): List<String> =
         path.split('/').filter { it.isNotBlank() }
 
-    /** Only exact category-root paths, not a coincidental nested Movies name. */
-    fun collectionRoot(path: String, type: MediaCollectionType): Boolean {
+    /** Canonical target is exact, never inferred from the user's existing tree. */
+    fun collectionRoot(path: String, type: MediaCollectionType): Boolean =
+        path == canonicalRoot(type)
+
+    /** Read-only legacy classification for finding content that must be migrated. */
+    fun legacyCollectionRoot(path: String, type: MediaCollectionType): Boolean {
         val nodes = segments(path)
         if (nodes.firstOrNull() != "Media") return false
         val container = when (nodes.size) {
@@ -38,12 +46,22 @@ object MediaDirectoryRules {
         if (!area.complete || area.name != "Media") emptyList()
         else area.entries.filter {
             it.area == "Media" && it.folder && collectionRoot(it.path, type)
-        }.sortedBy { it.path.lowercase(Locale.ROOT) }
+        }
+
+    fun legacyRoots(area: ScannedArea, type: MediaCollectionType): List<ScannedCloudItem> =
+        if (!area.complete || area.name != "Media") emptyList()
+        else area.entries.filter {
+            it.area == "Media" && it.folder &&
+                legacyCollectionRoot(it.path, type) && !collectionRoot(it.path, type)
+        }
 
     fun parentPath(path: String): String = path.substringBeforeLast('/', "")
 
     fun inCollectionWorkFolder(folderPath: String, type: MediaCollectionType): Boolean =
         collectionRoot(parentPath(folderPath), type)
+
+    fun legacyWorkFolder(folderPath: String, type: MediaCollectionType): Boolean =
+        legacyCollectionRoot(parentPath(folderPath), type)
 
     fun movieFolderName(name: String): Boolean =
         name.length in 8..190 && name.all { it.code in 32..126 } &&

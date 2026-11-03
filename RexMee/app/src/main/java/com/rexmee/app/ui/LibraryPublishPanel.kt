@@ -176,10 +176,11 @@ internal class LibraryPublishPanel(
         if (source == null || !snapshot.jointlyScanned ||
             !snapshot.media.complete || !snapshot.library.complete) return
         val valid = snapshot.media.entries
-            .filter { it.folder && QuarkLibraryPublisher.targetMatches(kind, it.path) }
+            .filter { it.folder &&
+                QuarkLibraryPublisher.targetForNewPublication(kind, it.path) }
             .sortedBy { it.path.lowercase(java.util.Locale.ROOT) }
         if (valid.isEmpty()) {
-            status.text = "Media 中没有匹配分类的现有目录。请先在官方网盘中手动建好，再重新扫描。"
+            status.text = "未找到行业标准目标目录；请先使用 Media 正式整理创建目录，再重新扫描。"
             return
         }
         val container = LinearLayout(activity).apply {
@@ -346,7 +347,7 @@ internal class LibraryPublishPanel(
         val file = source ?: return
         val mediaParent = target ?: return
         val preparation = currentOrganize() ?: run {
-            status.text = "请确认 TMDB，并选择已扫描的电影分类目录（例如 /Media/Videos/Movies）。"
+            status.text = "请确认 TMDB，选中 /Media/Movies（标准电影分类根目录）。"
             return
         }
         val action = preparation.operation ?: run {

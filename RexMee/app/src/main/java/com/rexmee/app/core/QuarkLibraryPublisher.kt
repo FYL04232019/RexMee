@@ -77,22 +77,28 @@ object QuarkLibraryPublisher {
         return listOf(PublishFolder(root, area.name)) + route
     }
 
+    /** Read legacy published records too: old Media files must remain returnable. */
     fun targetMatches(type: PublishMediaType, path: String): Boolean {
         val segments = MediaDirectoryRules.segments(path)
         if (segments.firstOrNull() != "Media" || segments.size < 2) return false
         if (segments.any { it.startsWith("RexMee-") }) return false
-        return when (type) {
-            PublishMediaType.MOVIE ->
-                MediaDirectoryRules.collectionRoot(path, MediaCollectionType.MOVIE) ||
-                    MediaDirectoryRules.movieWorkFolder(path)
-            PublishMediaType.SERIES ->
-                MediaDirectoryRules.collectionRoot(path, MediaCollectionType.SERIES) ||
-                    MediaDirectoryRules.seriesWorkFolder(path) ||
-                    (MediaDirectoryRules.season(path) != null &&
-                        MediaDirectoryRules.seriesWorkFolder(
-                            MediaDirectoryRules.parentPath(path)))
+        val category = if (type == PublishMediaType.MOVIE)
+            MediaCollectionType.MOVIE else MediaCollectionType.SERIES
+        var parent = path
+        repeat(4) {
+            if (MediaDirectoryRules.legacyCollectionRoot(parent, category)) return true
+            parent = MediaDirectoryRules.parentPath(parent)
         }
+        return false
     }
+
+    /** New writes can target only the fixed canonical published hierarchy. */
+    fun targetForNewPublication(type: PublishMediaType, path: String): Boolean =
+        when (type) {
+            PublishMediaType.MOVIE -> MediaDirectoryRules.movieWorkFolder(path)
+            PublishMediaType.SERIES -> MediaDirectoryRules.season(path) != null &&
+                MediaDirectoryRules.seriesWorkFolder(MediaDirectoryRules.parentPath(path))
+        }
 
     /** All selected IDs must belong to the same COMPLETE scanner snapshot. */
     fun plan(snapshot: DualScanResult, source: ScannedCloudItem,
@@ -128,7 +134,7 @@ object QuarkLibraryPublisher {
         val to = parents(snapshot.media, target.fid)
         need(source.path == pathOf(from) + "/" + source.name,
             "Library 文件原始路径与 ID 链不一致")
-        need(target.path == pathOf(to) && targetMatches(type, target.path),
+        need(target.path == pathOf(to) && targetForNewPublication(type, target.path),
             "仅允许移动至现有 Media 电影／剧集分类目录")
         need(from.none { it.name == QuarkMoveProbe.FOLDER } &&
             to.none { it.name == QuarkMoveProbe.FOLDER } &&
