@@ -254,79 +254,209 @@ internal class MediaMaintenancePanel(
         val file = selected ?: return
         if (disposed || busy || lookupBusy) return
         val term = englishName.text.toString().trim()
-        val yearValue = year.text.toString().toIntOrNull()
-        if (term.isBlank() || term.length > 180 || yearValue == null ||
-            yearValue !in 1900..2099) {
-            status.text = "请先填写 TMDB 搜索关键词和四位年份"
+        val requestedYear = year.text.toString().toIntOrNull()
+        if (term.isBlank() || term.length > 180 ||
+            requestedYear == null || requestedYear !in 1900..2099) {
+            status.text = "请修正 TMDB 搜索关键词和四位年份"
+            manualMode = true
+            renderSearchMode()
             return
         }
+        searchQueries(file, listOf(term), requestedYear, false)
+    }
+
+    /** Auto lookup is a GET-only discovery action, not an automatic identity binding. */
+    private fun searchQueries(file: ScannedCloudItem, queries: List<String>,
+                              yearHint: Int, automatic: Boolean) {
+        if (disposed || busy || lookupBusy || selected != file ||
+            queries.isEmpty() || yearHint !in 1900..2099) return
         if (!discoverySettings.configured()) {
-            status.text = "请先在设置 → TMDB 配置 Read Access Token"
+            status.text = "未配置 TMDB Token，请先到设置 → TMDB"
+            manualMode = true
+            renderSearchMode()
             return
         }
         val token = try { discoverySettings.token() } catch (_: Exception) {
             status.text = "TMDB Token 无法读取，请检查设置"
+            manualMode = true
+            renderSearchMode()
             return
         }
         val ticket = ++generation
         lookupBusy = true
-        status.text = "正在只读搜索 TMDB 电影候选…"
+        status.text = if (automatic) "已从文件名识别片名和年份，正在自动搜索 TMDB…"
+                      else "正在按修改后的关键词搜索 TMDB…"
         refresh()
         Thread {
-            val result = try {
-                Pair(TmdbMovieLookup.search(MovieIdentity(term, yearValue), token), null)
-            } catch (e: DiscoveryException) {
-                Pair(emptyList<DiscoveryTitle>(), e.type)
-            } catch (_: Exception) {
-                Pair(emptyList<DiscoveryTitle>(), DiscoveryFailure.NETWORK)
+            val byId = LinkedHashMap<Int, DiscoveryTitle>()
+            var failure: DiscoveryFailure? = null
+            for (query in queries.distinct().take(3)) {
+                if (disposed || generation != ticket) break
+                try {
+                    val results = TmdbMovieLookup.search(MovieIdentity(query, yearHint), token)
+                    for (movie in results) {
+                        if (movie.id > 0 && movie.mediaType == "movie")
+                            byId.putIfAbsent(movie.id, movie)
+                    }
+                    // If the query itself produces a strong title+year match,
+                    // stop instead of sending redundant alias searches.
+                    if (results.any { movie ->
+                        movie.year == yearHint.toString() &&
+                            (movie.title.equals(query, ignoreCase = true) ||
+                                movie.originalTitle.equals(query, ignoreCase = true))
+                    }) break
+                } catch (e: DiscoveryException) {
+                    failure = e.type
+                    if (failure == DiscoveryFailure.AUTH ||
+                        failure == DiscoveryFailure.RATE_LIMIT) break
+                } catch (_: Exception) {
+                    failure = DiscoveryFailure.NETWORK
+                }
             }
+            val ranked = MediaAutoMovieQuery.prioritize(byId.values, yearHint)
             activity.runOnUiThread {
-                if (disposed || generation != ticket || selected != file ||
-                    activity.isDestroyed || activity.isFinishing) return@runOnUiThread
+                if (!selectionValid(file, ticket)) return@runOnUiThread
                 lookupBusy = false
                 refresh()
-                if (result.second != null) {
-                    status.text = when(result.second) {
-                        DiscoveryFailure.AUTH -> "TMDB 凭证无效"
-                        DiscoveryFailure.RATE_LIMIT -> "TMDB 请求受限"
-                        else -> "TMDB 网络或结果异常；未确认任何身份"
+                if (ranked.isEmpty()) {
+                    status.text = when (failure) {
+                        DiscoveryFailure.AUTH -> "TMDB Token 无效或未授权，请到设置中检查"
+                        DiscoveryFailure.RATE_LIMIT -> "TMDB 请求受限，请稍后手动搜索"
+                        DiscoveryFailure.UNEXPECTED -> "TMDB 结果无法识别，可手动修正关键词"
+                        DiscoveryFailure.NETWORK -> "TMDB 网络连接失败，可手动重试"
+                        else -> "没有找到可靠候选，请手动修改关键词"
                     }
-                    return@runOnUiThread
+                    manualMode = true
+                    renderSearchMode()
+                } else {
+                    status.text = "已找到 " + ranked.size +
+                        " 个 TMDB 候选，请选择正确作品；尚未自动绑定"
+                    showCandidates(file, ticket, yearHint, ranked, automatic)
                 }
-                if (result.first.isEmpty()) {
-                    status.text = "无可靠 TMDB 电影候选；未绑定"
-                    return@runOnUiThread
-                }
-                val candidates = result.first
-                val labels = candidates.map { candidate ->
-                    candidate.title + " (" + candidate.year + ") · TMDB #" + candidate.id +
-                        (if (candidate.year != yearValue.toString()) " · 年份不同" else "")
-                }.toTypedArray()
-                AlertDialog.Builder(activity)
-                    .setTitle("选择 TMDB 作品（不会自动绑定）")
-                    .setItems(labels) { _, index ->
-                        if (disposed || generation != ticket || selected != file) return@setItems
-                        val movie = candidates[index]
-                        AlertDialog.Builder(activity)
-                            .setTitle("确认 TMDB #" + movie.id)
-                            .setMessage("云端文件：" + file.path +
-                                "\nTMDB 电影：" + movie.title + " (" + movie.year + ")" +
-                                "\n原名：" + movie.originalTitle +
-                                "\n\n只会绑定本机作品身份，不会执行云端 Rename 或 Move。")
-                            .setNegativeButton("取消", null)
-                            .setPositiveButton("确认绑定") { _, _ ->
-                                if (disposed || generation != ticket || selected != file ||
-                                    busy) return@setPositiveButton
-                                status.text = try {
-                                    movieBindings.save(file, movie)
-                                    "TMDB #" + movie.id + " 绑定成功，可核对下方整理计划"
-                                } catch (_: Exception) { "本机 TMDB 绑定保存失败" }
-                                refresh()
-                            }.show()
-                    }
-                    .setNegativeButton("取消", null).show()
             }
         }.start()
+    }
+
+    private fun selectionValid(file: ScannedCloudItem, ticket: Int): Boolean =
+        !disposed && generation == ticket && selected == file &&
+            media?.entries?.contains(file) == true &&
+            !activity.isFinishing && !activity.isDestroyed
+
+    /** Native movie list with poster, localized/original title, year and TMDB ID. */
+    private fun showCandidates(file: ScannedCloudItem, ticket: Int, yearHint: Int,
+                               candidates: List<DiscoveryTitle>, automatic: Boolean) {
+        if (!selectionValid(file, ticket)) return
+        val vertical = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(6), dp(12), dp(8))
+        }
+        val scroll = ScrollView(activity).apply {
+            addView(vertical)
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(if (automatic) "自动识别候选 · 请人工确认" else "TMDB 搜索候选")
+            .setView(scroll)
+            .setNegativeButton("取消", null)
+            .setNeutralButton("修改搜索") { _, _ ->
+                if (selectionValid(file, ticket)) {
+                    manualMode = true
+                    renderSearchMode()
+                }
+            }.create()
+        for (movie in candidates.take(12)) {
+            val line = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(7), dp(4), dp(7))
+                isClickable = true
+                isFocusable = true
+            }
+            val poster = ImageView(activity).apply {
+                setImageResource(com.rexmee.app.R.drawable.ms_image)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+            line.addView(poster, LinearLayout.LayoutParams(dp(62), dp(92)))
+            val labels = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), 0, 0, 0)
+            }
+            labels.addView(ui.text(movie.title, 14f, true))
+            val original = movie.originalTitle.trim().ifBlank { movie.title }
+            labels.addView(ui.caption("原名：" + original))
+            labels.addView(ui.caption("年份：" + movie.year +
+                " · TMDB #" + movie.id +
+                if (movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
+            line.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            line.setOnClickListener {
+                if (!selectionValid(file, ticket)) return@setOnClickListener
+                dialog.dismiss()
+                confirmCandidate(file, ticket, yearHint, movie)
+            }
+            vertical.addView(line, LinearLayout.LayoutParams(-1, -2))
+            vertical.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+            loadCandidatePoster(movie, poster, file, ticket)
+        }
+        dialog.show()
+    }
+
+    private fun loadCandidatePoster(movie: DiscoveryTitle, target: ImageView,
+                                    file: ScannedCloudItem, ticket: Int) {
+        val url = DiscoveryCatalog.posterUrl(movie.posterPath) ?: return
+        try {
+            posterExecutor.execute {
+                var connection: HttpsURLConnection? = null
+                try {
+                    connection = (url.openConnection() as HttpsURLConnection).apply {
+                        requestMethod = "GET"
+                        instanceFollowRedirects = false
+                        connectTimeout = 9000
+                        readTimeout = 9000
+                        useCaches = false
+                    }
+                    if (connection.responseCode != 200) return@execute
+                    val bitmap = connection.inputStream.use { stream ->
+                        val out = ByteArrayOutputStream()
+                        val data = ByteArray(4096)
+                        while (true) {
+                            val count = stream.read(data)
+                            if (count < 0) break
+                            if (out.size() + count > 1024 * 1024) return@execute
+                            out.write(data, 0, count)
+                        }
+                        BitmapFactory.decodeByteArray(out.toByteArray(), 0, out.size())
+                    }
+                    if (bitmap != null) activity.runOnUiThread {
+                        if (selectionValid(file, ticket)) target.setImageBitmap(bitmap)
+                    }
+                } catch (_: Exception) {
+                    // Poster loading failure must not block identity confirmation.
+                } finally { connection?.disconnect() }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // UI has already been disposed; no further poster work.
+        }
+    }
+
+    private fun confirmCandidate(file: ScannedCloudItem, ticket: Int, hintYear: Int,
+                                 movie: DiscoveryTitle) {
+        if (!selectionValid(file, ticket)) return
+        AlertDialog.Builder(activity)
+            .setTitle("人工确认 TMDB #" + movie.id)
+            .setMessage("云端文件：" + file.path +
+                "\n电影：" + movie.title + " (" + movie.year + ")" +
+                "\n原名：" + movie.originalTitle +
+                (if (movie.year != hintYear.toString())
+                    "\n警告：TMDB 年份与文件名推测年份不同，请人工确认" else "") +
+                "\n\n只保存本机 TMDB 绑定，不会执行 Create Folder、Move 或 Rename。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("确认绑定") { _, _ ->
+                if (!selectionValid(file, ticket) || busy) return@setPositiveButton
+                status.text = try {
+                    movieBindings.save(file, movie)
+                    "已确认 TMDB #" + movie.id + "，已生成整理目标预览"
+                } catch (_: Exception) { "本机 TMDB 身份保存失败，云端未修改" }
+                refresh()
+            }.show()
     }
 
     private fun refresh() {
@@ -347,6 +477,7 @@ internal class MediaMaintenancePanel(
         val match = confirmed()
         searchMovie.isEnabled = !disposed && !busy && !lookupBusy &&
             selected != null && a?.complete == true
+        manualToggle.isEnabled = !disposed && !busy && !lookupBusy && selected != null
         identityText.text = if (match == null)
             "未绑定 TMDB ID；片名／年份只用于搜索，不是云端修改授权。"
         else "已确认 TMDB #" + match.tmdbId + " · " + match.title +
