@@ -167,11 +167,26 @@ object QuarkMediaMaintainer {
         }
         need(!conflictAtWork && !newNameConflict,
             "作品文件夹存在同名文件，禁止覆盖或创建第二份")
-        if (file.parentFid != work.fid) return MediaMaintainStep(
+        if (file.parentFid != work.fid) {
+            // Moving only the video while leaving matching subtitles/audio behind
+            // would break playback. Defer such groups to a separate multi-asset workflow.
+            val stem = file.name.substringBeforeLast('.').lowercase(Locale.ROOT)
+            val companionExtensions = setOf("srt", "ass", "ssa", "vtt", "sub",
+                "idx", "sup", "aac", "ac3", "dts", "flac", "mka")
+            need(area.entries.none { other ->
+                other.fid != file.fid && other.parentFid == file.parentFid &&
+                    !other.folder &&
+                    other.name.substringAfterLast('.', "").lowercase(Locale.ROOT) in
+                        companionExtensions &&
+                    (other.name.lowercase(Locale.ROOT).startsWith(stem + ".") ||
+                        other.name.lowercase(Locale.ROOT).startsWith(stem + " -"))
+            }, "源目录存在同名字幕／音轨配套文件，禁止孤立移动视频")
+            return MediaMaintainStep(
             "move", file.path, workPath + "/" + file.name,
             title, releaseYear, folder, targetName,
             work.fid, work.fid, "将同一 FID 的文件移入标准作品目录（不会复制或删除）"
-        )
+            )
+        }
         if (file.name != targetName) return MediaMaintainStep(
             "rename", file.path, workPath + "/" + targetName,
             title, releaseYear, folder, targetName,
