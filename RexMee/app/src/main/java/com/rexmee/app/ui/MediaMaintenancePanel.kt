@@ -2,6 +2,12 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.BitmapFactory
+import android.widget.ImageView
+import android.widget.ScrollView
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+import javax.net.ssl.HttpsURLConnection
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -27,6 +33,8 @@ internal class MediaMaintenancePanel(
     @Volatile private var generation = 0
     private var busy = false
     private var lookupBusy = false
+    private var manualMode = false
+    private val posterExecutor = Executors.newFixedThreadPool(2)
     private val discoverySettings = DiscoverySettingsStore(activity.applicationContext)
     private val movieBindings = MediaMovieBindingStore(activity.applicationContext)
     private var media: ScannedArea? = null
@@ -40,7 +48,11 @@ internal class MediaMaintenancePanel(
     private val selection = ui.caption("尚未选择要整理的 Media 文件。")
     private val planText = ui.caption("先选择 Media 视频，然后人工确认 TMDB 电影身份。")
     private val identityText = ui.caption("尚未绑定 TMDB；手动填写名称不能直接授权网盘改名。")
-    private val searchMovie = ui.action("TMDB · 搜索并确认电影身份") { searchIdentity() }
+    private val searchMovie = ui.action("TMDB · 手动搜索") { searchIdentity() }
+    private val manualToggle = ui.action("手动修正搜索关键词") {
+        manualMode = !manualMode
+        renderSearchMode()
+    }
     private val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val filter = EditText(activity).apply {
         hint = "按文件名／路径筛选 Media 视频"
@@ -102,6 +114,7 @@ internal class MediaMaintenancePanel(
         view.addView(more, LinearLayout.LayoutParams(-1, dp(44)))
         more.visibility = View.GONE
         view.addView(selection.apply { setPadding(0, dp(12), 0, dp(8)) })
+        view.addView(manualToggle, LinearLayout.LayoutParams(-1, dp(44)))
         view.addView(englishName, LinearLayout.LayoutParams(-1, dp(48)))
         view.addView(year, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
@@ -118,12 +131,22 @@ internal class MediaMaintenancePanel(
         listen(filter) { updateCandidates() }
         listen(englishName) { refresh() }
         listen(year) { refresh() }
+        renderSearchMode()
         refresh()
     }
 
     fun dispose() {
         generation++
         disposed = true
+        posterExecutor.shutdownNow()
+    }
+
+    private fun renderSearchMode() {
+        englishName.visibility = if (manualMode) View.VISIBLE else View.GONE
+        year.visibility = if (manualMode) View.VISIBLE else View.GONE
+        searchMovie.visibility = if (manualMode) View.VISIBLE else View.GONE
+        manualToggle.visibility = if (selected != null) View.VISIBLE else View.GONE
+        refresh()
     }
 
     fun acceptScan(area: ScannedArea) {
@@ -137,8 +160,9 @@ internal class MediaMaintenancePanel(
         } else status.text = "Media 扫描不完整，正式整理已禁止。"
         englishName.setText("")
         year.setText("")
+        manualMode = false
         updateCandidates()
-        refresh()
+        renderSearchMode()
     }
 
     private fun updateCandidates() {
@@ -163,14 +187,30 @@ internal class MediaMaintenancePanel(
                 generation++ // previous TMDB dialog must never bind this different source
                 lookupBusy = false
                 selected = file
-                val inferred = MediaNaming.movieIdentity(file.name)
-                val title = inferred?.title?.takeIf {
-                    it.all { c -> c.code in 32..126 }
-                }.orEmpty()
-                englishName.setText(title)
-                year.setText(inferred?.year?.toString().orEmpty())
+                val hints = MediaAutoMovieQuery.infer(
+                    file.name, MediaDirectoryRules.parentPath(file.path))
+                englishName.setText(hints?.primaryTitle.orEmpty())
+                year.setText(hints?.year?.toString().orEmpty())
                 selection.text = "当前选择：" + file.path +
-                    "\nFID：" + file.fid + "；请人工核实片名与年份。"
+                    "\nFID：" + file.fid +
+                    (if (hints != null) "\n自动提取：" +
+                        hints.primaryTitle + " (" + hints.year + ")"
+                     else "\n无法可靠提取标题／年份，请手动修正搜索")
+                val existing = movieBindings.read(file)
+                manualMode = existing == null && hints == null
+                renderSearchMode()
+                when {
+                    existing != null ->
+                        status.text = "已确认 TMDB #" + existing.tmdbId + "，无需重复搜索"
+                    hints == null ->
+                        status.text = "无法可靠识别电影名或年份，请手动搜索 TMDB"
+                    !discoverySettings.configured() -> {
+                        status.text = "已自动识别，但尚未配置 TMDB Token；请到设置 → TMDB"
+                        manualMode = true
+                        renderSearchMode()
+                    }
+                    else -> searchQueries(file, hints.queries, hints.year, true)
+                }
                 refresh()
             }
             list.addView(button, LinearLayout.LayoutParams(-1, dp(44)).apply {
