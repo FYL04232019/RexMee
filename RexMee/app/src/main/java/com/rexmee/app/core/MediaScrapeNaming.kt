@@ -42,8 +42,8 @@ object MediaScrapeNaming {
         val raw = sourceName.substringBeforeLast('.')
 
         val ids = idPattern.findAll(raw).toList()
-        require(ids.all {
-            it.groupValues[1].ifBlank { it.groupValues[2] }.toIntOrNull() == tmdbId
+        require(ids.all { hit ->
+            hit.groupValues[1].ifBlank { hit.groupValues[2] }.toIntOrNull() == tmdbId
         }) { "原名包含不同的 TMDB ID，请先核对资源身份" }
         val suffix = if (raw == folder) "" else if (raw.startsWith(folder + " - ")) {
             raw.removePrefix(folder + " - ").trim()
