@@ -53,8 +53,13 @@ internal class LibraryMovieMatchPanel(
 
     fun previewFor(file: ScannedCloudItem): String? {
         val match = bindings.read(file) ?: return null
-        val folder = MediaScrapeNaming.propose(file.name,
-            match.originalTitle.ifBlank { match.title }, match.year.toInt(), match.id).folder
+        val folder = try {
+            MediaScrapeNaming.propose(file.name,
+                match.originalTitle.ifBlank { match.title },
+                match.year.toInt(), match.id).folder
+        } catch (_: IllegalArgumentException) {
+            "源文件名需要人工复核，暂不允许正式整理"
+        }
         return "TMDB 人工确认：#" + match.id + " · " + match.title + " (" + match.year +
             ")\n整理预览：" + folder + "（仅预览，不修改网盘）"
     }

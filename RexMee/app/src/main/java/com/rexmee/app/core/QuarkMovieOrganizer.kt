@@ -231,6 +231,7 @@ object QuarkMovieOrganizer {
 
     fun readyForPublication(ctx: Context, draft: LibraryPublishDraft): Boolean {
         if (draft.type != PublishMediaType.MOVIE) return true
+        if (draft.source.size == null || draft.source.size < 0L) return false
         return try {
             LibraryResourcePolicy.requirePublishable(ctx, draft.source)
             val match = LibraryMovieBindingStore(ctx).read(draft.source) ?: return false
