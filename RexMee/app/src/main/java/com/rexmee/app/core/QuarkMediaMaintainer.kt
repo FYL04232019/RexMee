@@ -1,6 +1,7 @@
 package com.rexmee.app.core
 
 import android.content.Context
+import com.rexmee.app.storage.MediaMovieBindingStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -104,32 +105,24 @@ object QuarkMediaMaintainer {
             MediaDirectoryRules.video(file.name), "来源必须是唯一已扫描的 Media 视频文件")
         need(file.path.split('/').none { it.startsWith("RexMee-") },
             "隔离测试区中的文件不得参与正式整理")
-        val title = englishTitle.trim()
-        need(releaseYear in 1900..2099 &&
-            title.isNotEmpty() && title.length <= 130 &&
-            title.all { it.code in 32..126 } &&
-            title.any { it in 'A'..'Z' || it in 'a'..'z' } &&
-            MediaNaming.safeComponent(title) == title &&
-            !unsafe.containsMatchIn(title), "请明确填写安全的英文片名与四位年份")
-        val parsed = MediaNaming.movieIdentity(file.name)
-        need(MediaNaming.episodeIdentity(file.name) == null &&
-            (parsed == null || parsed.year == releaseYear),
-            "文件名含剧集信息或年份与人工确认年份冲突")
-        val folder = MediaNaming.movieFolder(MovieIdentity(title, releaseYear))
-        need(MediaDirectoryRules.movieFolderName(folder),
-            "标准电影文件夹名称不符合规则")
-        val ext = file.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        val raw = file.name.substringBeforeLast('.')
-        val year = yearToken.find(raw)
-        val suffix = if (year == null) "" else raw.substring(year.range.last + 1)
-            .trim(' ', '.', '_', '-')
-        need(suffix.length <= 95 && !unsafe.containsMatchIn(suffix) &&
-            suffix.none { it.isISOControl() }, "源文件发布信息过长或包含非法字符")
-        val suffixPrefix = if (suffix.startsWith("{") || suffix.startsWith("["))
-            " " else " - "
-        val targetName = folder +
-            (if (suffix.isEmpty()) "" else suffixPrefix + suffix) + "." + ext
-        need(targetName.length <= 240, "标准文件名过长")
+        // The cloud-write path may NOT trust a typed title/year as identity.
+        // A previously confirmed TMDB result is pinned to this exact Media FID.
+        val confirmed = MediaMovieBindingStore(ctx).read(file)
+            ?: throw MediaMaintainBlocked("请先搜索 TMDB 并人工确认此 Media 文件的作品 ID")
+        val title = try {
+            MediaScrapeNaming.safeTitle(confirmed.originalTitle.ifBlank { confirmed.title })
+        } catch (e: IllegalArgumentException) {
+            throw MediaMaintainBlocked(e.message ?: "TMDB 作品标题不能用于标准目录")
+        }
+        need(title == englishTitle.trim() && releaseYear == confirmed.year,
+            "待操作身份与本机 TMDB 绑定不一致，禁止仅凭手填片名／年份整理")
+        val naming = try {
+            MediaScrapeNaming.propose(file.name, title, confirmed.year, confirmed.tmdbId)
+        } catch (e: IllegalArgumentException) {
+            throw MediaMaintainBlocked(e.message ?: "文件名或版本信息不能安全标准化")
+        }
+        val folder = naming.folder
+        val targetName = naming.filename
         val workPath = MediaDirectoryRules.MOVIES + "/" + folder
         // Move target must be a canonical work folder even if original is
         // /Media/Videos/Movies, a flat category directory or another folder.
@@ -159,19 +152,7 @@ object QuarkMediaMaintainer {
         val work = matchingFolders.single()
         need(work.folder && work.path == workPath,
             "同名目标不是标准作品文件夹")
-        // Sidecars must remain paired with their main video. A single-file
-        // move OR rename would orphan matching external subtitles / audio.
-        val originalStem = file.name.substringBeforeLast('.').lowercase(Locale.ROOT)
-        val sidecarExtensions = setOf("srt", "ass", "ssa", "vtt", "sub",
-            "idx", "sup", "aac", "ac3", "dts", "flac", "mka")
-        val hasSidecars = area.entries.any { other ->
-            other.fid != file.fid && other.parentFid == file.parentFid &&
-                !other.folder &&
-                other.name.substringAfterLast('.', "").lowercase(Locale.ROOT) in
-                    sidecarExtensions &&
-                (other.name.lowercase(Locale.ROOT).startsWith(originalStem + ".") ||
-                    other.name.lowercase(Locale.ROOT).startsWith(originalStem + " -"))
-        }
+        val companions = MediaCompanionInspector.inspect(area, file)
         val conflictAtWork = area.entries.any {
             it.parentFid == work.fid && it.name == file.name && it.fid != file.fid
         }
@@ -181,15 +162,16 @@ object QuarkMediaMaintainer {
         need(!conflictAtWork && !newNameConflict,
             "作品文件夹存在同名文件，禁止覆盖或创建第二份")
         if (file.parentFid != work.fid) {
-            need(!hasSidecars, "源目录存在同名字幕／音轨配套文件，禁止孤立移动视频")
+            need(companions.safeForSingleVideoWrite,
+                companions.reason ?: "检测到配套文件，拒绝孤立 Move")
             return MediaMaintainStep(
             "move", file.path, workPath + "/" + file.name,
             title, releaseYear, folder, targetName,
             work.fid, work.fid, "将同一 FID 的文件移入标准作品目录（不会复制或删除）"
             )
         }
-        need(!hasSidecars || file.name == targetName,
-            "存在与视频文件名绑定的外挂字幕／音轨，禁止只重命名视频")
+        need(file.name == targetName || companions.safeForSingleVideoWrite,
+            companions.reason ?: "存在关联配套文件，禁止只重命名视频")
         if (file.name != targetName) return MediaMaintainStep(
             "rename", file.path, workPath + "/" + targetName,
             title, releaseYear, folder, targetName,
@@ -307,7 +289,7 @@ object QuarkMediaMaintainer {
     }
 
     private fun record(source: ScannedCloudItem?, area: ScannedArea,
-                       step: MediaMaintainStep, tracked: Boolean): JSONObject =
+                       step: MediaMaintainStep, tracked: Boolean, tmdbId: Int): JSONObject =
         JSONObject().put("operation", step.operation)
             .put("fileId", source?.fid ?: "")
             .put("oldPath", source?.path ?: "")
@@ -321,7 +303,7 @@ object QuarkMediaMaintainer {
             .put("movieFolder", step.movieFolder)
             .put("newName", step.filename)
             .put("title", step.title).put("year", step.year)
-            .put("tracked", tracked)
+            .put("tmdbId", tmdbId).put("tracked", tracked)
             .put("startedAt", System.currentTimeMillis())
 
     private fun verify(ctx: Context, record: JSONObject,
@@ -395,6 +377,12 @@ object QuarkMediaMaintainer {
                                 it.name == record.getString("oldName")
                         }, "文件 Rename 的新名称、旧名称或父目录不能确定")
                 }
+                val before = ScannedCloudItem("Media", fid,
+                    record.getString("parentId"), old,
+                    record.getString("oldName"), false, size)
+                need(MediaMovieBindingStore(ctx).migrateVerified(
+                    before, result, record.getInt("tmdbId")),
+                    "云端已完成操作，但 TMDB 文件身份无法同步，继续锁定")
                 need(migratePublication(ctx, record,
                     MediaDirectoryRules.parentPath(result.path), result.name),
                     "云端已完成操作，但本机发布记录无法同步，继续锁定")
@@ -438,8 +426,11 @@ object QuarkMediaMaintainer {
             } else prepare(ctx, freshArea, source, step.title, step.year)
             need(checkStep == step && checkStep.operation == operation,
                 "重新核实的动作已与确认页面不同，不允许执行")
+            val matchId = if (source == null) 0 else
+                MediaMovieBindingStore(ctx).read(source)?.tmdbId
+                    ?: throw MediaMaintainBlocked("TMDB 绑定已变化，停止云端写入")
             val tracked = if (source == null) false else validatePublished(ctx, source)
-            r = record(source, freshArea, step, tracked)
+            r = record(source, freshArea, step, tracked, matchId)
             if (operation == "mkdir_root" || operation == "mkdir_work") {
                 val newFolderName = step.to.substringAfterLast('/')
                 data = JSONObject().put("pdir_fid", step.rootId)
