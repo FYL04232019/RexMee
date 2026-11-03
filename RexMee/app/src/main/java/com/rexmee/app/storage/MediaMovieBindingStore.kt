@@ -2,6 +2,7 @@ package com.rexmee.app.storage
 
 import android.content.Context
 import com.rexmee.app.core.DiscoveryTitle
+import com.rexmee.app.storage.ConfirmedMovieMatch
 import com.rexmee.app.core.ScannedCloudItem
 import org.json.JSONObject
 
@@ -46,6 +47,30 @@ internal class MediaMovieBindingStore(context: Context) {
         check(prefs.edit().putString(key(file.fid), j.toString()).commit()) {
             "TMDB 绑定无法持久保存"
         }
+    }
+
+    /** Import an already manually confirmed Library identity after cloud-verified Move. */
+    fun importVerifiedPublication(before: ScannedCloudItem,
+                                  after: ScannedCloudItem,
+                                  match: ConfirmedMovieMatch): Boolean {
+        if (before.area != "Library" || after.area != "Media" ||
+            before.folder || after.folder ||
+            before.fid != after.fid || before.name != after.name ||
+            before.size != after.size || after.size == null || match.id <= 0 ||
+            match.year.toIntOrNull() !in 1900..2099 ||
+            after.path != after.path.substringBeforeLast('/') + "/" + after.name)
+            return false
+        val existing = prefs.getString(key(after.fid), null)
+        if (existing != null) return read(after)?.let {
+            it.tmdbId == match.id && it.year == match.year.toInt()
+        } ?: false
+        val j = JSONObject().put("fid", after.fid)
+            .put("name", after.name).put("parentFid", after.parentFid)
+            .put("path", after.path).put("size", after.size)
+            .put("tmdbId", match.id).put("title", match.title)
+            .put("originalTitle", match.originalTitle)
+            .put("year", match.year.toInt()).put("verifiedAt", System.currentTimeMillis())
+        return prefs.edit().putString(key(after.fid), j.toString()).commit()
     }
 
     /** Used only after full cloud GET confirms an unchanged FID and file size. */

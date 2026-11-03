@@ -1,6 +1,8 @@
 package com.rexmee.app.core
 
 import android.content.Context
+import com.rexmee.app.storage.LibraryMovieBindingStore
+import com.rexmee.app.storage.MediaMovieBindingStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -319,6 +321,16 @@ object QuarkLibraryPublisher {
     }
 
     private fun publishRecord(ctx: Context, draft: LibraryPublishDraft): Boolean {
+        // The same confirmed TMDB ID accompanies the FID from Library to Media.
+        // This method is invoked only after an independent successful cloud GET.
+        if (draft.type == PublishMediaType.MOVIE) {
+            val match = LibraryMovieBindingStore(ctx).read(draft.source) ?: return false
+            val moved = ScannedCloudItem("Media", draft.source.fid, draft.target.fid,
+                draft.target.path + "/" + draft.source.name,
+                draft.source.name, false, draft.source.size)
+            if (!MediaMovieBindingStore(ctx).importVerifiedPublication(
+                draft.source, moved, match)) return false
+        }
         val summary = JSONObject()
             .put("fileId", draft.source.fid)
             .put("fileName", draft.source.name)
