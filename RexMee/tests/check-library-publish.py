@@ -33,7 +33,7 @@ for s in ['/file/delete', '/file/rename', '/file/copy',
 for s in ['approved.isChecked', 'setPositiveButton("确认真实上架")',
           'QuarkLibraryPublisher.execute(activity.applicationContext',
           'QuarkLibraryPublisher.reconcile(activity.applicationContext',
-          'targetForNewPublication(kind, it.path)', 'draft, approved.isChecked, cookie, ua)']:
+          'targetForNewPublication(kind, item.path)', 'draft, approved.isChecked, cookie, ua)']:
     assert s in panel, s
 assert 'onScan: (DualScanResult) -> Unit' in scanner
 assert 'onLibraryFileTap: (ScannedCloudItem) -> Unit' in scanner
