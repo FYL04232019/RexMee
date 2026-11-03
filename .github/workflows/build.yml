@@ -98,6 +98,7 @@ jobs:
           python3 tests/check-media-inventory-audit.py
           python3 tests/check-canonical-media-maintenance.py
           python3 tests/check-media-scrape-identity.py
+          python3 tests/check-auto-tmdb-candidates.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

@@ -46,8 +46,10 @@ for forbidden in ['requestMethod = "POST"', '/file/move', '/file/rename', '/file
         assert forbidden not in readOnly,forbidden
 gradle=(r/'app/build.gradle.kts').read_text()
 wf=(r.parent/'.github/workflows/build.yml').read_text()
-assert 'versionCode = 89' in gradle
-assert 'versionName = "0.6.52-m6-26-scrape-ready"' in gradle
+import re
+m = re.search(r'versionCode\s*=\s*(\d+)', gradle)
+assert m and int(m.group(1)) >= 89
+assert 'versionName = "0.6.' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-scrape-identity.py' in wf
 print('PASS M6-26: metadata-first movie naming, TMDB identity migration, sidecar guards')
