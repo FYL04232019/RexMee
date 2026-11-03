@@ -1,0 +1,77 @@
+package com.rexmee.app.storage
+
+import android.content.Context
+import com.rexmee.app.core.DiscoveryTitle
+import com.rexmee.app.core.ScannedCloudItem
+import org.json.JSONObject
+
+/** A human-verified TMDB movie ID pinned to a single exact Media FID/path/size. */
+internal data class MediaMovieMatch(
+    val tmdbId: Int, val title: String, val originalTitle: String, val year: Int
+)
+
+internal class MediaMovieBindingStore(context: Context) {
+    private val prefs = context.getSharedPreferences("rexmee.media.movie-match.v1", Context.MODE_PRIVATE)
+    private fun key(fid: String) = "tmdb:" + fid
+
+    fun read(file: ScannedCloudItem): MediaMovieMatch? {
+        if (file.area != "Media" || file.folder || file.size == null) return null
+        val raw = prefs.getString(key(file.fid), null) ?: return null
+        return try {
+            val j = JSONObject(raw)
+            if (j.optString("fid") != file.fid ||
+                j.optString("name") != file.name ||
+                j.optString("path") != file.path ||
+                j.optString("parentFid") != file.parentFid ||
+                j.optLong("size", -1) != file.size) return null
+            val id = j.optInt("tmdbId")
+            val year = j.optInt("year")
+            val title = j.optString("title").trim()
+            if (id <= 0 || year !in 1900..2099 || title.isBlank()) null
+            else MediaMovieMatch(id, title, j.optString("originalTitle").trim(), year)
+        } catch (_: Exception) { null }
+    }
+
+    fun save(file: ScannedCloudItem, match: DiscoveryTitle) {
+        require(file.area == "Media" && !file.folder &&
+            file.fid.isNotBlank() && file.size != null)
+        require(match.mediaType == "movie" && match.id > 0 &&
+            match.title.isNotBlank() && Regex("^(19|20)\\d{2}$").matches(match.year))
+        val j = JSONObject().put("fid", file.fid)
+            .put("parentFid", file.parentFid).put("path", file.path)
+            .put("name", file.name).put("size", file.size)
+            .put("tmdbId", match.id).put("title", match.title.take(180))
+            .put("originalTitle", match.originalTitle.take(180))
+            .put("year", match.year.toInt()).put("verifiedAt", System.currentTimeMillis())
+        check(prefs.edit().putString(key(file.fid), j.toString()).commit()) {
+            "TMDB 绑定无法持久保存"
+        }
+    }
+
+    /** Used only after full cloud GET confirms an unchanged FID and file size. */
+    fun migrateVerified(before: ScannedCloudItem, after: ScannedCloudItem,
+                        expectedId: Int): Boolean {
+        if (before.area != "Media" || after.area != "Media" ||
+            before.folder || after.folder || expectedId <= 0 ||
+            before.fid != after.fid || before.size != after.size ||
+            before.fid.isBlank() || before.size == null) return false
+        val raw = prefs.getString(key(before.fid), null) ?: return false
+        return try {
+            val j = JSONObject(raw)
+            if (j.optString("fid") != before.fid ||
+                j.optLong("size", -1) != before.size ||
+                j.optInt("tmdbId") != expectedId) return false
+            val old = j.optString("path") == before.path &&
+                j.optString("name") == before.name &&
+                j.optString("parentFid") == before.parentFid
+            val current = j.optString("path") == after.path &&
+                j.optString("name") == after.name &&
+                j.optString("parentFid") == after.parentFid
+            if (!old && !current) return false
+            if (current) return true
+            j.put("path", after.path).put("name", after.name)
+                .put("parentFid", after.parentFid).put("migratedAt", System.currentTimeMillis())
+            prefs.edit().putString(key(before.fid), j.toString()).commit()
+        } catch (_: Exception) { false }
+    }
+}
