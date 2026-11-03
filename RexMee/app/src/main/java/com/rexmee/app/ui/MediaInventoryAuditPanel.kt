@@ -20,7 +20,8 @@ import com.rexmee.app.core.ScannedArea
 internal class MediaInventoryAuditPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
-    private val colors: RexMeeColors
+    private val colors: RexMeeColors,
+    private val onAreaScanned: (ScannedArea) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -40,8 +41,8 @@ internal class MediaInventoryAuditPanel(
     init {
         view.addView(ui.subheading("Media · 存量资源审计"))
         view.addView(ui.caption("先审计 Media 现有目录，再制定整理计划。" +
-            "同时支持 /Media/Movies 和 /Media/Videos/Movies 等真实分类布局。" +
-            "仅报告目录、命名和冲突问题；不会 Rename、Move、删除或撤销已发布资源。")
+            "固定目标为 /Media/Movies 和 /Media/TV Shows。" +
+            "旧目录只作为迁移来源；报告不会直接执行文件操作。")
             .apply { setPadding(0, dp(8), 0, dp(12)) })
         view.addView(scanButton, LinearLayout.LayoutParams(-1, dp(48)))
         view.addView(status.apply { setPadding(0, dp(10), 0, dp(8)) })
@@ -88,6 +89,7 @@ internal class MediaInventoryAuditPanel(
                 scanning = false
                 scanButton.isEnabled = true
                 report = MediaInventoryAuditor.audit(snapshot.media)
+                onAreaScanned(snapshot.media)
                 render()
             }
         }.start()
@@ -104,10 +106,11 @@ internal class MediaInventoryAuditPanel(
             moreButton.visibility = View.GONE
             return
         }
-        roots.text = "电影根目录（" + r.movieRoots.size + "）：\n" +
-            (r.movieRoots.takeIf { it.isNotEmpty() }?.joinToString("\n") ?: "未识别") +
-            "\n剧集根目录（" + r.seriesRoots.size + "）：\n" +
-            (r.seriesRoots.takeIf { it.isNotEmpty() }?.joinToString("\n") ?: "未识别")
+        roots.text = "标准电影目录：/Media/Movies" +
+            (if (r.movieRoots.contains("/Media/Movies")) " · 已存在" else " · 待创建") +
+            "\n标准剧集目录：/Media/TV Shows" +
+            (if (r.seriesRoots.contains("/Media/TV Shows")) " · 已存在" else " · 待创建") +
+            "\n旧目录只作为迁移来源，不作为目标标准。"
         summary.text = "视频文件 " + r.videoCount +
             " · 已识别规范 " + r.conformingCount +
             " · 待审核 " + r.reviewCount +

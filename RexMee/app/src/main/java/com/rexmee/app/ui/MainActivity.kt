@@ -118,6 +118,7 @@ class MainActivity : Activity() {
     private var activeQuarkBrowser: QuarkNativeBrowserPanel? = null
     private var activeDualLibraryScan: LibraryMediaScanPanel? = null
     private var activeMediaInventoryAudit: MediaInventoryAuditPanel? = null
+    private var activeMediaMaintenance: MediaMaintenancePanel? = null
     private var activeLibraryPublisher: LibraryPublishPanel? = null
     private var activeLibraryCare: LibraryCarePanel? = null
     private var activeMediaReturner: MediaReturnPanel? = null
@@ -213,6 +214,8 @@ class MainActivity : Activity() {
         activeDualLibraryScan = null
         activeMediaInventoryAudit?.dispose()
         activeMediaInventoryAudit = null
+        activeMediaMaintenance?.dispose()
+        activeMediaMaintenance = null
         activeDiscoveryPanel?.dispose()
         activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
@@ -490,6 +493,8 @@ class MainActivity : Activity() {
         activeDualLibraryScan = null
         activeMediaInventoryAudit?.dispose()
         activeMediaInventoryAudit = null
+        activeMediaMaintenance?.dispose()
+        activeMediaMaintenance = null
         activeDiscoveryPanel?.dispose()
         activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
@@ -2693,10 +2698,16 @@ class MainActivity : Activity() {
 
     private fun showOrganize() {
         val ui = HubWidgets(this, palette)
-        // Media-first: inventory review precedes any Library preparation.
-        val audit = MediaInventoryAuditPanel(this, ui, palette)
+        // Fixed standard hierarchy: real Media organization precedes Library publishing.
+        val maintenance = MediaMaintenancePanel(this, ui, palette)
+        activeMediaMaintenance = maintenance
+        val audit = MediaInventoryAuditPanel(this, ui, palette,
+            onAreaScanned = { maintenance.acceptScan(it) })
         activeMediaInventoryAudit = audit
         content.addView(audit.view, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(16)
+        })
+        content.addView(maintenance.view, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(16)
         })
         val publisher = LibraryPublishPanel(this, ui, palette)
@@ -2709,7 +2720,10 @@ class MainActivity : Activity() {
                 publisher.acceptScan(it)
                 returner.acceptScan(it)
             },
-            onMediaAreaScanned = { audit.acceptScan(it) },
+            onMediaAreaScanned = {
+                audit.acceptScan(it)
+                maintenance.acceptScan(it)
+            },
             onLibraryFileTap = {
                 care.selectSource(it)
                 publisher.selectSource(it)
