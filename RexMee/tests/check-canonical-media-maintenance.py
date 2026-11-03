@@ -56,8 +56,10 @@ for text in other:
     assert 'QuarkMediaMaintainer.hasPending(ctx)' in text
 for name in ('LibraryCarePanel','MediaReturnPanel','LibraryPublishPanel'):
     assert 'QuarkMediaMaintainer.hasPending(' in read('ui/'+name+'.kt')
-assert 'versionCode = 88' in gradle
-assert 'versionName = "0.6.51-m6-25-canonical-media"' in gradle
+import re
+version = re.search(r'versionCode\s*=\s*(\d+)', gradle)
+assert version and int(version.group(1)) >= 88
+assert 'versionName = "0.6.' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-canonical-media-maintenance.py' in wf
 print("PASS M6-25: canonical Media destinations, confirmed one-step cloud maintenance, recovery")
