@@ -9,6 +9,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.FrameLayout
+import android.view.View
 
 /** UI-03: theme-aware panels shared by Sources, Drives, Organize and AI.
  * Presentation only: all persistent data and side effects remain in their existing owners.
@@ -26,6 +27,31 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
     fun heading(value: String) = text(value, 21f, true).apply { setPadding(0, px(5), 0, px(6)) }
     fun subheading(value: String) = text(value, 16f, true)
     fun caption(value: String) = text(value, 12f, secondary = true)
+    /** A real collapsed section: hidden rows are not visible or focusable until opened. */
+    fun collapsible(title: String, body: View, initiallyExpanded: Boolean = false): LinearLayout {
+        val host = panel()
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+        }
+        val label = subheading(title)
+        val toggle = caption("")
+        header.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(toggle)
+        host.addView(header, LinearLayout.LayoutParams(-1, px(42)))
+        host.addView(body, LinearLayout.LayoutParams(-1, -2))
+        fun display(expanded: Boolean) {
+            body.visibility = if (expanded) View.VISIBLE else View.GONE
+            toggle.text = if (expanded) "收起  ▴" else "展开  ▾"
+            header.contentDescription = title + if (expanded) "，已展开，点击收起" else "，已收起，点击展开"
+            header.isSelected = expanded
+        }
+        display(initiallyExpanded)
+        header.setOnClickListener { display(body.visibility != View.VISIBLE) }
+        return host
+    }
     fun panel(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = roundedFill(context, colors.surface, 16f)
