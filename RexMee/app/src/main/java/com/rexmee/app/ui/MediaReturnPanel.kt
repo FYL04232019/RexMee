@@ -25,7 +25,8 @@ import com.rexmee.app.core.ScannedCloudItem
 internal class MediaReturnPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
-    private val colors: RexMeeColors
+    private val colors: RexMeeColors,
+    private val onCloudMutation: () -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -73,6 +74,8 @@ internal class MediaReturnPanel(
         view.addView(reconcileButton, LinearLayout.LayoutParams(-1, dp(48)))
         refresh()
     }
+
+    fun isRunning() = busy
 
     fun dispose() {
         generation++
@@ -236,6 +239,7 @@ internal class MediaReturnPanel(
 
     private fun submit(plan: ReturnPlan) {
         if (disposed || busy) return
+        onCloudMutation()
         val ticket = ++generation
         busy = true
         refresh()

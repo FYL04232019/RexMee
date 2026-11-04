@@ -27,7 +27,9 @@ import com.rexmee.app.storage.MediaMovieMatch
 internal class MediaMaintenancePanel(
     private val activity: Activity,
     private val ui: HubWidgets,
-    private val colors: RexMeeColors
+    private val colors: RexMeeColors,
+    private val onCloudMutation: () -> Unit = {},
+    private val onFileSelected: (String) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -151,6 +153,15 @@ internal class MediaMaintenancePanel(
     }
     fun isRunning() = busy || lookupBusy
 
+    /** Restore selection only when present in an accepted complete Media scan. */
+    fun restoreSelection(fid: String) {
+        if (media?.complete != true) return
+        val file = media?.entries?.singleOrNull {
+            it.fid == fid && !it.folder && MediaDirectoryRules.video(it.name)
+        } ?: return
+        if (!disposed && !busy) selectFile(file)
+    }
+
     private fun renderSearchMode() {
         englishName.visibility = if (manualMode) View.VISIBLE else View.GONE
         year.visibility = if (manualMode) View.VISIBLE else View.GONE
@@ -192,43 +203,46 @@ internal class MediaMaintenancePanel(
         val end = minOf(shown + pageSize, files.size)
         for (i in shown until end) {
             val file = files[i]
-            val button = ui.action("选择：" + file.name) {
-                if (disposed || busy || media?.entries?.contains(file) != true) return@action
-                generation++ // previous TMDB dialog must never bind this different source
-                lookupBusy = false
-                selected = file
-                val hints = MediaAutoMovieQuery.infer(
-                    file.name, MediaDirectoryRules.parentPath(file.path))
-                englishName.setText(hints?.primaryTitle.orEmpty())
-                year.setText(hints?.year?.toString().orEmpty())
-                selection.text = "当前选择：" + file.path +
-                    "\nFID：" + file.fid +
-                    (if (hints != null) "\n自动提取：" +
-                        hints.primaryTitle + " (" + hints.year + ")"
-                     else "\n无法可靠提取标题／年份，请手动修正搜索")
-                val existing = movieBindings.read(file)
-                manualMode = existing == null && hints == null
-                renderSearchMode()
-                when {
-                    existing != null ->
-                        status.text = "已确认 TMDB #" + existing.tmdbId + "，无需重复搜索"
-                    hints == null ->
-                        status.text = "无法可靠识别电影名或年份，请手动搜索 TMDB"
-                    !discoverySettings.configured() -> {
-                        status.text = "已自动识别，但尚未配置 TMDB Token；请到设置 → TMDB"
-                        manualMode = true
-                        renderSearchMode()
-                    }
-                    else -> searchQueries(file, hints.queries, hints.year, true)
-                }
-                refresh()
-            }
+            val button = ui.action("选择：" + file.name) { selectFile(file) }
             list.addView(button, LinearLayout.LayoutParams(-1, dp(44)).apply {
                 bottomMargin = dp(5)
             })
         }
         shown = end
         more.visibility = if (shown < files.size) View.VISIBLE else View.GONE
+    }
+
+    private fun selectFile(file: ScannedCloudItem) {
+        if (disposed || busy || media?.entries?.contains(file) != true) return
+        generation++
+        lookupBusy = false
+        selected = file
+        onFileSelected(file.fid)
+        val hints = MediaAutoMovieQuery.infer(
+            file.name, MediaDirectoryRules.parentPath(file.path))
+        englishName.setText(hints?.primaryTitle.orEmpty())
+        year.setText(hints?.year?.toString().orEmpty())
+        selection.text = "当前选择：" + file.path +
+            "\nFID：" + file.fid +
+            (if (hints != null) "\n自动提取：" +
+                hints.primaryTitle + " (" + hints.year + ")"
+             else "\n无法可靠提取标题／年份，请手动修正搜索")
+        val existing = movieBindings.read(file)
+        manualMode = existing == null && hints == null
+        renderSearchMode()
+        when {
+            existing != null ->
+                status.text = "已确认 TMDB #" + existing.tmdbId + "，无需重复搜索"
+            hints == null ->
+                status.text = "无法可靠识别电影名或年份，请手动搜索 TMDB"
+            !discoverySettings.configured() -> {
+                status.text = "已自动识别，但尚未配置 TMDB Token；请到设置 → TMDB"
+                manualMode = true
+                renderSearchMode()
+            }
+            else -> searchQueries(file, hints.queries, hints.year, true)
+        }
+        refresh()
     }
 
     private fun confirmed(): MediaMovieMatch? =
@@ -579,6 +593,7 @@ internal class MediaMaintenancePanel(
 
     private fun startRoot(area: ScannedArea, type: MediaCollectionType) {
         if (disposed || busy) return
+        onCloudMutation()
         val ticket = ++generation
         busy = true
         refresh()
@@ -656,6 +671,7 @@ internal class MediaMaintenancePanel(
     private fun startMovie(area: ScannedArea, file: ScannedCloudItem,
                            title: String, releaseYear: Int) {
         if (disposed || busy) return
+        onCloudMutation()
         val ticket = ++generation
         busy = true
         refresh()

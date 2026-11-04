@@ -122,6 +122,8 @@ internal class LibraryMediaScanPanel(
         more("Library"); more("Media"); more("Preview")
     }
 
+    fun isRunning() = scanning
+
     fun dispose() {
         generation++
         disposed = true

@@ -39,7 +39,8 @@ import com.rexmee.app.storage.LibraryMovieBindingStore
 internal class LibraryPublishPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
-    private val colors: RexMeeColors
+    private val colors: RexMeeColors,
+    private val onCloudMutation: () -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -108,6 +109,8 @@ internal class LibraryPublishPanel(
         view.addView(recoveryButton, LinearLayout.LayoutParams(-1, dp(48)))
         refresh()
     }
+
+    fun isRunning() = busy
 
     fun dispose() {
         generation++
@@ -383,6 +386,7 @@ internal class LibraryPublishPanel(
     private fun submitOrganize(scan: DualScanResult, file: ScannedCloudItem,
                                parent: ScannedCloudItem) {
         if (disposed || busy) return
+        onCloudMutation()
         val ticket = ++generation
         busy = true
         refresh()
@@ -470,6 +474,7 @@ internal class LibraryPublishPanel(
 
     private fun submit(draft: LibraryPublishDraft) {
         if (disposed || busy || !approved.isChecked) return
+        onCloudMutation()
         val ticket = ++generation
         busy = true
         refresh()

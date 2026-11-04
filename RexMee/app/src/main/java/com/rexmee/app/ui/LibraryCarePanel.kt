@@ -57,6 +57,8 @@ internal class LibraryCarePanel(
         refresh()
     }
 
+    fun isRunning() = busy
+
     fun dispose() {
         generation++
         disposed = true
