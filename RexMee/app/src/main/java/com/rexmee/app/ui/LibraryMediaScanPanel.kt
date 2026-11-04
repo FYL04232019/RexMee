@@ -28,7 +28,8 @@ internal class LibraryMediaScanPanel(
     private val colors: RexMeeColors,
     private val onScan: (DualScanResult) -> Unit = {},
     private val onMediaAreaScanned: (ScannedArea) -> Unit = {},
-    private val onLibraryFileTap: (ScannedCloudItem) -> Unit = {}
+    private val onLibraryFileTap: (ScannedCloudItem) -> Unit = {},
+    private val primaryArea: String = "Library"
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -86,11 +87,39 @@ internal class LibraryMediaScanPanel(
         morePreview.visibility = View.GONE
     }
     private fun section(title: String, counter: TextView,
-                        rows: LinearLayout, more: View) = ui.panel().apply {
-        addView(ui.subheading(title))
-        addView(counter.apply { setPadding(0, dp(6), 0, dp(10)) })
-        addView(rows)
-        addView(more, LinearLayout.LayoutParams(-1, dp(44)))
+                        rows: LinearLayout, more: View): LinearLayout {
+        val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(counter.apply { setPadding(0, dp(6), 0, dp(10)) })
+        body.addView(rows)
+        body.addView(more, LinearLayout.LayoutParams(-1, dp(44)))
+        return ui.collapsible(title, body,
+            initiallyExpanded = title.startsWith("Library") && primaryArea == "Library")
+    }
+
+    /** Reuse a session snapshot for browsing only. No cached scan bypasses write-time GET. */
+    fun acceptScan(snapshot: DualScanResult) {
+        if (disposed || scanning) return
+        result = snapshot
+        lastLibraryAt = null
+        lastMediaAt = null
+        displaySnapshot(snapshot)
+        status.text = "已恢复本次会话只读扫描结果；真实上架／下架前仍需重新核实。"
+    }
+
+    private fun displaySnapshot(snapshot: DualScanResult) {
+        val audit = MediaInventoryAuditor.audit(snapshot.media)
+        previews = MediaScanPlanner.preview(snapshot.media)
+        shownLibrary = 0; shownMedia = 0; shownPreview = 0
+        libRows.removeAllViews(); medRows.removeAllViews(); previewRows.removeAllViews()
+        libCount.text = summary(snapshot.library, lastLibraryAt)
+        medCount.text = summary(snapshot.media, lastMediaAt)
+        previewCount.text = if (audit.complete)
+            audit.videoCount.toString() + " 个视频 · " +
+            audit.reviewCount + " 个待审核问题 · " +
+            audit.unclassifiedCount + " 个未归类视频" +
+            if (audit.omittedFindings > 0) "（问题列表仅展示前 600 条）" else ""
+        else "Media 扫描未完整完成，不能输出标准化建议"
+        more("Library"); more("Media"); more("Preview")
     }
 
     fun dispose() {
@@ -146,20 +175,7 @@ internal class LibraryMediaScanPanel(
                 result = snapshot
                 onScan(snapshot)
                 if (scope != ScanScope.LIBRARY) onMediaAreaScanned(scanned.media)
-                val audit = MediaInventoryAuditor.audit(snapshot.media)
-                previews = MediaScanPlanner.preview(snapshot.media)
-                shownLibrary = 0; shownMedia = 0; shownPreview = 0
-                libRows.removeAllViews()
-                medRows.removeAllViews()
-                previewRows.removeAllViews()
-                libCount.text = summary(snapshot.library, lastLibraryAt)
-                medCount.text = summary(snapshot.media, lastMediaAt)
-                previewCount.text = if (audit.complete)
-                    audit.videoCount.toString() + " 个视频 · " +
-                    audit.reviewCount + " 个待审核问题 · " +
-                    audit.unclassifiedCount + " 个未归类视频" +
-                    if (audit.omittedFindings > 0) "（问题列表仅展示前 600 条）" else ""
-                else "Media 扫描未完整完成，不能输出标准化建议"
+                displaySnapshot(snapshot)
                 status.text = when {
                     snapshot.jointlyScanned ->
                         "双库已同次完整扫描 · 真正操作前仍重新核验"
@@ -168,7 +184,6 @@ internal class LibraryMediaScanPanel(
                         "单库扫描完成 · 其他库旧数据仅供浏览；上架／下架请扫描全部"
                     else -> "扫描未完整完成，仅展示已读取部分；请检查网络或目录"
                 }
-                more("Library"); more("Media"); more("Preview")
             }
         }.start()
     }
@@ -179,7 +194,7 @@ internal class LibraryMediaScanPanel(
     private fun summary(area: ScannedArea, time: Long?): String {
         val at = time?.let {
             SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(it))
-        } ?: "未扫描"
+        } ?: "会话快照"
         return (if (area.complete) "完整" else "不完整") +
             " · 扫描于 " + at + "（会话快照） · " + area.folders +
             " 文件夹 · " + area.files + " 文件 · " + area.message
