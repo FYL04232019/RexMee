@@ -39,7 +39,7 @@ assert 'onScan: (DualScanResult) -> Unit' in scanner
 assert 'onLibraryFileTap: (ScannedCloudItem) -> Unit' in scanner
 assert 'onScan(snapshot)' in scanner and 'onLibraryFileTap(item)' in scanner
 assert 'activeLibraryPublisher?.dispose()' in main
-assert 'LibraryPublishPanel(this, ui, palette)' in main
+assert 'LibraryPublishPanel(this, ui, palette,' in main
 assert 'publisher.acceptScan(it)' in main and 'publisher.selectSource(it)' in main
 assert 'QuarkLibraryPublisher.hasPending(ctx)' in probe and 'QuarkMoveGate.monitor' in probe
 # Version checks must survive subsequent nonbreaking releases.

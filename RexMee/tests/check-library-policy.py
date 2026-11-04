@@ -36,7 +36,7 @@ assert 'private var activeLibraryCare: LibraryCarePanel?' in main
 assert 'activeLibraryCare?.dispose()' in main
 assert 'LibraryCarePanel(this, ui, palette' in main
 assert 'care.acceptScan(it)' in main and 'care.selectSource(it)' in main
-assert 'publisher.refreshLibraryPolicy()' in main
+assert 'LibraryResourcePolicy.canPublish(activity.applicationContext, item)' in pubui
 assert 'setPositiveButton("确认解除限制")' in panel
 assert 'LibraryResourcePolicy.change(activity.applicationContext' in panel
 for forbidden in ['/file/delete', '/file/rename', '/file/copy',

@@ -34,7 +34,7 @@ for s in ['QuarkMediaReturner.publishedItems(', 'QuarkMediaReturner.plan(',
           'QuarkMediaReturner.hasPending(']:
     assert s in panel, s
 assert 'activeMediaReturner?.dispose()' in main
-assert 'MediaReturnPanel(this, ui, palette)' in main
+assert 'MediaReturnPanel(this, ui, palette,' in main
 assert 'returner.acceptScan(it)' in main
 assert '.put("originalLibraryPath"' in publisher
 assert '.put("originalLibraryFolderId"' in publisher

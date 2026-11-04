@@ -51,8 +51,10 @@ for text in [
 assert ui.count('showOutcome(result)') == 3, "all three cloud result paths must surface outcome"
 assert 'QuarkMediaMaintainer.executeMovie(' in ui
 assert 'requestMethod = "POST"' not in ui
-assert 'versionCode = 91' in gradle
-assert 'versionName = "0.6.54-m6-28-pending-recovery"' in gradle
+import re
+ver = re.search(r'versionCode\s*=\s*(\d+)', gradle)
+assert ver and int(ver.group(1)) >= 91
+assert 'versionName = "0.6.' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-pending-recovery.py' in workflow
 print("PASS M6-28: visible pending-state guidance, GET-only recovery, explicit mkdir/move outcomes")

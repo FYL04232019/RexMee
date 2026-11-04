@@ -32,7 +32,8 @@ assert 'QuarkMoveProbe.reconcile(activity.applicationContext' in ui
 assert 'setPositiveButton("确认移动测试")' in ui
 assert 'private var activeQuarkMoveProbe: QuarkMoveProbePanel?' in main
 assert 'activeQuarkMoveProbe?.dispose()' in main
-assert 'QuarkMoveProbePanel(this, ui, palette)' in main
+assert 'QuarkMoveProbePanel(this, ui, palette)' not in main
+assert 'fun showOrganize()' in main
 # Version checks must survive subsequent nonbreaking releases.
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', build)

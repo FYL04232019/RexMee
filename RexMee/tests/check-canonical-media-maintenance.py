@@ -49,7 +49,7 @@ for token in ['QuarkMediaMaintainer.executeMovie(', 'QuarkMediaMaintainer.execut
     if token=='English': continue
     assert token in ui,token
 assert 'onAreaScanned(snapshot.media)' in auditor
-assert 'MediaMaintenancePanel(this, ui, palette)' in main
+assert 'MediaMaintenancePanel(this, ui, palette,' in main
 assert 'maintenance.acceptScan(it)' in main
 assert 'activeMediaMaintenance?.dispose()' in main
 for text in other:

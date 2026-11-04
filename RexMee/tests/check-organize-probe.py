@@ -48,7 +48,8 @@ assert 'parentFid == existing.fid' in naming
 for old in (pubcore, returner, moveprobe, policy):
     assert 'QuarkOrganizeProbe.hasPending(ctx)' in old
 assert "activeQuarkOrganizeProbe?.dispose()" in main
-assert "QuarkOrganizeProbePanel(this, ui, palette)" in main
+assert "QuarkOrganizeProbePanel(this, ui, palette)" not in main
+assert 'fun showOrganize()' in main
 import re
 m = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert m and int(m.group(1)) >= 85
