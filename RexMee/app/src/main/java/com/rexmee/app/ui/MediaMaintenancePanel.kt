@@ -47,6 +47,8 @@ internal class MediaMaintenancePanel(
     private val summary = ui.caption("目标标准固定为 /Media/Movies 与 /Media/TV Shows。")
     private val selection = ui.caption("尚未选择要整理的 Media 文件。")
     private val planText = ui.caption("先选择 Media 视频，然后人工确认 TMDB 电影身份。")
+    private val pendingHint = ui.caption("").apply { visibility = View.GONE }
+    private val writeFeedback = ui.caption("").apply { visibility = View.GONE }
     private val identityText = ui.caption("尚未绑定 TMDB；手动填写名称不能直接授权网盘改名。")
     private val searchMovie = ui.action("TMDB · 手动搜索") { searchIdentity() }
     private val manualToggle = ui.action("手动修正搜索关键词") {
@@ -124,6 +126,8 @@ internal class MediaMaintenancePanel(
         })
         view.addView(identityText.apply { setPadding(0, dp(8), 0, dp(8)) })
         view.addView(planText.apply { setPadding(0, dp(12), 0, dp(10)) })
+        view.addView(pendingHint.apply { setPadding(0, dp(10), 0, dp(10)) })
+        view.addView(writeFeedback.apply { setPadding(0, dp(8), 0, dp(10)) })
         view.addView(execute, LinearLayout.LayoutParams(-1, dp(48)))
         view.addView(recover, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
@@ -483,8 +487,26 @@ internal class MediaMaintenancePanel(
         else "已确认 TMDB #" + match.tmdbId + " · " + match.title +
             " (" + match.year + ")，原名：" + match.originalTitle
         val p = proposal()
-        execute.isEnabled = can && !lookupBusy && match != null && p?.operation != null
-        recover.isEnabled = !disposed && !busy && pending
+        // Previous write may already exist in Quark while its GET verification is
+        // pending. Never show an opaque bright-blue but disabled action.
+        val pendingDescription = QuarkMediaMaintainer.pendingSummary(
+            activity.applicationContext)
+        val recoveryNeeded = pendingDescription != null
+        execute.text = if (recoveryNeeded) "上一步未决 · 点此只读核实"
+            else "确认单部电影下一步整理"
+        execute.isEnabled = !disposed && !busy &&
+            (recoveryNeeded ||
+                (can && !lookupBusy && match != null && p?.operation != null))
+        execute.alpha = if (execute.isEnabled) 1f else 0.42f
+        recover.isEnabled = !disposed && !busy && recoveryNeeded
+        recover.alpha = if (recover.isEnabled) 1f else 0.42f
+        createMovies.alpha = if (createMovies.isEnabled) 1f else 0.42f
+        createSeries.alpha = if (createSeries.isEnabled) 1f else 0.42f
+        pendingHint.visibility = if (recoveryNeeded) View.VISIBLE else View.GONE
+        pendingHint.text = if (recoveryNeeded)
+            "上一步云端操作尚未完成 App 核实：\n" + pendingDescription +
+                "\n当前禁止继续创建、Move 或 Rename。点蓝色按钮或下方按钮执行 GET 只读核实；绝不重复提交。"
+        else ""
         val rootInfo = if (a?.complete == true) {
             "Movies：" + (if (movie == null) "已存在／冲突（请查看审计）" else "待创建") +
             " · TV Shows：" + (if (shows == null) "已存在／冲突（请查看审计）" else "待创建")
@@ -528,12 +550,28 @@ internal class MediaMaintenancePanel(
             .setPositiveButton("确认创建") { _, _ -> startRoot(a, type) }.show()
     }
 
+    /** Readable success/failure feedback at the action, not at a distant panel top. */
+    private fun showOutcome(result: MediaMaintainResult) {
+        writeFeedback.text = result.message
+        writeFeedback.visibility = View.VISIBLE
+        AlertDialog.Builder(activity)
+            .setTitle(if (result.verified) "已通过云端只读核实"
+                else if (QuarkMediaMaintainer.hasPending(activity.applicationContext))
+                    "仍有未决操作，禁止重复执行"
+                else "本次操作未完成")
+            .setMessage(result.message)
+            .setPositiveButton("确定", null)
+            .show()
+    }
+
     private fun startRoot(area: ScannedArea, type: MediaCollectionType) {
         if (disposed || busy) return
         val ticket = ++generation
         busy = true
         refresh()
         status.text = "正在真实创建唯一标准分类目录并核实…"
+        writeFeedback.text = "正在提交一次分类目录 Create Folder，之后只读核实。"
+        writeFeedback.visibility = View.VISIBLE
         val (cookie, agent) = session()
         Thread {
             val result = QuarkMediaMaintainer.executeRoot(
@@ -547,19 +585,39 @@ internal class MediaMaintenancePanel(
                 status.text = result.message
                 updateCandidates()
                 refresh()
+                showOutcome(result)
             }
         }.start()
     }
 
     private fun confirmMovie() {
         if (disposed || busy) return
-        val area = media ?: return
-        val file = selected ?: return
-        val match = confirmed() ?: return
+        val pending = QuarkMediaMaintainer.pendingSummary(activity.applicationContext)
+        if (pending != null) {
+            AlertDialog.Builder(activity)
+                .setTitle("上一步仍待只读核实")
+                .setMessage(pending +
+                    "\n\n云端目标可能已经存在，但本机防重锁尚未核实完成。" +
+                    "不能再次创建或提交下一项操作。只读核实不会写入云端。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("只读核实") { _, _ -> reconcile() }
+                .show()
+            return
+        }
+        val area = media
+        val file = selected
+        val match = confirmed()
+        val p = proposal()
+        if (area == null || !area.complete || file == null ||
+            match == null || p?.operation == null || lookupBusy) {
+            val reason = proposalError() ?: "Media 扫描、候选结果或操作状态已变化"
+            writeFeedback.text = "暂不能执行：" + reason + "；请重新扫描并选择资源"
+            writeFeedback.visibility = View.VISIBLE
+            refresh()
+            return
+        }
         val title = identityTitle(match)
         val releaseYear = match.year
-        val p = proposal() ?: return
-        if (p.operation == null) return
         AlertDialog.Builder(activity)
             .setTitle("确认 Media 真实单步整理")
             .setMessage("已人工确认 TMDB #" + match.tmdbId +
@@ -582,6 +640,8 @@ internal class MediaMaintenancePanel(
         busy = true
         refresh()
         status.text = "正在真实整理，提交单次写入并重新验证 FID…"
+        writeFeedback.text = "单步真实整理正在核实中；请勿重复点击。"
+        writeFeedback.visibility = View.VISIBLE
         val (cookie, agent) = session()
         Thread {
             val result = QuarkMediaMaintainer.executeMovie(activity.applicationContext,
@@ -597,6 +657,7 @@ internal class MediaMaintenancePanel(
                 status.text = result.message
                 updateCandidates()
                 refresh()
+                showOutcome(result)
             }
         }.start()
     }
@@ -608,6 +669,8 @@ internal class MediaMaintenancePanel(
         busy = true
         refresh()
         status.text = "仅使用 GET 核实未决 Media 操作，不会再提交写入…"
+        writeFeedback.text = "只读核实中：不会重复创建文件夹或提交 Move／Rename。"
+        writeFeedback.visibility = View.VISIBLE
         val (cookie, agent) = session()
         Thread {
             val result = QuarkMediaMaintainer.reconcile(
@@ -621,6 +684,7 @@ internal class MediaMaintenancePanel(
                 status.text = result.message
                 updateCandidates()
                 refresh()
+                showOutcome(result)
             }
         }.start()
     }
