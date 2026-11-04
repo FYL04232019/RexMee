@@ -53,6 +53,25 @@ object QuarkMediaMaintainer {
     private fun pubPrefs(ctx: Context) =
         ctx.getSharedPreferences(PUBLISHED_PREF, Context.MODE_PRIVATE)
     fun hasPending(ctx: Context): Boolean = !prefs(ctx).getString(PENDING, null).isNullOrBlank()
+
+    /** Safe local-only explanation of the persisted pending operation. Never retries writes. */
+    fun pendingSummary(ctx: Context): String? {
+        val raw = prefs(ctx).getString(PENDING, null) ?: return null
+        return try {
+            val pending = JSONObject(raw)
+            val operation = when (pending.optString("operation")) {
+                "mkdir_root" -> "创建电影／剧集分类目录"
+                "mkdir_work" -> "创建电影作品文件夹"
+                "move" -> "移动同一个视频文件"
+                "rename" -> "重命名视频文件"
+                else -> "未知云端操作"
+            }
+            val target = pending.optString("to").take(280)
+            operation + (if (target.isNotBlank()) "\n目标：" + target else "")
+        } catch (_: Exception) {
+            "云端操作记录无法解析，必须人工核实，禁止重新提交"
+        }
+    }
     private fun otherPending(ctx: Context): Boolean =
         QuarkLibraryPublisher.hasPending(ctx) || QuarkMediaReturner.hasPending(ctx) ||
             QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) ||
@@ -476,7 +495,20 @@ object QuarkMediaMaintainer {
             } catch (e: Exception) {
                 issue = (e as? MediaMaintainBlocked)?.reason ?: "网络返回不确定"
             }
-            val outcome = verify(ctx, r, cookie, agent)
+            // Quark may acknowledge folder creation before directory-list GET
+            // reflects it. Retry ONLY the read-only verification, never POST.
+            var outcome = verify(ctx, r, cookie, agent)
+            if (!outcome.verified && step.operation in setOf("mkdir_root", "mkdir_work")) {
+                for (attempt in 1..2) {
+                    if (!hasPending(ctx)) break
+                    try { Thread.sleep(750) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        break
+                    }
+                    outcome = verify(ctx, r, cookie, agent)
+                    if (outcome.verified) break
+                }
+            }
             return if (outcome.verified || issue.isBlank()) outcome
                 else outcome.copy(message = issue + "；" + outcome.message)
         } finally {
