@@ -492,8 +492,14 @@ internal class MediaMaintenancePanel(
         val pendingDescription = QuarkMediaMaintainer.pendingSummary(
             activity.applicationContext)
         val recoveryNeeded = pendingDescription != null
-        execute.text = if (recoveryNeeded) "上一步未决 · 点此只读核实"
-            else "确认单部电影下一步整理"
+        execute.text = when {
+            recoveryNeeded -> "上一步未决 · 点此只读核实"
+            p?.operation == "mkdir_root" -> "确认创建 Movies 分类目录"
+            p?.operation == "mkdir_work" -> "确认创建电影作品目录"
+            p?.operation == "move" -> "确认移动当前视频文件"
+            p?.operation == "rename" -> "确认重命名当前视频文件"
+            else -> "确认单部电影下一步整理"
+        }
         execute.isEnabled = !disposed && !busy &&
             (recoveryNeeded ||
                 (can && !lookupBusy && match != null && p?.operation != null))
@@ -618,14 +624,21 @@ internal class MediaMaintenancePanel(
         }
         val title = identityTitle(match)
         val releaseYear = match.year
+        val actionExplanation = when (p.operation) {
+            "mkdir_root" -> "仅创建 Movies 分类目录；不移动、不更名原视频。"
+            "mkdir_work" -> "仅创建该电影的标准作品文件夹；原视频和旧目录完全不动。"
+            "move" -> "仅移动这一份原视频文件，不移动旧文件夹、不复制。"
+            "rename" -> "仅重命名已移动的视频文件，不更改其他配套文件。"
+            else -> "当前动作不明确，禁止继续。"
+        }
         AlertDialog.Builder(activity)
-            .setTitle("确认 Media 真实单步整理")
+            .setTitle("确认 Media 单步：" + p.operation)
             .setMessage("已人工确认 TMDB #" + match.tmdbId +
                 "：\n片名 " + title + " (" + releaseYear + ")" +
                 "\n来源：" + p.from + "\n目标：" + p.to +
                 "\n本次操作：" + p.operation +
-                "\n\n这会真实修改云端路径。已发布资源的本机路径记录将在 GET 核验后同步；" +
-                "第三方播放器已缓存的链接可能需要刷新。" +
+                "\n\n" + actionExplanation +
+                "\n操作后需 GET 核实才能继续下一步，缓存的播放器链接可能需刷新。" +
                 "\n禁止批量、复制、覆盖、删除和未确认的自动继续。")
             .setNegativeButton("取消", null)
             .setPositiveButton("确认当前一步") { _, _ ->
