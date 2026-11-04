@@ -56,6 +56,10 @@ internal class MediaMaintenancePanel(
         renderSearchMode()
     }
     private val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val selectedDetails = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        visibility = View.GONE
+    }
     private val filter = EditText(activity).apply {
         hint = "按文件名／路径筛选 Media 视频"
         textSize = 13f
@@ -115,17 +119,18 @@ internal class MediaMaintenancePanel(
         view.addView(list)
         view.addView(more, LinearLayout.LayoutParams(-1, dp(44)))
         more.visibility = View.GONE
-        view.addView(selection.apply { setPadding(0, dp(12), 0, dp(8)) })
-        view.addView(manualToggle, LinearLayout.LayoutParams(-1, dp(44)))
-        view.addView(englishName, LinearLayout.LayoutParams(-1, dp(48)))
-        view.addView(year, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        view.addView(selectedDetails)
+        selectedDetails.addView(selection.apply { setPadding(0, dp(12), 0, dp(8)) })
+        selectedDetails.addView(manualToggle, LinearLayout.LayoutParams(-1, dp(44)))
+        selectedDetails.addView(englishName, LinearLayout.LayoutParams(-1, dp(48)))
+        selectedDetails.addView(year, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })
-        view.addView(searchMovie, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        selectedDetails.addView(searchMovie, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })
-        view.addView(identityText.apply { setPadding(0, dp(8), 0, dp(8)) })
-        view.addView(planText.apply { setPadding(0, dp(12), 0, dp(10)) })
+        selectedDetails.addView(identityText.apply { setPadding(0, dp(8), 0, dp(8)) })
+        selectedDetails.addView(planText.apply { setPadding(0, dp(12), 0, dp(10)) })
         view.addView(pendingHint.apply { setPadding(0, dp(10), 0, dp(10)) })
         view.addView(writeFeedback.apply { setPadding(0, dp(8), 0, dp(10)) })
         view.addView(execute, LinearLayout.LayoutParams(-1, dp(48)))
@@ -144,6 +149,7 @@ internal class MediaMaintenancePanel(
         disposed = true
         posterExecutor.shutdownNow()
     }
+    fun isRunning() = busy || lookupBusy
 
     private fun renderSearchMode() {
         englishName.visibility = if (manualMode) View.VISIBLE else View.GONE
@@ -464,6 +470,7 @@ internal class MediaMaintenancePanel(
     }
 
     private fun refresh() {
+        selectedDetails.visibility = if (selected != null) View.VISIBLE else View.GONE
         val a = media
         val pending = QuarkMediaMaintainer.hasPending(activity.applicationContext)
         val can = !disposed && !busy && a?.complete == true &&

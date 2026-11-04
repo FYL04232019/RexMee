@@ -48,12 +48,15 @@ internal class MediaInventoryAuditPanel(
         view.addView(status.apply { setPadding(0, dp(10), 0, dp(8)) })
         view.addView(roots.apply { setPadding(0, dp(6), 0, dp(8)) })
         view.addView(summary.apply { setPadding(0, dp(6), 0, dp(10)) })
-        view.addView(rows)
-        view.addView(moreButton, LinearLayout.LayoutParams(-1, dp(44)))
+        val issues = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        issues.addView(rows)
+        issues.addView(moreButton, LinearLayout.LayoutParams(-1, dp(44)))
+        view.addView(ui.collapsible("详细审计问题", issues, initiallyExpanded = false))
         moreButton.visibility = View.GONE
     }
 
     fun dispose() { generation++; disposed = true }
+    fun isRunning() = scanning
 
     fun acceptScan(area: ScannedArea) {
         if (disposed || scanning) return
