@@ -54,6 +54,10 @@ internal class MediaReturnPanel(
         })
     }
     val view = ui.panel()
+    private val selectedControls = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        visibility = View.GONE
+    }
     private fun dp(value: Int) = activity.rexDp(value.toFloat()).toInt()
 
     init {
@@ -63,11 +67,12 @@ internal class MediaReturnPanel(
             "不会删除、复制、重命名、创建文件夹，也不能撤销外部播放器已缓存的直链。")
             .apply { setPadding(0, dp(8), 0, dp(10)) })
         view.addView(list)
-        view.addView(sourceText.apply { setPadding(0, dp(8), 0, dp(6)) })
-        view.addView(targetButton, LinearLayout.LayoutParams(-1, dp(48)))
-        view.addView(targetText.apply { setPadding(0, dp(5), 0, dp(8)) })
-        view.addView(reason, LinearLayout.LayoutParams(-1, dp(50)))
-        view.addView(returnButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        view.addView(selectedControls)
+        selectedControls.addView(sourceText.apply { setPadding(0, dp(8), 0, dp(6)) })
+        selectedControls.addView(targetButton, LinearLayout.LayoutParams(-1, dp(48)))
+        selectedControls.addView(targetText.apply { setPadding(0, dp(5), 0, dp(8)) })
+        selectedControls.addView(reason, LinearLayout.LayoutParams(-1, dp(50)))
+        selectedControls.addView(returnButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })
         view.addView(status.apply { setPadding(0, dp(8), 0, dp(8)) })
@@ -198,6 +203,7 @@ internal class MediaReturnPanel(
     }
 
     private fun refresh() {
+        selectedControls.visibility = if (selected == null) View.GONE else View.VISIBLE
         sourceText.text = "来源：" + (source?.path ?: "未选择")
         targetText.text = "回库目录：" + (target?.path ?: "未选择")
         targetButton.isEnabled = !disposed && !busy && selected != null &&

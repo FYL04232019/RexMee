@@ -52,8 +52,7 @@ internal class LibraryCarePanel(
         view.addView(stateText.apply { setPadding(0, dp(8), 0, dp(8)) })
         view.addView(stateButton, LinearLayout.LayoutParams(-1, dp(48)))
         view.addView(statusText.apply { setPadding(0, dp(8), 0, dp(10)) })
-        view.addView(ui.subheading("最近状态审计"))
-        view.addView(audit)
+        view.addView(ui.collapsible("最近状态审计", audit, initiallyExpanded = false))
         refresh()
     }
 

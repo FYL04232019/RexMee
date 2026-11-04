@@ -70,6 +70,10 @@ internal class LibraryPublishPanel(
         setOnCheckedChangeListener { _, _ -> refresh() }
     }
     val view = ui.panel()
+    private val workflowBody = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        visibility = View.GONE
+    }
 
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
 
@@ -82,27 +86,28 @@ internal class LibraryPublishPanel(
             setPadding(0, dp(8), 0, dp(10))
         })
         view.addView(sourceText)
-        view.addView(movieMatch.view, LinearLayout.LayoutParams(-1, -2).apply {
+        view.addView(workflowBody)
+        workflowBody.addView(movieMatch.view, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(10); bottomMargin = dp(10)
         })
-        view.addView(typeButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        workflowBody.addView(typeButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })
-        view.addView(categoryText)
-        view.addView(targetButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        workflowBody.addView(categoryText)
+        workflowBody.addView(targetButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })
-        view.addView(targetText)
-        view.addView(namingText.apply { setPadding(0, dp(8), 0, dp(8)) })
-        view.addView(organizeText.apply { setPadding(0, dp(8), 0, dp(12)) })
-        view.addView(organizeButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        workflowBody.addView(targetText)
+        workflowBody.addView(namingText.apply { setPadding(0, dp(8), 0, dp(8)) })
+        workflowBody.addView(organizeText.apply { setPadding(0, dp(8), 0, dp(12)) })
+        workflowBody.addView(organizeButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(6)
         })
         view.addView(organizeRecovery, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8); bottomMargin = dp(12)
         })
-        view.addView(approved, LinearLayout.LayoutParams(-1, -2))
-        view.addView(publishButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        workflowBody.addView(approved, LinearLayout.LayoutParams(-1, -2))
+        workflowBody.addView(publishButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(10)
         })
         view.addView(status.apply { setPadding(0, dp(10), 0, dp(10)) })
@@ -295,6 +300,16 @@ internal class LibraryPublishPanel(
         }
         targetText.text = "目标：" + (t?.path ?: "尚未选择")
         val kind = category
+        // Only the current stage is expanded; recovery controls remain reachable.
+        workflowBody.visibility = if (s == null) View.GONE else View.VISIBLE
+        targetButton.visibility = if (kind == null) View.GONE else View.VISIBLE
+        targetText.visibility = targetButton.visibility
+        namingText.visibility = if (kind == null) View.GONE else View.VISIBLE
+        organizeText.visibility = if (kind == null || t == null) View.GONE else View.VISIBLE
+        organizeButton.visibility = if (kind == PublishMediaType.MOVIE && t != null)
+            View.VISIBLE else View.GONE
+        approved.visibility = if (t == null) View.GONE else View.VISIBLE
+        publishButton.visibility = approved.visibility
         namingText.text = if (s == null || kind == null) "命名建议：等待选择"
         else when (kind) {
             PublishMediaType.MOVIE -> movieMatch.previewFor(s) ?: MediaNaming.movieIdentity(s.name)?.let {
