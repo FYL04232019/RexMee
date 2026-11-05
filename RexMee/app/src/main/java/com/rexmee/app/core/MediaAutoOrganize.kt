@@ -67,14 +67,32 @@ internal object MediaAutoOrganize {
         media: ScannedArea,
         tmdbToken: String?,
         cancelled: () -> Boolean,
-        progress: (String) -> Unit
+        progress: (String) -> Unit,
+        selectedResources: List<ScannedCloudItem>? = null
     ): MediaAutoPreview {
         require(media.name == "Media" && media.complete && media.rootFid != null) {
             "必须先完成 Media 全量只读扫描"
         }
         val bindings = MediaMovieBindingStore(ctx)
-        val all = media.entries.filter { !it.folder && MediaDirectoryRules.video(it.name) }
-            .sortedBy { it.path.lowercase(Locale.ROOT) }
+        // Null preserves the existing M6-34 all-Media preview unchanged.
+        // Non-null means ONLY the exact user-selected files/folder descendants.
+        if (selectedResources != null) {
+            require(selectedResources.isNotEmpty()) { "尚未选择资源" }
+            require(selectedResources.all { picked ->
+                picked.area == "Media" &&
+                    media.entries.count { it == picked } == 1
+            }) { "选中资源与当前完整扫描不一致，禁止扩大整理范围" }
+            require(selectedResources.map { it.fid }.distinct().size ==
+                selectedResources.size) { "选中资源包含重复 FID" }
+        }
+        val all = media.entries.filter { file ->
+            !file.folder && MediaDirectoryRules.video(file.name) &&
+                (selectedResources == null || selectedResources.any { picked ->
+                    if (picked.folder)
+                        file.path.startsWith(picked.path + "/")
+                    else file == picked
+                })
+        }.sortedBy { it.path.lowercase(Locale.ROOT) }
         val limited = all.take(MAX_MOVIES)
         val choices = mutableListOf<MediaAutoItem>()
         val skipped = mutableListOf<String>()
@@ -154,6 +172,13 @@ internal object MediaAutoOrganize {
                 skipped.add(file.path + "：命名或目标路径不安全（" +
                     ((e as? MediaMaintainBlocked)?.reason ?: e.message ?: "无法规划") + "）")
             }
+        }
+        if (selectedResources != null) {
+            for (item in selectedResources.filter {
+                !it.folder && !MediaDirectoryRules.video(it.name)
+            }) skipped.add(item.path + "：不是受支持的视频文件")
+            if (all.isEmpty())
+                skipped.add("选中范围内没有可整理的电影视频")
         }
         if (all.size > MAX_MOVIES)
             skipped.add("本次最多规划 " + MAX_MOVIES + " 个视频，其余资源本次未处理")
