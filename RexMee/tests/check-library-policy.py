@@ -32,10 +32,10 @@ assert 'LibraryResourcePolicy.requirePublishable(ctx, draft.source)' in pub
 assert pub.count('LibraryResourcePolicy.requirePublishable(ctx, draft.source)') == 2
 assert 'LibraryResourcePolicy.canPublish(activity.applicationContext, a)' in pubui
 assert 'fun refreshLibraryPolicy()' in pubui
-assert 'private var activeLibraryCare: LibraryCarePanel?' in main
-assert 'activeLibraryCare?.dispose()' in main
-assert 'LibraryCarePanel(this, ui, palette' in main
-assert 'care.acceptScan(it)' in main and 'care.selectSource(it)' in main
+workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
+assert 'LibraryCarePanel(activity, ui, colors,' in workbench
+assert 'care.acceptScan(newResult)' in workbench and 'care.selectSource(it)' in workbench
+assert 'care.dispose()' in workbench and 'OrganizeWorkbenchPanel(this, palette)' in main
 assert 'LibraryResourcePolicy.canPublish(activity.applicationContext, item)' in pubui
 assert 'setPositiveButton("确认解除限制")' in panel
 assert 'LibraryResourcePolicy.change(activity.applicationContext' in panel

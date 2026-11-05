@@ -38,9 +38,10 @@ for s in ['approved.isChecked', 'setPositiveButton("确认真实上架")',
 assert 'onScan: (DualScanResult) -> Unit' in scanner
 assert 'onLibraryFileTap: (ScannedCloudItem) -> Unit' in scanner
 assert 'onScan(snapshot)' in scanner and 'onLibraryFileTap(item)' in scanner
-assert 'activeLibraryPublisher?.dispose()' in main
-assert 'LibraryPublishPanel(this, ui, palette,' in main
-assert 'publisher.acceptScan(it)' in main and 'publisher.selectSource(it)' in main
+workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
+assert 'LibraryPublishPanel(activity, ui, colors,' in workbench
+assert 'publisher.acceptScan(newResult)' in workbench and 'publisher.selectSource(it)' in workbench
+assert 'publisher.dispose()' in workbench and 'OrganizeWorkbenchPanel(this, palette)' in main
 assert 'QuarkLibraryPublisher.hasPending(ctx)' in probe and 'QuarkMoveGate.monitor' in probe
 # Version checks must survive subsequent nonbreaking releases.
 import re

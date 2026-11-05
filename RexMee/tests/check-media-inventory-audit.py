@@ -62,9 +62,11 @@ assert 'MediaDirectoryRules.legacyCollectionRoot' in auditor
 assert 'MediaInventoryAuditor.audit(root)' in scanner
 assert 'onMediaAreaScanned(scanned.media)' in scanpanel
 assert 'scope != ScanScope.LIBRARY' in scanpanel
-assert 'MediaInventoryAuditPanel(this, ui, palette,' in main
-assert 'activeMediaInventoryAudit?.dispose()' in main
-assert 'maintenance.acceptScan(it)' in main
+assert 'MediaInventoryAuditor.audit(snapshot.media)' in scanpanel
+assert 'MediaInventoryAuditPanel(' not in main
+workbench=(src/'ui/OrganizeWorkbenchPanel.kt').read_text()
+assert 'maintenance.acceptScan(newResult.media)' in workbench
+assert 'scanner.scanActiveArea()' in workbench
 import re
 m = re.search(r'versionCode\s*=\s*(\d+)', build)
 assert m and int(m.group(1)) >= 87

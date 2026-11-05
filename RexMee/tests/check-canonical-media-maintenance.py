@@ -49,9 +49,11 @@ for token in ['QuarkMediaMaintainer.executeMovie(', 'QuarkMediaMaintainer.execut
     if token=='English': continue
     assert token in ui,token
 assert 'onAreaScanned(snapshot.media)' in auditor
-assert 'MediaMaintenancePanel(this, ui, palette,' in main
-assert 'maintenance.acceptScan(it)' in main
-assert 'activeMediaMaintenance?.dispose()' in main
+workbench=read("ui/OrganizeWorkbenchPanel.kt")
+assert 'MediaMaintenancePanel(activity, ui, colors,' in workbench
+assert 'maintenance.acceptScan(newResult.media)' in workbench
+assert 'maintenance.dispose()' in workbench
+assert 'OrganizeWorkbenchPanel(this, palette)' in main
 for text in other:
     assert 'QuarkMediaMaintainer.hasPending(ctx)' in text
 for name in ('LibraryCarePanel','MediaReturnPanel','LibraryPublishPanel'):

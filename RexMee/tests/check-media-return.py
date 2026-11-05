@@ -33,9 +33,10 @@ for s in ['QuarkMediaReturner.publishedItems(', 'QuarkMediaReturner.plan(',
           'setPositiveButton("确认下架并回库")', 'val root = ScannedCloudItem("Library"',
           'QuarkMediaReturner.hasPending(']:
     assert s in panel, s
-assert 'activeMediaReturner?.dispose()' in main
-assert 'MediaReturnPanel(this, ui, palette,' in main
-assert 'returner.acceptScan(it)' in main
+workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
+assert 'MediaReturnPanel(activity, ui, colors,' in workbench
+assert 'returner.acceptScan(newResult)' in workbench and 'returner.selectSource(it)' in workbench
+assert 'returner.dispose()' in workbench and 'OrganizeWorkbenchPanel(this, palette)' in main
 assert '.put("originalLibraryPath"' in publisher
 assert '.put("originalLibraryFolderId"' in publisher
 assert '.put("sizeBytes"' in publisher

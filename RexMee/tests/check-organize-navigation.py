@@ -1,81 +1,94 @@
 #!/usr/bin/env python3
-"""M6-29: real four-page Organize navigation, collapsed details and no cloud-write regressions."""
+"""M6-30: Library/Media resource workbench and existing single-write safety."""
 from pathlib import Path
-import re
-root=Path(__file__).resolve().parents[1]
-a=root/"app/src/main/java/com/rexmee/app/ui"
-read=lambda x:(a/x).read_text()
+r=Path(__file__).resolve().parents[1]
+ui=r/"app/src/main/java/com/rexmee/app/ui"
+read=lambda p:(ui/p).read_text()
 main=read("MainActivity.kt")
-widgets=read("HubWidgets.kt")
+wb=read("OrganizeWorkbenchPanel.kt")
 scanner=read("LibraryMediaScanPanel.kt")
-audit=read("MediaInventoryAuditPanel.kt")
-maintenance=read("MediaMaintenancePanel.kt")
-publisher=read("LibraryPublishPanel.kt")
-returner=read("MediaReturnPanel.kt")
+maint=read("MediaMaintenancePanel.kt")
+pub=read("LibraryPublishPanel.kt")
 care=read("LibraryCarePanel.kt")
-gradle=(root/"app/build.gradle.kts").read_text()
-wf=(root.parent/".github/workflows/build.yml").read_text()
-
-for token in [
-    "private enum class OrganizePage { HOME, MEDIA, PUBLISH, RETURN, LIBRARY }",
-    "private fun showOrganizeHome()",
-    "private fun showOrganizeMedia()",
-    "private fun showOrganizePublish()",
-    "private fun showOrganizeReturn()",
-    "private fun showOrganizeLibrary()",
-    'entry("Media 整理"',
-    'entry("资源上架"',
-    'entry("资源下架"',
-    'entry("Library 管理"',
-    "private fun navigateOrganize(destination: OrganizePage)",
-    'setToolbar(title, back = { navigateOrganize(OrganizePage.HOME) })',
-    "activeTab == RexMeeDestinations.ORGANIZE && organizePage != OrganizePage.HOME",
-    "if (organizeRunning())",
-    "private fun disposeOrganizePanels()",
-    "private fun invalidateOrganizeSnapshots()",
-    "organizeDualSnapshot = null",
-    "organizeMediaSnapshot = null",
-    "onCloudMutation = { invalidateOrganizeSnapshots() }",
-    "organizeSelectedLibraryFid",
-    "organizeSelectedMediaFid",
-    "scanner.acceptScan(existing)",
-    "maintenance.restoreSelection(fid)",
-    "maintenance.acceptScan(it)",
-    "publisher.acceptScan(it)",
-    "returner.acceptScan(it)",
-    "care.acceptScan(it)",
-    "organizeDualSnapshot?.let",
-    "organizeMediaSnapshot?.let",
+ret=read("MediaReturnPanel.kt")
+gradle=(r/"app/build.gradle.kts").read_text()
+wf=(r.parent/".github/workflows/build.yml").read_text()
+for phrase in [
+    'val workbench = OrganizeWorkbenchPanel(this, palette)',
+    'activeOrganizeWorkbench?.dispose()',
+    'activeOrganizeWorkbench?.isRunning() == true',
 ]:
-    assert token in main,token
-start=main.index("    private fun showOrganize() {")
-stop=main.index("    private fun showAi() {",start)
-organize=main[start:stop]
-# No probe screen, fake rename preview or unfinished feature cards in any Organize subpage.
-for bad in ["QuarkMoveProbePanel(", "QuarkOrganizeProbePanel(",
-            'ui.subheading("更多整理功能")', "文件命名预览；不会修改任何网盘文件。"]:
-    assert bad not in organize,bad
-assert "private fun showOrganizePublish()" in organize
-assert 'primaryArea = "Library"' in organize
-assert 'primaryArea = "None"' in organize
-assert 'fun collapsible(title: String, body: View, initiallyExpanded: Boolean = false)' in widgets
-assert "body.visibility = if (expanded) View.VISIBLE else View.GONE" in widgets
-for src in [scanner,audit,care]:
-    assert "ui.collapsible(" in src
-assert 'fun acceptScan(snapshot: DualScanResult)' in scanner
-assert 'scope == ScanScope.BOTH &&' in scanner
+    assert phrase in main,phrase
+for old in [
+    'private enum class OrganizePage', 'private fun showOrganizeMedia()',
+    'private fun showOrganizePublish()', 'private fun showOrganizeReturn()',
+    'private fun showOrganizeLibrary()', 'MediaInventoryAuditPanel(',
+]:
+    assert old not in main,old
+for phrase in [
+    'private var activeArea = "Library"',
+    'private var scanResult: DualScanResult? = null',
+    'private val scanner = LibraryMediaScanPanel(activity, ui, colors,',
+    'onLibraryFileTap = { selectFile(it) }',
+    'onMediaFileTap = { selectFile(it) }',
+    'workbenchMode = true',
+    'private fun switchArea(area: String)',
+    'scanner.setActiveArea(area)', 'scanner.scanActiveArea()',
+    'scanner.scanBothAreas()',
+    'private fun selectFile(file: ScannedCloudItem)',
+    'private fun showSelectedActions()',
+    'action("上架至 Media", Operation.PUBLISH)',
+    'action("保全／限制状态", Operation.CARE)',
+    'action("规范整理", Operation.ORGANIZE)',
+    'action("下架回 Library", Operation.RETURN)',
+    'returner.canReturn(file)',
+    'if (MediaDirectoryRules.video(file.name))',
+    'publisher.selectSource(it)', 'care.selectSource(it)',
+    'maintenance.selectSource(it)', 'returner.selectSource(it)',
+    'maintenance.acceptScan(newResult.media)',
+    'publisher.acceptScan(newResult)',
+    'care.acceptScan(newResult)', 'returner.acceptScan(newResult)',
+    'scanner.invalidateSnapshot()',
+    'private fun invalidateAfterCloudAction()',
+    'private fun hasPending(): Boolean', 'private fun openRecovery()',
+    'if (isRunning())', 'scanResult = null',
+    'onCloudMutation = { invalidateAfterCloudAction() }',
+]:
+    assert phrase in wb,phrase
+for phrase in [
+    'fun setActiveArea(area: String)',
+    'fun scanActiveArea()', 'fun scanBothAreas()',
+    'fun invalidateSnapshot()',
+    'private fun filtered(entries: List<ScannedCloudItem>)',
+    'private fun rowStatus(item: ScannedCloudItem)',
+    'LibraryResourcePolicy.inspect(activity.applicationContext, item)',
+    'MediaDirectoryRules.movieVideoMatchesFolder',
+    'result?.media?.complete == true',
+    'line.setOnClickListener { onMediaFileTap(item) }',
+    'scope == ScanScope.BOTH &&',
+]:
+    assert phrase in scanner,phrase
 assert 'onScan(snapshot)' in scanner
-assert 'selectedDetails.visibility = if (selected != null) View.VISIBLE else View.GONE' in maintenance
-assert 'fun restoreSelection(fid: String)' in maintenance
-assert "workflowBody.visibility = if (s == null) View.GONE else View.VISIBLE" in publisher
-assert "selectedControls.visibility = if (selected == null) View.GONE else View.VISIBLE" in returner
-assert all('fun isRunning()' in p for p in (scanner,audit,maintenance,publisher,care,returner))
-for p in [publisher,maintenance,returner]:
-    assert 'onCloudMutation()' in p
-forbidden=["requestMethod = \"POST\"","/file/move","/file/delete","/file/rename"]
-assert all(x not in main for x in forbidden)
-assert 'versionCode = 92' in gradle
-assert 'versionName = "0.6.55-m6-29-organize-navigation"' in gradle
+assert 'scanSelected(scope, cookie, ua' in scanner
+assert 'fun selectSource(file: ScannedCloudItem)' in maint
+assert 'if (!embedded)' in maint
+assert 'fun canReturn(file: ScannedCloudItem)' in ret
+assert 'fun selectSource(file: ScannedCloudItem): Boolean' in ret
+assert 'snap?.jointlyScanned != true' in ret
+assert 'if (!embedded) view.addView(list)' in ret
+for src in [wb,scanner]:
+    for forbidden in ('requestMethod = "POST"', 'requestMethod = "DELETE"',
+                      '/file/move', '/file/delete', '/file/rename'):
+        assert forbidden not in src,forbidden
+for src in [maint,pub,ret]:
+    assert 'onCloudMutation()' in src
+assert 'QuarkMediaMaintainer.executeMovie(' in maint
+assert 'QuarkMovieOrganizer.execute(' in pub
+assert 'QuarkLibraryPublisher.execute(' in pub
+assert 'QuarkMediaReturner.execute(' in ret
+assert 'LibraryResourcePolicy.change(' in care
+assert 'versionCode = 93' in gradle
+assert 'versionName = "0.6.56-m6-30-resource-workbench"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-navigation.py' in wf
-print("PASS M6-29: independent Organize pages, collapsed details, shared scan snapshots and safe navigation")
+print("PASS M6-30: Library/Media browser, contextual file operations, guarded writes and scan invalidation")
