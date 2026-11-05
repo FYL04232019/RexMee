@@ -116,14 +116,6 @@ class MainActivity : Activity() {
     private var quarkWebReadGeneration = 0
     private var quarkWebReadBusy = false
     private var activeQuarkBrowser: QuarkNativeBrowserPanel? = null
-    private var activeDualLibraryScan: LibraryMediaScanPanel? = null
-    private var activeMediaInventoryAudit: MediaInventoryAuditPanel? = null
-    private var activeMediaMaintenance: MediaMaintenancePanel? = null
-    private var activeLibraryPublisher: LibraryPublishPanel? = null
-    private var activeLibraryCare: LibraryCarePanel? = null
-    private var activeMediaReturner: MediaReturnPanel? = null
-    private var activeQuarkMoveProbe: QuarkMoveProbePanel? = null
-    private var activeQuarkOrganizeProbe: QuarkOrganizeProbePanel? = null
     private var activeQuarkVerificationStatus: TextView? = null
 
     private var activeOrganizeWorkbench: OrganizeWorkbenchPanel? = null
@@ -208,22 +200,6 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         activeOrganizeWorkbench?.dispose()
         activeOrganizeWorkbench = null
-        activeLibraryCare?.dispose()
-        activeLibraryCare = null
-        activeMediaReturner?.dispose()
-        activeMediaReturner = null
-        activeLibraryPublisher?.dispose()
-        activeLibraryPublisher = null
-        activeQuarkMoveProbe?.dispose()
-        activeQuarkMoveProbe = null
-        activeQuarkOrganizeProbe?.dispose()
-        activeQuarkOrganizeProbe = null
-        activeDualLibraryScan?.dispose()
-        activeDualLibraryScan = null
-        activeMediaInventoryAudit?.dispose()
-        activeMediaInventoryAudit = null
-        activeMediaMaintenance?.dispose()
-        activeMediaMaintenance = null
         activeDiscoveryPanel?.dispose()
         activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
@@ -494,22 +470,6 @@ class MainActivity : Activity() {
         }
         activeOrganizeWorkbench?.dispose()
         activeOrganizeWorkbench = null
-        activeLibraryCare?.dispose()
-        activeLibraryCare = null
-        activeMediaReturner?.dispose()
-        activeMediaReturner = null
-        activeLibraryPublisher?.dispose()
-        activeLibraryPublisher = null
-        activeQuarkMoveProbe?.dispose()
-        activeQuarkMoveProbe = null
-        activeQuarkOrganizeProbe?.dispose()
-        activeQuarkOrganizeProbe = null
-        activeDualLibraryScan?.dispose()
-        activeDualLibraryScan = null
-        activeMediaInventoryAudit?.dispose()
-        activeMediaInventoryAudit = null
-        activeMediaMaintenance?.dispose()
-        activeMediaMaintenance = null
         activeDiscoveryPanel?.dispose()
         activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
