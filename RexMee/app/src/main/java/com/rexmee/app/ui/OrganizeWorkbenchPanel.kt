@@ -41,6 +41,7 @@ internal class OrganizeWorkbenchPanel(
     private val scanBothButton = ui.action("扫描全部（跨库操作）") { scanBoth() }
     private val folderButton = ui.action("标准目录") { openRoots() }
     private val recoveryButton = ui.action("核实未决操作（只读）") { openRecovery() }
+    private val backToResources = ui.backAction("资源列表") { returnToResources() }
     private val selectionCard = ui.panel()
     private val selectionText = ui.text("", 14f, true)
     private val actionButtons = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -74,6 +75,9 @@ internal class OrganizeWorkbenchPanel(
         view.addView(areaControls)
         // Browse first; no duplicate scan card or oversized scan action.
         view.addView(scanner.view, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
+        })
+        view.addView(backToResources, LinearLayout.LayoutParams(-1, dp(42)).apply {
             topMargin = dp(12)
         })
         selectionCard.addView(selectionText)
@@ -209,6 +213,14 @@ internal class OrganizeWorkbenchPanel(
         showActivePanel()
     }
 
+    private fun returnToResources() {
+        if (!guardIdle()) return
+        selected = null
+        operation = Operation.NONE
+        updateAreaControls()
+        showActivePanel()
+    }
+
     private fun showSelectedActions() {
         val file = selected ?: return
         selectionText.text = file.name + "\n" + file.path + "\nFID：" + file.fid
@@ -277,6 +289,10 @@ internal class OrganizeWorkbenchPanel(
     private fun showActivePanel() {
         val selectedVisible = selected != null && operation != Operation.RECOVERY &&
             operation != Operation.ROOTS
+        val inDetail = selected != null || operation == Operation.ROOTS ||
+            operation == Operation.RECOVERY
+        scanner.view.visibility = if (inDetail) View.GONE else View.VISIBLE
+        backToResources.visibility = if (inDetail) View.VISIBLE else View.GONE
         selectionCard.visibility = if (selectedVisible) View.VISIBLE else View.GONE
         currentAction.visibility = if (operation == Operation.NONE) View.GONE else View.VISIBLE
         val maintenancePending = QuarkMediaMaintainer.hasPending(activity.applicationContext)
