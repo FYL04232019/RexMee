@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-32: Drive-style Organize hierarchy and contextual overflow without cloud-writer changes."""
+"""M6-33: Sources/Drives-style Organize home cards, separated native library browser."""
 from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 ui=r/"app/src/main/java/com/rexmee/app/ui"
@@ -32,7 +32,7 @@ for phrase in [
     'onLibraryFileTap = { selectFile(it) }',
     'onMediaFileTap = { selectFile(it) }',
     'workbenchMode = true',
-    'private fun switchArea(area: String)',
+    'private fun openArea(area: String, autoRead: Boolean = true)',
     'scanner.setActiveArea(area)', 'scanner.scanActiveArea()',
     'scanner.scanBothAreas()',
     'private fun selectFile(file: ScannedCloudItem)',
@@ -87,13 +87,12 @@ assert 'QuarkMovieOrganizer.execute(' in pub
 assert 'QuarkLibraryPublisher.execute(' in pub
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'LibraryResourcePolicy.change(' in care
-assert 'versionCode = 95' in gradle
-assert 'versionName = "0.6.58-m6-32-drive-style-organize"' in gradle
+assert 'versionCode = 96' in gradle
+assert 'versionName = "0.6.59-m6-33-unified-organize-home"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-navigation.py' in wf
 for token in [
     'onRefreshRequest = { scanCurrent() }',
-    'view.post { if (!disposed && !scanner.isRunning()) scanCurrent() }',
     'private val backToResources = ui.backAction("资源列表")',
     'scanner.view.visibility = if (inDetail) View.GONE else View.VISIBLE',
 ]:
@@ -121,8 +120,10 @@ assert 'view.addView(scanButton' not in wb
 assert 'Library · 资源库' in scanner  # legacy-only path retained, never mounted in workbench
 for phrase in [
     'actionIcon = com.rexmee.app.R.drawable.ms_more_horiz',
-    'actionLabel = "整理更多操作"',
+    'onPageChanged = { area ->',
+    'actionLabel = "$area · 更多操作"',
     'workbench.showMoreActions()',
+    'activeOrganizeWorkbench?.navigateBack() == true',
 ]:
     assert phrase in main, phrase
 for phrase in [
@@ -134,10 +135,16 @@ for phrase in [
     'selectAndOpen(file, Operation.ORGANIZE)',
     'selectAndOpen(file, Operation.RETURN)',
     'returner.canReturn(file)',
-    'areaControls.addView(libraryButton, LinearLayout.LayoutParams(dp(114), dp(40)))',
-    'areaControls.visibility = if (inDetail) View.GONE else View.VISIBLE',
-    'if (needsRead) view.post {',
-    'if (!disposed && activeArea == area && !scanner.isRunning()) scanCurrent()',
+    'onPageChanged(area)',
+    'onPageChanged(null)',
+    'fun navigateBack(): Boolean',
+    'private fun showHomeAreaMenu(area: String)',
+    'private val homeList = LinearLayout(activity)',
+    'browserCard.addView(scanner.view)',
+    'homeList.visibility = if (atHome) View.VISIBLE else View.GONE',
+    'browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE',
+    'if (autoRead && needsRead) view.post {',
+    'if (!disposed && !atHome && activeArea == area && !scanner.isRunning())',
 ]:
     assert phrase in wb, phrase
 for phrase in [
@@ -149,12 +156,27 @@ for phrase in [
     'row.setOnClickListener { onLibraryFileTap(item) }',
     'if (scanning) return@setOnClickListener',
     'if (!workbenchMode || scanning) return',
+    'fun navigateUp(): Boolean',
 ]:
     assert phrase in scanner, phrase
-for deprecated in ['actionButtons', 'scanBothButton', 'folderButton', 'recoveryButton']:
+for deprecated in ['actionButtons', 'scanBothButton', 'folderButton', 'recoveryButton',
+                   'areaControls', 'libraryButton', 'mediaButton']:
     assert deprecated not in wb, deprecated
 assert 'val location = ui.row()' in scanner
 assert 'view.addView(browserRows)' in scanner
 assert 'scanner.scanBothAreas()' in wb
 assert 'scanResult?.media?.complete == true' in wb
-print("PASS M6-32: Drive-style hierarchy, contextual overflow, retained read-only scans and guarded cloud operations")
+# Organize root must match Sources/Drives entry-card construction, not embed
+# the scanner underneath two oversized Library/Media toggle buttons.
+assert 'val panel = ui.panel().apply' in wb
+assert 'row.addView(iconBox, LinearLayout.LayoutParams(dp(52), dp(52))' in wb
+assert 'row.addView(ui.pill(if (area == "Library") "入库" else "媒体库"))' in wb
+assert 'ui.iconAction(' in wb and 'showHomeAreaMenu(area)' in wb
+assert 'homeList.addView(panel' in wb
+assert 'browserCard.addView(scanner.view)' in wb
+assert 'view.addView(homeList)' in wb
+assert 'if (atHome) View.VISIBLE else View.GONE' in wb
+assert 'val panel = ui.panel().apply' in main
+assert 'row.addView(iconBox, LinearLayout.LayoutParams(dp(52), dp(52))' in main
+assert 'scanner.scanBothAreas()' in wb
+print("PASS M6-33: card-based home parity, library details, contextual overflow and guarded writes")
