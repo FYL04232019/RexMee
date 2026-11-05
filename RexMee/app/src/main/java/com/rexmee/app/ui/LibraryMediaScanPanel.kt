@@ -165,6 +165,15 @@ internal class LibraryMediaScanPanel(
             initiallyExpanded = title.startsWith("Library") && primaryArea == "Library")
     }
 
+    /** Used by Organize's global back control before leaving the library detail. */
+    fun navigateUp(): Boolean {
+        if (disposed || scanning || !workbenchMode ||
+            browsingFolder == "/$activeArea" || searchField.text.toString().isNotBlank())
+            return false
+        navigateParent()
+        return true
+    }
+
     private fun navigateParent() {
         if (!workbenchMode || scanning) return
         val root = "/$activeArea"
