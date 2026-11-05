@@ -36,7 +36,8 @@ internal class LibraryMediaScanPanel(
     private val onLibraryFileTap: (ScannedCloudItem) -> Unit = {},
     private val primaryArea: String = "Library",
     private val onMediaFileTap: (ScannedCloudItem) -> Unit = {},
-    private val workbenchMode: Boolean = false
+    private val workbenchMode: Boolean = false,
+    private val onRefreshRequest: () -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -55,6 +56,12 @@ internal class LibraryMediaScanPanel(
     private lateinit var librarySection: LinearLayout
     private lateinit var mediaSection: LinearLayout
     private lateinit var reviewSection: LinearLayout
+    private var browsingFolder = "/Library"
+    private val browserRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val browserBack = ui.backAction("上一级") { navigateParent() }
+    private val browserPath = ui.caption("/Library")
+    private val browserEmpty = ui.caption("正在读取资源…")
+    private val browserMore = ui.action("加载更多") { more(activeArea) }
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val status = ui.caption("未扫描：点击按钮后只读取云盘，不修改资源。")
     private val libraryButton = ui.action("扫描 Library") { start(ScanScope.LIBRARY) }
@@ -72,13 +79,39 @@ internal class LibraryMediaScanPanel(
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
 
     init {
-        val top = ui.panel()
         if (workbenchMode) {
-            top.addView(ui.subheading("资源列表"))
-            top.addView(ui.caption("按库查看真实网盘资源。浏览只读；操作前仍需实时核对。")
-                .apply { setPadding(0, dp(6), 0, dp(9)) })
-            top.addView(searchField, LinearLayout.LayoutParams(-1, dp(48)))
+            // One search/refresh row and ONE resource surface; do not nest old scan cards.
+            val toolbar = ui.row()
+            toolbar.addView(searchField, LinearLayout.LayoutParams(0, dp(48), 1f))
+            toolbar.addView(ui.iconAction(
+                com.rexmee.app.R.drawable.ms_refresh, "刷新当前资源库") {
+                onRefreshRequest()
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            view.addView(toolbar)
+            val card = ui.panel()
+            card.addView(ui.subheading("资源"))
+            card.addView(browserPath.apply { setPadding(0, dp(5), 0, dp(7)) })
+            card.addView(browserBack, LinearLayout.LayoutParams(-1, dp(36)).apply {
+                bottomMargin = dp(6)
+            })
+            card.addView(status.apply { setPadding(0, dp(3), 0, dp(9)) })
+            card.addView(browserEmpty)
+            card.addView(browserRows)
+            card.addView(browserMore, LinearLayout.LayoutParams(-1, dp(44)))
+            view.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(12)
+            })
+            browserMore.visibility = View.GONE
+            searchField.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    displayRows()
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+            setActiveArea(activeArea)
         } else {
+            val top = ui.panel()
             top.addView(ui.subheading("Library / Media · 只读扫描"))
             top.addView(ui.caption("只读扫描真实英文目录；点击 Library 的视频文件可交给上方上架面板。" +
                 "扫描不会移动、重命名、删除或创建资源。").apply {
@@ -93,32 +126,22 @@ internal class LibraryMediaScanPanel(
             })
             top.addView(ui.caption("单库扫描供浏览与 TMDB 识别；上架／下架需同次双库扫描，执行前仍在线核验。")
                 .apply { setPadding(0, dp(8), 0, dp(4)) })
+            top.addView(status.apply { setPadding(0, dp(10), 0, 0) })
+            view.addView(top)
+            librarySection = section("Library · 资源库", libCount, libRows, moreLib)
+            mediaSection = section("Media · 发布库", medCount, medRows, moreMed)
+            reviewSection = section("Media 存量审计问题 · 仅预览",
+                previewCount, previewRows, morePreview)
+            view.addView(librarySection,
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            view.addView(mediaSection,
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            view.addView(reviewSection,
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
-        top.addView(status.apply { setPadding(0, dp(10), 0, 0) })
-        view.addView(top)
-        librarySection = section("Library · 资源库", libCount, libRows, moreLib)
-        mediaSection = section("Media · 发布库", medCount, medRows, moreMed)
-        reviewSection = section("Media 存量审计问题 · 仅预览",
-            previewCount, previewRows, morePreview)
-        view.addView(librarySection,
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        view.addView(mediaSection,
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        view.addView(reviewSection,
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         moreLib.visibility = View.GONE
         moreMed.visibility = View.GONE
         morePreview.visibility = View.GONE
-        if (workbenchMode) {
-            searchField.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    displayRows()
-                }
-                override fun afterTextChanged(s: Editable?) {}
-            })
-            setActiveArea(activeArea)
-        }
     }
     private fun section(title: String, counter: TextView,
                         rows: LinearLayout, more: View): LinearLayout {
@@ -126,11 +149,25 @@ internal class LibraryMediaScanPanel(
         body.addView(counter.apply { setPadding(0, dp(6), 0, dp(10)) })
         body.addView(rows)
         body.addView(more, LinearLayout.LayoutParams(-1, dp(44)))
-        return if (workbenchMode) ui.panel().apply {
-            addView(ui.subheading(title))
-            addView(body)
-        } else ui.collapsible(title, body,
+        return ui.collapsible(title, body,
             initiallyExpanded = title.startsWith("Library") && primaryArea == "Library")
+    }
+
+    private fun navigateParent() {
+        if (!workbenchMode) return
+        val root = "/$activeArea"
+        if (browsingFolder == root) return
+        browsingFolder = browsingFolder.substringBeforeLast('/', root)
+            .takeIf { it.startsWith(root) && it.isNotBlank() } ?: root
+        displayRows()
+    }
+
+    private fun updateEmptyState(count: Int, complete: Boolean) {
+        if (!workbenchMode) return
+        browserEmpty.visibility = if (count == 0) View.VISIBLE else View.GONE
+        browserEmpty.text = if (!complete) "暂无可显示的资源。点击右上角刷新读取。"
+            else if (searchField.text.toString().isNotBlank()) "没有匹配的资源"
+            else "当前目录为空"
     }
 
     /** One scan instance serves both libraries, never fabricates a joint scan. */
@@ -138,9 +175,7 @@ internal class LibraryMediaScanPanel(
         require(area == "Library" || area == "Media")
         activeArea = area
         if (!workbenchMode) return
-        librarySection.visibility = if (area == "Library") View.VISIBLE else View.GONE
-        mediaSection.visibility = if (area == "Media") View.VISIBLE else View.GONE
-        reviewSection.visibility = View.GONE
+        browsingFolder = "/$area"
         searchField.setText("")
         displayRows()
     }
@@ -163,14 +198,26 @@ internal class LibraryMediaScanPanel(
         moreMed.visibility = View.GONE
         morePreview.visibility = View.GONE
         libCount.text = "请重新扫描"; medCount.text = "请重新扫描"
-        status.text = "上一步云端操作可能改变目录；原扫描结果已失效，请重新扫描。"
+        status.text = "资源位置已更新，点击刷新重新读取。"
+        if (workbenchMode) displayRows()
     }
 
     private fun displayRows() {
         if (!workbenchMode) return
+        val area = if (activeArea == "Library") result?.library else result?.media
+        if (area?.complete == true &&
+            browsingFolder != "/$activeArea" &&
+            area.entries.none { it.folder && it.path == browsingFolder }) {
+            browsingFolder = "/$activeArea"
+        }
         shownLibrary = 0; shownMedia = 0
-        libRows.removeAllViews(); medRows.removeAllViews()
-        more("Library"); more("Media")
+        browserRows.removeAllViews()
+        browserPath.text = browsingFolder +
+            (if (searchField.text.toString().isNotBlank()) " · 搜索全部目录" else "")
+        browserBack.visibility = if (browsingFolder == "/$activeArea" ||
+            searchField.text.toString().isNotBlank()) View.GONE else View.VISIBLE
+        more(activeArea)
+        updateEmptyState(filtered(area?.entries.orEmpty()).size, area?.complete == true)
     }
 
     /** Reuse a session snapshot for browsing only. No cached scan bypasses write-time GET. */
@@ -198,8 +245,8 @@ internal class LibraryMediaScanPanel(
             audit.unclassifiedCount + " 个未归类视频" +
             if (audit.omittedFindings > 0) "（问题列表仅展示前 600 条）" else ""
         else "Media 扫描未完整完成，不能输出标准化建议"
-        more("Library"); more("Media")
-        if (!workbenchMode) more("Preview")
+        if (workbenchMode) displayRows()
+        else { more("Library"); more("Media"); more("Preview") }
     }
 
     fun isRunning() = scanning
@@ -288,16 +335,22 @@ internal class LibraryMediaScanPanel(
             "Library" -> {
                 val entries = filtered(current.library.entries)
                 val end = minOf(shownLibrary + pageSize, entries.size)
-                for (i in shownLibrary until end) addItem(libRows, entries[i])
+                for (i in shownLibrary until end)
+                    addItem(if (workbenchMode) browserRows else libRows, entries[i])
                 shownLibrary = end
-                moreLib.visibility = if (end < entries.size) View.VISIBLE else View.GONE
+                if (workbenchMode) browserMore.visibility =
+                    if (activeArea == "Library" && end < entries.size) View.VISIBLE else View.GONE
+                else moreLib.visibility = if (end < entries.size) View.VISIBLE else View.GONE
             }
             "Media" -> {
                 val entries = filtered(current.media.entries)
                 val end = minOf(shownMedia + pageSize, entries.size)
-                for (i in shownMedia until end) addItem(medRows, entries[i])
+                for (i in shownMedia until end)
+                    addItem(if (workbenchMode) browserRows else medRows, entries[i])
                 shownMedia = end
-                moreMed.visibility = if (end < entries.size) View.VISIBLE else View.GONE
+                if (workbenchMode) browserMore.visibility =
+                    if (activeArea == "Media" && end < entries.size) View.VISIBLE else View.GONE
+                else moreMed.visibility = if (end < entries.size) View.VISIBLE else View.GONE
             }
             "Preview" -> {
                 val end = minOf(shownPreview + pageSize, previews.size)
@@ -311,7 +364,12 @@ internal class LibraryMediaScanPanel(
     private fun filtered(entries: List<ScannedCloudItem>): List<ScannedCloudItem> {
         if (!workbenchMode) return entries
         val q = searchField.text.toString().trim()
-        return entries.filter { q.isEmpty() || it.path.contains(q, ignoreCase = true) }
+        return if (q.isNotEmpty())
+            entries.filter { it.path.contains(q, ignoreCase = true) }
+        else entries.filter {
+            MediaDirectoryRules.parentPath(it.path) == browsingFolder
+        }.sortedWith(compareByDescending<ScannedCloudItem> { it.folder }
+            .thenBy { it.name.lowercase(Locale.ROOT) })
     }
 
     private fun rowStatus(item: ScannedCloudItem): String {
@@ -353,12 +411,22 @@ internal class LibraryMediaScanPanel(
         }, LinearLayout.LayoutParams(0, -2, 1f))
         line.addView(top)
         line.addView(ui.caption(
-            (if (workbenchMode) rowStatus(item) + " · " else "") +
-                item.path + " · ID: " + item.fid.take(10)).apply {
+            if (workbenchMode) rowStatus(item) +
+                (if (searchField.text.toString().isNotBlank()) " · " + item.path else "")
+            else item.path + " · ID: " + item.fid.take(10)).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.MIDDLE
         })
-        if (item.area == "Library" && !item.folder &&
+        if (workbenchMode && item.folder) {
+            line.isClickable = true
+            line.isFocusable = true
+            line.contentDescription = "进入文件夹：" + item.path
+            line.setOnClickListener {
+                browsingFolder = item.path
+                searchField.setText("")
+                displayRows()
+            }
+        } else if (item.area == "Library" && !item.folder &&
             result?.library?.complete == true) {
             line.isClickable = true
             line.isFocusable = true
