@@ -14,7 +14,7 @@ ret=read("MediaReturnPanel.kt")
 gradle=(r/"app/build.gradle.kts").read_text()
 wf=(r.parent/".github/workflows/build.yml").read_text()
 for phrase in [
-    'val workbench = OrganizeWorkbenchPanel(this, palette)',
+    'workbench = OrganizeWorkbenchPanel(this, palette, onPageChanged = { area ->',
     'activeOrganizeWorkbench?.dispose()',
     'activeOrganizeWorkbench?.isRunning() == true',
 ]:
