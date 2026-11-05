@@ -1,6 +1,7 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -38,13 +39,10 @@ internal class OrganizeWorkbenchPanel(
     private val status = ui.caption("选择 Library 或 Media，扫描后点击一项资源。")
     private val libraryButton = ui.action("Library", true) { switchArea("Library") }
     private val mediaButton = ui.action("Media") { switchArea("Media") }
-    private val scanBothButton = ui.action("扫描全部（跨库操作）") { scanBoth() }
-    private val folderButton = ui.action("标准目录") { openRoots() }
-    private val recoveryButton = ui.action("核实未决操作（只读）") { openRecovery() }
+    private val areaControls = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
     private val backToResources = ui.backAction("资源列表") { returnToResources() }
     private val selectionCard = ui.panel()
     private val selectionText = ui.text("", 14f, true)
-    private val actionButtons = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val currentAction = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
     private val maintenance = MediaMaintenancePanel(activity, ui, colors,
@@ -66,12 +64,13 @@ internal class OrganizeWorkbenchPanel(
         primaryArea = "Library",
         onMediaFileTap = { selectFile(it) },
         workbenchMode = true,
-        onRefreshRequest = { scanCurrent() })
+        onRefreshRequest = { scanCurrent() },
+        onItemMore = { showResourceMenu(it) })
 
     init {
-        val areaControls = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
-        areaControls.addView(libraryButton, LinearLayout.LayoutParams(0, dp(48), 1f))
-        areaControls.addView(mediaButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+        // Compact library tabs, rather than the full-width oversized action buttons.
+        areaControls.addView(libraryButton, LinearLayout.LayoutParams(dp(114), dp(40)))
+        areaControls.addView(mediaButton, LinearLayout.LayoutParams(dp(114), dp(40)))
         view.addView(areaControls)
         // Browse first; no duplicate scan card or oversized scan action.
         view.addView(scanner.view, LinearLayout.LayoutParams(-1, -2).apply {
@@ -82,23 +81,11 @@ internal class OrganizeWorkbenchPanel(
         })
         selectionCard.addView(selectionText)
         selectionCard.addView(status.apply { setPadding(0, dp(7), 0, dp(5)) })
-        selectionCard.addView(actionButtons, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(10)
-        })
         view.addView(selectionCard, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(12)
         })
-        view.addView(scanBothButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            topMargin = dp(8)
-        })
         view.addView(currentAction, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(10); bottomMargin = dp(12)
-        })
-        view.addView(folderButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            topMargin = dp(8)
-        })
-        view.addView(recoveryButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            topMargin = dp(8)
         })
         currentAction.addView(maintenance.view)
         currentAction.addView(publisher.view)
@@ -147,15 +134,12 @@ internal class OrganizeWorkbenchPanel(
         val library = activeArea == "Library"
         libraryButton.isSelected = library
         mediaButton.isSelected = !library
-        libraryButton.alpha = if (library) 1f else 0.65f
-        mediaButton.alpha = if (library) 0.65f else 1f
-        folderButton.visibility = if (!library && selected == null &&
-            scanResult?.media?.complete == true && operation == Operation.NONE)
-            View.VISIBLE else View.GONE
-        scanBothButton.visibility = if (operation == Operation.PUBLISH ||
-            operation == Operation.CARE || operation == Operation.RETURN) View.VISIBLE
-            else View.GONE
-        recoveryButton.visibility = if (hasPending()) View.VISIBLE else View.GONE
+        libraryButton.background = roundedFill(activity,
+            if (library) colors.accent else colors.selected, 12f)
+        libraryButton.setTextColor(if (library) colors.buttonText else colors.accent)
+        mediaButton.background = roundedFill(activity,
+            if (!library) colors.accent else colors.selected, 12f)
+        mediaButton.setTextColor(if (!library) colors.buttonText else colors.accent)
     }
 
     private fun scanCurrent() {
@@ -165,6 +149,7 @@ internal class OrganizeWorkbenchPanel(
 
     private fun scanBoth() {
         if (!guardIdle()) return
+        if (selected != null) status.text = "正在核对 Library / Media（只读）…"
         scanner.scanBothAreas()
     }
 
@@ -209,7 +194,7 @@ internal class OrganizeWorkbenchPanel(
         selected = file
         operation = Operation.NONE
         showSelectedActions()
-        status.text = "已选择实际资源；请选择适用操作。"
+        status.text = "已选择资源；通过右上角 ··· 查看适用操作。"
         showActivePanel()
     }
 
@@ -223,19 +208,87 @@ internal class OrganizeWorkbenchPanel(
 
     private fun showSelectedActions() {
         val file = selected ?: return
-        selectionText.text = file.name + "\n" + file.path + "\nFID：" + file.fid
-        actionButtons.removeAllViews()
-        fun action(title: String, next: Operation) {
-            actionButtons.addView(ui.action(title) { openOperation(next) },
-                LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(6) })
-        }
-        if (file.area == "Library") {
-            if (MediaDirectoryRules.video(file.name)) action("上架至 Media", Operation.PUBLISH)
-            action("保全／限制状态", Operation.CARE)
+        selectionText.text = file.name + "\n" + file.path
+    }
+
+    /** Same top-right overflow convention as the existing Drive detail screen. */
+    fun showMoreActions() {
+        if (!guardIdle()) return
+        val options = mutableListOf<Pair<String, () -> Unit>>()
+        fun option(label: String, action: () -> Unit) { options.add(label to action) }
+        val file = selected
+        if (file == null) {
+            option("刷新当前库（只读）") { scanCurrent() }
+            option("扫描全部（跨库操作前）") { scanBoth() }
+            if (activeArea == "Media" && scanResult?.media?.complete == true)
+                option("标准目录管理") { openRoots() }
         } else {
-            if (MediaDirectoryRules.video(file.name)) action("规范整理", Operation.ORGANIZE)
-            if (returner.canReturn(file)) action("下架回 Library", Operation.RETURN)
+            option("资源信息") { showResourceInfo(file) }
+            if (file.area == "Library") {
+                if (MediaDirectoryRules.video(file.name))
+                    option("上架至 Media") { openOperation(Operation.PUBLISH) }
+                option("保全／限制状态") { openOperation(Operation.CARE) }
+            } else {
+                if (MediaDirectoryRules.video(file.name))
+                    option("规范整理") { openOperation(Operation.ORGANIZE) }
+                if (returner.canReturn(file))
+                    option("下架回 Library") { openOperation(Operation.RETURN) }
+            }
+            // Joint scanning is only a read, never permission to skip write-time GET checks.
+            if (operation == Operation.PUBLISH || operation == Operation.RETURN ||
+                operation == Operation.CARE)
+                option("扫描全部（跨库核对）") { scanBoth() }
         }
+        if (hasPending()) option("核实未决操作（只读）") { openRecovery() }
+        showOptions(if (file == null) "整理 · 更多操作" else file.name, options)
+    }
+
+    private fun showOptions(title: String, options: List<Pair<String, () -> Unit>>) {
+        if (options.isEmpty()) return
+        AlertDialog.Builder(activity).setTitle(title)
+            .setItems(options.map { it.first }.toTypedArray()) { _, index ->
+                options[index].second.invoke()
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun showResourceInfo(file: ScannedCloudItem) {
+        AlertDialog.Builder(activity).setTitle(file.name)
+            .setMessage((if (file.folder) "文件夹" else "文件") +
+                "\n路径：" + file.path + "\nFID：" + file.fid)
+            .setPositiveButton("确定", null).show()
+    }
+
+    private fun selectAndOpen(file: ScannedCloudItem, next: Operation) {
+        selectFile(file) // Existing complete-scan, identity and in-flight guards.
+        val actual = selected
+        if (actual != null && actual.fid == file.fid && actual.path == file.path &&
+            actual.name == file.name && actual.area == file.area) openOperation(next)
+    }
+
+    /** File rows have contextual overflow; folder overflow is information-only. */
+    private fun showResourceMenu(file: ScannedCloudItem) {
+        if (!guardIdle() || file.area != activeArea) return
+        val area = if (activeArea == "Library") scanResult?.library else scanResult?.media
+        val completeMatch = area?.complete == true &&
+            area.entries.count { it.fid == file.fid && it.path == file.path &&
+                it.name == file.name && it.size == file.size &&
+                it.folder == file.folder } == 1
+        val options = mutableListOf<Pair<String, () -> Unit>>()
+        options.add("资源信息" to { showResourceInfo(file) })
+        if (!file.folder && completeMatch) {
+            options.add("查看详情" to { selectFile(file) })
+            if (file.area == "Library") {
+                if (MediaDirectoryRules.video(file.name))
+                    options.add("上架至 Media" to { selectAndOpen(file, Operation.PUBLISH) })
+                options.add("保全／限制状态" to { selectAndOpen(file, Operation.CARE) })
+            } else {
+                if (MediaDirectoryRules.video(file.name))
+                    options.add("规范整理" to { selectAndOpen(file, Operation.ORGANIZE) })
+                if (returner.canReturn(file))
+                    options.add("下架回 Library" to { selectAndOpen(file, Operation.RETURN) })
+            }
+        }
+        showOptions(file.name, options)
     }
 
     private fun openOperation(next: Operation) {
@@ -292,6 +345,7 @@ internal class OrganizeWorkbenchPanel(
         val inDetail = selected != null || operation == Operation.ROOTS ||
             operation == Operation.RECOVERY
         scanner.view.visibility = if (inDetail) View.GONE else View.VISIBLE
+        areaControls.visibility = if (inDetail) View.GONE else View.VISIBLE
         backToResources.visibility = if (inDetail) View.VISIBLE else View.GONE
         selectionCard.visibility = if (selectedVisible) View.VISIBLE else View.GONE
         currentAction.visibility = if (operation == Operation.NONE) View.GONE else View.VISIBLE
@@ -314,7 +368,6 @@ internal class OrganizeWorkbenchPanel(
         scanResult = null
         scanner.invalidateSnapshot()
         selected = null
-        actionButtons.removeAllViews()
         status.text = "正在核对云端操作结果。完成后请重新扫描，旧位置已失效。"
         updateAreaControls()
         // Leave the active operation pane visible so its success / pending feedback
