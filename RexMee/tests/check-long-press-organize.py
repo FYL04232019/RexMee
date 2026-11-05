@@ -18,14 +18,14 @@ for token in [
     'else if (selecting) true',
     'fun startSelection(): Boolean',
     'private fun updateSelectionBar()',
-    'if (activeArea == "Media" && selecting) View.VISIBLE else View.GONE',
+    'onSelectionChanged(selecting && activeArea == "Media",',
     'private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()',
     'fun clearSelection()',
     'selectedResources.clear()',
-    'private val autoSelected = ui.action("自动整理所选", true)',
+    'fun autoOrganizeSelected()',
     'onAutoSelected(selectedResources.values.toList())',
-    'contentDescription = "选择资源：" + item.name',
-    'CheckBox(activity)',
+    'contentDescription = (if (checked) "取消选择：" else "选择资源：") + item.name',
+    'GradientDrawable.OVAL',
     'if (!selecting)',
     'row.addView(overflow, LinearLayout.LayoutParams(dp(40), dp(44)))',
     'if (selecting && item.area == "Media") toggleSelected(item)',
@@ -55,8 +55,8 @@ assert 'file.path.startsWith(picked.path + "/")' in auto
 for src in (scanner, wb):
     for forbidden in ('requestMethod = "POST"', '/file/move', '/file/delete'):
         assert forbidden not in src, forbidden
-assert 'versionCode = 100' in build
-assert 'versionName = "0.6.63-m6-37-long-press-selection"' in build
+assert 'versionCode = 101' in build
+assert 'versionName = "0.6.64-m6-38-quark-multiselect"' in build
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'python3 tests/check-long-press-organize.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow

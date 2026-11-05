@@ -11,12 +11,12 @@ wf = (r.parent/".github/workflows/build.yml").read_text()
 for token in [
     'private val onAutoSelected: (List<ScannedCloudItem>) -> Unit = {}',
     'private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()',
-    'private val autoSelected = ui.action("自动整理所选", true)',
+    'fun autoOrganizeSelected()',
     'onAutoSelected(selectedResources.values.toList())',
     'fun startSelection(): Boolean',
     'private fun toggleSelected(item: ScannedCloudItem)',
-    'contentDescription = "选择资源：" + item.name',
-    'CheckBox(activity)',
+    'contentDescription = (if (checked) "取消选择：" else "选择资源：") + item.name',
+    'GradientDrawable.OVAL',
     'selectedResources[item.fid] = item',
     'private fun updateSelectionBar()',
     'selectedResources.clear()',
@@ -56,8 +56,8 @@ assert 'option("标准目录管理")' not in wb
 assert 'options.add("标准目录管理"' not in wb
 assert 'requestMethod = "POST"' not in auto
 assert 'requestMethod = "POST"' not in wb
-assert 'versionCode = 100' in gradle
-assert 'versionName = "0.6.63-m6-37-long-press-selection"' in gradle
+assert 'versionCode = 101' in gradle
+assert 'versionName = "0.6.64-m6-38-quark-multiselect"' in gradle
 assert 'python3 tests/check-selected-media-auto.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 print("PASS M6-35: select one/many files or folders, scope-only preview, unchanged full-library automation")

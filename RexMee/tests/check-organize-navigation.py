@@ -87,8 +87,8 @@ assert 'QuarkMovieOrganizer.execute(' in pub
 assert 'QuarkLibraryPublisher.execute(' in pub
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'LibraryResourcePolicy.change(' in care
-assert 'versionCode = 100' in gradle
-assert 'versionName = "0.6.63-m6-37-long-press-selection"' in gradle
+assert 'versionCode = 101' in gradle
+assert 'versionName = "0.6.64-m6-38-quark-multiselect"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-navigation.py' in wf
 for token in [
