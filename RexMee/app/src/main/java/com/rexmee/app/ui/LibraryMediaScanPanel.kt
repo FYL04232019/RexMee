@@ -11,7 +11,8 @@ import com.rexmee.app.core.MediaDirectoryRules
 import android.view.View
 import android.view.Gravity
 import android.widget.FrameLayout
-import android.widget.CheckBox
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.LinearLayout
@@ -43,7 +44,8 @@ internal class LibraryMediaScanPanel(
     private val workbenchMode: Boolean = false,
     private val onRefreshRequest: () -> Unit = {},
     private val onItemMore: (ScannedCloudItem) -> Unit = {},
-    private val onAutoSelected: (List<ScannedCloudItem>) -> Unit = {}
+    private val onAutoSelected: (List<ScannedCloudItem>) -> Unit = {},
+    private val onSelectionChanged: (Boolean, Int, Boolean) -> Unit = { _, _, _ -> }
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -66,13 +68,6 @@ internal class LibraryMediaScanPanel(
     private var selecting = false
     // Persist selection across folder navigation, never across a cloud rescan.
     private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()
-    private val selectionBar = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
-    private val selectionCount = ui.caption("已选择 0 项")
-    private val autoSelected = ui.action("自动整理所选", true) {
-        if (!scanning && selectedResources.isNotEmpty())
-            onAutoSelected(selectedResources.values.toList())
-    }
-    private val cancelSelect = ui.action("取消选择") { clearSelection() }
     private val browserRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val browserBack = ui.backAction("上一级") { navigateParent() }
     private val browserPath = ui.caption("/Library")
@@ -105,16 +100,6 @@ internal class LibraryMediaScanPanel(
                 onRefreshRequest()
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
             view.addView(toolbar)
-            selectionBar.addView(selectionCount,
-                LinearLayout.LayoutParams(0, dp(44), 1f))
-            selectionBar.addView(autoSelected,
-                LinearLayout.LayoutParams(dp(130), dp(44)))
-            selectionBar.addView(cancelSelect,
-                LinearLayout.LayoutParams(dp(82), dp(44)))
-            view.addView(selectionBar, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(7)
-            })
-            updateSelectionBar()
             val location = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
             location.addView(browserBack, LinearLayout.LayoutParams(dp(110), dp(40)))
             location.addView(browserPath.apply {
@@ -221,14 +206,38 @@ internal class LibraryMediaScanPanel(
 
     private fun updateSelectionBar() {
         if (!workbenchMode) return
-        selectionBar.visibility =
-            if (activeArea == "Media" && selecting) View.VISIBLE else View.GONE
         browserPath.isClickable = activeArea == "Media" && selecting
         browserPath.setTextColor(if (activeArea == "Media" && selecting)
             colors.accent else colors.secondaryText)
-        selectionCount.text = "已选择 " + selectedResources.size + " 项"
-        autoSelected.isEnabled = selecting && !scanning && selectedResources.isNotEmpty()
-        autoSelected.alpha = if (autoSelected.isEnabled) 1f else 0.45f
+        val current = if (activeArea == "Media") filtered(result?.media?.entries.orEmpty())
+            else emptyList()
+        val allCurrent = current.isNotEmpty() &&
+            current.all { selectedResources.containsKey(it.fid) }
+        onSelectionChanged(selecting && activeArea == "Media",
+            selectedResources.size, allCurrent)
+    }
+
+    /** Quark-style select-all is scoped to the CURRENT listed directory/search,
+     * not the entire Media cloud tree. Previous folder selections are kept. */
+    fun toggleSelectAllCurrent() {
+        if (disposed || scanning || !selecting || activeArea != "Media" ||
+            result?.media?.complete != true) return
+        val current = filtered(result!!.media.entries)
+        if (current.isEmpty()) return
+        val all = current.all { selectedResources.containsKey(it.fid) }
+        for (item in current) {
+            if (all) selectedResources.remove(item.fid)
+            else selectedResources[item.fid] = item
+        }
+        updateSelectionBar()
+        displayRows()
+    }
+
+    /** Only this explicitly checked scope reaches the existing batch preview. */
+    fun autoOrganizeSelected() {
+        if (disposed || scanning || !selecting || activeArea != "Media" ||
+            result?.media?.complete != true || selectedResources.isEmpty()) return
+        onAutoSelected(selectedResources.values.toList())
     }
 
     fun selectionActive(): Boolean = selecting
@@ -557,12 +566,30 @@ internal class LibraryMediaScanPanel(
         })
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
         if (selecting && activeArea == "Media") {
-            val checkbox = CheckBox(activity).apply {
-                isChecked = selectedResources.containsKey(item.fid)
-                contentDescription = "选择资源：" + item.name
+            val checked = selectedResources.containsKey(item.fid)
+            row.isSelected = checked
+            if (checked) row.background = roundedFill(activity, colors.selected, 12f)
+            // Quark-like circular toggle, not the system's square checkbox.
+            val hitTarget = FrameLayout(activity).apply {
+                isClickable = true
+                isFocusable = true
+                contentDescription = (if (checked) "取消选择：" else "选择资源：") + item.name
+                val circle = TextView(activity).apply {
+                    text = if (checked) "✓" else ""
+                    textSize = 15f
+                    gravity = Gravity.CENTER
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(colors.buttonText)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (checked) colors.text else colors.surface)
+                        if (!checked) setStroke(dp(2), colors.outline)
+                    }
+                }
+                addView(circle, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
                 setOnClickListener { toggleSelected(item) }
             }
-            row.addView(checkbox, LinearLayout.LayoutParams(dp(44), dp(44)))
+            row.addView(hitTarget, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
         // Folder rows never need a chevron: a normal tap enters the folder.
         // In Media a long press enables multi-select and checks the held item.
