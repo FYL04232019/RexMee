@@ -354,6 +354,8 @@ internal class LibraryMediaScanPanel(
             searchField.text.toString().isNotBlank()) View.GONE else View.VISIBLE
         more(activeArea)
         updateEmptyState(filtered(area?.entries.orEmpty()).size, area?.complete == true)
+        // Refresh the top select-all state when the breadcrumb changes folders.
+        updateSelectionBar()
     }
 
     /** Reuse a session snapshot for browsing only. No cached scan bypasses write-time GET. */
