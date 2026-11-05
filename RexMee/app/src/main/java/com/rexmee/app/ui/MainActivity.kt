@@ -134,6 +134,12 @@ class MainActivity : Activity() {
     private var gestureStartY = 0f
     private lateinit var aiSettings: AiSettingsStore
     private lateinit var homeScroll: ScrollView
+    private lateinit var pullRefreshHint: LinearLayout
+    private var pullStartInScroll = false
+    private var pullStartedAtTop = false
+    private var lastPullRefreshAt = 0L
+    private var pullHintGeneration = 0
+    private var activeSearchRefresh: (() -> Unit)? = null
     private lateinit var navigationPrefs: NavigationPreferences
     private var navigationConfig = NavigationPolicy.default
     private var palette = RexMeeColors.forDark(false)
@@ -308,6 +314,23 @@ class MainActivity : Activity() {
         }
         header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(48)))
         home.addView(header, LinearLayout.LayoutParams(-1, dp(60)))
+        pullRefreshHint = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setBackgroundColor(palette.background)
+            val progress = ProgressBar(this@MainActivity).apply {
+                isIndeterminate = true
+                indeterminateTintList = ColorStateList.valueOf(palette.accent)
+            }
+            addView(progress, LinearLayout.LayoutParams(dp(18), dp(18)).apply {
+                rightMargin = dp(8)
+            })
+            addView(label("正在刷新当前页面…", 12f).apply {
+                setTextColor(palette.secondaryText)
+            })
+        }
+        home.addView(pullRefreshHint, LinearLayout.LayoutParams(-1, dp(38)))
         content = column().apply { setPadding(dp(18), dp(10), dp(18), dp(24)) }
         homeScroll = ScrollView(this).apply {
             clipToPadding = false
@@ -563,17 +586,150 @@ class MainActivity : Activity() {
         drawerScrim.visibility = View.GONE
     }
 
-    /** Optional Android-style edge swipe; only when not inside the official WebView. */
+    /** A shared downward pull only from the TOP of the visible native page.
+     * No dependency on AndroidX and no gesture interception inside WebView.
+     */
+    private fun touchStartsInHomeScroll(ev: MotionEvent): Boolean {
+        if (drawerVisible || webView != null || home.visibility != View.VISIBLE ||
+            homeScroll.visibility != View.VISIBLE) return false
+        val xy = IntArray(2)
+        homeScroll.getLocationOnScreen(xy)
+        return ev.rawX >= xy[0] && ev.rawX < xy[0] + homeScroll.width &&
+            ev.rawY >= xy[1] && ev.rawY < xy[1] + homeScroll.height
+    }
+
+    private fun showPullRefreshHint() {
+        val ticket = ++pullHintGeneration
+        pullRefreshHint.visibility = View.VISIBLE
+        pullRefreshHint.postDelayed({
+            if (ticket == pullHintGeneration && !isFinishing && !isDestroyed)
+                pullRefreshHint.visibility = View.GONE
+        }, 1500L)
+    }
+
+    /** Route a pull to the existing read-only/page-only operation.
+     * A pull never posts a cloud write, sends AI, replies or starts login.
+     */
+    private fun refreshCurrentScreen(): Boolean {
+        if (drawerVisible || webView != null || isFinishing || isDestroyed) return false
+        return when (activeTab) {
+            RexMeeDestinations.SOURCES -> {
+                if (showingSourcePluginManagement) {
+                    showSourcePluginManagement()
+                } else {
+                    content.removeAllViews()
+                    showSourceHome()
+                }
+                true
+            }
+            RexMeeDestinations.DRIVES -> {
+                val detail = activeDriveDetail
+                if (detail == null) {
+                    content.removeAllViews()
+                    showDriveHome()
+                    true
+                } else if (quarkWebReadBusy) false
+                else {
+                    val browser = activeQuarkBrowser
+                    if (browser != null) browser.refreshCurrentFolder()
+                    else {
+                        showDriveDetail(detail)
+                        true
+                    }
+                }
+            }
+            RexMeeDestinations.SEARCH -> when {
+                siteActiveDetailScanId != null -> false
+                !discoveryMode && siteDetailId != null -> {
+                    val id = siteDetailId!!
+                    if (siteItems.none { it.hit.id == id }) false
+                    else {
+                        // Existing GET-only original-thread/reply-gate check.
+                        retrySiteDetailCheck(id)
+                        true
+                    }
+                }
+                discoveryMode -> {
+                    activeDiscoveryPanel?.dispose()
+                    activeDiscoveryPanel = null
+                    content.removeAllViews()
+                    setMainToolbar(RexMeeDestinations.SEARCH)
+                    showSearch()
+                    true
+                }
+                else -> {
+                    val repeat = activeSearchRefresh
+                    if (repeat != null && siteQuery.isNotBlank()) repeat()
+                    else {
+                        content.removeAllViews()
+                        showSearch()
+                    }
+                    true
+                }
+            }
+            RexMeeDestinations.ORGANIZE -> {
+                if (organizeSelectionShown || organizeRunning()) false
+                else activeOrganizeWorkbench?.refreshFromPull() == true
+            }
+            RexMeeDestinations.AI -> {
+                if (aiBusy) false
+                else {
+                    content.removeAllViews()
+                    showAi() // Reread local profile, never re-send a prompt.
+                    true
+                }
+            }
+            else -> false
+        }
+    }
+
+    /** Horizontal edge drawer swipe and global native vertical pull are independent. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { gestureStartX = ev.x; gestureStartY = ev.y }
+            MotionEvent.ACTION_DOWN -> {
+                gestureStartX = ev.x
+                gestureStartY = ev.y
+                pullStartInScroll = touchStartsInHomeScroll(ev)
+                pullStartedAtTop = pullStartInScroll && homeScroll.scrollY == 0
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
+                pullStartedAtTop = false
+                pullStartInScroll = false
+            }
             MotionEvent.ACTION_UP -> {
                 val dx = ev.x - gestureStartX
                 val dy = ev.y - gestureStartY
+                val canPull = pullStartInScroll && pullStartedAtTop &&
+                    homeScroll.scrollY <= 0 && dy > dp(96) &&
+                    dy > kotlin.math.abs(dx) * 1.65f
+                pullStartedAtTop = false
+                pullStartInScroll = false
+                if (canPull) {
+                    // Cancel the child touch so no item is clicked when releasing.
+                    val cancel = MotionEvent.obtain(ev)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastPullRefreshAt > 1000L) {
+                        lastPullRefreshAt = now
+                        if (refreshCurrentScreen()) showPullRefreshHint()
+                        else Toast.makeText(this,
+                            "当前操作进行中或已选择资源，请完成后刷新",
+                            Toast.LENGTH_SHORT).show()
+                    }
+                    return true
+                }
                 if (webView == null && kotlin.math.abs(dx) > dp(75) &&
                     kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.7f) {
-                    if (!drawerVisible && gestureStartX < dp(26) && dx > 0) { openDrawer(); return true }
-                    if (drawerVisible && dx < 0) { closeDrawer(); return true }
+                    if (!drawerVisible && gestureStartX < dp(26) && dx > 0) {
+                        openDrawer()
+                        return true
+                    }
+                    if (drawerVisible && dx < 0) {
+                        closeDrawer()
+                        return true
+                    }
                 }
             }
         }
@@ -2659,6 +2815,7 @@ class MainActivity : Activity() {
     /** Discover is the main destination. Resource search stays a nested screen. */
     private fun showSearch() {
         if (discoveryMode) {
+            activeSearchRefresh = null
             val panel = DiscoveryPanel(this, palette, discoverySettings) { title ->
                 siteQuery = title
                 discoveryMode = false
@@ -2697,6 +2854,7 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) { notice(e.message ?: "搜索关键词不合法") }
         }
+        activeSearchRefresh = { searchNow() }
         query.setOnEditorActionListener { _, _, _ -> searchNow(); true }
         searchRow.addView(query, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
             rightMargin = dp(8)
