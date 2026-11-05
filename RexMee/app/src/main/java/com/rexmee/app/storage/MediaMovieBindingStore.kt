@@ -15,6 +15,9 @@ internal class MediaMovieBindingStore(context: Context) {
     private val prefs = context.getSharedPreferences("rexmee.media.movie-match.v1", Context.MODE_PRIVATE)
     private fun key(fid: String) = "tmdb:" + fid
 
+    /** An existing binding at this FID must never be silently overwritten when stale. */
+    fun hasStoredIdentity(fid: String): Boolean = prefs.contains(key(fid))
+
     fun read(file: ScannedCloudItem): MediaMovieMatch? {
         if (file.area != "Media" || file.folder || file.size == null) return null
         val raw = prefs.getString(key(file.fid), null) ?: return null

@@ -91,6 +91,10 @@ internal object MediaAutoOrganize {
                 continue
             }
             val bound: MediaMovieMatch? = bindings.read(file)
+            if (bound == null && bindings.hasStoredIdentity(file.fid)) {
+                skipped.add(file.path + "：已有 TMDB 绑定与当前文件不一致，禁止自动覆盖")
+                continue
+            }
             val candidate: DiscoveryTitle?
             val title: String
             val year: Int
@@ -214,7 +218,15 @@ internal object MediaAutoOrganize {
                                     }) != item.title)
                                 return MediaAutoOutcome(finished, unchanged, writes,
                                     true, "预览的 TMDB 身份已变化，禁止自动写入")
-                            if (bindings.read(file) == null) {
+                            val previous = bindings.read(file)
+                            if (previous != null &&
+                                (previous.tmdbId != item.tmdbId || previous.year != item.year))
+                                return MediaAutoOutcome(finished, unchanged, writes,
+                                    true, "现有 TMDB 绑定与预览不一致，停止")
+                            if (previous == null) {
+                                if (bindings.hasStoredIdentity(file.fid))
+                                    return MediaAutoOutcome(finished, unchanged, writes,
+                                        true, "旧 TMDB 绑定失效，禁止自动覆盖")
                                 // Batch confirmation explicitly approves this
                                 // exact unique movie ID in the displayed preview.
                                 bindings.save(file, item.candidate)
