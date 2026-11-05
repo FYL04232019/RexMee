@@ -75,7 +75,8 @@ internal class OrganizeWorkbenchPanel(
         onMediaFileTap = { selectFile(it) },
         workbenchMode = true,
         onRefreshRequest = { scanCurrent() },
-        onItemMore = { showResourceMenu(it) })
+        onItemMore = { showResourceMenu(it) },
+        onAutoSelected = { selected -> previewAutoMovies(selected) })
     private val browserCard = ui.panel()
     private val batchCard = ui.panel().apply { visibility = View.GONE }
     private val batchStatus = ui.caption("未开始自动整理")
@@ -112,7 +113,7 @@ internal class OrganizeWorkbenchPanel(
                 setPadding(0, dp(5), 0, 0)
             })
             row.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(ui.pill(if (area == "Library") "入库" else "媒体库"))
+            row.addView(ui.pill(if (area == "Library") "资源库" else "媒体库"))
             row.addView(ui.iconAction(
                 com.rexmee.app.R.drawable.ms_more_horiz, "$area · 更多操作") {
                 showHomeAreaMenu(area)
@@ -213,6 +214,10 @@ internal class OrganizeWorkbenchPanel(
             returnToResources()
             return true
         }
+        if (scanner.selectionActive()) {
+            scanner.clearSelection()
+            return true
+        }
         if (scanner.navigateUp()) return true
         returnHome()
         return true
@@ -222,15 +227,17 @@ internal class OrganizeWorkbenchPanel(
         if (!guardIdle() || !atHome) return
         val options = mutableListOf<Pair<String, () -> Unit>>()
         options.add("打开 $area" to { openArea(area) })
+        if (area == "Media") options.add("选择资源自动整理" to {
+            openArea("Media")
+            view.post {
+                if (!disposed && !atHome && activeArea == "Media" && !isRunning())
+                    scanner.startSelection()
+            }
+        })
         options.add("扫描全部（只读）" to {
             openArea(area, autoRead = false)
             scanBoth()
         })
-        if (area == "Media" && scanResult?.media?.complete == true)
-            options.add("标准目录管理" to {
-                openArea(area, autoRead = false)
-                openRoots()
-            })
         if (hasPending()) options.add("核实未决操作（只读）" to {
             openArea(area, autoRead = false)
             openRecovery()
@@ -312,12 +319,17 @@ internal class OrganizeWorkbenchPanel(
         fun option(label: String, action: () -> Unit) { options.add(label to action) }
         val file = selected
         if (file == null) {
-            if (activeArea == "Media")
-                option("自动整理电影（先预览）") { previewAutoMovies() }
+            if (activeArea == "Media") {
+                // Preserve the original M6-34 all-Media automation as a separate entry.
+                option("自动整理电影（全库预览）") { previewAutoMovies() }
+                option("选择资源自动整理") {
+                    if (!scanner.startSelection())
+                        Toast.makeText(activity, "请先完成 Media 只读扫描",
+                            Toast.LENGTH_LONG).show()
+                }
+            }
             option("刷新当前库（只读）") { scanCurrent() }
             option("扫描全部（跨库操作前）") { scanBoth() }
-            if (activeArea == "Media" && scanResult?.media?.complete == true)
-                option("标准目录管理") { openRoots() }
         } else {
             option("资源信息") { showResourceInfo(file) }
             if (file.area == "Library") {
@@ -343,7 +355,7 @@ internal class OrganizeWorkbenchPanel(
      * Start from a complete Media scan. The preview only looks up TMDB metadata;
      * the single approval dialog enumerates every eligible FID/title/target.
      */
-    private fun previewAutoMovies() {
+    private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null) {
         if (!guardIdle() || atHome || activeArea != "Media") return
         val media = scanResult?.media
         if (media?.complete != true) {
@@ -358,16 +370,20 @@ internal class OrganizeWorkbenchPanel(
         batchBusy = true
         batchCard.visibility = View.VISIBLE
         batchStop.visibility = View.VISIBLE
-        batchStatus.text = "正在只读核对可自动整理的电影，请勿切换页面…"
+        batchStatus.text = if (selectedTargets == null)
+            "正在只读核对 Media 全库电影…"
+        else "正在只读核对已选资源，未选中内容不会参与…"
         val ctx = activity.applicationContext
         Thread {
             val preview = try {
                 MediaAutoOrganize.preview(ctx, media, token,
-                    { batchCancel || disposed }) { message ->
-                    activity.runOnUiThread {
-                        if (!disposed) batchStatus.text = message
-                    }
-                }
+                    { batchCancel || disposed },
+                    { message ->
+                        activity.runOnUiThread {
+                            if (!disposed) batchStatus.text = message
+                        }
+                    },
+                    selectedTargets)
             } catch (e: Exception) {
                 activity.runOnUiThread {
                     if (!disposed) {
@@ -387,6 +403,9 @@ internal class OrganizeWorkbenchPanel(
                     return@runOnUiThread
                 }
                 val label = buildString {
+                    if (selectedTargets != null)
+                        append("仅整理你选定的 ").append(selectedTargets.size)
+                            .append(" 项资源及所选文件夹的下级视频。\n")
                     append("本次扫描 ").append(preview.inspected)
                         .append(" 个视频；准备自动整理 ").append(preview.items.size)
                         .append(" 项，跳过 ").append(preview.skipped.size).append(" 项。\n\n")
