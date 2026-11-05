@@ -6,11 +6,13 @@ import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.view.Gravity
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.rexmee.app.core.DualScanResult
+import com.rexmee.app.core.DiscoveryTitle
 import com.rexmee.app.core.MediaAutoOrganize
 import com.rexmee.app.core.MediaAutoPreview
 import com.rexmee.app.core.DriveWebLoginPolicy
@@ -36,6 +38,7 @@ internal class OrganizeWorkbenchPanel(
     private val onPageChanged: (String?) -> Unit = {}
 ) {
     private val ui = HubWidgets(activity, colors)
+    private val candidatePosterRows = MovieCandidatePosterRows(activity, ui)
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private var disposed = false
     @Volatile private var batchBusy = false
@@ -163,6 +166,7 @@ internal class OrganizeWorkbenchPanel(
     fun dispose() {
         batchCancel = true
         disposed = true
+        candidatePosterRows.dispose()
         scanner.dispose()
         maintenance.dispose()
         publisher.dispose()
@@ -418,37 +422,71 @@ internal class OrganizeWorkbenchPanel(
                     batchStatus.text = "已取消自动整理预览，云端没有修改"
                     return@runOnUiThread
                 }
-                val label = buildString {
-                    if (selectedTargets != null)
-                        append("仅整理你选定的 ").append(selectedTargets.size)
-                            .append(" 项资源及所选文件夹的下级视频。\n")
-                    append("本次扫描 ").append(preview.inspected)
-                        .append(" 个视频；准备自动整理 ").append(preview.items.size)
-                        .append(" 项，跳过 ").append(preview.skipped.size).append(" 项。\n\n")
-                    for (item in preview.items) {
-                        append("✓ ").append(item.source.path)
-                            .append("\n→ ").append(item.title).append(" (")
-                            .append(item.year).append(") · TMDB #")
-                            .append(item.tmdbId).append("\n\n")
-                    }
-                    for (reason in preview.skipped) append("跳过：").append(reason).append("\n")
-                    append("\n每步会重新扫描并核实 FID。若出现未决写入、"
-                        + "匹配歧义或云端变化，立即停止且不重试 POST。"
-                        + "\n这是对上述全部条目的云端写入授权。")
-                }
                 batchStatus.text = "预览完成：可整理 " + preview.items.size +
                     " 项；已跳过 " + preview.skipped.size + " 项"
-                val dialog = AlertDialog.Builder(activity)
-                    .setTitle("确认电影自动整理")
-                    .setMessage(label)
-                    .setNegativeButton("取消", null)
-                if (preview.items.isNotEmpty())
-                    dialog.setPositiveButton("确认自动执行") { _, _ ->
-                        startAutoMovies(preview)
-                    }
-                dialog.show()
+                showAutoPosterConfirmation(preview, selectedTargets != null, token)
+
             }
         }.start()
+    }
+
+    /**
+     * Show exactly the manual TMDB candidate poster row for each automatic match.
+     * This is ONE batch identity/write approval, not a manual Move/Rename wizard.
+     */
+    private fun showAutoPosterConfirmation(preview: MediaAutoPreview,
+                                           selectedOnly: Boolean,
+                                           token: String?) {
+        if (disposed || atHome || activeArea != "Media") return
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(6), dp(12), dp(8))
+        }
+        body.addView(ui.caption(
+            (if (selectedOnly) "仅整理已选资源 · " else "Media 全库预览 · ") +
+            "本次可整理 " + preview.items.size + " 项，跳过 " +
+            preview.skipped.size + " 项"
+        ).apply { setPadding(0, dp(4), 0, dp(12)) })
+        val scroll = ScrollView(activity).apply { addView(body) }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("自动识别候选 · 请人工确认")
+            .setView(scroll)
+            .setNegativeButton("取消", null)
+            .create()
+        var dialogActive = true
+        dialog.setOnDismissListener { dialogActive = false }
+        for (item in preview.items) {
+            // A stored human-approved binding has no cached poster. A validated
+            // read-only TMDB image lookup may supply one without changing the ID.
+            val movie = item.candidate ?: DiscoveryTitle(
+                item.tmdbId, item.title, item.title, "",
+                item.year.toString(), null, null, "movie")
+            candidatePosterRows.addRow(body, movie, item.year,
+                valid = { dialogActive && !disposed && !atHome &&
+                    activeArea == "Media" },
+                sourcePath = item.source.path,
+                posterToken = token)
+        }
+        if (preview.skipped.isNotEmpty()) {
+            body.addView(ui.subheading("不参与本次执行的资源").apply {
+                setPadding(0, dp(10), 0, dp(8))
+            })
+            for (reason in preview.skipped.take(24)) {
+                body.addView(ui.caption("跳过：" + reason).apply {
+                    setPadding(0, 0, 0, dp(7))
+                })
+            }
+        }
+        body.addView(ui.caption(
+            "确认将仅授权上述可整理资源。后续自动创建目录、移动和重命名，" +
+            "每步均重新扫描并核实 FID；云端不确定时立即停止，不重复提交。"
+        ).apply { setPadding(0, dp(12), 0, dp(8)) })
+        if (preview.items.isNotEmpty()) {
+            dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认自动执行") { _, _ ->
+                startAutoMovies(preview)
+            }
+        }
+        dialog.show()
     }
 
     private fun startAutoMovies(preview: MediaAutoPreview) {
