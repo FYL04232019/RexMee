@@ -43,6 +43,7 @@ internal class OrganizeWorkbenchPanel(
     private var activeArea = "Library"
     private var atHome = true
     private var scanResult: DualScanResult? = null
+    private var selectionAfterMediaScan = false
     private var selected: ScannedCloudItem? = null
     private enum class Operation { NONE, PUBLISH, CARE, ORGANIZE, RETURN, ROOTS, RECOVERY }
     private var operation = Operation.NONE
@@ -199,6 +200,8 @@ internal class OrganizeWorkbenchPanel(
 
     private fun returnHome() {
         if (!guardIdle() || atHome) return
+        selectionAfterMediaScan = false
+        scanner.clearSelection()
         atHome = true
         selected = null
         operation = Operation.NONE
@@ -228,11 +231,9 @@ internal class OrganizeWorkbenchPanel(
         val options = mutableListOf<Pair<String, () -> Unit>>()
         options.add("打开 $area" to { openArea(area) })
         if (area == "Media") options.add("选择资源自动整理" to {
-            openArea("Media")
-            view.post {
-                if (!disposed && !atHome && activeArea == "Media" && !isRunning())
-                    scanner.startSelection()
-            }
+            openArea("Media", autoRead = false)
+            beginSelectedOrganize()
+
         })
         options.add("扫描全部（只读）" to {
             openArea(area, autoRead = false)
@@ -243,6 +244,18 @@ internal class OrganizeWorkbenchPanel(
             openRecovery()
         })
         showOptions(area, options)
+    }
+
+    /** One tap enters the choice UI; load a missing full Media snapshot first. */
+    private fun beginSelectedOrganize() {
+        if (!guardIdle() || atHome || activeArea != "Media") return
+        if (scanResult?.media?.complete == true) {
+            selectionAfterMediaScan = false
+            scanner.startSelection()
+        } else {
+            selectionAfterMediaScan = true
+            scanCurrent()
+        }
     }
 
     private fun scanCurrent() {
@@ -282,6 +295,13 @@ internal class OrganizeWorkbenchPanel(
             if (chosenOperation != Operation.RECOVERY && chosenOperation != Operation.ROOTS)
                 openOperation(chosenOperation)
         } else showActivePanel()
+        if (selectionAfterMediaScan) {
+            selectionAfterMediaScan = false
+            if (activeArea == "Media" && newResult.media.complete) {
+                scanner.startSelection()
+            } else Toast.makeText(activity, "Media 扫描未完成，不能选择自动整理",
+                Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun selectFile(file: ScannedCloudItem) {
@@ -322,11 +342,7 @@ internal class OrganizeWorkbenchPanel(
             if (activeArea == "Media") {
                 // Preserve the original M6-34 all-Media automation as a separate entry.
                 option("自动整理电影（全库预览）") { previewAutoMovies() }
-                option("选择资源自动整理") {
-                    if (!scanner.startSelection())
-                        Toast.makeText(activity, "请先完成 Media 只读扫描",
-                            Toast.LENGTH_LONG).show()
-                }
+                option("选择资源自动整理") { beginSelectedOrganize() }
             }
             option("刷新当前库（只读）") { scanCurrent() }
             option("扫描全部（跨库操作前）") { scanBoth() }
