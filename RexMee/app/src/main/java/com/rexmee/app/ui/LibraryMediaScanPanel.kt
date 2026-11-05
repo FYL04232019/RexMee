@@ -15,6 +15,7 @@ import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -41,7 +42,6 @@ internal class LibraryMediaScanPanel(
     private val primaryArea: String = "Library",
     private val onMediaFileTap: (ScannedCloudItem) -> Unit = {},
     private val workbenchMode: Boolean = false,
-    private val onRefreshRequest: () -> Unit = {},
     private val onAutoSelected: (List<ScannedCloudItem>) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
     private val canSelect: () -> Boolean = { true }
@@ -94,8 +94,18 @@ internal class LibraryMediaScanPanel(
             val toolbar = ui.row()
             toolbar.addView(searchField, LinearLayout.LayoutParams(0, dp(44), 1f))
             toolbar.addView(ui.iconAction(
-                com.rexmee.app.R.drawable.ms_refresh, "刷新当前资源库（只读）") {
-                onRefreshRequest()
+                com.rexmee.app.R.drawable.ms_search, "搜索文件名或路径") {
+                // Search is a local, read-only filter over the verified snapshot.
+                searchField.requestFocus()
+                val keyboard = activity.getSystemService(Activity.INPUT_METHOD_SERVICE)
+                    as? InputMethodManager
+                if (searchField.text.isNullOrBlank()) {
+                    keyboard?.showSoftInput(searchField, InputMethodManager.SHOW_IMPLICIT)
+                } else {
+                    displayRows()
+                    keyboard?.hideSoftInputFromWindow(searchField.windowToken, 0)
+                    searchField.clearFocus()
+                }
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
             view.addView(toolbar)
             // Single path line: the global header Back handles folder navigation.

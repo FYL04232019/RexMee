@@ -87,9 +87,13 @@ internal class QuarkNativeBrowserPanel(
         reload()
     }
 
-    private fun refresh() {
-        if (!disposed) reload()
+    fun refreshCurrentFolder(): Boolean {
+        if (disposed || loading) return false
+        reload() // Keep current folder stack/FID; existing GET-only cloud reader.
+        return true
     }
+
+    private fun refresh() { refreshCurrentFolder() }
 
     private fun updateControls() {
         backButton.isEnabled = !disposed && stack.size > 1

@@ -78,7 +78,6 @@ internal class OrganizeWorkbenchPanel(
         primaryArea = "Library",
         onMediaFileTap = { selectFile(it) },
         workbenchMode = true,
-        onRefreshRequest = { scanCurrent() },
         onAutoSelected = { picked -> previewAutoMovies(picked) },
         onSelectionChanged = { active, count, all, area ->
             onSelectionChanged(active, count, all, area)
@@ -265,6 +264,17 @@ internal class OrganizeWorkbenchPanel(
             }
         }
         return choices
+    }
+
+    /** Shared native pull; cloud activity is strictly a bounded read-only scan. */
+    fun refreshFromPull(): Boolean {
+        if (disposed || isRunning() || scanner.selectionActive()) return false
+        if (atHome) {
+            showActivePanel()
+            return true
+        }
+        scanner.scanActiveArea()
+        return true
     }
 
     /** Display-layer commands; batch write safety still belongs to M6-34 engine. */
