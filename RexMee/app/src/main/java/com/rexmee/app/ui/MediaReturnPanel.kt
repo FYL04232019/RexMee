@@ -26,7 +26,8 @@ internal class MediaReturnPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
-    private val onCloudMutation: () -> Unit = {}
+    private val onCloudMutation: () -> Unit = {},
+    private val embedded: Boolean = false
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -66,7 +67,7 @@ internal class MediaReturnPanel(
             "下架前先撤销 RexMee 本地发布状态，然后把该文件移动到你选定的现有 Library 目录。" +
             "不会删除、复制、重命名、创建文件夹，也不能撤销外部播放器已缓存的直链。")
             .apply { setPadding(0, dp(8), 0, dp(10)) })
-        view.addView(list)
+        if (!embedded) view.addView(list)
         view.addView(selectedControls)
         selectedControls.addView(sourceText.apply { setPadding(0, dp(8), 0, dp(6)) })
         selectedControls.addView(targetButton, LinearLayout.LayoutParams(-1, dp(48)))
@@ -123,6 +124,36 @@ internal class MediaReturnPanel(
             list.addView(ui.caption("没有符合条件的已发布记录。现有 Media 文件不会被自动视为 RexMee 已上架文件。"))
         status.text = "找到 " + offered + " 项可供核对的已发布视频（最多显示 60 项）。"
         refresh()
+    }
+
+    /** Only a single exact locally published Media file can enter the return workflow. */
+    fun canReturn(file: ScannedCloudItem): Boolean =
+        file.area == "Media" && !file.folder &&
+            QuarkMediaReturner.publishedItems(activity.applicationContext).any {
+                it.fileId == file.fid && it.name == file.name &&
+                    file.path == it.mediaFolderPath + "/" + it.name &&
+                    (it.sizeBytes == null || it.sizeBytes == file.size)
+            }
+
+    fun selectSource(file: ScannedCloudItem): Boolean {
+        if (disposed || busy || !canReturn(file)) return false
+        val snap = snapshot
+        if (snap?.jointlyScanned != true || !snap.media.complete || !snap.library.complete) {
+            status.text = "下架前必须点击「扫描全部」取得同次双库结果；不会使用旧缓存授权移动。"
+            refresh()
+            return false
+        }
+        val found = snap.media.entries.singleOrNull {
+            it.fid == file.fid && it.path == file.path &&
+                it.name == file.name && it.size == file.size && !it.folder
+        } ?: return false
+        val record = QuarkMediaReturner.publishedItems(activity.applicationContext).singleOrNull {
+            it.fileId == found.fid && it.name == found.name &&
+                found.path == it.mediaFolderPath + "/" + it.name &&
+                (it.sizeBytes == null || it.sizeBytes == found.size)
+        } ?: return false
+        select(record, found)
+        return true
     }
 
     private fun select(record: PublishedResource, file: ScannedCloudItem) {
