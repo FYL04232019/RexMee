@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-31: clean resource browser plus retained guarded cloud operations."""
+"""M6-32: Drive-style Organize hierarchy and contextual overflow without cloud-writer changes."""
 from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 ui=r/"app/src/main/java/com/rexmee/app/ui"
@@ -37,10 +37,10 @@ for phrase in [
     'scanner.scanBothAreas()',
     'private fun selectFile(file: ScannedCloudItem)',
     'private fun showSelectedActions()',
-    'action("上架至 Media", Operation.PUBLISH)',
-    'action("保全／限制状态", Operation.CARE)',
-    'action("规范整理", Operation.ORGANIZE)',
-    'action("下架回 Library", Operation.RETURN)',
+    'option("上架至 Media") { openOperation(Operation.PUBLISH) }',
+    'option("保全／限制状态") { openOperation(Operation.CARE) }',
+    'option("规范整理") { openOperation(Operation.ORGANIZE) }',
+    'option("下架回 Library") { openOperation(Operation.RETURN) }',
     'returner.canReturn(file)',
     'if (MediaDirectoryRules.video(file.name))',
     'publisher.selectSource(it)', 'care.selectSource(it)',
@@ -87,8 +87,8 @@ assert 'QuarkMovieOrganizer.execute(' in pub
 assert 'QuarkLibraryPublisher.execute(' in pub
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'LibraryResourcePolicy.change(' in care
-assert 'versionCode = 94' in gradle
-assert 'versionName = "0.6.57-m6-31-clean-resource-browser"' in gradle
+assert 'versionCode = 95' in gradle
+assert 'versionName = "0.6.58-m6-32-drive-style-organize"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-navigation.py' in wf
 for token in [
@@ -102,8 +102,11 @@ for token in [
     'val toolbar = ui.row()',
     'com.rexmee.app.R.drawable.ms_refresh',
     'onRefreshRequest()',
-    'card.addView(ui.subheading("资源"))',
-    'card.addView(browserRows)',
+    'view.addView(browserRows)',
+    'onItemMore(item)',
+    'private fun addBrowserItem(host: LinearLayout, item: ScannedCloudItem)',
+    'minimumHeight = dp(60)',
+    'setPadding(0, dp(11), 0, dp(11))',
     'private fun navigateParent()',
     'fun setActiveArea(area: String)',
     'browsingFolder = item.path',
@@ -112,6 +115,42 @@ for token in [
 ]:
     assert token in scanner, token
 assert 'top.addView(ui.subheading("资源列表"))' not in scanner
+assert 'card.addView(ui.subheading("资源"))' not in scanner
+assert 'val card = ui.panel()' not in scanner.split('if (workbenchMode) {', 1)[1].split('} else {', 1)[0]
 assert 'view.addView(scanButton' not in wb
 assert 'Library · 资源库' in scanner  # legacy-only path retained, never mounted in workbench
-print("PASS M6-31: clean single resource list, folder drilldown, inline refresh and guarded details")
+for phrase in [
+    'actionIcon = com.rexmee.app.R.drawable.ms_more_horiz',
+    'actionLabel = "整理更多操作"',
+    'workbench.showMoreActions()',
+]:
+    assert phrase in main, phrase
+for phrase in [
+    'fun showMoreActions()',
+    'private fun showResourceMenu(file: ScannedCloudItem)',
+    'onItemMore = { showResourceMenu(it) }',
+    'selectAndOpen(file, Operation.PUBLISH)',
+    'selectAndOpen(file, Operation.CARE)',
+    'selectAndOpen(file, Operation.ORGANIZE)',
+    'selectAndOpen(file, Operation.RETURN)',
+    'returner.canReturn(file)',
+    'areaControls.addView(libraryButton, LinearLayout.LayoutParams(dp(114), dp(40)))',
+    'areaControls.visibility = if (inDetail) View.GONE else View.VISIBLE',
+]:
+    assert phrase in wb, phrase
+for phrase in [
+    'FrameLayout(activity)',
+    'com.rexmee.app.R.drawable.ms_more_horiz',
+    'com.rexmee.app.R.drawable.ms_chevron_right',
+    'QuarkFileTypeIcons.resourceFor(item.name)',
+    'row.setOnClickListener { onMediaFileTap(item) }',
+    'row.setOnClickListener { onLibraryFileTap(item) }',
+]:
+    assert phrase in scanner, phrase
+for deprecated in ['actionButtons', 'scanBothButton', 'folderButton', 'recoveryButton']:
+    assert deprecated not in wb, deprecated
+assert 'val location = ui.row()' in scanner
+assert 'view.addView(browserRows)' in scanner
+assert 'scanner.scanBothAreas()' in wb
+assert 'scanResult?.media?.complete == true' in wb
+print("PASS M6-32: Drive-style hierarchy, contextual overflow, retained read-only scans and guarded cloud operations")
