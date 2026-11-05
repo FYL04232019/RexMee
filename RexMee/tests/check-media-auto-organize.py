@@ -32,7 +32,7 @@ for token in [
     'option("自动整理电影（全库预览）") { previewAutoMovies() }',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'private fun startAutoMovies(preview: MediaAutoPreview)',
-    'setPositiveButton("确认自动执行")',
+    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认自动执行")',
     'MediaAutoOrganize.preview(',
     'MediaAutoOrganize.run(',
     'if (!guardIdle() || atHome || activeArea != "Media") return',

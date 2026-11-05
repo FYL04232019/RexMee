@@ -33,7 +33,7 @@ for token in [
     'private fun beginSelectedOrganize()',
     'selectionAfterMediaScan',
     'scanner.startSelection()',
-    'setPositiveButton("确认自动执行")',
+    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认自动执行")',
     'MediaAutoOrganize.run(ctx, preview, cookie, agent,',
     'row.addView(ui.pill(if (area == "Library") "资源库" else "媒体库"))',
 ]:
