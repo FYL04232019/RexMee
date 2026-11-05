@@ -43,7 +43,7 @@ internal class LibraryCarePanel(
 
     init {
         view.addView(ui.subheading("Library · 保全与限制"))
-        view.addView(ui.caption("选择下方已扫描的 Library 单文件，设置普通、保全或受限。" +
+        view.addView(ui.caption("选择资源列表中的 Library 单文件，设置普通、保全或受限。" +
             "保全和受限将从真实 Move 入口阻止上架；解除受限需填写理由并再次确认。" +
             "「已回库」根据核实过的下架记录展示，不覆盖保全／受限状态。").apply {
             setPadding(0, dp(8), 0, dp(10))

@@ -63,7 +63,7 @@ internal class MediaReturnPanel(
 
     init {
         view.addView(ui.subheading("下架回库 · Media → Library"))
-        view.addView(ui.caption("先执行下方双库扫描，再从本机已上架记录中选择一个 Media 视频。" +
+        view.addView(ui.caption("从 Media 资源列表选择已由 RexMee 上架的文件；下架前需扫描全部。" +
             "下架前先撤销 RexMee 本地发布状态，然后把该文件移动到你选定的现有 Library 目录。" +
             "不会删除、复制、重命名、创建文件夹，也不能撤销外部播放器已缓存的直链。")
             .apply { setPadding(0, dp(8), 0, dp(10)) })
@@ -99,7 +99,7 @@ internal class MediaReturnPanel(
         if (!scanned.jointlyScanned || !scanned.media.complete ||
             !scanned.library.complete) {
             list.addView(ui.caption("下架需要同次扫描全部；分次缓存只能浏览，不能执行 Move。"))
-            status.text = "请在下方重新执行完整扫描。"
+            status.text = "请点击上方「扫描全部」取得同次双库扫描。"
             refresh()
             return
         }

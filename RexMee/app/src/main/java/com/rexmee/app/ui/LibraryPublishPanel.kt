@@ -79,7 +79,7 @@ internal class LibraryPublishPanel(
 
     init {
         view.addView(ui.subheading("单资源上架 · Library → Media"))
-        view.addView(ui.caption("先使用下方「扫描全部」。点选 Library 视频文件，" +
+        view.addView(ui.caption("从 Library 资源列表点选视频；上架前需点击「扫描全部」。" +
             "然后在此处确认媒体分类和 Media 现有英文目标目录。" +
             "电影可逐步人工执行真实建目录与重命名；上架仍需单独确认。" +
             "不复制、不删除，也不自动生成播放器链接。").apply {
