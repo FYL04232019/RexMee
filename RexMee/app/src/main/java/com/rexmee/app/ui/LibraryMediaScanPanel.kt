@@ -43,7 +43,8 @@ internal class LibraryMediaScanPanel(
     private val workbenchMode: Boolean = false,
     private val onRefreshRequest: () -> Unit = {},
     private val onAutoSelected: (List<ScannedCloudItem>) -> Unit = {},
-    private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> }
+    private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
+    private val canSelect: () -> Boolean = { true }
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -179,7 +180,7 @@ internal class LibraryMediaScanPanel(
         else result?.media?.complete == true
 
     fun startSelection(): Boolean {
-        if (!workbenchMode || disposed || scanning || !completeCurrentArea()) return false
+        if (!workbenchMode || disposed || scanning || !canSelect() || !completeCurrentArea()) return false
         selecting = true
         updateSelectionBar()
         displayRows()
@@ -200,7 +201,7 @@ internal class LibraryMediaScanPanel(
         else emptyList()
 
     private fun toggleSelected(item: ScannedCloudItem) {
-        if (!workbenchMode || disposed || scanning || !completeCurrentArea()) {
+        if (!workbenchMode || disposed || scanning || !canSelect() || !completeCurrentArea()) {
             Toast.makeText(activity, "请先完成当前库的只读扫描", Toast.LENGTH_SHORT).show()
             return
         }
@@ -230,7 +231,7 @@ internal class LibraryMediaScanPanel(
 
     /** Select all means this folder or explicit search, never unrelated Media files. */
     fun toggleSelectAllCurrent() {
-        if (disposed || scanning || !selecting || !completeCurrentArea()) return
+        if (disposed || scanning || !selecting || !canSelect() || !completeCurrentArea()) return
         val entries = if (activeArea == "Library") result?.library?.entries.orEmpty()
             else result?.media?.entries.orEmpty()
         val current = filtered(entries)
