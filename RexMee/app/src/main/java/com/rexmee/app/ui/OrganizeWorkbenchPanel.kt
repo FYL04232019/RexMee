@@ -225,13 +225,7 @@ internal class OrganizeWorkbenchPanel(
         }
         if (picked.size == 1) {
             val item = picked.single()
-            add("资源信息", com.rexmee.app.R.drawable.ms_info) {
-                if (guardIdle()) showResourceInfo(item)
-            }
             if (!item.folder) {
-                add("查看详情", com.rexmee.app.R.drawable.ms_description) {
-                    if (guardIdle()) selectFile(item)
-                }
                 if (activeArea == "Library") {
                     if (MediaDirectoryRules.video(item.name))
                         add("上架至 Media", com.rexmee.app.R.drawable.ms_publish) {
@@ -242,7 +236,7 @@ internal class OrganizeWorkbenchPanel(
                     }
                 } else {
                     if (MediaDirectoryRules.video(item.name)) {
-                        add("自动整理", com.rexmee.app.R.drawable.ms_auto_mode) {
+                        add("整理", com.rexmee.app.R.drawable.ms_auto_mode) {
                             organizeSelectedResources()
                         }
                         add("规范整理", com.rexmee.app.R.drawable.ms_rule_folder) {
@@ -255,13 +249,18 @@ internal class OrganizeWorkbenchPanel(
                         }
                 }
             } else if (activeArea == "Media") {
-                add("自动整理", com.rexmee.app.R.drawable.ms_auto_mode) {
+                add("整理", com.rexmee.app.R.drawable.ms_auto_mode) {
                     organizeSelectedResources()
                 }
             }
+            // Last action is Details; tapping a file body already opens its own
+            // detail page, so avoid two nearly identical footer buttons.
+            add("详情", com.rexmee.app.R.drawable.ms_info) {
+                if (guardIdle()) showResourceInfo(item)
+            }
         } else if (activeArea == "Media" &&
             picked.any { it.folder || MediaDirectoryRules.video(it.name) }) {
-            add("自动整理所选", com.rexmee.app.R.drawable.ms_auto_mode) {
+            add("整理", com.rexmee.app.R.drawable.ms_auto_mode) {
                 organizeSelectedResources()
             }
         }
@@ -407,7 +406,7 @@ internal class OrganizeWorkbenchPanel(
             option("刷新当前库（只读）") { scanCurrent() }
             option("扫描全部（跨库操作前）") { scanBoth() }
         } else {
-            option("资源信息") { showResourceInfo(file) }
+            option("详情") { showResourceInfo(file) }
             if (file.area == "Library") {
                 if (MediaDirectoryRules.video(file.name))
                     option("上架至 Media") { openOperation(Operation.PUBLISH) }

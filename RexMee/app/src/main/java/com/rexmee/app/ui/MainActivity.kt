@@ -321,15 +321,16 @@ class MainActivity : Activity() {
         // while circles are selected; no cloud mutation is initiated by selection.
         organizeSelectionDock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(12))
-            setBackgroundColor(palette.background)
+            setPadding(dp(18), dp(12), dp(18), dp(20))
+            // Transparent dock: rounded corners never expose a grey rectangle.
+            setBackgroundColor(Color.TRANSPARENT)
             visibility = View.GONE
         }
         val selectionCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(12), dp(10), dp(10))
             background = roundedFill(this@MainActivity, palette.surface, 20f)
-            elevation = dp(7).toFloat()
+            elevation = 0f // No heavy shadow at the four corners
         }
         organizeSelectionActionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -465,7 +466,7 @@ class MainActivity : Activity() {
             if (allCurrentFolder) com.rexmee.app.R.drawable.ms_check_circle_filled
             else com.rexmee.app.R.drawable.ms_radio_button_unchecked,
             if (allCurrentFolder) palette.accent else palette.secondaryText),
-            LinearLayout.LayoutParams(dp(22), dp(22)))
+            LinearLayout.LayoutParams(dp(20), dp(20)))
         toolbarActions.addView(selectAll, LinearLayout.LayoutParams(dp(88), dp(48)))
 
         // Every button below is wired to its existing guarded workbench action.

@@ -15,9 +15,9 @@ for name in [
     vector=(draw/("ms_"+name+".xml")).read_text()
     assert "<vector " in vector and 'android:pathData="' in vector, name
 for icon,label in [
-    ("ms_info","资源信息"),("ms_description","查看详情"),
+    ("ms_info","详情"),
     ("ms_publish","上架至 Media"),("ms_policy","保全／限制"),
-    ("ms_auto_mode","自动整理"),("ms_rule_folder","规范整理"),
+    ("ms_auto_mode","整理"),("ms_rule_folder","规范整理"),
     ("ms_move_to_inbox","下架回 Library"),
 ]:
     assert "R.drawable."+icon in wb and label in wb,(icon,label)

@@ -596,7 +596,7 @@ internal class LibraryMediaScanPanel(
             else com.rexmee.app.R.drawable.ms_radio_button_unchecked
             addView(materialSymbolView(activity, circleRes,
                 if (checked) colors.accent else colors.secondaryText),
-                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
             setOnClickListener { toggleSelected(item) }
         }
         if (item.folder) {
