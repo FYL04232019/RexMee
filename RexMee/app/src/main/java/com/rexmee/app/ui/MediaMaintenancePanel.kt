@@ -29,7 +29,8 @@ internal class MediaMaintenancePanel(
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
     private val onCloudMutation: () -> Unit = {},
-    private val onFileSelected: (String) -> Unit = {}
+    private val onFileSelected: (String) -> Unit = {},
+    private val embedded: Boolean = false
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -45,7 +46,7 @@ internal class MediaMaintenancePanel(
     private var shown = 0
     private val pageSize = 24
     val view = ui.panel()
-    private val status = ui.caption("尚未扫描 Media；请在上方执行完整的只读审计。")
+    private val status = ui.caption("尚未扫描 Media；请先读取当前资源库。")
     private val summary = ui.caption("目标标准固定为 /Media/Movies 与 /Media/TV Shows。")
     private val selection = ui.caption("尚未选择要整理的 Media 文件。")
     private val planText = ui.caption("先选择 Media 视频，然后人工确认 TMDB 电影身份。")
@@ -58,6 +59,9 @@ internal class MediaMaintenancePanel(
         renderSearchMode()
     }
     private val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val rootControls = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+    }
     private val selectedDetails = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         visibility = View.GONE
@@ -109,17 +113,20 @@ internal class MediaMaintenancePanel(
             "外挂字幕和音轨等配套文件暂不支持孤立迁移。"
         ).apply { setPadding(0, dp(8), 0, dp(12)) })
         view.addView(summary)
-        view.addView(createMovies, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        view.addView(rootControls)
+        rootControls.addView(createMovies, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })
-        view.addView(createSeries, LinearLayout.LayoutParams(-1, dp(48)).apply {
+        rootControls.addView(createSeries, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(6)
         })
         view.addView(status.apply { setPadding(0, dp(12), 0, dp(8)) })
-        view.addView(ui.subheading("选择现有 Media 电影文件"))
-        view.addView(filter, LinearLayout.LayoutParams(-1, dp(48)))
-        view.addView(list)
-        view.addView(more, LinearLayout.LayoutParams(-1, dp(44)))
+        if (!embedded) {
+            view.addView(ui.subheading("选择现有 Media 电影文件"))
+            view.addView(filter, LinearLayout.LayoutParams(-1, dp(48)))
+            view.addView(list)
+            view.addView(more, LinearLayout.LayoutParams(-1, dp(44)))
+        }
         more.visibility = View.GONE
         view.addView(selectedDetails)
         selectedDetails.addView(selection.apply { setPadding(0, dp(12), 0, dp(8)) })
@@ -152,6 +159,16 @@ internal class MediaMaintenancePanel(
         posterExecutor.shutdownNow()
     }
     fun isRunning() = busy || lookupBusy
+
+    /** One workbench file is the only entrypoint; no second Media picker. */
+    fun selectSource(file: ScannedCloudItem) {
+        if (media?.complete != true || !MediaDirectoryRules.video(file.name)) return
+        val verified = media?.entries?.singleOrNull {
+            !it.folder && it.fid == file.fid && it.path == file.path &&
+                it.name == file.name && it.size == file.size
+        } ?: return
+        selectFile(verified)
+    }
 
     /** Restore selection only when present in an accepted complete Media scan. */
     fun restoreSelection(fid: String) {
@@ -485,6 +502,11 @@ internal class MediaMaintenancePanel(
 
     private fun refresh() {
         selectedDetails.visibility = if (selected != null) View.VISIBLE else View.GONE
+        rootControls.visibility = if (selected == null) View.VISIBLE else View.GONE
+        execute.visibility = if (selected != null ||
+            QuarkMediaMaintainer.hasPending(activity.applicationContext)) View.VISIBLE else View.GONE
+        recover.visibility = if (QuarkMediaMaintainer.hasPending(activity.applicationContext))
+            View.VISIBLE else View.GONE
         val a = media
         val pending = QuarkMediaMaintainer.hasPending(activity.applicationContext)
         val can = !disposed && !busy && a?.complete == true &&
@@ -535,8 +557,8 @@ internal class MediaMaintenancePanel(
                 "\n当前禁止继续创建、Move 或 Rename。点蓝色按钮或下方按钮执行 GET 只读核实；绝不重复提交。"
         else ""
         val rootInfo = if (a?.complete == true) {
-            "Movies：" + (if (movie == null) "已存在／冲突（请查看审计）" else "待创建") +
-            " · TV Shows：" + (if (shows == null) "已存在／冲突（请查看审计）" else "待创建")
+            "Movies：" + (if (movie == null) "已存在或需要核实" else "待创建") +
+            " · TV Shows：" + (if (shows == null) "已存在或需要核实" else "待创建")
         } else "请先完成 Media 只读扫描"
         summary.text = "行业标准目标：/Media/Movies、/Media/TV Shows\n" + rootInfo
         val companions = selected?.let { source -> a?.let {
