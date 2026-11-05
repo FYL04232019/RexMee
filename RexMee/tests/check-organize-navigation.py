@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-30: Library/Media resource workbench and existing single-write safety."""
+"""M6-31: clean resource browser plus retained guarded cloud operations."""
 from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 ui=r/"app/src/main/java/com/rexmee/app/ui"
@@ -87,8 +87,31 @@ assert 'QuarkMovieOrganizer.execute(' in pub
 assert 'QuarkLibraryPublisher.execute(' in pub
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'LibraryResourcePolicy.change(' in care
-assert 'versionCode = 93' in gradle
-assert 'versionName = "0.6.56-m6-30-resource-workbench"' in gradle
+assert 'versionCode = 94' in gradle
+assert 'versionName = "0.6.57-m6-31-clean-resource-browser"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-navigation.py' in wf
-print("PASS M6-30: Library/Media browser, contextual file operations, guarded writes and scan invalidation")
+for token in [
+    'onRefreshRequest = { scanCurrent() }',
+    'view.post { if (!disposed && !scanner.isRunning()) scanCurrent() }',
+    'private val backToResources = ui.backAction("资源列表")',
+    'scanner.view.visibility = if (inDetail) View.GONE else View.VISIBLE',
+]:
+    assert token in wb, token
+for token in [
+    'val toolbar = ui.row()',
+    'com.rexmee.app.R.drawable.ms_refresh',
+    'onRefreshRequest()',
+    'card.addView(ui.subheading("资源"))',
+    'card.addView(browserRows)',
+    'private fun navigateParent()',
+    'fun setActiveArea(area: String)',
+    'browsingFolder = item.path',
+    'MediaDirectoryRules.parentPath(it.path) == browsingFolder',
+    'if (workbenchMode) displayRows()',
+]:
+    assert token in scanner, token
+assert 'top.addView(ui.subheading("资源列表"))' not in scanner
+assert 'view.addView(scanButton' not in wb
+assert 'Library · 资源库' in scanner  # legacy-only path retained, never mounted in workbench
+print("PASS M6-31: clean single resource list, folder drilldown, inline refresh and guarded details")
