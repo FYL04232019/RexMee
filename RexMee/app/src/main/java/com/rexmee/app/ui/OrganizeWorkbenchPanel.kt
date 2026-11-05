@@ -36,7 +36,7 @@ internal class OrganizeWorkbenchPanel(
     private val activity: Activity,
     private val colors: RexMeeColors,
     private val onPageChanged: (String?) -> Unit = {},
-    private val onSelectionChanged: (Boolean, Int, Boolean) -> Unit = { _, _, _ -> }
+    private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> }
 ) {
     private val ui = HubWidgets(activity, colors)
     private val candidatePosterRows = MovieCandidatePosterRows(activity, ui)
@@ -79,11 +79,11 @@ internal class OrganizeWorkbenchPanel(
         onMediaFileTap = { selectFile(it) },
         workbenchMode = true,
         onRefreshRequest = { scanCurrent() },
-        onItemMore = { showResourceMenu(it) },
-        onAutoSelected = { selected -> previewAutoMovies(selected) },
-        onSelectionChanged = { active, count, all ->
-            onSelectionChanged(active, count, all)
-        })
+        onAutoSelected = { picked -> previewAutoMovies(picked) },
+        onSelectionChanged = { active, count, all, area ->
+            onSelectionChanged(active, count, all, area)
+        },
+        canSelect = { !isRunning() })
     private val browserCard = ui.panel()
     private val batchCard = ui.panel().apply { visibility = View.GONE }
     private val batchStatus = ui.caption("未开始自动整理")
@@ -205,6 +205,69 @@ internal class OrganizeWorkbenchPanel(
         }
     }
 
+    data class SelectionAction(val label: String, val iconRes: Int,
+                               val run: () -> Unit)
+
+    /**
+     * Only existing, verified single-resource commands or the M6-34 Media
+     * batch engine are exposed. No invented batch publishing/returning.
+     */
+    fun selectedActions(): List<SelectionAction> {
+        if (disposed || atHome || isRunning() || !scanner.selectionActive()) return emptyList()
+        val picked = scanner.selectedItems()
+        if (picked.isEmpty() || picked.any { it.area != activeArea }) return emptyList()
+        val area = if (activeArea == "Library") scanResult?.library else scanResult?.media
+        if (area?.complete != true || picked.any { file ->
+                area.entries.count { it == file } != 1 }) return emptyList()
+        val choices = mutableListOf<SelectionAction>()
+        fun add(label: String, icon: Int, run: () -> Unit) {
+            choices.add(SelectionAction(label, icon, run))
+        }
+        if (picked.size == 1) {
+            val item = picked.single()
+            add("资源信息", com.rexmee.app.R.drawable.ms_info) {
+                if (guardIdle()) showResourceInfo(item)
+            }
+            if (!item.folder) {
+                add("查看详情", com.rexmee.app.R.drawable.ms_description) {
+                    if (guardIdle()) selectFile(item)
+                }
+                if (activeArea == "Library") {
+                    if (MediaDirectoryRules.video(item.name))
+                        add("上架至 Media", com.rexmee.app.R.drawable.ms_publish) {
+                            if (guardIdle()) selectAndOpen(item, Operation.PUBLISH)
+                        }
+                    add("保全／限制", com.rexmee.app.R.drawable.ms_policy) {
+                        if (guardIdle()) selectAndOpen(item, Operation.CARE)
+                    }
+                } else {
+                    if (MediaDirectoryRules.video(item.name)) {
+                        add("自动整理", com.rexmee.app.R.drawable.ms_auto_mode) {
+                            organizeSelectedResources()
+                        }
+                        add("规范整理", com.rexmee.app.R.drawable.ms_rule_folder) {
+                            if (guardIdle()) selectAndOpen(item, Operation.ORGANIZE)
+                        }
+                    }
+                    if (returner.canReturn(item))
+                        add("下架回 Library", com.rexmee.app.R.drawable.ms_move_to_inbox) {
+                            if (guardIdle()) selectAndOpen(item, Operation.RETURN)
+                        }
+                }
+            } else if (activeArea == "Media") {
+                add("自动整理", com.rexmee.app.R.drawable.ms_auto_mode) {
+                    organizeSelectedResources()
+                }
+            }
+        } else if (activeArea == "Media" &&
+            picked.any { it.folder || MediaDirectoryRules.video(it.name) }) {
+            add("自动整理所选", com.rexmee.app.R.drawable.ms_auto_mode) {
+                organizeSelectedResources()
+            }
+        }
+        return choices
+    }
+
     /** Display-layer commands; batch write safety still belongs to M6-34 engine. */
     fun toggleSelectAllCurrentFolder() = scanner.toggleSelectAllCurrent()
 
@@ -309,6 +372,8 @@ internal class OrganizeWorkbenchPanel(
             status.text = "文件不在当前完整扫描结果中，请重新扫描。"
             return
         }
+        // Item detail is a different screen; exit the selector before opening.
+        if (scanner.selectionActive()) scanner.clearSelection()
         selected = file
         operation = Operation.NONE
         showSelectedActions()
@@ -543,32 +608,6 @@ internal class OrganizeWorkbenchPanel(
         val actual = selected
         if (actual != null && actual.fid == file.fid && actual.path == file.path &&
             actual.name == file.name && actual.area == file.area) openOperation(next)
-    }
-
-    /** File rows have contextual overflow; folder overflow is information-only. */
-    private fun showResourceMenu(file: ScannedCloudItem) {
-        if (!guardIdle() || file.area != activeArea) return
-        val area = if (activeArea == "Library") scanResult?.library else scanResult?.media
-        val completeMatch = area?.complete == true &&
-            area.entries.count { it.fid == file.fid && it.path == file.path &&
-                it.name == file.name && it.size == file.size &&
-                it.folder == file.folder } == 1
-        val options = mutableListOf<Pair<String, () -> Unit>>()
-        options.add("资源信息" to { showResourceInfo(file) })
-        if (!file.folder && completeMatch) {
-            options.add("查看详情" to { selectFile(file) })
-            if (file.area == "Library") {
-                if (MediaDirectoryRules.video(file.name))
-                    options.add("上架至 Media" to { selectAndOpen(file, Operation.PUBLISH) })
-                options.add("保全／限制状态" to { selectAndOpen(file, Operation.CARE) })
-            } else {
-                if (MediaDirectoryRules.video(file.name))
-                    options.add("规范整理" to { selectAndOpen(file, Operation.ORGANIZE) })
-                if (returner.canReturn(file))
-                    options.add("下架回 Library" to { selectAndOpen(file, Operation.RETURN) })
-            }
-        }
-        showOptions(file.name, options)
     }
 
     private fun openOperation(next: Operation) {
