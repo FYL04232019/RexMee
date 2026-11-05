@@ -221,6 +221,9 @@ class MainActivity : Activity() {
             drawerVisible -> closeDrawer()
             webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
             showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
+            activeTab == RexMeeDestinations.ORGANIZE && organizeRunning() ->
+                Toast.makeText(this, "扫描或整理操作尚未结束，不能退出当前页面",
+                    Toast.LENGTH_SHORT).show()
             activeDriveDetail != null -> if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
             activeTab == RexMeeDestinations.SEARCH && !discoveryMode && siteDetailId != null ->
                 showTab(RexMeeDestinations.SEARCH)
@@ -463,6 +466,8 @@ class MainActivity : Activity() {
     }
 
     private fun showTab(index: Int) {
+        if (index == RexMeeDestinations.ORGANIZE && activeTab == index &&
+            activeOrganizeWorkbench != null) return
         if (activeTab == RexMeeDestinations.ORGANIZE && organizeRunning()) {
             Toast.makeText(this, "整理操作或扫描尚未结束，请完成后再切换页面",
                 Toast.LENGTH_SHORT).show()
