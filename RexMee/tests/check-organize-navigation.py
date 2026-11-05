@@ -87,8 +87,8 @@ assert 'QuarkMovieOrganizer.execute(' in pub
 assert 'QuarkLibraryPublisher.execute(' in pub
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'LibraryResourcePolicy.change(' in care
-assert 'versionCode = 99' in gradle
-assert 'versionName = "0.6.62-m6-36-poster-auto-confirm"' in gradle
+assert 'versionCode = 100' in gradle
+assert 'versionName = "0.6.63-m6-37-long-press-selection"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-navigation.py' in wf
 for token in [
@@ -150,10 +150,13 @@ for phrase in [
 for phrase in [
     'FrameLayout(activity)',
     'com.rexmee.app.R.drawable.ms_more_horiz',
-    'com.rexmee.app.R.drawable.ms_chevron_right',
+    'row.setOnLongClickListener {',
+    'if (selecting && item.area == "Media") toggleSelected(item)',
+    'if (startSelection()) {',
+    'browserPath.setOnClickListener { showFolderNavigator() }',
     'QuarkFileTypeIcons.resourceFor(item.name)',
     'if (selecting) toggleSelected(item) else onMediaFileTap(item)',
-    'row.setOnClickListener { onLibraryFileTap(item) }',
+    'row.setOnClickListener { if (!scanning) onLibraryFileTap(item) }',
     'if (scanning) return@setOnClickListener',
     'if (!workbenchMode || scanning) return',
     'fun navigateUp(): Boolean',

@@ -104,6 +104,7 @@ jobs:
           python3 tests/check-media-auto-organize.py
           python3 tests/check-selected-media-auto.py
           python3 tests/check-organize-navigation.py
+          python3 tests/check-long-press-organize.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

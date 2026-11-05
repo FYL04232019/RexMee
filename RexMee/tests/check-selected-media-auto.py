@@ -29,10 +29,9 @@ for token in [
     'selectedTargets)',
     'showAutoPosterConfirmation(preview, selectedTargets != null, token)',
     'option("自动整理电影（全库预览）") { previewAutoMovies() }',
-    'option("选择资源自动整理") { beginSelectedOrganize() }',
-    'private fun beginSelectedOrganize()',
-    'selectionAfterMediaScan',
-    'scanner.startSelection()',
+    'if (scanner.selectionActive())',
+    'scanner.clearSelection()',
+    'onAutoSelected = { selected -> previewAutoMovies(selected) }',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认自动执行")',
     'MediaAutoOrganize.run(ctx, preview, cookie, agent,',
     'row.addView(ui.pill(if (area == "Library") "资源库" else "媒体库"))',
@@ -57,8 +56,8 @@ assert 'option("标准目录管理")' not in wb
 assert 'options.add("标准目录管理"' not in wb
 assert 'requestMethod = "POST"' not in auto
 assert 'requestMethod = "POST"' not in wb
-assert 'versionCode = 99' in gradle
-assert 'versionName = "0.6.62-m6-36-poster-auto-confirm"' in gradle
+assert 'versionCode = 100' in gradle
+assert 'versionName = "0.6.63-m6-37-long-press-selection"' in gradle
 assert 'python3 tests/check-selected-media-auto.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 print("PASS M6-35: select one/many files or folders, scope-only preview, unchanged full-library automation")
