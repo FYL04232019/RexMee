@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 94
-        versionName = "0.6.57-m6-31-clean-resource-browser"
+        versionCode = 95
+        versionName = "0.6.58-m6-32-drive-style-organize"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
