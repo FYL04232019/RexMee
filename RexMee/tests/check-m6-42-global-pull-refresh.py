@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""M6-42: five native sections share downward refresh, Media toolbar searches locally."""
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+ui=r/"app/src/main/java/com/rexmee/app/ui"
+main=(ui/"MainActivity.kt").read_text()
+scan=(ui/"LibraryMediaScanPanel.kt").read_text()
+wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
+drive=(ui/"QuarkNativeBrowserPanel.kt").read_text()
+gradle=(r/"app/build.gradle.kts").read_text()
+workflow=(r.parent/".github/workflows/build.yml").read_text()
+toolbar=scan.split('val toolbar = ui.row()',1)[1].split('view.addView(toolbar)',1)[0]
+assert 'com.rexmee.app.R.drawable.ms_search, "搜索文件名或路径"' in toolbar
+assert 'com.rexmee.app.R.drawable.ms_refresh' not in toolbar
+assert 'searchField.requestFocus()' in toolbar
+assert 'InputMethodManager.SHOW_IMPLICIT' in toolbar
+assert 'displayRows()' in toolbar
+assert 'onRefreshRequest' not in scan+wb
+gesture=main.split('override fun dispatchTouchEvent(ev: MotionEvent): Boolean {',1)[1].split('private fun showAbout()',1)[0]
+for text in [
+    'touchStartsInHomeScroll(ev)','pullStartedAtTop &&',
+    'homeScroll.scrollY <= 0','dy > dp(96)',
+    'dy > kotlin.math.abs(dx) * 1.65f',
+    'MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL',
+    'val cancel = MotionEvent.obtain(ev)',
+    'cancel.action = MotionEvent.ACTION_CANCEL',
+    'if (refreshCurrentScreen()) showPullRefreshHint()','lastPullRefreshAt',
+]:
+    assert text in gesture,text
+assert 'pullRefreshHint = LinearLayout(this).apply' in main
+assert 'val progress = ProgressBar(this@MainActivity)' in main
+assert 'pullRefreshHint.postDelayed(' in main
+refresh=main.split('private fun refreshCurrentScreen(): Boolean {',1)[1].split('override fun dispatchTouchEvent(',1)[0]
+for token in [
+    'RexMeeDestinations.SOURCES','showSourceHome()','showSourcePluginManagement()',
+    'RexMeeDestinations.DRIVES','showDriveHome()','browser.refreshCurrentFolder()',
+    'RexMeeDestinations.SEARCH','retrySiteDetailCheck(id)',
+    'activeDiscoveryPanel?.dispose()','repeat()','showSearch()',
+    'RexMeeDestinations.ORGANIZE','activeOrganizeWorkbench?.refreshFromPull()',
+    'organizeSelectionShown || organizeRunning()',
+    'RexMeeDestinations.AI','if (aiBusy) false','showAi()',
+    'if (drawerVisible || webView != null',
+]:
+    assert token in refresh,token
+assert 'activeSearchRefresh = { searchNow() }' in main
+assert 'fun refreshCurrentFolder(): Boolean {' in drive
+assert 'if (disposed || loading) return false' in drive
+assert 'reload() // Keep current folder stack/FID; existing GET-only cloud reader.' in drive
+assert 'fun refreshFromPull(): Boolean {' in wb
+assert 'scanner.selectionActive()' in wb
+assert 'scanner.scanActiveArea()' in wb
+assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
+assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in scan
+assert 'versionCode = 105' in gradle
+assert 'versionName = "0.6.68-m6-42-global-pull-refresh"' in gradle
+assert 'applicationId = "com.rexmee.app"' in gradle
+assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
+assert 'python3 tests/check-m6-42-global-pull-refresh.py' in workflow
+for code in (main,scan,wb,drive):
+    assert 'requestMethod = "POST"' not in code
+print("PASS M6-42: five-section pull, search button, guarded GET-only refresh and no new dependency")
