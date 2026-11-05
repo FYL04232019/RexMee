@@ -35,7 +35,8 @@ import com.rexmee.app.core.ScannedCloudItem
 internal class OrganizeWorkbenchPanel(
     private val activity: Activity,
     private val colors: RexMeeColors,
-    private val onPageChanged: (String?) -> Unit = {}
+    private val onPageChanged: (String?) -> Unit = {},
+    private val onSelectionChanged: (Boolean, Int, Boolean) -> Unit = { _, _, _ -> }
 ) {
     private val ui = HubWidgets(activity, colors)
     private val candidatePosterRows = MovieCandidatePosterRows(activity, ui)
@@ -79,7 +80,10 @@ internal class OrganizeWorkbenchPanel(
         workbenchMode = true,
         onRefreshRequest = { scanCurrent() },
         onItemMore = { showResourceMenu(it) },
-        onAutoSelected = { selected -> previewAutoMovies(selected) })
+        onAutoSelected = { selected -> previewAutoMovies(selected) },
+        onSelectionChanged = { active, count, all ->
+            onSelectionChanged(active, count, all)
+        })
     private val browserCard = ui.panel()
     private val batchCard = ui.panel().apply { visibility = View.GONE }
     private val batchStatus = ui.caption("未开始自动整理")
@@ -199,6 +203,20 @@ internal class OrganizeWorkbenchPanel(
             if (!disposed && !atHome && activeArea == area && !scanner.isRunning())
                 scanCurrent()
         }
+    }
+
+    /** Display-layer commands; batch write safety still belongs to M6-34 engine. */
+    fun toggleSelectAllCurrentFolder() = scanner.toggleSelectAllCurrent()
+
+    fun organizeSelectedResources() {
+        if (!guardIdle() || atHome || activeArea != "Media" ||
+            !scanner.selectionActive()) return
+        scanner.autoOrganizeSelected()
+    }
+
+    fun leaveMultiSelection() {
+        if (disposed || atHome || !scanner.selectionActive() || !guardIdle()) return
+        scanner.clearSelection()
     }
 
     private fun returnHome() {
