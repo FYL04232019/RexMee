@@ -3,6 +3,7 @@ package com.rexmee.app.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -24,12 +25,14 @@ import com.rexmee.app.core.ScannedCloudItem
  */
 internal class OrganizeWorkbenchPanel(
     private val activity: Activity,
-    private val colors: RexMeeColors
+    private val colors: RexMeeColors,
+    private val onPageChanged: (String?) -> Unit = {}
 ) {
     private val ui = HubWidgets(activity, colors)
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private var disposed = false
     private var activeArea = "Library"
+    private var atHome = true
     private var scanResult: DualScanResult? = null
     private var selected: ScannedCloudItem? = null
     private enum class Operation { NONE, PUBLISH, CARE, ORGANIZE, RETURN, ROOTS, RECOVERY }
@@ -37,9 +40,7 @@ internal class OrganizeWorkbenchPanel(
 
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
     private val status = ui.caption("选择 Library 或 Media，扫描后点击一项资源。")
-    private val libraryButton = ui.action("Library", true) { switchArea("Library") }
-    private val mediaButton = ui.action("Media") { switchArea("Media") }
-    private val areaControls = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
+    private val homeList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val backToResources = ui.backAction("资源列表") { returnToResources() }
     private val selectionCard = ui.panel()
     private val selectionText = ui.text("", 14f, true)
@@ -66,15 +67,52 @@ internal class OrganizeWorkbenchPanel(
         workbenchMode = true,
         onRefreshRequest = { scanCurrent() },
         onItemMore = { showResourceMenu(it) })
+    private val browserCard = ui.panel()
 
     init {
-        // Compact library tabs, rather than the full-width oversized action buttons.
-        areaControls.addView(libraryButton, LinearLayout.LayoutParams(dp(114), dp(40)))
-        areaControls.addView(mediaButton, LinearLayout.LayoutParams(dp(114), dp(40)))
-        view.addView(areaControls)
-        // Browse first; no duplicate scan card or oversized scan action.
-        view.addView(scanner.view, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(12)
+        // The organizing home uses the exact card grammar of Sources and Drives.
+        listOf("Library", "Media").forEach { area ->
+            val panel = ui.panel().apply {
+                contentDescription = "$area，进入资源库"
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { openArea(area) }
+            }
+            val row = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val iconBox = FrameLayout(activity).apply {
+                background = roundedFill(activity, colors.selected, 13f)
+                addView(materialSymbolView(activity,
+                    if (area == "Library") com.rexmee.app.R.drawable.ms_folder
+                    else com.rexmee.app.R.drawable.ms_video_file, colors.accent),
+                    FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER))
+            }
+            row.addView(iconBox, LinearLayout.LayoutParams(dp(52), dp(52)).apply {
+                rightMargin = dp(12)
+            })
+            val body = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            body.addView(ui.threadLabel(area))
+            body.addView(ui.caption(if (area == "Library") "/Library" else "/Media").apply {
+                setPadding(0, dp(5), 0, 0)
+            })
+            row.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(ui.pill(if (area == "Library") "入库" else "媒体库"))
+            row.addView(ui.iconAction(
+                com.rexmee.app.R.drawable.ms_more_horiz, "$area · 更多操作") {
+                showHomeAreaMenu(area)
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(8) })
+            panel.addView(row)
+            homeList.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(10)
+            })
+        }
+        view.addView(homeList)
+        // Like Quark Drive detail: browse files inside one native surface.
+        // Entering a library is a separate screen, not a tab shown above the cards.
+        browserCard.addView(scanner.view)
+        view.addView(browserCard, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(4)
         })
         view.addView(backToResources, LinearLayout.LayoutParams(-1, dp(42)).apply {
             topMargin = dp(12)
@@ -91,10 +129,8 @@ internal class OrganizeWorkbenchPanel(
         currentAction.addView(publisher.view)
         currentAction.addView(returner.view)
         currentAction.addView(care.view)
-        updateAreaControls()
         showActivePanel()
-        // Read-only initial load when Organize first appears.
-        view.post { if (!disposed && !scanner.isRunning()) scanCurrent() }
+        // The home itself is read-only and requires no cloud requests.
     }
 
     fun isRunning(): Boolean = scanner.isRunning() ||
@@ -119,34 +155,65 @@ internal class OrganizeWorkbenchPanel(
         return true
     }
 
-    private fun switchArea(area: String) {
+    /** Enter the Library/Media detail page; only its file listing is scanned. */
+    private fun openArea(area: String, autoRead: Boolean = true) {
         if (!guardIdle() || (area != "Library" && area != "Media")) return
         activeArea = area
+        atHome = false
         selected = null
         operation = Operation.NONE
         val needsRead = (if (area == "Library") scanResult?.library else scanResult?.media)
             ?.complete != true
         scanner.setActiveArea(area)
-        status.text = "当前查看 " + area + "；扫描仅用于选择，写入前另行核验。"
-        updateAreaControls()
+        status.text = "当前查看 " + area + "；所有整理操作均需另行确认。"
         showActivePanel()
-        // As in the native Drive browser, opening an unread library starts a read only.
-        // Reuse a completed snapshot on tab switches instead of rescanning needlessly.
-        if (needsRead) view.post {
-            if (!disposed && activeArea == area && !scanner.isRunning()) scanCurrent()
+        onPageChanged(area)
+        if (autoRead && needsRead) view.post {
+            if (!disposed && !atHome && activeArea == area && !scanner.isRunning())
+                scanCurrent()
         }
     }
 
-    private fun updateAreaControls() {
-        val library = activeArea == "Library"
-        libraryButton.isSelected = library
-        mediaButton.isSelected = !library
-        libraryButton.background = roundedFill(activity,
-            if (library) colors.accent else colors.selected, 12f)
-        libraryButton.setTextColor(if (library) colors.buttonText else colors.accent)
-        mediaButton.background = roundedFill(activity,
-            if (!library) colors.accent else colors.selected, 12f)
-        mediaButton.setTextColor(if (!library) colors.buttonText else colors.accent)
+    private fun returnHome() {
+        if (!guardIdle() || atHome) return
+        atHome = true
+        selected = null
+        operation = Operation.NONE
+        showActivePanel()
+        onPageChanged(null)
+    }
+
+    /** The global toolbar/Android Back handles detail, folders, then home. */
+    fun navigateBack(): Boolean {
+        if (atHome) return false
+        if (!guardIdle()) return true
+        if (selected != null || operation != Operation.NONE) {
+            returnToResources()
+            return true
+        }
+        if (scanner.navigateUp()) return true
+        returnHome()
+        return true
+    }
+
+    private fun showHomeAreaMenu(area: String) {
+        if (!guardIdle() || !atHome) return
+        val options = mutableListOf<Pair<String, () -> Unit>>()
+        options.add("打开 $area" to { openArea(area) })
+        options.add("扫描全部（只读）" to {
+            openArea(area, autoRead = false)
+            scanBoth()
+        })
+        if (area == "Media" && scanResult?.media?.complete == true)
+            options.add("标准目录管理" to {
+                openArea(area, autoRead = false)
+                openRoots()
+            })
+        if (hasPending()) options.add("核实未决操作（只读）" to {
+            openArea(area, autoRead = false)
+            openRecovery()
+        })
+        showOptions(area, options)
     }
 
     private fun scanCurrent() {
@@ -186,7 +253,6 @@ internal class OrganizeWorkbenchPanel(
             if (chosenOperation != Operation.RECOVERY && chosenOperation != Operation.ROOTS)
                 openOperation(chosenOperation)
         } else showActivePanel()
-        updateAreaControls()
     }
 
     private fun selectFile(file: ScannedCloudItem) {
@@ -209,7 +275,6 @@ internal class OrganizeWorkbenchPanel(
         if (!guardIdle()) return
         selected = null
         operation = Operation.NONE
-        updateAreaControls()
         showActivePanel()
     }
 
@@ -220,7 +285,7 @@ internal class OrganizeWorkbenchPanel(
 
     /** Same top-right overflow convention as the existing Drive detail screen. */
     fun showMoreActions() {
-        if (!guardIdle()) return
+        if (!guardIdle() || atHome) return
         val options = mutableListOf<Pair<String, () -> Unit>>()
         fun option(label: String, action: () -> Unit) { options.add(label to action) }
         val file = selected
@@ -318,7 +383,6 @@ internal class OrganizeWorkbenchPanel(
             Operation.RETURN -> "下架：仅限 RexMee 已核实上架的资源；需扫描全部。"
             else -> status.text.toString()
         }
-        updateAreaControls()
         showActivePanel()
     }
 
@@ -327,7 +391,6 @@ internal class OrganizeWorkbenchPanel(
         operation = Operation.ROOTS
         selected = null
         status.text = "仅在确认后创建缺少的标准分类目录；不会自动移动资源。"
-        updateAreaControls()
         showActivePanel()
     }
 
@@ -342,7 +405,6 @@ internal class OrganizeWorkbenchPanel(
         operation = Operation.RECOVERY
         selected = null
         status.text = "仅执行旧操作的只读核实。未核实前禁止重复提交。"
-        updateAreaControls()
         showActivePanel()
     }
 
@@ -351,11 +413,11 @@ internal class OrganizeWorkbenchPanel(
             operation != Operation.ROOTS
         val inDetail = selected != null || operation == Operation.ROOTS ||
             operation == Operation.RECOVERY
-        scanner.view.visibility = if (inDetail) View.GONE else View.VISIBLE
-        areaControls.visibility = if (inDetail) View.GONE else View.VISIBLE
-        backToResources.visibility = if (inDetail) View.VISIBLE else View.GONE
-        selectionCard.visibility = if (selectedVisible) View.VISIBLE else View.GONE
-        currentAction.visibility = if (operation == Operation.NONE) View.GONE else View.VISIBLE
+        homeList.visibility = if (atHome) View.VISIBLE else View.GONE
+        browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE
+        backToResources.visibility = if (!atHome && inDetail) View.VISIBLE else View.GONE
+        selectionCard.visibility = if (!atHome && selectedVisible) View.VISIBLE else View.GONE
+        currentAction.visibility = if (atHome || operation == Operation.NONE) View.GONE else View.VISIBLE
         val maintenancePending = QuarkMediaMaintainer.hasPending(activity.applicationContext)
         val publisherPending = QuarkMovieOrganizer.hasPending(activity.applicationContext) ||
             QuarkLibraryPublisher.hasPending(activity.applicationContext)
@@ -376,7 +438,6 @@ internal class OrganizeWorkbenchPanel(
         scanner.invalidateSnapshot()
         selected = null
         status.text = "正在核对云端操作结果。完成后请重新扫描，旧位置已失效。"
-        updateAreaControls()
         // Leave the active operation pane visible so its success / pending feedback
         // and GET-only recovery button remain reachable after the worker completes.
         showActivePanel()
