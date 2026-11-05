@@ -38,7 +38,6 @@ internal class OrganizeWorkbenchPanel(
     private val status = ui.caption("选择 Library 或 Media，扫描后点击一项资源。")
     private val libraryButton = ui.action("Library", true) { switchArea("Library") }
     private val mediaButton = ui.action("Media") { switchArea("Media") }
-    private val scanButton = ui.action("扫描 Library", true) { scanCurrent() }
     private val scanBothButton = ui.action("扫描全部（跨库操作）") { scanBoth() }
     private val folderButton = ui.action("标准目录") { openRoots() }
     private val recoveryButton = ui.action("核实未决操作（只读）") { openRecovery() }
@@ -65,36 +64,37 @@ internal class OrganizeWorkbenchPanel(
         onLibraryFileTap = { selectFile(it) },
         primaryArea = "Library",
         onMediaFileTap = { selectFile(it) },
-        workbenchMode = true)
+        workbenchMode = true,
+        onRefreshRequest = { scanCurrent() })
 
     init {
         val areaControls = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
         areaControls.addView(libraryButton, LinearLayout.LayoutParams(0, dp(48), 1f))
         areaControls.addView(mediaButton, LinearLayout.LayoutParams(0, dp(48), 1f))
         view.addView(areaControls)
-        view.addView(ui.caption("选择资源所在库。操作在文件详情内进行，不再按上架／下架拆成独立页面。")
-            .apply { setPadding(0, dp(7), 0, dp(12)) })
-        view.addView(scanButton, LinearLayout.LayoutParams(-1, dp(48)))
-        view.addView(scanBothButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            topMargin = dp(6)
+        // Browse first; no duplicate scan card or oversized scan action.
+        view.addView(scanner.view, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
         })
-        view.addView(folderButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            topMargin = dp(6)
-        })
-        view.addView(recoveryButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            topMargin = dp(6)
-        })
-        view.addView(status.apply { setPadding(0, dp(10), 0, dp(10)) })
-        view.addView(scanner.view)
         selectionCard.addView(selectionText)
+        selectionCard.addView(status.apply { setPadding(0, dp(7), 0, dp(5)) })
         selectionCard.addView(actionButtons, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(10)
         })
         view.addView(selectionCard, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(12)
         })
+        view.addView(scanBothButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            topMargin = dp(8)
+        })
         view.addView(currentAction, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(10); bottomMargin = dp(12)
+        })
+        view.addView(folderButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            topMargin = dp(8)
+        })
+        view.addView(recoveryButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            topMargin = dp(8)
         })
         currentAction.addView(maintenance.view)
         currentAction.addView(publisher.view)
@@ -102,6 +102,8 @@ internal class OrganizeWorkbenchPanel(
         currentAction.addView(care.view)
         updateAreaControls()
         showActivePanel()
+        // Read-only initial load when Organize first appears.
+        view.post { if (!disposed && !scanner.isRunning()) scanCurrent() }
     }
 
     fun isRunning(): Boolean = scanner.isRunning() ||
@@ -143,8 +145,9 @@ internal class OrganizeWorkbenchPanel(
         mediaButton.isSelected = !library
         libraryButton.alpha = if (library) 1f else 0.65f
         mediaButton.alpha = if (library) 0.65f else 1f
-        scanButton.text = "扫描 " + activeArea
-        folderButton.visibility = if (library) View.GONE else View.VISIBLE
+        folderButton.visibility = if (!library && selected == null &&
+            scanResult?.media?.complete == true && operation == Operation.NONE)
+            View.VISIBLE else View.GONE
         scanBothButton.visibility = if (operation == Operation.PUBLISH ||
             operation == Operation.CARE || operation == Operation.RETURN) View.VISIBLE
             else View.GONE
