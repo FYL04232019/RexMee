@@ -2,12 +2,7 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.graphics.BitmapFactory
-import android.widget.ImageView
 import android.widget.ScrollView
-import java.io.ByteArrayOutputStream
-import java.util.concurrent.Executors
-import javax.net.ssl.HttpsURLConnection
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -37,7 +32,7 @@ internal class MediaMaintenancePanel(
     private var busy = false
     private var lookupBusy = false
     private var manualMode = false
-    private val posterExecutor = Executors.newFixedThreadPool(2)
+    private val posterRows = MovieCandidatePosterRows(activity, ui)
     private val discoverySettings = DiscoverySettingsStore(activity.applicationContext)
     private val movieBindings = MediaMovieBindingStore(activity.applicationContext)
     private var media: ScannedArea? = null
@@ -156,7 +151,7 @@ internal class MediaMaintenancePanel(
     fun dispose() {
         generation++
         disposed = true
-        posterExecutor.shutdownNow()
+        posterRows.dispose()
     }
     fun isRunning() = busy || lookupBusy
 
@@ -383,7 +378,7 @@ internal class MediaMaintenancePanel(
             media?.entries?.contains(file) == true &&
             !activity.isFinishing && !activity.isDestroyed
 
-    /** Native movie list with poster, localized/original title, year and TMDB ID. */
+    /** Shared poster rows also appear in Media batch identity confirmation. */
     private fun showCandidates(file: ScannedCloudItem, ticket: Int, yearHint: Int,
                                candidates: List<DiscoveryTitle>, automatic: Boolean) {
         if (!selectionValid(file, ticket)) return
@@ -391,9 +386,7 @@ internal class MediaMaintenancePanel(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(8))
         }
-        val scroll = ScrollView(activity).apply {
-            addView(vertical)
-        }
+        val scroll = ScrollView(activity).apply { addView(vertical) }
         val dialog = AlertDialog.Builder(activity)
             .setTitle(if (automatic) "自动识别候选 · 请人工确认" else "TMDB 搜索候选")
             .setView(scroll)
@@ -405,77 +398,14 @@ internal class MediaMaintenancePanel(
                 }
             }.create()
         for (movie in candidates.take(12)) {
-            val line = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(dp(4), dp(7), dp(4), dp(7))
-                isClickable = true
-                isFocusable = true
-            }
-            val poster = ImageView(activity).apply {
-                setImageResource(com.rexmee.app.R.drawable.ms_image)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-            }
-            line.addView(poster, LinearLayout.LayoutParams(dp(62), dp(92)))
-            val labels = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), 0, 0, 0)
-            }
-            labels.addView(ui.text(movie.title, 14f, true))
-            val original = movie.originalTitle.trim().ifBlank { movie.title }
-            labels.addView(ui.caption("原名：" + original))
-            labels.addView(ui.caption("年份：" + movie.year +
-                " · TMDB #" + movie.id +
-                if (movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
-            line.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            line.setOnClickListener {
-                if (!selectionValid(file, ticket)) return@setOnClickListener
-                dialog.dismiss()
-                confirmCandidate(file, ticket, yearHint, movie)
-            }
-            vertical.addView(line, LinearLayout.LayoutParams(-1, -2))
-            vertical.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
-            loadCandidatePoster(movie, poster, file, ticket)
+            posterRows.addRow(vertical, movie, yearHint,
+                valid = { selectionValid(file, ticket) },
+                onClick = {
+                    dialog.dismiss()
+                    confirmCandidate(file, ticket, yearHint, movie)
+                })
         }
         dialog.show()
-    }
-
-    private fun loadCandidatePoster(movie: DiscoveryTitle, target: ImageView,
-                                    file: ScannedCloudItem, ticket: Int) {
-        val url = DiscoveryCatalog.posterUrl(movie.posterPath) ?: return
-        try {
-            posterExecutor.execute {
-                var connection: HttpsURLConnection? = null
-                try {
-                    connection = (url.openConnection() as HttpsURLConnection).apply {
-                        requestMethod = "GET"
-                        instanceFollowRedirects = false
-                        connectTimeout = 9000
-                        readTimeout = 9000
-                        useCaches = false
-                    }
-                    if (connection.responseCode != 200) return@execute
-                    val bitmap = connection.inputStream.use { stream ->
-                        val out = ByteArrayOutputStream()
-                        val data = ByteArray(4096)
-                        while (true) {
-                            val count = stream.read(data)
-                            if (count < 0) break
-                            if (out.size() + count > 1024 * 1024) return@execute
-                            out.write(data, 0, count)
-                        }
-                        BitmapFactory.decodeByteArray(out.toByteArray(), 0, out.size())
-                    }
-                    if (bitmap != null) activity.runOnUiThread {
-                        if (selectionValid(file, ticket)) target.setImageBitmap(bitmap)
-                    }
-                } catch (_: Exception) {
-                    // Poster loading failure must not block identity confirmation.
-                } finally { connection?.disconnect() }
-            }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
-            // UI has already been disposed; no further poster work.
-        }
     }
 
     private fun confirmCandidate(file: ScannedCloudItem, ticket: Int, hintYear: Int,
