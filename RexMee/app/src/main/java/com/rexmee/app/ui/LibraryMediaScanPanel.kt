@@ -2,6 +2,11 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.text.TextUtils
+import android.text.Editable
+import android.text.TextWatcher
+import com.rexmee.app.core.LibraryResourcePolicy
+import com.rexmee.app.core.LibraryCareState
+import com.rexmee.app.core.MediaDirectoryRules
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
@@ -29,7 +34,9 @@ internal class LibraryMediaScanPanel(
     private val onScan: (DualScanResult) -> Unit = {},
     private val onMediaAreaScanned: (ScannedArea) -> Unit = {},
     private val onLibraryFileTap: (ScannedCloudItem) -> Unit = {},
-    private val primaryArea: String = "Library"
+    private val primaryArea: String = "Library",
+    private val onMediaFileTap: (ScannedCloudItem) -> Unit = {},
+    private val workbenchMode: Boolean = false
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -42,6 +49,12 @@ internal class LibraryMediaScanPanel(
     private var shownMedia = 0
     private var shownPreview = 0
     private val pageSize = 40
+    private var activeArea = if (primaryArea == "Media") "Media" else "Library"
+    private var problemPaths = emptySet<String>()
+    private val searchField = ui.input("搜索文件名或路径")
+    private lateinit var librarySection: LinearLayout
+    private lateinit var mediaSection: LinearLayout
+    private lateinit var reviewSection: LinearLayout
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val status = ui.caption("未扫描：点击按钮后只读取云盘，不修改资源。")
     private val libraryButton = ui.action("扫描 Library") { start(ScanScope.LIBRARY) }
@@ -60,31 +73,52 @@ internal class LibraryMediaScanPanel(
 
     init {
         val top = ui.panel()
-        top.addView(ui.subheading("Library / Media · 只读扫描"))
-        top.addView(ui.caption("只读扫描真实英文目录；点击 Library 的视频文件可交给上方上架面板。" +
-            "扫描不会移动、重命名、删除或创建资源。").apply {
-            setPadding(0, dp(7), 0, dp(12))
-        })
-        val buttons = ui.row()
-        buttons.addView(libraryButton, LinearLayout.LayoutParams(0, dp(48), 1f))
-        buttons.addView(mediaButton, LinearLayout.LayoutParams(0, dp(48), 1f))
-        top.addView(buttons)
-        top.addView(allButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            topMargin = dp(8)
-        })
-        top.addView(ui.caption("单库扫描供浏览与 TMDB 识别；上架／下架需同次双库扫描，执行前仍在线核验。")
-            .apply { setPadding(0, dp(8), 0, dp(4)) })
+        if (workbenchMode) {
+            top.addView(ui.subheading("资源列表"))
+            top.addView(ui.caption("按库查看真实网盘资源。浏览只读；操作前仍需实时核对。")
+                .apply { setPadding(0, dp(6), 0, dp(9)) })
+            top.addView(searchField, LinearLayout.LayoutParams(-1, dp(48)))
+        } else {
+            top.addView(ui.subheading("Library / Media · 只读扫描"))
+            top.addView(ui.caption("只读扫描真实英文目录；点击 Library 的视频文件可交给上方上架面板。" +
+                "扫描不会移动、重命名、删除或创建资源。").apply {
+                setPadding(0, dp(7), 0, dp(12))
+            })
+            val buttons = ui.row()
+            buttons.addView(libraryButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+            buttons.addView(mediaButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+            top.addView(buttons)
+            top.addView(allButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
+                topMargin = dp(8)
+            })
+            top.addView(ui.caption("单库扫描供浏览与 TMDB 识别；上架／下架需同次双库扫描，执行前仍在线核验。")
+                .apply { setPadding(0, dp(8), 0, dp(4)) })
+        }
         top.addView(status.apply { setPadding(0, dp(10), 0, 0) })
         view.addView(top)
-        view.addView(section("Library · 资源库", libCount, libRows, moreLib),
+        librarySection = section("Library · 资源库", libCount, libRows, moreLib)
+        mediaSection = section("Media · 发布库", medCount, medRows, moreMed)
+        reviewSection = section("Media 存量审计问题 · 仅预览",
+            previewCount, previewRows, morePreview)
+        view.addView(librarySection,
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        view.addView(section("Media · 发布库", medCount, medRows, moreMed),
+        view.addView(mediaSection,
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        view.addView(section("Media 存量审计问题 · 仅预览", previewCount, previewRows, morePreview),
+        view.addView(reviewSection,
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         moreLib.visibility = View.GONE
         moreMed.visibility = View.GONE
         morePreview.visibility = View.GONE
+        if (workbenchMode) {
+            searchField.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    displayRows()
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+            setActiveArea(activeArea)
+        }
     }
     private fun section(title: String, counter: TextView,
                         rows: LinearLayout, more: View): LinearLayout {
@@ -92,8 +126,51 @@ internal class LibraryMediaScanPanel(
         body.addView(counter.apply { setPadding(0, dp(6), 0, dp(10)) })
         body.addView(rows)
         body.addView(more, LinearLayout.LayoutParams(-1, dp(44)))
-        return ui.collapsible(title, body,
+        return if (workbenchMode) ui.panel().apply {
+            addView(ui.subheading(title))
+            addView(body)
+        } else ui.collapsible(title, body,
             initiallyExpanded = title.startsWith("Library") && primaryArea == "Library")
+    }
+
+    /** One scan instance serves both libraries, never fabricates a joint scan. */
+    fun setActiveArea(area: String) {
+        require(area == "Library" || area == "Media")
+        activeArea = area
+        if (!workbenchMode) return
+        librarySection.visibility = if (area == "Library") View.VISIBLE else View.GONE
+        mediaSection.visibility = if (area == "Media") View.VISIBLE else View.GONE
+        reviewSection.visibility = View.GONE
+        searchField.setText("")
+        displayRows()
+    }
+
+    fun scanActiveArea() {
+        if (!workbenchMode) return
+        start(if (activeArea == "Library") ScanScope.LIBRARY else ScanScope.MEDIA)
+    }
+
+    fun scanBothAreas() { start(ScanScope.BOTH) }
+
+    fun invalidateSnapshot() {
+        if (disposed || scanning) return
+        result = null
+        previews = emptyList()
+        problemPaths = emptySet()
+        shownLibrary = 0; shownMedia = 0; shownPreview = 0
+        libRows.removeAllViews(); medRows.removeAllViews(); previewRows.removeAllViews()
+        moreLib.visibility = View.GONE
+        moreMed.visibility = View.GONE
+        morePreview.visibility = View.GONE
+        libCount.text = "请重新扫描"; medCount.text = "请重新扫描"
+        status.text = "上一步云端操作可能改变目录；原扫描结果已失效，请重新扫描。"
+    }
+
+    private fun displayRows() {
+        if (!workbenchMode) return
+        shownLibrary = 0; shownMedia = 0
+        libRows.removeAllViews(); medRows.removeAllViews()
+        more("Library"); more("Media")
     }
 
     /** Reuse a session snapshot for browsing only. No cached scan bypasses write-time GET. */
@@ -108,6 +185,8 @@ internal class LibraryMediaScanPanel(
 
     private fun displaySnapshot(snapshot: DualScanResult) {
         val audit = MediaInventoryAuditor.audit(snapshot.media)
+        problemPaths = if (audit.complete) audit.findings.map { it.path }.toSet()
+            else emptySet()
         previews = MediaScanPlanner.preview(snapshot.media)
         shownLibrary = 0; shownMedia = 0; shownPreview = 0
         libRows.removeAllViews(); medRows.removeAllViews(); previewRows.removeAllViews()
@@ -119,7 +198,8 @@ internal class LibraryMediaScanPanel(
             audit.unclassifiedCount + " 个未归类视频" +
             if (audit.omittedFindings > 0) "（问题列表仅展示前 600 条）" else ""
         else "Media 扫描未完整完成，不能输出标准化建议"
-        more("Library"); more("Media"); more("Preview")
+        more("Library"); more("Media")
+        if (!workbenchMode) more("Preview")
     }
 
     fun isRunning() = scanning
@@ -206,16 +286,18 @@ internal class LibraryMediaScanPanel(
         val current = result ?: return
         when (which) {
             "Library" -> {
-                val end = minOf(shownLibrary + pageSize, current.library.entries.size)
-                for (i in shownLibrary until end) addItem(libRows, current.library.entries[i])
+                val entries = filtered(current.library.entries)
+                val end = minOf(shownLibrary + pageSize, entries.size)
+                for (i in shownLibrary until end) addItem(libRows, entries[i])
                 shownLibrary = end
-                moreLib.visibility = if (end < current.library.entries.size) View.VISIBLE else View.GONE
+                moreLib.visibility = if (end < entries.size) View.VISIBLE else View.GONE
             }
             "Media" -> {
-                val end = minOf(shownMedia + pageSize, current.media.entries.size)
-                for (i in shownMedia until end) addItem(medRows, current.media.entries[i])
+                val entries = filtered(current.media.entries)
+                val end = minOf(shownMedia + pageSize, entries.size)
+                for (i in shownMedia until end) addItem(medRows, entries[i])
                 shownMedia = end
-                moreMed.visibility = if (end < current.media.entries.size) View.VISIBLE else View.GONE
+                moreMed.visibility = if (end < entries.size) View.VISIBLE else View.GONE
             }
             "Preview" -> {
                 val end = minOf(shownPreview + pageSize, previews.size)
@@ -224,6 +306,32 @@ internal class LibraryMediaScanPanel(
                 morePreview.visibility = if (end < previews.size) View.VISIBLE else View.GONE
             }
         }
+    }
+
+    private fun filtered(entries: List<ScannedCloudItem>): List<ScannedCloudItem> {
+        if (!workbenchMode) return entries
+        val q = searchField.text.toString().trim()
+        return entries.filter { q.isEmpty() || it.path.contains(q, ignoreCase = true) }
+    }
+
+    private fun rowStatus(item: ScannedCloudItem): String {
+        if (item.folder) return "文件夹"
+        if (item.area == "Library") {
+            return try {
+                when (LibraryResourcePolicy.inspect(activity.applicationContext, item).state) {
+                    LibraryCareState.NORMAL -> "普通"
+                    LibraryCareState.PROTECTED -> "保全"
+                    LibraryCareState.RESTRICTED -> "受限"
+                }
+            } catch (_: Exception) { "状态异常 · 禁止上架" }
+        }
+        if (!MediaDirectoryRules.video(item.name)) return "其他文件"
+        if (item.path in problemPaths) return "待核对"
+        val parent = MediaDirectoryRules.parentPath(item.path)
+        val folder = MediaDirectoryRules.segments(parent).lastOrNull().orEmpty()
+        return if (MediaDirectoryRules.movieWorkFolder(parent) &&
+            MediaDirectoryRules.movieVideoMatchesFolder(item.name, folder)) "目录规范"
+            else "待整理／待确认"
     }
 
     private fun addItem(host: LinearLayout, item: ScannedCloudItem) {
@@ -244,7 +352,9 @@ internal class LibraryMediaScanPanel(
             contentDescription = item.path
         }, LinearLayout.LayoutParams(0, -2, 1f))
         line.addView(top)
-        line.addView(ui.caption(item.path + " · ID: " + item.fid.take(10)).apply {
+        line.addView(ui.caption(
+            (if (workbenchMode) rowStatus(item) + " · " else "") +
+                item.path + " · ID: " + item.fid.take(10)).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.MIDDLE
         })
@@ -254,6 +364,12 @@ internal class LibraryMediaScanPanel(
             line.isFocusable = true
             line.contentDescription = "选择 Library 资源（识别或审核）：" + item.path
             line.setOnClickListener { onLibraryFileTap(item) }
+        } else if (workbenchMode && item.area == "Media" && !item.folder &&
+            result?.media?.complete == true) {
+            line.isClickable = true
+            line.isFocusable = true
+            line.contentDescription = "选择 Media 资源：" + item.path
+            line.setOnClickListener { onMediaFileTap(item) }
         }
         host.addView(line)
         host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
