@@ -11,12 +11,11 @@ import com.rexmee.app.core.MediaDirectoryRules
 import android.view.View
 import android.view.Gravity
 import android.widget.FrameLayout
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -43,9 +42,8 @@ internal class LibraryMediaScanPanel(
     private val onMediaFileTap: (ScannedCloudItem) -> Unit = {},
     private val workbenchMode: Boolean = false,
     private val onRefreshRequest: () -> Unit = {},
-    private val onItemMore: (ScannedCloudItem) -> Unit = {},
     private val onAutoSelected: (List<ScannedCloudItem>) -> Unit = {},
-    private val onSelectionChanged: (Boolean, Int, Boolean) -> Unit = { _, _, _ -> }
+    private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> }
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -175,10 +173,13 @@ internal class LibraryMediaScanPanel(
             initiallyExpanded = title.startsWith("Library") && primaryArea == "Library")
     }
 
-    /** Enable user-selected file/folder scope, without starting any cloud write. */
+    /** The right-side circle, not long-press or a Select button, starts selection. */
+    private fun completeCurrentArea(): Boolean =
+        if (activeArea == "Library") result?.library?.complete == true
+        else result?.media?.complete == true
+
     fun startSelection(): Boolean {
-        if (!workbenchMode || disposed || scanning || activeArea != "Media" ||
-            result?.media?.complete != true) return false
+        if (!workbenchMode || disposed || scanning || !completeCurrentArea()) return false
         selecting = true
         updateSelectionBar()
         displayRows()
@@ -194,46 +195,57 @@ internal class LibraryMediaScanPanel(
         }
     }
 
+    fun selectedItems(): List<ScannedCloudItem> =
+        if (selecting && completeCurrentArea()) selectedResources.values.toList()
+        else emptyList()
+
     private fun toggleSelected(item: ScannedCloudItem) {
-        if (!selecting || scanning || activeArea != "Media" ||
-            result?.media?.complete != true ||
-            result?.media?.entries?.count { it == item } != 1) return
-        if (selectedResources.containsKey(item.fid)) selectedResources.remove(item.fid)
+        if (!workbenchMode || disposed || scanning || !completeCurrentArea()) {
+            Toast.makeText(activity, "请先完成当前库的只读扫描", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val entries = if (activeArea == "Library") result?.library?.entries
+            else result?.media?.entries
+        if (item.area != activeArea || entries?.count { it == item } != 1) return
+        if (selectedResources.containsKey(item.fid))
+            selectedResources.remove(item.fid)
         else selectedResources[item.fid] = item
+        // Quark-like: removing the final check restores ordinary browsing.
+        selecting = selectedResources.isNotEmpty()
         updateSelectionBar()
         displayRows()
     }
 
     private fun updateSelectionBar() {
         if (!workbenchMode) return
-        browserPath.isClickable = activeArea == "Media" && selecting
-        browserPath.setTextColor(if (activeArea == "Media" && selecting)
-            colors.accent else colors.secondaryText)
-        val current = if (activeArea == "Media") filtered(result?.media?.entries.orEmpty())
-            else emptyList()
+        browserPath.isClickable = selecting
+        browserPath.setTextColor(if (selecting) colors.accent else colors.secondaryText)
+        val entries = if (activeArea == "Library") result?.library?.entries.orEmpty()
+            else result?.media?.entries.orEmpty()
+        val current = filtered(entries)
         val allCurrent = current.isNotEmpty() &&
             current.all { selectedResources.containsKey(it.fid) }
-        onSelectionChanged(selecting && activeArea == "Media",
-            selectedResources.size, allCurrent)
+        onSelectionChanged(selecting, selectedResources.size, allCurrent, activeArea)
     }
 
-    /** Quark-style select-all is scoped to the CURRENT listed directory/search,
-     * not the entire Media cloud tree. Previous folder selections are kept. */
+    /** Select all means this folder or explicit search, never unrelated Media files. */
     fun toggleSelectAllCurrent() {
-        if (disposed || scanning || !selecting || activeArea != "Media" ||
-            result?.media?.complete != true) return
-        val current = filtered(result!!.media.entries)
+        if (disposed || scanning || !selecting || !completeCurrentArea()) return
+        val entries = if (activeArea == "Library") result?.library?.entries.orEmpty()
+            else result?.media?.entries.orEmpty()
+        val current = filtered(entries)
         if (current.isEmpty()) return
         val all = current.all { selectedResources.containsKey(it.fid) }
         for (item in current) {
             if (all) selectedResources.remove(item.fid)
             else selectedResources[item.fid] = item
         }
+        selecting = selectedResources.isNotEmpty()
         updateSelectionBar()
         displayRows()
     }
 
-    /** Only this explicitly checked scope reaches the existing batch preview. */
+    /** The existing Media batch engine receives ONLY explicitly selected FIDs. */
     fun autoOrganizeSelected() {
         if (disposed || scanning || !selecting || activeArea != "Media" ||
             result?.media?.complete != true || selectedResources.isEmpty()) return
@@ -245,9 +257,11 @@ internal class LibraryMediaScanPanel(
     /** Normal tap opens folders; while selecting use breadcrumb to navigate. */
     private fun showFolderNavigator() {
         if (!workbenchMode || disposed || scanning || !selecting ||
-            activeArea != "Media" || result?.media?.complete != true) return
-        val root = "/Media"
-        val folders = result!!.media.entries.filter { it.folder &&
+            !completeCurrentArea()) return
+        val root = "/$activeArea"
+        val entries = if (activeArea == "Library") result?.library?.entries.orEmpty()
+            else result?.media?.entries.orEmpty()
+        val folders = entries.filter { it.folder &&
             MediaDirectoryRules.parentPath(it.path) == browsingFolder }
             .sortedBy { it.name.lowercase(Locale.ROOT) }
         val choices = mutableListOf<Pair<String, String>>()
@@ -567,77 +581,39 @@ internal class LibraryMediaScanPanel(
             ellipsize = TextUtils.TruncateAt.MIDDLE
         })
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-        if (selecting && activeArea == "Media") {
-            val checked = selectedResources.containsKey(item.fid)
-            row.isSelected = checked
-            if (checked) row.background = roundedFill(activity, colors.selected, 12f)
-            // Quark-like circular toggle, not the system's square checkbox.
-            val hitTarget = FrameLayout(activity).apply {
-                isClickable = true
-                isFocusable = true
-                contentDescription = (if (checked) "取消选择：" else "选择资源：") + item.name
-                val circle = TextView(activity).apply {
-                    text = if (checked) "✓" else ""
-                    textSize = 15f
-                    gravity = Gravity.CENTER
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(colors.buttonText)
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(if (checked) colors.text else colors.surface)
-                        if (!checked) setStroke(dp(2), colors.outline)
-                    }
-                }
-                addView(circle, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-                setOnClickListener { toggleSelected(item) }
-            }
-            row.addView(hitTarget, LinearLayout.LayoutParams(dp(44), dp(44)))
-        }
-        // Folder rows never need a chevron: a normal tap enters the folder.
-        // In Media a long press enables multi-select and checks the held item.
-        // A long press on another item while selecting leaves its state intact.
-        if (item.area == "Media" && result?.media?.complete == true) {
-            row.setOnLongClickListener {
-                if (scanning || disposed) false
-                else if (selecting) true
-                else if (startSelection()) {
-                    toggleSelected(item)
-                    true
-                } else false
-            }
+        // Official Google Material Symbols only, bundled as Android vectors.
+        // Tapping the circle selects; tapping the file/folder body retains browsing.
+        val checked = selectedResources.containsKey(item.fid)
+        row.isSelected = checked
+        if (checked) row.background = roundedFill(activity, colors.selected, 12f)
+        val circleControl = FrameLayout(activity).apply {
+            isClickable = true
+            isFocusable = true
+            contentDescription = (if (checked) "取消选择：" else "选择资源：") + item.name
+            val circleRes = if (checked)
+                com.rexmee.app.R.drawable.ms_check_circle_filled
+            else com.rexmee.app.R.drawable.ms_radio_button_unchecked
+            addView(materialSymbolView(activity, circleRes,
+                if (checked) colors.accent else colors.secondaryText),
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            setOnClickListener { toggleSelected(item) }
         }
         if (item.folder) {
             row.isClickable = true
             row.setOnClickListener {
-                if (scanning) return@setOnClickListener
-                if (selecting && item.area == "Media") toggleSelected(item)
-                else {
-                    browsingFolder = item.path
-                    searchField.setText("")
-                    displayRows()
-                }
+                if (scanning || disposed) return@setOnClickListener
+                browsingFolder = item.path
+                searchField.setText("")
+                displayRows()
             }
         } else if (item.area == "Library" && result?.library?.complete == true) {
             row.isClickable = true
             row.setOnClickListener { if (!scanning) onLibraryFileTap(item) }
         } else if (item.area == "Media" && result?.media?.complete == true) {
             row.isClickable = true
-            row.setOnClickListener {
-                if (scanning) return@setOnClickListener
-                if (selecting) toggleSelected(item) else onMediaFileTap(item)
-            }
+            row.setOnClickListener { if (!scanning) onMediaFileTap(item) }
         }
-        val overflow = FrameLayout(activity).apply {
-            isClickable = true
-            isFocusable = true
-            contentDescription = item.name + " · 更多操作"
-            addView(materialSymbolView(activity,
-                com.rexmee.app.R.drawable.ms_more_horiz, colors.secondaryText),
-                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-            setOnClickListener { onItemMore(item) }
-        }
-        if (!selecting)
-            row.addView(overflow, LinearLayout.LayoutParams(dp(40), dp(44)))
+        row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))
         host.addView(row)
         host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
     }
