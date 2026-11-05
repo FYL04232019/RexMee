@@ -167,9 +167,13 @@ internal class LibraryMediaScanPanel(
 
     /** Used by Organize's global back control before leaving the library detail. */
     fun navigateUp(): Boolean {
-        if (disposed || scanning || !workbenchMode ||
-            browsingFolder == "/$activeArea" || searchField.text.toString().isNotBlank())
-            return false
+        if (disposed || scanning || !workbenchMode) return false
+        // Back clears a global search before leaving the library browser.
+        if (searchField.text.toString().isNotBlank()) {
+            searchField.setText("")
+            return true
+        }
+        if (browsingFolder == "/$activeArea") return false
         navigateParent()
         return true
     }
