@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""M6-41: one global Back and a path-only row for Library/Media."""
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+ui=r/"app/src/main/java/com/rexmee/app/ui"
+scan=(ui/"LibraryMediaScanPanel.kt").read_text()
+wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
+main=(ui/"MainActivity.kt").read_text()
+gradle=(r/"app/build.gradle.kts").read_text()
+workflow=(r.parent/".github/workflows/build.yml").read_text()
+
+# Duplicate "上一级" button is no longer mounted or referenced.
+assert 'private val browserBack' not in scan
+assert 'location.addView(browserBack' not in scan
+assert 'browserBack.visibility' not in scan
+assert 'ui.backAction("上一级")' not in scan
+assert 'view.addView(browserPath.apply {' in scan
+assert 'LinearLayout.LayoutParams(-1, dp(40)).apply {' in scan
+assert 'browserPath.text = browsingFolder +' in scan
+assert 'browserPath.setOnClickListener { showFolderNavigator() }' in scan
+
+# Global toolbar's physical and Android back use the same folder-scoped method.
+assert 'back = { workbench.navigateBack() }' in main
+assert 'activeOrganizeWorkbench?.navigateBack() == true' in main
+back=wb.split('fun navigateBack(): Boolean {',1)[1].split('private fun showHomeAreaMenu',1)[0]
+assert back.index('if (scanner.selectionActive())') < back.index('if (scanner.navigateUp())')
+assert back.index('if (scanner.navigateUp())') < back.index('returnHome()')
+assert 'scanner.clearSelection()' in back
+up=scan.split('fun navigateUp(): Boolean {',1)[1].split('private fun navigateParent()',1)[0]
+assert up.index('if (searchField.text.toString().isNotBlank())') < up.index('if (browsingFolder == "/$activeArea")')
+assert 'searchField.setText("")' in up
+assert 'navigateParent()' in up
+assert 'browsingFolder = browsingFolder.substringBeforeLast(' in scan
+assert 'view.addView(browserRows)' in scan
+
+# No change to selection and cloud write safety.
+assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in scan
+assert 'onAutoSelected(selectedResources.values.toList())' in scan
+assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in wb
+for code in (scan, wb):
+    assert 'requestMethod = "POST"' not in code
+assert 'versionCode = 104' in gradle
+assert 'versionName = "0.6.67-m6-41-navigation-cleanup"' in gradle
+assert 'applicationId = "com.rexmee.app"' in gradle
+assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
+assert 'python3 tests/check-m6-41-navigation-cleanup.py' in workflow
+print("PASS M6-41: path-only row, global Back search/folder/selection behavior preserved")

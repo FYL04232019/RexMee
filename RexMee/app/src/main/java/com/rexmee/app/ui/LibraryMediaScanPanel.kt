@@ -68,7 +68,6 @@ internal class LibraryMediaScanPanel(
     // Persist selection across folder navigation, never across a cloud rescan.
     private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()
     private val browserRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val browserBack = ui.backAction("上一级") { navigateParent() }
     private val browserPath = ui.caption("/Library")
     private val browserEmpty = ui.caption("正在读取资源…")
     private val browserMore = ui.action("加载更多") { more(activeArea) }
@@ -99,14 +98,12 @@ internal class LibraryMediaScanPanel(
                 onRefreshRequest()
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
             view.addView(toolbar)
-            val location = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
-            location.addView(browserBack, LinearLayout.LayoutParams(dp(110), dp(40)))
-            location.addView(browserPath.apply {
+            // Single path line: the global header Back handles folder navigation.
+            view.addView(browserPath.apply {
                 gravity = Gravity.CENTER_VERTICAL
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.START
-            }, LinearLayout.LayoutParams(0, dp(40), 1f))
-            view.addView(location, LinearLayout.LayoutParams(-1, -2).apply {
+            }, LinearLayout.LayoutParams(-1, dp(40)).apply {
                 topMargin = dp(8)
             })
             // Breadcrumb is the folder navigator while taps toggle selection.
@@ -365,8 +362,6 @@ internal class LibraryMediaScanPanel(
         browserRows.removeAllViews()
         browserPath.text = browsingFolder +
             (if (searchField.text.toString().isNotBlank()) " · 搜索全部目录" else "")
-        browserBack.visibility = if (browsingFolder == "/$activeArea" ||
-            searchField.text.toString().isNotBlank()) View.GONE else View.VISIBLE
         more(activeArea)
         updateEmptyState(filtered(area?.entries.orEmpty()).size, area?.complete == true)
         // Refresh the top select-all state when the breadcrumb changes folders.
