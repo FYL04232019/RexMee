@@ -10,6 +10,7 @@ import com.rexmee.app.core.MediaDirectoryRules
 import android.view.View
 import android.view.Gravity
 import android.widget.FrameLayout
+import android.widget.CheckBox
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.LinearLayout
@@ -40,7 +41,8 @@ internal class LibraryMediaScanPanel(
     private val onMediaFileTap: (ScannedCloudItem) -> Unit = {},
     private val workbenchMode: Boolean = false,
     private val onRefreshRequest: () -> Unit = {},
-    private val onItemMore: (ScannedCloudItem) -> Unit = {}
+    private val onItemMore: (ScannedCloudItem) -> Unit = {},
+    private val onAutoSelected: (List<ScannedCloudItem>) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -60,6 +62,17 @@ internal class LibraryMediaScanPanel(
     private lateinit var mediaSection: LinearLayout
     private lateinit var reviewSection: LinearLayout
     private var browsingFolder = "/Library"
+    private var selecting = false
+    // Persist selection across folder navigation, never across a cloud rescan.
+    private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()
+    private val selectionBar = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
+    private val beginSelect = ui.action("选择") { startSelection() }
+    private val selectionCount = ui.caption("已选择 0 项")
+    private val autoSelected = ui.action("自动整理所选", true) {
+        if (!scanning && selectedResources.isNotEmpty())
+            onAutoSelected(selectedResources.values.toList())
+    }
+    private val cancelSelect = ui.action("取消选择") { clearSelection() }
     private val browserRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val browserBack = ui.backAction("上一级") { navigateParent() }
     private val browserPath = ui.caption("/Library")
@@ -92,6 +105,18 @@ internal class LibraryMediaScanPanel(
                 onRefreshRequest()
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
             view.addView(toolbar)
+            selectionBar.addView(beginSelect,
+                LinearLayout.LayoutParams(dp(78), dp(44)))
+            selectionBar.addView(selectionCount,
+                LinearLayout.LayoutParams(0, dp(44), 1f))
+            selectionBar.addView(autoSelected,
+                LinearLayout.LayoutParams(dp(130), dp(44)))
+            selectionBar.addView(cancelSelect,
+                LinearLayout.LayoutParams(dp(82), dp(44)))
+            view.addView(selectionBar, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(7)
+            })
+            updateSelectionBar()
             val location = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
             location.addView(browserBack, LinearLayout.LayoutParams(dp(110), dp(40)))
             location.addView(browserPath.apply {
@@ -165,6 +190,49 @@ internal class LibraryMediaScanPanel(
             initiallyExpanded = title.startsWith("Library") && primaryArea == "Library")
     }
 
+    /** Enable user-selected file/folder scope, without starting any cloud write. */
+    fun startSelection(): Boolean {
+        if (!workbenchMode || disposed || scanning || activeArea != "Media" ||
+            result?.media?.complete != true) return false
+        selecting = true
+        updateSelectionBar()
+        displayRows()
+        return true
+    }
+
+    fun clearSelection() {
+        selecting = false
+        selectedResources.clear()
+        if (workbenchMode) {
+            updateSelectionBar()
+            displayRows()
+        }
+    }
+
+    private fun toggleSelected(item: ScannedCloudItem) {
+        if (!selecting || scanning || activeArea != "Media" ||
+            result?.media?.complete != true ||
+            result?.media?.entries?.count { it == item } != 1) return
+        if (selectedResources.containsKey(item.fid)) selectedResources.remove(item.fid)
+        else selectedResources[item.fid] = item
+        updateSelectionBar()
+        displayRows()
+    }
+
+    private fun updateSelectionBar() {
+        if (!workbenchMode) return
+        selectionBar.visibility = if (activeArea == "Media") View.VISIBLE else View.GONE
+        beginSelect.visibility = if (selecting) View.GONE else View.VISIBLE
+        selectionCount.visibility = if (selecting) View.VISIBLE else View.GONE
+        autoSelected.visibility = if (selecting) View.VISIBLE else View.GONE
+        cancelSelect.visibility = if (selecting) View.VISIBLE else View.GONE
+        selectionCount.text = "已选择 " + selectedResources.size + " 项"
+        autoSelected.isEnabled = selecting && !scanning && selectedResources.isNotEmpty()
+        autoSelected.alpha = if (autoSelected.isEnabled) 1f else 0.45f
+    }
+
+    fun selectionActive(): Boolean = selecting
+
     /** Used by Organize's global back control before leaving the library detail. */
     fun navigateUp(): Boolean {
         if (disposed || scanning || !workbenchMode) return false
@@ -200,6 +268,9 @@ internal class LibraryMediaScanPanel(
         require(area == "Library" || area == "Media")
         activeArea = area
         if (!workbenchMode) return
+        selecting = false
+        selectedResources.clear()
+        updateSelectionBar()
         browsingFolder = "/$area"
         searchField.setText("")
         displayRows()
@@ -216,6 +287,9 @@ internal class LibraryMediaScanPanel(
         if (disposed || scanning) return
         result = null
         previews = emptyList()
+        selectedResources.clear()
+        selecting = false
+        updateSelectionBar()
         problemPaths = emptySet()
         shownLibrary = 0; shownMedia = 0; shownPreview = 0
         libRows.removeAllViews(); medRows.removeAllViews(); previewRows.removeAllViews()
@@ -250,6 +324,9 @@ internal class LibraryMediaScanPanel(
     fun acceptScan(snapshot: DualScanResult) {
         if (disposed || scanning) return
         result = snapshot
+        selectedResources.clear()
+        selecting = false
+        updateSelectionBar()
         lastLibraryAt = null
         lastMediaAt = null
         displaySnapshot(snapshot)
@@ -287,6 +364,10 @@ internal class LibraryMediaScanPanel(
         if (disposed || scanning || activity.isFinishing || activity.isDestroyed) return
         val ticket = ++generation
         scanning = true
+        // No stale checkboxes can authorize a new cloud snapshot.
+        selectedResources.clear()
+        selecting = false
+        updateSelectionBar()
         libraryButton.isEnabled = false
         mediaButton.isEnabled = false
         allButton.isEnabled = false
@@ -448,6 +529,14 @@ internal class LibraryMediaScanPanel(
             ellipsize = TextUtils.TruncateAt.MIDDLE
         })
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+        if (selecting && activeArea == "Media") {
+            val checkbox = CheckBox(activity).apply {
+                isChecked = selectedResources.containsKey(item.fid)
+                contentDescription = "选择资源：" + item.name
+                setOnClickListener { toggleSelected(item) }
+            }
+            row.addView(checkbox, LinearLayout.LayoutParams(dp(44), dp(44)))
+        }
         if (item.folder) {
             row.addView(materialSymbolView(activity,
                 com.rexmee.app.R.drawable.ms_chevron_right, colors.secondaryText),
@@ -464,7 +553,9 @@ internal class LibraryMediaScanPanel(
             row.setOnClickListener { onLibraryFileTap(item) }
         } else if (item.area == "Media" && result?.media?.complete == true) {
             row.isClickable = true
-            row.setOnClickListener { onMediaFileTap(item) }
+            row.setOnClickListener {
+                if (selecting) toggleSelected(item) else onMediaFileTap(item)
+            }
         }
         val overflow = FrameLayout(activity).apply {
             isClickable = true
@@ -475,7 +566,8 @@ internal class LibraryMediaScanPanel(
                 FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             setOnClickListener { onItemMore(item) }
         }
-        row.addView(overflow, LinearLayout.LayoutParams(dp(40), dp(44)))
+        if (!selecting)
+            row.addView(overflow, LinearLayout.LayoutParams(dp(40), dp(44)))
         host.addView(row)
         host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
     }
