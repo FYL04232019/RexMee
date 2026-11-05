@@ -27,7 +27,7 @@ for token in [
     'onAutoSelected = { selected -> previewAutoMovies(selected) }',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'selectedTargets)',
-    'if (selectedTargets != null)',
+    'showAutoPosterConfirmation(preview, selectedTargets != null, token)',
     'option("自动整理电影（全库预览）") { previewAutoMovies() }',
     'option("选择资源自动整理") { beginSelectedOrganize() }',
     'private fun beginSelectedOrganize()',
