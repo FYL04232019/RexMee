@@ -41,7 +41,7 @@ assert 'onScan(snapshot)' in scanner and 'onLibraryFileTap(item)' in scanner
 workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
 assert 'LibraryPublishPanel(activity, ui, colors,' in workbench
 assert 'publisher.acceptScan(newResult)' in workbench and 'publisher.selectSource(it)' in workbench
-assert 'publisher.dispose()' in workbench and 'OrganizeWorkbenchPanel(this, palette)' in main
+assert 'publisher.dispose()' in workbench and 'workbench = OrganizeWorkbenchPanel(this, palette, onPageChanged = { area ->' in main
 assert 'QuarkLibraryPublisher.hasPending(ctx)' in probe and 'QuarkMoveGate.monitor' in probe
 # Version checks must survive subsequent nonbreaking releases.
 import re

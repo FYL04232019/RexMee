@@ -36,7 +36,7 @@ for s in ['QuarkMediaReturner.publishedItems(', 'QuarkMediaReturner.plan(',
 workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
 assert 'MediaReturnPanel(activity, ui, colors,' in workbench
 assert 'returner.acceptScan(newResult)' in workbench and 'returner.selectSource(it)' in workbench
-assert 'returner.dispose()' in workbench and 'OrganizeWorkbenchPanel(this, palette)' in main
+assert 'returner.dispose()' in workbench and 'workbench = OrganizeWorkbenchPanel(this, palette, onPageChanged = { area ->' in main
 assert '.put("originalLibraryPath"' in publisher
 assert '.put("originalLibraryFolderId"' in publisher
 assert '.put("sizeBytes"' in publisher

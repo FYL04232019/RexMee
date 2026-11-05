@@ -48,7 +48,7 @@ assert 'parentFid == existing.fid' in naming
 for old in (pubcore, returner, moveprobe, policy):
     assert 'QuarkOrganizeProbe.hasPending(ctx)' in old
 assert 'QuarkOrganizeProbe.hasPending(activity.applicationContext)' in publish
-assert 'OrganizeWorkbenchPanel(this, palette)' in main
+assert 'workbench = OrganizeWorkbenchPanel(this, palette, onPageChanged = { area ->' in main
 assert "QuarkOrganizeProbePanel(this, ui, palette)" not in main
 assert 'fun showOrganize()' in main
 import re
