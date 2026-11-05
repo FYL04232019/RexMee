@@ -24,7 +24,7 @@ assert 'fun dispose()' in panel and 'ticket != generation' in panel
 assert '仅展示已读取部分' in panel
 assert 'private val pageSize = 40' in panel and 'more("Preview")' in panel
 assert 'LibraryMediaScanPanel(activity, ui, colors,' in (r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
-assert 'OrganizeWorkbenchPanel(this, palette)' in main
+assert 'workbench = OrganizeWorkbenchPanel(this, palette, onPageChanged = { area ->' in main
 assert 'scanner.dispose()' in (r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
 assert 'python3 tests/check-dual-library-scan.py' in wf
 print('PASS: bounded readonly scan, lifecycle isolation and preview-only standardization')
