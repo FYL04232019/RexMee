@@ -2679,6 +2679,10 @@ class MainActivity : Activity() {
     private fun showOrganize() {
         val workbench = OrganizeWorkbenchPanel(this, palette)
         activeOrganizeWorkbench = workbench
+        // Match the existing Drive detail overflow: advanced operations live here.
+        setToolbar("整理",
+            actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
+            actionLabel = "整理更多操作") { workbench.showMoreActions() }
         content.addView(workbench.view, LinearLayout.LayoutParams(-1, -2))
     }
 
