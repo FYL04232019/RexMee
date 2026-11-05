@@ -136,6 +136,8 @@ for phrase in [
     'returner.canReturn(file)',
     'areaControls.addView(libraryButton, LinearLayout.LayoutParams(dp(114), dp(40)))',
     'areaControls.visibility = if (inDetail) View.GONE else View.VISIBLE',
+    'if (needsRead) view.post {',
+    'if (!disposed && activeArea == area && !scanner.isRunning()) scanCurrent()',
 ]:
     assert phrase in wb, phrase
 for phrase in [
