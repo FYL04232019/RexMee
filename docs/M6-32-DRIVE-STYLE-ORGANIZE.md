@@ -14,6 +14,9 @@ writers are not replaced.
 
 - Keep compact Library / Media tabs. The active tab has the selected accent,
   including after switching to Media.
+- Opening a tab without a complete session snapshot automatically starts a read-only
+  scan, like opening a folder in the native Drive tab. Returning to a previously
+  scanned tab reuses its session snapshot; no scan authorizes a write.
 - Keep search and inline read-only refresh as directly visible controls.
 - Render the current folder path with a contextual "up one level" control.
 - Display flat native rows (24 dp type icon, 14 sp title, secondary metadata,
