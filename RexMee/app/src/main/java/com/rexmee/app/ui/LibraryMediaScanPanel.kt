@@ -166,7 +166,7 @@ internal class LibraryMediaScanPanel(
     }
 
     private fun navigateParent() {
-        if (!workbenchMode) return
+        if (!workbenchMode || scanning) return
         val root = "/$activeArea"
         if (browsingFolder == root) return
         browsingFolder = browsingFolder.substringBeforeLast('/', root)
@@ -441,6 +441,7 @@ internal class LibraryMediaScanPanel(
                 LinearLayout.LayoutParams(dp(20), dp(32)))
             row.isClickable = true
             row.setOnClickListener {
+                if (scanning) return@setOnClickListener
                 browsingFolder = item.path
                 searchField.setText("")
                 displayRows()
