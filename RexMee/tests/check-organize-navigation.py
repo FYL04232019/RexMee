@@ -147,6 +147,8 @@ for phrase in [
     'QuarkFileTypeIcons.resourceFor(item.name)',
     'row.setOnClickListener { onMediaFileTap(item) }',
     'row.setOnClickListener { onLibraryFileTap(item) }',
+    'if (scanning) return@setOnClickListener',
+    'if (!workbenchMode || scanning) return',
 ]:
     assert phrase in scanner, phrase
 for deprecated in ['actionButtons', 'scanBothButton', 'folderButton', 'recoveryButton']:
