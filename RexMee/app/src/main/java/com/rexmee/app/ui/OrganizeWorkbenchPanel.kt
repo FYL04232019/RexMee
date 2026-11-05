@@ -2,6 +2,8 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.webkit.CookieManager
+import android.webkit.WebSettings
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.view.View
@@ -9,6 +11,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.rexmee.app.core.DualScanResult
+import com.rexmee.app.core.MediaAutoOrganize
+import com.rexmee.app.core.MediaAutoPreview
+import com.rexmee.app.core.DriveWebLoginPolicy
+import com.rexmee.app.core.QuarkWebSessionReader
+import com.rexmee.app.storage.DiscoverySettingsStore
 import com.rexmee.app.core.MediaDirectoryRules
 import com.rexmee.app.core.QuarkLibraryPublisher
 import com.rexmee.app.core.QuarkMediaMaintainer
@@ -31,6 +38,8 @@ internal class OrganizeWorkbenchPanel(
     private val ui = HubWidgets(activity, colors)
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private var disposed = false
+    @Volatile private var batchBusy = false
+    @Volatile private var batchCancel = false
     private var activeArea = "Library"
     private var atHome = true
     private var scanResult: DualScanResult? = null
@@ -68,6 +77,12 @@ internal class OrganizeWorkbenchPanel(
         onRefreshRequest = { scanCurrent() },
         onItemMore = { showResourceMenu(it) })
     private val browserCard = ui.panel()
+    private val batchCard = ui.panel().apply { visibility = View.GONE }
+    private val batchStatus = ui.caption("未开始自动整理")
+    private val batchStop = ui.action("停止自动整理（完成当前核验后）") {
+        batchCancel = true
+        batchStatus.text = "已请求停止；不会再次提交下一步写入"
+    }
 
     init {
         // The organizing home uses the exact card grammar of Sources and Drives.
@@ -108,6 +123,12 @@ internal class OrganizeWorkbenchPanel(
             })
         }
         view.addView(homeList)
+        batchCard.addView(ui.subheading("电影自动整理"))
+        batchCard.addView(batchStatus.apply { setPadding(0, dp(8), 0, dp(8)) })
+        batchCard.addView(batchStop, LinearLayout.LayoutParams(-1, dp(44)))
+        view.addView(batchCard, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(10)
+        })
         // Like Quark Drive detail: browse files inside one native surface.
         // Entering a library is a separate screen, not a tab shown above the cards.
         browserCard.addView(scanner.view)
@@ -133,11 +154,12 @@ internal class OrganizeWorkbenchPanel(
         // The home itself is read-only and requires no cloud requests.
     }
 
-    fun isRunning(): Boolean = scanner.isRunning() ||
+    fun isRunning(): Boolean = batchBusy || scanner.isRunning() ||
         maintenance.isRunning() || publisher.isRunning() ||
         returner.isRunning() || care.isRunning()
 
     fun dispose() {
+        batchCancel = true
         disposed = true
         scanner.dispose()
         maintenance.dispose()
@@ -290,6 +312,8 @@ internal class OrganizeWorkbenchPanel(
         fun option(label: String, action: () -> Unit) { options.add(label to action) }
         val file = selected
         if (file == null) {
+            if (activeArea == "Media")
+                option("自动整理电影（先预览）") { previewAutoMovies() }
             option("刷新当前库（只读）") { scanCurrent() }
             option("扫描全部（跨库操作前）") { scanBoth() }
             if (activeArea == "Media" && scanResult?.media?.complete == true)
@@ -313,6 +337,126 @@ internal class OrganizeWorkbenchPanel(
         }
         if (hasPending()) option("核实未决操作（只读）") { openRecovery() }
         showOptions(if (file == null) "整理 · 更多操作" else file.name, options)
+    }
+
+    /**
+     * Start from a complete Media scan. The preview only looks up TMDB metadata;
+     * the single approval dialog enumerates every eligible FID/title/target.
+     */
+    private fun previewAutoMovies() {
+        if (!guardIdle() || atHome || activeArea != "Media") return
+        val media = scanResult?.media
+        if (media?.complete != true) {
+            AlertDialog.Builder(activity).setTitle("自动整理")
+                .setMessage("请先完整刷新 Media，不能根据旧目录或局部扫描自动移动资源。")
+                .setPositiveButton("确定", null).show()
+            return
+        }
+        val token = try { DiscoverySettingsStore(activity.applicationContext).token() }
+            catch (_: Exception) { null }
+        batchCancel = false
+        batchBusy = true
+        batchCard.visibility = View.VISIBLE
+        batchStop.visibility = View.VISIBLE
+        batchStatus.text = "正在只读核对可自动整理的电影，请勿切换页面…"
+        val ctx = activity.applicationContext
+        Thread {
+            val preview = try {
+                MediaAutoOrganize.preview(ctx, media, token,
+                    { batchCancel || disposed }) { message ->
+                    activity.runOnUiThread {
+                        if (!disposed) batchStatus.text = message
+                    }
+                }
+            } catch (e: Exception) {
+                activity.runOnUiThread {
+                    if (!disposed) {
+                        batchBusy = false
+                        batchStop.visibility = View.GONE
+                        batchStatus.text = "预览失败：" + (e.message ?: "扫描或元数据异常")
+                    }
+                }
+                return@Thread
+            }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                batchStop.visibility = View.GONE
+                if (batchCancel) {
+                    batchStatus.text = "已取消自动整理预览，云端没有修改"
+                    return@runOnUiThread
+                }
+                val label = buildString {
+                    append("本次扫描 ").append(preview.inspected)
+                        .append(" 个视频；准备自动整理 ").append(preview.items.size)
+                        .append(" 项，跳过 ").append(preview.skipped.size).append(" 项。\n\n")
+                    for (item in preview.items) {
+                        append("✓ ").append(item.source.path)
+                            .append("\n→ ").append(item.title).append(" (")
+                            .append(item.year).append(") · TMDB #")
+                            .append(item.tmdbId).append("\n\n")
+                    }
+                    for (reason in preview.skipped) append("跳过：").append(reason).append("\n")
+                    append("\n每步会重新扫描并核实 FID。若出现未决写入、"
+                        + "匹配歧义或云端变化，立即停止且不重试 POST。"
+                        + "\n这是对上述全部条目的云端写入授权。")
+                }
+                batchStatus.text = "预览完成：可整理 " + preview.items.size +
+                    " 项；已跳过 " + preview.skipped.size + " 项"
+                val dialog = AlertDialog.Builder(activity)
+                    .setTitle("确认电影自动整理")
+                    .setMessage(label)
+                    .setNegativeButton("取消", null)
+                if (preview.items.isNotEmpty())
+                    dialog.setPositiveButton("确认自动执行") { _, _ ->
+                        startAutoMovies(preview)
+                    }
+                dialog.show()
+            }
+        }.start()
+    }
+
+    private fun startAutoMovies(preview: MediaAutoPreview) {
+        if (!guardIdle() || atHome || activeArea != "Media" ||
+            preview.items.isEmpty()) return
+        if (hasPending()) {
+            batchStatus.text = "有未决云端操作，请先只读核实，未执行自动整理"
+            return
+        }
+        batchCancel = false
+        batchBusy = true
+        batchCard.visibility = View.VISIBLE
+        batchStop.visibility = View.VISIBLE
+        batchStatus.text = "开始逐项执行；每次仅提交一步，经云端 GET 确认后继续…"
+        // Same scan invalidation as manual writes. No previous snapshot can
+        // authorize another cloud write.
+        invalidateAfterCloudAction()
+        val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val outcome = MediaAutoOrganize.run(ctx, preview, cookie, agent,
+                { batchCancel || disposed }) { message ->
+                activity.runOnUiThread {
+                    if (!disposed) batchStatus.text = message
+                }
+            }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                batchStop.visibility = View.GONE
+                val report = "完成 " + outcome.finished + " 项；无需处理 " +
+                    outcome.unchanged + " 项；已核实云端操作 " + outcome.writes +
+                    " 步。\n" + outcome.message +
+                    "\n请刷新 Media 查看实际目录。"
+                batchStatus.text = report
+                AlertDialog.Builder(activity)
+                    .setTitle(if (outcome.stopped) "自动整理已暂停" else "自动整理已结束")
+                    .setMessage(report).setPositiveButton("确定", null).show()
+            }
+        }.start()
     }
 
     private fun showOptions(title: String, options: List<Pair<String, () -> Unit>>) {
@@ -414,6 +558,7 @@ internal class OrganizeWorkbenchPanel(
         val inDetail = selected != null || operation == Operation.ROOTS ||
             operation == Operation.RECOVERY
         homeList.visibility = if (atHome) View.VISIBLE else View.GONE
+        if (atHome) batchCard.visibility = View.GONE
         browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE
         backToResources.visibility = if (!atHome && inDetail) View.VISIBLE else View.GONE
         selectionCard.visibility = if (!atHome && selectedVisible) View.VISIBLE else View.GONE
