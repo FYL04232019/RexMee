@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""M6-34: bounded user-approved movie-only automation over the guarded writer."""
+from pathlib import Path
+r = Path(__file__).resolve().parents[1]
+core = (r/"app/src/main/java/com/rexmee/app/core/MediaAutoOrganize.kt").read_text()
+wb = (r/"app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text()
+writer = (r/"app/src/main/java/com/rexmee/app/core/QuarkMediaMaintainer.kt").read_text()
+wf = (r.parent/".github/workflows/build.yml").read_text()
+gradle = (r/"app/build.gradle.kts").read_text()
+for token in [
+    'private const val MAX_MOVIES = 24',
+    'private const val MAX_STEPS_PER_MOVIE = 4',
+    'val items: List<MediaAutoItem>',
+    'val skipped: List<String>',
+    'fun preview(', 'fun run(',
+    'movie.year == hints.year.toString()',
+    'eligible.singleOrNull()',
+    'MediaNaming.episodeIdentity(file.name) == null',
+    'MediaCompanionInspector.inspect(media, file)',
+    'QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,',
+    'file != item.source',
+    'QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year)',
+    'QuarkMediaMaintainer.executeMovie(ctx, area, file,',
+    'if (!outcome.verified) return',
+    'if (QuarkMediaMaintainer.hasPending(ctx))',
+    'if (cancelled())',
+    'bindings.save(file, item.candidate)',
+    'MediaAutoOutcome(',
+]:
+    assert token in core, token
+for token in [
+    'option("自动整理电影（先预览）") { previewAutoMovies() }',
+    'private fun previewAutoMovies()',
+    'private fun startAutoMovies(preview: MediaAutoPreview)',
+    'setPositiveButton("确认自动执行")',
+    'MediaAutoOrganize.preview(',
+    'MediaAutoOrganize.run(',
+    'if (!guardIdle() || atHome || activeArea != "Media") return',
+    'batchBusy || scanner.isRunning()',
+    'batchCancel = true',
+    'invalidateAfterCloudAction()',
+    'batchStop.visibility = View.GONE',
+]:
+    assert token in wb, token
+assert 'requestMethod = "POST"' not in core
+assert '/file/move' not in core and '/file/rename' not in core
+assert 'private fun executeStep(' in writer and 'private fun verify(' in writer
+assert 'if (hasPending(ctx) || otherPending(ctx))' in writer
+assert 'fun reconcile(' in writer
+assert 'versionCode = 97' in gradle
+assert 'versionName = "0.6.60-m6-34-auto-media-movies"' in gradle
+assert 'applicationId = "com.rexmee.app"' in gradle
+assert 'python3 tests/check-media-auto-organize.py' in wf
+assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
+print("PASS M6-34: bounded movie-only batch preview, explicit approval, per-step GET verification, no direct writes")
