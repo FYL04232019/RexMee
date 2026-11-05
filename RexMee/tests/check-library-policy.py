@@ -35,7 +35,7 @@ assert 'fun refreshLibraryPolicy()' in pubui
 workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
 assert 'LibraryCarePanel(activity, ui, colors,' in workbench
 assert 'care.acceptScan(newResult)' in workbench and 'care.selectSource(it)' in workbench
-assert 'care.dispose()' in workbench and 'workbench = OrganizeWorkbenchPanel(this, palette, onPageChanged = { area ->' in main
+assert 'care.dispose()' in workbench and 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 assert 'LibraryResourcePolicy.canPublish(activity.applicationContext, item)' in pubui
 assert 'setPositiveButton("确认解除限制")' in panel
 assert 'LibraryResourcePolicy.change(activity.applicationContext' in panel

@@ -31,7 +31,7 @@ assert 'QuarkMoveProbe.execute(activity.applicationContext' in ui
 assert 'QuarkMoveProbe.reconcile(activity.applicationContext' in ui
 assert 'setPositiveButton("确认移动测试")' in ui
 assert 'QuarkMoveProbe.hasPending(activity.applicationContext)' in (root/'app/src/main/java/com/rexmee/app/ui/LibraryPublishPanel.kt').read_text()
-assert 'workbench = OrganizeWorkbenchPanel(this, palette, onPageChanged = { area ->' in main
+assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 assert 'QuarkMoveProbePanel(this, ui, palette)' not in main
 assert 'fun showOrganize()' in main
 # Version checks must survive subsequent nonbreaking releases.

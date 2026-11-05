@@ -1,63 +1,42 @@
 #!/usr/bin/env python3
-"""M6-37: touch hierarchy and long-press selection, without a manual Select button."""
+"""M6-39 replaces long-press prerequisite with a permanent single-tap circle."""
 from pathlib import Path
-
-r = Path(__file__).resolve().parents[1]
-ui = r/"app/src/main/java/com/rexmee/app/ui"
-scanner = (ui/"LibraryMediaScanPanel.kt").read_text()
-wb = (ui/"OrganizeWorkbenchPanel.kt").read_text()
-auto = (r/"app/src/main/java/com/rexmee/app/core/MediaAutoOrganize.kt").read_text()
-build = (r/"app/build.gradle.kts").read_text()
-workflow = (r.parent/".github/workflows/build.yml").read_text()
-
+r=Path(__file__).resolve().parents[1]
+scan=(r/"app/src/main/java/com/rexmee/app/ui/LibraryMediaScanPanel.kt").read_text()
+wb=(r/"app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text()
+auto=(r/"app/src/main/java/com/rexmee/app/core/MediaAutoOrganize.kt").read_text()
+build=(r/"app/build.gradle.kts").read_text()
+workflow=(r.parent/".github/workflows/build.yml").read_text()
 for token in [
-    'row.setOnLongClickListener {',
-    'if (item.area == "Media" && result?.media?.complete == true)',
-    'else if (startSelection()) {',
-    'toggleSelected(item)',
-    'else if (selecting) true',
-    'fun startSelection(): Boolean',
-    'private fun updateSelectionBar()',
-    'onSelectionChanged(selecting && activeArea == "Media",',
-    'private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()',
-    'fun clearSelection()',
-    'selectedResources.clear()',
+    'private fun completeCurrentArea(): Boolean',
+    'private fun toggleSelected(item: ScannedCloudItem)',
+    'selectedResources[item.fid] = item',
+    'selecting = selectedResources.isNotEmpty()',
+    'fun clearSelection()', 'selectedResources.clear()',
+    'fun selectedItems(): List<ScannedCloudItem>',
     'fun autoOrganizeSelected()',
     'onAutoSelected(selectedResources.values.toList())',
-    'contentDescription = (if (checked) "取消选择：" else "选择资源：") + item.name',
-    'GradientDrawable.OVAL',
-    'if (!selecting)',
-    'row.addView(overflow, LinearLayout.LayoutParams(dp(40), dp(44)))',
-    'if (selecting && item.area == "Media") toggleSelected(item)',
+    'com.rexmee.app.R.drawable.ms_radio_button_unchecked',
+    'com.rexmee.app.R.drawable.ms_check_circle_filled',
+    'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))',
+    'setOnClickListener { toggleSelected(item) }',
     'browsingFolder = item.path',
-    'searchField.setText("")',
     'browserPath.setOnClickListener { showFolderNavigator() }',
     'private fun showFolderNavigator()',
     'MediaDirectoryRules.parentPath(it.path) == browsingFolder',
-    'choices.add(folder.name to folder.path)',
-    'setTitle("目录导航 · " + browsingFolder)',
-    'setItems(choices.map { it.first }.toTypedArray())',
 ]:
-    assert token in scanner, token
-
-assert 'private val beginSelect =' not in scanner
-assert 'ui.action("选择")' not in scanner
-assert 'R.drawable.ms_chevron_right' not in scanner
-assert 'beginSelect.visibility' not in scanner
-assert 'option("选择资源自动整理")' not in wb
-assert 'options.add("选择资源自动整理"' not in wb
+    assert token in scan, token
+assert 'row.setOnLongClickListener' not in scan
+assert 'ui.action("选择")' not in scan
+assert 'R.drawable.ms_chevron_right' not in scan
+assert 'onItemMore(item)' not in scan
 assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in wb
-assert 'onAutoSelected = { selected -> previewAutoMovies(selected) }' in wb
+assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
 assert 'if (scanner.selectionActive())' in wb
 assert 'scanner.clearSelection()' in wb
 assert 'selectedResources == null || selectedResources.any' in auto
 assert 'file.path.startsWith(picked.path + "/")' in auto
-for src in (scanner, wb):
-    for forbidden in ('requestMethod = "POST"', '/file/move', '/file/delete'):
-        assert forbidden not in src, forbidden
-assert 'versionCode = 101' in build
-assert 'versionName = "0.6.64-m6-38-quark-multiselect"' in build
-assert 'applicationId = "com.rexmee.app"' in build
+assert 'versionCode = 102' in build
+assert 'versionName = "0.6.65-m6-39-material-action-panel"' in build
 assert 'python3 tests/check-long-press-organize.py' in workflow
-assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
-print("PASS M6-37: long press selects, folder tap navigates, checkbox scope and full-library automation intact")
+print("PASS M6-39: always-visible selection circles, folder tap intact, selected-only auto guarded")

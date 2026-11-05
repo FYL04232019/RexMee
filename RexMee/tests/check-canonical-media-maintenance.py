@@ -53,7 +53,7 @@ workbench=read("ui/OrganizeWorkbenchPanel.kt")
 assert 'MediaMaintenancePanel(activity, ui, colors,' in workbench
 assert 'maintenance.acceptScan(newResult.media)' in workbench
 assert 'maintenance.dispose()' in workbench
-assert 'workbench = OrganizeWorkbenchPanel(this, palette, onPageChanged = { area ->' in main
+assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 for text in other:
     assert 'QuarkMediaMaintainer.hasPending(ctx)' in text
 for name in ('LibraryCarePanel','MediaReturnPanel','LibraryPublishPanel'):

@@ -106,6 +106,7 @@ jobs:
           python3 tests/check-organize-navigation.py
           python3 tests/check-long-press-organize.py
           python3 tests/check-quark-selection-chrome.py
+          python3 tests/check-material-selection-icons.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
