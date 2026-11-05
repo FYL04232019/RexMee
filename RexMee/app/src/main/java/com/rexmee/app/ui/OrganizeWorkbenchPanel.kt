@@ -124,10 +124,17 @@ internal class OrganizeWorkbenchPanel(
         activeArea = area
         selected = null
         operation = Operation.NONE
+        val needsRead = (if (area == "Library") scanResult?.library else scanResult?.media)
+            ?.complete != true
         scanner.setActiveArea(area)
         status.text = "当前查看 " + area + "；扫描仅用于选择，写入前另行核验。"
         updateAreaControls()
         showActivePanel()
+        // As in the native Drive browser, opening an unread library starts a read only.
+        // Reuse a completed snapshot on tab switches instead of rescanning needlessly.
+        if (needsRead) view.post {
+            if (!disposed && activeArea == area && !scanner.isRunning()) scanCurrent()
+        }
     }
 
     private fun updateAreaControls() {
