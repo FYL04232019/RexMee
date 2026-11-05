@@ -79,8 +79,6 @@ import com.rexmee.app.core.AiPolicy
 import com.rexmee.app.core.AccountKind
 import com.rexmee.app.core.AuthMode
 import com.rexmee.app.core.MediaNaming
-import com.rexmee.app.core.DualScanResult
-import com.rexmee.app.core.ScannedArea
 import com.rexmee.app.core.WebUrlPolicy
 import com.rexmee.app.storage.AccountRecord
 import com.rexmee.app.storage.AccountStore
@@ -128,39 +126,11 @@ class MainActivity : Activity() {
     private var activeQuarkOrganizeProbe: QuarkOrganizeProbePanel? = null
     private var activeQuarkVerificationStatus: TextView? = null
 
-    /** Organize is a small navigator, not nine permanently expanded panels. */
-    private enum class OrganizePage { HOME, MEDIA, PUBLISH, RETURN, LIBRARY }
-    private var organizePage = OrganizePage.HOME
-    private var organizeDualSnapshot: DualScanResult? = null
-    private var organizeMediaSnapshot: ScannedArea? = null
-    private var organizeSelectedMediaFid: String? = null
-    private var organizeSelectedLibraryFid: String? = null
+    private var activeOrganizeWorkbench: OrganizeWorkbenchPanel? = null
 
-    private fun invalidateOrganizeSnapshots() {
-        organizeDualSnapshot = null
-        organizeMediaSnapshot = null
-        organizeSelectedMediaFid = null
-        organizeSelectedLibraryFid = null
-    }
+    /** One workbench owns the active cloud scan and its guarded operation panels. */
+    private fun organizeRunning(): Boolean = activeOrganizeWorkbench?.isRunning() == true
 
-    private fun organizeRunning(): Boolean =
-        activeDualLibraryScan?.isRunning() == true ||
-        activeMediaInventoryAudit?.isRunning() == true ||
-        activeMediaMaintenance?.isRunning() == true ||
-        activeLibraryPublisher?.isRunning() == true ||
-        activeLibraryCare?.isRunning() == true ||
-        activeMediaReturner?.isRunning() == true
-
-    private fun disposeOrganizePanels() {
-        activeLibraryCare?.dispose(); activeLibraryCare = null
-        activeMediaReturner?.dispose(); activeMediaReturner = null
-        activeLibraryPublisher?.dispose(); activeLibraryPublisher = null
-        activeDualLibraryScan?.dispose(); activeDualLibraryScan = null
-        activeMediaInventoryAudit?.dispose(); activeMediaInventoryAudit = null
-        activeMediaMaintenance?.dispose(); activeMediaMaintenance = null
-        activeQuarkMoveProbe?.dispose(); activeQuarkMoveProbe = null
-        activeQuarkOrganizeProbe?.dispose(); activeQuarkOrganizeProbe = null
-    }
     private var showingSourcePluginManagement = false
     private lateinit var drawer: LinearLayout
     private lateinit var drawerScrim: View
@@ -236,6 +206,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        activeOrganizeWorkbench?.dispose()
+        activeOrganizeWorkbench = null
         activeLibraryCare?.dispose()
         activeLibraryCare = null
         activeMediaReturner?.dispose()
@@ -273,8 +245,6 @@ class MainActivity : Activity() {
             drawerVisible -> closeDrawer()
             webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
             showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
-            activeTab == RexMeeDestinations.ORGANIZE && organizePage != OrganizePage.HOME ->
-                navigateOrganize(OrganizePage.HOME)
             activeDriveDetail != null -> if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
             activeTab == RexMeeDestinations.SEARCH && !discoveryMode && siteDetailId != null ->
                 showTab(RexMeeDestinations.SEARCH)
@@ -522,6 +492,8 @@ class MainActivity : Activity() {
                 Toast.LENGTH_SHORT).show()
             return
         }
+        activeOrganizeWorkbench?.dispose()
+        activeOrganizeWorkbench = null
         activeLibraryCare?.dispose()
         activeLibraryCare = null
         activeMediaReturner?.dispose()
@@ -548,7 +520,6 @@ class MainActivity : Activity() {
         if (index !in RexMeeDestinations.all) return
         val switched = index != activeTab
         activeTab = index
-        organizePage = OrganizePage.HOME
         activeDriveDetail = null
         showingSourcePluginManagement = false
         if (drawerVisible) closeDrawer()
@@ -2741,177 +2712,9 @@ class MainActivity : Activity() {
     }
 
     private fun showOrganize() {
-        when (organizePage) {
-            OrganizePage.HOME -> showOrganizeHome()
-            OrganizePage.MEDIA -> showOrganizeMedia()
-            OrganizePage.PUBLISH -> showOrganizePublish()
-            OrganizePage.RETURN -> showOrganizeReturn()
-            OrganizePage.LIBRARY -> showOrganizeLibrary()
-        }
-    }
-
-    private fun navigateOrganize(destination: OrganizePage) {
-        if (activeTab != RexMeeDestinations.ORGANIZE || destination == organizePage) return
-        if (organizeRunning()) {
-            Toast.makeText(this, "当前扫描或整理操作尚未完成，请完成后再切换",
-                Toast.LENGTH_SHORT).show()
-            return
-        }
-        disposeOrganizePanels()
-        organizePage = destination
-        val title = when (destination) {
-            OrganizePage.HOME -> "整理"
-            OrganizePage.MEDIA -> "Media 整理"
-            OrganizePage.PUBLISH -> "资源上架"
-            OrganizePage.RETURN -> "资源下架"
-            OrganizePage.LIBRARY -> "Library 管理"
-        }
-        if (destination == OrganizePage.HOME) setMainToolbar(RexMeeDestinations.ORGANIZE)
-        else setToolbar(title, back = { navigateOrganize(OrganizePage.HOME) })
-        content.removeAllViews()
-        homeScroll.scrollTo(0, 0)
-        showOrganize()
-    }
-
-    private fun organizeSection(host: LinearLayout) {
-        content.addView(host, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(12)
-        })
-    }
-
-    private fun showOrganizeHome() {
-        val ui = HubWidgets(this, palette)
-        content.addView(ui.caption("选择功能后进入独立页面。扫描列表、编辑表单和审计详情不在首页展开。")
-            .apply { setPadding(0, dp(4), 0, dp(14)) })
-        fun entry(title: String, subtitle: String, page: OrganizePage) {
-            val card = ui.panel().apply {
-                isClickable = true
-                isFocusable = true
-                contentDescription = title + "，进入" + subtitle
-                setOnClickListener { navigateOrganize(page) }
-            }
-            val row = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
-            val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            words.addView(ui.subheading(title))
-            words.addView(ui.caption(subtitle).apply { setPadding(0, dp(5), 0, 0) })
-            row.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(ui.text("›", 25f).apply { setTextColor(palette.secondaryText) })
-            card.addView(row, LinearLayout.LayoutParams(-1, dp(66)))
-            organizeSection(card)
-        }
-        entry("Media 整理", "现有作品扫描、TMDB 识别和规范整理", OrganizePage.MEDIA)
-        entry("资源上架", "Library → Media · 单资源发布", OrganizePage.PUBLISH)
-        entry("资源下架", "Media → Library · 撤销发布并回库", OrganizePage.RETURN)
-        entry("Library 管理", "资源保全、限制及状态管理", OrganizePage.LIBRARY)
-    }
-
-    private fun showOrganizeMedia() {
-        val ui = HubWidgets(this, palette)
-        val maintenance = MediaMaintenancePanel(this, ui, palette,
-            onCloudMutation = { invalidateOrganizeSnapshots() },
-            onFileSelected = { organizeSelectedMediaFid = it })
-        activeMediaMaintenance = maintenance
-        val audit = MediaInventoryAuditPanel(this, ui, palette,
-            onAreaScanned = {
-                organizeMediaSnapshot = it
-                organizeDualSnapshot = null // a separate Media scan is NOT a joint scan
-                maintenance.acceptScan(it)
-            })
-        activeMediaInventoryAudit = audit
-        organizeSection(audit.view)
-        organizeSection(maintenance.view)
-        organizeMediaSnapshot?.let {
-            audit.acceptScan(it)
-            maintenance.acceptScan(it)
-            organizeSelectedMediaFid?.let { fid -> maintenance.restoreSelection(fid) }
-        }
-    }
-
-    private fun showOrganizePublish() {
-        val ui = HubWidgets(this, palette)
-        val publisher = LibraryPublishPanel(this, ui, palette,
-            onCloudMutation = { invalidateOrganizeSnapshots() })
-        activeLibraryPublisher = publisher
-        val scanner = LibraryMediaScanPanel(this, ui, palette,
-            onScan = {
-                organizeDualSnapshot = it
-                if (it.media.complete) organizeMediaSnapshot = it.media
-                publisher.acceptScan(it)
-                organizeSelectedLibraryFid = null
-            },
-            onMediaAreaScanned = { organizeMediaSnapshot = it },
-            onLibraryFileTap = {
-                organizeSelectedLibraryFid = it.fid
-                publisher.selectSource(it)
-                homeScroll.post { homeScroll.smoothScrollTo(0, publisher.view.top) }
-            },
-            primaryArea = "Library")
-        activeDualLibraryScan = scanner
-        organizeSection(scanner.view)
-        organizeSection(publisher.view)
-        organizeDualSnapshot?.let { existing ->
-            scanner.acceptScan(existing)
-            publisher.acceptScan(existing)
-            organizeSelectedLibraryFid?.let { fid ->
-                existing.library.entries.singleOrNull {
-                    it.fid == fid && !it.folder
-                }?.let { publisher.selectSource(it) }
-            }
-        }
-    }
-
-    private fun showOrganizeReturn() {
-        val ui = HubWidgets(this, palette)
-        val returner = MediaReturnPanel(this, ui, palette,
-            onCloudMutation = { invalidateOrganizeSnapshots() })
-        activeMediaReturner = returner
-        val scanner = LibraryMediaScanPanel(this, ui, palette,
-            onScan = {
-                organizeDualSnapshot = it
-                if (it.media.complete) organizeMediaSnapshot = it.media
-                returner.acceptScan(it)
-            },
-            onMediaAreaScanned = { organizeMediaSnapshot = it },
-            primaryArea = "None")
-        activeDualLibraryScan = scanner
-        organizeSection(scanner.view)
-        organizeSection(returner.view)
-        organizeDualSnapshot?.let {
-            scanner.acceptScan(it)
-            returner.acceptScan(it)
-        }
-    }
-
-    private fun showOrganizeLibrary() {
-        val ui = HubWidgets(this, palette)
-        val care = LibraryCarePanel(this, ui, palette)
-        activeLibraryCare = care
-        val scanner = LibraryMediaScanPanel(this, ui, palette,
-            onScan = {
-                organizeDualSnapshot = it
-                if (it.media.complete) organizeMediaSnapshot = it.media
-                care.acceptScan(it)
-                organizeSelectedLibraryFid = null
-            },
-            onMediaAreaScanned = { organizeMediaSnapshot = it },
-            onLibraryFileTap = {
-                organizeSelectedLibraryFid = it.fid
-                care.selectSource(it)
-                homeScroll.post { homeScroll.smoothScrollTo(0, care.view.top) }
-            },
-            primaryArea = "Library")
-        activeDualLibraryScan = scanner
-        organizeSection(scanner.view)
-        organizeSection(care.view)
-        organizeDualSnapshot?.let { existing ->
-            scanner.acceptScan(existing)
-            care.acceptScan(existing)
-            organizeSelectedLibraryFid?.let { fid ->
-                existing.library.entries.singleOrNull {
-                    it.fid == fid && !it.folder
-                }?.let { care.selectSource(it) }
-            }
-        }
+        val workbench = OrganizeWorkbenchPanel(this, palette)
+        activeOrganizeWorkbench = workbench
+        content.addView(workbench.view, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun showAi() {
