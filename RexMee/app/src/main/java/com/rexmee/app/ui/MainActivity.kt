@@ -224,6 +224,8 @@ class MainActivity : Activity() {
             activeTab == RexMeeDestinations.ORGANIZE && organizeRunning() ->
                 Toast.makeText(this, "扫描或整理操作尚未结束，不能退出当前页面",
                     Toast.LENGTH_SHORT).show()
+            activeTab == RexMeeDestinations.ORGANIZE &&
+                activeOrganizeWorkbench?.navigateBack() == true -> Unit
             activeDriveDetail != null -> if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
             activeTab == RexMeeDestinations.SEARCH && !discoveryMode && siteDetailId != null ->
                 showTab(RexMeeDestinations.SEARCH)
@@ -2677,12 +2679,19 @@ class MainActivity : Activity() {
     }
 
     private fun showOrganize() {
-        val workbench = OrganizeWorkbenchPanel(this, palette)
+        // Same route grammar as Drive: card-based home -> toolbar-backed detail.
+        lateinit var workbench: OrganizeWorkbenchPanel
+        workbench = OrganizeWorkbenchPanel(this, palette, onPageChanged = { area ->
+            if (area == null) {
+                setToolbar("整理")
+            } else {
+                setToolbar(area,
+                    back = { workbench.navigateBack() },
+                    actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
+                    actionLabel = "$area · 更多操作") { workbench.showMoreActions() }
+            }
+        })
         activeOrganizeWorkbench = workbench
-        // Match the existing Drive detail overflow: advanced operations live here.
-        setToolbar("整理",
-            actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
-            actionLabel = "整理更多操作") { workbench.showMoreActions() }
         content.addView(workbench.view, LinearLayout.LayoutParams(-1, -2))
     }
 
