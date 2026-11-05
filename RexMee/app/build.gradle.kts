@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 97
-        versionName = "0.6.60-m6-34-auto-media-movies"
+        versionCode = 98
+        versionName = "0.6.61-m6-35-selected-media-auto"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -29,8 +29,8 @@ for token in [
 ]:
     assert token in core, token
 for token in [
-    'option("自动整理电影（先预览）") { previewAutoMovies() }',
-    'private fun previewAutoMovies()',
+    'option("自动整理电影（全库预览）") { previewAutoMovies() }',
+    'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'private fun startAutoMovies(preview: MediaAutoPreview)',
     'setPositiveButton("确认自动执行")',
     'MediaAutoOrganize.preview(',
@@ -47,8 +47,8 @@ assert '/file/move' not in core and '/file/rename' not in core
 assert 'private fun executeStep(' in writer and 'private fun verify(' in writer
 assert 'if (hasPending(ctx) || otherPending(ctx))' in writer
 assert 'fun reconcile(' in writer
-assert 'versionCode = 97' in gradle
-assert 'versionName = "0.6.60-m6-34-auto-media-movies"' in gradle
+assert 'versionCode = 98' in gradle
+assert 'versionName = "0.6.61-m6-35-selected-media-auto"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-auto-organize.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf

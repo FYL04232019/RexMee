@@ -87,8 +87,8 @@ assert 'QuarkMovieOrganizer.execute(' in pub
 assert 'QuarkLibraryPublisher.execute(' in pub
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'LibraryResourcePolicy.change(' in care
-assert 'versionCode = 97' in gradle
-assert 'versionName = "0.6.60-m6-34-auto-media-movies"' in gradle
+assert 'versionCode = 98' in gradle
+assert 'versionName = "0.6.61-m6-35-selected-media-auto"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-navigation.py' in wf
 for token in [
@@ -152,7 +152,7 @@ for phrase in [
     'com.rexmee.app.R.drawable.ms_more_horiz',
     'com.rexmee.app.R.drawable.ms_chevron_right',
     'QuarkFileTypeIcons.resourceFor(item.name)',
-    'row.setOnClickListener { onMediaFileTap(item) }',
+    'if (selecting) toggleSelected(item) else onMediaFileTap(item)',
     'row.setOnClickListener { onLibraryFileTap(item) }',
     'if (scanning) return@setOnClickListener',
     'if (!workbenchMode || scanning) return',
@@ -170,7 +170,7 @@ assert 'scanResult?.media?.complete == true' in wb
 # the scanner underneath two oversized Library/Media toggle buttons.
 assert 'val panel = ui.panel().apply' in wb
 assert 'row.addView(iconBox, LinearLayout.LayoutParams(dp(52), dp(52))' in wb
-assert 'row.addView(ui.pill(if (area == "Library") "入库" else "媒体库"))' in wb
+assert 'row.addView(ui.pill(if (area == "Library") "资源库" else "媒体库"))' in wb
 assert 'ui.iconAction(' in wb and 'showHomeAreaMenu(area)' in wb
 assert 'homeList.addView(panel' in wb
 assert 'browserCard.addView(scanner.view)' in wb
