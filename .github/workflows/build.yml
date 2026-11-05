@@ -99,6 +99,7 @@ jobs:
           python3 tests/check-canonical-media-maintenance.py
           python3 tests/check-media-scrape-identity.py
           python3 tests/check-auto-tmdb-candidates.py
+          python3 tests/check-auto-poster-confirmation.py
           python3 tests/check-media-pending-recovery.py
           python3 tests/check-media-auto-organize.py
           python3 tests/check-selected-media-auto.py

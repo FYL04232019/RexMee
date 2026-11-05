@@ -6,6 +6,7 @@ app=r/'app/src/main/java/com/rexmee/app'
 read=lambda x:(app/x).read_text()
 parser=read('core/MediaAutoMovieQuery.kt')
 panel=read('ui/MediaMaintenancePanel.kt')
+posters=read('ui/MovieCandidatePosterRows.kt')
 search=read('core/TmdbMovieLookup.kt')
 store=read('storage/MediaMovieBindingStore.kt')
 writer=read('core/QuarkMediaMaintainer.kt')
@@ -17,16 +18,20 @@ for phrase in ['data class AutoMovieSearchHints(', 'fun infer(filename: String, 
     'fun prioritize(', 'LinkedHashSet<String>', 'genericFolder']:
     assert phrase in parser,phrase
 for phrase in ['private fun searchIdentity()', 'private fun searchQueries(',
-    'private fun showCandidates(', 'private fun loadCandidatePoster(',
+    'private fun showCandidates(', 'posterRows.addRow(',
     'private fun confirmCandidate(', 'MediaAutoMovieQuery.infer(',
     'MediaAutoMovieQuery.prioritize(', 'TmdbMovieLookup.search(',
     'searchQueries(file, hints.queries, hints.year, true)',
     'setPositiveButton("确认绑定")', 'movieBindings.save(file, movie)',
-    'posterExecutor.shutdownNow()', 'BitmapFactory.decodeByteArray',
-    'movie.originalTitle', 'movie.posterPath', 'DiscoveryCatalog.posterUrl(',
+    'posterRows.dispose()', 'MovieCandidatePosterRows(activity, ui)',
+    'posterRows.addRow(vertical, movie, yearHint,',
     'manualMode = true', 'renderSearchMode()', 'lookupBusy = true',
     'selected != file', 'generation != ticket', 'setNeutralButton("修改搜索")']:
     assert phrase in panel,phrase
+for phrase in ['BitmapFactory.decodeByteArray', 'movie.posterPath',
+    'DiscoveryCatalog.posterUrl(', 'posterExecutor.shutdownNow()',
+    'loadPoster(movie, poster, valid, posterToken)']:
+    assert phrase in posters, phrase
 assert 'requestMethod = "GET"' in search and 'requestMethod = "POST"' not in search
 assert panel.count('movieBindings.save(file, movie)') == 1
 assert panel.count('QuarkMediaMaintainer.executeMovie(') == 1

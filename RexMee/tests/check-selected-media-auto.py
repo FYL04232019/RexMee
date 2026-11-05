@@ -57,8 +57,8 @@ assert 'option("标准目录管理")' not in wb
 assert 'options.add("标准目录管理"' not in wb
 assert 'requestMethod = "POST"' not in auto
 assert 'requestMethod = "POST"' not in wb
-assert 'versionCode = 98' in gradle
-assert 'versionName = "0.6.61-m6-35-selected-media-auto"' in gradle
+assert 'versionCode = 99' in gradle
+assert 'versionName = "0.6.62-m6-36-poster-auto-confirm"' in gradle
 assert 'python3 tests/check-selected-media-auto.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 print("PASS M6-35: select one/many files or folders, scope-only preview, unchanged full-library automation")
