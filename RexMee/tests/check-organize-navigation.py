@@ -168,7 +168,7 @@ for deprecated in ['actionButtons', 'scanBothButton', 'folderButton', 'recoveryB
 assert 'val location = ui.row()' in scanner
 assert 'view.addView(browserRows)' in scanner
 assert 'scanner.scanBothAreas()' in wb
-assert 'scanResult?.media?.complete == true' in wb
+assert 'result?.media?.complete == true' in scanner  # long press requires a complete snapshot
 # Organize root must match Sources/Drives entry-card construction, not embed
 # the scanner underneath two oversized Library/Media toggle buttons.
 assert 'val panel = ui.panel().apply' in wb
