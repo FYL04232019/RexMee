@@ -110,6 +110,9 @@ class MainActivity : Activity() {
     private lateinit var toolbarLeading: FrameLayout
     private lateinit var toolbarTitle: TextView
     private lateinit var toolbarActions: LinearLayout
+    private lateinit var organizeSelectionDock: LinearLayout
+    private lateinit var organizeSelectionButton: TextView
+    private var organizeSelectionShown = false
     private var webView: WebView? = null
     private var activeTab: Int = 0
     private var activeDriveDetail: DriveHomeItem? = null
@@ -200,6 +203,9 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         activeOrganizeWorkbench?.dispose()
         activeOrganizeWorkbench = null
+        organizeSelectionShown = false
+        organizeSelectionDock.visibility = View.GONE
+        tabs.visibility = View.VISIBLE
         activeDiscoveryPanel?.dispose()
         activeDiscoveryPanel = null
         activeQuarkVerificationStatus = null
@@ -311,6 +317,31 @@ class MainActivity : Activity() {
         home.addView(homeScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val edge = View(this).apply { setBackgroundColor(palette.outline) }
         home.addView(edge, LinearLayout.LayoutParams(-1, dp(1)))
+        // Replaces (not stacks on top of) the five-tab navigation during
+        // Quark-style Media multi-selection. It remains pinned below the scroll.
+        organizeSelectionDock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(16))
+            setBackgroundColor(palette.surface)
+            visibility = View.GONE
+            elevation = dp(6).toFloat()
+        }
+        organizeSelectionButton = label("自动整理所选", 16f, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+            setTextColor(palette.buttonText)
+            background = roundedFill(this@MainActivity, palette.accent, 13f)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "自动整理已选择的资源"
+            setOnClickListener {
+                if (organizeSelectionShown && isEnabled)
+                    activeOrganizeWorkbench?.organizeSelectedResources()
+            }
+        }
+        organizeSelectionDock.addView(organizeSelectionButton,
+            LinearLayout.LayoutParams(-1, dp(54)))
+        home.addView(organizeSelectionDock, LinearLayout.LayoutParams(-1, dp(82)))
         tabs = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(6), dp(5), dp(6), dp(3))
@@ -364,6 +395,7 @@ class MainActivity : Activity() {
         action: (() -> Unit)? = null
     ) {
         toolbarTitle.text = title
+        toolbarTitle.gravity = Gravity.CENTER_VERTICAL
         toolbarLeading.removeAllViews()
         toolbarLeading.contentDescription = if (back == null) "打开侧边导航" else "返回"
         val leadingIcon = if (back == null) RexMeeMenuIcon(this, palette.text)
@@ -384,6 +416,68 @@ class MainActivity : Activity() {
             }
             toolbarActions.addView(control, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
+    }
+
+    /**
+     * Quark-style native selection chrome. Unlike the previous inline toolbar,
+     * the whole header and bottom navigation change for the selection task.
+     * All cloud writes still go through the existing preview/approve engine.
+     */
+    private fun showOrganizeSelectionChrome(active: Boolean, count: Int,
+                                            allCurrentFolder: Boolean) {
+        if (!active && !organizeSelectionShown) return
+        organizeSelectionShown = active
+        tabs.visibility = if (active) View.GONE else View.VISIBLE
+        organizeSelectionDock.visibility = if (active) View.VISIBLE else View.GONE
+        if (!active) {
+            setToolbar("Media",
+                back = { activeOrganizeWorkbench?.navigateBack() },
+                actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
+                actionLabel = "Media · 更多操作") {
+                activeOrganizeWorkbench?.showMoreActions()
+            }
+            return
+        }
+        toolbarTitle.text = "已选择" + count + "项"
+        toolbarTitle.gravity = Gravity.CENTER
+        toolbarLeading.removeAllViews()
+        toolbarLeading.contentDescription = "退出多选"
+        toolbarLeading.addView(label("×", 30f).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+        }, FrameLayout.LayoutParams(dp(40), dp(44), Gravity.CENTER))
+        toolbarLeading.setOnClickListener {
+            activeOrganizeWorkbench?.leaveMultiSelection()
+        }
+        toolbarActions.removeAllViews()
+        val allControl = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            contentDescription = if (allCurrentFolder) "取消全选当前目录" else "全选当前目录"
+            setOnClickListener { activeOrganizeWorkbench?.toggleSelectAllCurrentFolder() }
+        }
+        allControl.addView(label("全选", 15f, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, dp(8), 0)
+        })
+        val circle = label(if (allCurrentFolder) "✓" else "", 13f, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+            setTextColor(palette.buttonText)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (allCurrentFolder) palette.text else palette.surface)
+                if (!allCurrentFolder) setStroke(dp(2), palette.outline)
+            }
+        }
+        allControl.addView(circle, LinearLayout.LayoutParams(dp(22), dp(22)))
+        toolbarActions.addView(allControl, LinearLayout.LayoutParams(dp(86), dp(48)))
+        organizeSelectionButton.isEnabled = count > 0
+        organizeSelectionButton.alpha = if (count > 0) 1f else 0.4f
+        organizeSelectionButton.text = if (count > 0)
+            "自动整理所选 · " + count + "项" else "自动整理所选"
     }
 
     private fun setMainToolbar(id: Int) {
@@ -2681,16 +2775,20 @@ class MainActivity : Activity() {
     private fun showOrganize() {
         // Same route grammar as Drive: card-based home -> toolbar-backed detail.
         lateinit var workbench: OrganizeWorkbenchPanel
-        workbench = OrganizeWorkbenchPanel(this, palette, onPageChanged = { area ->
-            if (area == null) {
-                setToolbar("整理")
-            } else {
-                setToolbar(area,
-                    back = { workbench.navigateBack() },
-                    actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
-                    actionLabel = "$area · 更多操作") { workbench.showMoreActions() }
-            }
-        })
+        workbench = OrganizeWorkbenchPanel(this, palette,
+            onPageChanged = { area ->
+                if (area == null) {
+                    setToolbar("整理")
+                } else {
+                    setToolbar(area,
+                        back = { workbench.navigateBack() },
+                        actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
+                        actionLabel = "$area · 更多操作") { workbench.showMoreActions() }
+                }
+            },
+            onSelectionChanged = { active, count, all ->
+                showOrganizeSelectionChrome(active, count, all)
+            })
         activeOrganizeWorkbench = workbench
         content.addView(workbench.view, LinearLayout.LayoutParams(-1, -2))
     }
