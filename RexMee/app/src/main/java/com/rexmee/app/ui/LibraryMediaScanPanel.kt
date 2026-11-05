@@ -8,6 +8,8 @@ import com.rexmee.app.core.LibraryResourcePolicy
 import com.rexmee.app.core.LibraryCareState
 import com.rexmee.app.core.MediaDirectoryRules
 import android.view.View
+import android.view.Gravity
+import android.widget.FrameLayout
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.LinearLayout
@@ -37,7 +39,8 @@ internal class LibraryMediaScanPanel(
     private val primaryArea: String = "Library",
     private val onMediaFileTap: (ScannedCloudItem) -> Unit = {},
     private val workbenchMode: Boolean = false,
-    private val onRefreshRequest: () -> Unit = {}
+    private val onRefreshRequest: () -> Unit = {},
+    private val onItemMore: (ScannedCloudItem) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -80,26 +83,35 @@ internal class LibraryMediaScanPanel(
 
     init {
         if (workbenchMode) {
-            // One search/refresh row and ONE resource surface; do not nest old scan cards.
+            // Mirror the native Drive file browser: compact controls, path and flat rows.
+            // No enclosing resource card or duplicated scan-panel controls.
             val toolbar = ui.row()
-            toolbar.addView(searchField, LinearLayout.LayoutParams(0, dp(48), 1f))
+            toolbar.addView(searchField, LinearLayout.LayoutParams(0, dp(44), 1f))
             toolbar.addView(ui.iconAction(
-                com.rexmee.app.R.drawable.ms_refresh, "刷新当前资源库") {
+                com.rexmee.app.R.drawable.ms_refresh, "刷新当前资源库（只读）") {
                 onRefreshRequest()
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
             view.addView(toolbar)
-            val card = ui.panel()
-            card.addView(ui.subheading("资源"))
-            card.addView(browserPath.apply { setPadding(0, dp(5), 0, dp(7)) })
-            card.addView(browserBack, LinearLayout.LayoutParams(-1, dp(36)).apply {
-                bottomMargin = dp(6)
+            val location = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
+            location.addView(browserBack, LinearLayout.LayoutParams(dp(110), dp(40)))
+            location.addView(browserPath.apply {
+                gravity = Gravity.CENTER_VERTICAL
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.START
+            }, LinearLayout.LayoutParams(0, dp(40), 1f))
+            view.addView(location, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(8)
             })
-            card.addView(status.apply { setPadding(0, dp(3), 0, dp(9)) })
-            card.addView(browserEmpty)
-            card.addView(browserRows)
-            card.addView(browserMore, LinearLayout.LayoutParams(-1, dp(44)))
-            view.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(12)
+            view.addView(status.apply {
+                maxLines = 2
+                visibility = View.GONE
+            }, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(8)
+            })
+            view.addView(browserEmpty)
+            view.addView(browserRows)
+            view.addView(browserMore, LinearLayout.LayoutParams(-1, dp(44)).apply {
+                topMargin = dp(8)
             })
             browserMore.visibility = View.GONE
             searchField.addTextChangedListener(object : TextWatcher {
@@ -199,6 +211,7 @@ internal class LibraryMediaScanPanel(
         morePreview.visibility = View.GONE
         libCount.text = "请重新扫描"; medCount.text = "请重新扫描"
         status.text = "资源位置已更新，点击刷新重新读取。"
+        if (workbenchMode) status.visibility = View.VISIBLE
         if (workbenchMode) displayRows()
     }
 
@@ -228,6 +241,7 @@ internal class LibraryMediaScanPanel(
         lastMediaAt = null
         displaySnapshot(snapshot)
         status.text = "已恢复本次会话只读扫描结果；真实上架／下架前仍需重新核实。"
+        if (workbenchMode) status.visibility = if ((if (activeArea == "Library") snapshot.library else snapshot.media).complete) View.GONE else View.VISIBLE
     }
 
     private fun displaySnapshot(snapshot: DualScanResult) {
@@ -263,6 +277,7 @@ internal class LibraryMediaScanPanel(
         libraryButton.isEnabled = false
         mediaButton.isEnabled = false
         allButton.isEnabled = false
+        if (workbenchMode) status.visibility = View.VISIBLE
         status.text = when (scope) {
             ScanScope.LIBRARY -> "正在扫描 Library（只读）…"
             ScanScope.MEDIA -> "正在扫描 Media（只读）…"
@@ -313,6 +328,9 @@ internal class LibraryMediaScanPanel(
                         "单库扫描完成 · 其他库旧数据仅供浏览；上架／下架请扫描全部"
                     else -> "扫描未完整完成，仅展示已读取部分；请检查网络或目录"
                 }
+                if (workbenchMode) status.visibility = if (scanned.library.complete && scope == ScanScope.LIBRARY ||
+                    scanned.media.complete && scope == ScanScope.MEDIA || snapshot.jointlyScanned)
+                    View.GONE else View.VISIBLE
             }
         }.start()
     }
@@ -392,7 +410,67 @@ internal class LibraryMediaScanPanel(
             else "待整理／待确认"
     }
 
+    private fun addBrowserItem(host: LinearLayout, item: ScannedCloudItem) {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(11), 0, dp(11))
+            minimumHeight = dp(60)
+            isFocusable = true
+            contentDescription = (if (item.folder) "文件夹 " else "文件 ") + item.name
+        }
+        row.addView(materialSymbolView(activity,
+            if (item.folder) com.rexmee.app.R.drawable.ms_folder
+            else QuarkFileTypeIcons.resourceFor(item.name),
+            if (item.folder) colors.accent else colors.secondaryText),
+            LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(12) })
+        val labels = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        labels.addView(ui.text(item.name, 14f, item.folder).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        labels.addView(ui.caption(rowStatus(item) +
+            (if (searchField.text.toString().isNotBlank()) " · " + item.path else "")).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        })
+        row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+        if (item.folder) {
+            row.addView(materialSymbolView(activity,
+                com.rexmee.app.R.drawable.ms_chevron_right, colors.secondaryText),
+                LinearLayout.LayoutParams(dp(20), dp(32)))
+            row.isClickable = true
+            row.setOnClickListener {
+                browsingFolder = item.path
+                searchField.setText("")
+                displayRows()
+            }
+        } else if (item.area == "Library" && result?.library?.complete == true) {
+            row.isClickable = true
+            row.setOnClickListener { onLibraryFileTap(item) }
+        } else if (item.area == "Media" && result?.media?.complete == true) {
+            row.isClickable = true
+            row.setOnClickListener { onMediaFileTap(item) }
+        }
+        val overflow = FrameLayout(activity).apply {
+            isClickable = true
+            isFocusable = true
+            contentDescription = item.name + " · 更多操作"
+            addView(materialSymbolView(activity,
+                com.rexmee.app.R.drawable.ms_more_horiz, colors.secondaryText),
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            setOnClickListener { onItemMore(item) }
+        }
+        row.addView(overflow, LinearLayout.LayoutParams(dp(40), dp(44)))
+        host.addView(row)
+        host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+    }
+
     private fun addItem(host: LinearLayout, item: ScannedCloudItem) {
+        if (workbenchMode) {
+            addBrowserItem(host, item)
+            return
+        }
         val line = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val indent = (item.path.count { it == '/' } - 2).coerceIn(0, 5)
