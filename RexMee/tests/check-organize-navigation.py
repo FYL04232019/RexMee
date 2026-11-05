@@ -94,7 +94,7 @@ assert 'python3 tests/check-organize-navigation.py' in wf
 for token in [
     'onRefreshRequest = { scanCurrent() }',
     'private val backToResources = ui.backAction("资源列表")',
-    'scanner.view.visibility = if (inDetail) View.GONE else View.VISIBLE',
+    'browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE',
 ]:
     assert token in wb, token
 for token in [
