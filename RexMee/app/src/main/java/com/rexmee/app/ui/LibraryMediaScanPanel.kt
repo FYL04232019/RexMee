@@ -1,6 +1,7 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.text.TextUtils
 import android.text.Editable
 import android.text.TextWatcher
@@ -66,7 +67,6 @@ internal class LibraryMediaScanPanel(
     // Persist selection across folder navigation, never across a cloud rescan.
     private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()
     private val selectionBar = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
-    private val beginSelect = ui.action("选择") { startSelection() }
     private val selectionCount = ui.caption("已选择 0 项")
     private val autoSelected = ui.action("自动整理所选", true) {
         if (!scanning && selectedResources.isNotEmpty())
@@ -105,8 +105,6 @@ internal class LibraryMediaScanPanel(
                 onRefreshRequest()
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
             view.addView(toolbar)
-            selectionBar.addView(beginSelect,
-                LinearLayout.LayoutParams(dp(78), dp(44)))
             selectionBar.addView(selectionCount,
                 LinearLayout.LayoutParams(0, dp(44), 1f))
             selectionBar.addView(autoSelected,
@@ -127,6 +125,8 @@ internal class LibraryMediaScanPanel(
             view.addView(location, LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = dp(8)
             })
+            // Breadcrumb is the folder navigator while taps toggle selection.
+            browserPath.setOnClickListener { showFolderNavigator() }
             view.addView(status.apply {
                 maxLines = 2
                 visibility = View.GONE
@@ -221,17 +221,44 @@ internal class LibraryMediaScanPanel(
 
     private fun updateSelectionBar() {
         if (!workbenchMode) return
-        selectionBar.visibility = if (activeArea == "Media") View.VISIBLE else View.GONE
-        beginSelect.visibility = if (selecting) View.GONE else View.VISIBLE
-        selectionCount.visibility = if (selecting) View.VISIBLE else View.GONE
-        autoSelected.visibility = if (selecting) View.VISIBLE else View.GONE
-        cancelSelect.visibility = if (selecting) View.VISIBLE else View.GONE
+        selectionBar.visibility =
+            if (activeArea == "Media" && selecting) View.VISIBLE else View.GONE
+        browserPath.isClickable = activeArea == "Media" && selecting
+        browserPath.setTextColor(if (activeArea == "Media" && selecting)
+            colors.accent else colors.secondaryText)
         selectionCount.text = "已选择 " + selectedResources.size + " 项"
         autoSelected.isEnabled = selecting && !scanning && selectedResources.isNotEmpty()
         autoSelected.alpha = if (autoSelected.isEnabled) 1f else 0.45f
     }
 
     fun selectionActive(): Boolean = selecting
+
+    /** Normal tap opens folders; while selecting use breadcrumb to navigate. */
+    private fun showFolderNavigator() {
+        if (!workbenchMode || disposed || scanning || !selecting ||
+            activeArea != "Media" || result?.media?.complete != true) return
+        val root = "/Media"
+        val folders = result!!.media.entries.filter { it.folder &&
+            MediaDirectoryRules.parentPath(it.path) == browsingFolder }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+        val choices = mutableListOf<Pair<String, String>>()
+        if (browsingFolder != root) {
+            val parent = browsingFolder.substringBeforeLast('/', root)
+                .takeIf { it.startsWith(root) && it.isNotBlank() } ?: root
+            choices.add("..  返回上一级" to parent)
+        }
+        for (folder in folders) choices.add(folder.name to folder.path)
+        if (choices.isEmpty()) return
+        AlertDialog.Builder(activity)
+            .setTitle("目录导航 · " + browsingFolder)
+            .setItems(choices.map { it.first }.toTypedArray()) { _, index ->
+                if (disposed || scanning || !selecting) return@setItems
+                browsingFolder = choices[index].second
+                searchField.setText("")
+                displayRows()
+            }.setNegativeButton("取消", null).show()
+    }
+
 
     /** Used by Organize's global back control before leaving the library detail. */
     fun navigateUp(): Boolean {
@@ -537,23 +564,37 @@ internal class LibraryMediaScanPanel(
             }
             row.addView(checkbox, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
+        // Folder rows never need a chevron: a normal tap enters the folder.
+        // In Media a long press enables multi-select and checks the held item.
+        // A long press on another item while selecting leaves its state intact.
+        if (item.area == "Media" && result?.media?.complete == true) {
+            row.setOnLongClickListener {
+                if (scanning || disposed) false
+                else if (selecting) true
+                else if (startSelection()) {
+                    toggleSelected(item)
+                    true
+                } else false
+            }
+        }
         if (item.folder) {
-            row.addView(materialSymbolView(activity,
-                com.rexmee.app.R.drawable.ms_chevron_right, colors.secondaryText),
-                LinearLayout.LayoutParams(dp(20), dp(32)))
             row.isClickable = true
             row.setOnClickListener {
                 if (scanning) return@setOnClickListener
-                browsingFolder = item.path
-                searchField.setText("")
-                displayRows()
+                if (selecting && item.area == "Media") toggleSelected(item)
+                else {
+                    browsingFolder = item.path
+                    searchField.setText("")
+                    displayRows()
+                }
             }
         } else if (item.area == "Library" && result?.library?.complete == true) {
             row.isClickable = true
-            row.setOnClickListener { onLibraryFileTap(item) }
+            row.setOnClickListener { if (!scanning) onLibraryFileTap(item) }
         } else if (item.area == "Media" && result?.media?.complete == true) {
             row.isClickable = true
             row.setOnClickListener {
+                if (scanning) return@setOnClickListener
                 if (selecting) toggleSelected(item) else onMediaFileTap(item)
             }
         }
