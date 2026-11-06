@@ -1605,7 +1605,6 @@ class MainActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         }
         box.addView(address)
-        box.addView(muted("仅保存来源信息；原生登录、搜索与提取须由对应适配器提供。不会自动打开官网。"))
         val dialog = RexMeeAlertBuilder(this)
             .setTitle(if (kind == AccountKind.WEB_SOURCE) "添加来源" else "添加网盘")
             .setView(ScrollView(this).apply { addView(box) })
@@ -2920,8 +2919,6 @@ class MainActivity : Activity() {
         if (profile == null) {
             val empty = ui.panel()
             empty.addView(ui.subheading("连接你的 AI 模型"))
-            empty.addView(ui.caption("添加自己的 HTTPS API、模型和密钥。不同配置独立保存，不使用内置公共密钥。")
-                .apply { setPadding(0, dp(8), 0, dp(12)) })
             empty.addView(ui.action("添加 API 配置", true) { showAiProfiles() }, LinearLayout.LayoutParams(-1, dp(48)))
             content.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
             return

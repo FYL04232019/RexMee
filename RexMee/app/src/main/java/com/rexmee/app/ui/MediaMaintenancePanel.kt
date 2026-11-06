@@ -381,7 +381,7 @@ internal class MediaMaintenancePanel(
         }
         val scroll = ScrollView(activity).apply { addView(vertical) }
         val dialog = RexMeeAlertBuilder(activity)
-            .setTitle(if (automatic) "自动识别候选 · 请人工确认" else "TMDB 搜索候选")
+            .setTitle(if (automatic) "TMDB 候选" else "TMDB 搜索候选")
             .setView(scroll)
             .setNegativeButton("取消", null)
             .setNeutralButton("修改搜索") { _, _ ->
@@ -410,7 +410,7 @@ internal class MediaMaintenancePanel(
                 "\n电影：" + movie.title + " (" + movie.year + ")" +
                 "\n原名：" + movie.originalTitle +
                 (if (movie.year != hintYear.toString())
-                    "\n警告：TMDB 年份与文件名推测年份不同，请人工确认" else "") +
+                    "\n警告：年份不一致" else "") +
                 "\n\n只保存本机 TMDB 绑定，不会执行 Create Folder、Move 或 Rename。")
             .setNegativeButton("取消", null)
             .setPositiveButton("确认绑定") { _, _ ->

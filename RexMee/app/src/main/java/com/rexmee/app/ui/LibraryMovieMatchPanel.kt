@@ -142,7 +142,7 @@ internal class LibraryMovieMatchPanel(
                     .setMessage("来源：" + file.path + "\n电影：" + chosen.title +
                         " (" + chosen.year + ")\nTMDB ID：" + chosen.id +
                         (if (chosen.year != year.toString())
-                            "\n警告：年份与文件名不一致，请人工确认。" else "") +
+                            "\n警告：年份不一致。" else "") +
                         "\n\n仅保存本机匹配，不改名、不移动、不上架、不解除限制。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("确认绑定") { _, _ ->

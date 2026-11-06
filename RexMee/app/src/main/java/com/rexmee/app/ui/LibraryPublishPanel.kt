@@ -285,7 +285,7 @@ internal class LibraryPublishPanel(
     private fun refresh() {
         val s = source
         val t = target
-        sourceText.text = "来源：" + (s?.path ?: "尚未选择（请点击 Library 文件）")
+        sourceText.text = "来源：" + (s?.path ?: "未选择")
         categoryText.text = "分类：" + when (category) {
             PublishMediaType.MOVIE -> "电影 Movies · 人工确认"
             PublishMediaType.SERIES -> "剧集 TV Shows · 人工确认"
