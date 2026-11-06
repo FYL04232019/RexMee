@@ -28,7 +28,12 @@ assert 'val row = RexMeeActionRow(this).apply' in main
 assert 'val header = LinearLayout(this).apply' in main
 assert 'toolbarActions = LinearLayout(this).apply' in main
 assert 'header.addView(toolbarActions' in main
-assert 'val toolbar = ui.row()' in drive
+# Quark's redundant in-page toolbar was retired; native file rows still use
+# the shared RexMeeActionRow spacing policy.
+assert 'val row = ui.row().apply {' in drive
+assert 'val toolbar = ui.row()' not in drive
+assert 'ui.action("‹ 上一级")' not in drive
+assert 'ui.action("刷新")' not in drive
 assert 'val row = ui.row()' in transfer
 assert 'row.addView(button(if (selectedHere) "已选" else "选择")' in transfer
 assert 'if (entry.directory) row.addView(button("进入")' in transfer
