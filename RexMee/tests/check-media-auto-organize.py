@@ -32,7 +32,7 @@ for token in [
     'option("自动整理电影（全库预览）") { previewAutoMovies() }',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'private fun startAutoMovies(preview: MediaAutoPreview)',
-    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")',
+    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")',
     'MediaAutoOrganize.preview(',
     'MediaAutoOrganize.run(',
     'if (!guardIdle() || atHome || activeArea != "Media") return',
@@ -47,8 +47,8 @@ assert '/file/move' not in core and '/file/rename' not in core
 assert 'private fun executeStep(' in writer and 'private fun verify(' in writer
 assert 'if (hasPending(ctx) || otherPending(ctx))' in writer
 assert 'fun reconcile(' in writer
-assert 'versionCode = 111' in gradle
-assert 'versionName = "0.6.74-m6-47-primary-titles"' in gradle
+assert 'versionCode = 112' in gradle
+assert 'versionName = "0.6.75-m6-48-review-preview"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-auto-organize.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
