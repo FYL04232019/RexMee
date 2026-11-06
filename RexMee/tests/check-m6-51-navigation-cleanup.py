@@ -33,7 +33,9 @@ drive_back = main.split('private fun navigateDriveBack() {', 1)[1].split(
 assert 'if (activeDriveDetail == null) return' in drive_back
 assert 'if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)' in drive_back
 assert 'fun back(): Boolean {' in quark
-assert 'if (disposed || stack.size <= 1) return false' in quark
+assert 'if (disposed) return false' in quark
+assert 'if (activeQuery != null)' in quark
+assert 'if (stack.size <= 1) return false' in quark
 assert 'stack.removeAt(stack.lastIndex)' in quark
 assert 'reload()' in quark
 
