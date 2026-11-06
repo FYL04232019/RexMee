@@ -54,7 +54,8 @@ assert 'if (disposed || loading) return false' in quark
 assert 'reload() // Keep current folder stack/FID; existing GET-only cloud reader.' in quark
 assert 'browser.refreshCurrentFolder()' in main
 assert 'activeOrganizeWorkbench?.refreshFromPull()' in main
-assert 'showPullRefreshHint()' in main
+assert 'centeredLoadingLayer(this, palette)' in main
+assert 'pullRefreshHint' not in main
 assert 'actionIcon = com.rexmee.app.R.drawable.ms_more_horiz' in detail
 for source in (main, wb, quark):
     assert 'requestMethod = "POST"' not in source
