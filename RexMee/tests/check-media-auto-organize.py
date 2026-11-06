@@ -13,8 +13,8 @@ for token in [
     'val items: List<MediaAutoItem>',
     'val skipped: List<String>',
     'fun preview(', 'fun run(',
-    'movie.year == hints.year.toString()',
-    'eligible.singleOrNull()',
+    'MediaAutoMovieQuery.rank(byId.values, hints)',
+    'reviews.add(MediaAutoReview(file, hints,',
     'MediaNaming.episodeIdentity(file.name) == null',
     'MediaCompanionInspector.inspect(media, file)',
     'QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,',
@@ -47,8 +47,8 @@ assert '/file/move' not in core and '/file/rename' not in core
 assert 'private fun executeStep(' in writer and 'private fun verify(' in writer
 assert 'if (hasPending(ctx) || otherPending(ctx))' in writer
 assert 'fun reconcile(' in writer
-assert 'versionCode = 112' in gradle
-assert 'versionName = "0.6.75-m6-48-review-preview"' in gradle
+assert 'versionCode = 113' in gradle
+assert 'versionName = "0.6.76-m6-49-tmdb-review"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-auto-organize.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
