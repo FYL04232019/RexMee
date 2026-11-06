@@ -734,7 +734,7 @@ class MainActivity : Activity() {
 
     private fun showAbout() {
         RexMeeAlertBuilder(this).setTitle("关于 RexMee")
-            .setMessage("RexMee · 发现影视、搜索资源站、网盘转存、整理与 AI。")
+            .setMessage("RexMee")
             .setPositiveButton("关闭", null).show()
     }
 
@@ -1201,9 +1201,6 @@ class MainActivity : Activity() {
             }, palette)
             activeQuarkBrowser = nativeBrowser
             panel.addView(nativeBrowser.view)
-            panel.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)).apply {
-                topMargin = dp(16); bottomMargin = dp(16)
-            })
         }
         val plugin = item.pluginId?.let { drivePluginStore.find(it) }
         if (isQuark) {
@@ -1297,8 +1294,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(12), dp(18), dp(12))
         }
         RexMeeAlertBuilder(this).setTitle("转存夸克分享")
-            .setMessage("粘贴夸克分享链接，先读取分享内容，再选择目标目录。")
-            .setView(input)
+                        .setView(input)
             .setNegativeButton("取消", null)
             .setPositiveButton("预览") { _, _ -> openQuarkShareTransfer(input.text.toString()) }
             .show()
@@ -1538,17 +1534,6 @@ class MainActivity : Activity() {
             })
             val health = sitePluginRuntime.health(spec.id)
             if (health.lastError != null) card.addView(ui.caption(health.summary))
-            val actionsSupported = sitePluginRuntime.supported(spec.id)
-            val declared = buildList {
-                if (SitePluginAction.OPEN in actionsSupported) add("站点适配")
-                if (SitePluginAction.SEARCH in actionsSupported) add("后台搜索")
-                if (SitePluginAction.RESULTS in actionsSupported) add("搜索解析")
-                if (SitePluginAction.THREAD in actionsSupported) add("后台原帖检查")
-                if (SitePluginCapability.SHARE_EXTRACT in spec.capabilities && spec.readRules != null)
-                    add("分享提取")
-                if (SitePluginAction.REPLY in actionsSupported) add("人工确认回复")
-            }
-            
             val actions = ui.row()
             actions.addView(ui.action("登录 / 授权") { showSourceAuthentication(spec.name, spec.baseUrl) },
                 LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
@@ -2868,7 +2853,6 @@ class MainActivity : Activity() {
             content.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         } else {
             val empty = ui.panel()
-            empty.addView(ui.text("查找你需要的资源", 16f, true))
             content.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         }
 
@@ -2889,9 +2873,6 @@ class MainActivity : Activity() {
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
 
-        if (siteItems.isEmpty() && siteStatus.startsWith("${activePluginName()}：")) {
-            content.addView(ui.caption("没有可识别的结果，请检查网站登录状态或换个关键词。"))
-        }
         val extras = store.all(AccountKind.WEB_SOURCE)
         if (extras.isNotEmpty()) {
             content.addView(ui.text("其他收藏站点", 16f, true).apply {
