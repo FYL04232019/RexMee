@@ -130,19 +130,18 @@ internal class LibraryCarePanel(
                 return
             }
         val labels = arrayOf("普通（解除保全或限制）", "保全", "受限")
-        AlertDialog.Builder(activity).setTitle("选择 Library 管理状态")
-            .setItems(labels) { _, which ->
-                val next = when (which) {
-                    0 -> LibraryCareState.NORMAL
-                    1 -> LibraryCareState.PROTECTED
-                    else -> LibraryCareState.RESTRICTED
-                }
-                if (next == current.state) {
-                    statusText.text = "状态没有变化，无需重复操作。"
-                    return@setItems
-                }
-                showReason(item, current.state, next)
-            }.setNegativeButton("取消", null).show()
+        RexMeeDialogs.options(activity, "选择 Library 管理状态", labels) { which ->
+            val next = when (which) {
+                0 -> LibraryCareState.NORMAL
+                1 -> LibraryCareState.PROTECTED
+                else -> LibraryCareState.RESTRICTED
+            }
+            if (next == current.state) {
+                statusText.text = "状态没有变化，无需重复操作。"
+                return@options
+            }
+            showReason(item, current.state, next)
+        }
     }
 
     private fun showReason(file: ScannedCloudItem, old: LibraryCareState,

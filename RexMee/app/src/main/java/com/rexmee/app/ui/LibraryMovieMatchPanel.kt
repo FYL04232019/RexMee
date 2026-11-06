@@ -135,10 +135,9 @@ internal class LibraryMovieMatchPanel(
             it.title + " (" + it.year + ") · TMDB #" + it.id +
                 (if (it.year != year.toString()) " · 年份不一致" else "")
         }.toTypedArray()
-        AlertDialog.Builder(activity).setTitle("选择电影（不会自动匹配）")
-            .setItems(labels) { _, index ->
-                if (disposed || ticket != generation || selected != file) return@setItems
-                val chosen = matches[index]
+        RexMeeDialogs.options(activity, "选择电影（不会自动匹配）", labels) { index ->
+            if (disposed || ticket != generation || selected != file) return@options
+            val chosen = matches[index]
                 AlertDialog.Builder(activity).setTitle("确认 TMDB #" + chosen.id)
                     .setMessage("来源：" + file.path + "\n电影：" + chosen.title +
                         " (" + chosen.year + ")\nTMDB ID：" + chosen.id +
@@ -156,7 +155,7 @@ internal class LibraryMovieMatchPanel(
                         } catch (_: Exception) { "本机保存失败，云端未修改。" }
                         render()
                     }.show()
-            }.setNegativeButton("取消", null).show()
+        }
     }
 
     private fun clear() {

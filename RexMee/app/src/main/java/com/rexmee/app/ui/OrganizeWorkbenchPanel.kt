@@ -599,10 +599,10 @@ internal class OrganizeWorkbenchPanel(
 
     private fun showOptions(title: String, options: List<Pair<String, () -> Unit>>) {
         if (options.isEmpty()) return
-        AlertDialog.Builder(activity).setTitle(title)
-            .setItems(options.map { it.first }.toTypedArray()) { _, index ->
-                options[index].second.invoke()
-            }.setNegativeButton("取消", null).show()
+        RexMeeDialogs.options(activity, title,
+            options.map { it.first }.toTypedArray()) { index ->
+            options[index].second.invoke()
+        }
     }
 
     private fun showResourceInfo(file: ScannedCloudItem) {

@@ -168,14 +168,13 @@ internal class LibraryPublishPanel(
         if (disposed || busy || source == null ||
             scanned?.jointlyScanned != true || scanned?.media?.complete != true) return
         val labels = arrayOf("电影 · Movies", "剧集 · TV Shows")
-        AlertDialog.Builder(activity).setTitle("确认真实作品类型")
-            .setItems(labels) { _, i ->
-                category = if (i == 0) PublishMediaType.MOVIE else PublishMediaType.SERIES
-                target = null
-                approved.isChecked = false
-                status.text = "分类已人工指定。下一步选择实际存在的 Media 文件夹。"
-                refresh()
-            }.setNegativeButton("取消", null).show()
+        RexMeeDialogs.options(activity, "确认真实作品类型", labels) { i ->
+            category = if (i == 0) PublishMediaType.MOVIE else PublishMediaType.SERIES
+            target = null
+            approved.isChecked = false
+            status.text = "分类已人工指定。下一步选择实际存在的 Media 文件夹。"
+            refresh()
+        }
     }
 
     private fun chooseTarget() {

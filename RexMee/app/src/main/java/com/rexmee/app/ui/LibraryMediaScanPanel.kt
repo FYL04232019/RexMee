@@ -280,14 +280,13 @@ internal class LibraryMediaScanPanel(
         }
         for (folder in folders) choices.add(folder.name to folder.path)
         if (choices.isEmpty()) return
-        AlertDialog.Builder(activity)
-            .setTitle("目录导航 · " + browsingFolder)
-            .setItems(choices.map { it.first }.toTypedArray()) { _, index ->
-                if (disposed || scanning || !selecting) return@setItems
-                browsingFolder = choices[index].second
-                searchField.setText("")
-                displayRows()
-            }.setNegativeButton("取消", null).show()
+        RexMeeDialogs.options(activity, "目录导航 · " + browsingFolder,
+            choices.map { it.first }.toTypedArray()) { index ->
+            if (disposed || scanning || !selecting) return@options
+            browsingFolder = choices[index].second
+            searchField.setText("")
+            displayRows()
+        }
     }
 
 
