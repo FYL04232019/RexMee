@@ -2694,7 +2694,7 @@ class MainActivity : Activity() {
                         topMargin = dp(5)
                     })
                     if (entryCode != null) {
-                        share.addView(ui.action("提取码：$entryCode · 点击复制") {
+                        share.addView(ui.action("复制提取码：$entryCode") {
                             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("Quark access code", entryCode))
                             notice("已复制提取码")
@@ -2706,7 +2706,7 @@ class MainActivity : Activity() {
             if (state.entries.isEmpty() && state.links.size == 1) {
                 val code = state.passcode
                 if (code != null) {
-                    share.addView(ui.action("提取码：$code · 点击复制") {
+                    share.addView(ui.action("复制提取码：$code") {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("Quark access code", code))
                         notice("已复制提取码")
