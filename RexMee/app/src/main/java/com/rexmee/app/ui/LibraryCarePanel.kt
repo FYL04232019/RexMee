@@ -34,20 +34,15 @@ internal class LibraryCarePanel(
     private var snapshot: DualScanResult? = null
     private var selected: ScannedCloudItem? = null
     val view = ui.panel()
-    private val selectedText = ui.caption("未选择文件。请先完整扫描，并点击 Library 文件列表中的一项。")
+    private val selectedText = ui.caption("未选择文件")
     private val stateText = ui.caption("资源状态：未选中")
-    private val statusText = ui.caption("状态只保存在本机；不会修改夸克网盘上的文件。")
+    private val statusText = ui.caption("")
     private val audit = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val stateButton = ui.action("修改保全 / 受限状态", true) { selectState() }
     private fun dp(value: Int) = activity.rexDp(value.toFloat()).toInt()
 
     init {
         view.addView(ui.subheading("Library · 保全与限制"))
-        view.addView(ui.caption("选择资源列表中的 Library 单文件，设置普通、保全或受限。" +
-            "保全和受限将从真实 Move 入口阻止上架；解除受限需填写理由并再次确认。" +
-            "「已回库」根据核实过的下架记录展示，不覆盖保全／受限状态。").apply {
-            setPadding(0, dp(8), 0, dp(10))
-        })
         view.addView(selectedText)
         view.addView(stateText.apply { setPadding(0, dp(8), 0, dp(8)) })
         view.addView(stateButton, LinearLayout.LayoutParams(-1, dp(48)))

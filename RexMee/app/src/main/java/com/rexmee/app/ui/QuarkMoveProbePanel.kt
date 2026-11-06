@@ -23,7 +23,7 @@ internal class QuarkMoveProbePanel(
     private var busy = false
     private var fromLibrary = true
     private var inspected: QuarkMoveTestEnvironment? = null
-    private val status = ui.caption("只允许指定测试目录与 .txt 测试文件。")
+    private val status = ui.caption("")
     private val candidates = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
     }
@@ -37,13 +37,6 @@ internal class QuarkMoveProbePanel(
 
     init {
         view.addView(ui.subheading("原生 Move · 隔离测试"))
-        view.addView(ui.caption("必须先在夸克网盘手工建立以下两个目录：" +
-            "\n/Library/RexMee-Move-Test" +
-            "\n/Media/RexMee-Move-Test" +
-            "\n只允许移动文件名以 RexMee-move-test- 开头、扩展名为 .txt、" +
-            "不大于 1 MB 的普通文件。不会创建目录、复制或删除。").apply {
-            setPadding(0, dp(8), 0, dp(12))
-        })
         val row = ui.row()
         row.addView(forward, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
             rightMargin = dp(4)

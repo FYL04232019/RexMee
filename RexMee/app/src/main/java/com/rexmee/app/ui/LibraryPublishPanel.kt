@@ -50,12 +50,12 @@ internal class LibraryPublishPanel(
     private var target: ScannedCloudItem? = null
     private var category: PublishMediaType? = null
     private val movieMatch = LibraryMovieMatchPanel(activity, ui, colors) { refresh() }
-    private val sourceText = ui.caption("来源：请先扫描，再点击下方 Library 中的一个视频文件")
+    private val sourceText = ui.caption("来源：未选择")
     private val categoryText = ui.caption("分类：待确认")
     private val targetText = ui.caption("目标：待选择现有 Media 目录")
-    private val namingText = ui.caption("命名建议：等待选择来源与分类")
-    private val organizeText = ui.caption("作品整理计划：需要确认 TMDB 身份（只读）")
-    private val status = ui.caption("未上架任何文件；需要人工确认后才会真正移动。")
+    private val namingText = ui.caption("命名：未生成")
+    private val organizeText = ui.caption("整理：未生成")
+    private val status = ui.caption("")
     private val typeButton = ui.action("选择电影 / 剧集分类") { chooseCategory() }
     private val targetButton = ui.action("选择 Media 目标文件夹") { chooseTarget() }
     private val organizeButton = ui.action("执行单步正式整理", true) { confirmOrganize() }
@@ -79,12 +79,6 @@ internal class LibraryPublishPanel(
 
     init {
         view.addView(ui.subheading("单资源上架 · Library → Media"))
-        view.addView(ui.caption("从 Library 资源列表点选视频；上架前需点击「扫描全部」。" +
-            "然后在此处确认媒体分类和 Media 现有英文目标目录。" +
-            "电影可逐步人工执行真实建目录与重命名；上架仍需单独确认。" +
-            "不复制、不删除，也不自动生成播放器链接。").apply {
-            setPadding(0, dp(8), 0, dp(10))
-        })
         view.addView(sourceText)
         view.addView(workflowBody)
         workflowBody.addView(movieMatch.view, LinearLayout.LayoutParams(-1, -2).apply {

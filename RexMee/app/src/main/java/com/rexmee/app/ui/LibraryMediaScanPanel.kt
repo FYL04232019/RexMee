@@ -72,13 +72,13 @@ internal class LibraryMediaScanPanel(
     private val browserEmpty = ui.caption("正在读取资源…")
     private val browserMore = ui.action("加载更多") { more(activeArea) }
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val status = ui.caption("未扫描：点击按钮后只读取云盘，不修改资源。")
+    private val status = ui.caption("未扫描")
     private val libraryButton = ui.action("扫描 Library") { start(ScanScope.LIBRARY) }
     private val mediaButton = ui.action("扫描 Media") { start(ScanScope.MEDIA) }
     private val allButton = ui.action("扫描全部", true) { start(ScanScope.BOTH) }
     private val libCount = ui.caption("尚未读取")
     private val medCount = ui.caption("尚未读取")
-    private val previewCount = ui.caption("扫描 Media 后生成建议")
+    private val previewCount = ui.caption("尚未扫描")
     private val libRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val medRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val previewRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -141,10 +141,6 @@ internal class LibraryMediaScanPanel(
         } else {
             val top = ui.panel()
             top.addView(ui.subheading("Library / Media · 只读扫描"))
-            top.addView(ui.caption("只读扫描真实英文目录；点击 Library 的视频文件可交给上方上架面板。" +
-                "扫描不会移动、重命名、删除或创建资源。").apply {
-                setPadding(0, dp(7), 0, dp(12))
-            })
             val buttons = ui.row()
             buttons.addView(libraryButton, LinearLayout.LayoutParams(0, dp(48), 1f))
             buttons.addView(mediaButton, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -152,8 +148,6 @@ internal class LibraryMediaScanPanel(
             top.addView(allButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
                 topMargin = dp(8)
             })
-            top.addView(ui.caption("单库扫描供浏览与 TMDB 识别；上架／下架需同次双库扫描，执行前仍在线核验。")
-                .apply { setPadding(0, dp(8), 0, dp(4)) })
             top.addView(status.apply { setPadding(0, dp(10), 0, 0) })
             view.addView(top)
             librarySection = section("Library · 资源库", libCount, libRows, moreLib)

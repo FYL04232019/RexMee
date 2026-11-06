@@ -23,7 +23,7 @@ internal class QuarkOrganizeProbePanel(
     private var busy = false
     private var inspected: OrganizeTestEnvironment? = null
     val view = ui.panel()
-    private val status = ui.caption("仅允许 Library 下指定测试目录中的测试操作。")
+    private val status = ui.caption("")
     private val files = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val inspectButton = ui.action("检查整理测试环境", true) { inspect() }
     private val mkdirButton = ui.action("真实创建测试子文件夹") { confirmCreate() }
@@ -33,15 +33,6 @@ internal class QuarkOrganizeProbePanel(
 
     init {
         view.addView(ui.subheading("Create Folder / Rename · 隔离测试"))
-        view.addView(ui.caption(
-            "仅允许操作 /Library/" + QuarkOrganizeProbe.TEST_PARENT +
-            "（该父目录须先在夸克网页手工建立）。\n" +
-            "创建测试子目录：" + QuarkOrganizeProbe.TEST_CHILD +
-            "\n重命名测试文件：" + QuarkOrganizeProbe.ORIGINAL +
-            " ↔ " + QuarkOrganizeProbe.RENAMED +
-            "\n只允许不超过 1 MiB 的普通 .txt 文件。不会改动其他目录、正式影片或 Media。" +
-            "\n所有写入需二次确认、只提交一次；响应未知时仅能只读核实，不能重试。"
-        ).apply { setPadding(0, dp(8), 0, dp(12)) })
         view.addView(inspectButton, LinearLayout.LayoutParams(-1, dp(48)))
         view.addView(mkdirButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)

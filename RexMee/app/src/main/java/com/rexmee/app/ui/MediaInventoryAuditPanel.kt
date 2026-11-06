@@ -30,9 +30,9 @@ internal class MediaInventoryAuditPanel(
     private var shown = 0
     private val pageSize = 25
     val view = ui.panel()
-    private val status = ui.caption("Media 尚未审计。只读取现有目录及文件，不修改云端资源。")
-    private val summary = ui.caption("请点击只读审计。")
-    private val roots = ui.caption("电影／剧集分类目录将在扫描后识别。")
+    private val status = ui.caption("未审计")
+    private val summary = ui.caption("")
+    private val roots = ui.caption("")
     private val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val scanButton = ui.action("扫描并审计 Media（只读）", true) { scan() }
     private val moreButton = ui.action("查看更多审计问题") { more() }
@@ -40,10 +40,6 @@ internal class MediaInventoryAuditPanel(
 
     init {
         view.addView(ui.subheading("Media · 存量资源审计"))
-        view.addView(ui.caption("先审计 Media 现有目录，再制定整理计划。" +
-            "固定目标为 /Media/Movies 和 /Media/TV Shows。" +
-            "旧目录只作为迁移来源；报告不会直接执行文件操作。")
-            .apply { setPadding(0, dp(8), 0, dp(12)) })
         view.addView(scanButton, LinearLayout.LayoutParams(-1, dp(48)))
         view.addView(status.apply { setPadding(0, dp(10), 0, dp(8)) })
         view.addView(roots.apply { setPadding(0, dp(6), 0, dp(8)) })

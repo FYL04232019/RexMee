@@ -41,13 +41,13 @@ internal class MediaMaintenancePanel(
     private var shown = 0
     private val pageSize = 24
     val view = ui.panel()
-    private val status = ui.caption("尚未扫描 Media；请先读取当前资源库。")
-    private val summary = ui.caption("目标标准固定为 /Media/Movies 与 /Media/TV Shows。")
-    private val selection = ui.caption("尚未选择要整理的 Media 文件。")
-    private val planText = ui.caption("先选择 Media 视频，然后人工确认 TMDB 电影身份。")
+    private val status = ui.caption("未扫描")
+    private val summary = ui.caption("")
+    private val selection = ui.caption("未选择")
+    private val planText = ui.caption("")
     private val pendingHint = ui.caption("").apply { visibility = View.GONE }
     private val writeFeedback = ui.caption("").apply { visibility = View.GONE }
-    private val identityText = ui.caption("尚未绑定 TMDB；手动填写名称不能直接授权网盘改名。")
+    private val identityText = ui.caption("未绑定 TMDB")
     private val searchMovie = ui.action("TMDB · 手动搜索") { searchIdentity() }
     private val manualToggle = ui.action("手动修正搜索关键词") {
         manualMode = !manualMode
@@ -100,13 +100,6 @@ internal class MediaMaintenancePanel(
 
     init {
         view.addView(ui.subheading("Media · 实际标准化整理"))
-        view.addView(ui.caption(
-            "正式目标：Movies/Title (Year)/Title (Year).mkv，" +
-            "TV Shows/Series (Year)/Season 01/Series S01E01.mkv。" +
-            "电影目标采用 Title (Year) {tmdb-ID}，视频多版本使用「 - 版本」后缀。" +
-            "必须先人工选择 TMDB 搜索结果；旧目录只作来源。一次只确认一项云端写入。" +
-            "外挂字幕和音轨等配套文件暂不支持孤立迁移。"
-        ).apply { setPadding(0, dp(8), 0, dp(12)) })
         view.addView(summary)
         view.addView(rootControls)
         rootControls.addView(createMovies, LinearLayout.LayoutParams(-1, dp(48)).apply {
