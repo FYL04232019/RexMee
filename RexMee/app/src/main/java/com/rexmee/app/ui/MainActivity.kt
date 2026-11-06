@@ -955,7 +955,7 @@ class MainActivity : Activity() {
         if (items.isEmpty()) {
             val panel = ui.panel()
             panel.addView(ui.subheading("还没有添加来源"))
-            panel.addView(ui.caption("点击右上角＋添加 HTTPS 来源或导入插件。"))
+            
             content.addView(panel)
         }
         val registry = sitePluginStore.registry()
@@ -1096,7 +1096,7 @@ class MainActivity : Activity() {
         val legacy = oldKinds.flatMap { store.all(it) }
         if (legacy.isNotEmpty()) {
             content.addView(ui.subheading("旧版配置").apply { setPadding(0, dp(12), 0, dp(8)) })
-            content.addView(ui.caption("仅保留本机旧记录供手动清理，不会自动迁移账号或凭证。"))
+            
             legacy.forEach { record ->
                 val panel = ui.panel()
                 panel.addView(ui.threadLabel(record.name))
@@ -1121,8 +1121,7 @@ class MainActivity : Activity() {
         if (items.isEmpty()) {
             val panel = ui.panel()
             panel.addView(ui.subheading("还没有添加网盘"))
-            panel.addView(ui.caption("点击右上角＋添加网盘。日常文件管理将在 RexMee 原生界面中展示。")
-                .apply { setPadding(0, dp(8), 0, 0) })
+            
             content.addView(panel, LinearLayout.LayoutParams(-1, -2))
             return
         }
@@ -1196,8 +1195,7 @@ class MainActivity : Activity() {
         var nativeBrowser: QuarkNativeBrowserPanel? = null
         if (isQuark) {
             panel.addView(ui.subheading("网盘文件 · 原生浏览"))
-            panel.addView(ui.caption("本机读取夸克网盘文件。点击文件夹进入，支持返回上级、刷新和分页；只读不修改。")
-                .apply { setPadding(0, dp(6), 0, dp(10)) })
+            
             nativeBrowser = QuarkNativeBrowserPanel(this, ui, {
                 item.pluginId?.let { drivePluginStore.isEnabled(it) } ?: true
             }, palette)
@@ -1210,39 +1208,21 @@ class MainActivity : Activity() {
         val plugin = item.pluginId?.let { drivePluginStore.find(it) }
         if (isQuark) {
             // Quark's native file browser is the primary screen. Advanced actions belong to overflow.
-            panel.addView(ui.caption("登录或验证网页会话：右上角 ···。原生浏览会自动读取文件。")
-                .apply { setPadding(0, dp(12), 0, dp(6)) })
-            val statusLabel = ui.caption("网页读取验证：尚未执行。")
-                .apply { setPadding(0, dp(2), 0, dp(5)) }
+            
+            val statusLabel = ui.caption("")
             activeQuarkVerificationStatus = statusLabel
             panel.addView(statusLabel)
-            val apiState = com.rexmee.app.core.DriveApiAuthorizationGate.state(
-                providerId = "quark",
-                adapterAvailable = false, // There is no approved third-party file API adapter.
-                tokenPresent = false,
-                tokenExpiresAtMillis = null,
-                proof = null,
-                nowMillis = System.currentTimeMillis()
-            )
-            panel.addView(ui.caption(if (apiState ==
-                com.rexmee.app.core.DriveApiAuthState.ADAPTER_UNAVAILABLE)
-                "原生浏览只读；分享转存需在确认对话框中单独操作。不支持删除或修改已有文件。"
-                else "文件 API 授权仍需验证。"))
         } else {
             panel.addView(ui.subheading("官方网站"))
-            panel.addView(ui.caption("通过官网网页登录或操作，网站会话不等于文件管理授权。")
-                .apply { setPadding(0, dp(8), 0, dp(10)) })
+            
             panel.addView(ui.action("打开官网 / 登录", true) {
                 openDriveOfficialWebsite(item, external = false)
             }, LinearLayout.LayoutParams(-1, dp(48)))
             panel.addView(ui.action("系统浏览器打开官网") {
                 openDriveOfficialWebsite(item, external = true)
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-            panel.addView(ui.caption("系统浏览器与 RexMee 的网页会话通常不共享。")
-                .apply { setPadding(0, dp(10), 0, dp(14)) })
-            panel.addView(ui.subheading("文件管理授权"))
-            panel.addView(ui.caption("尚未接入获得许可的文件 API，不能在原生界面读取或自动转存。")
-                .apply { setPadding(0, dp(8), 0, dp(10)) })
+            
+            
         }
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         nativeBrowser?.loadRoot()
@@ -1542,7 +1522,7 @@ class MainActivity : Activity() {
         title.addView(ui.action("导入插件") { requestSitePluginImport() },
             LinearLayout.LayoutParams(-2, dp(46)))
         content.addView(title, LinearLayout.LayoutParams(-1, dp(58)))
-        content.addView(ui.caption("支持同站点插件覆盖升级及上一版本回退；新插件默认停用。v3 人工回复必须经用户确认。"))
+        
         registry.all().forEach { spec ->
             val card = ui.panel()
             val row = ui.row()
@@ -1568,7 +1548,7 @@ class MainActivity : Activity() {
                     add("分享提取")
                 if (SitePluginAction.REPLY in actionsSupported) add("人工确认回复")
             }
-            card.addView(ui.caption(declared.joinToString(" · ")))
+            
             val actions = ui.row()
             actions.addView(ui.action("登录 / 授权") { showSourceAuthentication(spec.name, spec.baseUrl) },
                 LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
@@ -2638,7 +2618,7 @@ class MainActivity : Activity() {
                 state.links.isNotEmpty() -> "分享链接"
                 else -> "App 分享口令"
             }
-            share.addView(ui.caption("来自当前资源详情：$count 项$shareType。未验证是否有效，也未执行网盘转存。"))
+            share.addView(ui.caption("$count 项$shareType"))
             if (state.platformStatus.isNotEmpty()) {
                 val byProvider = state.platforms.groupBy { it.platform }
                 state.platformStatus.forEach { platform ->
@@ -2696,7 +2676,7 @@ class MainActivity : Activity() {
                     "访问链接（已附提取码）" else shareLabel, 13f, true).apply {
                     setTextColor(palette.accent)
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                titleRow.addView(ui.caption("点击复制"))
+                
                 copyTile.addView(titleRow)
                 copyTile.addView(ui.text(copiedValue, 14f).apply {
                     // Keep every byte visible, including App command prefixes and symbols.
@@ -2757,11 +2737,6 @@ class MainActivity : Activity() {
                     notice("已复制分享链接；当前未执行网盘转存")
                 }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
             }
-            if (state.shareTexts.isNotEmpty()) {
-                share.addView(ui.caption("App 口令须复制完整原文后，在对应网盘官方 App 中识别。" ).apply {
-                    setPadding(0, dp(12), 0, 0)
-                })
-            }
         } else {
             if (state?.platformStatus?.isNotEmpty() == true) {
                 state.platformStatus.forEach { platform ->
@@ -2773,10 +2748,9 @@ class MainActivity : Activity() {
                 }
             }
             share.addView(ui.caption(when (state?.state) {
-                "REPLY_REQUIRED" -> "此帖要求回帖后查看。请选择网站提供的快捷回复，并手动完成验证码。"
-                "LOGIN_REQUIRED" -> "先在原帖登录账号，再重新检查可见正文。"
-                else -> if (inspecting) "只检查当前资源详情，不会批量读取其他帖子。"
-                    else "打开真实原帖检查正文；若已回帖，不必重复回复。"
+                "REPLY_REQUIRED" -> "需要回复"
+                "LOGIN_REQUIRED" -> "需要登录"
+                else -> if (inspecting) "正在检查" else "未找到链接"
             }))
             if (state?.state == "REPLY_REQUIRED" && replyPluginRules(item.hit.sourceId) != null) {
                 share.addView(ui.action("选择快捷回复", true) { showSiteQuickReplies(item) },
@@ -2895,11 +2869,6 @@ class MainActivity : Activity() {
         } else {
             val empty = ui.panel()
             empty.addView(ui.text("查找你需要的资源", 16f, true))
-            empty.addView(ui.caption(if (readPluginRules() != null)
-                "支持站内搜索、按需原帖检查及夸克分享提取。"
-                else "当前插件仅支持打开网页搜索，尚不解析帖子或提取资源。" ).apply {
-                setPadding(0, dp(8), 0, 0)
-            })
             content.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         }
 
@@ -2931,9 +2900,7 @@ class MainActivity : Activity() {
             extras.forEach { record ->
                 val panel = ui.panel()
                 panel.addView(ui.text(record.name, 14f, true))
-                panel.addView(ui.caption("暂未接入自动搜索").apply {
-                    setPadding(0, dp(8), 0, dp(8))
-                })
+                
                 panel.addView(ui.action("登录 / 授权") { showSourceAuthentication(record.name, record.endpoint) },
                     LinearLayout.LayoutParams(-1, dp(48)))
                 content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
@@ -2987,20 +2954,12 @@ class MainActivity : Activity() {
         providerRow.addView(ui.pill(if (aiSettings.hasKey(profile)) "Key 已保存" else "未配置 Key",
             aiSettings.hasKey(profile)))
         provider.addView(providerRow)
-        provider.addView(ui.caption("${if (profile.protocol == AiApiProtocol.OPENAI_CHAT) "Chat Completions" else "Anthropic Messages"} · 仅发送到当前配置的 HTTPS API")
-            .apply { setPadding(0, dp(9), 0, 0) })
+        
         content.addView(provider, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         if (!aiSettings.hasKey(profile)) {
             val warning = ui.panel()
-            warning.addView(ui.caption("请先在 API 设置中添加当前配置的密钥，再发起对话。"))
+            warning.addView(ui.caption("未配置 API Key"))
             content.addView(warning, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        }
-        if (aiHistory.isEmpty() && !aiBusy) {
-            val welcome = ui.panel()
-            welcome.addView(ui.subheading("开始对话"))
-            welcome.addView(ui.caption("使用 ${profile.name} 帮你理解资源信息。当前尚未连接资源站搜索或网盘转存工具。")
-                .apply { setPadding(0, dp(7), 0, 0) })
-            content.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         }
         aiHistory.forEach { message ->
             val mine = message.role == "user"
@@ -3054,14 +3013,13 @@ class MainActivity : Activity() {
                     }.show()
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         }
-        content.addView(ui.caption("聊天会发送到所选服务商，切换 API 会清除本次上下文。不会在当前版本自动搜索或转存。")
-            .apply { setPadding(0, dp(8), 0, dp(4)) })
+        
     }
 
     private fun showAiProfiles() {
         if (aiBusy) { notice("请先停止当前 AI 请求"); return }
         val box = column().apply { setPadding(dp(20), dp(8), dp(20), dp(4)) }
-        box.addView(muted("多个服务商独立保存 Key。选择配置会清空当前聊天上下文，防止跨服务商泄露。"))
+        
         val items = aiSettings.profiles()
         val activeId = try { aiSettings.active().id } catch (_: Exception) { "" }
         val dialog = AlertDialog.Builder(this).setTitle("AI API 配置")
@@ -3136,7 +3094,7 @@ class MainActivity : Activity() {
             isSingleLine = true
         }
         box.addView(modelInput)
-        box.addView(muted("快速填写模板（所有字段仍可修改）"))
+        
         box.addView(button("DeepSeek 模板") {
             nameInput.setText("DeepSeek")
             protocolInput.setSelection(0)
@@ -3163,7 +3121,7 @@ class MainActivity : Activity() {
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
         box.addView(keyInput)
-        box.addView(muted("密钥只加密保存在本机。请核对自定义 API 域名：请求将把 Key 和聊天内容发送给该地址。"))
+        
         val dialog = AlertDialog.Builder(this)
             .setTitle(if (existing == null) "新建 AI 配置" else "编辑 ${existing.name}")
             .setView(ScrollView(this).apply { addView(box) })
