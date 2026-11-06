@@ -814,17 +814,16 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
-        AlertDialog.Builder(this)
-            .setTitle("RexMee 设置")
-            .setItems(arrayOf("导航布局与默认启动页", "外观主题", "TMDB 数据源", "全部功能", "关于 RexMee")) { _, choice ->
-                when (choice) {
-                    0 -> showNavigationSettings()
-                    1 -> showThemeSettings()
-                    2 -> showTmdbSettings()
-                    3 -> showAllFeatures()
-                    4 -> showAbout()
-                }
-            }.show()
+        RexMeeDialogs.options(this, "RexMee 设置",
+            arrayOf("导航布局与默认启动页", "外观主题", "TMDB 数据源", "全部功能", "关于 RexMee")) { choice ->
+            when (choice) {
+                0 -> showNavigationSettings()
+                1 -> showThemeSettings()
+                2 -> showTmdbSettings()
+                3 -> showAllFeatures()
+                4 -> showAbout()
+            }
+        }
     }
 
     private fun showTmdbSettings() {
@@ -838,26 +837,26 @@ class MainActivity : Activity() {
 
     private fun showAllFeatures() {
         val items = RexMeeDestinations.all
-        AlertDialog.Builder(this).setTitle("全部功能")
-            .setItems(items.map { id ->
-                RexMeeDestinations.title(id) + if (id !in navigationConfig.visible) " · 未固定到导航" else ""
-            }.toTypedArray()) { _, choice -> showTab(items[choice]) }
-            .setNegativeButton("取消", null).show()
+        RexMeeDialogs.options(this, "全部功能", items.map { id ->
+            RexMeeDestinations.title(id) +
+                if (id !in navigationConfig.visible) " · 未固定到导航" else ""
+        }.toTypedArray()) { choice -> showTab(items[choice]) }
     }
 
     private fun showThemeSettings() {
         val labels = arrayOf("跟随系统", "浅色", "深色")
         val modes = RexMeeThemeMode.entries
         val current = modes.indexOf(navigationConfig.theme)
-        AlertDialog.Builder(this).setTitle("外观主题")
-            .setSingleChoiceItems(labels, current) { dialog, choice ->
-                if (aiBusy) { notice("请先停止正在进行的 AI 请求再切换主题"); return@setSingleChoiceItems }
-                val updated = navigationConfig.copy(theme = modes[choice])
-                navigationPrefs.save(updated)
-                navigationConfig = updated
-                dialog.dismiss()
-                recreate()
-            }.setNegativeButton("取消", null).show()
+        RexMeeDialogs.options(this, "外观主题",
+            labels.mapIndexed { index, label ->
+                (if (index == current) "✓ " else "") + label
+            }.toTypedArray()) { choice ->
+            if (aiBusy) { notice("请先停止正在进行的 AI 请求再切换主题"); return@options }
+            val updated = navigationConfig.copy(theme = modes[choice])
+            navigationPrefs.save(updated)
+            navigationConfig = updated
+            recreate()
+        }
     }
 
     private fun showNavigationSettings() {
@@ -997,13 +996,13 @@ class MainActivity : Activity() {
     }
 
     private fun showAddSourceMenu() {
-        AlertDialog.Builder(this).setTitle("添加来源")
-            .setItems(arrayOf("添加 HTTPS 来源", "导入来源插件")) { _, choice ->
-                when (choice) {
-                    0 -> addWebsiteDialog(AccountKind.WEB_SOURCE)
-                    1 -> requestSitePluginImport()
-                }
-            }.setNegativeButton("取消", null).show()
+        RexMeeDialogs.options(this, "添加来源",
+            arrayOf("添加 HTTPS 来源", "导入来源插件")) { choice ->
+            when (choice) {
+                0 -> addWebsiteDialog(AccountKind.WEB_SOURCE)
+                1 -> requestSitePluginImport()
+            }
+        }
     }
 
     /** Direct source-card overflow: all old detail actions and plugin operations stay here. */
@@ -1080,9 +1079,9 @@ class MainActivity : Activity() {
         if (item.recordId != null) add("移除网页收藏") {
             store.all(AccountKind.WEB_SOURCE).find { it.id == item.recordId }?.let { confirmDelete(it) }
         }
-        AlertDialog.Builder(this).setTitle(item.name)
-            .setItems(labels.toTypedArray()) { _, i -> tasks[i]() }
-            .setNegativeButton("取消", null).show()
+        RexMeeDialogs.options(this, item.name, labels.toTypedArray()) { i ->
+            tasks[i]()
+        }
     }
 
     private fun showSourcePluginManagement() {
@@ -1164,18 +1163,17 @@ class MainActivity : Activity() {
         val available = drivePluginStore.all().filter { it.id !in existing }
         val choices = available.map { "添加 ${it.name}" } +
             listOf("导入网盘插件（.rxp）", "添加自定义网页入口")
-        AlertDialog.Builder(this).setTitle("添加网盘")
-            .setItems(choices.toTypedArray()) { _, which ->
-                when {
-                    which < available.size -> {
-                        val plugin = available[which]
-                        drivePluginStore.setAdded(plugin.id, true)
-                        showTab(RexMeeDestinations.DRIVES)
-                    }
-                    which == available.size -> requestDrivePluginImport()
-                    else -> addWebsiteDialog(AccountKind.WEB_DRIVE)
+        RexMeeDialogs.options(this, "添加网盘", choices.toTypedArray()) { which ->
+            when {
+                which < available.size -> {
+                    val plugin = available[which]
+                    drivePluginStore.setAdded(plugin.id, true)
+                    showTab(RexMeeDestinations.DRIVES)
                 }
-            }.setNegativeButton("取消", null).show()
+                which == available.size -> requestDrivePluginImport()
+                else -> addWebsiteDialog(AccountKind.WEB_DRIVE)
+            }
+        }
     }
 
     /** Native detail shell, never an HTML mirror. File operations require a provider. */
@@ -1281,9 +1279,9 @@ class MainActivity : Activity() {
             }
         }
         option("从首页移除") { confirmRemoveDrive(item) }
-        AlertDialog.Builder(this).setTitle(item.name)
-            .setItems(choices.toTypedArray()) { _, which -> commands[which].invoke() }
-            .setNegativeButton("取消", null).show()
+        RexMeeDialogs.options(this, item.name, choices.toTypedArray()) { which ->
+            commands[which].invoke()
+        }
     }
 
     // Block duplicate direct submissions while the current operation is active.
@@ -2483,18 +2481,16 @@ class MainActivity : Activity() {
             shareTexts.map { "夸克 App 口令：$it" to it }
         if (options.isEmpty()) { notice("当前没有已提取的资源链接或口令"); return }
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        AlertDialog.Builder(this)
-            .setTitle("从原帖读取的分享信息")
-            .setItems(options.map { it.first }.toTypedArray()) { _, index ->
-                val isAppCommand = index >= links.size
-                clipboard.setPrimaryClip(ClipData.newPlainText(
-                    if (isAppCommand) "Quark App Share Text" else "Cloud Share URL", options[index].second))
-                notice(if (isAppCommand)
-                    "已复制夸克 App 分享口令，请打开夸克官方 App 识别；尚未执行网盘转存。"
-                else "已复制原帖分享 URL。尚未执行网盘转存。")
-            }
-            .setNegativeButton("取消", null)
-            .show()
+        RexMeeDialogs.options(this, "从原帖读取的分享信息",
+            options.map { it.first }.toTypedArray()) { index ->
+            val isAppCommand = index >= links.size
+            clipboard.setPrimaryClip(ClipData.newPlainText(
+                if (isAppCommand) "Quark App Share Text" else "Cloud Share URL",
+                options[index].second))
+            notice(if (isAppCommand)
+                "已复制夸克 App 分享口令，请打开夸克官方 App 识别；尚未执行网盘转存。"
+            else "已复制原帖分享 URL。尚未执行网盘转存。")
+        }
     }
 
     /** Search results are taken from the real, loaded website DOM in this app's WebView. */
@@ -2567,14 +2563,14 @@ class MainActivity : Activity() {
         val replyTicket = try { sitePluginRuntime.begin(plugin.id, SitePluginAction.REPLY) }
             catch (e: IllegalArgumentException) { notice(e.message ?: "插件不支持人工回复"); return }
         val reply = replyPluginRules(plugin.id) ?: run { notice("站点未提供受限回复协议"); return }
-        AlertDialog.Builder(this)
-            .setTitle("帖子 #${item.hit.id} · 选择快捷回复")
-            .setItems(reply.quickReplies.toTypedArray()) { _, selected ->
-                if (!sitePluginRuntime.isCurrent(replyTicket)) { notice("插件已变更，请重新打开资源详情"); return@setItems }
-                openBrowser(item.hit.originalUrl, siteThread = true, quickReplyChoice = selected + 1)
+        RexMeeDialogs.options(this,
+            "帖子 #${item.hit.id} · 选择快捷回复", reply.quickReplies.toTypedArray()) { selected ->
+            if (!sitePluginRuntime.isCurrent(replyTicket)) {
+                notice("插件已变更，请重新打开资源详情")
+                return@options
             }
-            .setNegativeButton("取消", null)
-            .show()
+            openBrowser(item.hit.originalUrl, siteThread = true, quickReplyChoice = selected + 1)
+        }
     }
 
     // UI-02: screen state is driven by actual results, not fabricated film metadata.
