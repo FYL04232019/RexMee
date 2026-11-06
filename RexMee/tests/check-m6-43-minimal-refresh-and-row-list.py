@@ -24,7 +24,7 @@ legacy=scanner.split('private fun addItem(',1)[1].split('private fun addPreview(
 assert 'host.addView(row)' in browser
 assert 'host.addView(line)' in legacy
 assert 'host.addView(ui.divider()' not in browser+legacy
-assert 'host.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in browser
+assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in browser
 assert 'row.setOnClickListener' in browser
 assert 'fun toggleSelectAllCurrent()' in scanner
 assert 'browserPath.text = browsingFolder +' in scanner
