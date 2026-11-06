@@ -89,7 +89,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         if (activity.isFinishing || activity.isDestroyed) return
         try { share = QuarkShareTransfer.parseLink(link) }
         catch (e: Exception) {
-            AlertDialog.Builder(activity).setMessage(fail(e))
+            RexMeeAlertBuilder(activity).setMessage(fail(e))
                 .setPositiveButton("知道了", null).show()
             return
         }
@@ -145,7 +145,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
             isFillViewport = false
         }
         closed = false
-        dialog = AlertDialog.Builder(activity).setTitle("转存到夸克网盘")
+        dialog = RexMeeAlertBuilder(activity).setTitle("转存到夸克网盘")
             .setView(scroll).setNegativeButton("关闭", null).create().apply {
                 setOnDismissListener { closed = true; ticket++ }
                 show()
@@ -313,7 +313,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         val moreButton = button("加载更多文件夹") {}
         val holder = box()
         add(holder, location, 0); add(holder, message); add(holder, pageList); add(holder, moreButton)
-        val picker = AlertDialog.Builder(activity).setTitle("选择保存位置")
+        val picker = RexMeeAlertBuilder(activity).setTitle("选择保存位置")
             .setView(ScrollView(activity).apply { addView(holder) })
             .setNegativeButton("取消", null).create()
         var localTicket = 0
@@ -401,7 +401,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         val target = destination ?: return
         val t = stoken ?: return
         if (busy || saving) return
-        AlertDialog.Builder(activity).setTitle("确认转存")
+        RexMeeAlertBuilder(activity).setTitle("确认转存")
             .setMessage("分享文件：" + entry.name + "\n目标目录：" + destinationPath +
                 "\n\n转存会在你的夸克网盘中创建文件。只提交一次，不能自动撤销。")
             .setNegativeButton("取消", null)

@@ -439,7 +439,7 @@ internal class OrganizeWorkbenchPanel(
         if (!guardIdle() || atHome || activeArea != "Media") return
         val media = scanResult?.media
         if (media?.complete != true) {
-            AlertDialog.Builder(activity).setTitle("自动整理")
+            RexMeeAlertBuilder(activity).setTitle("自动整理")
                 .setMessage("请先完整刷新 Media，不能根据旧目录或局部扫描自动移动资源。")
                 .setPositiveButton("确定", null).show()
             return
@@ -507,7 +507,7 @@ internal class OrganizeWorkbenchPanel(
             preview.skipped.size + " 项"
         ).apply { setPadding(0, dp(4), 0, dp(12)) })
         val scroll = ScrollView(activity).apply { addView(body) }
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = RexMeeAlertBuilder(activity)
             .setTitle("确认整理")
             .setView(scroll)
             .setNegativeButton("取消", null)
@@ -580,7 +580,7 @@ internal class OrganizeWorkbenchPanel(
                     " 步。\n" + outcome.message +
                     "\n请刷新 Media 查看实际目录。"
                 batchStatus.text = report
-                AlertDialog.Builder(activity)
+                RexMeeAlertBuilder(activity)
                     .setTitle(if (outcome.stopped) "自动整理已暂停" else "自动整理已结束")
                     .setMessage(report).setPositiveButton("确定", null).show()
             }
@@ -596,7 +596,7 @@ internal class OrganizeWorkbenchPanel(
     }
 
     private fun showResourceInfo(file: ScannedCloudItem) {
-        AlertDialog.Builder(activity).setTitle(file.name)
+        RexMeeAlertBuilder(activity).setTitle(file.name)
             .setMessage((if (file.folder) "文件夹" else "文件") +
                 "\n路径：" + file.path + "\nFID：" + file.fid)
             .setPositiveButton("确定", null).show()

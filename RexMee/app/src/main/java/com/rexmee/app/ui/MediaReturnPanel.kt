@@ -204,7 +204,7 @@ internal class MediaReturnPanel(
         })
         wrapper.addView(filter, LinearLayout.LayoutParams(-1, dp(50)))
         wrapper.addView(entries, LinearLayout.LayoutParams(-1, dp(370)))
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = RexMeeAlertBuilder(activity)
             .setTitle("选择真实 Library 回库目录")
             .setView(wrapper)
             .setNegativeButton("取消", null).create()
@@ -258,7 +258,7 @@ internal class MediaReturnPanel(
             status.text = "目录、文件、发布记录或下架原因没有通过检查。"
             return
         }
-        AlertDialog.Builder(activity).setTitle("确认撤销发布并回库")
+        RexMeeAlertBuilder(activity).setTitle("确认撤销发布并回库")
             .setMessage("文件：" + request.source.path +
                 "\n回库：" + request.target.path + "/" + request.source.name +
                 "\n原因：" + request.reason +

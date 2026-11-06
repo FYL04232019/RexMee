@@ -138,7 +138,7 @@ internal class LibraryMovieMatchPanel(
         RexMeeDialogs.options(activity, "选择电影（不会自动匹配）", labels) { index ->
             if (disposed || ticket != generation || selected != file) return@options
             val chosen = matches[index]
-                AlertDialog.Builder(activity).setTitle("确认 TMDB #" + chosen.id)
+                RexMeeAlertBuilder(activity).setTitle("确认 TMDB #" + chosen.id)
                     .setMessage("来源：" + file.path + "\n电影：" + chosen.title +
                         " (" + chosen.year + ")\nTMDB ID：" + chosen.id +
                         (if (chosen.year != year.toString())
@@ -162,7 +162,7 @@ internal class LibraryMovieMatchPanel(
         val file = selected ?: return
         if (disposed || loading || bindings.read(file) == null) return
         val ticket = generation
-        AlertDialog.Builder(activity).setTitle("解除本机电影绑定")
+        RexMeeAlertBuilder(activity).setTitle("解除本机电影绑定")
             .setMessage("仅清除当前文件的本机元数据；云盘不变。")
             .setNegativeButton("取消", null)
             .setPositiveButton("解除绑定") { _, _ ->

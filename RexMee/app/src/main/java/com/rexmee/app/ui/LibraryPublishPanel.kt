@@ -225,7 +225,7 @@ internal class LibraryPublishPanel(
         })
         container.addView(query, LinearLayout.LayoutParams(-1, dp(52)))
         container.addView(list, LinearLayout.LayoutParams(-1, dp(360)))
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = RexMeeAlertBuilder(activity)
             .setTitle("选择实际存在的 Media 目录")
             .setView(container)
             .setNegativeButton("取消", null)
@@ -379,7 +379,7 @@ internal class LibraryPublishPanel(
         else "重命名 Library 文件：\n" + file.name +
             "\n→ " + preparation.plan.suggestedName +
             "\nFID：" + file.fid
-        AlertDialog.Builder(activity)
+        RexMeeAlertBuilder(activity)
             .setTitle(if (action == "mkdir") "确认真实创建电影目录" else "确认真实重命名电影文件")
             .setMessage(detail +
                 "\n\n每次只执行一个写操作。不会复制、删除或自动上架。" +
@@ -467,7 +467,7 @@ internal class LibraryPublishPanel(
             refresh()
             return
         }
-        AlertDialog.Builder(activity).setTitle("确认上架 · 真实 Move")
+        RexMeeAlertBuilder(activity).setTitle("确认上架 · 真实 Move")
             .setMessage("来源：" + draft.source.path +
                 "\n目标：" + draft.target.path + "/" + draft.source.name +
                 "\n类型：" + (if (draft.type == PublishMediaType.MOVIE) "电影" else "剧集") +

@@ -380,7 +380,7 @@ internal class MediaMaintenancePanel(
             setPadding(dp(12), dp(6), dp(12), dp(8))
         }
         val scroll = ScrollView(activity).apply { addView(vertical) }
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = RexMeeAlertBuilder(activity)
             .setTitle(if (automatic) "自动识别候选 · 请人工确认" else "TMDB 搜索候选")
             .setView(scroll)
             .setNegativeButton("取消", null)
@@ -404,7 +404,7 @@ internal class MediaMaintenancePanel(
     private fun confirmCandidate(file: ScannedCloudItem, ticket: Int, hintYear: Int,
                                  movie: DiscoveryTitle) {
         if (!selectionValid(file, ticket)) return
-        AlertDialog.Builder(activity)
+        RexMeeAlertBuilder(activity)
             .setTitle("人工确认 TMDB #" + movie.id)
             .setMessage("云端文件：" + file.path +
                 "\n电影：" + movie.title + " (" + movie.year + ")" +
@@ -513,7 +513,7 @@ internal class MediaMaintenancePanel(
         val a = media ?: return
         val p = try { QuarkMediaMaintainer.rootStep(a, type) }
             catch (_: Exception) { null } ?: return
-        AlertDialog.Builder(activity)
+        RexMeeAlertBuilder(activity)
             .setTitle("真实创建标准分类目录")
             .setMessage("目标：" + p.to +
                 "\n\n仅创建这个目录；不会移动、改名或删除旧目录。" +
@@ -526,7 +526,7 @@ internal class MediaMaintenancePanel(
     private fun showOutcome(result: MediaMaintainResult) {
         writeFeedback.text = result.message
         writeFeedback.visibility = View.VISIBLE
-        AlertDialog.Builder(activity)
+        RexMeeAlertBuilder(activity)
             .setTitle(if (result.verified) "已通过云端只读核实"
                 else if (QuarkMediaMaintainer.hasPending(activity.applicationContext))
                     "仍有未决操作，禁止重复执行"
@@ -567,7 +567,7 @@ internal class MediaMaintenancePanel(
         if (disposed || busy) return
         val pending = QuarkMediaMaintainer.pendingSummary(activity.applicationContext)
         if (pending != null) {
-            AlertDialog.Builder(activity)
+            RexMeeAlertBuilder(activity)
                 .setTitle("上一步仍待只读核实")
                 .setMessage(pending +
                     "\n\n云端目标可能已经存在，但本机防重锁尚未核实完成。" +
@@ -598,7 +598,7 @@ internal class MediaMaintenancePanel(
             "rename" -> "仅重命名已移动的视频文件，不更改其他配套文件。"
             else -> "当前动作不明确，禁止继续。"
         }
-        AlertDialog.Builder(activity)
+        RexMeeAlertBuilder(activity)
             .setTitle("确认 Media 单步：" + p.operation)
             .setMessage("已人工确认 TMDB #" + match.tmdbId +
                 "：\n片名 " + title + " (" + releaseYear + ")" +

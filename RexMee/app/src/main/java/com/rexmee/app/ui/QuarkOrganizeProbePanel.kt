@@ -119,7 +119,7 @@ internal class QuarkOrganizeProbePanel(
         val env = inspected ?: return
         if (busy || disposed || QuarkOrganizeProbe.hasPending(activity.applicationContext) ||
             env.items.any { it.name == QuarkOrganizeProbe.TEST_CHILD }) return
-        AlertDialog.Builder(activity).setTitle("确认真实创建测试文件夹")
+        RexMeeAlertBuilder(activity).setTitle("确认真实创建测试文件夹")
             .setMessage("目标：/Library/" + QuarkOrganizeProbe.TEST_PARENT +
                 "/" + QuarkOrganizeProbe.TEST_CHILD +
                 "\n\n这是非官方夸克 PC 接口实验；只提交一次 POST，未知结果不能重试。" +
@@ -141,7 +141,7 @@ internal class QuarkOrganizeProbePanel(
             status.text = "目标测试文件名称已存在，不能覆盖。"
             return
         }
-        AlertDialog.Builder(activity).setTitle("确认真实重命名测试文件")
+        RexMeeAlertBuilder(activity).setTitle("确认真实重命名测试文件")
             .setMessage("来源：/Library/" + QuarkOrganizeProbe.TEST_PARENT +
                 "/" + name + "\n目标名称：" + target +
                 "\nFID：" + fid +

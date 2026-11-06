@@ -59,6 +59,41 @@ internal object RexMeeDialogs {
         }
     }
 
+    /**
+     * Center alerts: 24dp side margins, max 560dp, 75% viewport height.
+     * Built-in title/positive-negative button panels remain outside a
+     * scrollable content panel (including wrapped custom views).
+     */
+    fun installAlertSizing(activity: Activity, dialog: android.app.AlertDialog) {
+        val decor = dialog.window?.decorView ?: return
+        val resize = {
+            if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
+                val width = (activity.resources.displayMetrics.widthPixels -
+                    dp(activity, 48)).coerceAtLeast(dp(activity, 200))
+                    .coerceAtMost(dp(activity, 560))
+                val maxHeight = (activity.resources.displayMetrics.heightPixels *
+                    0.75f).toInt()
+                val window = dialog.window
+                window?.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
+                decor.post {
+                    if (dialog.isShowing) {
+                        val measured = decor.height
+                        window?.setLayout(width, if (measured > maxHeight) maxHeight
+                            else WindowManager.LayoutParams.WRAP_CONTENT)
+                    }
+                }
+            }
+        }
+        if (decor.isAttachedToWindow) decor.post { resize() }
+        else decor.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                view.removeOnAttachStateChangeListener(this)
+                view.post { resize() }
+            }
+            override fun onViewDetachedFromWindow(view: View) {}
+        })
+    }
+
     fun options(activity: Activity, title: String, choices: Array<String>,
                 selectedIndex: Int? = null, onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
@@ -69,7 +104,7 @@ internal object RexMeeDialogs {
 
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 16), 0, dp(activity, 16), dp(activity, 16))
+            setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 16))
         }
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -159,8 +194,8 @@ internal object RexMeeDialogs {
             setGravity(Gravity.BOTTOM)
             setDimAmount(0.32f)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setLayout(WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.WRAP_CONTENT)
+            setLayout((activity.resources.displayMetrics.widthPixels).coerceAtMost(
+                    dp(activity, 608)), WindowManager.LayoutParams.WRAP_CONTENT)
         }
         // Keep extra-long menus scrollable, never fill the entire screen.
         val maxList = (activity.resources.displayMetrics.heightPixels * 0.55f).toInt()

@@ -733,7 +733,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAbout() {
-        AlertDialog.Builder(this).setTitle("关于 RexMee")
+        RexMeeAlertBuilder(this).setTitle("关于 RexMee")
             .setMessage("RexMee · 发现影视、搜索资源站、网盘转存、整理与 AI。")
             .setPositiveButton("关闭", null).show()
     }
@@ -910,7 +910,7 @@ class MainActivity : Activity() {
             scroller.post { scroller.scrollTo(0, oldY) }
         }
         redraw()
-        AlertDialog.Builder(this).setTitle("自定义主导航")
+        RexMeeAlertBuilder(this).setTitle("自定义主导航")
             .setView(scroller)
             .setNegativeButton("取消", null)
             .setPositiveButton("保存布局") { _, _ ->
@@ -1038,7 +1038,7 @@ class MainActivity : Activity() {
                 }
                 append("能力：").append(abilities)
             }
-            AlertDialog.Builder(this).setTitle(item.name)
+            RexMeeAlertBuilder(this).setTitle(item.name)
                 .setMessage(details).setPositiveButton("关闭", null).show()
         }
         if (plugin != null) {
@@ -1054,7 +1054,7 @@ class MainActivity : Activity() {
                     } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
                 }
                 add("卸载插件") {
-                    AlertDialog.Builder(this).setTitle("卸载来源插件")
+                    RexMeeAlertBuilder(this).setTitle("卸载来源插件")
                         .setMessage("卸载 ${plugin.name} 的本地配置？不会清除网站 Cookie 或其他来源。")
                         .setNegativeButton("取消", null)
                         .setPositiveButton("卸载") { _, _ ->
@@ -1065,7 +1065,7 @@ class MainActivity : Activity() {
             }
             val previous = sitePluginStore.rollbackVersion(plugin.id)
             if (previous != null) add("回退插件 · v$previous") {
-                AlertDialog.Builder(this).setTitle("回退插件版本")
+                RexMeeAlertBuilder(this).setTitle("回退插件版本")
                     .setMessage("将 ${plugin.name} 回退到 v$previous？现有 Cookie 和启用状态会保留。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("确认回退") { _, _ ->
@@ -1296,7 +1296,7 @@ class MainActivity : Activity() {
             filters = arrayOf(android.text.InputFilter.LengthFilter(2048))
             setPadding(dp(18), dp(12), dp(18), dp(12))
         }
-        AlertDialog.Builder(this).setTitle("转存夸克分享")
+        RexMeeAlertBuilder(this).setTitle("转存夸克分享")
             .setMessage("粘贴夸克分享链接，先读取分享内容，再选择目标目录。")
             .setView(input)
             .setNegativeButton("取消", null)
@@ -1355,7 +1355,7 @@ class MainActivity : Activity() {
     }
 
     private fun confirmRemoveDrive(item: DriveHomeItem) {
-        AlertDialog.Builder(this).setTitle("移除 ${item.name}")
+        RexMeeAlertBuilder(this).setTitle("移除 ${item.name}")
             .setMessage("仅从 RexMee 网盘首页移除。不会注销官网账号、清除 Cookie 或删除网盘文件。")
             .setNegativeButton("取消", null)
             .setPositiveButton("移除") { _, _ ->
@@ -1429,7 +1429,7 @@ class MainActivity : Activity() {
         try {
             val (spec, bytes) = contentResolver.openInputStream(uri)?.use { drivePluginStore.preview(it) }
                 ?: throw IllegalArgumentException("无法读取网盘插件")
-            AlertDialog.Builder(this).setTitle("确认导入网盘插件")
+            RexMeeAlertBuilder(this).setTitle("确认导入网盘插件")
                 .setMessage("插件：${spec.name} v${spec.version}\n网站：${spec.baseUrl}\n能力：仅手动打开官方网页。\n\n请自行核验域名。不会开放账号密码、Cookie 读取、网盘文件管理或转存权限；新插件默认停用，导入后显示在网盘首页。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("确认导入") { _, _ ->
@@ -1505,7 +1505,7 @@ class MainActivity : Activity() {
                         append("同时合并并移除旧测试插件：$replacesText\n")
                     append("需要你的明确授权。网站 Cookie 不会清除；当前版本可回退。")
                 }
-                AlertDialog.Builder(this).setTitle("确认插件升级与权限")
+                RexMeeAlertBuilder(this).setTitle("确认插件升级与权限")
                     .setMessage(details).setNegativeButton("取消", null)
                     .setPositiveButton("确认升级") { _, _ -> finishImport() }.show()
             } else finishImport()
@@ -1571,7 +1571,7 @@ class MainActivity : Activity() {
                     } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
                 }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
                 actions.addView(ui.action("卸载") {
-                    AlertDialog.Builder(this)
+                    RexMeeAlertBuilder(this)
                         .setTitle("卸载来源插件")
                         .setMessage("卸载 ${spec.name} 的本地插件配置？不会清除网站 Cookie 和收藏网址。")
                         .setNegativeButton("取消", null)
@@ -1588,7 +1588,7 @@ class MainActivity : Activity() {
             val previousVersion = sitePluginStore.rollbackVersion(spec.id)
             if (previousVersion != null) {
                 card.addView(ui.action("回退上一版 · v$previousVersion") {
-                    AlertDialog.Builder(this)
+                    RexMeeAlertBuilder(this)
                         .setTitle("回退插件版本")
                         .setMessage("将 ${spec.name} 从 v${spec.version} 回退到 v$previousVersion？保留网站 Cookie 和启用状态。")
                         .setNegativeButton("取消", null)
@@ -1621,7 +1621,7 @@ class MainActivity : Activity() {
         }
         box.addView(address)
         box.addView(muted("仅保存来源信息；原生登录、搜索与提取须由对应适配器提供。不会自动打开官网。"))
-        val dialog = AlertDialog.Builder(this)
+        val dialog = RexMeeAlertBuilder(this)
             .setTitle(if (kind == AccountKind.WEB_SOURCE) "添加来源" else "添加网盘")
             .setView(ScrollView(this).apply { addView(box) })
             .setNegativeButton("取消", null)
@@ -1646,7 +1646,7 @@ class MainActivity : Activity() {
     }
 
     private fun confirmDelete(record: AccountRecord) {
-        AlertDialog.Builder(this)
+        RexMeeAlertBuilder(this)
             .setTitle("删除收藏")
             .setMessage("确定删除 ${record.name} 吗？不会清除浏览器 Cookie，也不会删除网站账号。")
             .setNegativeButton("取消", null)
@@ -1927,7 +1927,7 @@ class MainActivity : Activity() {
                     siteStatus = "来源搜索超时：可能需要登录验证或更新适配规则。"
                     closeBrowser()
                     if (activeTab == RexMeeDestinations.SEARCH) showTab(RexMeeDestinations.SEARCH)
-                    AlertDialog.Builder(this).setTitle("后台搜索未完成")
+                    RexMeeAlertBuilder(this).setTitle("后台搜索未完成")
                         .setMessage(siteStatus)
                         .setPositiveButton("知道了", null).show()
                 }
@@ -2007,7 +2007,7 @@ class MainActivity : Activity() {
                 Handler(Looper.getMainLooper()).postDelayed({ capture() }, 900L)
             }
         })
-        val dialog = AlertDialog.Builder(this)
+        val dialog = RexMeeAlertBuilder(this)
             .setTitle("帖子 #$threadId · 验证码回帖")
             .setView(layout)
             .setNegativeButton("取消", null)
@@ -3003,7 +3003,7 @@ class MainActivity : Activity() {
             content.addView(ui.action("测试当前 API 连接（消耗少量 Token）") { testAi() },
                 LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
             if (aiHistory.isNotEmpty()) content.addView(ui.action("清空本次对话") {
-                AlertDialog.Builder(this).setTitle("清空对话")
+                RexMeeAlertBuilder(this).setTitle("清空对话")
                     .setMessage("只清除当前内存里的对话，不删除 API 配置。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清空") { _, _ ->
@@ -3022,7 +3022,7 @@ class MainActivity : Activity() {
         
         val items = aiSettings.profiles()
         val activeId = try { aiSettings.active().id } catch (_: Exception) { "" }
-        val dialog = AlertDialog.Builder(this).setTitle("AI API 配置")
+        val dialog = RexMeeAlertBuilder(this).setTitle("AI API 配置")
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("完成", null).create()
         box.addView(button("+ 新建 API 配置") {
@@ -3035,7 +3035,7 @@ class MainActivity : Activity() {
             group.addView(label("${if (profile.id == activeId) "✓ 当前 · " else ""}${profile.name}", 16f, true))
             group.addView(muted("${profile.model} · ${profile.protocol.name}\n${profile.baseUrl}\nKey：${if (aiSettings.hasKey(profile)) "已保存" else "未设置"}"))
             if (profile.id != activeId) group.addView(button("使用此配置") {
-                AlertDialog.Builder(this).setTitle("切换 AI 服务商？")
+                RexMeeAlertBuilder(this).setTitle("切换 AI 服务商？")
                     .setMessage("将切换至 ${profile.name}，并清除本次对话，避免聊天记录发送给其他服务商。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("切换") { _, _ ->
@@ -3050,7 +3050,7 @@ class MainActivity : Activity() {
             })
             group.addView(button("编辑配置 / 更换密钥") { dialog.dismiss(); editAiProfile(profile) })
             group.addView(button("删除配置") {
-                AlertDialog.Builder(this).setTitle("删除 ${profile.name}？")
+                RexMeeAlertBuilder(this).setTitle("删除 ${profile.name}？")
                     .setMessage("将永久删除该配置及在此设备保存的密钥。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("删除") { _, _ ->
@@ -3122,7 +3122,7 @@ class MainActivity : Activity() {
         }
         box.addView(keyInput)
         
-        val dialog = AlertDialog.Builder(this)
+        val dialog = RexMeeAlertBuilder(this)
             .setTitle(if (existing == null) "新建 AI 配置" else "编辑 ${existing.name}")
             .setView(ScrollView(this).apply { addView(box) })
             .setNegativeButton("取消") { _, _ -> showTab(4) }
@@ -3204,7 +3204,7 @@ class MainActivity : Activity() {
     }
 
     private fun notice(value: String) {
-        if (!isFinishing && !isDestroyed) AlertDialog.Builder(this)
+        if (!isFinishing && !isDestroyed) RexMeeAlertBuilder(this)
             .setMessage(value).setPositiveButton("确定", null).show()
     }
 }

@@ -132,7 +132,7 @@ internal class QuarkMoveProbePanel(
                 status.text = "已有未核实请求，请先核实，不允许重复移动"
                 return@action
             }
-            AlertDialog.Builder(activity).setTitle("确认真实文件移动（实验性）")
+            RexMeeAlertBuilder(activity).setTitle("确认真实文件移动（实验性）")
                 .setMessage("来源：/" + source + "/" + QuarkMoveProbe.FOLDER +
                     "/" + file.name +
                     "\n目标：/" + target + "/" + QuarkMoveProbe.FOLDER +

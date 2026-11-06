@@ -306,7 +306,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                 append("\n原名：").append(movie.originalTitle)
             if (movie.overview.isNotBlank()) append("\n\n").append(movie.overview)
         }
-        AlertDialog.Builder(activity).setTitle(movie.title).setMessage(text)
+        RexMeeAlertBuilder(activity).setTitle(movie.title).setMessage(text)
             .setNegativeButton("关闭", null)
             .setPositiveButton("搜索资源") { _, _ -> searchResource(movie.title) }.show()
     }

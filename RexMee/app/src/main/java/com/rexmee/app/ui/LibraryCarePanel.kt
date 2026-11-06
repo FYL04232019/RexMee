@@ -153,7 +153,7 @@ internal class LibraryCarePanel(
             "原状态：" + label(old) + "\n新状态：" + label(next) +
             "\n\n状态只影响 RexMee 内的上架授权，不修改云盘文件。" +
             "\n必须写明原因，状态变更将在本机留存审计记录。"
-        AlertDialog.Builder(activity).setTitle("审核资源状态变更")
+        RexMeeAlertBuilder(activity).setTitle("审核资源状态变更")
             .setMessage(warning).setView(reason)
             .setNegativeButton("取消", null)
             .setPositiveButton("继续") { _, _ ->
@@ -163,7 +163,7 @@ internal class LibraryCarePanel(
                     return@setPositiveButton
                 }
                 if (old == LibraryCareState.RESTRICTED && next != LibraryCareState.RESTRICTED) {
-                    AlertDialog.Builder(activity).setTitle("再次确认解除受限")
+                    RexMeeAlertBuilder(activity).setTitle("再次确认解除受限")
                         .setMessage("你正在解除受限文件的上架封锁。\n" +
                             file.path + "\n原因：" + explanation +
                             "\n\n解除后文件仍需经过人工上架审核，不能自动发布。")

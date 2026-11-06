@@ -231,7 +231,7 @@ internal class QuarkNativeBrowserPanel(
             row.setOnClickListener { enter(entry) }
         } else {
             row.setOnClickListener {
-                AlertDialog.Builder(activity).setTitle(entry.name)
+                RexMeeAlertBuilder(activity).setTitle(entry.name)
                     .setMessage("文件大小：" + fileSize(entry.sizeBytes) +
                         (date(entry.updatedAtMillis)?.let { "\n更新时间：" + it } ?: "") +
                         "\n本版仅支持原生文件浏览，不执行下载或转存。")
