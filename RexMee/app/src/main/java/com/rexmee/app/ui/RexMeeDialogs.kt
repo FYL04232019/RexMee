@@ -152,20 +152,6 @@ internal object RexMeeDialogs {
         }
         card.addView(scroller, LinearLayout.LayoutParams(-1, -2))
         root.addView(card, LinearLayout.LayoutParams(-1, -2))
-        root.addView(TextView(activity).apply {
-            text = "取消"
-            textSize = 15f
-            setTextColor(colors.text)
-            gravity = Gravity.CENTER
-            minimumHeight = dp(activity, 52)
-            isClickable = true
-            isFocusable = true
-            contentDescription = "取消并关闭"
-            background = roundedFill(activity, colors.surface, 16f)
-            setOnClickListener { dialog.dismiss() }
-        }, LinearLayout.LayoutParams(-1, dp(activity, 52)).apply {
-            topMargin = dp(activity, 9)
-        })
         dialog.setContentView(root)
         dialog.show()
         dialog.window?.apply {

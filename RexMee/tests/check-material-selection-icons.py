@@ -17,7 +17,7 @@ for name in [
 for icon,label in [
     ("ms_info","详情"),
     ("ms_publish","上架至 Media"),("ms_policy","保全／限制"),
-    ("ms_auto_mode","整理"),("ms_rule_folder","规范整理"),
+    ("ms_auto_mode","整理"),
     ("ms_move_to_inbox","下架回 Library"),
 ]:
     assert "R.drawable."+icon in wb and label in wb,(icon,label)

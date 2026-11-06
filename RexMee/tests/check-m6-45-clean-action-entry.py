@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""M6-45: hide legacy manual organizer and remove duplicate sheet cancellation."""
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+ui=r/"app/src/main/java/com/rexmee/app/ui"
+wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
+sheets=(ui/"RexMeeDialogs.kt").read_text()
+main=(ui/"MainActivity.kt").read_text()
+scanner=(ui/"LibraryMediaScanPanel.kt").read_text()
+auto=(r/"app/src/main/java/com/rexmee/app/core/MediaAutoOrganize.kt").read_text()
+manual=(ui/"MediaMaintenancePanel.kt").read_text()
+gradle=(r/"app/build.gradle.kts").read_text()
+wf=(r.parent/".github/workflows/build.yml").read_text()
+
+selected=wb.split("fun selectedActions(): List<SelectionAction> {",1)[1].split("return choices",1)[0]
+more=wb.split("fun showMoreActions() {",1)[1].split("private fun previewAutoMovies(",1)[0]
+assert '"规范整理"' not in selected
+assert '"规范整理"' not in more
+assert 'ms_rule_folder' not in selected
+assert 'add("整理", com.rexmee.app.R.drawable.ms_auto_mode)' in selected
+assert 'organizeSelectedResources()' in selected
+assert 'scanner.autoOrganizeSelected()' in wb
+assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
+assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in more
+assert selected.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > selected.index('add("整理", com.rexmee.app.R.drawable.ms_auto_mode)')
+assert 'if (returner.canReturn(item))' in selected
+
+# Internals remain for pending write recovery and confirmed single operations;
+# do not change or delete the cloud maintainer, TMDB binding, or scan safeguards.
+assert "private val maintenance = MediaMaintenancePanel(activity, ui, colors," in wb
+assert 'Operation.RECOVERY && maintenancePending' in wb
+assert 'Operation.ORGANIZE -> file?.let { maintenance.selectSource(it) }' in wb
+assert 'QuarkMediaMaintainer.prepare(' in manual
+assert 'QuarkMediaMaintainer.executeMovie(' in manual
+assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in auto
+assert 'selectedResources == null || selectedResources.any' in auto
+
+sheet=sheets.split('fun options(activity: Activity, title: String, choices: Array<String>,',1)[1]
+assert 'root.addView(card, LinearLayout.LayoutParams(-1, -2))' in sheet
+assert 'text = "取消"' not in sheet
+assert 'contentDescription = "取消并关闭"' not in sheet
+assert 'setCanceledOnTouchOutside(true)' in sheet
+assert 'contentDescription = "关闭菜单"' in sheet
+assert 'setOnClickListener { dialog.dismiss() }' in sheet
+assert 'setGravity(Gravity.BOTTOM)' in sheet
+assert 'onSelected(i)' in sheet
+assert 'R.drawable.ms_close' in sheet
+assert 'RexMeeDialogs.options(this,' in main
+assert 'fun toggleSelectAllCurrent()' in scanner
+
+assert 'versionCode = 108' in gradle
+assert 'versionName = "0.6.71-m6-45-single-organize-entry"' in gradle
+assert 'applicationId = "com.rexmee.app"' in gradle
+assert "REXMEE_CERT_SHA256" in wf and "apksigner" in wf
+assert 'python3 tests/check-m6-45-clean-action-entry.py' in wf
+for code in (wb,sheets):
+    assert 'requestMethod = "POST"' not in code
+print("PASS M6-45: single visible organize route, no redundant sheet cancel, legacy recovery safe")

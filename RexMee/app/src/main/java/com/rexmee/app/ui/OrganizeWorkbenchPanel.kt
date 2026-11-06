@@ -238,9 +238,6 @@ internal class OrganizeWorkbenchPanel(
                         add("整理", com.rexmee.app.R.drawable.ms_auto_mode) {
                             organizeSelectedResources()
                         }
-                        add("规范整理", com.rexmee.app.R.drawable.ms_rule_folder) {
-                            if (guardIdle()) selectAndOpen(item, Operation.ORGANIZE)
-                        }
                     }
                     if (returner.canReturn(item))
                         add("下架回 Library", com.rexmee.app.R.drawable.ms_move_to_inbox) {
@@ -422,8 +419,6 @@ internal class OrganizeWorkbenchPanel(
                     option("上架至 Media") { openOperation(Operation.PUBLISH) }
                 option("保全／限制状态") { openOperation(Operation.CARE) }
             } else {
-                if (MediaDirectoryRules.video(file.name))
-                    option("规范整理") { openOperation(Operation.ORGANIZE) }
                 if (returner.canReturn(file))
                     option("下架回 Library") { openOperation(Operation.RETURN) }
             }
