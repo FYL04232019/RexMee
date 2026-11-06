@@ -38,8 +38,8 @@ assert 'sourcePath = item.source.path' in organize
 assert 'onNamingSelected = { choice ->' in organize
 assert 'requestMethod = "POST"' not in poster + organize
 
-assert "versionCode = 121" in gradle
-assert 'versionName = "0.6.84-m6-57-quark-cloud-search"' in gradle
+assert "versionCode = 122" in gradle
+assert 'versionName = "0.6.85-m6-58-search-button"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

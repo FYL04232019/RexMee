@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 121
-        versionName = "0.6.84-m6-57-quark-cloud-search"
+        versionCode = 122
+        versionName = "0.6.85-m6-58-search-button"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

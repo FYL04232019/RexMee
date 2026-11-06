@@ -54,7 +54,7 @@ for x in [
 ]:
     assert x in wb,x
 assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in engine
-assert 'versionCode = 121' in gradle
-assert 'versionName = "0.6.84-m6-57-quark-cloud-search"' in gradle
+assert 'versionCode = 122' in gradle
+assert 'versionName = "0.6.85-m6-58-search-button"' in gradle
 assert 'python3 tests/check-quark-selection-chrome.py' in workflow
 print("PASS M6-39: Quark-like shell with official circle icons and contextual actions")

@@ -9,6 +9,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.TextView
 import android.text.TextUtils
@@ -112,9 +113,24 @@ internal class QuarkNativeBrowserPanel(
         (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
     init {
-        // Root has its input; nested folders expose the same input from the toolbar.
-        // No duplicate search icon inside the field.
-        searchRow.addView(searchField, LinearLayout.LayoutParams(-1, dp(48)))
+        // Keep the action INSIDE the rounded input, without introducing
+        // a second background or a separate button outside the search box.
+        val searchHost = FrameLayout(activity).apply {
+            searchField.setPadding(dp(12), dp(10), dp(60), dp(10))
+            addView(searchField, FrameLayout.LayoutParams(-1, -1))
+            val searchButton = FrameLayout(activity).apply {
+                contentDescription = "执行网盘搜索"
+                isClickable = true
+                isFocusable = true
+                addView(materialSymbolView(activity,
+                    com.rexmee.app.R.drawable.ms_search, colors.secondaryText),
+                    FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                setOnClickListener { submitSearch() }
+            }
+            addView(searchButton, FrameLayout.LayoutParams(dp(48), -1,
+                Gravity.END or Gravity.CENTER_VERTICAL))
+        }
+        searchRow.addView(searchHost, LinearLayout.LayoutParams(-1, dp(48)))
         breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))
         searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))
         filesCard.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })
