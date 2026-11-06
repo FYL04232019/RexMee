@@ -115,6 +115,7 @@ jobs:
           python3 tests/check-m6-45-clean-action-entry.py
           python3 tests/check-m6-46-global-silent-ui.py
           python3 tests/check-m6-47-tmdb-title-choice.py
+          python3 tests/check-m6-48-review-preview.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
