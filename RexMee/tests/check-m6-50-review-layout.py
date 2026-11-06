@@ -41,8 +41,7 @@ assert 'toggle.text = if (expanded)' not in picker
 
 assert 'matchingSummary = "匹配评分：" +' in picker
 assert '"匹配评分：" + MediaAutoMovieQuery.score(movie, hints)' in picker
-assert "selectedHost.addView(ui.caption(" not in picker.split(
-    "if (current == null) {", 1)[-1].split("val ordered = ordered()", 1)[0]
+assert '"匹配分 "' not in picker
 assert "startAutoMovies(preview.copy(items = approvedItems))" in panel
 assert 'requestMethod = "POST"' not in poster + picker + panel
 
