@@ -28,12 +28,11 @@ for marker in (
     'batchBar.addView(batchProgress, LinearLayout.LayoutParams(-1, dp(4)))',
     'view.addView(batchBar, LinearLayout.LayoutParams(-1, -2)',
     'batchTitle.text = "$label · $index/$total"',
-    'batchProgress.max = total',
-    'batchProgress.progress = index',
+    'private fun updateObjectProgress(event: MediaAutoObjectProgress)',
+    'batchProgress.setProgress(scaled, true)',
     'showBatchProgress(BatchPhase.PREVIEW)',
     'showBatchProgress(BatchPhase.EXECUTE)',
     'updateBatchProgress(BatchPhase.PREVIEW, message)',
-    'updateBatchProgress(BatchPhase.EXECUTE, message)',
     'batchPhase = BatchPhase.STOPPING',
     'batchTitle.text = "停止中"',
     'batchCancel = true',
@@ -70,8 +69,8 @@ assert 'RexMeeAlertBuilder(activity)' in execution
 assert 'MediaAutoOrganize.preview(ctx, media, token,' in preview
 assert 'requestMethod = "POST"' not in wb
 
-assert 'versionCode = 116' in gradle
-assert 'versionName = "0.6.79-m6-52-compact-progress"' in gradle
+assert 'versionCode = 117' in gradle
+assert 'versionName = "0.6.80-m6-53-object-progress"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

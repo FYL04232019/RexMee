@@ -65,8 +65,8 @@ for phrase in (
     "startAutoMovies(preview.copy(items = approvedItems))",
 ):
     assert phrase in workbench, phrase
-assert "versionCode = 116" in gradle
-assert 'versionName = "0.6.79-m6-52-compact-progress"' in gradle
+assert "versionCode = 117" in gradle
+assert 'versionName = "0.6.80-m6-53-object-progress"' in gradle
 assert 'testImplementation("junit:junit:4.13.2")' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

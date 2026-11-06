@@ -40,9 +40,31 @@ internal data class MediaAutoOutcome(
     val message: String
 )
 
+internal data class MediaAutoObjectProgress(
+    val current: Int,
+    val total: Int,
+    val operation: String?,
+    val verifiedWrites: Int,
+    val plannedWrites: Int?,
+    val completed: Boolean = false
+)
+
 internal object MediaAutoOrganize {
     private const val MAX_MOVIES = 24
     private const val MAX_STEPS_PER_MOVIE = 4 // mkdir root -> work -> move -> rename
+
+    /** Derived from the first verified cloud plan; absent operations do not count. */
+    private fun remainingWrites(first: MediaMaintainStep, file: ScannedCloudItem): Int {
+        val rename = if (file.name != first.filename) 1 else 0
+        return when (first.operation) {
+            "mkdir_root" -> 3 + rename
+            "mkdir_work" -> 2 + rename
+            "move" -> 1 + rename
+            "rename" -> 1
+            null -> 0
+            else -> 0
+        }
+    }
     private val busy = AtomicBoolean(false)
     internal fun eligibleFile(file: ScannedCloudItem): Boolean =
         file.area == "Media" && !file.folder && file.size != null &&
@@ -192,6 +214,7 @@ internal object MediaAutoOrganize {
         cookie: String?,
         agent: String?,
         cancelled: () -> Boolean,
+        objectProgress: ((MediaAutoObjectProgress) -> Unit)? = null,
         progress: (String) -> Unit
     ): MediaAutoOutcome {
         if (!busy.compareAndSet(false, true))
@@ -210,11 +233,20 @@ internal object MediaAutoOrganize {
                     return MediaAutoOutcome(finished, unchanged, writes, true,
                         "有未决云端操作，已停止。只允许 GET 核实")
                 var completedThisFile = false
+                var plannedWrites: Int? = null
+                var verifiedWrites = 0
+                fun emit(operation: String? = null, complete: Boolean = false) {
+                    objectProgress?.invoke(MediaAutoObjectProgress(
+                        index + 1, preview.items.size, operation,
+                        verifiedWrites, plannedWrites, complete))
+                }
+                emit()
                 for (stepNo in 0..MAX_STEPS_PER_MOVIE) {
                     if (cancelled()) return MediaAutoOutcome(finished, unchanged, writes,
                         true, "已停止；当前操作核验结果保留")
                     progress("自动整理 " + (index + 1) + "/" + preview.items.size +
                         " · 第 " + (stepNo + 1) + " 步：" + item.source.name)
+                    emit()
                     val area = QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,
                         cookie, agent, cancelled, {}).media
                     if (!area.complete || area.rootFid == null)
@@ -274,14 +306,17 @@ internal object MediaAutoOrganize {
                             "计划被阻止：" + ((e as? MediaMaintainBlocked)?.reason
                                 ?: e.message ?: "操作环境已变化"))
                     }
+                    if (plannedWrites == null) plannedWrites = remainingWrites(step, file)
                     if (step.operation == null) {
                         if (stepNo == 0) unchanged++ else finished++
                         completedThisFile = true
+                        emit(complete = true)
                         break
                     }
                     if (stepNo == MAX_STEPS_PER_MOVIE) break
                     if (cancelled()) return MediaAutoOutcome(finished, unchanged, writes,
                         true, "已停止，下一步尚未写入")
+                    emit(operation = step.operation)
                     // One existing guarded writer, NEVER a new ad-hoc POST.
                     val outcome = QuarkMediaMaintainer.executeMovie(ctx, area, file,
                         item.title, item.year, true, cookie, agent)
@@ -289,6 +324,8 @@ internal object MediaAutoOrganize {
                         finished, unchanged, writes, true,
                         "当前一步未核实，已停止：" + outcome.message)
                     writes++
+                    verifiedWrites++
+                    emit(operation = step.operation)
                 }
                 if (!completedThisFile) return MediaAutoOutcome(finished,
                     unchanged, writes, true, "单部电影超过最多四步，已停止防止循环")

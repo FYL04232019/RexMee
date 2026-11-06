@@ -2,6 +2,10 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.ScaleDrawable
+import android.text.TextUtils
 import android.content.res.ColorStateList
 import android.webkit.CookieManager
 import android.webkit.WebSettings
@@ -16,6 +20,7 @@ import android.widget.Toast
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.DiscoveryTitle
 import com.rexmee.app.core.MediaAutoItem
+import com.rexmee.app.core.MediaAutoObjectProgress
 import com.rexmee.app.core.MediaAutoOrganize
 import com.rexmee.app.core.MediaAutoPreview
 import com.rexmee.app.core.MediaScrapeNaming
@@ -99,12 +104,32 @@ internal class OrganizeWorkbenchPanel(
     }
     private val batchTitle = ui.text("", 14f, true).apply {
         gravity = Gravity.CENTER_VERTICAL
+        setSingleLine(true)
+    }
+    private val batchSubtitle = ui.caption("").apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setSingleLine(true)
+        ellipsize = TextUtils.TruncateAt.END
+        visibility = View.GONE
     }
     private val batchProgress = ProgressBar(
         activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+        val backgroundTrack = GradientDrawable().apply {
+            setColor(colors.outline)
+            cornerRadius = dp(2).toFloat()
+        }
+        val filledTrack = GradientDrawable().apply {
+            setColor(colors.accent)
+            cornerRadius = dp(2).toFloat()
+        }
+        progressDrawable = LayerDrawable(arrayOf(backgroundTrack,
+            ScaleDrawable(filledTrack, Gravity.LEFT, 1f, -1f))).apply {
+            setId(0, android.R.id.background)
+            setId(1, android.R.id.progress)
+        }
+        max = 1000
+        progress = 0
         isIndeterminate = true
-        progressTintList = ColorStateList.valueOf(colors.accent)
-        progressBackgroundTintList = ColorStateList.valueOf(colors.outline)
     }
     private val batchStop = ui.text("停止", 14f, true).apply {
         gravity = Gravity.CENTER
@@ -117,6 +142,7 @@ internal class OrganizeWorkbenchPanel(
             batchCancel = true
             batchPhase = BatchPhase.STOPPING
             batchTitle.text = "停止中"
+            batchSubtitle.visibility = View.GONE
             isEnabled = false
             visibility = View.GONE
         }
@@ -125,7 +151,9 @@ internal class OrganizeWorkbenchPanel(
     private fun showBatchProgress(phase: BatchPhase) {
         batchPhase = phase
         batchTitle.text = if (phase == BatchPhase.PREVIEW) "预览中" else "整理中"
+        batchSubtitle.visibility = View.GONE
         batchProgress.isIndeterminate = true
+        batchProgress.progress = 0
         batchStop.isEnabled = true
         batchStop.visibility = View.VISIBLE
         batchBar.visibility = if (!atHome && activeArea == "Media")
@@ -140,11 +168,37 @@ internal class OrganizeWorkbenchPanel(
         val label = if (phase == BatchPhase.PREVIEW) "预览中" else "整理中"
         if (index != null && total != null && total in 1..999 && index in 1..total) {
             batchTitle.text = "$label · $index/$total"
-            batchProgress.isIndeterminate = false
-            batchProgress.max = total
-            batchProgress.progress = index
+            // Before confirmation, this only reports scan position.
         } else {
             batchTitle.text = label
+        }
+    }
+
+    private fun updateObjectProgress(event: MediaAutoObjectProgress) {
+        if (disposed || !batchBusy || batchCancel ||
+            batchPhase != BatchPhase.EXECUTE || event.current !in 1..event.total) return
+        batchTitle.text = "整理中 · ${event.current}/${event.total}"
+        batchSubtitle.text = when (event.operation) {
+            "mkdir_root" -> "创建分类目录中…"
+            "mkdir_work" -> "创建对象目录中…"
+            "move" -> "文件移动中…"
+            "rename" -> "对象重命名中…"
+            else -> "核验中…"
+        }
+        batchSubtitle.visibility = View.VISIBLE
+        val planned = event.plannedWrites
+        if (event.completed) {
+            batchSubtitle.text = "核验完成"
+            batchProgress.isIndeterminate = false
+            batchProgress.setProgress(1000, true)
+        } else if (planned == null) {
+            batchProgress.isIndeterminate = true
+        } else {
+            // One additional milestone is the final verified no-op GET.
+            val verified = event.verifiedWrites.coerceAtLeast(0)
+            val scaled = (verified * 1000L / (planned + 1)).toInt().coerceIn(0, 990)
+            batchProgress.isIndeterminate = false
+            batchProgress.setProgress(scaled, true)
         }
     }
 
@@ -197,7 +251,10 @@ internal class OrganizeWorkbenchPanel(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        batchRow.addView(batchTitle, LinearLayout.LayoutParams(0, dp(48), 1f))
+        batchRow.addView(batchTitle, LinearLayout.LayoutParams(-2, dp(48)))
+        batchRow.addView(batchSubtitle, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            leftMargin = dp(8)
+        })
         batchRow.addView(batchStop, LinearLayout.LayoutParams(dp(60), dp(48)))
         batchBar.addView(batchRow, LinearLayout.LayoutParams(-1, -2))
         batchBar.addView(batchProgress, LinearLayout.LayoutParams(-1, dp(4)))
@@ -697,11 +754,9 @@ internal class OrganizeWorkbenchPanel(
             WebSettings.getDefaultUserAgent(activity))
         Thread {
             val outcome = MediaAutoOrganize.run(ctx, preview, cookie, agent,
-                { batchCancel || disposed }) { message ->
-                activity.runOnUiThread {
-                    updateBatchProgress(BatchPhase.EXECUTE, message)
-                }
-            }
+                { batchCancel || disposed },
+                { event -> activity.runOnUiThread { updateObjectProgress(event) } },
+                { _ -> })
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 batchBusy = false
