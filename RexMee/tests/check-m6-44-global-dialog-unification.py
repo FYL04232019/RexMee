@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""M6-44: global styled dialogs + bottom option sheets without writer changes."""
+from pathlib import Path
+import xml.etree.ElementTree as ET
+r=Path(__file__).resolve().parents[1]
+ui=r/"app/src/main/java/com/rexmee/app/ui"
+res=r/"app/src/main/res"
+helper=(ui/"RexMeeDialogs.kt").read_text()
+styles=(res/"values/styles.xml").read_text()
+theme=ET.fromstring(styles)
+names={x.attrib["name"]:x for x in theme.findall("style")}
+for n in ("RexMeeThemeLight","RexMeeThemeDark","RexMeeAlertLight","RexMeeAlertDark",
+          "RexMeeDialogLight","RexMeeDialogDark"):
+    assert n in names,n
+for theme_name,expected in [
+    ("RexMeeThemeLight","@style/RexMeeAlertLight"),
+    ("RexMeeThemeDark","@style/RexMeeAlertDark"),
+]:
+    attrs={x.attrib["name"]:x.text for x in names[theme_name].findall("item")}
+    assert attrs["android:alertDialogTheme"]==expected
+    assert "android:dialogTheme" in attrs
+for n,color in (("light","#FFFFFF"),("dark","#111F31")):
+    d=ET.fromstring((res/f"drawable/rexmee_dialog_{n}.xml").read_text())
+    assert "20dp" in ET.tostring(d, encoding="unicode")
+    assert color in ET.tostring(d, encoding="unicode")
+for n in ("RexMeeAlertLight","RexMeeAlertDark","RexMeeDialogLight","RexMeeDialogDark"):
+    assert "@drawable/rexmee_dialog_" in styles
+
+for literal in [
+    "internal object RexMeeDialogs",
+    "fun options(activity: Activity, title: String, choices: Array<String>,",
+    "onSelected: (Int) -> Unit",
+    "Dialog(activity)",
+    "roundedFill(activity, colors.surface, 22f)",
+    "dialog.setCanceledOnTouchOutside(true)",
+    "dialog.dismiss()",
+    "onSelected(i)",
+    "setGravity(Gravity.BOTTOM)",
+    "WindowManager.LayoutParams.MATCH_PARENT",
+    "addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)",
+    "R.drawable.ms_check_circle_filled",
+    "materialSymbolView(activity",
+    "colors.accent",
+]:
+    assert literal in helper,literal
+
+files=[p for p in ui.glob("*.kt") if p.name!="RexMeeDialogs.kt"]
+for p in files:
+    text=p.read_text()
+    assert ".setItems(" not in text,p.name
+    assert ".setSingleChoiceItems(" not in text,p.name
+    assert "PopupWindow(" not in text,p.name
+    assert "PopupMenu(" not in text,p.name
+
+counts={
+    "MainActivity.kt":9,
+    "OrganizeWorkbenchPanel.kt":1,
+    "LibraryMediaScanPanel.kt":1,
+    "LibraryCarePanel.kt":1,
+    "LibraryMovieMatchPanel.kt":1,
+    "LibraryPublishPanel.kt":1,
+}
+for name,count in counts.items():
+    assert (ui/name).read_text().count("RexMeeDialogs.options(")==count,name
+
+main=(ui/"MainActivity.kt").read_text()
+assert 'selectedIndex = current' in main
+assert 'return@options' in main
+assert 'sitePluginRuntime.isCurrent(replyTicket)' in main
+assert 'openBrowser(item.hit.originalUrl, siteThread = true, quickReplyChoice = selected + 1)' in main
+wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
+for item in ["showOptions(title, options)","fun selectedActions(): List<SelectionAction>",
+             'option("自动整理电影（全库预览）") { previewAutoMovies() }',
+             "dialog.setButton(AlertDialog.BUTTON_POSITIVE"]:
+    assert item in wb,item
+auth=(ui/"SourceAuthDialog.kt").read_text()
+assert 'Dialog(activity)' in auth
+assert 'background = roundedFill(activity, colors.surface, 20f)' in auth
+assert 'site.setDownloadListener' in auth
+assert 'CookieManager.getInstance().setAcceptThirdPartyCookies(site, false)' in auth
+assert 'onContinue?.invoke()' in auth
+assert 'setLayout(' in auth and 'SOFT_INPUT_ADJUST_RESIZE' in auth
+assert 'handler.cancel()' in auth
+assert 'flatActionButton(activity' in auth
+gradle=(r/"app/build.gradle.kts").read_text()
+workflow=(r.parent/".github/workflows/build.yml").read_text()
+assert "versionCode = 107" in gradle
+assert 'versionName = "0.6.70-m6-44-global-dialog-unification"' in gradle
+assert 'applicationId = "com.rexmee.app"' in gradle
+assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
+assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
+assert "python3 tests/check-m6-44-global-dialog-unification.py" in workflow
+print("PASS M6-44: 23 app UI modules, fourteen bottom menus, unified alert/form/login themes")

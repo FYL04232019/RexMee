@@ -26,7 +26,7 @@ assert '"停用插件" else "启用插件"' in menu
 assert 'add("卸载插件")' in menu and 'add("回退插件 · v$previous")' in menu
 assert 'add("移除网页收藏")' in menu
 assert 'confirmDelete(it)' in menu and 'showSourceAuthentication(' in menu
-assert '.setItems(labels.toTypedArray())' in menu
+assert 'RexMeeDialogs.options(this, item.name, labels.toTypedArray())' in menu
 assert 'python3 tests/check-source-card-overflow.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 print("PASS source home card overflow replaces detail; all prior operations retained")

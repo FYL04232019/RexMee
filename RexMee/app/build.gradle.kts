@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 106
-        versionName = "0.6.69-m6-43-clean-refresh-and-rows"
+        versionCode = 107
+        versionName = "0.6.70-m6-44-global-dialog-unification"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
