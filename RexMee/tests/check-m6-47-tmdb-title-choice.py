@@ -65,7 +65,7 @@ for item in [
     "initialNamingLocale = item.selectedLocale",
     "startAutoMovies(preview.copy(items = approvedItems))",
     "MediaScrapeNaming.safeTitle(selectedName.title)",
-    "startAutoMovies(approved)",
+    "startAutoMovies(preview.copy(items = approvedItems))",
 ]:
     assert item in wb,item
 for item in [
