@@ -124,8 +124,13 @@ internal object MediaAutoOrganize {
             if (bound != null) {
                 candidate = null
                 originalTitle = bound.originalTitle.ifBlank { bound.title }
-                title = bound.namingTitle
-                selectedLocale = bound.namingLocale
+                title = if (bound.namingLocale.startsWith("alt-")) originalTitle
+                    else bound.namingTitle
+                selectedLocale = when {
+                    bound.namingLocale.startsWith("alt-") -> "original"
+                    bound.namingLocale.startsWith("en-") -> "en"
+                    else -> bound.namingLocale
+                }
                 year = bound.year
                 tmdbId = bound.tmdbId
             } else {
@@ -169,7 +174,7 @@ internal object MediaAutoOrganize {
                     continue
                 }
                 // For a known binding, check the complete existing step planner as well.
-                if (bound != null &&
+                if (bound != null && bound.namingTitle == canonical &&
                     QuarkMediaMaintainer.prepare(ctx, media, file, canonical, year)
                         .operation == null) {
                     skipped.add(file.path + "：已符合标准")
