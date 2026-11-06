@@ -73,8 +73,8 @@ assert 'QuarkMovieOrganizer.execute(' in pub
 assert 'QuarkLibraryPublisher.execute(' in pub
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'LibraryResourcePolicy.change(' in care
-assert 'versionCode = 108' in gradle
-assert 'versionName = "0.6.71-m6-45-single-organize-entry"' in gradle
+assert 'versionCode = 109' in gradle
+assert 'versionName = "0.6.72-m6-46-global-silent-ui"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-navigation.py' in wf
 print("PASS M6-39: nested library browser, true selection actions, unchanged guarded writers")

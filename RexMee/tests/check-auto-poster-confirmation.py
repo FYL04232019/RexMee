@@ -28,9 +28,9 @@ for token in ['private fun showCandidates(', 'posterRows.addRow(',
 for token in [
     'candidatePosterRows.addRow(body, movie, item.year,',
     'showAutoPosterConfirmation(preview, selectedTargets != null, token)',
-    'setTitle("自动识别候选 · 请人工确认")',
+    'setTitle("确认整理")',
     'sourcePath = item.source.path', 'posterToken = token',
-    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认自动执行")',
+    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")',
     'startAutoMovies(preview)',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'MediaAutoOrganize.run(ctx, preview, cookie, agent,',
@@ -41,7 +41,7 @@ assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in engine
 assert 'if (!outcome.verified) return' in engine
 assert 'private fun executeStep(' in writer
 assert 'requestMethod = "POST"' not in rows + auto + engine
-assert 'versionCode = 108' in gradle
-assert 'versionName = "0.6.71-m6-45-single-organize-entry"' in gradle
+assert 'versionCode = 109' in gradle
+assert 'versionName = "0.6.72-m6-46-global-silent-ui"' in gradle
 assert 'python3 tests/check-auto-poster-confirmation.py' in workflow
 print("PASS M6-36: shared poster identity rows, once-per-batch confirmation, unchanged guarded writer")

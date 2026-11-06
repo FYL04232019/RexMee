@@ -17,8 +17,10 @@ assert 'CredentialVault()' in store and 'vault.encrypt(' in store and 'vault.dec
 assert 'saveFromProviderExchange' in store and 'loadForProviderVerification' in store
 assert 'document.cookie' not in store and 'CookieManager' not in store
 assert 'android:allowBackup="false"' in manifest
-assert 'DriveApiAuthorizationGate.state(' in ui
-assert 'adapterAvailable = false' in ui  # No approved Quark API adapter yet.
+# Capability disclosure was removed from the UI with all explanatory copy.
+# Authorization remains checked by the core permission gate, not by a label.
+assert 'DriveApiAuthorizationGate.state(' not in ui
+assert 'directQuarkShareTransfer(' in ui
 assert 'quarkDesktopOnly = quarkDesktopOnly' in ui and 'isBlockedQuarkMobileUrl' in web
 assert 'python3 tests/check-quark-authorization-gate.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow

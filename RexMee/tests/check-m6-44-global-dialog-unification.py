@@ -36,7 +36,7 @@ for literal in [
     "dialog.dismiss()",
     "onSelected(i)",
     "setGravity(Gravity.BOTTOM)",
-    "WindowManager.LayoutParams.MATCH_PARENT",
+    "setLayout((activity.resources.displayMetrics.widthPixels).coerceAtMost(",
     "addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)",
     "R.drawable.ms_check_circle_filled",
     "materialSymbolView(activity",
@@ -84,8 +84,8 @@ assert 'handler.cancel()' in auth
 assert 'flatActionButton(activity' in auth
 gradle=(r/"app/build.gradle.kts").read_text()
 workflow=(r.parent/".github/workflows/build.yml").read_text()
-assert "versionCode = 108" in gradle
-assert 'versionName = "0.6.71-m6-45-single-organize-entry"' in gradle
+assert "versionCode = 109" in gradle
+assert 'versionName = "0.6.72-m6-46-global-silent-ui"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

@@ -24,7 +24,7 @@ for token in [
     'showAutoPosterConfirmation(preview, selectedTargets != null, token)',
     'option("自动整理电影（全库预览）") { previewAutoMovies() }',
     'scanner.autoOrganizeSelected()',
-    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认自动执行")',
+    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")',
     'MediaAutoOrganize.run(ctx, preview, cookie, agent,',
 ]:
     assert token in wb,token
@@ -41,7 +41,7 @@ for token in [
     assert token in auto,token
 assert 'option("标准目录管理")' not in wb
 assert 'requestMethod = "POST"' not in auto+wb+scanner
-assert 'versionCode = 108' in gradle
-assert 'versionName = "0.6.71-m6-45-single-organize-entry"' in gradle
+assert 'versionCode = 109' in gradle
+assert 'versionName = "0.6.72-m6-46-global-silent-ui"' in gradle
 assert 'python3 tests/check-selected-media-auto.py' in wf
 print("PASS M6-39: selected-only preview, auto poster approval and full-library option retained")
