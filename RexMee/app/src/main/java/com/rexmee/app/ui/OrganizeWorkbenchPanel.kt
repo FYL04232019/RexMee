@@ -115,11 +115,11 @@ internal class OrganizeWorkbenchPanel(
     private val batchProgress = ProgressBar(
         activity, null, android.R.attr.progressBarStyleHorizontal).apply {
         val backgroundTrack = GradientDrawable().apply {
-            setColor(colors.outline)
+            setColor(this@OrganizeWorkbenchPanel.colors.outline)
             cornerRadius = dp(2).toFloat()
         }
         val filledTrack = GradientDrawable().apply {
-            setColor(colors.accent)
+            setColor(this@OrganizeWorkbenchPanel.colors.accent)
             cornerRadius = dp(2).toFloat()
         }
         progressDrawable = LayerDrawable(arrayOf(backgroundTrack,
