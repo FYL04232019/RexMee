@@ -35,3 +35,7 @@ android {
 }
 
 // M2 uses Android WebView; no feed/WebDAV HTTP client dependency.
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
