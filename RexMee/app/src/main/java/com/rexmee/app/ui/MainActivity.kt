@@ -847,10 +847,8 @@ class MainActivity : Activity() {
         val labels = arrayOf("跟随系统", "浅色", "深色")
         val modes = RexMeeThemeMode.entries
         val current = modes.indexOf(navigationConfig.theme)
-        RexMeeDialogs.options(this, "外观主题",
-            labels.mapIndexed { index, label ->
-                (if (index == current) "✓ " else "") + label
-            }.toTypedArray()) { choice ->
+        RexMeeDialogs.options(this, "外观主题", labels,
+            selectedIndex = current) { choice ->
             if (aiBusy) { notice("请先停止正在进行的 AI 请求再切换主题"); return@options }
             val updated = navigationConfig.copy(theme = modes[choice])
             navigationPrefs.save(updated)

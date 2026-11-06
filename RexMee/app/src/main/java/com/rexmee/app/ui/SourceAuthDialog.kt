@@ -82,14 +82,18 @@ internal class SourceAuthDialog(private val activity: Activity) {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setCanceledOnTouchOutside(false)
 
+        val colors = RexMeeDialogs.palette(activity)
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(9), dp(10), dp(6))
+            background = roundedFill(activity, colors.surface, 20f)
+            clipToOutline = true
         }
 
         val title = TextView(activity).apply {
             text = "$name · 官方网页"
             textSize = 18f
+            setTextColor(colors.text)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -100,7 +104,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         fun navButton(iconRes: Int, description: String): ImageButton = ImageButton(activity).apply {
             // The actual graphic is an official Google Material Symbols Outlined vector.
             setImageResource(iconRes)
-            setColorFilter(android.graphics.Color.DKGRAY)
+            setColorFilter(colors.text)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             background = null
             contentDescription = description
@@ -179,14 +183,11 @@ internal class SourceAuthDialog(private val activity: Activity) {
         val footer = RexMeeActionRow(activity).apply {
             gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
         }
-        val cancel = Button(activity).apply {
-            text = "取消"
-            isAllCaps = false
-        }
-        val done = Button(activity).apply {
-            text = if (onContinue == null) "完成" else "完成并重试"
-            isAllCaps = false
-        }
+        val cancel = flatActionButton(activity, "取消",
+            colors.text, colors.subtle) {}
+        val done = flatActionButton(activity,
+            if (onContinue == null) "完成" else "完成并重试",
+            colors.buttonText, colors.accent) {}
         footer.addView(cancel, LinearLayout.LayoutParams(-2, dp(52)))
         footer.addView(done, LinearLayout.LayoutParams(-2, dp(52)))
         content.addView(footer, LinearLayout.LayoutParams(-1, dp(58)))
