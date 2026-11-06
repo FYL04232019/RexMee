@@ -137,7 +137,7 @@ object MediaAutoMovieQuery {
         // Keep a contiguous Han sequel digit in Chinese title, not at start of English.
         val hanMatch = han.find(prefix)
         val chinese = han.find(prefix)?.value
-        if (chinese != null) pushSequelForms(chinese)
+        if (chinese != null) push(chinese)
         val latin = if (hanMatch != null && hanMatch.range.first == 0)
             prefix.substring(hanMatch.range.last + 1).trim(' ', '.', '-', '_')
         else prefix.replace(Regex("[\\p{IsHan}·]+"), " ").trim()
