@@ -34,7 +34,7 @@ assert 'image.tmdb.org/t/p/w342' in core
 assert 'DiscoveryCategory.TRENDING' in panel
 assert 'searchResource(movie.title)' in panel and 'searchResource("")' not in panel
 assert 'This product uses the TMDB API but is not endorsed or certified by TMDB.' in tmdb_settings
-assert 'TMDB 评分，不是豆瓣评分' in tmdb_settings
+assert 'TMDB 评分，不是豆瓣评分' not in tmdb_settings  # M6-46 prohibits explanatory copy
 assert 'This product uses the TMDB API but is not endorsed or certified by TMDB.' not in panel
 assert 'TMDB 数据源设置' not in panel and '设置 TMDB 令牌' not in panel
 assert 'private fun showTmdbSettings()' in main
