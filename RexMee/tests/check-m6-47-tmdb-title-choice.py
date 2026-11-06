@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""M6-47: movie-ID-bound TMDB regional title choice, plain inline control, guarded writer."""
+from pathlib import Path
+r=Path(__file__).resolve().parents[1]
+core=r/"app/src/main/java/com/rexmee/app/core"
+ui=r/"app/src/main/java/com/rexmee/app/ui"
+storage=r/"app/src/main/java/com/rexmee/app/storage"
+titles=(core/"TmdbMovieTitles.kt").read_text()
+auto=(core/"MediaAutoOrganize.kt").read_text()
+writer=(core/"QuarkMediaMaintainer.kt").read_text()
+binding=(storage/"MediaMovieBindingStore.kt").read_text()
+rows=(ui/"MovieCandidatePosterRows.kt").read_text()
+sheet=(ui/"RexMeeDialogs.kt").read_text()
+wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
+gradle=(r/"app/build.gradle.kts").read_text()
+wf=(r.parent/".github/workflows/build.yml").read_text()
+for item in [
+    "fun load(movieId: Int, fallbackOriginal: String, token: String)",
+    "fun parse(movieId: Int, fallbackOriginal: String, body: String)",
+    "json.optInt(\"id\") == movieId",
+    "append_to_response=translations,alternative_titles",
+    "optJSONObject(\"translations\")",
+    "optJSONObject(\"alternative_titles\")",
+    '"CN", "简中（大陆）"', '"HK", "繁中（香港）"',
+    '"TW", "繁中（台湾）"', '"英文"', '"original"',
+    'requestMethod = "GET"',
+]:
+    assert item in titles,item
+for item in [
+    "initialNamingTitle: String? = null",
+    "initialNamingLocale: String = \"original\"",
+    "onNamingSelected: ((MovieTitleChoice) -> Unit)? = null",
+    'ui.caption("片名：")',
+    "setTextColor(RexMeeDialogs.palette(activity).accent)",
+    "currentTitle.setOnClickListener",
+    "TmdbMovieTitles.load(movie.id,",
+    "RexMeeDialogs.titleOptions(activity, list, locale)",
+    "currentTitle.text = choice.title",
+]:
+    assert item in rows,item
+assert "setPaintFlags" not in rows
+assert 'R.drawable.ms_radio_button_unchecked' in sheet
+assert 'R.drawable.ms_check_circle_filled' in sheet
+assert 'fun titleOptions(activity: Activity, choices: List<MovieTitleChoice>' in sheet
+assert "onSelected(choice)" in sheet
+for item in [
+    "val titleChoices = mutableMapOf<String, MovieTitleChoice>()",
+    "titleChoices[item.source.fid] = choice",
+    "initialNamingTitle = item.title",
+    "initialNamingLocale = item.selectedLocale",
+    "val approved = preview.copy(items = preview.items.map",
+    "MediaScrapeNaming.safeTitle(selectedName.title)",
+    "startAutoMovies(approved)",
+]:
+    assert item in wb,item
+for item in [
+    "val originalTitle: String",
+    'val selectedLocale: String = "original"',
+    "title = bound.namingTitle",
+    "selectedLocale = bound.namingLocale",
+    "bindings.save(file, item.candidate,",
+    "bindings.chooseNaming(file, item.tmdbId, item.year,",
+    "QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year)",
+    "if (!outcome.verified) return",
+]:
+    assert item in auto,item
+for item in [
+    "val namingTitle: String, val namingLocale: String",
+    'j.optString("namingTitle").trim().ifBlank',
+    'json.put("namingTitle", title).put("namingLocale", locale)',
+    "fun chooseNaming(file: ScannedCloudItem",
+    "bound.tmdbId != expectedId || bound.year != expectedYear",
+]:
+    assert item in binding,item
+assert "MediaScrapeNaming.safeTitle(confirmed.namingTitle)" in writer
+assert "title == englishTitle.trim() && releaseYear == confirmed.year" in writer
+assert "checkStep == step" in writer
+for read_only in (titles,rows,sheet,wb,auto,binding):
+    assert 'requestMethod = "POST"' not in read_only
+assert "versionCode = 110" in gradle
+assert 'versionName = "0.6.73-m6-47-tmdb-title-choice"' in gradle
+assert 'python3 tests/check-m6-47-tmdb-title-choice.py' in wf
+assert "REXMEE_CERT_SHA256" in wf and "apksigner" in wf
+print("PASS M6-47: inline title tap, real TMDB locale choices, selection persistence, verified writer")

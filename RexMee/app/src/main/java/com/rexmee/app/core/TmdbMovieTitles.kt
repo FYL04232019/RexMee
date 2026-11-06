@@ -33,7 +33,7 @@ internal object TmdbMovieTitles {
                 options.add(MovieTitleChoice(key, title, label))
         }
         val translations = json.optJSONObject("translations")?.optJSONArray("translations")
-        val alternatives = json.optJSONObject("alternative_titles")?.optJSONArray("titles")
+        val alternateTitles = json.optJSONObject("alternative_titles")?.optJSONArray("titles")
         fun translation(region: String, label: String) {
             if (translations == null) return
             for (i in 0 until translations.length()) {
@@ -43,20 +43,20 @@ internal object TmdbMovieTitles {
                     add("zh-" + region, label, item.optJSONObject("data")?.optString("title").orEmpty())
             }
         }
-        fun alternatives(region: String, label: String) {
-            if (alternatives == null) return
-            for (i in 0 until alternatives.length()) {
-                val item = alternatives.optJSONObject(i) ?: continue
+        fun addAlternatives(region: String, label: String) {
+            if (alternateTitles == null) return
+            for (i in 0 until alternateTitles.length()) {
+                val item = alternateTitles.optJSONObject(i) ?: continue
                 if (item.optString("iso_3166_1") == region)
                     add("alt-" + region + "-" + i, label, item.optString("title"))
             }
         }
         translation("CN", "简中（大陆）")
-        alternatives("CN", "大陆（别名）")
+        addAlternatives("CN", "大陆（别名）")
         translation("HK", "繁中（香港）")
-        alternatives("HK", "香港（别名）")
+        addAlternatives("HK", "香港（别名）")
         translation("TW", "繁中（台湾）")
-        alternatives("TW", "台湾（别名）")
+        addAlternatives("TW", "台湾（别名）")
         if (translations != null) {
             for (region in listOf("US", "GB", "CA", "AU")) {
                 for (i in 0 until translations.length()) {

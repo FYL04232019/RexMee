@@ -70,7 +70,7 @@ for forbidden in (
     assert forbidden not in ui_source,forbidden
 assert 'setTitle("确认整理")' in wb
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")' in wb
-assert "startAutoMovies(preview)" in wb
+assert "startAutoMovies(approved)" in wb
 assert "hasPending()" in wb
 assert "candidatePosterRows.addRow(body, movie, item.year," in wb
 assert "sourcePath = item.source.path" in wb
@@ -82,8 +82,8 @@ assert "setAcceptThirdPartyCookies(site, false)" in auth
 assert "handler.cancel()" in auth
 assert "site.loadUrl(target)" in auth
 
-assert "versionCode = 109" in gradle
-assert 'versionName = "0.6.72-m6-46-global-silent-ui"' in gradle
+assert "versionCode = 110" in gradle
+assert 'versionName = "0.6.73-m6-47-tmdb-title-choice"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

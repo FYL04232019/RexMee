@@ -31,7 +31,7 @@ for token in [
     'setTitle("确认整理")',
     'sourcePath = item.source.path', 'posterToken = token',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")',
-    'startAutoMovies(preview)',
+    'startAutoMovies(approved)',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'MediaAutoOrganize.run(ctx, preview, cookie, agent,',
 ]:
@@ -41,7 +41,7 @@ assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in engine
 assert 'if (!outcome.verified) return' in engine
 assert 'private fun executeStep(' in writer
 assert 'requestMethod = "POST"' not in rows + auto + engine
-assert 'versionCode = 109' in gradle
-assert 'versionName = "0.6.72-m6-46-global-silent-ui"' in gradle
+assert 'versionCode = 110' in gradle
+assert 'versionName = "0.6.73-m6-47-tmdb-title-choice"' in gradle
 assert 'python3 tests/check-auto-poster-confirmation.py' in workflow
 print("PASS M6-36: shared poster identity rows, once-per-batch confirmation, unchanged guarded writer")
