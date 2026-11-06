@@ -119,6 +119,7 @@ jobs:
           python3 tests/check-m6-49-tmdb-review.py
           python3 tests/check-m6-50-review-layout.py
           python3 tests/check-m6-51-navigation-cleanup.py
+          python3 tests/check-m6-52-compact-progress.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
