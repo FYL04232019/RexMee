@@ -2,10 +2,12 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.res.ColorStateList
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.view.Gravity
 import android.widget.FrameLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.view.View
 import android.widget.LinearLayout
@@ -86,11 +88,70 @@ internal class OrganizeWorkbenchPanel(
         },
         canSelect = { !isRunning() })
     private val browserCard = ui.panel()
-    private val batchCard = ui.panel().apply { visibility = View.GONE }
-    private val batchStatus = ui.caption("未开始自动整理")
-    private val batchStop = ui.action("停止自动整理（完成当前核验后）") {
-        batchCancel = true
-        batchStatus.text = "已请求停止；不会再次提交下一步写入"
+    // A task-only progress strip: never reserve a permanent card in Media.
+    private enum class BatchPhase { IDLE, PREVIEW, EXECUTE, STOPPING }
+    private var batchPhase = BatchPhase.IDLE
+    private val batchFraction = Regex("""\b(\d{1,3})/(\d{1,3})\b""")
+    private val batchBar = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        visibility = View.GONE
+        setPadding(dp(12), 0, dp(12), dp(8))
+    }
+    private val batchTitle = ui.text("", 14f, true).apply {
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private val batchProgress = ProgressBar(
+        activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+        isIndeterminate = true
+        progressTintList = ColorStateList.valueOf(colors.accent)
+        progressBackgroundTintList = ColorStateList.valueOf(colors.outline)
+    }
+    private val batchStop = ui.text("停止", 14f, true).apply {
+        gravity = Gravity.CENTER
+        setTextColor(colors.accent)
+        isClickable = true
+        isFocusable = true
+        contentDescription = "停止自动整理（完成当前核验后）"
+        setOnClickListener {
+            if (!batchBusy || batchCancel) return@setOnClickListener
+            batchCancel = true
+            batchPhase = BatchPhase.STOPPING
+            batchTitle.text = "停止中"
+            isEnabled = false
+            visibility = View.GONE
+        }
+    }
+
+    private fun showBatchProgress(phase: BatchPhase) {
+        batchPhase = phase
+        batchTitle.text = if (phase == BatchPhase.PREVIEW) "预览中" else "整理中"
+        batchProgress.isIndeterminate = true
+        batchStop.isEnabled = true
+        batchStop.visibility = View.VISIBLE
+        batchBar.visibility = if (!atHome && activeArea == "Media")
+            View.VISIBLE else View.GONE
+    }
+
+    private fun updateBatchProgress(phase: BatchPhase, message: String) {
+        if (disposed || !batchBusy || batchCancel || batchPhase != phase) return
+        val fraction = batchFraction.find(message)
+        val index = fraction?.groupValues?.get(1)?.toIntOrNull()
+        val total = fraction?.groupValues?.get(2)?.toIntOrNull()
+        val label = if (phase == BatchPhase.PREVIEW) "预览中" else "整理中"
+        if (index != null && total != null && total in 1..999 && index in 1..total) {
+            batchTitle.text = "$label · $index/$total"
+            batchProgress.isIndeterminate = false
+            batchProgress.max = total
+            batchProgress.progress = index
+        } else {
+            batchTitle.text = label
+        }
+    }
+
+    private fun hideBatchProgress() {
+        batchPhase = BatchPhase.IDLE
+        batchBar.visibility = View.GONE
+        batchStop.visibility = View.GONE
     }
 
     init {
@@ -132,11 +193,16 @@ internal class OrganizeWorkbenchPanel(
             })
         }
         view.addView(homeList)
-        batchCard.addView(ui.subheading("电影自动整理"))
-        batchCard.addView(batchStatus.apply { setPadding(0, dp(8), 0, dp(8)) })
-        batchCard.addView(batchStop, LinearLayout.LayoutParams(-1, dp(44)))
-        view.addView(batchCard, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(10)
+        val batchRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        batchRow.addView(batchTitle, LinearLayout.LayoutParams(0, dp(48), 1f))
+        batchRow.addView(batchStop, LinearLayout.LayoutParams(dp(60), dp(48)))
+        batchBar.addView(batchRow, LinearLayout.LayoutParams(-1, -2))
+        batchBar.addView(batchProgress, LinearLayout.LayoutParams(-1, dp(4)))
+        view.addView(batchBar, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(4)
         })
         // Like Quark Drive detail: browse files inside one native surface.
         // Entering a library is a separate screen, not a tab shown above the cards.
@@ -447,11 +513,7 @@ internal class OrganizeWorkbenchPanel(
             catch (_: Exception) { null }
         batchCancel = false
         batchBusy = true
-        batchCard.visibility = View.VISIBLE
-        batchStop.visibility = View.VISIBLE
-        batchStatus.text = if (selectedTargets == null)
-            "正在只读核对 Media 全库电影…"
-        else "正在只读核对已选资源，未选中内容不会参与…"
+        showBatchProgress(BatchPhase.PREVIEW)
         val ctx = activity.applicationContext
         Thread {
             val preview = try {
@@ -459,7 +521,7 @@ internal class OrganizeWorkbenchPanel(
                     { batchCancel || disposed },
                     { message ->
                         activity.runOnUiThread {
-                            if (!disposed) batchStatus.text = message
+                            updateBatchProgress(BatchPhase.PREVIEW, message)
                         }
                     },
                     selectedTargets)
@@ -467,8 +529,10 @@ internal class OrganizeWorkbenchPanel(
                 activity.runOnUiThread {
                     if (!disposed) {
                         batchBusy = false
-                        batchStop.visibility = View.GONE
-                        batchStatus.text = "预览失败：" + (e.message ?: "扫描或元数据异常")
+                        hideBatchProgress()
+                        RexMeeAlertBuilder(activity).setTitle("预览失败")
+                            .setMessage(e.message ?: "扫描或元数据异常")
+                            .setPositiveButton("确定", null).show()
                     }
                 }
                 return@Thread
@@ -476,14 +540,12 @@ internal class OrganizeWorkbenchPanel(
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 batchBusy = false
-                batchStop.visibility = View.GONE
+                hideBatchProgress()
                 if (batchCancel) {
-                    batchStatus.text = "已取消自动整理预览，云端没有修改"
+                    RexMeeAlertBuilder(activity).setTitle("预览已取消")
+                        .setPositiveButton("确定", null).show()
                     return@runOnUiThread
                 }
-                batchStatus.text = "预览完成：待审核 " +
-                    (preview.items.size + preview.reviews.size) +
-                    " 项；已跳过 " + preview.skipped.size + " 项"
                 showAutoPosterConfirmation(preview, selectedTargets != null, token)
 
             }
@@ -617,14 +679,14 @@ internal class OrganizeWorkbenchPanel(
         if (!guardIdle() || atHome || activeArea != "Media" ||
             preview.items.isEmpty()) return
         if (hasPending()) {
-            batchStatus.text = "有未决云端操作，请先只读核实，未执行自动整理"
+            RexMeeAlertBuilder(activity).setTitle("整理未执行")
+                .setMessage("有未决云端操作，需先核实")
+                .setPositiveButton("确定", null).show()
             return
         }
         batchCancel = false
         batchBusy = true
-        batchCard.visibility = View.VISIBLE
-        batchStop.visibility = View.VISIBLE
-        batchStatus.text = "开始逐项执行；每次仅提交一步，经云端 GET 确认后继续…"
+        showBatchProgress(BatchPhase.EXECUTE)
         // Same scan invalidation as manual writes. No previous snapshot can
         // authorize another cloud write.
         invalidateAfterCloudAction()
@@ -637,18 +699,17 @@ internal class OrganizeWorkbenchPanel(
             val outcome = MediaAutoOrganize.run(ctx, preview, cookie, agent,
                 { batchCancel || disposed }) { message ->
                 activity.runOnUiThread {
-                    if (!disposed) batchStatus.text = message
+                    updateBatchProgress(BatchPhase.EXECUTE, message)
                 }
             }
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 batchBusy = false
-                batchStop.visibility = View.GONE
+                hideBatchProgress()
                 val report = "完成 " + outcome.finished + " 项；无需处理 " +
                     outcome.unchanged + " 项；已核实云端操作 " + outcome.writes +
                     " 步。\n" + outcome.message +
                     "\n请刷新 Media 查看实际目录。"
-                batchStatus.text = report
                 RexMeeAlertBuilder(activity)
                     .setTitle(if (outcome.stopped) "自动整理已暂停" else "自动整理已结束")
                     .setMessage(report).setPositiveButton("确定", null).show()
@@ -729,7 +790,7 @@ internal class OrganizeWorkbenchPanel(
         val inDetail = selected != null || operation == Operation.ROOTS ||
             operation == Operation.RECOVERY
         homeList.visibility = if (atHome) View.VISIBLE else View.GONE
-        if (atHome) batchCard.visibility = View.GONE
+        if (atHome) batchBar.visibility = View.GONE
         browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE
         selectionCard.visibility = if (!atHome && selectedVisible) View.VISIBLE else View.GONE
         currentAction.visibility = if (atHome || operation == Operation.NONE) View.GONE else View.VISIBLE
