@@ -13,7 +13,9 @@ data class QuarkDriveEntry(
     val name: String,
     val isDirectory: Boolean,
     val sizeBytes: Long?,
-    val updatedAtMillis: Long?
+    val updatedAtMillis: Long?,
+    val parentFid: String? = null,
+    val filePath: String? = null
 )
 data class QuarkDrivePage(
     val status: QuarkWebReadStatus,
@@ -92,7 +94,12 @@ object QuarkDriveBrowser {
             val date = numberOrNull(item.opt("updated_at"))?.takeIf { it > 0 }?.let {
                 if (it < 100_000_000_000L) it * 1000L else it
             }
-            parsed.add(QuarkDriveEntry(fid, name, directory, size, date))
+            val parent = item.optString("pdir_fid").takeIf(::validFolderId)
+            val path = item.optString("file_path").takeIf {
+                it.startsWith("/") && it.length <= 2048 &&
+                    it.none { char -> char.code < 32 }
+            }
+            parsed.add(QuarkDriveEntry(fid, name, directory, size, date, parent, path))
         }
         val metadata = json.optJSONObject("metadata") ?: data?.optJSONObject("metadata")
         val total = numberOrNull(metadata?.opt("_total"))

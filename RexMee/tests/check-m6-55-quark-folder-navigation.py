@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-55: flat native Quark root and folder breadcrumbs, loaded-page search only."""
+"""M6-55: flat native Quark root and folder breadcrumbs, cloud search delegated to M6-57."""
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -56,10 +56,10 @@ assert 'view.addView(path.apply' not in drive
 assert 'view.addView(filesCard, LinearLayout.LayoutParams(-1, -2))' in drive
 assert 'ui.caption("根目录")' not in drive
 
-# Never claim global search: only actual pages already returned by GET are filtered.
-assert 'ui.input("搜索已加载文件")' in drive
-assert 'val term = searchField.text.toString().trim()' in drive
-assert 'entries.filter { term.isEmpty() || it.name.contains(term, ignoreCase = true) }' in drive
+# Whole-drive search is read-only, server-backed and paged; no local-only filtering.
+assert 'ui.input("搜索网盘文件")' in drive
+assert 'private fun scheduleSearch(input: String)' in drive
+assert 'entries.forEach(::addEntry)' in drive
 assert '.forEach(::addEntry)' in drive
 assert 'private fun renderEntries()' in drive
 assert 'renderEntries()' in drive.split('if (result.status == QuarkWebReadStatus.VERIFIED_READ)',1)[1]
@@ -73,10 +73,10 @@ assert 'items.addView(row, LinearLayout.LayoutParams(-1, -2))' in drive
 # Existing cloud-write policies, package identity and Release-only fixed signing untouched.
 for source in (main,drive):
     assert 'requestMethod = "POST"' not in source
-assert 'versionCode = 120' in build
-assert 'versionName = "0.6.83-m6-56-quark-rounded-cards"' in build
+assert 'versionCode = 121' in build
+assert 'versionName = "0.6.84-m6-57-quark-cloud-search"' in build
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-55-quark-folder-navigation.py' in wf
-print("PASS M6-55: root search, folder toolbar/breadcrumbs, flat native file list and honest paged filtering")
+print("PASS M6-55/M6-57: native folder navigation and cloud-search delegation")

@@ -37,7 +37,7 @@ for fragment in (
     'setOnClickListener { navigateTo(index) }',
     'while (stack.lastIndex > index) stack.removeAt(stack.lastIndex)',
     'onFolderChanged(if (root) rootTitle else stack.last().title, root)',
-    'entries.filter { term.isEmpty() || it.name.contains(term, ignoreCase = true) }',
+    'entries.forEach(::addEntry)',
     '.forEach(::addEntry)',
     'QuarkDriveBrowser.listFolder(fid, page, cookie, ua)',
     'if (nextPage > 1 && !hasMore) return',
@@ -53,8 +53,8 @@ assert 'updateDriveFolderToolbar(item, folderTitle, root)' in main
 # No new cloud writes or altered signing policy.
 assert 'requestMethod = "POST"' not in quark
 assert 'requestMethod = "DELETE"' not in quark
-assert 'versionCode = 120' in gradle
-assert 'versionName = "0.6.83-m6-56-quark-rounded-cards"' in gradle
+assert 'versionCode = 121' in gradle
+assert 'versionName = "0.6.84-m6-57-quark-cloud-search"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow

@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 120
-        versionName = "0.6.83-m6-56-quark-rounded-cards"
+        versionCode = 121
+        versionName = "0.6.84-m6-57-quark-cloud-search"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

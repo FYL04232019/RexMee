@@ -2,6 +2,9 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.os.Handler
+import android.os.Looper
+import android.view.inputmethod.EditorInfo
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -16,6 +19,7 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import com.rexmee.app.core.DriveWebLoginPolicy
+import com.rexmee.app.core.QuarkCloudSearch
 import com.rexmee.app.core.QuarkDriveBrowser
 import com.rexmee.app.core.QuarkDriveEntry
 import com.rexmee.app.core.QuarkWebReadStatus
@@ -45,6 +49,9 @@ internal class QuarkNativeBrowserPanel(
     private var total: Int? = null
     private val dates = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
     private var searchExpanded = false
+    private var activeQuery: String? = null
+    private val searchHandler = Handler(Looper.getMainLooper())
+    private var pendingSearch: Runnable? = null
 
     // The screen keeps its neutral canvas; each section owns one 16dp white card.
     val view = LinearLayout(activity).apply {
@@ -71,15 +78,20 @@ internal class QuarkNativeBrowserPanel(
     private val searchRow = ui.row().apply {
         gravity = Gravity.CENTER_VERTICAL
     }
-    private val searchField = ui.input("搜索已加载文件").apply {
-        contentDescription = "搜索当前文件夹中已加载的文件"
+    private val searchField = ui.input("搜索网盘文件").apply {
+        contentDescription = "搜索整个网盘"
+        imeOptions = EditorInfo.IME_ACTION_SEARCH
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                renderEntries()
+                scheduleSearch(s?.toString().orEmpty())
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+        setOnEditorActionListener { _, _, _ ->
+            submitSearch()
+            true
+        }
     }
     private val breadcrumbItems = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -100,16 +112,9 @@ internal class QuarkNativeBrowserPanel(
         (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
     init {
-        searchRow.addView(searchField, LinearLayout.LayoutParams(0, dp(48), 1f))
-        searchRow.addView(ui.iconAction(
-            com.rexmee.app.R.drawable.ms_search, "搜索已加载文件") {
-            if (searchField.text.isNullOrBlank()) {
-                focusSearch()
-            } else {
-                renderEntries()
-                hideKeyboard()
-            }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        // Root has its input; nested folders expose the same input from the toolbar.
+        // No duplicate search icon inside the field.
+        searchRow.addView(searchField, LinearLayout.LayoutParams(-1, dp(48)))
         breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))
         searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))
         filesCard.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })
@@ -147,20 +152,73 @@ internal class QuarkNativeBrowserPanel(
         }
     }
 
-    /** Root has an always-visible search field; folders reveal it from the header icon. */
+    private fun cancelPendingSearch() {
+        pendingSearch?.let { searchHandler.removeCallbacks(it) }
+        pendingSearch = null
+    }
+
+    private fun scheduleSearch(input: String) {
+        cancelPendingSearch()
+        if (disposed) return
+        val query = input.trim()
+        if (query.isEmpty()) {
+            if (activeQuery != null) {
+                activeQuery = null
+                reload()
+            }
+            return
+        }
+        if (query.length > 120) {
+            status.text = "搜索关键词不能超过120个字符"
+            status.visibility = View.VISIBLE
+            return
+        }
+        val next = Runnable {
+            pendingSearch = null
+            if (!disposed && searchField.text.toString().trim() == query &&
+                activeQuery != query) {
+                activeQuery = query
+                reload()
+            }
+        }
+        pendingSearch = next
+        searchHandler.postDelayed(next, 400L)
+    }
+
+    private fun submitSearch() {
+        cancelPendingSearch()
+        val query = searchField.text.toString().trim()
+        if (query.isBlank()) {
+            focusSearch()
+            return
+        }
+        if (query.length > 120) {
+            status.text = "搜索关键词不能超过120个字符"
+            status.visibility = View.VISIBLE
+            return
+        }
+        activeQuery = query
+        reload()
+        hideKeyboard()
+    }
+
+    /** Root input stays visible. Nested folders use the one toolbar search action. */
     fun toggleSearch() {
         if (disposed) return
         if (stack.size == 1) {
             focusSearch()
             return
         }
-        searchExpanded = !searchExpanded
-        if (!searchExpanded) {
-            searchField.setText("")
-            hideKeyboard()
+        if (searchExpanded) {
+            val wasSearching = activeQuery != null
+            resetSearchForFolderChange()
+            updateFolderChrome()
+            if (wasSearching) reload()
+        } else {
+            searchExpanded = true
+            updateFolderChrome()
+            focusSearch()
         }
-        updateFolderChrome()
-        if (searchExpanded) focusSearch()
     }
 
     private fun navigateTo(index: Int) {
@@ -172,6 +230,8 @@ internal class QuarkNativeBrowserPanel(
     }
 
     private fun resetSearchForFolderChange() {
+        cancelPendingSearch()
+        activeQuery = null
         hideKeyboard()
         searchField.setText("")
         searchExpanded = false
@@ -210,12 +270,12 @@ internal class QuarkNativeBrowserPanel(
 
     private fun renderEntries() {
         items.removeAllViews()
-        val term = searchField.text.toString().trim()
-        entries.filter { term.isEmpty() || it.name.contains(term, ignoreCase = true) }
-            .forEach(::addEntry)
+        // A query is backed only by verified cloud search pages, never local filtering.
+        entries.forEach(::addEntry)
     }
 
     fun dispose() {
+        cancelPendingSearch()
         generation++
         disposed = true
         loading = false
@@ -223,7 +283,14 @@ internal class QuarkNativeBrowserPanel(
     }
 
     fun back(): Boolean {
-        if (disposed || stack.size <= 1) return false
+        if (disposed) return false
+        if (activeQuery != null) {
+            resetSearchForFolderChange()
+            updateFolderChrome()
+            reload()
+            return true
+        }
+        if (stack.size <= 1) return false
         stack.removeAt(stack.lastIndex)
         resetSearchForFolderChange()
         updateFolderChrome()
@@ -287,6 +354,7 @@ internal class QuarkNativeBrowserPanel(
         val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
             WebSettings.getDefaultUserAgent(activity))
         val fid = stack.last().fid
+        val query = activeQuery
         val page = nextPage
         val ticket = ++generation
         loading = true
@@ -295,7 +363,8 @@ internal class QuarkNativeBrowserPanel(
         status.visibility = View.GONE
         updateControls()
         Thread {
-            val result = QuarkDriveBrowser.listFolder(fid, page, cookie, ua)
+            val result = if (query == null) QuarkDriveBrowser.listFolder(fid, page, cookie, ua)
+                else QuarkCloudSearch.search(query, page, cookie, ua)
             activity.runOnUiThread {
                 if (disposed || ticket != generation || activity.isFinishing || activity.isDestroyed) {
                     return@runOnUiThread
@@ -325,7 +394,7 @@ internal class QuarkNativeBrowserPanel(
                         QuarkWebReadStatus.REJECTED ->
                             "夸克接口拒绝读取。请检查登录状态。"
                         QuarkWebReadStatus.UNEXPECTED_RESPONSE ->
-                            "文件列表格式异常，未能展示结果。"
+                            "网盘接口返回了无法识别的数据。"
                         QuarkWebReadStatus.NETWORK_FAILURE ->
                             "网络请求失败，请点击刷新。"
                         QuarkWebReadStatus.VERIFIED_READ -> "读取完成"
@@ -335,6 +404,54 @@ internal class QuarkNativeBrowserPanel(
                 }
                 updateControls()
                 onBusyChanged(false)
+            }
+        }.start()
+    }
+
+    private fun openSearchResult(entry: QuarkDriveEntry) {
+        if (disposed || loading) return
+        val target = if (entry.isDirectory) entry.fid else entry.parentFid
+        if (target == null || !QuarkDriveBrowser.validFolderId(target)) {
+            status.text = "该搜索结果缺少可核实的所在目录信息"
+            status.visibility = View.VISIBLE
+            return
+        }
+        if (target == "0") {
+            stack.clear()
+            stack.add(Folder("0", "根目录"))
+            resetSearchForFolderChange()
+            updateFolderChrome()
+            reload()
+            return
+        }
+        if (!enabled()) return
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        val ticket = ++generation
+        loading = true
+        updateControls()
+        onBusyChanged(true)
+        Thread {
+            val folders = QuarkCloudSearch.folderPath(target, cookie, ua)
+            activity.runOnUiThread {
+                if (disposed || ticket != generation || activity.isFinishing || activity.isDestroyed)
+                    return@runOnUiThread
+                loading = false
+                if (folders == null || folders.lastOrNull()?.fid != target) {
+                    status.text = "无法核实真实目录，未执行跳转"
+                    status.visibility = View.VISIBLE
+                    updateControls()
+                    onBusyChanged(false)
+                } else {
+                    stack.clear()
+                    stack.add(Folder("0", "根目录"))
+                    folders.forEach { stack.add(Folder(it.fid, it.name)) }
+                    resetSearchForFolderChange()
+                    updateFolderChrome()
+                    reload()
+                }
             }
         }.start()
     }
@@ -387,14 +504,23 @@ internal class QuarkNativeBrowserPanel(
                 (date(entry.updatedAtMillis)?.let { " · " + it } ?: "")
         }
         if (detail.isNotBlank()) texts.addView(ui.caption(detail))
+        if (activeQuery != null && !entry.filePath.isNullOrBlank()) {
+            texts.addView(ui.caption(entry.filePath))
+        }
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
         if (entry.isDirectory) {
             row.addView(materialSymbolView(activity,
                 com.rexmee.app.R.drawable.ms_chevron_right, colors.secondaryText),
                 LinearLayout.LayoutParams(dp(20), dp(32)))
-            row.setOnClickListener { enter(entry) }
+            row.setOnClickListener {
+                if (activeQuery != null) openSearchResult(entry) else enter(entry)
+            }
         } else {
             row.setOnClickListener {
+                if (activeQuery != null) {
+                    openSearchResult(entry)
+                    return@setOnClickListener
+                }
                 RexMeeAlertBuilder(activity).setTitle(entry.name)
                     .setMessage("文件大小：" + fileSize(entry.sizeBytes) +
                         (date(entry.updatedAtMillis)?.let { "\n更新时间：" + it } ?: "") +
