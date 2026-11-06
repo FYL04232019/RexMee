@@ -621,7 +621,6 @@ internal class LibraryMediaScanPanel(
         }
         row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))
         host.addView(row)
-        host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
     }
 
     private fun addItem(host: LinearLayout, item: ScannedCloudItem) {
@@ -676,7 +675,6 @@ internal class LibraryMediaScanPanel(
             line.setOnClickListener { onMediaFileTap(item) }
         }
         host.addView(line)
-        host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
     }
 
     private fun addPreview(s: ScanSuggestion) {

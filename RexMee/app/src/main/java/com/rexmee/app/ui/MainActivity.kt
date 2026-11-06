@@ -323,12 +323,8 @@ class MainActivity : Activity() {
                 isIndeterminate = true
                 indeterminateTintList = ColorStateList.valueOf(palette.accent)
             }
-            addView(progress, LinearLayout.LayoutParams(dp(18), dp(18)).apply {
-                rightMargin = dp(8)
-            })
-            addView(label("正在刷新当前页面…", 12f).apply {
-                setTextColor(palette.secondaryText)
-            })
+            // Spinner-only indicator: no extra text or trailing spacing.
+            addView(progress, LinearLayout.LayoutParams(dp(18), dp(18)))
         }
         home.addView(pullRefreshHint, LinearLayout.LayoutParams(-1, dp(38)))
         content = column().apply { setPadding(dp(18), dp(10), dp(18), dp(24)) }
