@@ -46,10 +46,27 @@ internal class QuarkNativeBrowserPanel(
     private val dates = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
     private var searchExpanded = false
 
+    // The screen keeps its neutral canvas; each section owns one 16dp white card.
     val view = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(colors.surface)
-        setPadding(dp(18), dp(8), dp(18), dp(20))
+        setPadding(0, dp(8), 0, dp(20))
+    }
+    private val breadcrumbCard = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundedFill(activity, colors.surface, 16f)
+        setPadding(dp(16), dp(8), dp(16), dp(8))
+        visibility = View.GONE
+    }
+    private val searchCard = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundedFill(activity, colors.surface, 16f)
+        setPadding(dp(12), dp(12), dp(12), dp(12))
+    }
+    private val filesCard = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        background = roundedFill(activity, colors.surface, 16f)
+        setPadding(dp(16), dp(12), dp(16), dp(16))
+        minimumHeight = dp(84)
     }
     private val searchRow = ui.row().apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -71,8 +88,8 @@ internal class QuarkNativeBrowserPanel(
     private val breadcrumb = HorizontalScrollView(activity).apply {
         isHorizontalScrollBarEnabled = false
         visibility = View.GONE
-        background = roundedFill(activity, colors.subtle, 12f)
-        setPadding(dp(12), 0, dp(12), 0)
+        // White path card is the sole path background; no nested grey-blue pill.
+        setPadding(0, 0, 0, 0)
         addView(breadcrumbItems)
     }
     private val status = ui.caption("").apply { visibility = View.GONE }
@@ -93,17 +110,21 @@ internal class QuarkNativeBrowserPanel(
                 hideKeyboard()
             }
         }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        view.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            bottomMargin = dp(12)
-        })
-        view.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            bottomMargin = dp(12)
-        })
-        view.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })
-        view.addView(items)
-        view.addView(moreButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
+        breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))
+        searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))
+        filesCard.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })
+        filesCard.addView(items)
+        filesCard.addView(moreButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
             topMargin = dp(8)
         })
+        // Root: search + files; child: path + files (search expands only on demand).
+        view.addView(breadcrumbCard, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        })
+        view.addView(searchCard, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        })
+        view.addView(filesCard, LinearLayout.LayoutParams(-1, -2))
         updateFolderChrome()
         updateControls()
     }
@@ -158,8 +179,9 @@ internal class QuarkNativeBrowserPanel(
 
     private fun updateFolderChrome() {
         val root = stack.size == 1
-        searchRow.visibility = if (root || searchExpanded) View.VISIBLE else View.GONE
-        breadcrumb.visibility = if (root) View.GONE else View.VISIBLE
+        searchCard.visibility = if (root || searchExpanded) View.VISIBLE else View.GONE
+        breadcrumbCard.visibility = if (root) View.GONE else View.VISIBLE
+        breadcrumb.visibility = breadcrumbCard.visibility
         breadcrumbItems.removeAllViews()
         if (!root) stack.forEachIndexed { index, folder ->
             if (index > 0) {

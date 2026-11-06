@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 119
-        versionName = "0.6.82-m6-55-quark-folder-navigation"
+        versionCode = 120
+        versionName = "0.6.83-m6-56-quark-rounded-cards"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

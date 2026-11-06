@@ -123,6 +123,7 @@ jobs:
           python3 tests/check-m6-53-object-progress.py
           python3 tests/check-m6-54-centered-loading.py
           python3 tests/check-m6-55-quark-folder-navigation.py
+          python3 tests/check-m6-56-quark-rounded-cards.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

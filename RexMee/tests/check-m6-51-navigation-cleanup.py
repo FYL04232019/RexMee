@@ -45,7 +45,7 @@ assert 'ui.action("刷新")' not in quark
 assert 'view.addView(toolbar)' not in quark
 assert 'items.addView(ui.divider()' not in quark
 assert 'items.addView(row, LinearLayout.LayoutParams(-1, -2))' in quark
-assert 'view.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44))' in quark
+assert 'breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))' in quark
 assert 'private fun navigateTo(index: Int)' in quark
 assert 'updateFolderChrome()' in quark
 
@@ -62,8 +62,8 @@ assert 'actionIcon = com.rexmee.app.R.drawable.ms_more_horiz' in detail
 for source in (main, wb, quark):
     assert 'requestMethod = "POST"' not in source
 
-assert 'versionCode = 119' in gradle
-assert 'versionName = "0.6.82-m6-55-quark-folder-navigation"' in gradle
+assert 'versionCode = 120' in gradle
+assert 'versionName = "0.6.83-m6-56-quark-rounded-cards"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

@@ -14,7 +14,7 @@ detail = main.split("private fun showDriveDetail(item: DriveHomeItem) {",1)[1].s
 toolbar = main.split("private fun updateDriveFolderToolbar(",1)[1].split(
     "private fun showDriveDetail(",1)[0]
 
-# No redundant cloud-domain, duplicate native heading or outer rounded card.
+# No redundant domain or heading; the native browser now owns two distinct rounded cards.
 assert 'ui.subheading("网盘文件 · 原生浏览")' not in detail
 assert 'content.addView(nativeBrowser.view, LinearLayout.LayoutParams(-1, -2))' in detail
 assert 'val panel = ui.panel()' in detail.split("} else {",1)[1]
@@ -39,19 +39,21 @@ for expected in (
     'private val stack = mutableListOf(Folder("0", "根目录"))',
     'private val breadcrumb = HorizontalScrollView(activity).apply',
     'breadcrumbItems.addView(part, LinearLayout.LayoutParams(-2, dp(44)))',
-    'breadcrumb.visibility = if (root) View.GONE else View.VISIBLE',
+    'breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))',
+    'breadcrumbCard.visibility = if (root) View.GONE else View.VISIBLE',
     'if (index < stack.lastIndex)',
     'setOnClickListener { navigateTo(index) }',
     'while (stack.lastIndex > index) stack.removeAt(stack.lastIndex)',
     'onFolderChanged(if (root) rootTitle else stack.last().title, root)',
     'private fun resetSearchForFolderChange()',
-    'searchRow.visibility = if (root || searchExpanded) View.VISIBLE else View.GONE',
+    'searchCard.visibility = if (root || searchExpanded) View.VISIBLE else View.GONE',
     'fun toggleSearch()',
     'private fun focusSearch()',
     'private fun hideKeyboard()',
 ):
     assert expected in drive, expected
 assert 'view.addView(path.apply' not in drive
+assert 'view.addView(filesCard, LinearLayout.LayoutParams(-1, -2))' in drive
 assert 'ui.caption("根目录")' not in drive
 
 # Never claim global search: only actual pages already returned by GET are filtered.
@@ -71,8 +73,8 @@ assert 'items.addView(row, LinearLayout.LayoutParams(-1, -2))' in drive
 # Existing cloud-write policies, package identity and Release-only fixed signing untouched.
 for source in (main,drive):
     assert 'requestMethod = "POST"' not in source
-assert 'versionCode = 119' in build
-assert 'versionName = "0.6.82-m6-55-quark-folder-navigation"' in build
+assert 'versionCode = 120' in build
+assert 'versionName = "0.6.83-m6-56-quark-rounded-cards"' in build
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
