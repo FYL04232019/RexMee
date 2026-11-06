@@ -57,7 +57,6 @@ internal class OrganizeWorkbenchPanel(
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
     private val status = ui.caption("")
     private val homeList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val backToResources = ui.backAction("资源列表") { returnToResources() }
     private val selectionCard = ui.panel()
     private val selectionText = ui.text("", 14f, true)
     private val currentAction = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -144,9 +143,6 @@ internal class OrganizeWorkbenchPanel(
         browserCard.addView(scanner.view)
         view.addView(browserCard, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(4)
-        })
-        view.addView(backToResources, LinearLayout.LayoutParams(-1, dp(42)).apply {
-            topMargin = dp(12)
         })
         selectionCard.addView(selectionText)
         selectionCard.addView(status.apply { setPadding(0, dp(7), 0, dp(5)) })
@@ -735,7 +731,6 @@ internal class OrganizeWorkbenchPanel(
         homeList.visibility = if (atHome) View.VISIBLE else View.GONE
         if (atHome) batchCard.visibility = View.GONE
         browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE
-        backToResources.visibility = if (!atHome && inDetail) View.VISIBLE else View.GONE
         selectionCard.visibility = if (!atHome && selectedVisible) View.VISIBLE else View.GONE
         currentAction.visibility = if (atHome || operation == Operation.NONE) View.GONE else View.VISIBLE
         val maintenancePending = QuarkMediaMaintainer.hasPending(activity.applicationContext)

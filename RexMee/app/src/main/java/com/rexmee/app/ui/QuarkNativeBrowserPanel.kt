@@ -40,18 +40,12 @@ internal class QuarkNativeBrowserPanel(
     private val path = ui.caption("根目录")
     private val status = ui.caption("准备读取文件…")
     private val items = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val backButton: Button = ui.action("‹ 上一级") { back() }
-    private val refreshButton: Button = ui.action("刷新") { refresh() }
     private val moreButton: Button = ui.action("加载更多") { loadNext() }
 
     private fun dp(value: Int) =
         (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
     init {
-        val toolbar = ui.row()
-        toolbar.addView(backButton, LinearLayout.LayoutParams(0, dp(44), 1f))
-        toolbar.addView(refreshButton, LinearLayout.LayoutParams(0, dp(44), 1f))
-        view.addView(toolbar)
         view.addView(path.apply { setPadding(0, dp(8), 0, dp(8)) })
         view.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })
         view.addView(items)
@@ -93,11 +87,7 @@ internal class QuarkNativeBrowserPanel(
         return true
     }
 
-    private fun refresh() { refreshCurrentFolder() }
-
     private fun updateControls() {
-        backButton.isEnabled = !disposed && stack.size > 1
-        refreshButton.isEnabled = !disposed
         path.text = stack.joinToString(" / ") { it.title }
         moreButton.visibility =
             if (!disposed && hasMore && !loading) View.VISIBLE else View.GONE
@@ -239,7 +229,6 @@ internal class QuarkNativeBrowserPanel(
             }
         }
         items.addView(row, LinearLayout.LayoutParams(-1, -2))
-        items.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
     }
 }
 

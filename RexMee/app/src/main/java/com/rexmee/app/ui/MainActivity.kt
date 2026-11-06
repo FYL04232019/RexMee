@@ -238,7 +238,7 @@ class MainActivity : Activity() {
                     Toast.LENGTH_SHORT).show()
             activeTab == RexMeeDestinations.ORGANIZE &&
                 activeOrganizeWorkbench?.navigateBack() == true -> Unit
-            activeDriveDetail != null -> if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
+            activeDriveDetail != null -> navigateDriveBack()
             activeTab == RexMeeDestinations.SEARCH && !discoveryMode && siteDetailId != null ->
                 showTab(RexMeeDestinations.SEARCH)
             activeTab == RexMeeDestinations.SEARCH && !discoveryMode -> {
@@ -1173,6 +1173,12 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Shared toolbar and Android Back: parent folder first, drive home at root. */
+    private fun navigateDriveBack() {
+        if (activeDriveDetail == null) return
+        if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
+    }
+
     /** Native detail shell, never an HTML mirror. File operations require a provider. */
     private fun showDriveDetail(item: DriveHomeItem) {
         activeQuarkVerificationStatus = null
@@ -1183,7 +1189,7 @@ class MainActivity : Activity() {
         val ui = HubWidgets(this, palette)
         activeDriveDetail = item
         setToolbar(item.name,
-            back = { showTab(RexMeeDestinations.DRIVES) },
+            back = { navigateDriveBack() },
             actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
             actionLabel = "网盘操作") { showDriveActions(item) }
         content.removeAllViews()
