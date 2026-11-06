@@ -18,14 +18,29 @@ for item in [
     "fun load(movieId: Int, fallbackOriginal: String, token: String)",
     "fun parse(movieId: Int, fallbackOriginal: String, body: String)",
     "json.optInt(\"id\") == movieId",
-    "append_to_response=translations,alternative_titles",
+    "append_to_response=translations",
     "optJSONObject(\"translations\")",
-    "optJSONObject(\"alternative_titles\")",
-    '"CN", "简中（大陆）"', '"HK", "繁中（香港）"',
-    '"TW", "繁中（台湾）"', '"英文"', '"original"',
+    'translation("zh", listOf("CN"), "zh-CN", "简体中文")',
+    'translation("zh", listOf("TW"), "zh-TW", "繁体中文（台湾）")',
+    'translation("zh", listOf("HK"), "zh-HK", "繁体中文（香港）")',
+    'translation("en", listOf("US", "GB", "CA", "AU"), "en", "英文")',
+    '"original"',
     'requestMethod = "GET"',
 ]:
     assert item in titles,item
+assert "alternative_titles" not in titles
+assert "addAlternatives" not in titles
+expected_order = [
+    'add("original",',
+    'translation("en",',
+    'translation("zh", listOf("CN")',
+    'translation("zh", listOf("TW")',
+    'translation("zh", listOf("HK")',
+]
+assert [titles.index(marker) for marker in expected_order] == sorted(
+    titles.index(marker) for marker in expected_order)
+assert "bound.namingLocale.startsWith(\"alt-\")" in auto
+assert 'bound.namingLocale.startsWith("en-")' in auto
 for item in [
     "initialNamingTitle: String? = null",
     "initialNamingLocale: String = \"original\"",
@@ -77,8 +92,8 @@ assert "title == englishTitle.trim() && releaseYear == confirmed.year" in writer
 assert "checkStep == step" in writer
 for read_only in (titles,rows,sheet,wb,auto,binding):
     assert 'requestMethod = "POST"' not in read_only
-assert "versionCode = 110" in gradle
-assert 'versionName = "0.6.73-m6-47-tmdb-title-choice"' in gradle
+assert "versionCode = 111" in gradle
+assert 'versionName = "0.6.74-m6-47-primary-titles"' in gradle
 assert 'python3 tests/check-m6-47-tmdb-title-choice.py' in wf
 assert "REXMEE_CERT_SHA256" in wf and "apksigner" in wf
 print("PASS M6-47: inline title tap, real TMDB locale choices, selection persistence, verified writer")
