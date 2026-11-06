@@ -40,7 +40,8 @@ internal class LibraryPublishPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
-    private val onCloudMutation: () -> Unit = {}
+    private val onCloudMutation: () -> Unit = {},
+    private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -49,7 +50,8 @@ internal class LibraryPublishPanel(
     private var source: ScannedCloudItem? = null
     private var target: ScannedCloudItem? = null
     private var category: PublishMediaType? = null
-    private val movieMatch = LibraryMovieMatchPanel(activity, ui, colors) { refresh() }
+    private val movieMatch = LibraryMovieMatchPanel(activity, ui, colors,
+        onChanged = { refresh() }, onBusyChanged = onBusyChanged)
     private val sourceText = ui.caption("来源：未选择")
     private val categoryText = ui.caption("分类：待确认")
     private val targetText = ui.caption("目标：待选择现有 Media 目录")
@@ -127,12 +129,7 @@ internal class LibraryPublishPanel(
         target = null
         category = null
         approved.isChecked = false
-        status.text = if (snapshot.jointlyScanned &&
-            snapshot.library.complete && snapshot.media.complete)
-            "双库已同次扫描，可审核后人工上架。"
-        else if (snapshot.library.complete)
-            "Library 已扫描，可做 TMDB 识别；上架前必须点击「扫描全部」。"
-        else "Library 未完整扫描，请先扫描 Library 或全部。"
+        status.text = if (snapshot.library.complete) "" else "Library 扫描未完成"
         refresh()
     }
 

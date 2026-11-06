@@ -25,7 +25,8 @@ internal class MediaMaintenancePanel(
     private val colors: RexMeeColors,
     private val onCloudMutation: () -> Unit = {},
     private val onFileSelected: (String) -> Unit = {},
-    private val embedded: Boolean = false
+    private val embedded: Boolean = false,
+    private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -41,7 +42,7 @@ internal class MediaMaintenancePanel(
     private var shown = 0
     private val pageSize = 24
     val view = ui.panel()
-    private val status = ui.caption("未扫描")
+    private val status = ui.caption("").apply { visibility = View.GONE }
     private val summary = ui.caption("")
     private val selection = ui.caption("未选择")
     private val planText = ui.caption("")
@@ -144,6 +145,7 @@ internal class MediaMaintenancePanel(
     fun dispose() {
         generation++
         disposed = true
+        onBusyChanged(false)
         posterRows.dispose()
     }
     fun isRunning() = busy || lookupBusy
@@ -181,9 +183,10 @@ internal class MediaMaintenancePanel(
         selected = null
         generation++ // invalidate a pending TMDB search for an earlier cloud snapshot
         lookupBusy = false
-        if (area.complete && area.name == "Media") {
-            status.text = "已取得本次完整的 Media 扫描。请逐项选择进行规范化。"
-        } else status.text = "Media 扫描不完整，正式整理已禁止。"
+        onBusyChanged(false)
+        status.text = if (area.complete && area.name == "Media") "" else "扫描未完成"
+        status.visibility = if (area.complete && area.name == "Media")
+            View.GONE else View.VISIBLE
         englishName.setText("")
         year.setText("")
         manualMode = false
@@ -221,6 +224,7 @@ internal class MediaMaintenancePanel(
         if (disposed || busy || media?.entries?.contains(file) != true) return
         generation++
         lookupBusy = false
+        onBusyChanged(false)
         selected = file
         onFileSelected(file.fid)
         val hints = MediaAutoMovieQuery.infer(
@@ -287,6 +291,7 @@ internal class MediaMaintenancePanel(
         if (term.isBlank() || term.length > 180 ||
             requestedYear == null || requestedYear !in 1900..2099) {
             status.text = "请修正 TMDB 搜索关键词和四位年份"
+            status.visibility = View.VISIBLE
             manualMode = true
             renderSearchMode()
             return
@@ -301,20 +306,23 @@ internal class MediaMaintenancePanel(
             queries.isEmpty() || yearHint !in 1900..2099) return
         if (!discoverySettings.configured()) {
             status.text = "未配置 TMDB Token，请先到设置 → TMDB"
+            status.visibility = View.VISIBLE
             manualMode = true
             renderSearchMode()
             return
         }
         val token = try { discoverySettings.token() } catch (_: Exception) {
             status.text = "TMDB Token 无法读取，请检查设置"
+            status.visibility = View.VISIBLE
             manualMode = true
             renderSearchMode()
             return
         }
         val ticket = ++generation
         lookupBusy = true
-        status.text = if (automatic) "已从文件名识别片名和年份，正在自动搜索 TMDB…"
-                      else "正在按修改后的关键词搜索 TMDB…"
+        onBusyChanged(true)
+        status.text = ""
+        status.visibility = View.GONE
         refresh()
         Thread {
             val byId = LinkedHashMap<Int, DiscoveryTitle>()
@@ -346,8 +354,10 @@ internal class MediaMaintenancePanel(
             activity.runOnUiThread {
                 if (!selectionValid(file, ticket)) return@runOnUiThread
                 lookupBusy = false
+                onBusyChanged(false)
                 refresh()
                 if (ranked.isEmpty()) {
+                    status.visibility = View.VISIBLE
                     status.text = when (failure) {
                         DiscoveryFailure.AUTH -> "TMDB Token 无效或未授权，请到设置中检查"
                         DiscoveryFailure.RATE_LIMIT -> "TMDB 请求受限，请稍后手动搜索"
@@ -358,8 +368,8 @@ internal class MediaMaintenancePanel(
                     manualMode = true
                     renderSearchMode()
                 } else {
-                    status.text = "已找到 " + ranked.size +
-                        " 个 TMDB 候选，请选择正确作品；尚未自动绑定"
+                    status.text = ""
+                    status.visibility = View.GONE
                     showCandidates(file, ticket, yearHint, ranked, automatic)
                 }
             }

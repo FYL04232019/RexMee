@@ -36,7 +36,7 @@ assert 'if (scanner.selectionActive())' in wb
 assert 'scanner.clearSelection()' in wb
 assert 'selectedResources == null || selectedResources.any' in auto
 assert 'file.path.startsWith(picked.path + "/")' in auto
-assert 'versionCode = 117' in build
-assert 'versionName = "0.6.80-m6-53-object-progress"' in build
+assert 'versionCode = 118' in build
+assert 'versionName = "0.6.81-m6-54-centered-loading"' in build
 assert 'python3 tests/check-long-press-organize.py' in workflow
 print("PASS M6-39: always-visible selection circles, folder tap intact, selected-only auto guarded")

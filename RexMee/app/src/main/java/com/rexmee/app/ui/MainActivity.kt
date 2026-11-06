@@ -134,11 +134,22 @@ class MainActivity : Activity() {
     private var gestureStartY = 0f
     private lateinit var aiSettings: AiSettingsStore
     private lateinit var homeScroll: ScrollView
-    private lateinit var pullRefreshHint: LinearLayout
+    private lateinit var loadingOverlay: FrameLayout
+    private val busyOwners = mutableSetOf<Any>()
+    private fun loadingSink(): (Boolean) -> Unit {
+        val owner = Any()
+        return { busy ->
+            if (busy) busyOwners.add(owner) else busyOwners.remove(owner)
+            updateLoadingOverlay()
+        }
+    }
+    private fun updateLoadingOverlay() {
+        if (::loadingOverlay.isInitialized)
+            loadingOverlay.visibility = if (busyOwners.isEmpty()) View.GONE else View.VISIBLE
+    }
     private var pullStartInScroll = false
     private var pullStartedAtTop = false
     private var lastPullRefreshAt = 0L
-    private var pullHintGeneration = 0
     private var activeSearchRefresh: (() -> Unit)? = null
     private lateinit var navigationPrefs: NavigationPreferences
     private var navigationConfig = NavigationPolicy.default
@@ -314,26 +325,17 @@ class MainActivity : Activity() {
         }
         header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(48)))
         home.addView(header, LinearLayout.LayoutParams(-1, dp(60)))
-        pullRefreshHint = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            visibility = View.GONE
-            setBackgroundColor(palette.background)
-            val progress = ProgressBar(this@MainActivity).apply {
-                isIndeterminate = true
-                indeterminateTintList = ColorStateList.valueOf(palette.accent)
-            }
-            // Spinner-only indicator: no extra text or trailing spacing.
-            addView(progress, LinearLayout.LayoutParams(dp(18), dp(18)))
-        }
-        home.addView(pullRefreshHint, LinearLayout.LayoutParams(-1, dp(38)))
         content = column().apply { setPadding(dp(18), dp(10), dp(18), dp(24)) }
         homeScroll = ScrollView(this).apply {
             clipToPadding = false
             addView(content)
             setBackgroundColor(palette.background)
         }
-        home.addView(homeScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val contentHost = FrameLayout(this)
+        contentHost.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
+        loadingOverlay = centeredLoadingLayer(this, palette)
+        contentHost.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
+        home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
         val edge = View(this).apply { setBackgroundColor(palette.outline) }
         home.addView(edge, LinearLayout.LayoutParams(-1, dp(1)))
         // Floating Quark-like action panel. Bottom destinations are hidden only
@@ -594,15 +596,6 @@ class MainActivity : Activity() {
             ev.rawY >= xy[1] && ev.rawY < xy[1] + homeScroll.height
     }
 
-    private fun showPullRefreshHint() {
-        val ticket = ++pullHintGeneration
-        pullRefreshHint.visibility = View.VISIBLE
-        pullRefreshHint.postDelayed({
-            if (ticket == pullHintGeneration && !isFinishing && !isDestroyed)
-                pullRefreshHint.visibility = View.GONE
-        }, 1500L)
-    }
-
     /** Route a pull to the existing read-only/page-only operation.
      * A pull never posts a cloud write, sends AI, replies or starts login.
      */
@@ -709,8 +702,7 @@ class MainActivity : Activity() {
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - lastPullRefreshAt > 1000L) {
                         lastPullRefreshAt = now
-                        if (refreshCurrentScreen()) showPullRefreshHint()
-                        else Toast.makeText(this,
+                        if (!refreshCurrentScreen()) Toast.makeText(this,
                             "当前操作进行中或已选择资源，请完成后刷新",
                             Toast.LENGTH_SHORT).show()
                     }
@@ -755,6 +747,8 @@ class MainActivity : Activity() {
         activeQuarkBrowser = null
         quarkWebReadGeneration++
         quarkWebReadBusy = false
+        busyOwners.clear()
+        updateLoadingOverlay()
         if (index !in RexMeeDestinations.all) return
         val switched = index != activeTab
         activeTab = index
@@ -1204,7 +1198,7 @@ class MainActivity : Activity() {
             
             nativeBrowser = QuarkNativeBrowserPanel(this, ui, {
                 item.pluginId?.let { drivePluginStore.isEnabled(it) } ?: true
-            }, palette)
+            }, palette, onBusyChanged = loadingSink())
             activeQuarkBrowser = nativeBrowser
             panel.addView(nativeBrowser.view)
         }
@@ -2770,11 +2764,12 @@ class MainActivity : Activity() {
     private fun showSearch() {
         if (discoveryMode) {
             activeSearchRefresh = null
-            val panel = DiscoveryPanel(this, palette, discoverySettings) { title ->
-                siteQuery = title
-                discoveryMode = false
-                showTab(RexMeeDestinations.SEARCH)
-            }
+            val panel = DiscoveryPanel(this, palette, discoverySettings,
+                searchResource = { title ->
+                    siteQuery = title
+                    discoveryMode = false
+                    showTab(RexMeeDestinations.SEARCH)
+                }, onBusyChanged = loadingSink())
             activeDiscoveryPanel = panel
             panel.attach(content)
             return
@@ -2852,7 +2847,8 @@ class MainActivity : Activity() {
             row.addView(ui.text("搜索结果", 17f, true), LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(ui.caption("本页 ${siteItems.size} 条 · ${activePluginName()}"))
             content.addView(row, LinearLayout.LayoutParams(-1, dp(42)))
-        } else if (siteStatus.isNotBlank()) {
+        } else if (siteStatus.isNotBlank() &&
+            !siteStatus.contains("正在") && !siteStatus.contains("已解析")) {
             val status = ui.panel()
             status.addView(ui.caption(siteStatus))
             content.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
@@ -2899,6 +2895,7 @@ class MainActivity : Activity() {
         // Same route grammar as Drive: card-based home -> toolbar-backed detail.
         lateinit var workbench: OrganizeWorkbenchPanel
         workbench = OrganizeWorkbenchPanel(this, palette,
+            onBusyChanged = loadingSink(),
             onPageChanged = { area ->
                 if (area == null) {
                     setToolbar("整理")

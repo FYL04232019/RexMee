@@ -15,7 +15,8 @@ internal class LibraryMovieMatchPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
-    private val onChanged: () -> Unit
+    private val onChanged: () -> Unit,
+    private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private val settings = DiscoverySettingsStore(activity.applicationContext)
     private val bindings = LibraryMovieBindingStore(activity.applicationContext)
@@ -25,7 +26,7 @@ internal class LibraryMovieMatchPanel(
     private var selected: ScannedCloudItem? = null
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val info = ui.caption("未选择电影")
-    private val feedback = ui.caption("")
+    private val feedback = ui.caption("").apply { visibility = View.GONE }
     private val searchButton = ui.action("TMDB · 搜索电影（只读）") { start() }
     private val clearButton = ui.action("解除本机 TMDB 绑定") { clear() }
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
@@ -41,13 +42,15 @@ internal class LibraryMovieMatchPanel(
         render()
     }
 
-    fun dispose() { generation++; disposed = true }
+    fun dispose() { generation++; disposed = true; onBusyChanged(false) }
 
     fun selectSource(file: ScannedCloudItem?) {
         generation++ // Discard responses/dialogs for the previous source.
         loading = false
+        onBusyChanged(false)
         selected = file
         feedback.text = ""
+        feedback.visibility = View.GONE
         render()
     }
 
@@ -89,16 +92,20 @@ internal class LibraryMovieMatchPanel(
         val inferred = MediaNaming.movieIdentity(file.name) ?: return
         if (disposed || loading) return
         if (!settings.configured()) {
-            feedback.text = "请先在「设置 → TMDB」配置 Read Access Token。"
+            feedback.text = "请先配置 TMDB Token"
+            feedback.visibility = View.VISIBLE
             return
         }
         val token = try { settings.token() } catch (_: Exception) {
-            feedback.text = "TMDB 令牌无法读取，请检查设置。"
+            feedback.text = "TMDB Token 无法读取"
+            feedback.visibility = View.VISIBLE
             return
         }
         val ticket = ++generation
         loading = true
-        feedback.text = "正在通过 TMDB GET 只读查询电影候选…"
+        onBusyChanged(true)
+        feedback.text = ""
+        feedback.visibility = View.GONE
         render()
         Thread {
             val result = try {
@@ -113,7 +120,9 @@ internal class LibraryMovieMatchPanel(
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 loading = false
                 render()
+                onBusyChanged(false)
                 if (result.second != null) {
+                    feedback.visibility = View.VISIBLE
                     feedback.text = when (result.second) {
                         DiscoveryFailure.AUTH -> "TMDB Token 无效或未授权。"
                         DiscoveryFailure.RATE_LIMIT -> "TMDB 请求过于频繁。"
@@ -121,7 +130,8 @@ internal class LibraryMovieMatchPanel(
                         else -> "TMDB 网络连接失败，未保存匹配。"
                     }
                 } else if (result.first.isEmpty()) {
-                    feedback.text = "没有包含年份的电影候选，未进行绑定。"
+                    feedback.text = "没有匹配候选"
+                    feedback.visibility = View.VISIBLE
                 } else {
                     choose(file, ticket, inferred.year, result.first)
                 }

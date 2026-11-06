@@ -21,7 +21,8 @@ assert 'CookieManager.getInstance().getCookie(' in panel
 assert 'QuarkWebSessionReader.COOKIE_ORIGIN' in panel
 assert 'Thread {' in panel and 'runOnUiThread' in panel
 assert 'fun dispose()' in panel and 'ticket != generation' in panel
-assert '仅展示已读取部分' in panel
+assert 'onBusyChanged(true)' in panel and 'onBusyChanged(false)' in panel
+assert 'status.text = if (complete) "" else "扫描未完成"' in panel
 assert 'private val pageSize = 40' in panel and 'more("Preview")' in panel
 assert 'LibraryMediaScanPanel(activity, ui, colors,' in (r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
 assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main

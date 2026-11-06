@@ -24,12 +24,13 @@ for text in [
     'MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL',
     'val cancel = MotionEvent.obtain(ev)',
     'cancel.action = MotionEvent.ACTION_CANCEL',
-    'if (refreshCurrentScreen()) showPullRefreshHint()','lastPullRefreshAt',
+    'if (!refreshCurrentScreen()) Toast.makeText(this,','lastPullRefreshAt',
 ]:
     assert text in gesture,text
-assert 'pullRefreshHint = LinearLayout(this).apply' in main
-assert 'val progress = ProgressBar(this@MainActivity)' in main
-assert 'pullRefreshHint.postDelayed(' in main
+assert 'private fun loadingSink(): (Boolean) -> Unit {' in main
+assert 'centeredLoadingLayer(this, palette)' in main
+assert 'busyOwners.clear()' in main
+assert 'pullRefreshHint' not in main
 refresh=main.split('private fun refreshCurrentScreen(): Boolean {',1)[1].split('override fun dispatchTouchEvent(',1)[0]
 for token in [
     'RexMeeDestinations.SOURCES','showSourceHome()','showSourcePluginManagement()',
@@ -51,8 +52,8 @@ assert 'scanner.selectionActive()' in wb
 assert 'scanner.scanActiveArea()' in wb
 assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
 assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in scan
-assert 'versionCode = 117' in gradle
-assert 'versionName = "0.6.80-m6-53-object-progress"' in gradle
+assert 'versionCode = 118' in gradle
+assert 'versionName = "0.6.81-m6-54-centered-loading"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-42-global-pull-refresh.py' in workflow

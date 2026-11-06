@@ -46,12 +46,21 @@ internal class OrganizeWorkbenchPanel(
     private val activity: Activity,
     private val colors: RexMeeColors,
     private val onPageChanged: (String?) -> Unit = {},
-    private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> }
+    private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
+    private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private val ui = HubWidgets(activity, colors)
     private val candidatePosterRows = MovieCandidatePosterRows(activity, ui)
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private var disposed = false
+    private val readOwners = mutableSetOf<Any>()
+    private fun readBusySink(): (Boolean) -> Unit {
+        val owner = Any()
+        return { active ->
+            if (active) readOwners.add(owner) else readOwners.remove(owner)
+            if (!disposed) onBusyChanged(readOwners.isNotEmpty())
+        }
+    }
     @Volatile private var batchBusy = false
     @Volatile private var batchCancel = false
     private var activeArea = "Library"
@@ -70,9 +79,10 @@ internal class OrganizeWorkbenchPanel(
 
     private val maintenance = MediaMaintenancePanel(activity, ui, colors,
         onCloudMutation = { invalidateAfterCloudAction() },
-        embedded = true)
+        embedded = true, onBusyChanged = readBusySink())
     private val publisher = LibraryPublishPanel(activity, ui, colors,
-        onCloudMutation = { invalidateAfterCloudAction() })
+        onCloudMutation = { invalidateAfterCloudAction() },
+        onBusyChanged = readBusySink())
     private val returner = MediaReturnPanel(activity, ui, colors,
         onCloudMutation = { invalidateAfterCloudAction() }, embedded = true)
     private val care = LibraryCarePanel(activity, ui, colors,
@@ -91,7 +101,8 @@ internal class OrganizeWorkbenchPanel(
         onSelectionChanged = { active, count, all, area ->
             onSelectionChanged(active, count, all, area)
         },
-        canSelect = { !isRunning() })
+        canSelect = { !isRunning() },
+        onBusyChanged = readBusySink())
     private val browserCard = ui.panel()
     // A task-only progress strip: never reserve a permanent card in Media.
     private enum class BatchPhase { IDLE, PREVIEW, EXECUTE, STOPPING }
@@ -296,6 +307,8 @@ internal class OrganizeWorkbenchPanel(
         publisher.dispose()
         returner.dispose()
         care.dispose()
+        readOwners.clear()
+        onBusyChanged(false)
     }
 
     private fun guardIdle(): Boolean {
@@ -317,7 +330,7 @@ internal class OrganizeWorkbenchPanel(
         val needsRead = (if (area == "Library") scanResult?.library else scanResult?.media)
             ?.complete != true
         scanner.setActiveArea(area)
-        status.text = "当前查看 " + area + "；所有整理操作均需另行确认。"
+        status.text = ""
         showActivePanel()
         onPageChanged(area)
         if (autoRead && needsRead) view.post {
@@ -459,7 +472,7 @@ internal class OrganizeWorkbenchPanel(
 
     private fun scanBoth() {
         if (!guardIdle()) return
-        if (selected != null) status.text = "正在核对 Library / Media（只读）…"
+        status.text = ""
         scanner.scanBothAreas()
     }
 
@@ -479,11 +492,7 @@ internal class OrganizeWorkbenchPanel(
                 it.path == old.path && it.name == old.name && it.size == old.size }
         else null
         operation = Operation.NONE
-        status.text = if (area.complete)
-            activeArea + " 扫描完成 · " + area.files + " 个文件 · " +
-                area.folders + " 个目录。" +
-                (if (newResult.jointlyScanned) " 双库已同次核对。" else "")
-        else activeArea + " 扫描未完成，禁止据此执行操作。"
+        status.text = if (area.complete) "" else "扫描未完成"
         if (selected != null) {
             showSelectedActions()
             if (chosenOperation != Operation.RECOVERY && chosenOperation != Operation.ROOTS)

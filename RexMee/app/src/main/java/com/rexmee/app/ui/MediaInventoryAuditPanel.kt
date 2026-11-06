@@ -21,7 +21,8 @@ internal class MediaInventoryAuditPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
-    private val onAreaScanned: (ScannedArea) -> Unit = {}
+    private val onAreaScanned: (ScannedArea) -> Unit = {},
+    private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -30,7 +31,7 @@ internal class MediaInventoryAuditPanel(
     private var shown = 0
     private val pageSize = 25
     val view = ui.panel()
-    private val status = ui.caption("未审计")
+    private val status = ui.caption("").apply { visibility = View.GONE }
     private val summary = ui.caption("")
     private val roots = ui.caption("")
     private val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -51,7 +52,7 @@ internal class MediaInventoryAuditPanel(
         moreButton.visibility = View.GONE
     }
 
-    fun dispose() { generation++; disposed = true }
+    fun dispose() { generation++; disposed = true; onBusyChanged(false) }
     fun isRunning() = scanning
 
     fun acceptScan(area: ScannedArea) {
@@ -66,10 +67,12 @@ internal class MediaInventoryAuditPanel(
         if (disposed || scanning || activity.isFinishing || activity.isDestroyed) return
         val ticket = ++generation
         scanning = true
+        onBusyChanged(true)
         scanButton.isEnabled = false
         rows.removeAllViews()
         moreButton.visibility = View.GONE
-        status.text = "正在只读扫描 Media…"
+        status.text = ""
+        status.visibility = View.GONE
         val cookie = CookieManager.getInstance().getCookie(
             QuarkWebSessionReader.COOKIE_ORIGIN)
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
@@ -77,15 +80,12 @@ internal class MediaInventoryAuditPanel(
         Thread {
             val snapshot = QuarkDualLibraryScanner.scanSelected(
                 ScanScope.MEDIA, cookie, agent, { disposed || generation != ticket },
-                { progress ->
-                    activity.runOnUiThread {
-                        if (!disposed && ticket == generation) status.text = progress
-                    }
-                })
+                { _ -> /* The centered loader owns ordinary scan progress. */ })
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 scanning = false
+                onBusyChanged(false)
                 scanButton.isEnabled = true
                 report = MediaInventoryAuditor.audit(snapshot.media)
                 onAreaScanned(snapshot.media)
@@ -98,7 +98,8 @@ internal class MediaInventoryAuditPanel(
         shown = 0
         rows.removeAllViews()
         val r = report ?: return
-        status.text = r.message
+        status.text = if (r.complete) "" else "审计扫描未完成"
+        status.visibility = if (r.complete) View.GONE else View.VISIBLE
         if (!r.complete) {
             roots.text = "目录识别不可用"
             summary.text = "本次扫描不完整：不输出风险结论、不可据此整理。"

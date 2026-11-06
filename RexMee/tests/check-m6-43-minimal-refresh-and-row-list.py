@@ -9,15 +9,11 @@ wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 workflow=(r.parent/".github/workflows/build.yml").read_text()
 
-hint=main.split('pullRefreshHint = LinearLayout(this).apply {',1)[1].split('home.addView(pullRefreshHint',1)[0]
-assert 'val progress = ProgressBar(this@MainActivity)' in hint
-assert 'isIndeterminate = true' in hint
-assert 'addView(progress, LinearLayout.LayoutParams(dp(18), dp(18)))' in hint
-assert 'addView(label(' not in hint
-assert '正在刷新当前页面' not in hint
-assert 'rightMargin = dp(8)' not in hint
-assert 'gravity = Gravity.CENTER' in hint
-assert 'pullRefreshHint.postDelayed(' in main
+assert 'private fun loadingSink(): (Boolean) -> Unit {' in main
+assert 'centeredLoadingLayer(this, palette)' in main
+assert 'home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))' in main
+assert 'pullRefreshHint' not in main
+assert 'pullRefreshHint.postDelayed(' not in main
 
 browser=scanner.split('private fun addBrowserItem(',1)[1].split('private fun addItem(',1)[0]
 legacy=scanner.split('private fun addItem(',1)[1].split('private fun addPreview(',1)[0]
@@ -33,8 +29,8 @@ assert 'fun refreshFromPull(): Boolean' in wb
 assert 'scanner.scanActiveArea()' in wb
 assert 'fun refreshCurrentScreen(): Boolean' in main
 assert 'com.rexmee.app.R.drawable.ms_search, "搜索文件名或路径"' in scanner
-assert 'versionCode = 117' in gradle
-assert 'versionName = "0.6.80-m6-53-object-progress"' in gradle
+assert 'versionCode = 118' in gradle
+assert 'versionName = "0.6.81-m6-54-centered-loading"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-43-minimal-refresh-and-row-list.py' in workflow

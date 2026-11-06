@@ -62,9 +62,7 @@ internal class LibraryCarePanel(
         if (disposed || busy) return
         snapshot = scan
         selected = null
-        statusText.text = if (scan.library.complete)
-            "Library 扫描完成，可查看本机保全状态；变更前将重新扫描真实双库。"
-        else "Library 扫描不完整；禁止更改状态。"
+        statusText.text = if (scan.library.complete) "" else "Library 扫描未完成"
         refresh()
     }
 

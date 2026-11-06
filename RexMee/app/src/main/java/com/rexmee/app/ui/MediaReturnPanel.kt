@@ -115,9 +115,7 @@ internal class MediaReturnPanel(
             list.addView(ui.caption(found.path))
             if (offered >= 60) break
         }
-        if (offered == 0)
-            list.addView(ui.caption("暂无可下架资源"))
-        status.text = "找到 " + offered + " 项可供核对的已发布视频（最多显示 60 项）。"
+        status.text = ""
         refresh()
     }
 

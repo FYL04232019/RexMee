@@ -44,7 +44,8 @@ internal class LibraryMediaScanPanel(
     private val workbenchMode: Boolean = false,
     private val onAutoSelected: (List<ScannedCloudItem>) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
-    private val canSelect: () -> Boolean = { true }
+    private val canSelect: () -> Boolean = { true },
+    private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -69,10 +70,10 @@ internal class LibraryMediaScanPanel(
     private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()
     private val browserRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val browserPath = ui.caption("/Library")
-    private val browserEmpty = ui.caption("正在读取资源…")
+    private val browserEmpty = ui.caption("").apply { visibility = View.GONE }
     private val browserMore = ui.action("加载更多") { more(activeArea) }
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val status = ui.caption("未扫描")
+    private val status = ui.caption("").apply { visibility = View.GONE }
     private val libraryButton = ui.action("扫描 Library") { start(ScanScope.LIBRARY) }
     private val mediaButton = ui.action("扫描 Media") { start(ScanScope.MEDIA) }
     private val allButton = ui.action("扫描全部", true) { start(ScanScope.BOTH) }
@@ -308,10 +309,7 @@ internal class LibraryMediaScanPanel(
 
     private fun updateEmptyState(count: Int, complete: Boolean) {
         if (!workbenchMode) return
-        browserEmpty.visibility = if (count == 0) View.VISIBLE else View.GONE
-        browserEmpty.text = if (!complete) "暂无可显示的资源。点击右上角刷新读取。"
-            else if (searchField.text.toString().isNotBlank()) "没有匹配的资源"
-            else "当前目录为空"
+        browserEmpty.visibility = View.GONE
     }
 
     /** One scan instance serves both libraries, never fabricates a joint scan. */
@@ -349,7 +347,7 @@ internal class LibraryMediaScanPanel(
         morePreview.visibility = View.GONE
         libCount.text = "请重新扫描"; medCount.text = "请重新扫描"
         status.text = "资源位置已更新，点击刷新重新读取。"
-        if (workbenchMode) status.visibility = View.VISIBLE
+        if (workbenchMode) status.visibility = View.GONE
         if (workbenchMode) displayRows()
     }
 
@@ -409,12 +407,14 @@ internal class LibraryMediaScanPanel(
     fun dispose() {
         generation++
         disposed = true
+        onBusyChanged(false)
     }
 
     private fun start(scope: ScanScope) {
         if (disposed || scanning || activity.isFinishing || activity.isDestroyed) return
         val ticket = ++generation
         scanning = true
+        onBusyChanged(true)
         // No stale checkboxes can authorize a new cloud snapshot.
         selectedResources.clear()
         selecting = false
@@ -422,12 +422,8 @@ internal class LibraryMediaScanPanel(
         libraryButton.isEnabled = false
         mediaButton.isEnabled = false
         allButton.isEnabled = false
-        if (workbenchMode) status.visibility = View.VISIBLE
-        status.text = when (scope) {
-            ScanScope.LIBRARY -> "正在扫描 Library（只读）…"
-            ScanScope.MEDIA -> "正在扫描 Media（只读）…"
-            ScanScope.BOTH -> "正在依次扫描 Library / Media（只读）…"
-        }
+        status.visibility = View.GONE
+        status.text = ""
         // Android CookieManager must be consulted on the main thread.
         val cookie = CookieManager.getInstance().getCookie(
             QuarkWebSessionReader.COOKIE_ORIGIN)
@@ -436,11 +432,7 @@ internal class LibraryMediaScanPanel(
         Thread {
             val scanned = QuarkDualLibraryScanner.scanSelected(scope, cookie, ua,
                 { disposed || ticket != generation },
-                { progress ->
-                    activity.runOnUiThread {
-                        if (!disposed && ticket == generation) status.text = progress
-                    }
-                })
+                { _ -> /* Scanning stays silent. */ })
             activity.runOnUiThread {
                 if (disposed || ticket != generation ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
@@ -465,17 +457,11 @@ internal class LibraryMediaScanPanel(
                 onScan(snapshot)
                 if (scope != ScanScope.LIBRARY) onMediaAreaScanned(scanned.media)
                 displaySnapshot(snapshot)
-                status.text = when {
-                    snapshot.jointlyScanned ->
-                        "双库已同次完整扫描 · 真正操作前仍重新核验"
-                    (scope == ScanScope.LIBRARY && scanned.library.complete) ||
-                        (scope == ScanScope.MEDIA && scanned.media.complete) ->
-                        "单库扫描完成 · 其他库旧数据仅供浏览；上架／下架请扫描全部"
-                    else -> "扫描未完整完成，仅展示已读取部分；请检查网络或目录"
-                }
-                if (workbenchMode) status.visibility = if (scanned.library.complete && scope == ScanScope.LIBRARY ||
-                    scanned.media.complete && scope == ScanScope.MEDIA || snapshot.jointlyScanned)
-                    View.GONE else View.VISIBLE
+                val complete = (scope == ScanScope.LIBRARY && scanned.library.complete) ||
+                    (scope == ScanScope.MEDIA && scanned.media.complete) || snapshot.jointlyScanned
+                status.text = if (complete) "" else "扫描未完成"
+                status.visibility = if (complete) View.GONE else View.VISIBLE
+                onBusyChanged(false)
             }
         }.start()
     }

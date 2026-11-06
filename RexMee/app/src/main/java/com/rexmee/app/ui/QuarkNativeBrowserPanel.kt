@@ -23,7 +23,8 @@ internal class QuarkNativeBrowserPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val enabled: () -> Boolean,
-    private val colors: RexMeeColors
+    private val colors: RexMeeColors,
+    private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private data class Folder(val fid: String, val title: String)
     private val stack = mutableListOf(Folder("0", "根目录"))
@@ -38,7 +39,7 @@ internal class QuarkNativeBrowserPanel(
 
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val path = ui.caption("根目录")
-    private val status = ui.caption("准备读取文件…")
+    private val status = ui.caption("").apply { visibility = View.GONE }
     private val items = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val moreButton: Button = ui.action("加载更多") { loadNext() }
 
@@ -59,6 +60,7 @@ internal class QuarkNativeBrowserPanel(
         generation++
         disposed = true
         loading = false
+        onBusyChanged(false)
     }
 
     fun back(): Boolean {
@@ -101,7 +103,8 @@ internal class QuarkNativeBrowserPanel(
         total = null
         hasMore = false
         items.removeAllViews()
-        status.text = "正在加载 " + stack.last().title + "…"
+        status.text = ""
+        status.visibility = View.GONE
         updateControls()
         loadNext()
     }
@@ -110,7 +113,9 @@ internal class QuarkNativeBrowserPanel(
         if (disposed || loading || nextPage !in 1..1000) return
         if (nextPage > 1 && !hasMore) return
         if (!enabled()) {
-            status.text = "网盘插件已停用。请启用后刷新。"
+            status.text = "网盘插件已停用"
+            status.visibility = View.VISIBLE
+            onBusyChanged(false)
             return
         }
         val cookie = CookieManager.getInstance().getCookie(
@@ -121,7 +126,9 @@ internal class QuarkNativeBrowserPanel(
         val page = nextPage
         val ticket = ++generation
         loading = true
-        status.text = if (page == 1) "正在加载文件…" else "正在加载第 $page 页…"
+        onBusyChanged(true)
+        status.text = ""
+        status.visibility = View.GONE
         updateControls()
         Thread {
             val result = QuarkDriveBrowser.listFolder(fid, page, cookie, ua)
@@ -141,10 +148,8 @@ internal class QuarkNativeBrowserPanel(
                     total = result.total ?: total
                     nextPage = page + 1
                     hasMore = result.hasMore
-                    status.text = if (entries.isEmpty()) "当前文件夹为空"
-                        else "已加载 " + entries.size + " 项" +
-                            (total?.let { " / 共 " + it + " 项" } ?: "") +
-                            (if (hasMore) " · 可继续加载" else " · 已全部加载")
+                    // No success or empty-folder explanatory copy.
+                    status.visibility = View.GONE
                 } else {
                     status.text = when (result.status) {
                         QuarkWebReadStatus.NO_DOMAIN_COOKIE ->
@@ -164,8 +169,10 @@ internal class QuarkNativeBrowserPanel(
                         QuarkWebReadStatus.VERIFIED_READ -> "读取完成"
                     }
                     hasMore = page > 1
+                    status.visibility = View.VISIBLE
                 }
                 updateControls()
+                onBusyChanged(false)
             }
         }.start()
     }

@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.EditText
@@ -43,7 +44,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
     private var destinationPath = ""
     private var destinationIsDefault = false
     private var defaultLookupTicket = 0
-    private var defaultDestinationStatus = "正在查找默认目录：根目录 / Library…"
+    private var defaultDestinationStatus = ""
     private var stoken: String? = null
     private lateinit var share: QuarkShareRef
     private var cookie: String? = null
@@ -55,6 +56,11 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
     private lateinit var list: LinearLayout
     private lateinit var more: android.widget.Button
     private lateinit var save: android.widget.Button
+    private var shareLoadingLayer: FrameLayout? = null
+
+    private fun showShareBusy(visible: Boolean) {
+        shareLoadingLayer?.visibility = if (visible) View.VISIBLE else View.GONE
+    }
 
     private fun active(id: Int) = !closed && ticket == id &&
         !activity.isFinishing && !activity.isDestroyed
@@ -95,9 +101,9 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         }
         session()
         val shell = box()
-        status = ui.caption("正在读取真实分享内容…")
+        status = ui.caption("").apply { visibility = View.GONE }
         breadcrumb = ui.caption("分享根目录")
-        selectedLabel = ui.caption("尚未选择分享文件")
+        selectedLabel = ui.caption("")
         destinationLabel = ui.caption(defaultDestinationStatus)
         list = box()
         more = button("加载更多分享文件") { loadShare() }
@@ -140,14 +146,24 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         add(shell, destinationLabel)
         add(shell, button("选择夸克网盘目标文件夹") { chooseDestination() })
         add(shell, save)
+        val previewHost = FrameLayout(activity).apply { minimumHeight = px(320) }
+        previewHost.addView(shell)
+        shareLoadingLayer = centeredLoadingLayer(activity, colors).apply {
+            setBackgroundColor(colors.surface)
+        }
+        previewHost.addView(shareLoadingLayer, FrameLayout.LayoutParams(-1, -1))
         val scroll = ScrollView(activity).apply {
-            addView(shell)
+            addView(previewHost)
             isFillViewport = false
         }
         closed = false
         dialog = RexMeeAlertBuilder(activity).setTitle("转存到夸克网盘")
             .setView(scroll).setNegativeButton("关闭", null).create().apply {
-                setOnDismissListener { closed = true; ticket++ }
+                setOnDismissListener {
+                    closed = true; ticket++
+                    showShareBusy(false)
+                    shareLoadingLayer = null
+                }
                 show()
             }
         updateSelected()
@@ -162,7 +178,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
     private fun resolveDefaultDestination() {
         if (closed || saving || destination != null) return
         val lookup = ++defaultLookupTicket
-        defaultDestinationStatus = "正在查找默认目录：根目录 / Library…"
+        defaultDestinationStatus = ""
         updateSelected()
         session()
         val c = cookie
@@ -211,7 +227,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
 
     private fun updateSelected() {
         if (!::selectedLabel.isInitialized) return
-        selectedLabel.text = selected?.let { "分享文件：" + it.name } ?: "尚未选择分享文件"
+        selectedLabel.text = selected?.let { "分享文件：" + it.name } ?: ""
         destinationLabel.text = if (destination == null) defaultDestinationStatus
             else (if (destinationIsDefault) "默认目标：" else "目标位置：") + destinationPath
         save.isEnabled = selected != null && destination != null && stoken != null && !busy && !saving
@@ -221,7 +237,9 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         if (busy || saving) return
         val run = ++ticket
         busy = true
-        status.text = "读取分享访问令牌…"
+        status.text = ""
+        status.visibility = View.GONE
+        showShareBusy(true)
         updateSelected()
         session()
         val ref = share; val c = cookie; val agent = ua
@@ -233,13 +251,18 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
                     if (!active(run)) return@runOnUiThread
                     stoken = t; sharePage = 2; shareEntries.clear(); shareEntries.addAll(data.entries)
                     shareMore = data.more; busy = false
-                    status.text = if (data.entries.isEmpty()) "分享为空或已失效" else "分享文件已加载"
+                    status.text = ""
+                    status.visibility = View.GONE
                     renderShare()
+                    showShareBusy(false)
                 }
             } catch (e: Exception) {
                 activity.runOnUiThread {
                     if (!active(run)) return@runOnUiThread
-                    busy = false; status.text = fail(e); updateSelected()
+                    busy = false; status.text = fail(e)
+                    status.visibility = View.VISIBLE
+                    showShareBusy(false)
+                    updateSelected()
                 }
             }
         }.start()
@@ -250,7 +273,9 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         if (busy || saving || (sharePage > 1 && !shareMore)) return
         val run = ++ticket
         busy = true
-        status.text = "正在读取分享文件…"
+        status.text = ""
+        status.visibility = View.GONE
+        showShareBusy(true)
         updateSelected()
         val ref = share; val parent = shareFolders.last().id
         val page = sharePage; val c = cookie; val agent = ua
@@ -262,14 +287,18 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
                     shareEntries.addAll(data.entries)
                     sharePage = page + 1
                     shareMore = data.more; busy = false
-                    status.text = if (shareEntries.isEmpty()) "分享文件夹为空"
-                        else "已加载 " + shareEntries.size + " 项"
+                    status.text = ""
+                    status.visibility = View.GONE
                     renderShare()
+                    showShareBusy(false)
                 }
             } catch (e: Exception) {
                 activity.runOnUiThread {
                     if (!active(run)) return@runOnUiThread
-                    busy = false; status.text = fail(e); updateSelected()
+                    busy = false; status.text = fail(e)
+                    status.visibility = View.VISIBLE
+                    showShareBusy(false)
+                    updateSelected()
                 }
             }
         }.start()
@@ -309,12 +338,18 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         val folders = mutableListOf(Folder("0", "根目录"))
         val pageList = box()
         val location = ui.caption("根目录")
-        val message = ui.caption("读取目标目录…")
+        val message = ui.caption("").apply { visibility = View.GONE }
         val moreButton = button("加载更多文件夹") {}
         val holder = box()
         add(holder, location, 0); add(holder, message); add(holder, pageList); add(holder, moreButton)
+        val pickerHost = FrameLayout(activity).apply { minimumHeight = px(300) }
+        pickerHost.addView(holder)
+        val pickerLoading = centeredLoadingLayer(activity, colors).apply {
+            setBackgroundColor(colors.surface)
+        }
+        pickerHost.addView(pickerLoading, FrameLayout.LayoutParams(-1, -1))
         val picker = RexMeeAlertBuilder(activity).setTitle("选择保存位置")
-            .setView(ScrollView(activity).apply { addView(holder) })
+            .setView(ScrollView(activity).apply { addView(pickerHost) })
             .setNegativeButton("取消", null).create()
         var localTicket = 0
         var next = 1
@@ -352,7 +387,9 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
                 val parent = folders.last().id
                 val stamp = ++localTicket
                 inFlight = true; verified = false
-                message.text = "读取网盘目标目录…"
+                message.text = ""
+                message.visibility = View.GONE
+                pickerLoading.visibility = View.VISIBLE
                 updateControls()
                 session()
                 val c = cookie; val agent = ua
@@ -362,10 +399,12 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
                         if (closed || !picker.isShowing || stamp != localTicket ||
                             activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                         inFlight = false
+                        pickerLoading.visibility = View.GONE
                         if (result.status == QuarkWebReadStatus.VERIFIED_READ) {
                             verified = true
                             next = number + 1; hasMore = result.hasMore
-                            message.text = "当前目录已读取，可选择保存到此处"
+                            message.text = ""
+                            message.visibility = View.GONE
                             for (folder in result.entries.filter { it.isDirectory }) {
                                 val itemRow = ui.row()
                                 itemRow.addView(materialSymbolView(activity,
@@ -382,7 +421,8 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
                             }
                         } else {
                             hasMore = false
-                            message.text = "目标目录读取失败，请重新登录或重试"
+                            message.text = "目标目录读取失败"
+                            message.visibility = View.VISIBLE
                         }
                         updateControls()
                     }

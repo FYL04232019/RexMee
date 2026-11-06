@@ -11,6 +11,9 @@ import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.widget.EditText
 import android.view.View
+import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.ProgressBar
 import android.widget.Button
 import com.rexmee.app.core.RexMeeDestinations
 
@@ -149,3 +152,20 @@ internal class RexMeeBrowserIcon(context: Context, action: BrowserAction, ink: I
         scaleType = ScaleType.FIT_CENTER
     }
 }
+
+
+/** The only ordinary loading visual: a centered spinner, never explanatory copy. */
+internal fun centeredLoadingLayer(context: Context, colors: RexMeeColors): FrameLayout =
+    FrameLayout(context).apply {
+        visibility = View.GONE
+        isClickable = true // Block stale content actions during a fresh read.
+        isFocusable = true
+        setBackgroundColor(colors.background)
+        val size = context.rexDp(36f).toInt()
+        val spinner = ProgressBar(context).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(colors.accent)
+            contentDescription = "加载中"
+        }
+        addView(spinner, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+    }

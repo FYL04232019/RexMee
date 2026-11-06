@@ -69,8 +69,8 @@ assert 'RexMeeAlertBuilder(activity)' in execution
 assert 'MediaAutoOrganize.preview(ctx, media, token,' in preview
 assert 'requestMethod = "POST"' not in wb
 
-assert 'versionCode = 117' in gradle
-assert 'versionName = "0.6.80-m6-53-object-progress"' in gradle
+assert 'versionCode = 118' in gradle
+assert 'versionName = "0.6.81-m6-54-centered-loading"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

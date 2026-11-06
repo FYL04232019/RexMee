@@ -23,7 +23,8 @@ import javax.net.ssl.HttpsURLConnection
 /** Three-column native TMDB poster wall. Source search is a separate explicit action. */
 internal class DiscoveryPanel(private val activity: Activity,
     private val colors: RexMeeColors, private val store: DiscoverySettingsStore,
-    private val searchResource: (String) -> Unit
+    private val searchResource: (String) -> Unit,
+    private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private val ui = SearchWidgets(activity, colors)
     private val images = Executors.newFixedThreadPool(4)
@@ -39,7 +40,7 @@ internal class DiscoveryPanel(private val activity: Activity,
     private fun dp(n: Int) = (n * activity.resources.displayMetrics.density + .5f).toInt()
     private fun valid(id: Int) = !disposed && id == ticket &&
         !activity.isFinishing && !activity.isDestroyed
-    fun dispose() { disposed = true; ticket++; images.shutdownNow() }
+    fun dispose() { disposed = true; ticket++; images.shutdownNow(); onBusyChanged(false) }
 
     fun attach(parent: LinearLayout) {
         val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -86,8 +87,9 @@ internal class DiscoveryPanel(private val activity: Activity,
 
     private fun setup() {
         // No configuration controls in Discover: all TMDB management is under drawer Settings.
-        status.text = "暂无影视内容，可使用「搜索资源」继续查找资源。"
-        status.visibility = View.VISIBLE
+        status.text = ""
+        status.visibility = View.GONE
+        onBusyChanged(false)
         results.removeAllViews()
         more.visibility = View.GONE
     }
@@ -97,8 +99,9 @@ internal class DiscoveryPanel(private val activity: Activity,
         val token = try { store.token() } catch (_: Exception) { setup(); return }
         val p = page; val c = category; val id = ++ticket
         loading = true
-        status.text = "正在加载 ${c.label}…"
-        status.visibility = View.VISIBLE
+        onBusyChanged(true)
+        status.text = ""
+        status.visibility = View.GONE
         more.visibility = View.GONE
         Thread {
             try {
@@ -108,10 +111,10 @@ internal class DiscoveryPanel(private val activity: Activity,
                     loading = false
                     maxPage = response.totalPages; page = p + 1
                     append(response.titles, id)
-                    val empty = response.titles.isEmpty() && p == 1
-                    status.text = if (empty) "当前没有可展示的影视" else ""
-                    status.visibility = if (empty) View.VISIBLE else View.GONE
+                    status.text = ""
+                    status.visibility = View.GONE
                     more.visibility = if (page <= maxPage) View.VISIBLE else View.GONE
+                    onBusyChanged(false)
                 }
             } catch (e: Exception) {
                 activity.runOnUiThread {
@@ -123,7 +126,9 @@ internal class DiscoveryPanel(private val activity: Activity,
                         DiscoveryFailure.UNEXPECTED -> "TMDB 数据格式不支持"
                         else -> "影视数据加载失败，请检查网络后重试"
                     }
+                    status.visibility = View.VISIBLE
                     more.visibility = View.VISIBLE
+                    onBusyChanged(false)
                 }
             }
         }.start()
