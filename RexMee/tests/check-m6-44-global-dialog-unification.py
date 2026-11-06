@@ -69,7 +69,7 @@ assert 'return@options' in main
 assert 'sitePluginRuntime.isCurrent(replyTicket)' in main
 assert 'openBrowser(item.hit.originalUrl, siteThread = true, quickReplyChoice = selected + 1)' in main
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
-for item in ["showOptions(title, options)","fun selectedActions(): List<SelectionAction>",
+for item in ["private fun showOptions(title: String, options: List<Pair<String, () -> Unit>>)","fun selectedActions(): List<SelectionAction>",
              'option("自动整理电影（全库预览）") { previewAutoMovies() }',
              "dialog.setButton(AlertDialog.BUTTON_POSITIVE"]:
     assert item in wb,item
