@@ -13,7 +13,7 @@ writer=read('core/QuarkMediaMaintainer.kt')
 build=(r/'app/build.gradle.kts').read_text()
 workflow=(r.parent/'.github/workflows/build.yml').read_text()
 for phrase in ['data class AutoMovieSearchHints(', 'fun infer(filename: String, parentPath: String)',
-    'yearToken', 'han.find(prefix)', 'val latin =', 'queries.take(3)',
+    'yearToken', 'han.find(prefix)', 'val latin =', 'queries.take(4)',
     'MediaNaming.episodeIdentity(filename)', 'MediaDirectoryRules.video(filename)',
     'fun prioritize(', 'LinkedHashSet<String>', 'genericFolder']:
     assert phrase in parser,phrase

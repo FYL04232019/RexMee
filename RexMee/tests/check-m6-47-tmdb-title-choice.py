@@ -63,7 +63,7 @@ for item in [
     "titleChoices[item.source.fid] = choice",
     "initialNamingTitle = item.title",
     "initialNamingLocale = item.selectedLocale",
-    "val approved = preview.copy(items = preview.items.map",
+    "startAutoMovies(preview.copy(items = approvedItems))",
     "MediaScrapeNaming.safeTitle(selectedName.title)",
     "startAutoMovies(approved)",
 ]:
@@ -92,8 +92,8 @@ assert "title == englishTitle.trim() && releaseYear == confirmed.year" in writer
 assert "checkStep == step" in writer
 for read_only in (titles,rows,sheet,wb,auto,binding):
     assert 'requestMethod = "POST"' not in read_only
-assert "versionCode = 112" in gradle
-assert 'versionName = "0.6.75-m6-48-review-preview"' in gradle
+assert "versionCode = 113" in gradle
+assert 'versionName = "0.6.76-m6-49-tmdb-review"' in gradle
 assert 'python3 tests/check-m6-47-tmdb-title-choice.py' in wf
 assert "REXMEE_CERT_SHA256" in wf and "apksigner" in wf
 print("PASS M6-47: inline title tap, real TMDB locale choices, selection persistence, verified writer")
