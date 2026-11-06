@@ -25,7 +25,7 @@ internal object RexMeeDialogs {
     private fun dp(activity: Activity, n: Int) =
         activity.rexDp(n.toFloat()).toInt()
 
-    private fun colors(activity: Activity): RexMeeColors {
+    fun palette(activity: Activity): RexMeeColors {
         val typed = TypedValue()
         val got = activity.theme.resolveAttribute(android.R.attr.colorBackground, typed, true)
         val value = if (got && typed.type in TypedValue.TYPE_FIRST_COLOR_INT..
@@ -60,9 +60,9 @@ internal object RexMeeDialogs {
     }
 
     fun options(activity: Activity, title: String, choices: Array<String>,
-                onSelected: (Int) -> Unit) {
+                selectedIndex: Int? = null, onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
-        val colors = colors(activity)
+        val colors = palette(activity)
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setCanceledOnTouchOutside(true)
@@ -138,6 +138,11 @@ internal object RexMeeDialogs {
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
             }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (selectedIndex == i) {
+                row.addView(materialSymbolView(activity,
+                    com.rexmee.app.R.drawable.ms_check_circle_filled, colors.accent),
+                    LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20)))
+            }
             rows.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
         val scroller = ScrollView(activity).apply {
