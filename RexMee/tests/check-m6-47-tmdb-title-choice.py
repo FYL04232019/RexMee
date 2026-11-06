@@ -71,7 +71,7 @@ for item in [
 for item in [
     "val originalTitle: String",
     'val selectedLocale: String = "original"',
-    "title = bound.namingTitle",
+    "else bound.namingTitle",
     "selectedLocale = bound.namingLocale",
     "bindings.save(file, item.candidate,",
     "bindings.chooseNaming(file, item.tmdbId, item.year,",
