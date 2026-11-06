@@ -44,7 +44,9 @@ internal class MovieCandidatePosterRows(
                posterToken: String? = null,
                initialNamingTitle: String? = null,
                initialNamingLocale: String = "original",
-               onNamingSelected: ((MovieTitleChoice) -> Unit)? = null) {
+               onNamingSelected: ((MovieTitleChoice) -> Unit)? = null,
+               matchingSummary: String? = null,
+               showDivider: Boolean = true) {
         if (closed) return
         val line = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -145,6 +147,8 @@ internal class MovieCandidatePosterRows(
             labels.addView(ui.caption("年份：" + movie.year +
                 if (movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
             labels.addView(ui.caption("TMDB ID：" + movie.id))
+            if (!matchingSummary.isNullOrBlank())
+                labels.addView(ui.caption(matchingSummary))
         } else {
             labels.addView(ui.caption("年份：" + movie.year + " · TMDB #" + movie.id +
                 if (movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
@@ -157,7 +161,8 @@ internal class MovieCandidatePosterRows(
             if (!closed && valid()) onClick()
         }
         host.addView(line, LinearLayout.LayoutParams(-1, -2))
-        host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+        if (showDivider)
+            host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
         loadPoster(movie, poster, valid, posterToken)
     }
 

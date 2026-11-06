@@ -539,7 +539,8 @@ internal class OrganizeWorkbenchPanel(
                 initialNamingLocale = item.selectedLocale,
                 onNamingSelected = { choice ->
                     titleChoices[item.source.fid] = choice
-                })
+                },
+                showDivider = false)
         }
 
         // New IDs are only suggestions until this same dialog's Confirm action.

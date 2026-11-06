@@ -4,6 +4,7 @@ import android.app.Activity
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import com.rexmee.app.core.AutoMovieSearchHints
@@ -36,11 +37,19 @@ internal class TmdbCandidateReview(
     private val listHost = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
     }
-    private val toggle = ui.caption("").apply {
+    // Standard single chevron: 48dp touch target, 24dp icon, no background.
+    private val toggleIcon = materialSymbolView(activity,
+        com.rexmee.app.R.drawable.ms_chevron_right,
+        RexMeeDialogs.palette(activity).accent).apply { rotation = 90f }
+    private val toggle = FrameLayout(activity).apply {
         isClickable = true
         isFocusable = true
-        setTextColor(RexMeeDialogs.palette(activity).accent)
-        setPadding(dp(4), dp(9), dp(4), dp(9))
+        addView(toggleIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+    }
+    private val toggleRow = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        addView(toggle, LinearLayout.LayoutParams(dp(48), dp(48)))
     }
     private val searchInput: EditText = ui.input("搜索 TMDB 作品").apply {
         setText(hints.primaryTitle)
@@ -65,19 +74,19 @@ internal class TmdbCandidateReview(
     init {
         MediaAutoMovieQuery.rank(initialCandidates, hints).forEach { byId[it.id] = it }
         selected = ordered().firstOrNull()
-        view.addView(selectedHost, LinearLayout.LayoutParams(-1, -2))
-        view.addView(toggle)
-        view.addView(listHost, LinearLayout.LayoutParams(-1, -2))
         val searchRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(12))
+            setPadding(0, dp(6), 0, dp(6))
         }
         searchRow.addView(searchInput,
             LinearLayout.LayoutParams(0, dp(46), 1f))
         searchRow.addView(searchButton,
             LinearLayout.LayoutParams(dp(46), dp(46)).apply { leftMargin = dp(8) })
         view.addView(searchRow)
+        view.addView(selectedHost, LinearLayout.LayoutParams(-1, -2))
+        view.addView(toggleRow, LinearLayout.LayoutParams(-1, dp(48)))
+        view.addView(listHost, LinearLayout.LayoutParams(-1, -2))
         toggle.setOnClickListener {
             if (!valid()) return@setOnClickListener
             expanded = !expanded
@@ -124,17 +133,19 @@ internal class TmdbCandidateReview(
                 onNamingSelected = { choice ->
                     if (valid() && selected?.id == current.id)
                         namingChoice = choice
-                })
-            selectedHost.addView(ui.caption(
-                "匹配分 " + MediaAutoMovieQuery.score(current, hints) +
-                (if (MediaAutoMovieQuery.isExact(current, hints)) " · 精确匹配" else "")
-            ).apply { setPadding(dp(4), 0, 0, dp(4)) })
+                },
+                matchingSummary = "匹配评分：" +
+                    MediaAutoMovieQuery.score(current, hints) +
+                    (if (MediaAutoMovieQuery.isExact(current, hints))
+                        " · 精确匹配" else ""),
+                showDivider = false)
         }
         val ordered = ordered()
         val alternatives = ordered.filter { it.id != current?.id }
-        toggle.visibility = if (alternatives.isEmpty()) View.GONE else View.VISIBLE
-        toggle.text = if (expanded) "收起候选" else
-            "展开候选（" + alternatives.size + "）"
+        toggleRow.visibility = if (alternatives.isEmpty()) View.GONE else View.VISIBLE
+        toggle.contentDescription = if (expanded) "收起候选" else
+            "展开候选，共" + alternatives.size + "部"
+        toggleIcon.rotation = if (expanded) 270f else 90f
         listHost.removeAllViews()
         listHost.visibility = if (expanded) View.VISIBLE else View.GONE
         if (!expanded) return
@@ -154,7 +165,7 @@ internal class TmdbCandidateReview(
             labels.addView(ui.caption(movie.year + " · TMDB #" + movie.id))
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(ui.caption(
-                "匹配分 " + MediaAutoMovieQuery.score(movie, hints)
+                "匹配评分：" + MediaAutoMovieQuery.score(movie, hints)
             ).apply { setPadding(dp(6), 0, 0, 0) })
             row.setOnClickListener { choose(movie) }
             listHost.addView(row, LinearLayout.LayoutParams(-1, -2))
