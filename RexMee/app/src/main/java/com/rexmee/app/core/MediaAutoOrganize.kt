@@ -20,11 +20,17 @@ internal data class MediaAutoItem(
     val originalTitle: String,
     val selectedLocale: String = "original"
 )
+internal data class MediaAutoReview(
+    val source: ScannedCloudItem,
+    val hints: AutoMovieSearchHints,
+    val candidates: List<DiscoveryTitle>
+)
 internal data class MediaAutoPreview(
     val items: List<MediaAutoItem>,
     val skipped: List<String>,
     val inspected: Int,
-    val truncated: Boolean
+    val truncated: Boolean,
+    val reviews: List<MediaAutoReview> = emptyList()
 )
 internal data class MediaAutoOutcome(
     val finished: Int,
@@ -38,25 +44,6 @@ internal object MediaAutoOrganize {
     private const val MAX_MOVIES = 24
     private const val MAX_STEPS_PER_MOVIE = 4 // mkdir root -> work -> move -> rename
     private val busy = AtomicBoolean(false)
-    private val punctuation = Regex("[^\\p{L}\\p{N}]")
-
-    private fun normalized(value: String): String =
-        punctuation.replace(value.lowercase(Locale.ROOT), "")
-
-    /** Exact unique title AND exact year; never silently choose a fuzzy first result. */
-    internal fun exactCandidate(
-        hints: AutoMovieSearchHints, found: List<DiscoveryTitle>
-    ): DiscoveryTitle? {
-        val titles = hints.queries.map(::normalized).filter { it.isNotBlank() }.toSet()
-        val eligible = found.filter { movie ->
-            movie.mediaType == "movie" && movie.id > 0 &&
-                movie.year == hints.year.toString() &&
-                (normalized(movie.title) in titles ||
-                    normalized(movie.originalTitle) in titles)
-        }.distinctBy { it.id }
-        return eligible.singleOrNull()
-    }
-
     internal fun eligibleFile(file: ScannedCloudItem): Boolean =
         file.area == "Media" && !file.folder && file.size != null &&
             file.size >= 0 && file.path.startsWith("/Media/") &&
@@ -97,6 +84,7 @@ internal object MediaAutoOrganize {
         }.sortedBy { it.path.lowercase(Locale.ROOT) }
         val limited = all.take(MAX_MOVIES)
         val choices = mutableListOf<MediaAutoItem>()
+        val reviews = mutableListOf<MediaAutoReview>()
         val skipped = mutableListOf<String>()
         for ((index, file) in limited.withIndex()) {
             if (cancelled()) break
@@ -115,25 +103,7 @@ internal object MediaAutoOrganize {
                 skipped.add(file.path + "：已有 TMDB 绑定与当前文件不一致，禁止自动覆盖")
                 continue
             }
-            val candidate: DiscoveryTitle?
-            val title: String
-            val originalTitle: String
-            val selectedLocale: String
-            val year: Int
-            val tmdbId: Int
-            if (bound != null) {
-                candidate = null
-                originalTitle = bound.originalTitle.ifBlank { bound.title }
-                title = if (bound.namingLocale.startsWith("alt-")) originalTitle
-                    else bound.namingTitle
-                selectedLocale = when {
-                    bound.namingLocale.startsWith("alt-") -> "original"
-                    bound.namingLocale.startsWith("en-") -> "en"
-                    else -> bound.namingLocale
-                }
-                year = bound.year
-                tmdbId = bound.tmdbId
-            } else {
+            if (bound == null) {
                 val hints = MediaAutoMovieQuery.infer(file.name,
                     MediaDirectoryRules.parentPath(file.path))
                 if (hints == null) {
@@ -141,29 +111,41 @@ internal object MediaAutoOrganize {
                     continue
                 }
                 if (tmdbToken.isNullOrBlank()) {
-                    skipped.add(file.path + "：未配置 TMDB，无法自动确认作品")
+                    skipped.add(file.path + "：未配置 TMDB，无法搜索候选")
                     continue
                 }
-                val found = try {
-                    hints.queries.take(2).flatMap { query ->
-                        if (cancelled()) emptyList() else
-                            TmdbMovieLookup.search(MovieIdentity(query, hints.year), tmdbToken)
+                // All useful queries contribute candidates; exact match never short-circuits.
+                val byId = LinkedHashMap<Int, DiscoveryTitle>()
+                for (query in hints.queries.take(4)) {
+                    if (cancelled()) break
+                    try {
+                        for (movie in TmdbMovieLookup.search(
+                                MovieIdentity(query, hints.year), tmdbToken)) {
+                            if (movie.id > 0 && movie.mediaType == "movie")
+                                byId.putIfAbsent(movie.id, movie)
+                        }
+                    } catch (_: Exception) {
+                        // Keep valid results from other terms and allow in-dialog retry.
                     }
-                } catch (_: Exception) {
-                    skipped.add(file.path + "：TMDB 搜索失败，未自动猜测")
-                    continue
                 }
-                candidate = exactCandidate(hints, found)
-                if (candidate == null) {
-                    skipped.add(file.path + "：TMDB 片名与年份不是严格唯一匹配")
-                    continue
-                }
-                originalTitle = candidate.originalTitle.ifBlank { candidate.title }
-                title = originalTitle
-                selectedLocale = "original"
-                year = candidate.year.toInt()
-                tmdbId = candidate.id
+                if (cancelled()) break
+                reviews.add(MediaAutoReview(file, hints,
+                    MediaAutoMovieQuery.rank(byId.values, hints)))
+                continue
             }
+            // An existing user-approved FID/ID binding is not silently replaced
+            // by another scored candidate.
+            val candidate: DiscoveryTitle? = null
+            val originalTitle = bound.originalTitle.ifBlank { bound.title }
+            val title = if (bound.namingLocale.startsWith("alt-")) originalTitle
+                else bound.namingTitle
+            val selectedLocale = when {
+                bound.namingLocale.startsWith("alt-") -> "original"
+                bound.namingLocale.startsWith("en-") -> "en"
+                else -> bound.namingLocale
+            }
+            val year = bound.year
+            val tmdbId = bound.tmdbId
             try {
                 val canonical = MediaScrapeNaming.safeTitle(title)
                 val naming = MediaScrapeNaming.propose(file.name, canonical, year, tmdbId)
@@ -196,7 +178,7 @@ internal object MediaAutoOrganize {
         }
         if (all.size > MAX_MOVIES)
             skipped.add("本次最多规划 " + MAX_MOVIES + " 个视频，其余资源本次未处理")
-        return MediaAutoPreview(choices, skipped, limited.size, all.size > MAX_MOVIES)
+        return MediaAutoPreview(choices, skipped, limited.size, all.size > MAX_MOVIES, reviews)
     }
 
     /**
