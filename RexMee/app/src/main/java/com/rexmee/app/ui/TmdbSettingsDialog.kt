@@ -31,7 +31,7 @@ internal class TmdbSettingsDialog(
         }
         body.addView(ui.text("状态：" + if (configured) "已配置" else "未配置", 16f, true))
 
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = RexMeeAlertBuilder(activity)
             .setTitle("TMDB 数据源")
             .setView(body)
             .setNegativeButton("关闭", null)
@@ -64,7 +64,7 @@ internal class TmdbSettingsDialog(
             setPadding(dp(16), dp(8), dp(16), dp(8))
             addView(input)
         }
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = RexMeeAlertBuilder(activity)
             .setTitle("TMDB 读取令牌")
             .setView(body)
             .setNegativeButton("取消", null)
@@ -91,7 +91,7 @@ internal class TmdbSettingsDialog(
     }
 
     private fun confirmClear() {
-        AlertDialog.Builder(activity)
+        RexMeeAlertBuilder(activity)
             .setTitle("清除 TMDB 令牌")
             .setMessage("将清除本机保存的 TMDB 令牌，发现页将不再加载影视内容。资源站搜索不受影响。")
             .setNegativeButton("取消") { _, _ -> show() }
@@ -101,7 +101,7 @@ internal class TmdbSettingsDialog(
                     onCredentialsChanged()
                     show()
                 } catch (_: Exception) {
-                    AlertDialog.Builder(activity).setTitle("清除失败")
+                    RexMeeAlertBuilder(activity).setTitle("清除失败")
                         .setMessage("无法清除本机令牌，请重试。")
                         .setPositiveButton("关闭", null).show()
                 }
@@ -111,12 +111,12 @@ internal class TmdbSettingsDialog(
     private fun testConnection() {
         val token = try { store.token() }
         catch (_: Exception) {
-            AlertDialog.Builder(activity).setTitle("TMDB 连接测试")
+            RexMeeAlertBuilder(activity).setTitle("TMDB 连接测试")
                 .setMessage("无法读取已保存的令牌，请重新配置。")
                 .setPositiveButton("关闭", null).show()
             return
         }
-        val progress = AlertDialog.Builder(activity)
+        val progress = RexMeeAlertBuilder(activity)
             .setTitle("TMDB 连接测试")
             .setMessage("正在连接 api.themoviedb.org…")
             .setNegativeButton("关闭", null)
