@@ -2850,9 +2850,6 @@ class MainActivity : Activity() {
             val status = ui.panel()
             status.addView(ui.caption(siteStatus))
             content.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        } else {
-            val empty = ui.panel()
-            content.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         }
 
         siteItems.forEach { item ->
