@@ -47,7 +47,7 @@ for phrase in (
     "var namingChoice: MovieTitleChoice? = null",
     "private var expanded = false",
     "if (expanded) View.VISIBLE else View.GONE",
-    '"展开候选（" + alternatives.size + "）"',
+    '"展开候选，共" + alternatives.size + "部"',
     "fun close() { searchTicket++ }",
     "TmdbMovieLookup.search(MovieIdentity(query, hints.year), apiToken)",
     "byId.putIfAbsent(movie.id, movie)",
@@ -65,8 +65,8 @@ for phrase in (
     "startAutoMovies(preview.copy(items = approvedItems))",
 ):
     assert phrase in workbench, phrase
-assert "versionCode = 113" in gradle
-assert 'versionName = "0.6.76-m6-49-tmdb-review"' in gradle
+assert "versionCode = 114" in gradle
+assert 'versionName = "0.6.77-m6-50-review-layout"' in gradle
 assert 'testImplementation("junit:junit:4.13.2")' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
