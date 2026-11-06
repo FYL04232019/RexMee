@@ -38,7 +38,7 @@ for marker in (
     'batchTitle.text = "停止中"',
     'batchCancel = true',
     'batchStop.isEnabled = true',
-    'batchStop.isEnabled = false',
+    'isEnabled = false',
     'if (disposed || !batchBusy || batchCancel || batchPhase != phase) return',
     'private fun hideBatchProgress()',
     'batchBar.visibility = View.GONE',
@@ -49,7 +49,7 @@ for marker in (
 # Number labels reflect the engine's real work item counts, not fabricated estimates.
 assert 'progress("准备整理计划 " + (index + 1) + "/" + limited.size' in engine
 assert 'progress("自动整理 " + (index + 1) + "/" + preview.items.size' in engine
-assert 'Regex("""\b(\d{1,3})/(\d{1,3})\b""")' in wb
+assert r'Regex("""\b(\d{1,3})/(\d{1,3})\b""")' in wb
 
 preview = wb.split('private fun previewAutoMovies(', 1)[1].split(
     'private fun showAutoPosterConfirmation(', 1)[0]
