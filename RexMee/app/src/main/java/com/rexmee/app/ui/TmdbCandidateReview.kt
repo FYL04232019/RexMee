@@ -1,0 +1,202 @@
+package com.rexmee.app.ui
+
+import android.app.Activity
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Toast
+import com.rexmee.app.core.AutoMovieSearchHints
+import com.rexmee.app.core.DiscoveryTitle
+import com.rexmee.app.core.MediaAutoMovieQuery
+import com.rexmee.app.core.MovieIdentity
+import com.rexmee.app.core.MovieTitleChoice
+import com.rexmee.app.core.TmdbMovieLookup
+
+/**
+ * One safe read-only TMDB selector per Media file. First recommendation stays
+ * visible, alternatives are collapsed, and search remains inside the dialog.
+ * A candidate isn't bound to a FID until the outer explicit confirmation.
+ */
+internal class TmdbCandidateReview(
+    private val activity: Activity,
+    private val ui: HubWidgets,
+    private val posterRows: MovieCandidatePosterRows,
+    private val sourcePath: String,
+    private val hints: AutoMovieSearchHints,
+    initialCandidates: List<DiscoveryTitle>,
+    private val token: String?,
+    private val valid: () -> Boolean
+) {
+    private fun dp(x: Int) = activity.rexDp(x.toFloat()).toInt()
+    private val byId = LinkedHashMap<Int, DiscoveryTitle>()
+    private val selectedHost = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+    private val listHost = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+    private val toggle = ui.caption("").apply {
+        isClickable = true
+        isFocusable = true
+        setTextColor(RexMeeDialogs.palette(activity).accent)
+        setPadding(dp(4), dp(9), dp(4), dp(9))
+    }
+    private val searchInput: EditText = ui.input("搜索 TMDB 作品").apply {
+        setText(hints.primaryTitle)
+        textSize = 14f
+        isSingleLine = true
+        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+    }
+    private val searchButton = ui.iconAction(
+        com.rexmee.app.R.drawable.ms_search, "搜索 TMDB") { search() }
+    val view = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+    private var expanded = false
+    private var searchTicket = 0
+    private var searching = false
+
+    var selected: DiscoveryTitle? = null
+        private set
+    var namingChoice: MovieTitleChoice? = null
+        private set
+
+    init {
+        MediaAutoMovieQuery.rank(initialCandidates, hints).forEach { byId[it.id] = it }
+        selected = ordered().firstOrNull()
+        view.addView(selectedHost, LinearLayout.LayoutParams(-1, -2))
+        view.addView(toggle)
+        view.addView(listHost, LinearLayout.LayoutParams(-1, -2))
+        val searchRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, dp(12))
+        }
+        searchRow.addView(searchInput,
+            LinearLayout.LayoutParams(0, dp(46), 1f))
+        searchRow.addView(searchButton,
+            LinearLayout.LayoutParams(dp(46), dp(46)).apply { leftMargin = dp(8) })
+        view.addView(searchRow)
+        toggle.setOnClickListener {
+            if (!valid()) return@setOnClickListener
+            expanded = !expanded
+            render()
+        }
+        searchInput.setOnEditorActionListener { _, action, _ ->
+            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                search()
+                true
+            } else false
+        }
+        render()
+    }
+
+    private fun ordered(): List<DiscoveryTitle> =
+        MediaAutoMovieQuery.rank(byId.values, hints)
+
+    private fun choose(movie: DiscoveryTitle) {
+        if (!valid() || movie.id <= 0 || movie.mediaType != "movie") return
+        selected = movie
+        namingChoice = null
+        expanded = false
+        render()
+    }
+
+    private fun render() {
+        if (!valid()) return
+        selectedHost.removeAllViews()
+        val current = selected
+        if (current == null) {
+            selectedHost.addView(ui.caption("文件：" + sourcePath).apply {
+                maxLines = 3
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+            })
+            selectedHost.addView(ui.caption("无匹配候选"))
+        } else {
+            posterRows.addRow(selectedHost, current, hints.year,
+                valid = { valid() && selected?.id == current.id },
+                sourcePath = sourcePath,
+                posterToken = token,
+                initialNamingTitle = namingChoice?.title
+                    ?: current.originalTitle.ifBlank { current.title },
+                initialNamingLocale = namingChoice?.key ?: "original",
+                onNamingSelected = { choice ->
+                    if (valid() && selected?.id == current.id)
+                        namingChoice = choice
+                })
+            selectedHost.addView(ui.caption(
+                "匹配分 " + MediaAutoMovieQuery.score(current, hints) +
+                (if (MediaAutoMovieQuery.isExact(current, hints)) " · 精确匹配" else "")
+            ).apply { setPadding(dp(4), 0, 0, dp(4)) })
+        }
+        val ordered = ordered()
+        val alternatives = ordered.filter { it.id != current?.id }
+        toggle.visibility = if (alternatives.isEmpty()) View.GONE else View.VISIBLE
+        toggle.text = if (expanded) "收起候选" else
+            "展开候选（" + alternatives.size + "）"
+        listHost.removeAllViews()
+        listHost.visibility = if (expanded) View.VISIBLE else View.GONE
+        if (!expanded) return
+        for (movie in alternatives.take(31)) {
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(48)
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(4), dp(5), dp(4), dp(5))
+            }
+            val labels = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            labels.addView(ui.text(movie.title, 13f))
+            labels.addView(ui.caption(movie.year + " · TMDB #" + movie.id))
+            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(ui.caption(
+                "匹配分 " + MediaAutoMovieQuery.score(movie, hints)
+            ).apply { setPadding(dp(6), 0, 0, 0) })
+            row.setOnClickListener { choose(movie) }
+            listHost.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+    }
+
+    private fun search() {
+        if (!valid() || searching) return
+        val query = searchInput.text.toString().trim()
+        if (query.length !in 2..180) {
+            Toast.makeText(activity, "请输入有效片名", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val apiToken = token
+        if (apiToken.isNullOrBlank()) {
+            Toast.makeText(activity, "TMDB 未配置", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val ticket = ++searchTicket
+        searching = true
+        searchButton.isEnabled = false
+        Thread {
+            val results = try {
+                TmdbMovieLookup.search(MovieIdentity(query, hints.year), apiToken)
+            } catch (_: Exception) { emptyList() }
+            activity.runOnUiThread {
+                if (ticket != searchTicket || !valid()) return@runOnUiThread
+                searching = false
+                searchButton.isEnabled = true
+                for (movie in results) {
+                    if (movie.mediaType == "movie" && movie.id > 0)
+                        byId.putIfAbsent(movie.id, movie)
+                }
+                if (selected == null) selected = ordered().firstOrNull()
+                expanded = true
+                render()
+                if (results.isEmpty())
+                    Toast.makeText(activity, "未找到候选或 TMDB 搜索失败",
+                        Toast.LENGTH_SHORT).show()
+            }
+        }.start()
+    }
+
+    fun close() { searchTicket++ }
+}
