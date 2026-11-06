@@ -68,8 +68,8 @@ for forbidden in (
     "多个服务商独立保存 Key",
 ):
     assert forbidden not in ui_source,forbidden
-assert 'setTitle("确认整理")' in wb
-assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")' in wb
+assert 'setTitle("预览审核")' in wb
+assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")' in wb
 assert "startAutoMovies(approved)" in wb
 assert "hasPending()" in wb
 assert "candidatePosterRows.addRow(body, movie, item.year," in wb
@@ -82,8 +82,8 @@ assert "setAcceptThirdPartyCookies(site, false)" in auth
 assert "handler.cancel()" in auth
 assert "site.loadUrl(target)" in auth
 
-assert "versionCode = 111" in gradle
-assert 'versionName = "0.6.74-m6-47-primary-titles"' in gradle
+assert "versionCode = 112" in gradle
+assert 'versionName = "0.6.75-m6-48-review-preview"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
