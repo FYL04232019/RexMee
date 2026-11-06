@@ -510,7 +510,7 @@ internal class OrganizeWorkbenchPanel(
         ).apply { setPadding(0, dp(4), 0, dp(12)) })
         val scroll = ScrollView(activity).apply { addView(body) }
         val dialog = RexMeeAlertBuilder(activity)
-            .setTitle("确认整理")
+            .setTitle("预览审核")
             .setView(scroll)
             .setNegativeButton("取消", null)
             .create()
@@ -545,7 +545,7 @@ internal class OrganizeWorkbenchPanel(
             }
         }
         if (preview.items.isNotEmpty()) {
-            dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理") { _, _ ->
+            dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认") { _, _ ->
                 val approved = preview.copy(items = preview.items.map { item ->
                     val selectedName = titleChoices[item.source.fid]
                     if (selectedName == null) item else item.copy(

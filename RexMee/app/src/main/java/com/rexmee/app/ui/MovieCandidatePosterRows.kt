@@ -2,6 +2,8 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -55,8 +57,16 @@ internal class MovieCandidatePosterRows(
             setImageResource(com.rexmee.app.R.drawable.ms_image)
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "TMDB 海报：" + movie.title
+            background = GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                cornerRadius = dp(10).toFloat()
+            }
+            clipToOutline = true
         }
-        line.addView(poster, LinearLayout.LayoutParams(dp(62), dp(92)))
+        val posterParams = if (onNamingSelected != null)
+            LinearLayout.LayoutParams(dp(84), dp(126))
+        else LinearLayout.LayoutParams(dp(62), dp(92))
+        line.addView(poster, posterParams)
         val labels = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
@@ -131,8 +141,14 @@ internal class MovieCandidatePosterRows(
             nameRow.addView(currentTitle, LinearLayout.LayoutParams(0, -2, 1f))
             labels.addView(nameRow)
         }
-        labels.addView(ui.caption("年份：" + movie.year + " · TMDB #" + movie.id +
-            if (movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
+        if (onNamingSelected != null) {
+            labels.addView(ui.caption("年份：" + movie.year +
+                if (movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
+            labels.addView(ui.caption("TMDB ID：" + movie.id))
+        } else {
+            labels.addView(ui.caption("年份：" + movie.year + " · TMDB #" + movie.id +
+                if (movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
+        }
         if (!sourcePath.isNullOrBlank()) {
             labels.addView(ui.caption("文件：" + sourcePath).apply { maxLines = 4 })
         }
