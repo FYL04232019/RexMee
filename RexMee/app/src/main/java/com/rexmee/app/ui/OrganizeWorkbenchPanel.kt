@@ -13,6 +13,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.DiscoveryTitle
+import com.rexmee.app.core.MediaAutoItem
 import com.rexmee.app.core.MediaAutoOrganize
 import com.rexmee.app.core.MediaAutoPreview
 import com.rexmee.app.core.MediaScrapeNaming
@@ -484,7 +485,8 @@ internal class OrganizeWorkbenchPanel(
                     batchStatus.text = "已取消自动整理预览，云端没有修改"
                     return@runOnUiThread
                 }
-                batchStatus.text = "预览完成：可整理 " + preview.items.size +
+                batchStatus.text = "预览完成：待审核 " +
+                    (preview.items.size + preview.reviews.size) +
                     " 项；已跳过 " + preview.skipped.size + " 项"
                 showAutoPosterConfirmation(preview, selectedTargets != null, token)
 
@@ -505,8 +507,8 @@ internal class OrganizeWorkbenchPanel(
             setPadding(dp(12), dp(6), dp(12), dp(8))
         }
         body.addView(ui.caption(
-            "可整理 " + preview.items.size + " 项 · 跳过 " +
-            preview.skipped.size + " 项"
+            "待审核 " + (preview.items.size + preview.reviews.size) +
+            " 项 · 跳过 " + preview.skipped.size + " 项"
         ).apply { setPadding(0, dp(4), 0, dp(12)) })
         val scroll = ScrollView(activity).apply { addView(body) }
         val dialog = RexMeeAlertBuilder(activity)
@@ -515,17 +517,22 @@ internal class OrganizeWorkbenchPanel(
             .setNegativeButton("取消", null)
             .create()
         var dialogActive = true
-        dialog.setOnDismissListener { dialogActive = false }
         val titleChoices = mutableMapOf<String, MovieTitleChoice>()
+        val pickers = mutableListOf<Pair<com.rexmee.app.core.MediaAutoReview, TmdbCandidateReview>>()
+        dialog.setOnDismissListener {
+            dialogActive = false
+            pickers.forEach { it.second.close() }
+        }
+        val valid = { dialogActive && !disposed && !atHome &&
+            activeArea == "Media" && !activity.isFinishing && !activity.isDestroyed }
+
+        // Existing FID bindings stay pinned to their previously confirmed ID.
         for (item in preview.items) {
-            // A stored human-approved binding has no cached poster. A validated
-            // read-only TMDB image lookup may supply one without changing the ID.
             val movie = item.candidate ?: DiscoveryTitle(
                 item.tmdbId, item.title, item.originalTitle, "",
                 item.year.toString(), null, null, "movie")
             candidatePosterRows.addRow(body, movie, item.year,
-                valid = { dialogActive && !disposed && !atHome &&
-                    activeArea == "Media" },
+                valid = valid,
                 sourcePath = item.source.path,
                 posterToken = token,
                 initialNamingTitle = item.title,
@@ -534,6 +541,16 @@ internal class OrganizeWorkbenchPanel(
                     titleChoices[item.source.fid] = choice
                 })
         }
+
+        // New IDs are only suggestions until this same dialog's Confirm action.
+        // An empty search result remains actionable using the inline TMDB search.
+        for (review in preview.reviews) {
+            val picker = TmdbCandidateReview(activity, ui, candidatePosterRows,
+                review.source.path, review.hints, review.candidates, token, valid)
+            pickers.add(review to picker)
+            body.addView(picker.view, LinearLayout.LayoutParams(-1, -2))
+        }
+
         if (preview.skipped.isNotEmpty()) {
             body.addView(ui.subheading("不参与本次执行的资源").apply {
                 setPadding(0, dp(10), 0, dp(8))
@@ -544,21 +561,62 @@ internal class OrganizeWorkbenchPanel(
                 })
             }
         }
-        if (preview.items.isNotEmpty()) {
-            dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认") { _, _ ->
-                val approved = preview.copy(items = preview.items.map { item ->
-                    val selectedName = titleChoices[item.source.fid]
-                    if (selectedName == null) item else item.copy(
-                        title = MediaScrapeNaming.safeTitle(selectedName.title),
-                        selectedLocale = selectedName.key)
-                })
-                startAutoMovies(approved)
+        if (preview.items.isNotEmpty() || preview.reviews.isNotEmpty()) {
+            // Use an explicit click listener so invalid/unselected IDs cannot
+            // dismiss the review dialog or start a partial cloud batch.
+            dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认") { _, _ -> }
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                    if (!valid()) return@setOnClickListener
+                    val approvedItems = preview.items.map { item ->
+                        val selectedName = titleChoices[item.source.fid]
+                        if (selectedName == null) item else item.copy(
+                            title = MediaScrapeNaming.safeTitle(selectedName.title),
+                            selectedLocale = selectedName.key)
+                    }.toMutableList()
+                    for ((review, picker) in pickers) {
+                        val movie = picker.selected
+                        if (movie == null || movie.id <= 0 ||
+                            movie.mediaType != "movie") {
+                            Toast.makeText(activity, "请选择 TMDB 作品",
+                                Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        val year = movie.year.toIntOrNull()
+                        if (year == null || year !in 1900..2099) {
+                            Toast.makeText(activity, "TMDB 发行年份无效",
+                                Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
+                        }
+                        val original = movie.originalTitle.ifBlank { movie.title }
+                        val choice = picker.namingChoice
+                        val name = try {
+                            val safe = MediaScrapeNaming.safeTitle(
+                                choice?.title ?: original)
+                            // Retain existing strict no-overwrite, year and
+                            // original TMDB-ID file-name checks.
+                            MediaScrapeNaming.propose(review.source.name,
+                                safe, year, movie.id)
+                            safe
+                        } catch (e: Exception) {
+                            Toast.makeText(activity, e.message ?: "整理目标不安全",
+                                Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        approvedItems.add(MediaAutoItem(
+                            review.source, name, year, movie.id,
+                            movie, original, choice?.key ?: "original"))
+                    }
+                    if (approvedItems.isEmpty()) return@setOnClickListener
+                    dialog.dismiss()
+                    startAutoMovies(preview.copy(items = approvedItems))
+                }
             }
         }
         dialog.show()
     }
 
-    private fun startAutoMovies(preview: MediaAutoPreview) {
+        private fun startAutoMovies(preview: MediaAutoPreview) {
         if (!guardIdle() || atHome || activeArea != "Media" ||
             preview.items.isEmpty()) return
         if (hasPending()) {
