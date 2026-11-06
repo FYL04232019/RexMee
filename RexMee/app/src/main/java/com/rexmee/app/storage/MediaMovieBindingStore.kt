@@ -8,7 +8,8 @@ import org.json.JSONObject
 
 /** A human-verified TMDB movie ID pinned to a single exact Media FID/path/size. */
 internal data class MediaMovieMatch(
-    val tmdbId: Int, val title: String, val originalTitle: String, val year: Int
+    val tmdbId: Int, val title: String, val originalTitle: String, val year: Int,
+    val namingTitle: String, val namingLocale: String
 )
 
 internal class MediaMovieBindingStore(context: Context) {
@@ -32,11 +33,17 @@ internal class MediaMovieBindingStore(context: Context) {
             val year = j.optInt("year")
             val title = j.optString("title").trim()
             if (id <= 0 || year !in 1900..2099 || title.isBlank()) null
-            else MediaMovieMatch(id, title, j.optString("originalTitle").trim(), year)
+            else {
+                val original = j.optString("originalTitle").trim()
+                MediaMovieMatch(id, title, original, year,
+                    j.optString("namingTitle").trim().ifBlank { original.ifBlank { title } },
+                    j.optString("namingLocale").ifBlank { "original" })
+            }
         } catch (_: Exception) { null }
     }
 
-    fun save(file: ScannedCloudItem, match: DiscoveryTitle) {
+    fun save(file: ScannedCloudItem, match: DiscoveryTitle,
+             namingTitle: String? = null, namingLocale: String = "original") {
         require(file.area == "Media" && !file.folder &&
             file.fid.isNotBlank() && file.size != null)
         require(match.mediaType == "movie" && match.id > 0 &&
@@ -46,10 +53,27 @@ internal class MediaMovieBindingStore(context: Context) {
             .put("name", file.name).put("size", file.size)
             .put("tmdbId", match.id).put("title", match.title.take(180))
             .put("originalTitle", match.originalTitle.take(180))
+            .put("namingTitle", (namingTitle ?: match.originalTitle.ifBlank { match.title }).take(180))
+            .put("namingLocale", namingLocale.take(64))
             .put("year", match.year.toInt()).put("verifiedAt", System.currentTimeMillis())
         check(prefs.edit().putString(key(file.fid), j.toString()).commit()) {
             "TMDB 绑定无法持久保存"
         }
+    }
+
+    /** The named option was explicitly chosen in the same batch approval.
+     * Never replace the TMDB ID, year, FID, file or size. */
+    fun chooseNaming(file: ScannedCloudItem, expectedId: Int, expectedYear: Int,
+                     title: String, locale: String): Boolean {
+        val bound = read(file) ?: return false
+        if (bound.tmdbId != expectedId || bound.year != expectedYear ||
+            title.isBlank() || title.length > 180 || locale.isBlank() || locale.length > 64 ||
+            title.any { it.isISOControl() }) return false
+        val json = try { JSONObject(prefs.getString(key(file.fid), null) ?: return false) }
+            catch (_: Exception) { return false }
+        json.put("namingTitle", title).put("namingLocale", locale)
+            .put("namingChosenAt", System.currentTimeMillis())
+        return prefs.edit().putString(key(file.fid), json.toString()).commit()
     }
 
     /** Import an already manually confirmed Library identity after cloud-verified Move. */

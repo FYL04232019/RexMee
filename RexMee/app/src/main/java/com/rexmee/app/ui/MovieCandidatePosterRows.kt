@@ -6,8 +6,11 @@ import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Toast
 import com.rexmee.app.core.DiscoveryCatalog
 import com.rexmee.app.core.DiscoveryTitle
+import com.rexmee.app.core.MovieTitleChoice
+import com.rexmee.app.core.TmdbMovieTitles
 import org.json.JSONObject
 import java.net.URL
 import java.io.ByteArrayOutputStream
@@ -23,18 +26,23 @@ internal class MovieCandidatePosterRows(
     private val ui: HubWidgets
 ) {
     private val posterExecutor = Executors.newFixedThreadPool(2)
+    private val titlesExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var closed = false
     private fun dp(value: Int) = activity.rexDp(value.toFloat()).toInt()
 
     fun dispose() {
         closed = true
         posterExecutor.shutdownNow()
+        titlesExecutor.shutdownNow()
     }
 
     fun addRow(host: LinearLayout, movie: DiscoveryTitle, yearHint: Int,
                valid: () -> Boolean, onClick: (() -> Unit)? = null,
                sourcePath: String? = null,
-               posterToken: String? = null) {
+               posterToken: String? = null,
+               initialNamingTitle: String? = null,
+               initialNamingLocale: String = "original",
+               onNamingSelected: ((MovieTitleChoice) -> Unit)? = null) {
         if (closed) return
         val line = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -54,8 +62,75 @@ internal class MovieCandidatePosterRows(
             setPadding(dp(12), 0, 0, 0)
         }
         labels.addView(ui.text(movie.title, 14f, true))
-        labels.addView(ui.caption("原名：" +
-            movie.originalTitle.trim().ifBlank { movie.title }))
+        if (onNamingSelected == null) {
+            labels.addView(ui.caption("原名：" +
+                movie.originalTitle.trim().ifBlank { movie.title }))
+        } else {
+            val nameRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            nameRow.addView(ui.caption("片名："))
+            val currentTitle = ui.caption(initialNamingTitle ?: movie.originalTitle.ifBlank {
+                movie.title
+            }).apply {
+                setTextColor(RexMeeDialogs.palette(activity).accent)
+                isClickable = true
+                isFocusable = true
+            }
+            var locale = initialNamingLocale
+            var cached: List<MovieTitleChoice>? = null
+            var fetching = false
+            currentTitle.setOnClickListener {
+                if (!valid() || fetching || closed) return@setOnClickListener
+                val available = cached
+                if (available != null) {
+                    RexMeeDialogs.titleOptions(activity, available, locale) { choice ->
+                        if (valid()) {
+                            currentTitle.text = choice.title
+                            locale = choice.key
+                            onNamingSelected(choice)
+                        }
+                    }
+                } else {
+                    val token = posterToken
+                    if (token.isNullOrBlank()) {
+                        Toast.makeText(activity, "TMDB 未配置", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    fetching = true
+                    try {
+                        titlesExecutor.execute {
+                            val list = try {
+                                TmdbMovieTitles.load(movie.id,
+                                    movie.originalTitle.ifBlank { movie.title }, token)
+                            } catch (_: Exception) { null }
+                            activity.runOnUiThread {
+                                fetching = false
+                                if (!closed && valid()) {
+                                    if (list == null) Toast.makeText(activity,
+                                        "片名读取失败", Toast.LENGTH_SHORT).show()
+                                    else {
+                                        cached = list
+                                        RexMeeDialogs.titleOptions(activity, list, locale) { choice ->
+                                            if (valid()) {
+                                                currentTitle.text = choice.title
+                                                locale = choice.key
+                                                onNamingSelected(choice)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } catch (_: java.util.concurrent.RejectedExecutionException) {
+                        fetching = false
+                    }
+                }
+            }
+            nameRow.addView(currentTitle, LinearLayout.LayoutParams(0, -2, 1f))
+            labels.addView(nameRow)
+        }
         labels.addView(ui.caption("年份：" + movie.year + " · TMDB #" + movie.id +
             if (movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
         if (!sourcePath.isNullOrBlank()) {

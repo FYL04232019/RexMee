@@ -16,7 +16,9 @@ internal data class MediaAutoItem(
     val title: String,
     val year: Int,
     val tmdbId: Int,
-    val candidate: DiscoveryTitle?
+    val candidate: DiscoveryTitle?,
+    val originalTitle: String,
+    val selectedLocale: String = "original"
 )
 internal data class MediaAutoPreview(
     val items: List<MediaAutoItem>,
@@ -115,11 +117,15 @@ internal object MediaAutoOrganize {
             }
             val candidate: DiscoveryTitle?
             val title: String
+            val originalTitle: String
+            val selectedLocale: String
             val year: Int
             val tmdbId: Int
             if (bound != null) {
                 candidate = null
-                title = bound.originalTitle.ifBlank { bound.title }
+                originalTitle = bound.originalTitle.ifBlank { bound.title }
+                title = bound.namingTitle
+                selectedLocale = bound.namingLocale
                 year = bound.year
                 tmdbId = bound.tmdbId
             } else {
@@ -147,7 +153,9 @@ internal object MediaAutoOrganize {
                     skipped.add(file.path + "：TMDB 片名与年份不是严格唯一匹配")
                     continue
                 }
-                title = candidate.originalTitle.ifBlank { candidate.title }
+                originalTitle = candidate.originalTitle.ifBlank { candidate.title }
+                title = originalTitle
+                selectedLocale = "original"
                 year = candidate.year.toInt()
                 tmdbId = candidate.id
             }
@@ -167,7 +175,8 @@ internal object MediaAutoOrganize {
                     skipped.add(file.path + "：已符合标准")
                     continue
                 }
-                choices.add(MediaAutoItem(file, canonical, year, tmdbId, candidate))
+                choices.add(MediaAutoItem(file, canonical, year, tmdbId, candidate,
+                    originalTitle, selectedLocale))
             } catch (e: Exception) {
                 skipped.add(file.path + "：命名或目标路径不安全（" +
                     ((e as? MediaMaintainBlocked)?.reason ?: e.message ?: "无法规划") + "）")
@@ -240,7 +249,7 @@ internal object MediaAutoOrganize {
                                 MediaScrapeNaming.safeTitle(
                                     item.candidate.originalTitle.ifBlank {
                                         item.candidate.title
-                                    }) != item.title)
+                                    }) != MediaScrapeNaming.safeTitle(item.originalTitle))
                                 return MediaAutoOutcome(finished, unchanged, writes,
                                     true, "预览的 TMDB 身份已变化，禁止自动写入")
                             val previous = bindings.read(file)
@@ -254,8 +263,21 @@ internal object MediaAutoOrganize {
                                         true, "旧 TMDB 绑定失效，禁止自动覆盖")
                                 // Batch confirmation explicitly approves this
                                 // exact unique movie ID in the displayed preview.
-                                bindings.save(file, item.candidate)
+                                bindings.save(file, item.candidate,
+                                    item.title, item.selectedLocale)
                             }
+                        }
+                        val current = bindings.read(file)
+                        if (current == null || current.tmdbId != item.tmdbId ||
+                            current.year != item.year)
+                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                                "TMDB 绑定未核实，停止")
+                        if (current.namingTitle != item.title ||
+                            current.namingLocale != item.selectedLocale) {
+                            if (!bindings.chooseNaming(file, item.tmdbId, item.year,
+                                    item.title, item.selectedLocale))
+                                return MediaAutoOutcome(finished, unchanged, writes, true,
+                                    "片名选择保存失败，停止")
                         }
                     }
                     val step = try {

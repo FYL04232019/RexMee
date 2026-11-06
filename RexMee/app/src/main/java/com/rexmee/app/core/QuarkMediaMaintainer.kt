@@ -129,7 +129,7 @@ object QuarkMediaMaintainer {
         val confirmed = MediaMovieBindingStore(ctx).read(file)
             ?: throw MediaMaintainBlocked("请先搜索 TMDB 并人工确认此 Media 文件的作品 ID")
         val title = try {
-            MediaScrapeNaming.safeTitle(confirmed.originalTitle.ifBlank { confirmed.title })
+            MediaScrapeNaming.safeTitle(confirmed.namingTitle)
         } catch (e: IllegalArgumentException) {
             throw MediaMaintainBlocked(e.message ?: "TMDB 作品标题不能用于标准目录")
         }

@@ -15,6 +15,8 @@ import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.DiscoveryTitle
 import com.rexmee.app.core.MediaAutoOrganize
 import com.rexmee.app.core.MediaAutoPreview
+import com.rexmee.app.core.MediaScrapeNaming
+import com.rexmee.app.core.MovieTitleChoice
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.storage.DiscoverySettingsStore
@@ -514,17 +516,23 @@ internal class OrganizeWorkbenchPanel(
             .create()
         var dialogActive = true
         dialog.setOnDismissListener { dialogActive = false }
+        val titleChoices = mutableMapOf<String, MovieTitleChoice>()
         for (item in preview.items) {
             // A stored human-approved binding has no cached poster. A validated
             // read-only TMDB image lookup may supply one without changing the ID.
             val movie = item.candidate ?: DiscoveryTitle(
-                item.tmdbId, item.title, item.title, "",
+                item.tmdbId, item.title, item.originalTitle, "",
                 item.year.toString(), null, null, "movie")
             candidatePosterRows.addRow(body, movie, item.year,
                 valid = { dialogActive && !disposed && !atHome &&
                     activeArea == "Media" },
                 sourcePath = item.source.path,
-                posterToken = token)
+                posterToken = token,
+                initialNamingTitle = item.title,
+                initialNamingLocale = item.selectedLocale,
+                onNamingSelected = { choice ->
+                    titleChoices[item.source.fid] = choice
+                })
         }
         if (preview.skipped.isNotEmpty()) {
             body.addView(ui.subheading("不参与本次执行的资源").apply {
@@ -538,7 +546,13 @@ internal class OrganizeWorkbenchPanel(
         }
         if (preview.items.isNotEmpty()) {
             dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理") { _, _ ->
-                startAutoMovies(preview)
+                val approved = preview.copy(items = preview.items.map { item ->
+                    val selectedName = titleChoices[item.source.fid]
+                    if (selectedName == null) item else item.copy(
+                        title = MediaScrapeNaming.safeTitle(selectedName.title),
+                        selectedLocale = selectedName.key)
+                })
+                startAutoMovies(approved)
             }
         }
         dialog.show()

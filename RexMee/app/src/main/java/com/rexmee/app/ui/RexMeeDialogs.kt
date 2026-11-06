@@ -1,6 +1,7 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
+import com.rexmee.app.core.MovieTitleChoice
 import android.app.Dialog
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -201,5 +202,87 @@ internal object RexMeeDialogs {
         val maxList = (activity.resources.displayMetrics.heightPixels * 0.55f).toInt()
         scroller.layoutParams = scroller.layoutParams.apply { height = maxList.coerceAtMost(
             choices.size * dp(activity, 60)) }
+    }
+
+    /** Compact two-line TMDB title radio sheet. No linked-text decoration. */
+    fun titleOptions(activity: Activity, choices: List<MovieTitleChoice>,
+                     selectedKey: String, onSelected: (MovieTitleChoice) -> Unit) {
+        if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
+        val colors = palette(activity)
+        val dialog = Dialog(activity)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setCanceledOnTouchOutside(true)
+        val outer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 16))
+        }
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedFill(activity, colors.surface, 22f)
+            clipToOutline = true
+            setPadding(dp(activity, 8), dp(activity, 10), dp(activity, 8), dp(activity, 10))
+        }
+        val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        choices.forEach { choice ->
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(activity, 66)
+                setPadding(dp(activity, 12), dp(activity, 8),
+                    dp(activity, 12), dp(activity, 8))
+                isClickable = true
+                isFocusable = true
+                contentDescription = choice.title + "，" + choice.label
+                background = RippleDrawable(ColorStateList.valueOf(colors.selected),
+                    roundedFill(activity, colors.surface, 12f), null)
+                setOnClickListener {
+                    dialog.dismiss()
+                    onSelected(choice)
+                }
+            }
+            row.addView(materialSymbolView(activity,
+                if (choice.key == selectedKey)
+                    com.rexmee.app.R.drawable.ms_check_circle_filled
+                else com.rexmee.app.R.drawable.ms_radio_button_unchecked,
+                if (choice.key == selectedKey) colors.accent else colors.secondaryText),
+                LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22)).apply {
+                    rightMargin = dp(activity, 14)
+                })
+            val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(TextView(activity).apply {
+                text = choice.title
+                textSize = 16f
+                setTextColor(colors.text)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                maxLines = 3
+            })
+            texts.addView(TextView(activity).apply {
+                text = choice.label
+                textSize = 13f
+                setTextColor(colors.secondaryText)
+            })
+            row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            rows.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+        val scroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            addView(rows)
+        }
+        card.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+        outer.addView(card, LinearLayout.LayoutParams(-1, -2))
+        dialog.setContentView(outer)
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setGravity(Gravity.BOTTOM)
+            setDimAmount(0.32f)
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setLayout(activity.resources.displayMetrics.widthPixels.coerceAtMost(
+                dp(activity, 608)), WindowManager.LayoutParams.WRAP_CONTENT)
+        }
+        val maxList = (activity.resources.displayMetrics.heightPixels * 0.62f).toInt()
+        scroll.layoutParams = scroll.layoutParams.apply {
+            height = maxList.coerceAtMost(choices.size * dp(activity, 76))
+        }
     }
 }
