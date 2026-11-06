@@ -68,16 +68,13 @@ internal class QuarkNativeBrowserPanel(
     private val searchCard = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         background = roundedFill(activity, colors.surface, 16f)
-        setPadding(dp(12), dp(12), dp(12), dp(12))
+        setPadding(dp(16), dp(12), dp(16), dp(12))
     }
     private val filesCard = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         background = roundedFill(activity, colors.surface, 16f)
         setPadding(dp(16), dp(12), dp(16), dp(16))
         minimumHeight = dp(84)
-    }
-    private val searchRow = ui.row().apply {
-        gravity = Gravity.CENTER_VERTICAL
     }
     private val searchField = ui.input("搜索网盘文件").apply {
         contentDescription = "搜索整个网盘"
@@ -113,24 +110,8 @@ internal class QuarkNativeBrowserPanel(
         (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
     init {
-        // Keep the action INSIDE the rounded input, without introducing
-        // a second background or a separate button outside the search box.
-        val searchHost = FrameLayout(activity).apply {
-            searchField.setPadding(dp(12), dp(10), dp(60), dp(10))
-            addView(searchField, FrameLayout.LayoutParams(-1, -1))
-            val searchButton = FrameLayout(activity).apply {
-                contentDescription = "执行网盘搜索"
-                isClickable = true
-                isFocusable = true
-                addView(materialSymbolView(activity,
-                    com.rexmee.app.R.drawable.ms_search, colors.secondaryText),
-                    FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-                setOnClickListener { submitSearch() }
-            }
-            addView(searchButton, FrameLayout.LayoutParams(dp(48), -1,
-                Gravity.END or Gravity.CENTER_VERTICAL))
-        }
-        searchRow.addView(searchHost, LinearLayout.LayoutParams(-1, dp(48)))
+        val searchRow = RexMeeSearchBar.create(activity, colors, searchField,
+            "执行网盘搜索") { submitSearch() }
         breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))
         searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))
         filesCard.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })

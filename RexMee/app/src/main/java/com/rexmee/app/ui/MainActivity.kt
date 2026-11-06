@@ -2798,8 +2798,7 @@ class MainActivity : Activity() {
         })
         val ui = SearchWidgets(this, palette)
         val form = ui.panel()
-        val searchRow = ui.row()
-        val query = ui.input("输入资源名称、关键词", siteQuery)
+        val query = ui.input("搜索资源名称、关键词", siteQuery)
         fun searchNow() {
             try {
                 val registry = sitePluginStore.registry()
@@ -2822,12 +2821,8 @@ class MainActivity : Activity() {
         }
         activeSearchRefresh = { searchNow() }
         query.setOnEditorActionListener { _, _, _ -> searchNow(); true }
-        searchRow.addView(query, LinearLayout.LayoutParams(0, dp(50), 1f).apply {
-            rightMargin = dp(8)
-        })
-        searchRow.addView(ui.action("搜索", true) { searchNow() },
-            LinearLayout.LayoutParams(dp(76), dp(50)))
-        form.addView(searchRow)
+        form.addView(RexMeeSearchBar.create(this, palette, query,
+            "搜索资源") { searchNow() })
         val availablePlugins = sitePluginStore.registry().enabled()
             .filter { SitePluginCapability.SEARCH_NAVIGATION in it.capabilities }
         if (availablePlugins.none { it.id == activeSearchPluginId }) {

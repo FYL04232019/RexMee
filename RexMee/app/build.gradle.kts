@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 122
-        versionName = "0.6.85-m6-58-search-button"
+        versionCode = 123
+        versionName = "0.6.86-m6-59-unified-search"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

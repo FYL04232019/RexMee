@@ -7,23 +7,21 @@ main = (root / "app/src/main/java/com/rexmee/app/ui/MainActivity.kt").read_text(
 gradle = (root / "app/build.gradle.kts").read_text()
 workflow = (root.parent / ".github/workflows/build.yml").read_text()
 
-# Search icon belongs inside the filled field, not outside the white search card.
-assert 'val searchHost = FrameLayout(activity).apply {' in screen
-assert 'searchField.setPadding(dp(12), dp(10), dp(60), dp(10))' in screen
-assert 'addView(searchField, FrameLayout.LayoutParams(-1, -1))' in screen
-assert 'contentDescription = "执行网盘搜索"' in screen
-assert 'com.rexmee.app.R.drawable.ms_search, colors.secondaryText' in screen
-assert 'FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)' in screen
-assert 'addView(searchButton, FrameLayout.LayoutParams(dp(48), -1,' in screen
-assert 'Gravity.END or Gravity.CENTER_VERTICAL' in screen
-assert 'setOnClickListener { submitSearch() }' in screen
-assert 'searchRow.addView(searchHost, LinearLayout.LayoutParams(-1, dp(48)))' in screen
+# M6-59 moves the action into the shared Library-style external button,
+# retaining the M6-58 guarantee that a visible icon executes the cloud search.
+shared = (root / "app/src/main/java/com/rexmee/app/ui/RexMeeSearchBar.kt").read_text()
+assert 'val searchRow = RexMeeSearchBar.create(activity, colors, searchField,' in screen
+assert '"执行网盘搜索") { submitSearch() }' in screen
+assert 'contentDescription = description' in shared
+assert 'com.rexmee.app.R.drawable.ms_search, colors.accent' in shared
+assert 'LinearLayout.LayoutParams(dp(48), dp(48))' in shared
+assert 'setOnClickListener { onSearch() }' in shared
 assert 'searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))' in screen
 assert 'private fun submitSearch() {' in screen
 assert 'activeQuery = query' in screen and 'QuarkCloudSearch.search(query, page, cookie, ua)' in screen
 assert 'fun toggleSearch() {' in screen and 'activeQuarkBrowser?.toggleSearch()' in main
-assert 'versionCode = 122' in gradle
-assert 'versionName = "0.6.85-m6-58-search-button"' in gradle
+assert 'versionCode = 123' in gradle
+assert 'versionName = "0.6.86-m6-59-unified-search"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow
 assert 'python3 tests/check-m6-58-search-button.py' in workflow

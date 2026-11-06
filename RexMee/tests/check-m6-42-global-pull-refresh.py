@@ -9,8 +9,8 @@ wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 drive=(ui/"QuarkNativeBrowserPanel.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 workflow=(r.parent/".github/workflows/build.yml").read_text()
-toolbar=scan.split('val toolbar = ui.row()',1)[1].split('view.addView(toolbar)',1)[0]
-assert 'com.rexmee.app.R.drawable.ms_search, "搜索文件名或路径"' in toolbar
+toolbar=scan.split('val toolbar = RexMeeSearchBar.create(activity, colors, searchField,',1)[1].split('view.addView(toolbar)',1)[0]
+assert '"搜索文件名或路径"' in toolbar and 'RexMeeSearchBar.create(activity, colors, searchField,' in scan
 assert 'com.rexmee.app.R.drawable.ms_refresh' not in toolbar
 assert 'searchField.requestFocus()' in toolbar
 assert 'InputMethodManager.SHOW_IMPLICIT' in toolbar
@@ -52,8 +52,8 @@ assert 'scanner.selectionActive()' in wb
 assert 'scanner.scanActiveArea()' in wb
 assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
 assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in scan
-assert 'versionCode = 122' in gradle
-assert 'versionName = "0.6.85-m6-58-search-button"' in gradle
+assert 'versionCode = 123' in gradle
+assert 'versionName = "0.6.86-m6-59-unified-search"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-42-global-pull-refresh.py' in workflow
