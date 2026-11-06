@@ -52,7 +52,7 @@ internal class OrganizeWorkbenchPanel(
     private var operation = Operation.NONE
 
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
-    private val status = ui.caption("选择 Library 或 Media，扫描后点击一项资源。")
+    private val status = ui.caption("")
     private val homeList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val backToResources = ui.backAction("资源列表") { returnToResources() }
     private val selectionCard = ui.panel()
@@ -383,7 +383,7 @@ internal class OrganizeWorkbenchPanel(
         selected = file
         operation = Operation.NONE
         showSelectedActions()
-        status.text = "已选择资源；通过右上角 ··· 查看适用操作。"
+        status.text = ""
         showActivePanel()
     }
 
@@ -503,13 +503,12 @@ internal class OrganizeWorkbenchPanel(
             setPadding(dp(12), dp(6), dp(12), dp(8))
         }
         body.addView(ui.caption(
-            (if (selectedOnly) "仅整理已选资源 · " else "Media 全库预览 · ") +
-            "本次可整理 " + preview.items.size + " 项，跳过 " +
+            "可整理 " + preview.items.size + " 项 · 跳过 " +
             preview.skipped.size + " 项"
         ).apply { setPadding(0, dp(4), 0, dp(12)) })
         val scroll = ScrollView(activity).apply { addView(body) }
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("自动识别候选 · 请人工确认")
+            .setTitle("确认整理")
             .setView(scroll)
             .setNegativeButton("取消", null)
             .create()
@@ -537,12 +536,8 @@ internal class OrganizeWorkbenchPanel(
                 })
             }
         }
-        body.addView(ui.caption(
-            "确认将仅授权上述可整理资源。后续自动创建目录、移动和重命名，" +
-            "每步均重新扫描并核实 FID；云端不确定时立即停止，不重复提交。"
-        ).apply { setPadding(0, dp(12), 0, dp(8)) })
         if (preview.items.isNotEmpty()) {
-            dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认自动执行") { _, _ ->
+            dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理") { _, _ ->
                 startAutoMovies(preview)
             }
         }

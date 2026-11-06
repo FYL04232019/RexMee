@@ -109,7 +109,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
             setText(share.passcode)
             filters = arrayOf(android.text.InputFilter.LengthFilter(8))
         }
-        add(shell, ui.subheading("夸克分享 · 原生预览"), 0)
+        add(shell, ui.subheading("夸克分享"), 0)
         add(shell, status)
         add(shell, pass)
         add(shell, button("重新读取分享") {
@@ -140,7 +140,6 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         add(shell, destinationLabel)
         add(shell, button("选择夸克网盘目标文件夹") { chooseDestination() })
         add(shell, save)
-        add(shell, ui.caption("每次只转存一个明确选择的项目。未确认前不修改网盘；请求后不会自动重试。"))
         val scroll = ScrollView(activity).apply {
             addView(shell)
             isFillViewport = false

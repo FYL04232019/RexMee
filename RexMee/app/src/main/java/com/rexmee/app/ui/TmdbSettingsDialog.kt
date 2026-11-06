@@ -30,10 +30,6 @@ internal class TmdbSettingsDialog(
             setPadding(dp(20), dp(10), dp(20), dp(10))
         }
         body.addView(ui.text("状态：" + if (configured) "已配置" else "未配置", 16f, true))
-        body.addView(ui.caption(
-            if (configured) "读取令牌已加密保存在本机。"
-            else "未连接 TMDB 时不展示虚构影视数据，资源站搜索不受影响。"
-        ).apply { setPadding(0, dp(6), 0, dp(12)) })
 
         val dialog = AlertDialog.Builder(activity)
             .setTitle("TMDB 数据源")
@@ -49,9 +45,6 @@ internal class TmdbSettingsDialog(
             action("测试连接") { testConnection() }
             action("清除令牌") { confirmClear() }
         }
-        body.addView(ui.caption("评分为 TMDB 评分，不是豆瓣评分。").apply {
-            setPadding(0, dp(10), 0, dp(6))
-        })
         body.addView(ui.caption(
             "This product uses the TMDB API but is not endorsed or certified by TMDB."
         ))
@@ -69,9 +62,6 @@ internal class TmdbSettingsDialog(
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(8))
-            addView(ui.caption(
-                "在 themoviedb.org 账户设置的 API 页面获取 API Read Access Token。令牌只加密保存在本机，并只发送给 api.themoviedb.org。"
-            ))
             addView(input)
         }
         val dialog = AlertDialog.Builder(activity)

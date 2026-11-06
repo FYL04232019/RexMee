@@ -24,8 +24,8 @@ internal class LibraryMovieMatchPanel(
     private var loading = false
     private var selected: ScannedCloudItem? = null
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val info = ui.caption("选择 Library 中带电影名和年份的视频文件。")
-    private val feedback = ui.caption("TMDB 匹配只保存本机元数据，不会修改文件。")
+    private val info = ui.caption("未选择电影")
+    private val feedback = ui.caption("")
     private val searchButton = ui.action("TMDB · 搜索电影（只读）") { start() }
     private val clearButton = ui.action("解除本机 TMDB 绑定") { clear() }
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
@@ -47,7 +47,7 @@ internal class LibraryMovieMatchPanel(
         generation++ // Discard responses/dialogs for the previous source.
         loading = false
         selected = file
-        feedback.text = "元数据仅在本机保存；不会改变云端文件或上架资格。"
+        feedback.text = ""
         render()
     }
 

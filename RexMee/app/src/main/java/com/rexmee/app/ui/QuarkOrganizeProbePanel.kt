@@ -96,7 +96,7 @@ internal class QuarkOrganizeProbePanel(
                         " · 合规 txt 文件：" + available.size +
                         "；这些操作不会自动整理真实电影。"
                     if (available.isEmpty()) files.addView(
-                        ui.caption("若要测试 Rename，请在该目录手工上传指定名称的小型 txt 文件。"))
+                        ui.caption("尚无测试文件"))
                     for (item in available) {
                         val selectedName = item.name
                         val button = ui.action("重命名测试文件：" + item.name) {
