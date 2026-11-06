@@ -2,6 +2,12 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.inputmethod.InputMethodManager
+import android.widget.HorizontalScrollView
+import android.widget.TextView
 import android.text.TextUtils
 import android.view.View
 import android.webkit.CookieManager
@@ -24,7 +30,9 @@ internal class QuarkNativeBrowserPanel(
     private val ui: HubWidgets,
     private val enabled: () -> Boolean,
     private val colors: RexMeeColors,
-    private val onBusyChanged: (Boolean) -> Unit = {}
+    private val onBusyChanged: (Boolean) -> Unit = {},
+    private val rootTitle: String = "夸克网盘",
+    private val onFolderChanged: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     private data class Folder(val fid: String, val title: String)
     private val stack = mutableListOf(Folder("0", "根目录"))
@@ -36,9 +44,37 @@ internal class QuarkNativeBrowserPanel(
     private var hasMore = false
     private var total: Int? = null
     private val dates = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    private var searchExpanded = false
 
-    val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val path = ui.caption("根目录")
+    val view = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(colors.surface)
+        setPadding(dp(18), dp(8), dp(18), dp(20))
+    }
+    private val searchRow = ui.row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private val searchField = ui.input("搜索已加载文件").apply {
+        contentDescription = "搜索当前文件夹中已加载的文件"
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                renderEntries()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+    private val breadcrumbItems = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private val breadcrumb = HorizontalScrollView(activity).apply {
+        isHorizontalScrollBarEnabled = false
+        visibility = View.GONE
+        background = roundedFill(activity, colors.subtle, 12f)
+        setPadding(dp(12), 0, dp(12), 0)
+        addView(breadcrumbItems)
+    }
     private val status = ui.caption("").apply { visibility = View.GONE }
     private val items = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val moreButton: Button = ui.action("加载更多") { loadNext() }
@@ -47,13 +83,114 @@ internal class QuarkNativeBrowserPanel(
         (value * activity.resources.displayMetrics.density + 0.5f).toInt()
 
     init {
-        view.addView(path.apply { setPadding(0, dp(8), 0, dp(8)) })
+        searchRow.addView(searchField, LinearLayout.LayoutParams(0, dp(48), 1f))
+        searchRow.addView(ui.iconAction(
+            com.rexmee.app.R.drawable.ms_search, "搜索已加载文件") {
+            if (searchField.text.isNullOrBlank()) {
+                focusSearch()
+            } else {
+                renderEntries()
+                hideKeyboard()
+            }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        view.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            bottomMargin = dp(12)
+        })
+        view.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            bottomMargin = dp(12)
+        })
         view.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })
         view.addView(items)
         view.addView(moreButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
             topMargin = dp(8)
         })
+        updateFolderChrome()
         updateControls()
+    }
+
+    private fun hideKeyboard() {
+        val keyboard = activity.getSystemService(Activity.INPUT_METHOD_SERVICE)
+            as? InputMethodManager
+        keyboard?.hideSoftInputFromWindow(searchField.windowToken, 0)
+        searchField.clearFocus()
+    }
+
+    private fun focusSearch() {
+        searchField.requestFocus()
+        searchField.post {
+            if (!disposed) {
+                val keyboard = activity.getSystemService(Activity.INPUT_METHOD_SERVICE)
+                    as? InputMethodManager
+                keyboard?.showSoftInput(searchField, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+    }
+
+    /** Root has an always-visible search field; folders reveal it from the header icon. */
+    fun toggleSearch() {
+        if (disposed) return
+        if (stack.size == 1) {
+            focusSearch()
+            return
+        }
+        searchExpanded = !searchExpanded
+        if (!searchExpanded) {
+            searchField.setText("")
+            hideKeyboard()
+        }
+        updateFolderChrome()
+        if (searchExpanded) focusSearch()
+    }
+
+    private fun navigateTo(index: Int) {
+        if (disposed || index !in 0 until stack.lastIndex) return
+        while (stack.lastIndex > index) stack.removeAt(stack.lastIndex)
+        resetSearchForFolderChange()
+        updateFolderChrome()
+        reload()
+    }
+
+    private fun resetSearchForFolderChange() {
+        hideKeyboard()
+        searchField.setText("")
+        searchExpanded = false
+    }
+
+    private fun updateFolderChrome() {
+        val root = stack.size == 1
+        searchRow.visibility = if (root || searchExpanded) View.VISIBLE else View.GONE
+        breadcrumb.visibility = if (root) View.GONE else View.VISIBLE
+        breadcrumbItems.removeAllViews()
+        if (!root) stack.forEachIndexed { index, folder ->
+            if (index > 0) {
+                breadcrumbItems.addView(ui.caption(" / ").apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                })
+            }
+            val label = if (index == 0) rootTitle else folder.title
+            val part = ui.text(label, 13f, index == stack.lastIndex).apply {
+                setTextColor(if (index == stack.lastIndex) colors.text else colors.secondaryText)
+                gravity = Gravity.CENTER_VERTICAL
+                maxLines = 1
+                isSingleLine = true
+                if (index < stack.lastIndex) {
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "返回到" + label
+                    setOnClickListener { navigateTo(index) }
+                }
+            }
+            breadcrumbItems.addView(part, LinearLayout.LayoutParams(-2, dp(44)))
+        }
+        if (!root) breadcrumb.post { breadcrumb.fullScroll(View.FOCUS_RIGHT) }
+        onFolderChanged(if (root) rootTitle else stack.last().title, root)
+    }
+
+    private fun renderEntries() {
+        items.removeAllViews()
+        val term = searchField.text.toString().trim()
+        entries.filter { term.isEmpty() || it.name.contains(term, ignoreCase = true) }
+            .forEach(::addEntry)
     }
 
     fun dispose() {
@@ -66,6 +203,8 @@ internal class QuarkNativeBrowserPanel(
     fun back(): Boolean {
         if (disposed || stack.size <= 1) return false
         stack.removeAt(stack.lastIndex)
+        resetSearchForFolderChange()
+        updateFolderChrome()
         reload()
         return true
     }
@@ -74,12 +213,16 @@ internal class QuarkNativeBrowserPanel(
         if (disposed) return
         stack.clear()
         stack.add(Folder("0", "根目录"))
+        resetSearchForFolderChange()
+        updateFolderChrome()
         reload()
     }
 
     private fun enter(entry: QuarkDriveEntry) {
         if (disposed || !entry.isDirectory || !QuarkDriveBrowser.validFolderId(entry.fid)) return
         stack.add(Folder(entry.fid, entry.name))
+        resetSearchForFolderChange()
+        updateFolderChrome()
         reload()
     }
 
@@ -90,7 +233,6 @@ internal class QuarkNativeBrowserPanel(
     }
 
     private fun updateControls() {
-        path.text = stack.joinToString(" / ") { it.title }
         moreButton.visibility =
             if (!disposed && hasMore && !loading) View.VISIBLE else View.GONE
     }
@@ -140,11 +282,9 @@ internal class QuarkNativeBrowserPanel(
                 if (result.status == QuarkWebReadStatus.VERIFIED_READ) {
                     val known = entries.mapTo(HashSet<String>()) { it.fid }
                     for (entry in result.entries) {
-                        if (known.add(entry.fid)) {
-                            entries.add(entry)
-                            addEntry(entry)
-                        }
+                        if (known.add(entry.fid)) entries.add(entry)
                     }
+                    renderEntries()
                     total = result.total ?: total
                     nextPage = page + 1
                     hasMore = result.hasMore
@@ -218,8 +358,13 @@ internal class QuarkNativeBrowserPanel(
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         })
-        val detail = if (entry.isDirectory) "文件夹" else fileSize(entry.sizeBytes)
-        texts.addView(ui.caption(detail + (date(entry.updatedAtMillis)?.let { " · " + it } ?: "")))
+        val detail = if (entry.isDirectory) {
+            date(entry.updatedAtMillis).orEmpty()
+        } else {
+            fileSize(entry.sizeBytes) +
+                (date(entry.updatedAtMillis)?.let { " · " + it } ?: "")
+        }
+        if (detail.isNotBlank()) texts.addView(ui.caption(detail))
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
         if (entry.isDirectory) {
             row.addView(materialSymbolView(activity,

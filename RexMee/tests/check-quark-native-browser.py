@@ -22,7 +22,7 @@ assert 'fun back(): Boolean' in panel and 'fun loadRoot()' in panel
 assert 'private fun enter(' in panel and 'private fun loadNext()' in panel
 assert 'fun dispose()' in panel and 'if (disposed || ticket != generation' in panel
 assert 'activeQuarkBrowser?.dispose()' in ui
-assert 'QuarkNativeBrowserPanel(' in ui and 'nativeBrowser?.loadRoot()' in ui
+assert 'QuarkNativeBrowserPanel(' in ui and 'nativeBrowser.loadRoot()' in ui
 assert 'activeQuarkBrowser?.back()' in ui
 assert 'quarkDesktopOnly = quarkDesktopOnly' in ui
 assert 'python3 tests/check-quark-native-browser.py' in workflow

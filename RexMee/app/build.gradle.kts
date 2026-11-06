@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 118
-        versionName = "0.6.81-m6-54-centered-loading"
+        versionCode = 119
+        versionName = "0.6.82-m6-55-quark-folder-navigation"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

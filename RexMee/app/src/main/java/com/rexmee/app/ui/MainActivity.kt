@@ -1173,6 +1173,26 @@ class MainActivity : Activity() {
         if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)
     }
 
+    /** Keep the native folder stack, title and one-line search action in sync. */
+    private fun updateDriveFolderToolbar(item: DriveHomeItem, title: String, root: Boolean) {
+        setToolbar(if (root) item.name else title,
+            back = { navigateDriveBack() },
+            actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
+            actionLabel = "网盘操作") { showDriveActions(item) }
+        if (!root) {
+            val searchAction = FrameLayout(this).apply {
+                isClickable = true
+                isFocusable = true
+                contentDescription = "搜索当前文件夹"
+                addView(materialSymbolView(this@MainActivity,
+                    com.rexmee.app.R.drawable.ms_search, palette.text),
+                    FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                setOnClickListener { activeQuarkBrowser?.toggleSearch() }
+            }
+            toolbarActions.addView(searchAction, 0, LinearLayout.LayoutParams(dp(44), dp(44)))
+        }
+    }
+
     /** Native detail shell, never an HTML mirror. File operations require a provider. */
     private fun showDriveDetail(item: DriveHomeItem) {
         activeQuarkVerificationStatus = null
@@ -1188,41 +1208,38 @@ class MainActivity : Activity() {
             actionLabel = "网盘操作") { showDriveActions(item) }
         content.removeAllViews()
         homeScroll.scrollTo(0, 0)
-        val panel = ui.panel()
-        panel.addView(ui.caption(item.domain).apply { setPadding(0, dp(2), 0, dp(12)) })
         val isQuark = item.pluginId == "quark" ||
             com.rexmee.app.core.DriveWebLoginPolicy.isQuarkDriveUrl(item.website)
-        var nativeBrowser: QuarkNativeBrowserPanel? = null
         if (isQuark) {
-            panel.addView(ui.subheading("网盘文件 · 原生浏览"))
-            
-            nativeBrowser = QuarkNativeBrowserPanel(this, ui, {
+            // One flat content surface: no domain, duplicate heading or rounded card.
+            val nativeBrowser = QuarkNativeBrowserPanel(this, ui, {
                 item.pluginId?.let { drivePluginStore.isEnabled(it) } ?: true
-            }, palette, onBusyChanged = loadingSink())
+            }, palette, onBusyChanged = loadingSink(),
+                rootTitle = item.name,
+                onFolderChanged = { folderTitle, root ->
+                    if (activeDriveDetail == item) {
+                        updateDriveFolderToolbar(item, folderTitle, root)
+                        homeScroll.scrollTo(0, 0)
+                    }
+                })
             activeQuarkBrowser = nativeBrowser
-            panel.addView(nativeBrowser.view)
-        }
-        val plugin = item.pluginId?.let { drivePluginStore.find(it) }
-        if (isQuark) {
-            // Quark's native file browser is the primary screen. Advanced actions belong to overflow.
-            
+            content.addView(nativeBrowser.view, LinearLayout.LayoutParams(-1, -2))
             val statusLabel = ui.caption("")
             activeQuarkVerificationStatus = statusLabel
-            panel.addView(statusLabel)
+            content.addView(statusLabel)
+            nativeBrowser.loadRoot()
         } else {
+            val panel = ui.panel()
+            panel.addView(ui.caption(item.domain).apply { setPadding(0, dp(2), 0, dp(12)) })
             panel.addView(ui.subheading("官方网站"))
-            
             panel.addView(ui.action("打开官网 / 登录", true) {
                 openDriveOfficialWebsite(item, external = false)
             }, LinearLayout.LayoutParams(-1, dp(48)))
             panel.addView(ui.action("系统浏览器打开官网") {
                 openDriveOfficialWebsite(item, external = true)
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-            
-            
+            content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         }
-        content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        nativeBrowser?.loadRoot()
     }
 
     private fun showDriveActions(item: DriveHomeItem) {
