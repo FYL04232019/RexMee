@@ -72,7 +72,7 @@ for item in [
     "val originalTitle: String",
     'val selectedLocale: String = "original"',
     "else bound.namingTitle",
-    "selectedLocale = bound.namingLocale",
+    "else -> bound.namingLocale",
     "bindings.save(file, item.candidate,",
     "bindings.chooseNaming(file, item.tmdbId, item.year,",
     "QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year)",
