@@ -33,8 +33,8 @@ assert 'fun refreshFromPull(): Boolean' in wb
 assert 'scanner.scanActiveArea()' in wb
 assert 'fun refreshCurrentScreen(): Boolean' in main
 assert 'com.rexmee.app.R.drawable.ms_search, "搜索文件名或路径"' in scanner
-assert 'versionCode = 114' in gradle
-assert 'versionName = "0.6.77-m6-50-review-layout"' in gradle
+assert 'versionCode = 115' in gradle
+assert 'versionName = "0.6.78-m6-51-navigation-cleanup"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-43-minimal-refresh-and-row-list.py' in workflow
