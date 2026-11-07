@@ -11,6 +11,7 @@ import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.widget.EditText
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.ProgressBar
@@ -38,13 +39,26 @@ internal data class RexMeeColors(
 
 internal fun Context.rexDp(dp: Float): Float = dp * resources.displayMetrics.density
 
-/** Flat surface primitive: no outline, shadow, inset or duplicate backing layer. */
+/** Single-layer rounded fill; the drawable never paints a border or fake shadow. */
 internal fun roundedFill(context: Context, fill: Int, radius: Float = 14f): GradientDrawable =
     GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         setColor(fill)
         cornerRadius = context.rexDp(radius)
     }
+
+/**
+ * One native elevation shadow, strictly following the existing rounded background
+ * outline. Never add a grey backing View, drawable glow, blur bitmap or extra layer.
+ * The caller supplies only the height; all existing color tokens stay unchanged.
+ */
+internal fun View.cleanSurfaceShadow(context: Context, heightDp: Float) {
+    outlineProvider = ViewOutlineProvider.BACKGROUND
+    clipToOutline = true
+    stateListAnimator = null
+    translationZ = 0f
+    elevation = context.rexDp(heightDp)
+}
 
 /** All app-owned EditText widgets share a borderless, focus-aware single-layer fill. */
 internal fun flatTextInput(context: Context, colors: RexMeeColors): EditText = EditText(context).apply {

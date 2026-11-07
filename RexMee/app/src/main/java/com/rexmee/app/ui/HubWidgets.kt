@@ -55,6 +55,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
     fun panel(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = roundedFill(context, colors.surface, 16f)
+        cleanSurfaceShadow(context, 1.5f)
         setPadding(px(16), px(15), px(16), px(15))
     }
     fun pill(value: String, selected: Boolean = false) = text(value, 11f, selected, !selected).apply {

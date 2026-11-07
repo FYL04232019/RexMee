@@ -33,6 +33,7 @@ internal class SearchWidgets(private val context: Context, private val colors: R
     fun panel(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = roundedFill(context, colors.surface, 16f)
+        cleanSurfaceShadow(context, 1.5f)
         setPadding(px(16), px(16), px(16), px(16))
     }
 

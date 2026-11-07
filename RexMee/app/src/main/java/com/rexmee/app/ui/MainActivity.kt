@@ -305,12 +305,15 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(dp(18), 0, dp(18), 0)
         }
         toolbarLeading = FrameLayout(this).apply {
             isFocusable = true
             isClickable = true
             background = roundedFill(this@MainActivity, palette.subtle, 28f)
+            cleanSurfaceShadow(this@MainActivity, 3f)
         }
         header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
             rightMargin = dp(10)
@@ -318,6 +321,7 @@ class MainActivity : Activity() {
         toolbarTitle = label("", 21f, true).apply {
             gravity = Gravity.CENTER
             background = roundedFill(this@MainActivity, palette.subtle, 28f)
+            cleanSurfaceShadow(this@MainActivity, 3f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(12), 0, dp(12), 0)
@@ -328,17 +332,27 @@ class MainActivity : Activity() {
         toolbarActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
         header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(56)))
-        content = column().apply { setPadding(dp(18), dp(10), dp(18), dp(24)) }
+        content = column().apply {
+            setPadding(dp(18), dp(10), dp(18), dp(24))
+            clipChildren = false
+            clipToPadding = false
+        }
         homeScroll = ScrollView(this).apply {
             // Reserve comfortable readable insets while drawing behind floating chrome.
             setPadding(0, dp(82), 0, dp(88))
             clipToPadding = false
+            clipChildren = false
             addView(content)
             setBackgroundColor(palette.background)
         }
-        val contentHost = FrameLayout(this)
+        val contentHost = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
         contentHost.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
         loadingOverlay = centeredLoadingLayer(this, palette)
         contentHost.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
@@ -440,6 +454,7 @@ class MainActivity : Activity() {
                 isClickable = true
                 isFocusable = true
                 background = roundedFill(this@MainActivity, palette.subtle, 28f)
+                cleanSurfaceShadow(this@MainActivity, 3f)
                 addView(materialSymbolView(this@MainActivity, actionIcon, palette.accent),
                     FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
                 setOnClickListener { action() }
@@ -817,6 +832,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = roundedFill(this@MainActivity, palette.subtle, 28f)
+                cleanSurfaceShadow(this@MainActivity, 3f)
                 setPadding(dp(3), dp(3), dp(3), dp(3))
             }
             primary.forEach { id ->
@@ -836,6 +852,7 @@ class MainActivity : Activity() {
             val ai = tabItem(RexMeeDestinations.AI, selected).apply {
                 background = roundedFill(this@MainActivity,
                     if (selected) palette.selected else palette.subtle, 28f)
+                cleanSurfaceShadow(this@MainActivity, 3f)
             }
             tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
                 if (primary.isNotEmpty()) leftMargin = dp(10)
@@ -955,6 +972,7 @@ class MainActivity : Activity() {
         val box = column().apply {
             setPadding(dp(14), dp(14), dp(14), dp(14))
             background = roundedFill(this@MainActivity, palette.surface, 14f)
+            cleanSurfaceShadow(this@MainActivity, 1.5f)
             body()
         }
         content.addView(box, LinearLayout.LayoutParams(-1, -2).apply {

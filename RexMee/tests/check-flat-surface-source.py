@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""UI-05 source invariant: no app-owned double-layer outlines or themed EditText underline."""
+"""UI-05 borderless surfaces remain intact; M6-63 uses only native outline shadows."""
 from pathlib import Path
 import re
 root = Path(__file__).resolve().parents[1]
@@ -29,4 +29,4 @@ assert 'if (mine) null else palette.outline' not in files['MainActivity.kt']
 assert 'roundedFill(context, colors.surface, 16f, colors.outline)' not in files['HubWidgets.kt']
 assert 'roundedFill(context, colors.surface, 16f, colors.outline)' not in files['SearchWidgets.kt']
 assert 'stateListAnimator = null' in factory and 'flatActionButton(' in factory
-print('PASS: app-owned flat cards, borderless focus-aware inputs, accepted UI-04 buttons preserved')
+print('PASS: borderless cards, outline-only elevation, focus-aware inputs and UI-04 buttons')

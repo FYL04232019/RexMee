@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-62: both floating chrome controls are 56dp and do not have redundant shadows."""
+"""M6-62 geometry remains fixed, with only native outline shadows added in M6-63."""
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 main = (root / "app/src/main/java/com/rexmee/app/ui/MainActivity.kt").read_text()
@@ -21,7 +21,8 @@ assert 'header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(56), 1f).ap
 assert 'header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(56)))' in header
 assert 'toolbarActions.addView(control, LinearLayout.LayoutParams(dp(56), dp(56)))' in top
 assert 'background = roundedFill(this@MainActivity, palette.subtle, 28f)' in top
-assert 'elevation = dp(2).toFloat()' not in header and 'elevation = dp(2).toFloat()' not in top
+assert header.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 2
+assert 'cleanSurfaceShadow(this@MainActivity, 3f)' in top
 
 # Floating overlays do not reserve a second white toolbar or nav strip.
 assert 'contentHost.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
@@ -36,16 +37,16 @@ assert 'navigationConfig.visibleOrder.filter { it != RexMeeDestinations.AI }' in
 assert 'tabs.addView(segments, LinearLayout.LayoutParams(0, dp(56), 1f))' in nav
 assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply' in nav
 assert 'roundedFill(this@MainActivity, palette.surface, 25f)' in nav
-assert 'elevation = dp(2).toFloat()' not in nav
+assert nav.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 2
 assert 'addView(iconHolder, LinearLayout.LayoutParams(dp(28), dp(24)))' in nav
 assert 'RexMeeTabIcon(this@MainActivity, id,' in nav
 assert 'showTab(id)' in nav
 for glyph in ('ms_explore','ms_language','ms_cloud','ms_folder','ms_auto_awesome'):
     assert glyph in ui
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 126' in build
-assert 'versionName = "0.6.89-m6-62-unified-floating-chrome"' in build
+assert 'versionCode = 127' in build
+assert 'versionName = "0.6.90-m6-63-clean-surface-shadows"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-62-unified-floating-chrome.py' in workflow
-print('PASS M6-62: unified 56dp floating chrome, detached title and AI, no shadows')
+print('PASS M6-62: fixed 56dp geometry and native outline shadows, no extra backing')
