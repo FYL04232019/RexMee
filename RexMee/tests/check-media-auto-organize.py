@@ -47,8 +47,8 @@ assert '/file/move' not in core and '/file/rename' not in core
 assert 'private fun executeStep(' in writer and 'private fun verify(' in writer
 assert 'if (hasPending(ctx) || otherPending(ctx))' in writer
 assert 'fun reconcile(' in writer
-assert 'versionCode = 140' in gradle
-assert 'versionName = "0.7.3-m6-76-chrome-safe-scroll"' in gradle
+assert 'versionCode = 141' in gradle
+assert 'versionName = "0.7.4-m6-77-chrome-shadow-canvas"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-auto-organize.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf

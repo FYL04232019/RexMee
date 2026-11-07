@@ -78,8 +78,8 @@ assert 'if (active) floatingSearch.configure(null)' in main
 assert 'showBatchProgress(BatchPhase.EXECUTE)' in work
 
 # Existing package, palette, write protections and fixed release-only signature.
-assert 'versionCode = 140' in gradle
-assert 'versionName = "0.7.3-m6-76-chrome-safe-scroll"' in gradle
+assert 'versionCode = 141' in gradle
+assert 'versionName = "0.7.4-m6-77-chrome-shadow-canvas"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-67-floating-search.py' in wf

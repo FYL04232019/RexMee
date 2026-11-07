@@ -64,8 +64,8 @@ back = main.split("override fun onBackPressed() {",1)[1].split("private fun dp("
 assert back.index("floatingSearch.dismissOneLayer()") < back.index("drawerVisible -> closeDrawer()")
 assert back.index("floatingSearch.dismissOneLayer()") < back.index("webView != null ->")
 
-assert "versionCode = 140" in gradle
-assert 'versionName = "0.7.3-m6-76-chrome-safe-scroll"' in gradle
+assert "versionCode = 141" in gradle
+assert 'versionName = "0.7.4-m6-77-chrome-shadow-canvas"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "python3 tests/check-m6-73-modal-search.py" in workflow

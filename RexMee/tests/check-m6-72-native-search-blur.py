@@ -11,10 +11,9 @@ workflow = (r.parent / '.github/workflows/build.yml').read_text()
 shell = main.split('private fun buildShell() {',1)[1].split('private fun setSearchBackgroundBlur(',1)[0]
 blur = main.split('private fun setSearchBackgroundBlur(expanded: Boolean) {',1)[1].split('/** One shared top bar',1)[0]
 render = floating.split('private fun render() {',1)[1].split('val button = FrameLayout(activity).apply {',1)[0]
-assert 'searchBackdropLayer = FrameLayout(this).apply {' in shell
+assert 'searchBackdropLayer = RexMeeChromeLayer(this).apply {' in shell
 assert 'contentHost.addView(searchBackdropLayer, FrameLayout.LayoutParams(-1, -1))' in shell
-assert 'scrollViewport.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
-assert 'searchBackdropLayer.addView(scrollViewport, FrameLayout.LayoutParams(-1, -1))' in shell
+assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
 assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
 assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
 assert 'searchBackdropLayer.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))' in shell
@@ -51,8 +50,8 @@ assert 'fun reopenWithoutKeyboard()' in floating
 assert 'spec.submit(value)' in floating
 assert 'selected = spec.id == activeSearchPluginId' in main
 
-assert 'versionCode = 140' in gradle
-assert 'versionName = "0.7.3-m6-76-chrome-safe-scroll"' in gradle
+assert 'versionCode = 141' in gradle
+assert 'versionName = "0.7.4-m6-77-chrome-shadow-canvas"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-72-native-search-blur.py' in workflow

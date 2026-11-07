@@ -12,8 +12,7 @@ top = main.split("private fun setToolbar(", 1)[1].split("/**", 1)[0]
 nav = main.split("private fun drawNavigation() {", 1)[1].split("private fun showSettings()", 1)[0]
 
 # Real overlay: no reserved header/bottom bar and no full width white dividers.
-assert 'scrollViewport.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
-assert 'searchBackdropLayer.addView(scrollViewport, FrameLayout.LayoutParams(-1, -1))' in shell
+assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
 assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
 assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
 assert 'setPadding(0, dp(82), 0, dp(88))' in shell
@@ -51,8 +50,8 @@ for name in ["ms_explore", "ms_language", "ms_cloud", "ms_folder", "ms_auto_awes
     assert name in ui
 assert 'organizeSelectionDock.visibility = if (active) View.VISIBLE else View.GONE' in main
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 140' in build
-assert 'versionName = "0.7.3-m6-76-chrome-safe-scroll"' in build
+assert 'versionCode = 141' in build
+assert 'versionName = "0.7.4-m6-77-chrome-shadow-canvas"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-61-floating-navigation.py' in workflow

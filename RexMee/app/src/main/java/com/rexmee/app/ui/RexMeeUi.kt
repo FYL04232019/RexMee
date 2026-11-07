@@ -67,16 +67,30 @@ internal class RexMeeShadowHost(context: Context) : android.widget.LinearLayout(
         clipToPadding = false
     }
 
+    // The full-screen chrome host paints the top/bottom shadows itself. Other
+    // containers continue using their original local shadow drawing contract.
+    internal var drawOwnShadows: Boolean = true
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        for (i in 0 until childCount) drawShadowsOf(canvas, getChildAt(i))
+        if (drawOwnShadows) {
+            for (i in 0 until childCount) drawShadowsOf(canvas, getChildAt(i))
+        }
     }
 
-    private fun drawShadowsOf(canvas: Canvas, child: View) {
+    internal fun drawShadowsInto(canvas: Canvas, coordinateRoot: android.view.ViewGroup) {
+        for (i in 0 until childCount) {
+            drawShadowsOf(canvas, getChildAt(i), coordinateRoot)
+        }
+    }
+
+    private fun drawShadowsOf(canvas: Canvas, child: View,
+                              coordinateRoot: android.view.ViewGroup = this) {
         if (child.visibility != View.VISIBLE || child.width <= 0 || child.height <= 0) return
         rexmeeShadowSpecs[child]?.let { spec ->
             val bounds = android.graphics.Rect(0, 0, child.width, child.height)
-            offsetDescendantRectToMyCoords(child, bounds)
+            if (coordinateRoot === this) offsetDescendantRectToMyCoords(child, bounds)
+            else coordinateRoot.offsetDescendantRectToMyCoords(child, bounds)
             shadowRect.set(bounds)
             val d = resources.displayMetrics.density
             // Parent-first drawing: the normal opaque child will cover the filled
@@ -97,8 +111,28 @@ internal class RexMeeShadowHost(context: Context) : android.widget.LinearLayout(
         }
         // Toolbar action lives one level deeper than the title/leading pills.
         if (child is android.view.ViewGroup) {
-            for (i in 0 until child.childCount) drawShadowsOf(canvas, child.getChildAt(i))
+            for (i in 0 until child.childCount) {
+                drawShadowsOf(canvas, child.getChildAt(i), coordinateRoot)
+            }
         }
+    }
+}
+
+/**
+ * Top/bottom chrome shadows are rendered against a full-screen canvas, not
+ * inside their 56dp/72dp parent bounds. This is a drawing-only layer: the
+ * floating controls remain in their original place and touch order.
+ */
+internal class RexMeeChromeLayer(context: Context) : FrameLayout(context) {
+    internal var topChrome: RexMeeShadowHost? = null
+    internal var bottomChrome: RexMeeShadowHost? = null
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        if (child.visibility == View.VISIBLE &&
+            (child === topChrome || child === bottomChrome)) {
+            (child as RexMeeShadowHost).drawShadowsInto(canvas, this)
+        }
+        return super.drawChild(canvas, child, drawingTime)
     }
 }
 

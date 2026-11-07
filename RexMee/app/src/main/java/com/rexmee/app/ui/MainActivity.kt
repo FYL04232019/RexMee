@@ -332,19 +332,13 @@ class MainActivity : Activity() {
 
     /** One global left drawer. Bottom destinations never duplicate inside it. */
     private fun buildShell() {
-        // Only the floating chrome may draw outside its measured capsules.
-        // Keep the page itself confined to the dedicated scroll viewport below.
-        val root = column().apply {
-            setBackgroundColor(palette.background)
-            clipChildren = false
-            clipToPadding = false
-        }
-        home = column().apply {
-            clipChildren = false
-            clipToPadding = false
-        }
+        val root = column().apply { setBackgroundColor(palette.background) }
+        home = column()
         // Floating chrome is layered over the scroll surface, never a full-width bar.
         val header = RexMeeShadowHost(this).apply {
+            // Its own 56dp canvas clips shadow blur. The full-screen layer
+            // paints chrome shadows immediately before drawing this child.
+            drawOwnShadows = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
@@ -385,9 +379,10 @@ class MainActivity : Activity() {
             clipToPadding = false
         }
         homeScroll = ScrollView(this).apply {
-            // Discover keeps its poster underlay; other pages get a protected
-            // content viewport configured by updateMainContentScrollSafety().
-            setPadding(0, dp(82), 0, dp(88))
+            // Reserve comfortable readable insets while drawing behind floating chrome.
+            // Only extend the scrollable tail: page content still paints behind
+            // floating chrome on every screen (no fading or viewport clipping).
+            setPadding(0, dp(82), 0, dp(152))
             clipToPadding = false
             clipChildren = false
             addView(content)
@@ -400,20 +395,13 @@ class MainActivity : Activity() {
         // One render layer for all content *behind* the floating search.
         // Header, scrolling cards, loading indication and bottom navigation
         // are blurred together; the separate search overlay stays sharp.
-        searchBackdropLayer = FrameLayout(this).apply {
+        searchBackdropLayer = RexMeeChromeLayer(this).apply {
             clipChildren = false
             clipToPadding = false
+            topChrome = header
         }
         contentHost.addView(searchBackdropLayer, FrameLayout.LayoutParams(-1, -1))
-        // Clip scrolling page content to its viewport, independently of
-        // the header, bottom dock and search capsules. Do not clip chrome
-        // shadows at the boundaries of the scrolling page.
-        val scrollViewport = FrameLayout(this).apply {
-            clipChildren = true
-            clipToPadding = true
-        }
-        scrollViewport.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
-        searchBackdropLayer.addView(scrollViewport, FrameLayout.LayoutParams(-1, -1))
+        searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
         loadingOverlay = centeredLoadingLayer(this, palette)
         searchBackdropLayer.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
         searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP).apply {
@@ -444,6 +432,8 @@ class MainActivity : Activity() {
         organizeSelectionDock.addView(selectionCard, LinearLayout.LayoutParams(-1, -2))
         home.addView(organizeSelectionDock, LinearLayout.LayoutParams(-1, -2))
         tabs = RexMeeShadowHost(this).apply {
+            // 72dp navigation canvas clips the custom shadow otherwise.
+            drawOwnShadows = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(4), dp(18), dp(12))
@@ -451,6 +441,7 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
+        (searchBackdropLayer as RexMeeChromeLayer).bottomChrome = tabs
         searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))
         // An invisible clickable modal barrier prevents taps, scrolling, drawer
         // swipes and pull-refresh over the blurred page. No tinted backdrop.
@@ -469,12 +460,7 @@ class MainActivity : Activity() {
         // Separate search button, vertically above the AI circle.
         contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))
         root.addView(home, LinearLayout.LayoutParams(-1, 0, 1f))
-        // The activity shell must not re-clip the independently floating
-        // top/bottom chrome; the scrollViewport still bounds page content.
-        val shell = FrameLayout(this).apply {
-            clipChildren = false
-            clipToPadding = false
-        }
+        val shell = FrameLayout(this)
         // Site HTML compatibility executor is attached *behind* the opaque native UI.
         // Its DOM can be evaluated for the narrowly scoped plugin operation, but its
         // pages, toolbars and controls never replace RexMee's own Android screens.
@@ -546,24 +532,6 @@ class MainActivity : Activity() {
             }
             start()
         }
-    }
-
-    /**
-     * The search circle rests 80dp above the bottom and is 56dp tall.
-     * Protect an additional 16dp for its shadow: 80 + 56 + 16 = 152dp.
-     * Keep Discover's existing poster underlay, but never draw actionable
-     * search results, file rows or workbench buttons beneath floating chrome.
-     * This is shared by every destination and every native subpage.
-     */
-    private fun updateMainContentScrollSafety() {
-        val immersiveDiscovery =
-            activeTab == RexMeeDestinations.SEARCH && discoveryMode
-        homeScroll.clipToPadding = !immersiveDiscovery
-        homeScroll.clipChildren = !immersiveDiscovery
-        homeScroll.isVerticalFadingEdgeEnabled = !immersiveDiscovery
-        if (!immersiveDiscovery) homeScroll.setFadingEdgeLength(dp(24))
-        homeScroll.setPadding(0, dp(82), 0,
-            if (immersiveDiscovery) dp(88) else dp(152))
     }
 
     /** One shared top bar for five destinations and their native subpages. */
@@ -915,7 +883,6 @@ class MainActivity : Activity() {
         if (index !in RexMeeDestinations.all) return
         val switched = index != activeTab
         activeTab = index
-        updateMainContentScrollSafety()
         activeDriveDetail = null
         showingSourcePluginManagement = false
         if (drawerVisible) closeDrawer()
@@ -3004,7 +2971,6 @@ class MainActivity : Activity() {
 
     /** Discover is the main destination. Resource search stays a nested screen. */
     private fun showSearch() {
-        updateMainContentScrollSafety()
         if (discoveryMode) {
             activeSearchRefresh = null
             floatingSearch.configure(RexMeeFloatingSearch.Spec(

@@ -44,8 +44,8 @@ assert 'showTab(id)' in nav
 for glyph in ('ms_explore','ms_language','ms_cloud','ms_folder','ms_auto_awesome'):
     assert glyph in ui
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 140' in build
-assert 'versionName = "0.7.3-m6-76-chrome-safe-scroll"' in build
+assert 'versionCode = 141' in build
+assert 'versionName = "0.7.4-m6-77-chrome-shadow-canvas"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-62-unified-floating-chrome.py' in workflow

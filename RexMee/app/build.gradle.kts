@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 140
-        versionName = "0.7.3-m6-76-chrome-safe-scroll"
+        versionCode = 141
+        versionName = "0.7.4-m6-77-chrome-shadow-canvas"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
