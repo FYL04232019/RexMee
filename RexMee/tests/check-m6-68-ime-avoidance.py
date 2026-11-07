@@ -23,7 +23,7 @@ assert 'floatingSearch.onImeInsets(insets.isVisible(WindowInsets.Type.ime()),' i
 assert 'view.getLocationOnScreen(screenPosition)' in search
 assert 'val overlayBottom = screenPosition[1] + view.height' in search
 assert 'val frameOverlap = (overlayBottom - visibleFrame.bottom).coerceAtLeast(0)' in search
-assert 'if (overlap > dp(96)) overlap + keyboardGap else 0' in search
+assert 'if (overlap > dp(96)) overlap + keyboardGap else 0' not in search
 assert 'val keyboardShown = imeVisible || hostAlreadyResized || overlap > dp(96)' in search
 assert 'val baseMargin = if (keyboardShown) keyboardGap else restingBottom' in search
 assert 'val desiredMargin = (baseMargin + overlap)' in search
