@@ -228,7 +228,7 @@ internal class RexMeeFloatingSearch(
             }
             spec.scopeLabel?.let { label ->
                 addPill(label) {
-                    if (spec.choices.size > 1) {
+                    if (spec.choices.isNotEmpty()) {
                         typed = currentQuery()
                         // Choosing a source needs vertical room: dismiss the IME
                         // before expanding independent source capsules.

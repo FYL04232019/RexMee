@@ -2946,7 +2946,8 @@ class MainActivity : Activity() {
             placeholder = "搜索资源名称、关键词",
             initialQuery = siteQuery,
             scopeLabel = if (activeSearchPluginId.isNotBlank())
-                "来源：${activePluginName()}" else "选择搜索来源",
+                "当前来源：${activePluginName()}" else "选择搜索来源",
+            scopeIcon = com.rexmee.app.R.drawable.ms_filter_list,
             choices = availablePlugins.map { spec ->
                 RexMeeFloatingSearch.Choice(spec.name) { keyword ->
                     if (activeSearchPluginId != spec.id) {

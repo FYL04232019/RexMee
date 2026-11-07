@@ -136,6 +136,7 @@ jobs:
           python3 tests/check-m6-66-global-loading.py
           python3 tests/check-m6-67-floating-search.py
           python3 tests/check-m6-68-ime-avoidance.py
+          python3 tests/check-m6-69-keyboard-gap-filter-icon.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

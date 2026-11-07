@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 132
-        versionName = "0.6.95-m6-68-ime-avoidance"
+        versionCode = 133
+        versionName = "0.6.96-m6-69-keyboard-gap-filter-icon"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -44,7 +44,7 @@ assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in nav
 assert 'cleanSurfaceShadow(this@MainActivity, 1.5f)' in main
 assert 'cleanSurfaceShadow(context, 1.5f)' in hub
 assert 'cleanSurfaceShadow(context, 1.5f)' in search
-assert 'versionCode = 132' in build
-assert 'versionName = "0.6.95-m6-68-ime-avoidance"' in build
+assert 'versionCode = 133' in build
+assert 'versionName = "0.6.96-m6-69-keyboard-gap-filter-icon"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 print('PASS M6-63: unchanged rounded fills, geometry and global navigation')
