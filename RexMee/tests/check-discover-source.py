@@ -19,7 +19,7 @@ assert 'private var discoveryMode = true' in main
 assert 'private fun showSearch()' in main
 assert 'if (discoveryMode)' in main
 assert 'DiscoveryPanel(this, palette, discoverySettings,' in main
-assert 'siteQuery = title' in main
+assert 'launchDiscoveryResourceSearch(title)' in main
 assert 'discoveryMode = false' in main
 assert 'private fun showResourceDetail(' in main
 assert 'siteItems.forEach { item ->' in main

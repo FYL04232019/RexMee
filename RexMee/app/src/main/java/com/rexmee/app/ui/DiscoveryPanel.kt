@@ -313,7 +313,7 @@ internal class DiscoveryPanel(private val activity: Activity,
         }
         RexMeeAlertBuilder(activity).setTitle(movie.title).setMessage(text)
             .setNegativeButton("关闭", null)
-            .setPositiveButton("搜索资源") { _, _ -> searchResource(movie.title) }.show()
+            .setPositiveButton("搜索") { _, _ -> searchResource(movie.title) }.show()
     }
 
     private fun loadPoster(path: String?, target: ImageView, id: Int) {

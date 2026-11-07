@@ -41,7 +41,7 @@ assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in engine
 assert 'if (!outcome.verified) return' in engine
 assert 'private fun executeStep(' in writer
 assert 'requestMethod = "POST"' not in rows + auto + engine
-assert 'versionCode = 137' in gradle
-assert 'versionName = "0.7.0-m6-73-modal-search"' in gradle
+assert 'versionCode = 138' in gradle
+assert 'versionName = "0.7.1-m6-74-discover-search"' in gradle
 assert 'python3 tests/check-auto-poster-confirmation.py' in workflow
 print("PASS M6-36: shared poster identity rows, once-per-batch confirmation, unchanged guarded writer")

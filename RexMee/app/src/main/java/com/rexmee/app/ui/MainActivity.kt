@@ -188,6 +188,7 @@ class MainActivity : Activity() {
     private val aiHistory = mutableListOf<AiMessage>()
     private data class SiteResultItem(val hit: ResourceHit, val tags: List<String>, val author: String? = null)
     private var siteQuery = ""
+    private var pendingDiscoveryResourceSearch: String? = null
     private var discoveryMode = true
     private lateinit var discoverySettings: DiscoverySettingsStore
     private var activeDiscoveryPanel: DiscoveryPanel? = null
@@ -2948,24 +2949,28 @@ class MainActivity : Activity() {
         content.addView(source)
     }
 
+    /** One user action moves from Discover or a poster into live resource search. */
+    private fun launchDiscoveryResourceSearch(keyword: String) {
+        val query = keyword.trim()
+        siteQuery = query
+        // Consumed once after the resource screen has installed its real
+        // search callback. Returning to the screen never repeats this request.
+        pendingDiscoveryResourceSearch = query.takeIf { it.isNotEmpty() }
+        discoveryMode = false
+        showTab(RexMeeDestinations.SEARCH)
+    }
+
     /** Discover is the main destination. Resource search stays a nested screen. */
     private fun showSearch() {
         if (discoveryMode) {
             activeSearchRefresh = null
             floatingSearch.configure(RexMeeFloatingSearch.Spec(
                 placeholder = "搜索资源关键词",
-                submit = { keyword ->
-                    siteQuery = keyword
-                    discoveryMode = false
-                    showTab(RexMeeDestinations.SEARCH)
-                }
+                submit = { keyword -> launchDiscoveryResourceSearch(keyword) }
             ))
             val panel = DiscoveryPanel(this, palette, discoverySettings,
-                searchResource = { title ->
-                    siteQuery = title
-                    discoveryMode = false
-                    showTab(RexMeeDestinations.SEARCH)
-                }, onBusyChanged = loadingSink())
+                searchResource = { title -> launchDiscoveryResourceSearch(title) },
+                onBusyChanged = loadingSink())
             activeDiscoveryPanel = panel
             panel.attach(content)
             return
@@ -3072,7 +3077,11 @@ class MainActivity : Activity() {
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
 
-
+        // Search the already-selected source immediately after this screen is ready.
+        // Consume the handoff first so back navigation and refresh cannot retrigger.
+        val pendingQuery = pendingDiscoveryResourceSearch
+        pendingDiscoveryResourceSearch = null
+        if (!pendingQuery.isNullOrBlank()) searchNow(pendingQuery)
     }
 
     private fun configureOrganizeFloatingSearch(workbench: OrganizeWorkbenchPanel, area: String?) {
