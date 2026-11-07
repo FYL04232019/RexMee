@@ -9,7 +9,7 @@ gradle=(r/'app/build.gradle.kts').read_text()
 wf=(r.parent/'.github/workflows/build.yml').read_text()
 
 # Search circle only opens/closes. No automatic IME activation or network request.
-circle=floating.split('val button = FrameLayout(activity).apply {',1)[1].split('stack.addView(button',1)[0]
+circle=floating.split('private fun render() {',1)[1].split('val button = FrameLayout(activity).apply {',1)[1].split('stack.addView(button',1)[0]
 assert 'contentDescription = if (expanded) "收起当前页面搜索" else "展开当前页面搜索"' in circle
 assert 'if (expanded) {' in circle and 'collapse()' in circle
 assert 'expanded = true' in circle and 'render()' in circle
