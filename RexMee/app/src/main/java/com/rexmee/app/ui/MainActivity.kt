@@ -109,7 +109,7 @@ class MainActivity : Activity() {
     private val drivePluginImportRequestCode = 3502
     private lateinit var home: LinearLayout
     private lateinit var browser: LinearLayout
-    private lateinit var tabs: LinearLayout
+    private lateinit var tabs: RexMeeShadowHost
     private lateinit var content: LinearLayout
     private lateinit var toolbarLeading: FrameLayout
     private lateinit var toolbarTitle: TextView

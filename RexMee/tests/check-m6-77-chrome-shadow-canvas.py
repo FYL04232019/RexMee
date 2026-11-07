@@ -27,6 +27,7 @@ assert 'child === topChrome || child === bottomChrome' in chrome
 assert '(child as RexMeeShadowHost).drawShadowsInto(canvas, this)' in chrome
 assert chrome.index('drawShadowsInto(canvas, this)') < chrome.index(
     'return super.drawChild(canvas, child, drawingTime)')
+assert 'private lateinit var tabs: RexMeeShadowHost' in main
 assert 'topChrome = header' in shell
 assert '(searchBackdropLayer as RexMeeChromeLayer).bottomChrome = tabs' in shell
 assert shell.count('drawOwnShadows = false') == 2
