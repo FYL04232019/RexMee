@@ -26,7 +26,8 @@ assert 'contentDescription = "加载中"' in common
 assert 'setBackgroundColor(colors.background)' in common
 assert 'isClickable = true' in common
 assert 'private lateinit var loadingOverlay: FrameLayout' in main
-assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in main
+assert 'scrollViewport.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in main
+assert 'searchBackdropLayer.addView(scrollViewport, FrameLayout.LayoutParams(-1, -1))' in main
 assert 'searchBackdropLayer.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))' in main
 assert 'home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))' in main
 assert 'private fun loadingSink(): (Boolean) -> Unit' in main

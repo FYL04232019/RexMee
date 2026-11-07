@@ -12,7 +12,8 @@ top = main.split("private fun setToolbar(", 1)[1].split("/**", 1)[0]
 nav = main.split("private fun drawNavigation() {", 1)[1].split("private fun showSettings()", 1)[0]
 
 # Real overlay: no reserved header/bottom bar and no full width white dividers.
-assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
+assert 'scrollViewport.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
+assert 'searchBackdropLayer.addView(scrollViewport, FrameLayout.LayoutParams(-1, -1))' in shell
 assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
 assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
 assert 'setPadding(0, dp(82), 0, dp(88))' in shell
