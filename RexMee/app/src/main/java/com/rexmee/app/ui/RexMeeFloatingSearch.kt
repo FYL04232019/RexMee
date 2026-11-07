@@ -287,14 +287,15 @@ internal class RexMeeFloatingSearch(
                     }, selected = choice.selected)
                 }
                 if (spec.choices.size > 3) {
-                    addPill("其他来源…") {
+                    addPill("其他来源…", onTap = {
                         val value = currentQuery()
                         RexMeeDialogs.options(activity, "选择来源",
                             spec.choices.map { it.title }.toTypedArray()) { i ->
-                            collapse()
+                            hideKeyboard()
+                            choicesOpen = false
                             spec.choices[i].select(value)
                         }
-                    }
+                    })
                 }
             }
             spec.scopeLabel?.let { label ->
