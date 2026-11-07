@@ -45,8 +45,8 @@ assert 'breadcrumbCard.addView(breadcrumb,' in drive
 assert 'setPadding(dp(16), dp(12), dp(16), dp(12))' in drive
 assert 'requestMethod = "POST"' not in shared
 
-assert 'versionCode = 123' in gradle
-assert 'versionName = "0.6.86-m6-59-unified-search"' in gradle
+assert 'versionCode = 124' in gradle
+assert 'versionName = "0.6.87-m6-60-source-filter"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow

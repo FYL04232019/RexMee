@@ -45,8 +45,8 @@ assert '"匹配分 "' not in picker
 assert "startAutoMovies(preview.copy(items = approvedItems))" in panel
 assert 'requestMethod = "POST"' not in poster + picker + panel
 
-assert "versionCode = 123" in gradle
-assert 'versionName = "0.6.86-m6-59-unified-search"' in gradle
+assert "versionCode = 124" in gradle
+assert 'versionName = "0.6.87-m6-60-source-filter"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "python3 tests/check-m6-50-review-layout.py" in workflow

@@ -2795,7 +2795,20 @@ class MainActivity : Activity() {
         setToolbar("资源搜索", back = {
             discoveryMode = true
             showTab(RexMeeDestinations.SEARCH)
-        })
+        }, actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
+            actionLabel = "资源搜索 · 更多操作") {
+            RexMeeDialogs.options(this, "资源搜索",
+                arrayOf("登录 / 授权", "来源管理")) { choice ->
+                when (choice) {
+                    0 -> {
+                        val url = activePluginBase()
+                        if (url.isBlank()) notice("请先选择搜索站点")
+                        else showSourceAuthentication(activePluginName(), url)
+                    }
+                    1 -> showTab(RexMeeDestinations.SOURCES)
+                }
+            }
+        }
         val ui = SearchWidgets(this, palette)
         val form = ui.panel()
         val query = ui.input("搜索资源名称、关键词", siteQuery)
@@ -2821,17 +2834,25 @@ class MainActivity : Activity() {
         }
         activeSearchRefresh = { searchNow() }
         query.setOnEditorActionListener { _, _, _ -> searchNow(); true }
+        val sourceSelector = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+        }
+        var siteExpanded = false
         form.addView(RexMeeSearchBar.create(this, palette, query,
-            "搜索资源") { searchNow() })
+            "搜索资源",
+            leadingIcon = com.rexmee.app.R.drawable.ms_filter_list,
+            leadingDescription = "展开搜索站点列表",
+            onLeading = {
+                siteExpanded = !siteExpanded
+                sourceSelector.visibility = if (siteExpanded) View.VISIBLE else View.GONE
+            }) { searchNow() })
         val availablePlugins = sitePluginStore.registry().enabled()
             .filter { SitePluginCapability.SEARCH_NAVIGATION in it.capabilities }
         if (availablePlugins.none { it.id == activeSearchPluginId }) {
             activeSearchPluginId = availablePlugins.firstOrNull()?.id.orEmpty()
             siteItems = emptyList()
             siteChecked.clear()
-        }
-        val sourceSelector = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
         }
         val sourceRow = ui.row()
         availablePlugins.forEach { spec ->
@@ -2845,7 +2866,11 @@ class MainActivity : Activity() {
                         "${spec.name}：仅提供网页搜索，未声明只读解析规则。"
                     siteChecked.clear()
                 }
+                // Rerender with the newly selected site, retaining any typed keyword.
+                siteQuery = query.text.toString()
                 activeSearchPluginId = spec.id
+                siteExpanded = false
+                sourceSelector.visibility = View.GONE
                 showTab(RexMeeDestinations.SEARCH)
             }
             sourceRow.addView(pill, LinearLayout.LayoutParams(-2, dp(34)).apply { rightMargin = dp(8) })
@@ -2883,24 +2908,7 @@ class MainActivity : Activity() {
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
 
-        val extras = store.all(AccountKind.WEB_SOURCE)
-        if (extras.isNotEmpty()) {
-            content.addView(ui.text("其他收藏站点", 16f, true).apply {
-                setPadding(0, dp(14), 0, dp(12))
-            })
-            extras.forEach { record ->
-                val panel = ui.panel()
-                panel.addView(ui.text(record.name, 14f, true))
-                
-                panel.addView(ui.action("登录 / 授权") { showSourceAuthentication(record.name, record.endpoint) },
-                    LinearLayout.LayoutParams(-1, dp(48)))
-                content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-            }
-        }
-        content.addView(ui.action("登录 / 授权") {
-            showSourceAuthentication(activePluginName(), activePluginBase())
-        },
-            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
+
     }
 
     private fun showOrganize() {
