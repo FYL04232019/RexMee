@@ -30,6 +30,7 @@ internal class RexMeeFloatingSearch(
         val placeholder: String,
         val initialQuery: String = "",
         val scopeLabel: String? = null,
+        val scopeIcon: Int? = null,
         val choices: List<Choice> = emptyList(),
         val submit: (String) -> Unit
     )
@@ -110,9 +111,14 @@ internal class RexMeeFloatingSearch(
             val imeTop = decorPosition[1] + decor.height - imeBottomInset
             overlap = (overlayBottom - imeTop).coerceAtLeast(0)
         }
-        val keyboardOverlap = if (overlap > dp(96)) overlap + keyboardGap else 0
-        val availableMargin = (view.height - dp(84)).coerceAtLeast(0)
-        val desiredMargin = (restingBottom + keyboardOverlap).coerceAtMost(availableMargin)
+        // In the resized IME viewport, the AI dock no longer occupies the
+        // bottom of the visible area. The previous 80dp resting offset caused
+        // the large empty gap in keyboard screenshots. Keep ONLY 12dp there.
+        val keyboardShown = imeVisible || hostAlreadyResized || overlap > dp(96)
+        val baseMargin = if (keyboardShown) keyboardGap else restingBottom
+        // On an overlay/edge-to-edge window add only the real obscured pixels.
+        val desiredMargin = (baseMargin + overlap).coerceAtMost(
+            (view.height - dp(84)).coerceAtLeast(0))
         val params = scroller.layoutParams as FrameLayout.LayoutParams
         if (params.bottomMargin != desiredMargin) {
             params.bottomMargin = desiredMargin
@@ -188,6 +194,22 @@ internal class RexMeeFloatingSearch(
             LinearLayout.LayoutParams(-2, dp(42)).apply { bottomMargin = dp(8) })
     }
 
+    private fun addIconPill(iconRes: Int, description: String, onTap: () -> Unit) {
+        val button = FrameLayout(activity).apply {
+            background = roundedFill(activity, colors.selected, 24f)
+            cleanSurfaceShadow(activity, 1.5f)
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            addView(materialSymbolView(activity, iconRes, colors.accent),
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            setOnClickListener { onTap() }
+        }
+        stack.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+            bottomMargin = dp(8)
+        })
+    }
+
     private fun showKeyboard() {
         val input = field ?: return
         input.post {
@@ -227,15 +249,24 @@ internal class RexMeeFloatingSearch(
                 }
             }
             spec.scopeLabel?.let { label ->
-                addPill(label) {
+                val toggleChoices = {
                     if (spec.choices.isNotEmpty()) {
                         typed = currentQuery()
-                        // Choosing a source needs vertical room: dismiss the IME
-                        // before expanding independent source capsules.
+                        // Allow the original filter control to unfold above the input.
                         hideKeyboard()
                         choicesOpen = !choicesOpen
                         render()
                     }
+                }
+                if (spec.scopeIcon != null) {
+                    // Preserve the original Material Symbols filter_list icon.
+                    // The selected source name belongs in accessibility only;
+                    // do not replace the icon with a visible text capsule.
+                    addIconPill(spec.scopeIcon,
+                        (if (choicesOpen) "收起搜索站点列表" else "展开搜索站点列表") +
+                            "，$label", toggleChoices)
+                } else {
+                    addPill(label, toggleChoices)
                 }
             }
 
