@@ -55,8 +55,8 @@ assert 'super.dispatchTouchEvent(cancel)' in main
 assert 'activeQuarkBrowser?.searchFromFloating(keyword)' in main
 assert 'workbench.filterCurrentResources(keyword)' in main
 assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in main
-assert 'versionCode = 135' in gradle
-assert 'versionName = "0.6.98-m6-71-search-button-submit"' in gradle
+assert 'versionCode = 136' in gradle
+assert 'versionName = "0.6.99-m6-72-native-search-blur"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-70-global-search-interactions.py' in wf

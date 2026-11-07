@@ -25,8 +25,8 @@ assert header.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 2
 assert 'cleanSurfaceShadow(this@MainActivity, 3f)' in top
 
 # Floating overlays do not reserve a second white toolbar or nav strip.
-assert 'contentHost.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
-assert 'contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
+assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
+assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
 assert 'setPadding(0, dp(82), 0, dp(88))' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in bottom
 assert 'home.addView(header' not in shell and 'home.addView(tabs' not in shell
@@ -44,8 +44,8 @@ assert 'showTab(id)' in nav
 for glyph in ('ms_explore','ms_language','ms_cloud','ms_folder','ms_auto_awesome'):
     assert glyph in ui
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 135' in build
-assert 'versionName = "0.6.98-m6-71-search-button-submit"' in build
+assert 'versionCode = 136' in build
+assert 'versionName = "0.6.99-m6-72-native-search-blur"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-62-unified-floating-chrome.py' in workflow

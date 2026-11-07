@@ -1,6 +1,7 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
+import android.animation.ValueAnimator
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.ClipData
@@ -8,6 +9,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.drawable.RippleDrawable
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -25,6 +28,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.animation.DecelerateInterpolator
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.net.http.SslError
@@ -137,6 +141,9 @@ class MainActivity : Activity() {
     private lateinit var homeScroll: ScrollView
     private lateinit var loadingOverlay: FrameLayout
     private lateinit var floatingSearch: RexMeeFloatingSearch
+    private lateinit var searchBackdropLayer: FrameLayout
+    private var searchBlurAnimator: ValueAnimator? = null
+    private var searchBlurRadiusDp = 0f
     private val busyOwners = mutableSetOf<Any>()
     private var siteBrowserBusySink: ((Boolean) -> Unit)? = null
     private var siteDetailBusySink: ((Boolean) -> Unit)? = null
@@ -236,6 +243,12 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        searchBlurAnimator?.cancel()
+        searchBlurAnimator = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ::searchBackdropLayer.isInitialized) {
+            searchBackdropLayer.setRenderEffect(null)
+        }
         activeOrganizeWorkbench?.dispose()
         activeOrganizeWorkbench = null
         organizeSelectionShown = false
@@ -373,10 +386,18 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
-        contentHost.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
+        // One render layer for all content *behind* the floating search.
+        // Header, scrolling cards, loading indication and bottom navigation
+        // are blurred together; the separate search overlay stays sharp.
+        searchBackdropLayer = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        contentHost.addView(searchBackdropLayer, FrameLayout.LayoutParams(-1, -1))
+        searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
         loadingOverlay = centeredLoadingLayer(this, palette)
-        contentHost.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
-        contentHost.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP).apply {
+        searchBackdropLayer.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
+        searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP).apply {
             topMargin = dp(10)
         })
         home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -411,8 +432,9 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
-        contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))
-        floatingSearch = RexMeeFloatingSearch(this, palette)
+        searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))
+        floatingSearch = RexMeeFloatingSearch(this, palette,
+            onExpansionChanged = { expanded -> setSearchBackgroundBlur(expanded) })
         // Separate search button, vertically above the AI circle.
         contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))
         root.addView(home, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -452,6 +474,37 @@ class MainActivity : Activity() {
                     insets.getInsets(WindowInsets.Type.ime()).bottom)
                 insets
             }
+        }
+    }
+
+    /**
+     * Blur ONLY the page background group, never its separately drawn search
+     * circles or the system keyboard. RenderEffect is native on API 31+.
+     * Legacy Android keeps the original clean UI rather than a fake grey plate.
+     */
+    private fun setSearchBackgroundBlur(expanded: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            !::searchBackdropLayer.isInitialized) return
+        val targetRadius = if (expanded) 10f else 0f
+        searchBlurAnimator?.cancel()
+        searchBlurAnimator = null
+        if (kotlin.math.abs(searchBlurRadiusDp - targetRadius) < 0.01f) return
+
+        searchBlurAnimator = ValueAnimator.ofFloat(searchBlurRadiusDp, targetRadius).apply {
+            duration = 200L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { animation ->
+                val radius = animation.animatedValue as Float
+                searchBlurRadiusDp = radius
+                if (radius < 0.1f) {
+                    searchBackdropLayer.setRenderEffect(null)
+                } else {
+                    val radiusPx = radius * resources.displayMetrics.density
+                    searchBackdropLayer.setRenderEffect(RenderEffect.createBlurEffect(
+                        radiusPx, radiusPx, Shader.TileMode.CLAMP))
+                }
+            }
+            start()
         }
     }
 

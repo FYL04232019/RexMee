@@ -23,7 +23,8 @@ import android.widget.TextView
  */
 internal class RexMeeFloatingSearch(
     private val activity: Activity,
-    private val colors: RexMeeColors
+    private val colors: RexMeeColors,
+    private val onExpansionChanged: (Boolean) -> Unit = {}
 ) {
     internal data class Choice(
         val title: String,
@@ -146,6 +147,7 @@ internal class RexMeeFloatingSearch(
     private var active: Spec? = null
     private var expanded = false
     private var choicesOpen = false
+    private var lastReportedExpanded = false
     private var typed = ""
     private var field: EditText? = null
 
@@ -268,9 +270,14 @@ internal class RexMeeFloatingSearch(
     }
 
     private fun render() {
+        val spec = active
+        val visibleExpanded = spec != null && expanded
+        if (lastReportedExpanded != visibleExpanded) {
+            lastReportedExpanded = visibleExpanded
+            onExpansionChanged(visibleExpanded)
+        }
         stack.removeAllViews()
         field = null
-        val spec = active
         view.visibility = if (spec == null) View.GONE else View.VISIBLE
         if (spec == null) return
 

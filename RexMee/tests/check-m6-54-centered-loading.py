@@ -26,8 +26,8 @@ assert 'contentDescription = "加载中"' in common
 assert 'setBackgroundColor(colors.background)' in common
 assert 'isClickable = true' in common
 assert 'private lateinit var loadingOverlay: FrameLayout' in main
-assert 'contentHost.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in main
-assert 'contentHost.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))' in main
+assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in main
+assert 'searchBackdropLayer.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))' in main
 assert 'home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))' in main
 assert 'private fun loadingSink(): (Boolean) -> Unit' in main
 assert 'busyOwners.clear()' in main
@@ -75,8 +75,8 @@ assert 'onBusyChanged = readBusySink()' in workbench
 assert 'if (hasPending()) {' in workbench
 for source in (main, scanner, workbench, drive, discover, maintenance, match):
     assert 'requestMethod = "POST"' not in source
-assert 'versionCode = 135' in gradle
-assert 'versionName = "0.6.98-m6-71-search-button-submit"' in gradle
+assert 'versionCode = 136' in gradle
+assert 'versionName = "0.6.99-m6-72-native-search-blur"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-54-centered-loading.py' in wf

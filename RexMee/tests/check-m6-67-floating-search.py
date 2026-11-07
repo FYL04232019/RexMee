@@ -33,9 +33,9 @@ assert 'fun configure(spec: Spec?)' in floating
 assert 'hideSoftInputFromWindow' in floating
 
 # One overlay in the same contentHost as the floating AI nav.
-assert main.count('floatingSearch = RexMeeFloatingSearch(this, palette)') == 1
+assert main.count('floatingSearch = RexMeeFloatingSearch(this, palette,') == 1
 assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main
-assert 'contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in main
+assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in main
 assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in main
 assert 'setPadding(dp(18), dp(4), dp(18), dp(12))' in main
 assert 'floatingSearch.configure(null)' in main
@@ -78,8 +78,8 @@ assert 'if (active) floatingSearch.configure(null)' in main
 assert 'showBatchProgress(BatchPhase.EXECUTE)' in work
 
 # Existing package, palette, write protections and fixed release-only signature.
-assert 'versionCode = 135' in gradle
-assert 'versionName = "0.6.98-m6-71-search-button-submit"' in gradle
+assert 'versionCode = 136' in gradle
+assert 'versionName = "0.6.99-m6-72-native-search-blur"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-67-floating-search.py' in wf

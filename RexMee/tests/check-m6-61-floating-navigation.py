@@ -12,16 +12,16 @@ top = main.split("private fun setToolbar(", 1)[1].split("/**", 1)[0]
 nav = main.split("private fun drawNavigation() {", 1)[1].split("private fun showSettings()", 1)[0]
 
 # Real overlay: no reserved header/bottom bar and no full width white dividers.
-assert 'contentHost.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
-assert 'contentHost.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
-assert 'contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
+assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
+assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
+assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
 assert 'setPadding(0, dp(82), 0, dp(88))' in shell
 assert 'clipToPadding = false' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
 assert 'home.addView(header' not in shell
 assert 'home.addView(tabs' not in shell
 assert 'home.addView(edge' not in shell
-assert 'setBackgroundColor(palette.surface)' not in shell.split("tabs = RexMeeShadowHost(this).apply", 1)[1].split("contentHost.addView(tabs", 1)[0]
+assert 'setBackgroundColor(palette.surface)' not in shell.split("tabs = RexMeeShadowHost(this).apply", 1)[1].split("searchBackdropLayer.addView(tabs", 1)[0]
 
 # Title has no enclosing card; original leading/menu/back and action icons survive.
 assert 'toolbarTitle = label("", 21f, true)' in shell
@@ -50,8 +50,8 @@ for name in ["ms_explore", "ms_language", "ms_cloud", "ms_folder", "ms_auto_awes
     assert name in ui
 assert 'organizeSelectionDock.visibility = if (active) View.VISIBLE else View.GONE' in main
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 135' in build
-assert 'versionName = "0.6.98-m6-71-search-button-submit"' in build
+assert 'versionCode = 136' in build
+assert 'versionName = "0.6.99-m6-72-native-search-blur"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-61-floating-navigation.py' in workflow
