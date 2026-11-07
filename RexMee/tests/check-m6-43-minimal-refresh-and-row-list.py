@@ -28,7 +28,9 @@ assert 'browserPath.text = browsingFolder +' in scanner
 assert 'fun refreshFromPull(): Boolean' in wb
 assert 'scanner.scanActiveArea()' in wb
 assert 'fun refreshCurrentScreen(): Boolean' in main
-assert 'RexMeeSearchBar.create(activity, colors, searchField,' in scanner
+assert 'fun filterFromFloating(query: String)' in scanner
+assert 'val toolbar = RexMeeSearchBar.create' not in scanner
+assert 'fun configureOrganizeFloatingSearch(' in main
 assert 'versionCode = 131' in gradle
 assert 'versionName = "0.6.94-m6-67-floating-search"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle

@@ -9,12 +9,13 @@ wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 drive=(ui/"QuarkNativeBrowserPanel.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 workflow=(r.parent/".github/workflows/build.yml").read_text()
-toolbar=scan.split('val toolbar = RexMeeSearchBar.create(activity, colors, searchField,',1)[1].split('view.addView(toolbar)',1)[0]
-assert '"搜索文件名或路径"' in toolbar and 'RexMeeSearchBar.create(activity, colors, searchField,' in scan
-assert 'com.rexmee.app.R.drawable.ms_refresh' not in toolbar
-assert 'searchField.requestFocus()' in toolbar
-assert 'InputMethodManager.SHOW_IMPLICIT' in toolbar
-assert 'displayRows()' in toolbar
+# M6-67 retains the snapshot filter but removes the old duplicated toolbar.
+assert 'val toolbar = RexMeeSearchBar.create' not in scan
+assert 'fun filterFromFloating(query: String)' in scan
+assert 'searchField.setText(query)' in scan
+assert 'displayRows()' in scan
+assert 'configureOrganizeFloatingSearch(workbench, area)' in main
+assert 'com.rexmee.app.R.drawable.ms_refresh' not in scan
 assert 'onRefreshRequest' not in scan+wb
 gesture=main.split('override fun dispatchTouchEvent(ev: MotionEvent): Boolean {',1)[1].split('private fun showAbout()',1)[0]
 for text in [
@@ -43,7 +44,7 @@ for token in [
     'if (drawerVisible || webView != null',
 ]:
     assert token in refresh,token
-assert 'activeSearchRefresh = { searchNow() }' in main
+assert 'activeSearchRefresh = { searchNow(siteQuery) }' in main
 assert 'fun refreshCurrentFolder(): Boolean {' in drive
 assert 'if (disposed || loading) return false' in drive
 assert 'reload() // Keep current folder stack/FID; existing GET-only cloud reader.' in drive
