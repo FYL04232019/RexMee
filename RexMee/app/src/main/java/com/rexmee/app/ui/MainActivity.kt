@@ -132,6 +132,7 @@ class MainActivity : Activity() {
     private var drawerVisible = false
     private var gestureStartX = 0f
     private var gestureStartY = 0f
+    private var outsideSearchTouch = false
     private lateinit var aiSettings: AiSettingsStore
     private lateinit var homeScroll: ScrollView
     private lateinit var loadingOverlay: FrameLayout
@@ -260,7 +261,7 @@ class MainActivity : Activity() {
         when {
             drawerVisible -> closeDrawer()
             webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
-            ::floatingSearch.isInitialized && floatingSearch.collapse() -> Unit
+            ::floatingSearch.isInitialized && floatingSearch.dismissOneLayer() -> Unit
             showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
             activeTab == RexMeeDestinations.ORGANIZE && organizeRunning() ->
                 Toast.makeText(this, "扫描或整理操作尚未结束，不能退出当前页面",
@@ -716,18 +717,39 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Horizontal edge drawer swipe and global native vertical pull are independent. */
+    /** Detect genuinely empty background, never consume taps on live controls. */
+    private fun interactiveAt(v: View, x: Int, y: Int): Boolean {
+        if (v.visibility != View.VISIBLE) return false
+        val bounds = android.graphics.Rect()
+        if (!v.getGlobalVisibleRect(bounds) || !bounds.contains(x, y)) return false
+        if (v is ViewGroup) {
+            for (i in v.childCount - 1 downTo 0) {
+                if (interactiveAt(v.getChildAt(i), x, y)) return true
+            }
+        }
+        return v !is ScrollView && (v.isClickable || v.isLongClickable)
+    }
+
+    private fun blankOutsideFloatingSearch(ev: MotionEvent): Boolean =
+        ::floatingSearch.isInitialized && floatingSearch.isExpanded &&
+        !drawerVisible &&
+        !floatingSearch.containsControlAt(ev.rawX, ev.rawY) &&
+        !interactiveAt(window.decorView, ev.rawX.toInt(), ev.rawY.toInt())
+
+    /** Horizontal edge drawer swipe, pull refresh and blank search dismiss stay separate. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 gestureStartX = ev.x
                 gestureStartY = ev.y
+                outsideSearchTouch = blankOutsideFloatingSearch(ev)
                 pullStartInScroll = touchStartsInHomeScroll(ev)
                 pullStartedAtTop = pullStartInScroll && homeScroll.scrollY == 0
             }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
                 pullStartedAtTop = false
                 pullStartInScroll = false
+                outsideSearchTouch = false
             }
             MotionEvent.ACTION_UP -> {
                 val dx = ev.x - gestureStartX
@@ -752,6 +774,19 @@ class MainActivity : Activity() {
                     }
                     return true
                 }
+                if (outsideSearchTouch && kotlin.math.abs(dx) < dp(12) &&
+                    kotlin.math.abs(dy) < dp(12) && blankOutsideFloatingSearch(ev)) {
+                    outsideSearchTouch = false
+                    if (floatingSearch.dismissOneLayer()) {
+                        // The blank tap must not click/scroll a view underneath.
+                        val cancel = MotionEvent.obtain(ev)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        return true
+                    }
+                }
+                outsideSearchTouch = false
                 if (webView == null && kotlin.math.abs(dx) > dp(75) &&
                     kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.7f) {
                     if (!drawerVisible && gestureStartX < dp(26) && dx > 0) {
@@ -2949,7 +2984,9 @@ class MainActivity : Activity() {
                 "当前来源：${activePluginName()}" else "选择搜索来源",
             scopeIcon = com.rexmee.app.R.drawable.ms_filter_list,
             choices = availablePlugins.map { spec ->
-                RexMeeFloatingSearch.Choice(spec.name) { keyword ->
+                RexMeeFloatingSearch.Choice(
+                    spec.name, selected = spec.id == activeSearchPluginId
+                ) { keyword ->
                     if (activeSearchPluginId != spec.id) {
                         siteItems = emptyList()
                         siteStatus = if (readPluginRules(spec.id) != null) "" else
@@ -2959,6 +2996,8 @@ class MainActivity : Activity() {
                     siteQuery = keyword
                     activeSearchPluginId = spec.id
                     showTab(RexMeeDestinations.SEARCH)
+                    // Retain input/keyword; only source options close on selection.
+                    floatingSearch.reopenWithoutKeyboard()
                 }
             },
             submit = { keyword -> searchNow(keyword) }

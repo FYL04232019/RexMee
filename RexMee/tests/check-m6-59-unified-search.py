@@ -47,8 +47,8 @@ assert 'breadcrumbCard.addView(breadcrumb,' in drive
 assert 'setPadding(dp(16), dp(12), dp(16), dp(12))' in drive
 assert 'requestMethod = "POST"' not in shared
 
-assert 'versionCode = 133' in gradle
-assert 'versionName = "0.6.96-m6-69-keyboard-gap-filter-icon"' in gradle
+assert 'versionCode = 134' in gradle
+assert 'versionName = "0.6.97-m6-70-global-search-interactions"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow

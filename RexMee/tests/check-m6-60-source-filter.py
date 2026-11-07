@@ -22,7 +22,7 @@ assert 'LinearLayout.LayoutParams(0, dp(48), 1f)' in shared
 assert 'LinearLayout.LayoutParams(dp(48), dp(48))' in shared
 
 assert 'choices = availablePlugins.map { spec ->' in search
-assert 'RexMeeFloatingSearch.Choice(spec.name)' in search
+assert 'selected = spec.id == activeSearchPluginId' in search
 assert 'activeSearchPluginId = spec.id' in search
 assert 'siteQuery = keyword' in search
 assert 'scopeLabel = if (activeSearchPluginId.isNotBlank())' in search
@@ -41,8 +41,8 @@ assert 'content.addView(ui.action("登录 / 授权")' not in search
 assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in search
 assert 'openBrowser(url, siteSearch = true)' in search
 assert 'activeSearchRefresh = { searchNow(siteQuery) }' in search
-assert 'versionCode = 133' in gradle
-assert 'versionName = "0.6.96-m6-69-keyboard-gap-filter-icon"' in gradle
+assert 'versionCode = 134' in gradle
+assert 'versionName = "0.6.97-m6-70-global-search-interactions"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow

@@ -33,7 +33,7 @@ assert 'stack.measuredHeight > maxHeight' in search
 assert 'scroller.fullScroll(View.FOCUS_DOWN)' in search
 assert 'hideKeyboard()' in search and 'showKeyboard()' in search
 assert 'choicesOpen = !choicesOpen' in search
-assert 'spec.choices.take(3)' in search
+assert 'spec.choices.sortedByDescending { it.selected }.take(3)' in search
 assert 'isVerticalScrollBarEnabled = false' in search
 assert 'setBackgroundColor(Color.TRANSPARENT)' in search
 assert 'colors.subtle' in search and 'colors.surface' in search
@@ -44,8 +44,8 @@ assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in main
 assert 'fun configure(spec: Spec?)' in search
 assert 'fun collapse(): Boolean' in search
 assert 'spec.submit(value)' in search
-assert 'versionCode = 133' in gradle
-assert 'versionName = "0.6.96-m6-69-keyboard-gap-filter-icon"' in gradle
+assert 'versionCode = 134' in gradle
+assert 'versionName = "0.6.97-m6-70-global-search-interactions"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-68-ime-avoidance.py' in workflow

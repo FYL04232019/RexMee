@@ -25,7 +25,11 @@ internal class RexMeeFloatingSearch(
     private val activity: Activity,
     private val colors: RexMeeColors
 ) {
-    internal data class Choice(val title: String, val select: (String) -> Unit)
+    internal data class Choice(
+        val title: String,
+        val selected: Boolean = false,
+        val select: (String) -> Unit
+    )
     internal data class Spec(
         val placeholder: String,
         val initialQuery: String = "",
@@ -145,6 +149,43 @@ internal class RexMeeFloatingSearch(
     private var typed = ""
     private var field: EditText? = null
 
+    val isExpanded: Boolean get() = active != null && expanded
+
+    /** True only over the actual search capsules, not the full-screen host. */
+    fun containsControlAt(rawX: Float, rawY: Float): Boolean {
+        if (view.visibility != View.VISIBLE) return false
+        val bounds = Rect()
+        return scroller.getGlobalVisibleRect(bounds) &&
+            bounds.contains(rawX.toInt(), rawY.toInt())
+    }
+
+    /**
+     * A single backdrop tap dismisses exactly one layer: keyboard, source
+     * options, or input panel. No request cancellation or query mutation.
+     */
+    fun dismissOneLayer(): Boolean {
+        if (!isExpanded) return false
+        if (imeVisible) {
+            hideKeyboard()
+            return true
+        }
+        if (choicesOpen) {
+            typed = currentQuery()
+            choicesOpen = false
+            render()
+            return true
+        }
+        return collapse()
+    }
+
+    /** Used only after switching the chosen source and rerendering this page. */
+    fun reopenWithoutKeyboard() {
+        if (active == null) return
+        expanded = true
+        choicesOpen = false
+        render()
+    }
+
     fun currentQuery(): String = field?.text?.toString() ?: typed
 
     fun configure(spec: Spec?) {
@@ -173,24 +214,29 @@ internal class RexMeeFloatingSearch(
         current.clearFocus()
     }
 
-    private fun pill(text: String, onTap: (() -> Unit)?): TextView =
+    private fun pill(
+        text: String, onTap: (() -> Unit)?, selected: Boolean = false
+    ): TextView =
         TextView(activity).apply {
-            this.text = text
+            this.text = if (selected) "✓  $text" else text
             textSize = 13f
-            setTextColor(colors.text)
+            setTextColor(if (selected) colors.accent else colors.text)
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(16), 0, dp(16), 0)
-            background = roundedFill(activity, colors.subtle, 24f)
+            background = roundedFill(activity,
+                if (selected) colors.selected else colors.subtle, 24f)
             cleanSurfaceShadow(activity, 1.5f)
             isClickable = onTap != null
             isFocusable = onTap != null
             if (onTap != null) setOnClickListener { onTap() }
         }
 
-    private fun addPill(text: String, onTap: (() -> Unit)? = null) {
-        stack.addView(pill(text, onTap),
+    private fun addPill(
+        text: String, onTap: (() -> Unit)? = null, selected: Boolean = false
+    ) {
+        stack.addView(pill(text, onTap, selected),
             LinearLayout.LayoutParams(-2, dp(42)).apply { bottomMargin = dp(8) })
     }
 
@@ -230,12 +276,15 @@ internal class RexMeeFloatingSearch(
 
         if (expanded) {
             if (choicesOpen) {
-                spec.choices.take(3).forEach { choice ->
-                    addPill(choice.title) {
+                // Selected source stays visible even if the list is long.
+                spec.choices.sortedByDescending { it.selected }.take(3).forEach { choice ->
+                    addPill(choice.title, onTap = {
                         val value = currentQuery()
-                        collapse()
+                        hideKeyboard()
+                        choicesOpen = false
+                        // The page callback may rebuild this shared controller.
                         choice.select(value)
-                    }
+                    }, selected = choice.selected)
                 }
                 if (spec.choices.size > 3) {
                     addPill("其他来源…") {
@@ -303,21 +352,27 @@ internal class RexMeeFloatingSearch(
         val button = FrameLayout(activity).apply {
             isClickable = true
             isFocusable = true
-            contentDescription = if (expanded) "执行当前页面搜索" else "展开当前页面搜索"
+            contentDescription = if (expanded) "收起当前页面搜索" else "展开当前页面搜索"
             background = roundedFill(activity, colors.subtle, 28f)
             cleanSurfaceShadow(activity, 3f)
             addView(materialSymbolView(activity, com.rexmee.app.R.drawable.ms_search,
                 colors.accent), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             setOnClickListener {
-                if (expanded) execute() else {
+                if (expanded) {
+                    collapse()
+                } else {
                     expanded = true
                     render()
-                    showKeyboard()
                 }
             }
         }
         stack.addView(button, LinearLayout.LayoutParams(dp(56), dp(56)))
-        if (expanded) scroller.post { scroller.fullScroll(View.FOCUS_DOWN) }
+        if (expanded) {
+            // Prevent EditText from stealing focus until it is actually tapped.
+            stack.isFocusableInTouchMode = true
+            stack.requestFocus()
+            scroller.post { scroller.fullScroll(View.FOCUS_DOWN) }
+        }
     }
 
     private fun execute() {

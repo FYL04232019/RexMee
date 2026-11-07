@@ -23,7 +23,9 @@ assert 'cleanSurfaceShadow(activity, 1.5f)' in floating
 assert 'colors.subtle' in floating and 'colors.surface' in floating
 assert 'private val stack = RexMeeShadowHost(activity)' in floating
 assert 'setBackgroundColor(Color.TRANSPARENT)' in floating
-assert 'if (expanded) execute() else {' in floating
+assert 'if (expanded) {' in floating
+assert 'collapse()' in floating
+assert 'if (expanded) execute() else {' not in floating
 assert 'choicesOpen = !choicesOpen' in floating
 assert 'spec.submit(value)' in floating
 assert 'fun collapse(): Boolean' in floating
@@ -37,14 +39,14 @@ assert 'contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.B
 assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in main
 assert 'setPadding(dp(18), dp(4), dp(18), dp(12))' in main
 assert 'floatingSearch.configure(null)' in main
-assert 'floatingSearch.collapse()' in main
+assert 'floatingSearch.dismissOneLayer()' in main
 assert 'RexMeeDestinations.SEARCH -> setToolbar("发现")' in main
 assert 'actionLabel = "搜索资源"' not in main
 
 # Resource search: existing plugin boundaries and site chooser are retained.
 search=main.split('private fun showSearch() {',1)[1].split('private fun configureOrganizeFloatingSearch(',1)[0]
 assert 'choices = availablePlugins.map { spec ->' in search
-assert 'RexMeeFloatingSearch.Choice(spec.name)' in search
+assert 'selected = spec.id == activeSearchPluginId' in search
 assert 'activeSearchPluginId = spec.id' in search
 assert 'siteQuery = keyword' in search
 assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in search
@@ -76,8 +78,8 @@ assert 'if (active) floatingSearch.configure(null)' in main
 assert 'showBatchProgress(BatchPhase.EXECUTE)' in work
 
 # Existing package, palette, write protections and fixed release-only signature.
-assert 'versionCode = 133' in gradle
-assert 'versionName = "0.6.96-m6-69-keyboard-gap-filter-icon"' in gradle
+assert 'versionCode = 134' in gradle
+assert 'versionName = "0.6.97-m6-70-global-search-interactions"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-67-floating-search.py' in wf

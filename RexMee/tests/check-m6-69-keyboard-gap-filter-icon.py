@@ -33,12 +33,12 @@ assert 'addIconPill(spec.scopeIcon,' in floating
 assert 'if (spec.choices.isNotEmpty())' in floating
 assert 'spec.scopeLabel?.let { label ->' in floating
 assert 'addPill(label, toggleChoices)' in floating  # other contexts can use text chips
-assert 'RexMeeFloatingSearch.Choice(spec.name)' in main
+assert 'selected = spec.id == activeSearchPluginId' in main
 assert 'RexMeeSearchBar.create(this, palette, query,' not in main
 
 # Existing fixed signing, security policy and package/version continuity.
-assert 'versionCode = 133' in gradle
-assert 'versionName = "0.6.96-m6-69-keyboard-gap-filter-icon"' in gradle
+assert 'versionCode = 134' in gradle
+assert 'versionName = "0.6.97-m6-70-global-search-interactions"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-69-keyboard-gap-filter-icon.py' in workflow
