@@ -41,8 +41,8 @@ assert 'if (activeQuery != null) {' in screen
 assert 'actionLabel = "网盘操作"' in main
 assert 'requestMethod = "POST"' not in cloud
 assert 'requestMethod = "DELETE"' not in cloud
-assert 'versionCode = 128' in build
-assert 'versionName = "0.6.91-m6-64-layered-shadows"' in build
+assert 'versionCode = 129' in build
+assert 'versionName = "0.6.92-m6-65-parent-cast-shadows"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow
 assert 'python3 tests/check-m6-57-quark-cloud-search.py' in workflow

@@ -21,7 +21,7 @@ assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
 assert 'home.addView(header' not in shell
 assert 'home.addView(tabs' not in shell
 assert 'home.addView(edge' not in shell
-assert 'setBackgroundColor(palette.surface)' not in shell.split("tabs = LinearLayout(this).apply", 1)[1].split("contentHost.addView(tabs", 1)[0]
+assert 'setBackgroundColor(palette.surface)' not in shell.split("tabs = RexMeeShadowHost(this).apply", 1)[1].split("contentHost.addView(tabs", 1)[0]
 
 # Title has no enclosing card; original leading/menu/back and action icons survive.
 assert 'toolbarTitle = label("", 21f, true)' in shell
@@ -50,8 +50,8 @@ for name in ["ms_explore", "ms_language", "ms_cloud", "ms_folder", "ms_auto_awes
     assert name in ui
 assert 'organizeSelectionDock.visibility = if (active) View.VISIBLE else View.GONE' in main
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 128' in build
-assert 'versionName = "0.6.91-m6-64-layered-shadows"' in build
+assert 'versionCode = 129' in build
+assert 'versionName = "0.6.92-m6-65-parent-cast-shadows"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-61-floating-navigation.py' in workflow

@@ -41,7 +41,7 @@ for token in [
     assert token in auto,token
 assert 'option("标准目录管理")' not in wb
 assert 'requestMethod = "POST"' not in auto+wb+scanner
-assert 'versionCode = 128' in gradle
-assert 'versionName = "0.6.91-m6-64-layered-shadows"' in gradle
+assert 'versionCode = 129' in gradle
+assert 'versionName = "0.6.92-m6-65-parent-cast-shadows"' in gradle
 assert 'python3 tests/check-selected-media-auto.py' in wf
 print("PASS M6-39: selected-only preview, auto poster approval and full-library option retained")

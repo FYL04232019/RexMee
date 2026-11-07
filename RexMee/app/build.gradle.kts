@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 128
-        versionName = "0.6.91-m6-64-layered-shadows"
+        versionCode = 129
+        versionName = "0.6.92-m6-65-parent-cast-shadows"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

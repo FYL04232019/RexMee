@@ -10,26 +10,26 @@ search = (ui_dir / 'SearchWidgets.kt').read_text()
 gradle = (root / 'app/build.gradle.kts').read_text()
 workflow = (root.parent / '.github/workflows/build.yml').read_text()
 
-renderer = ui.split('private class RexMeeLayeredShadowDrawable(', 1)[1].split('internal fun View.cleanSurfaceShadow(', 1)[0]
+# M6-64 introduced tunable shadow layers; M6-65 moves them to parent canvas.
+host = ui.split('internal class RexMeeShadowHost(', 1)[1].split('internal fun View.cleanSurfaceShadow(', 1)[0]
 helper = ui.split('internal fun View.cleanSurfaceShadow(', 1)[1].split('/** All app-owned EditText', 1)[0]
 for expected in [
-    'paint.setShadowLayer(farBlur, 0f, farY, farTint)',
-    'paint.setShadowLayer(nearBlur, 0f, nearY, nearTint)',
-    'paint.clearShadowLayer()',
-    'canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)',
-    'Build.VERSION.SDK_INT >= 28 || !canvas.isHardwareAccelerated',
-    'paint.style = Paint.Style.STROKE',
-    'paint.style = Paint.Style.FILL'
+    'shadowPaint.setShadowLayer(farBlur, 0f, farY, farColor)',
+    'shadowPaint.setShadowLayer(nearBlur, 0f, nearY, nearColor)',
+    'shadowPaint.clearShadowLayer()',
+    'canvas.drawRoundRect(shadowRect, spec.radius, spec.radius, shadowPaint)',
+    'override fun onDraw(canvas: Canvas)',
+    'offsetDescendantRectToMyCoords(child, bounds)'
 ]:
-    assert expected in renderer, expected
-assert 'Color.argb(if (floating) 13 else 7, 2, 6, 23)' in renderer
-assert 'Color.argb(if (floating) 22 else 12, 2, 6, 23)' in renderer
-for forbidden in ['setStroke(', 'BlurMaskFilter', 'drawColor(', 'RenderEffect', '0 0 0 5px']:
-    assert forbidden not in renderer
-assert 'background = RexMeeLayeredShadowDrawable(' in helper
-assert 'old.color?.defaultColor' in helper and 'old.cornerRadius' in helper
-for expected in ['elevation = 0f', 'outlineProvider = ViewOutlineProvider.BACKGROUND',
-                 'clipToOutline = false', 'stateListAnimator = null']:
+    assert expected in host, expected
+assert 'Color.argb(if (spec.floating) 18 else 10, 2, 6, 23)' in host
+assert 'Color.argb(if (spec.floating) 15 else 8, 2, 6, 23)' in host
+for forbidden in ['setStroke(', 'BlurMaskFilter', 'drawColor(', 'RenderEffect']:
+    assert forbidden not in host
+assert 'background as? GradientDrawable' in helper
+assert 'rexmeeShadowSpecs[this]' in helper
+for expected in ['elevation = 0f', 'clipToOutline = false',
+                 'stateListAnimator = null']:
     assert expected in helper, expected
 assert 'elevation = context.rexDp(heightDp)' not in helper
 assert 'Color.rgb(246, 247, 249), Color.WHITE, Color.rgb(239, 244, 250)' in ui
@@ -46,8 +46,8 @@ assert 'cleanSurfaceShadow(context, 1.5f)' in hub
 assert 'cleanSurfaceShadow(context, 1.5f)' in search
 assert 'clipChildren = false' in shell and 'clipToPadding = false' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
-assert 'versionCode = 128' in gradle
-assert 'versionName = "0.6.91-m6-64-layered-shadows"' in gradle
+assert 'versionCode = 129' in gradle
+assert 'versionName = "0.6.92-m6-65-parent-cast-shadows"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow
-print('PASS M6-64: script-style double shadows, no native elevation, unchanged palette and geometry')
+print('PASS M6-64: script-style double shadows hosted by parent, unchanged palette and geometry')

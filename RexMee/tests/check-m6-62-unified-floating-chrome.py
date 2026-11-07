@@ -9,8 +9,8 @@ workflow = (root.parent / ".github/workflows/build.yml").read_text()
 shell = main.split("private fun buildShell() {",1)[1].split("/** One shared top bar",1)[0]
 top = main.split("private fun setToolbar(",1)[1].split("/**",1)[0]
 nav = main.split("private fun drawNavigation() {",1)[1].split("private fun showSettings()",1)[0]
-header = shell.split("val header = LinearLayout(this).apply",1)[1].split("content = column()",1)[0]
-bottom = shell.split("tabs = LinearLayout(this).apply",1)[1].split("root.addView(home",1)[0]
+header = shell.split("val header = RexMeeShadowHost(this).apply",1)[1].split("content = RexMeeShadowHost(this).apply",1)[0]
+bottom = shell.split("tabs = RexMeeShadowHost(this).apply",1)[1].split("root.addView(home",1)[0]
 
 # The title, menu/back and action are visually independent 56dp containers.
 assert 'header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(56), dp(56)).apply' in header
@@ -44,8 +44,8 @@ assert 'showTab(id)' in nav
 for glyph in ('ms_explore','ms_language','ms_cloud','ms_folder','ms_auto_awesome'):
     assert glyph in ui
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 128' in build
-assert 'versionName = "0.6.91-m6-64-layered-shadows"' in build
+assert 'versionCode = 129' in build
+assert 'versionName = "0.6.92-m6-65-parent-cast-shadows"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-62-unified-floating-chrome.py' in workflow

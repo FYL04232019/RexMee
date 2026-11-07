@@ -302,7 +302,7 @@ class MainActivity : Activity() {
         val root = column().apply { setBackgroundColor(palette.background) }
         home = column()
         // Floating chrome is layered over the scroll surface, never a full-width bar.
-        val header = LinearLayout(this).apply {
+        val header = RexMeeShadowHost(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
@@ -336,7 +336,8 @@ class MainActivity : Activity() {
             clipToPadding = false
         }
         header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(56)))
-        content = column().apply {
+        content = RexMeeShadowHost(this).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(24))
             clipChildren = false
             clipToPadding = false
@@ -383,7 +384,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2))
         organizeSelectionDock.addView(selectionCard, LinearLayout.LayoutParams(-1, -2))
         home.addView(organizeSelectionDock, LinearLayout.LayoutParams(-1, -2))
-        tabs = LinearLayout(this).apply {
+        tabs = RexMeeShadowHost(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(4), dp(18), dp(12))

@@ -6,17 +6,12 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.PixelFormat
-import android.graphics.ColorFilter
 import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.widget.EditText
 import android.view.View
-import android.view.ViewOutlineProvider
-import android.os.Build
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.ProgressBar
@@ -53,87 +48,70 @@ internal fun roundedFill(context: Context, fill: Int, radius: Float = 14f): Grad
     }
 
 /**
- * CSS-inspired two-stage shadow for existing rounded surfaces.
- * No native elevation, no extra grey backing or glowing perimeter.
+ * Shadows belong to the layout behind each surface, never to its background.
+ * Drawing in the same bounded background was the source of clipped grey rims.
+ * Existing fills, radii, positions and colors are kept untouched.
  */
-private class RexMeeLayeredShadowDrawable(
-    private val fillColor: Int,
-    private val radiusPx: Float,
-    private val density: Float,
-    private val floating: Boolean
-) : Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val rect = RectF()
-    private var alphaValue = 255
+private data class RexMeeShadowSpec(
+    val fill: Int, val radius: Float, val floating: Boolean
+)
+private val rexmeeShadowSpecs = java.util.WeakHashMap<View, RexMeeShadowSpec>()
 
-    override fun draw(canvas: Canvas) {
-        rect.set(bounds)
-        paint.style = Paint.Style.FILL
-        paint.color = fillColor
-        paint.alpha = alphaValue
+internal class RexMeeShadowHost(context: Context) : android.widget.LinearLayout(context) {
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val shadowRect = RectF()
 
-        // API 28+ hardware canvas supports blurred shadows for round-rect geometry.
-        if (Build.VERSION.SDK_INT >= 28 || !canvas.isHardwareAccelerated) {
-            val farBlur = (if (floating) 10f else 6f) * density
-            val nearBlur = (if (floating) 4f else 2.5f) * density
-            val farY = (if (floating) 2.5f else 1.5f) * density
-            val nearY = 0.7f * density
-            val farTint = Color.argb(if (floating) 13 else 7, 2, 6, 23)
-            val nearTint = Color.argb(if (floating) 22 else 12, 2, 6, 23)
-            paint.setShadowLayer(farBlur, 0f, farY, farTint)
-            canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
-            paint.setShadowLayer(nearBlur, 0f, nearY, nearTint)
-            canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
-            paint.clearShadowLayer()
-        } else {
-            // API 26–27 hardware fallback without a software bitmap or shadow plate.
-            val steps = if (floating) 18 else 12
-            val reach = (if (floating) 7f else 4.5f) * density
-            val down = (if (floating) 1.4f else 0.8f) * density
-            val ring = RectF()
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = reach / steps
-            for (i in steps downTo 1) {
-                val distance = (i - 0.5f) * reach / steps
-                val fading = 1f - distance / reach
-                val opacity = (if (floating) 16f else 9f) * fading * fading
-                paint.color = Color.argb(opacity.toInt(), 2, 6, 23)
-                ring.set(rect.left - distance, rect.top - distance + down,
-                    rect.right + distance, rect.bottom + distance + down)
-                canvas.drawRoundRect(ring, radiusPx + distance, radiusPx + distance, paint)
-            }
-            paint.style = Paint.Style.FILL
+    init {
+        setWillNotDraw(false)
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        for (i in 0 until childCount) drawShadowsOf(canvas, getChildAt(i))
+    }
+
+    private fun drawShadowsOf(canvas: Canvas, child: View) {
+        if (child.visibility != View.VISIBLE || child.width <= 0 || child.height <= 0) return
+        rexmeeShadowSpecs[child]?.let { spec ->
+            val bounds = android.graphics.Rect(0, 0, child.width, child.height)
+            offsetDescendantRectToMyCoords(child, bounds)
+            shadowRect.set(bounds)
+            val d = resources.displayMetrics.density
+            // Parent-first drawing: the normal opaque child will cover the filled
+            // shapes, leaving only clean, freely expanding shadows around its edge.
+            shadowPaint.color = spec.fill
+            shadowPaint.alpha = 255
+            val farBlur = (if (spec.floating) 12f else 8f) * d
+            val farY = (if (spec.floating) 3f else 2f) * d
+            val nearBlur = (if (spec.floating) 5f else 3f) * d
+            val nearY = (if (spec.floating) 1.2f else 0.8f) * d
+            val farColor = Color.argb(if (spec.floating) 18 else 10, 2, 6, 23)
+            val nearColor = Color.argb(if (spec.floating) 15 else 8, 2, 6, 23)
+            shadowPaint.setShadowLayer(farBlur, 0f, farY, farColor)
+            canvas.drawRoundRect(shadowRect, spec.radius, spec.radius, shadowPaint)
+            shadowPaint.setShadowLayer(nearBlur, 0f, nearY, nearColor)
+            canvas.drawRoundRect(shadowRect, spec.radius, spec.radius, shadowPaint)
+            shadowPaint.clearShadowLayer()
         }
-
-        // The original background fill is restored as the topmost shape.
-        paint.color = fillColor
-        paint.alpha = alphaValue
-        canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
+        // Toolbar action lives one level deeper than the title/leading pills.
+        if (child is android.view.ViewGroup) {
+            for (i in 0 until child.childCount) drawShadowsOf(canvas, child.getChildAt(i))
+        }
     }
-
-    override fun setAlpha(alpha: Int) {
-        alphaValue = alpha.coerceIn(0, 255)
-        invalidateSelf()
-    }
-    override fun setColorFilter(colorFilter: ColorFilter?) {
-        paint.colorFilter = colorFilter
-        invalidateSelf()
-    }
-    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
 internal fun View.cleanSurfaceShadow(context: Context, heightDp: Float) {
-    // Read the existing roundedFill so colors, radius and view size stay identical.
-    val old = background as? GradientDrawable ?: return
-    val fill = old.color?.defaultColor ?: return
-    background = RexMeeLayeredShadowDrawable(
-        fill, old.cornerRadius,
-        context.resources.displayMetrics.density, heightDp >= 3f
+    val original = background as? GradientDrawable ?: return
+    val fill = original.color?.defaultColor ?: return
+    rexmeeShadowSpecs[this] = RexMeeShadowSpec(
+        fill = fill, radius = original.cornerRadius, floating = heightDp >= 3f
     )
+    // No native elevation and no custom background: only the parent casts shadow.
     stateListAnimator = null
     translationZ = 0f
     elevation = 0f
-    outlineProvider = ViewOutlineProvider.BACKGROUND
     clipToOutline = false
 }
 

@@ -8,7 +8,7 @@ scan=(ui/"LibraryMediaScanPanel.kt").read_text()
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 wf=(r.parent/".github/workflows/build.yml").read_text()
-dock=main.split('organizeSelectionDock = LinearLayout(this).apply {',1)[1].split('tabs = LinearLayout(this).apply {',1)[0]
+dock=main.split('organizeSelectionDock = LinearLayout(this).apply {',1)[1].split('tabs = RexMeeShadowHost(this).apply {',1)[0]
 assert 'setPadding(dp(18), dp(12), dp(18), dp(20))' in dock
 assert 'setBackgroundColor(Color.TRANSPARENT)' in dock
 assert 'setBackgroundColor(palette.background)' not in dock
@@ -28,8 +28,8 @@ assert actions.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > actio
 assert 'if (guardIdle()) showResourceInfo(item)' in actions
 assert 'private fun selectFile(file: ScannedCloudItem)' in wb
 assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in wb
-assert 'versionCode = 128' in gradle
-assert 'versionName = "0.6.91-m6-64-layered-shadows"' in gradle
+assert 'versionCode = 129' in gradle
+assert 'versionName = "0.6.92-m6-65-parent-cast-shadows"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-40-selection-polish.py' in wf
