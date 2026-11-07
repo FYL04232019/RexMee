@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""M6-68: floating search never remains underneath the input method editor."""
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+ui=root/'app/src/main/java/com/rexmee/app/ui'
+search=(ui/'RexMeeFloatingSearch.kt').read_text()
+main=(ui/'MainActivity.kt').read_text()
+manifest=(root/'app/src/main/AndroidManifest.xml').read_text()
+gradle=(root/'app/build.gradle.kts').read_text()
+workflow=(root.parent/'.github/workflows/build.yml').read_text()
+
+assert 'android:windowSoftInputMode="adjustResize"' in manifest
+assert 'private val restingBottom = dp(80)' in search
+assert 'private val keyboardGap = dp(12)' in search
+assert 'view.viewTreeObserver.addOnGlobalLayoutListener { avoidKeyboardOverlap() }' in search
+assert 'getWindowVisibleDisplayFrame(visibleFrame)' in search
+assert 'view.getLocationOnScreen(screenPosition)' in search
+assert 'val overlayBottom = screenPosition[1] + view.height' in search
+assert 'val overlap = (overlayBottom - visibleFrame.bottom).coerceAtLeast(0)' in search
+assert 'if (overlap > dp(96)) overlap + keyboardGap else 0' in search
+assert 'restingBottom + keyboardOverlap' in search
+assert 'params.bottomMargin = desiredMargin' in search
+assert 'params.height = desiredHeight' in search
+assert 'stack.measuredHeight > maxHeight' in search
+assert 'scroller.fullScroll(View.FOCUS_DOWN)' in search
+assert 'hideKeyboard()' in search and 'showKeyboard()' in search
+assert 'choicesOpen = !choicesOpen' in search
+assert 'spec.choices.take(3)' in search
+assert 'isVerticalScrollBarEnabled = false' in search
+assert 'setBackgroundColor(Color.TRANSPARENT)' in search
+assert 'colors.subtle' in search and 'colors.surface' in search
+
+# No change to the anchor location, original search actions, or drawer system.
+assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main
+assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in main
+assert 'fun configure(spec: Spec?)' in search
+assert 'fun collapse(): Boolean' in search
+assert 'spec.submit(value)' in search
+assert 'versionCode = 132' in gradle
+assert 'versionName = "0.6.95-m6-68-ime-avoidance"' in gradle
+assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
+assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
+assert 'python3 tests/check-m6-68-ime-avoidance.py' in workflow
+print('PASS M6-68: keyboard-safe floating search, scrollable pills, unchanged colors and signing')

@@ -15,7 +15,7 @@ wf=(root.parent/'.github/workflows/build.yml').read_text()
 assert 'internal class RexMeeFloatingSearch(' in floating
 assert 'internal data class Spec(' in floating
 assert 'internal data class Choice(' in floating
-assert 'rightMargin = dp(18)' in floating and 'bottomMargin = dp(80)' in floating
+assert 'rightMargin = dp(18)' in floating and 'private val restingBottom = dp(80)' in floating
 assert 'LinearLayout.LayoutParams(dp(56), dp(56))' in floating
 assert 'com.rexmee.app.R.drawable.ms_search' in floating
 assert 'cleanSurfaceShadow(activity, 3f)' in floating
@@ -76,8 +76,8 @@ assert 'if (active) floatingSearch.configure(null)' in main
 assert 'showBatchProgress(BatchPhase.EXECUTE)' in work
 
 # Existing package, palette, write protections and fixed release-only signature.
-assert 'versionCode = 131' in gradle
-assert 'versionName = "0.6.94-m6-67-floating-search"' in gradle
+assert 'versionCode = 132' in gradle
+assert 'versionName = "0.6.95-m6-68-ime-avoidance"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-67-floating-search.py' in wf

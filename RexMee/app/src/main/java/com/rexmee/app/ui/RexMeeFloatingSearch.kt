@@ -3,6 +3,7 @@ package com.rexmee.app.ui
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -12,6 +13,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 /**
@@ -39,19 +41,69 @@ internal class RexMeeFloatingSearch(
         clipChildren = false
         clipToPadding = false
     }
+    // The scroll viewport has no surface of its own. Every capsule remains
+    // individually rounded/shadowed; long source lists can scroll above the IME.
+    private val scroller = ScrollView(activity).apply {
+        setBackgroundColor(Color.TRANSPARENT)
+        clipChildren = false
+        clipToPadding = false
+        isVerticalScrollBarEnabled = false
+        isFillViewport = false
+        addView(stack, FrameLayout.LayoutParams(-2, -2))
+    }
+    private val restingBottom = dp(80)
+    private val keyboardGap = dp(12)
+    private val visibleFrame = Rect()
+    private val screenPosition = IntArray(2)
+
     val view: FrameLayout = FrameLayout(activity).apply {
         setBackgroundColor(Color.TRANSPARENT)
         clipChildren = false
         clipToPadding = false
         isClickable = false
-        addView(stack, FrameLayout.LayoutParams(-2, -2,
+        addView(scroller, FrameLayout.LayoutParams(-2, -2,
             Gravity.END or Gravity.BOTTOM).apply {
-            // Same trailing edge as the 56dp AI circle: tabs right padding = 18dp.
+            // Match AI trailing edge and keep the 12dp resting gap.
             rightMargin = dp(18)
-            // AI top: 68dp from bottom; preserve a 12dp vertical gap.
-            bottomMargin = dp(80)
+            bottomMargin = restingBottom
         })
         visibility = View.GONE
+    }
+
+    init {
+        // Both real resize and edge-to-edge IME overlays are supported:
+        // if the parent already resized, extra overlap is zero (no double shift).
+        view.viewTreeObserver.addOnGlobalLayoutListener { avoidKeyboardOverlap() }
+    }
+
+    private fun avoidKeyboardOverlap() {
+        if (view.visibility != View.VISIBLE || view.height <= 0) return
+        activity.window.decorView.getWindowVisibleDisplayFrame(visibleFrame)
+        view.getLocationOnScreen(screenPosition)
+        val overlayBottom = screenPosition[1] + view.height
+        val overlap = (overlayBottom - visibleFrame.bottom).coerceAtLeast(0)
+        // Ignore normal navigation/system bar insets; IME is much taller.
+        val keyboardOverlap = if (overlap > dp(96)) overlap + keyboardGap else 0
+        val availableMargin = (view.height - dp(84)).coerceAtLeast(0)
+        val desiredMargin = (restingBottom + keyboardOverlap).coerceAtMost(availableMargin)
+        val params = scroller.layoutParams as FrameLayout.LayoutParams
+        if (params.bottomMargin != desiredMargin) {
+            params.bottomMargin = desiredMargin
+            scroller.layoutParams = params
+        }
+
+        // Never let an expanded source chooser push the search field behind
+        // the keyboard or above the visible window. No solid overlay is added.
+        val maxHeight = (view.height - desiredMargin - dp(12)).coerceAtLeast(dp(80))
+        val desiredHeight = if (stack.measuredHeight > maxHeight) maxHeight else
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        if (params.height != desiredHeight) {
+            params.height = desiredHeight
+            scroller.layoutParams = params
+            if (desiredHeight != FrameLayout.LayoutParams.WRAP_CONTENT) {
+                scroller.post { scroller.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
     }
 
     private var active: Spec? = null
@@ -129,14 +181,14 @@ internal class RexMeeFloatingSearch(
 
         if (expanded) {
             if (choicesOpen) {
-                spec.choices.take(5).forEach { choice ->
+                spec.choices.take(3).forEach { choice ->
                     addPill(choice.title) {
                         val value = currentQuery()
                         collapse()
                         choice.select(value)
                     }
                 }
-                if (spec.choices.size > 5) {
+                if (spec.choices.size > 3) {
                     addPill("其他来源…") {
                         val value = currentQuery()
                         RexMeeDialogs.options(activity, "选择来源",
@@ -151,6 +203,9 @@ internal class RexMeeFloatingSearch(
                 addPill(label) {
                     if (spec.choices.size > 1) {
                         typed = currentQuery()
+                        // Choosing a source needs vertical room: dismiss the IME
+                        // before expanding independent source capsules.
+                        hideKeyboard()
                         choicesOpen = !choicesOpen
                         render()
                     }
@@ -204,6 +259,7 @@ internal class RexMeeFloatingSearch(
             }
         }
         stack.addView(button, LinearLayout.LayoutParams(dp(56), dp(56)))
+        if (expanded) scroller.post { scroller.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun execute() {
