@@ -55,6 +55,10 @@ internal class RexMeeFloatingSearch(
     private val keyboardGap = dp(12)
     private val visibleFrame = Rect()
     private val screenPosition = IntArray(2)
+    private val decorPosition = IntArray(2)
+    private var imeBottomInset = 0
+    private var imeVisible = false
+    private var normalViewportHeight = 0
 
     val view: FrameLayout = FrameLayout(activity).apply {
         setBackgroundColor(Color.TRANSPARENT)
@@ -76,13 +80,36 @@ internal class RexMeeFloatingSearch(
         view.viewTreeObserver.addOnGlobalLayoutListener { avoidKeyboardOverlap() }
     }
 
+    /**
+     * API 30+ IME insets are needed on edge-to-edge windows, where the visible
+     * display frame may not shrink. Avoid double-offset if adjustResize already
+     * reduced the actual floating host height.
+     */
+    fun onImeInsets(visible: Boolean, bottom: Int) {
+        imeVisible = visible
+        imeBottomInset = if (visible) bottom else 0
+        view.post { avoidKeyboardOverlap() }
+    }
+
     private fun avoidKeyboardOverlap() {
         if (view.visibility != View.VISIBLE || view.height <= 0) return
+        if (!imeVisible) normalViewportHeight = view.height
         activity.window.decorView.getWindowVisibleDisplayFrame(visibleFrame)
         view.getLocationOnScreen(screenPosition)
         val overlayBottom = screenPosition[1] + view.height
-        val overlap = (overlayBottom - visibleFrame.bottom).coerceAtLeast(0)
-        // Ignore normal navigation/system bar insets; IME is much taller.
+        val frameOverlap = (overlayBottom - visibleFrame.bottom).coerceAtLeast(0)
+        var overlap = if (frameOverlap > dp(96)) frameOverlap else 0
+
+        // Fallback for edge-to-edge IME layouts with an unchanged visible frame.
+        val hostAlreadyResized = normalViewportHeight > 0 &&
+            normalViewportHeight - view.height > dp(96)
+        if (imeVisible && !hostAlreadyResized && overlap == 0 &&
+            imeBottomInset > dp(96)) {
+            val decor = activity.window.decorView
+            decor.getLocationOnScreen(decorPosition)
+            val imeTop = decorPosition[1] + decor.height - imeBottomInset
+            overlap = (overlayBottom - imeTop).coerceAtLeast(0)
+        }
         val keyboardOverlap = if (overlap > dp(96)) overlap + keyboardGap else 0
         val availableMargin = (view.height - dp(84)).coerceAtLeast(0)
         val desiredMargin = (restingBottom + keyboardOverlap).coerceAtMost(availableMargin)

@@ -447,6 +447,8 @@ class MainActivity : Activity() {
             shell.setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars())
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                floatingSearch.onImeInsets(insets.isVisible(WindowInsets.Type.ime()),
+                    insets.getInsets(WindowInsets.Type.ime()).bottom)
                 insets
             }
         }

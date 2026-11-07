@@ -14,9 +14,15 @@ assert 'private val restingBottom = dp(80)' in search
 assert 'private val keyboardGap = dp(12)' in search
 assert 'view.viewTreeObserver.addOnGlobalLayoutListener { avoidKeyboardOverlap() }' in search
 assert 'getWindowVisibleDisplayFrame(visibleFrame)' in search
+assert 'fun onImeInsets(visible: Boolean, bottom: Int)' in search
+assert 'imeBottomInset = if (visible) bottom else 0' in search
+assert 'val hostAlreadyResized = normalViewportHeight > 0 &&' in search
+assert 'imeVisible && !hostAlreadyResized && overlap == 0' in search
+assert 'val imeTop = decorPosition[1] + decor.height - imeBottomInset' in search
+assert 'floatingSearch.onImeInsets(insets.isVisible(WindowInsets.Type.ime()),' in main
 assert 'view.getLocationOnScreen(screenPosition)' in search
 assert 'val overlayBottom = screenPosition[1] + view.height' in search
-assert 'val overlap = (overlayBottom - visibleFrame.bottom).coerceAtLeast(0)' in search
+assert 'val frameOverlap = (overlayBottom - visibleFrame.bottom).coerceAtLeast(0)' in search
 assert 'if (overlap > dp(96)) overlap + keyboardGap else 0' in search
 assert 'restingBottom + keyboardOverlap' in search
 assert 'params.bottomMargin = desiredMargin' in search
