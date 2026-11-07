@@ -5,13 +5,18 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.PixelFormat
+import android.graphics.ColorFilter
 import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.widget.EditText
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.os.Build
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.ProgressBar
@@ -48,16 +53,88 @@ internal fun roundedFill(context: Context, fill: Int, radius: Float = 14f): Grad
     }
 
 /**
- * One native elevation shadow, strictly following the existing rounded background
- * outline. Never add a grey backing View, drawable glow, blur bitmap or extra layer.
- * The caller supplies only the height; all existing color tokens stay unchanged.
+ * CSS-inspired two-stage shadow for existing rounded surfaces.
+ * No native elevation, no extra grey backing or glowing perimeter.
  */
+private class RexMeeLayeredShadowDrawable(
+    private val fillColor: Int,
+    private val radiusPx: Float,
+    private val density: Float,
+    private val floating: Boolean
+) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val rect = RectF()
+    private var alphaValue = 255
+
+    override fun draw(canvas: Canvas) {
+        rect.set(bounds)
+        paint.style = Paint.Style.FILL
+        paint.color = fillColor
+        paint.alpha = alphaValue
+
+        // API 28+ hardware canvas supports blurred shadows for round-rect geometry.
+        if (Build.VERSION.SDK_INT >= 28 || !canvas.isHardwareAccelerated) {
+            val farBlur = (if (floating) 10f else 6f) * density
+            val nearBlur = (if (floating) 4f else 2.5f) * density
+            val farY = (if (floating) 2.5f else 1.5f) * density
+            val nearY = 0.7f * density
+            val farTint = Color.argb(if (floating) 13 else 7, 2, 6, 23)
+            val nearTint = Color.argb(if (floating) 22 else 12, 2, 6, 23)
+            paint.setShadowLayer(farBlur, 0f, farY, farTint)
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
+            paint.setShadowLayer(nearBlur, 0f, nearY, nearTint)
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
+            paint.clearShadowLayer()
+        } else {
+            // API 26–27 hardware fallback without a software bitmap or shadow plate.
+            val steps = if (floating) 18 else 12
+            val reach = (if (floating) 7f else 4.5f) * density
+            val down = (if (floating) 1.4f else 0.8f) * density
+            val ring = RectF()
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = reach / steps
+            for (i in steps downTo 1) {
+                val distance = (i - 0.5f) * reach / steps
+                val fading = 1f - distance / reach
+                val opacity = (if (floating) 16f else 9f) * fading * fading
+                paint.color = Color.argb(opacity.toInt(), 2, 6, 23)
+                ring.set(rect.left - distance, rect.top - distance + down,
+                    rect.right + distance, rect.bottom + distance + down)
+                canvas.drawRoundRect(ring, radiusPx + distance, radiusPx + distance, paint)
+            }
+            paint.style = Paint.Style.FILL
+        }
+
+        // The original background fill is restored as the topmost shape.
+        paint.color = fillColor
+        paint.alpha = alphaValue
+        canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        alphaValue = alpha.coerceIn(0, 255)
+        invalidateSelf()
+    }
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
+        invalidateSelf()
+    }
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
 internal fun View.cleanSurfaceShadow(context: Context, heightDp: Float) {
-    outlineProvider = ViewOutlineProvider.BACKGROUND
-    clipToOutline = true
+    // Read the existing roundedFill so colors, radius and view size stay identical.
+    val old = background as? GradientDrawable ?: return
+    val fill = old.color?.defaultColor ?: return
+    background = RexMeeLayeredShadowDrawable(
+        fill, old.cornerRadius,
+        context.resources.displayMetrics.density, heightDp >= 3f
+    )
     stateListAnimator = null
     translationZ = 0f
-    elevation = context.rexDp(heightDp)
+    elevation = 0f
+    outlineProvider = ViewOutlineProvider.NONE
+    clipToOutline = false
 }
 
 /** All app-owned EditText widgets share a borderless, focus-aware single-layer fill. */

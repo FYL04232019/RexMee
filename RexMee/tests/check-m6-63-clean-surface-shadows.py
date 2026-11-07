@@ -15,15 +15,15 @@ assert 'Color.rgb(246, 247, 249), Color.WHITE, Color.rgb(239, 244, 250)' in ui
 assert 'Color.rgb(9, 19, 35), Color.rgb(17, 31, 49), Color.rgb(25, 43, 64)' in ui
 assert 'Color.rgb(22, 34, 52), Color.rgb(103, 117, 134), Color.rgb(22, 105, 242)' in ui
 
-# Real view outline, never a custom blurred rectangle, grey backplate or fake glow.
+# Keep the existing UI-01 fill/radius and all original chrome sizes.
+# The M6-64 shadow renderer replaces the old native-elevation implementation.
 helper = ui.split('internal fun View.cleanSurfaceShadow(', 1)[1].split('/** All app-owned EditText', 1)[0]
-for code in ('ViewOutlineProvider.BACKGROUND', 'clipToOutline = true',
-             'stateListAnimator = null', 'translationZ = 0f',
-             'elevation = context.rexDp(heightDp)'):
+for code in ('background as? GradientDrawable', 'old.color?.defaultColor',
+             'old.cornerRadius', 'elevation = 0f',
+             'outlineProvider = ViewOutlineProvider.NONE', 'clipToOutline = false'):
     assert code in helper, code
-assert 'background =' not in helper
-assert 'setShadowLayer' not in helper
-assert 'BlurMaskFilter' not in helper
+assert 'heightDp >= 3f' in helper
+assert 'elevation = context.rexDp(heightDp)' not in helper
 
 shell = main.split('private fun buildShell() {', 1)[1].split('/** One shared top bar', 1)[0]
 top = main.split('private fun setToolbar(', 1)[1].split('/**', 1)[0]
@@ -44,7 +44,7 @@ assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in nav
 assert 'cleanSurfaceShadow(this@MainActivity, 1.5f)' in main
 assert 'cleanSurfaceShadow(context, 1.5f)' in hub
 assert 'cleanSurfaceShadow(context, 1.5f)' in search
-assert 'versionCode = 127' in build
-assert 'versionName = "0.6.90-m6-63-clean-surface-shadows"' in build
+assert 'versionCode = 128' in build
+assert 'versionName = "0.6.91-m6-64-layered-shadows"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
-print('PASS M6-63: outline-only rounded shadows, unchanged fills and geometry')
+print('PASS M6-63: unchanged rounded fills, geometry and global navigation')

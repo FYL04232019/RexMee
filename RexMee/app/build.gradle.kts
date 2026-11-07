@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 127
-        versionName = "0.6.90-m6-63-clean-surface-shadows"
+        versionCode = 128
+        versionName = "0.6.91-m6-64-layered-shadows"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

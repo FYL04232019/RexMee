@@ -44,8 +44,8 @@ assert 'content.addView(ui.action("登录 / 授权")' not in search
 assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in search
 assert 'openBrowser(url, siteSearch = true)' in search
 assert 'activeSearchRefresh = { searchNow() }' in search
-assert 'versionCode = 127' in gradle
-assert 'versionName = "0.6.90-m6-63-clean-surface-shadows"' in gradle
+assert 'versionCode = 128' in gradle
+assert 'versionName = "0.6.91-m6-64-layered-shadows"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow

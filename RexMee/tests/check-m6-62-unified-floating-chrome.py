@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-62 geometry remains fixed, with only native outline shadows added in M6-63."""
+"""M6-62 original 56dp geometry survives later shadow renderer changes."""
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 main = (root / "app/src/main/java/com/rexmee/app/ui/MainActivity.kt").read_text()
@@ -44,9 +44,9 @@ assert 'showTab(id)' in nav
 for glyph in ('ms_explore','ms_language','ms_cloud','ms_folder','ms_auto_awesome'):
     assert glyph in ui
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 127' in build
-assert 'versionName = "0.6.90-m6-63-clean-surface-shadows"' in build
+assert 'versionCode = 128' in build
+assert 'versionName = "0.6.91-m6-64-layered-shadows"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-62-unified-floating-chrome.py' in workflow
-print('PASS M6-62: fixed 56dp geometry and native outline shadows, no extra backing')
+print('PASS M6-62: original 56dp geometry and independent buttons remain intact')
