@@ -25,7 +25,7 @@ assert 'R.drawable.ms_refresh' in dialog
 assert 'val back = navButton("‹"' not in dialog
 assert 'materialSymbolView(' in hub
 assert 'iconAction(' in hub and 'backAction(' in hub
-assert 'FrameLayout.LayoutParams(dp(24), dp(24), android.view.Gravity.CENTER)' in main
+assert 'FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)' in main
 assert 'addView(iconHolder, LinearLayout.LayoutParams(dp(28), dp(27)))' in main
 assert 'RexMeeTabIcon(this@MainActivity, id,' in main
 assert 'if (selected) palette.accent else palette.secondaryText' in main
