@@ -52,6 +52,8 @@ assert 'searchSpinner.visibility = View.VISIBLE' in candidate
 assert 'searchSpinner.visibility = View.GONE' in candidate
 assert 'val spinner = inlineLoadingSpinner(activity, colors)' in tmdb
 assert 'spinner.visibility = View.GONE' in tmdb
+assert 'resultLabel.text = message' in tmdb
+assert 'resultLabel.visibility = View.VISIBLE' in tmdb
 
 # Library/Media pending writes now report the shared busy lifecycle, preserving
 # read-only reconciliation and single-POST guards.

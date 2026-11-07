@@ -118,9 +118,16 @@ internal class TmdbSettingsDialog(
             return
         }
         val spinner = inlineLoadingSpinner(activity, colors)
+        val resultLabel = ui.text("", 14f).apply {
+            gravity = android.view.Gravity.CENTER
+            visibility = View.GONE
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
         val spinnerHolder = FrameLayout(activity).apply {
             minimumHeight = dp(96)
             addView(spinner, FrameLayout.LayoutParams(dp(28), dp(28),
+                android.view.Gravity.CENTER))
+            addView(resultLabel, FrameLayout.LayoutParams(-1, -2,
                 android.view.Gravity.CENTER))
         }
         val dialog = RexMeeAlertBuilder(activity)
@@ -146,8 +153,8 @@ internal class TmdbSettingsDialog(
             activity.runOnUiThread {
                 if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
                     spinner.visibility = View.GONE
-                    spinnerHolder.minimumHeight = 0
-                    dialog.setMessage(message)
+                    resultLabel.text = message
+                    resultLabel.visibility = View.VISIBLE
                 }
             }
         }.start()
