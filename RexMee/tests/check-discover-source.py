@@ -84,9 +84,12 @@ assert 'GradientDrawable.Orientation.BOTTOM_TOP' in panel
 assert 'FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM)' in panel
 assert 'val searchButton = FrameLayout(activity)' not in panel
 assert 'ui.heading("发现")' not in panel
-assert 'com.rexmee.app.R.drawable.ms_search' in main
+floating=(root/'app/src/main/java/com/rexmee/app/ui/RexMeeFloatingSearch.kt').read_text()
+assert 'com.rexmee.app.R.drawable.ms_search' in floating
+assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main
 assert 'setMainToolbar(index)' in main
-assert 'actionLabel = "搜索资源"' in main
+assert 'RexMeeDestinations.SEARCH -> setToolbar("发现")' in main
+assert 'actionLabel = "搜索资源"' not in main
 assert 'siteQuery = ""' in main
 assert 'panel.addView(strip, LinearLayout.LayoutParams(-1, -2).apply {' in panel
 assert 'bottomMargin = dp(10)' in panel
