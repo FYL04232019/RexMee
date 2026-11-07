@@ -25,7 +25,7 @@ assert 'val tools = RexMeeActionRow(activity)' in auth
 assert 'val footer = RexMeeActionRow(activity)' in auth
 assert 'val row = RexMeeActionRow(this).apply' in main
 # These are the screenshot-proven sites; each inherits the shared policy.
-assert 'val header = LinearLayout(this).apply' in main
+assert 'val header = RexMeeShadowHost(this).apply' in main
 assert 'toolbarActions = LinearLayout(this).apply' in main
 assert 'header.addView(toolbarActions' in main
 # Quark's redundant in-page toolbar was retired; native file rows still use
