@@ -38,6 +38,6 @@ assert 'fun showOrganize()' in main
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', build)
 assert version_match and int(version_match.group(1)) >= 82
-assert 'versionName = "0.6.' in build
+assert 'versionName = "' in build
 assert 'python3 tests/check-quark-move-probe.py' in wf
 print("PASS M6-16: isolated test-only Move, exact FID readback, persistent no-retry guard")

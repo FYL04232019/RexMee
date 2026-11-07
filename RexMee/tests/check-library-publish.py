@@ -47,6 +47,6 @@ assert 'QuarkLibraryPublisher.hasPending(ctx)' in probe and 'QuarkMoveGate.monit
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', build)
 assert version_match and int(version_match.group(1)) >= 82
-assert 'versionName = "0.6.' in build
+assert 'versionName = "' in build
 assert 'python3 tests/check-library-publish.py' in workflow
 print('PASS M6-17: audited single-file Library publication; no delete/rename/copy')

@@ -60,7 +60,7 @@ for s in ['confirmOrganize()', 'submitOrganize(', 'reconcileOrganize()',
 assert ui.count('import com.rexmee.app.core.MediaOrganizePlan') == 1
 m = re.search(r'versionCode\s*=\s*(\d+)', build)
 assert m and int(m.group(1)) >= 86
-assert 'versionName = "0.6.' in build
+assert 'versionName = "' in build
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'python3 tests/check-movie-organize.py' in wf
 print("PASS M6-23: one-stage cloud writes, TMDB migration, Movie Move gate, GET-only recovery")

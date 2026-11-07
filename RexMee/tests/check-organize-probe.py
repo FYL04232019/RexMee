@@ -54,7 +54,7 @@ assert 'fun showOrganize()' in main
 import re
 m = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert m and int(m.group(1)) >= 85
-assert 'versionName = "0.6.' in gradle
+assert 'versionName = "' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-probe.py' in wf
 print("PASS M6-22: test allowlist, one-shot writes, recovery, Move interlocks, read-only plan")

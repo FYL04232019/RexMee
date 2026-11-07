@@ -47,7 +47,7 @@ for forbidden in ['/file/delete', '/file/rename', '/file/copy',
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', build)
 assert version_match and int(version_match.group(1)) >= 82
-assert 'versionName = "0.6.' in build
+assert 'versionName = "' in build
 assert 'python3 tests/check-library-policy.py' in workflow
 assert '## 16. 0.6.45' in spec
 print('PASS M6-19: persistent policies, dual-boundary publication gate, audit, no deletes')

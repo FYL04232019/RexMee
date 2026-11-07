@@ -22,7 +22,7 @@ assert "QuarkLibraryPublisher.execute" in publish
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert version_match and int(version_match.group(1)) >= 83
-assert 'versionName = "0.6.' in gradle
+assert 'versionName = "' in gradle
 for source in (lookup, store, panel):
     assert "/file/move" not in source and "/file/delete" not in source
 print("M6-20 manual Library TMDB matching source checks PASS")

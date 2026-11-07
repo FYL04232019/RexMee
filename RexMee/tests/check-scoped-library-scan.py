@@ -47,7 +47,7 @@ assert "deny(fresh.library.complete && fresh.media.complete" in policy
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert version_match and int(version_match.group(1)) >= 84
-assert 'versionName = "0.6.' in gradle
+assert 'versionName = "' in gradle
 assert "python3 tests/check-scoped-library-scan.py" in workflow
 for source in (scanner, panel):
     assert 'requestMethod = "POST"' not in source

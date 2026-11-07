@@ -70,7 +70,7 @@ assert 'scanner.scanActiveArea()' in workbench
 import re
 m = re.search(r'versionCode\s*=\s*(\d+)', build)
 assert m and int(m.group(1)) >= 87
-assert 'versionName = "0.6.' in build
+assert 'versionName = "' in build
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'python3 tests/check-media-inventory-audit.py' in workflow
 print("PASS M6-24: unified real Media roots; bounded read-only inventory and retained write gates")

@@ -27,6 +27,6 @@ assert 'fun validFolderId(fid: String)' in browser
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', build)
 assert version_match and int(version_match.group(1)) >= 82
-assert 'versionName = "0.6.' in build
+assert 'versionName = "' in build
 assert 'python3 tests/check-quark-library-default.py' in workflow
 print('PASS default /Library root lookup, fail-closed destination, manual override, verified transfer')

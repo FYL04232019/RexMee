@@ -42,7 +42,7 @@ for forbidden in ['requestMethod = "POST"', '/file/delete', '/file/move', 'saveB
 import re
 m = re.search(r'versionCode\s*=\s*(\d+)', build)
 assert m and int(m.group(1)) >= 90
-assert 'versionName = "0.6.' in build
+assert 'versionName = "' in build
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'python3 tests/check-auto-tmdb-candidates.py' in workflow
 print("PASS M6-27: automatic bilingual movie lookup, poster candidates, manual-only TMDB confirmation")

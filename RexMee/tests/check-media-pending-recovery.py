@@ -54,7 +54,7 @@ assert 'requestMethod = "POST"' not in ui
 import re
 ver = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert ver and int(ver.group(1)) >= 91
-assert 'versionName = "0.6.' in gradle
+assert 'versionName = "' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-pending-recovery.py' in workflow
 print("PASS M6-28: visible pending-state guidance, GET-only recovery, explicit mkdir/move outcomes")

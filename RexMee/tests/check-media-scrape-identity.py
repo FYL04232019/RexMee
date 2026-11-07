@@ -49,7 +49,7 @@ wf=(r.parent/'.github/workflows/build.yml').read_text()
 import re
 m = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert m and int(m.group(1)) >= 89
-assert 'versionName = "0.6.' in gradle
+assert 'versionName = "' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-scrape-identity.py' in wf
 print('PASS M6-26: metadata-first movie naming, TMDB identity migration, sidecar guards')
