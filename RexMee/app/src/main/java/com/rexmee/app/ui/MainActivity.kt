@@ -385,7 +385,8 @@ class MainActivity : Activity() {
             clipToPadding = false
         }
         homeScroll = ScrollView(this).apply {
-            // Reserve comfortable readable insets while drawing behind floating chrome.
+            // Discover keeps its poster underlay; other pages get a protected
+            // content viewport configured by updateMainContentScrollSafety().
             setPadding(0, dp(82), 0, dp(88))
             clipToPadding = false
             clipChildren = false
@@ -545,6 +546,24 @@ class MainActivity : Activity() {
             }
             start()
         }
+    }
+
+    /**
+     * The search circle rests 80dp above the bottom and is 56dp tall.
+     * Protect an additional 16dp for its shadow: 80 + 56 + 16 = 152dp.
+     * Keep Discover's existing poster underlay, but never draw actionable
+     * search results, file rows or workbench buttons beneath floating chrome.
+     * This is shared by every destination and every native subpage.
+     */
+    private fun updateMainContentScrollSafety() {
+        val immersiveDiscovery =
+            activeTab == RexMeeDestinations.SEARCH && discoveryMode
+        homeScroll.clipToPadding = !immersiveDiscovery
+        homeScroll.clipChildren = !immersiveDiscovery
+        homeScroll.isVerticalFadingEdgeEnabled = !immersiveDiscovery
+        if (!immersiveDiscovery) homeScroll.setFadingEdgeLength(dp(24))
+        homeScroll.setPadding(0, dp(82), 0,
+            if (immersiveDiscovery) dp(88) else dp(152))
     }
 
     /** One shared top bar for five destinations and their native subpages. */
@@ -896,6 +915,7 @@ class MainActivity : Activity() {
         if (index !in RexMeeDestinations.all) return
         val switched = index != activeTab
         activeTab = index
+        updateMainContentScrollSafety()
         activeDriveDetail = null
         showingSourcePluginManagement = false
         if (drawerVisible) closeDrawer()
@@ -2984,6 +3004,7 @@ class MainActivity : Activity() {
 
     /** Discover is the main destination. Resource search stays a nested screen. */
     private fun showSearch() {
+        updateMainContentScrollSafety()
         if (discoveryMode) {
             activeSearchRefresh = null
             floatingSearch.configure(RexMeeFloatingSearch.Spec(

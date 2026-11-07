@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 139
-        versionName = "0.7.2-m6-75-chrome-overflow"
+        versionCode = 140
+        versionName = "0.7.3-m6-76-chrome-safe-scroll"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
