@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 136
-        versionName = "0.6.99-m6-72-native-search-blur"
+        versionCode = 137
+        versionName = "0.7.0-m6-73-modal-search"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

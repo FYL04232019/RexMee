@@ -42,21 +42,25 @@ assert 'hideKeyboard()' in dismiss
 assert 'choicesOpen = false' in dismiss
 assert 'typed = currentQuery()' in dismiss
 assert 'fun containsControlAt(rawX: Float, rawY: Float): Boolean' in floating
-assert 'private fun interactiveAt(v: View, x: Int, y: Int): Boolean' in main
-assert 'private fun blankOutsideFloatingSearch(ev: MotionEvent): Boolean' in main
-assert '!floatingSearch.containsControlAt(ev.rawX, ev.rawY)' in main
-assert '!interactiveAt(window.decorView, ev.rawX.toInt(), ev.rawY.toInt())' in main
-assert 'outsideSearchTouch && kotlin.math.abs(dx) < dp(12)' in main
+# M6-73 replaces the obsolete blank-only page handler with an actual modal
+# touch barrier: taps/swipes on interactive background controls cannot escape.
+assert 'private lateinit var searchTouchBlocker: View' in main
+assert 'searchTouchBlocker = View(this).apply {' in main
+assert 'isClickable = true' in main
+assert 'searchTouchBlocker.visibility = if (expanded) View.VISIBLE else View.GONE' in main
+assert 'if (::floatingSearch.isInitialized && floatingSearch.isExpanded)' in main
+assert 'return super.dispatchTouchEvent(ev)' in main
 assert 'floatingSearch.dismissOneLayer()' in main
-assert 'super.dispatchTouchEvent(cancel)' in main
+assert 'private fun blankOutsideFloatingSearch(' not in main
+assert 'outsideSearchTouch' not in main
 
 # Other page search scopes are still separate and the existing release-only
 # identity/security contract is not modified.
 assert 'activeQuarkBrowser?.searchFromFloating(keyword)' in main
 assert 'workbench.filterCurrentResources(keyword)' in main
 assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in main
-assert 'versionCode = 136' in gradle
-assert 'versionName = "0.6.99-m6-72-native-search-blur"' in gradle
+assert 'versionCode = 137' in gradle
+assert 'versionName = "0.7.0-m6-73-modal-search"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-70-global-search-interactions.py' in wf

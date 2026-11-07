@@ -20,8 +20,8 @@ assert 'submitSearch()' in screen
 assert 'searchCard.visibility = View.GONE' in screen
 assert 'private fun submitSearch() {' in screen
 assert 'activeQuery = query' in screen and 'QuarkCloudSearch.search(query, page, cookie, ua)' in screen
-assert 'versionCode = 136' in gradle
-assert 'versionName = "0.6.99-m6-72-native-search-blur"' in gradle
+assert 'versionCode = 137' in gradle
+assert 'versionName = "0.7.0-m6-73-modal-search"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow
 assert 'python3 tests/check-m6-58-search-button.py' in workflow

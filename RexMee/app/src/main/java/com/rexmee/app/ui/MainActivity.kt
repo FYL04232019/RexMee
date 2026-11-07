@@ -136,12 +136,12 @@ class MainActivity : Activity() {
     private var drawerVisible = false
     private var gestureStartX = 0f
     private var gestureStartY = 0f
-    private var outsideSearchTouch = false
     private lateinit var aiSettings: AiSettingsStore
     private lateinit var homeScroll: ScrollView
     private lateinit var loadingOverlay: FrameLayout
     private lateinit var floatingSearch: RexMeeFloatingSearch
     private lateinit var searchBackdropLayer: FrameLayout
+    private lateinit var searchTouchBlocker: View
     private var searchBlurAnimator: ValueAnimator? = null
     private var searchBlurRadiusDp = 0f
     private val busyOwners = mutableSetOf<Any>()
@@ -272,9 +272,9 @@ class MainActivity : Activity() {
     @Deprecated("Android back navigation compatibility")
     override fun onBackPressed() {
         when {
+            ::floatingSearch.isInitialized && floatingSearch.dismissOneLayer() -> Unit
             drawerVisible -> closeDrawer()
             webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
-            ::floatingSearch.isInitialized && floatingSearch.dismissOneLayer() -> Unit
             showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
             activeTab == RexMeeDestinations.ORGANIZE && organizeRunning() ->
                 Toast.makeText(this, "扫描或整理操作尚未结束，不能退出当前页面",
@@ -433,6 +433,18 @@ class MainActivity : Activity() {
             clipToPadding = false
         }
         searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))
+        // An invisible clickable modal barrier prevents taps, scrolling, drawer
+        // swipes and pull-refresh over the blurred page. No tinted backdrop.
+        searchTouchBlocker = View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            isClickable = true
+            visibility = View.GONE
+            contentDescription = "收起搜索选项"
+            setOnClickListener {
+                if (::floatingSearch.isInitialized) floatingSearch.dismissOneLayer()
+            }
+        }
+        contentHost.addView(searchTouchBlocker, FrameLayout.LayoutParams(-1, -1))
         floatingSearch = RexMeeFloatingSearch(this, palette,
             onExpansionChanged = { expanded -> setSearchBackgroundBlur(expanded) })
         // Separate search button, vertically above the AI circle.
@@ -483,6 +495,10 @@ class MainActivity : Activity() {
      * Legacy Android keeps the original clean UI rather than a fake grey plate.
      */
     private fun setSearchBackgroundBlur(expanded: Boolean) {
+        // Interception works on every Android version, even without blur.
+        if (::searchTouchBlocker.isInitialized) {
+            searchTouchBlocker.visibility = if (expanded) View.VISIBLE else View.GONE
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             !::searchBackdropLayer.isInitialized) return
         val targetRadius = if (expanded) 10f else 0f
@@ -770,39 +786,23 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Detect genuinely empty background, never consume taps on live controls. */
-    private fun interactiveAt(v: View, x: Int, y: Int): Boolean {
-        if (v.visibility != View.VISIBLE) return false
-        val bounds = android.graphics.Rect()
-        if (!v.getGlobalVisibleRect(bounds) || !bounds.contains(x, y)) return false
-        if (v is ViewGroup) {
-            for (i in v.childCount - 1 downTo 0) {
-                if (interactiveAt(v.getChildAt(i), x, y)) return true
-            }
-        }
-        return v !is ScrollView && (v.isClickable || v.isLongClickable)
-    }
-
-    private fun blankOutsideFloatingSearch(ev: MotionEvent): Boolean =
-        ::floatingSearch.isInitialized && floatingSearch.isExpanded &&
-        !drawerVisible &&
-        !floatingSearch.containsControlAt(ev.rawX, ev.rawY) &&
-        !interactiveAt(window.decorView, ev.rawX.toInt(), ev.rawY.toInt())
-
-    /** Horizontal edge drawer swipe, pull refresh and blank search dismiss stay separate. */
+    /** Search expansion makes the whole blurred page non-interactive. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::floatingSearch.isInitialized && floatingSearch.isExpanded) {
+            // Skip drawer, pull refresh and underlying page gesture handlers.
+            // The transparent blocker receives all touches outside search.
+            return super.dispatchTouchEvent(ev)
+        }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 gestureStartX = ev.x
                 gestureStartY = ev.y
-                outsideSearchTouch = blankOutsideFloatingSearch(ev)
                 pullStartInScroll = touchStartsInHomeScroll(ev)
                 pullStartedAtTop = pullStartInScroll && homeScroll.scrollY == 0
             }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
                 pullStartedAtTop = false
                 pullStartInScroll = false
-                outsideSearchTouch = false
             }
             MotionEvent.ACTION_UP -> {
                 val dx = ev.x - gestureStartX
@@ -827,19 +827,6 @@ class MainActivity : Activity() {
                     }
                     return true
                 }
-                if (outsideSearchTouch && kotlin.math.abs(dx) < dp(12) &&
-                    kotlin.math.abs(dy) < dp(12) && blankOutsideFloatingSearch(ev)) {
-                    outsideSearchTouch = false
-                    if (floatingSearch.dismissOneLayer()) {
-                        // The blank tap must not click/scroll a view underneath.
-                        val cancel = MotionEvent.obtain(ev)
-                        cancel.action = MotionEvent.ACTION_CANCEL
-                        super.dispatchTouchEvent(cancel)
-                        cancel.recycle()
-                        return true
-                    }
-                }
-                outsideSearchTouch = false
                 if (webView == null && kotlin.math.abs(dx) > dp(75) &&
                     kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.7f) {
                     if (!drawerVisible && gestureStartX < dp(26) && dx > 0) {
