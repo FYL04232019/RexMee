@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""M6-67: one context-aware floating search entry above AI, no duplicate rows."""
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+ui=root/'app/src/main/java/com/rexmee/app/ui'
+get=lambda n:(ui/n).read_text()
+main=get('MainActivity.kt')
+floating=get('RexMeeFloatingSearch.kt')
+quark=get('QuarkNativeBrowserPanel.kt')
+scanner=get('LibraryMediaScanPanel.kt')
+work=get('OrganizeWorkbenchPanel.kt')
+gradle=(root/'app/build.gradle.kts').read_text()
+wf=(root.parent/'.github/workflows/build.yml').read_text()
+
+assert 'internal class RexMeeFloatingSearch(' in floating
+assert 'internal data class Spec(' in floating
+assert 'internal data class Choice(' in floating
+assert 'rightMargin = dp(18)' in floating and 'bottomMargin = dp(80)' in floating
+assert 'LinearLayout.LayoutParams(dp(56), dp(56))' in floating
+assert 'com.rexmee.app.R.drawable.ms_search' in floating
+assert 'cleanSurfaceShadow(activity, 3f)' in floating
+assert 'cleanSurfaceShadow(activity, 1.5f)' in floating
+assert 'colors.subtle' in floating and 'colors.surface' in floating
+assert 'private val stack = RexMeeShadowHost(activity)' in floating
+assert 'setBackgroundColor(Color.TRANSPARENT)' in floating
+assert 'if (expanded) execute() else {' in floating
+assert 'choicesOpen = !choicesOpen' in floating
+assert 'spec.submit(value)' in floating
+assert 'fun collapse(): Boolean' in floating
+assert 'fun configure(spec: Spec?)' in floating
+assert 'hideSoftInputFromWindow' in floating
+
+# One overlay in the same contentHost as the floating AI nav.
+assert main.count('floatingSearch = RexMeeFloatingSearch(this, palette)') == 1
+assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main
+assert 'contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in main
+assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in main
+assert 'setPadding(dp(18), dp(4), dp(18), dp(12))' in main
+assert 'floatingSearch.configure(null)' in main
+assert 'floatingSearch.collapse()' in main
+assert 'RexMeeDestinations.SEARCH -> setToolbar("发现")' in main
+assert 'actionLabel = "搜索资源"' not in main
+
+# Resource search: existing plugin boundaries and site chooser are retained.
+search=main.split('private fun showSearch() {',1)[1].split('private fun configureOrganizeFloatingSearch(',1)[0]
+assert 'choices = availablePlugins.map { spec ->' in search
+assert 'RexMeeFloatingSearch.Choice(spec.name)' in search
+assert 'activeSearchPluginId = spec.id' in search
+assert 'siteQuery = keyword' in search
+assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in search
+assert 'openBrowser(url, siteSearch = true)' in search
+assert 'RexMeeSearchBar.create(' not in search
+assert 'sourceSelector' not in search
+assert 'form.addView(' not in search
+
+# Quark: no top/inline duplicated icon and no unintended folder-only search.
+toolbar=main.split('private fun updateDriveFolderToolbar(',1)[1].split('private fun showDriveDetail(',1)[0]
+assert 'val searchAction = FrameLayout(this).apply' not in toolbar
+assert 'activeQuarkBrowser?.searchFromFloating(keyword)' in toolbar
+assert 'placeholder = "搜索整个网盘"' in toolbar
+assert 'searchCard.visibility = View.GONE' in quark
+assert 'fun searchFromFloating(keyword: String)' in quark
+assert 'QuarkCloudSearch.search(query, page, cookie, ua)' in quark
+assert 'QuarkDriveBrowser.listFolder(fid, page, cookie, ua)' in quark
+
+# Library/Media: local filter on existing scan; not a cloud request or a new writer.
+assert 'val toolbar = RexMeeSearchBar.create(' not in scanner
+assert 'fun filterFromFloating(query: String)' in scanner
+assert 'searchField.setText(query)' in scanner
+assert 'searchField.addTextChangedListener' in scanner
+assert 'entries.filter { it.path.contains(q, ignoreCase = true) }' in scanner
+assert 'fun filterCurrentResources(keyword: String)' in work
+assert 'scanner.filterFromFloating(keyword)' in work
+assert 'onSearchContextChanged(searchContext())' in work
+assert 'if (active) floatingSearch.configure(null)' in main
+assert 'showBatchProgress(BatchPhase.EXECUTE)' in work
+
+# Existing package, palette, write protections and fixed release-only signature.
+assert 'versionCode = 131' in gradle
+assert 'versionName = "0.6.94-m6-67-floating-search"' in gradle
+assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
+assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
+assert 'python3 tests/check-m6-67-floating-search.py' in wf
+for x in (floating,quark,scanner,work):
+    assert 'requestMethod = "POST"' not in x
+print('PASS M6-67: AI-aligned floating search, contextual actions and unchanged search semantics')

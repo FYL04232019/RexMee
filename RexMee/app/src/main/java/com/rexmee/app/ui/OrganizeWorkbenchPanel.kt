@@ -46,6 +46,7 @@ internal class OrganizeWorkbenchPanel(
     private val activity: Activity,
     private val colors: RexMeeColors,
     private val onPageChanged: (String?) -> Unit = {},
+    private val onSearchContextChanged: (String?) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
@@ -293,6 +294,16 @@ internal class OrganizeWorkbenchPanel(
         currentAction.addView(care.view)
         showActivePanel()
         // The home itself is read-only and requires no cloud requests.
+    }
+
+    /** Only the visible Library/Media file list exposes a page-level search. */
+    fun searchContext(): String? = if (!atHome && selected == null &&
+        operation == Operation.NONE && !scanner.selectionActive() && !batchBusy)
+        activeArea else null
+    fun searchAllowed(): Boolean = searchContext() != null
+    fun currentFileFilter(): String = scanner.floatingFilter()
+    fun filterCurrentResources(keyword: String) {
+        if (searchAllowed()) scanner.filterFromFloating(keyword)
     }
 
     fun isRunning(): Boolean = batchBusy || scanner.isRunning() ||
@@ -871,6 +882,7 @@ internal class OrganizeWorkbenchPanel(
         returner.view.visibility = if (operation == Operation.RETURN ||
             (operation == Operation.RECOVERY && returnPending)) View.VISIBLE else View.GONE
         care.view.visibility = if (operation == Operation.CARE) View.VISIBLE else View.GONE
+        onSearchContextChanged(searchContext())
     }
 
     private fun invalidateAfterCloudAction() {

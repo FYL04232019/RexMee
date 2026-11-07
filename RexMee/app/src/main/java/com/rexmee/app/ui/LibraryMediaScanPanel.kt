@@ -92,21 +92,8 @@ internal class LibraryMediaScanPanel(
         if (workbenchMode) {
             // Mirror the native Drive file browser: compact controls, path and flat rows.
             // No enclosing resource card or duplicated scan-panel controls.
-            val toolbar = RexMeeSearchBar.create(activity, colors, searchField,
-                "搜索文件名或路径") {
-                // Read-only search on the complete snapshot. Preserve focus behavior.
-                searchField.requestFocus()
-                val keyboard = activity.getSystemService(Activity.INPUT_METHOD_SERVICE)
-                    as? InputMethodManager
-                if (searchField.text.isNullOrBlank()) {
-                    keyboard?.showSoftInput(searchField, InputMethodManager.SHOW_IMPLICIT)
-                } else {
-                    displayRows()
-                    keyboard?.hideSoftInputFromWindow(searchField.windowToken, 0)
-                    searchField.clearFocus()
-                }
-            }
-            view.addView(toolbar)
+            // Search controls are hosted by the global floating-search controller.
+            // Keep searchField as the read-only snapshot filter owner.
             // Single path line: the global header Back handles folder navigation.
             view.addView(browserPath.apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -320,6 +307,14 @@ internal class LibraryMediaScanPanel(
         updateSelectionBar()
         browsingFolder = "/$area"
         searchField.setText("")
+        displayRows()
+    }
+
+    fun floatingFilter(): String = searchField.text.toString()
+
+    fun filterFromFloating(query: String) {
+        if (disposed || scanning || !workbenchMode || selecting) return
+        searchField.setText(query)
         displayRows()
     }
 

@@ -23,14 +23,13 @@ assert 'onFolderChanged = { folderTitle, root ->' in detail
 assert 'updateDriveFolderToolbar(item, folderTitle, root)' in detail
 assert 'homeScroll.scrollTo(0, 0)' in detail
 
-# Shared top toolbar: current folder title, single back, secondary search and overflow.
+# Shared top toolbar keeps current folder/back/overflow; search floats above AI.
 assert 'setToolbar(if (root) item.name else title,' in toolbar
 assert 'back = { navigateDriveBack() }' in toolbar
 assert 'actionIcon = com.rexmee.app.R.drawable.ms_more_horiz' in toolbar
-assert 'com.rexmee.app.R.drawable.ms_search, palette.text' in toolbar
-assert 'toolbarActions.addView(searchAction, 0,' in toolbar
-assert 'activeQuarkBrowser?.toggleSearch()' in toolbar
-assert 'if (!root) {' in toolbar
+assert 'val searchAction = FrameLayout(this).apply' not in toolbar
+assert 'floatingSearch.configure(RexMeeFloatingSearch.Spec(' in toolbar
+assert 'activeQuarkBrowser?.searchFromFloating(keyword)' in toolbar
 assert 'if (activeQuarkBrowser?.back() != true) showTab(RexMeeDestinations.DRIVES)' in main
 
 # Folder navigation is backed by the real fid stack, breadcrumbs pop to actual ancestors.
@@ -46,7 +45,7 @@ for expected in (
     'while (stack.lastIndex > index) stack.removeAt(stack.lastIndex)',
     'onFolderChanged(if (root) rootTitle else stack.last().title, root)',
     'private fun resetSearchForFolderChange()',
-    'searchCard.visibility = if (root || searchExpanded) View.VISIBLE else View.GONE',
+    'searchCard.visibility = View.GONE',
     'fun toggleSearch()',
     'private fun focusSearch()',
     'private fun hideKeyboard()',
@@ -73,8 +72,8 @@ assert 'items.addView(row, LinearLayout.LayoutParams(-1, -2))' in drive
 # Existing cloud-write policies, package identity and Release-only fixed signing untouched.
 for source in (main,drive):
     assert 'requestMethod = "POST"' not in source
-assert 'versionCode = 130' in build
-assert 'versionName = "0.6.93-m6-66-global-loading"' in build
+assert 'versionCode = 131' in build
+assert 'versionName = "0.6.94-m6-67-floating-search"' in build
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-59: one common Library-style search bar; search behavior stays owned per section."""
+"""M6-59: shared search behavior survives replacement of duplicated inline rows."""
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -24,17 +24,19 @@ for token in (
 ):
     assert token in shared, token
 
-# Three entry points consume ONE visual component.
-assert 'RexMeeSearchBar.create(this, palette, query,' in discover
-assert 'RexMeeSearchBar.create(activity, colors, searchField,' in drive
-assert 'RexMeeSearchBar.create(activity, colors, searchField,' in organize
+# Three page-level entry points now consume one floating controller.
+floating = (ui / "RexMeeFloatingSearch.kt").read_text()
+assert 'internal class RexMeeFloatingSearch(' in floating
+assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in discover
+assert 'val searchAction = FrameLayout(this).apply' not in discover
+assert 'searchCard.visibility = View.GONE' in drive
+assert 'val toolbar = RexMeeSearchBar.create' not in organize
 assert 'ui.action("搜索", true)' not in discover
-assert 'val searchHost = FrameLayout(activity).apply {' not in drive
 
 # Existing domain-specific actions and subordinate controls remain.
-assert 'activeSearchRefresh = { searchNow() }' in discover
+assert 'activeSearchRefresh = { searchNow(siteQuery) }' in discover
 assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in discover
-assert 'form.addView(sourceSelector,' in discover
+assert 'choices = availablePlugins.map { spec ->' in discover
 assert 'searchField.addTextChangedListener' in organize
 assert 'displayRows()' in organize
 assert 'view.addView(browserPath.apply {' in organize
@@ -45,10 +47,10 @@ assert 'breadcrumbCard.addView(breadcrumb,' in drive
 assert 'setPadding(dp(16), dp(12), dp(16), dp(12))' in drive
 assert 'requestMethod = "POST"' not in shared
 
-assert 'versionCode = 130' in gradle
-assert 'versionName = "0.6.93-m6-66-global-loading"' in gradle
+assert 'versionCode = 131' in gradle
+assert 'versionName = "0.6.94-m6-67-floating-search"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-59-unified-search.py' in workflow
-print("PASS M6-59: shared Library-style search row with preserved section behavior")
+print("PASS M6-59: one floating search entry with preserved search business logic")

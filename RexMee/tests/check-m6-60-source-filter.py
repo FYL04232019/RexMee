@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-60: Material Symbols filter_list site picker, triple search row and top overflow."""
+"""M6-60: source selection remains intact when inline search moves to floating pills."""
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -21,17 +21,14 @@ assert 'rightMargin = dp(8)' in shared
 assert 'LinearLayout.LayoutParams(0, dp(48), 1f)' in shared
 assert 'LinearLayout.LayoutParams(dp(48), dp(48))' in shared
 
-assert 'leadingIcon = com.rexmee.app.R.drawable.ms_filter_list' in search
-assert 'leadingDescription = "展开搜索站点列表"' in search
-assert 'sourceSelector.visibility = if (siteExpanded) View.VISIBLE else View.GONE' in search
-assert 'visibility = View.GONE' in search
-assert 'siteQuery = query.text.toString()' in search
-assert 'sourceSelector.visibility = View.GONE' in search
+assert 'choices = availablePlugins.map { spec ->' in search
+assert 'RexMeeFloatingSearch.Choice(spec.name)' in search
 assert 'activeSearchPluginId = spec.id' in search
-assert 'sourceRow.addView(pill' in search
-assert 'form.addView(sourceSelector,' in search
-assert '"搜索资源")' not in search  # toolbar searches use an icon
-assert 'RexMeeSearchBar.create(this, palette, query,' in search
+assert 'siteQuery = keyword' in search
+assert 'scopeLabel = if (activeSearchPluginId.isNotBlank())' in search
+assert 'floatingSearch.configure(RexMeeFloatingSearch.Spec(' in search
+assert 'RexMeeSearchBar.create(this, palette, query,' not in search
+assert 'sourceSelector' not in search
 
 assert 'actionIcon = com.rexmee.app.R.drawable.ms_more_horiz' in search
 assert 'RexMeeDialogs.options(this, "资源搜索",' in search
@@ -43,11 +40,11 @@ assert 'content.addView(ui.action("登录 / 授权")' not in search
 
 assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in search
 assert 'openBrowser(url, siteSearch = true)' in search
-assert 'activeSearchRefresh = { searchNow() }' in search
-assert 'versionCode = 130' in gradle
-assert 'versionName = "0.6.93-m6-66-global-loading"' in gradle
+assert 'activeSearchRefresh = { searchNow(siteQuery) }' in search
+assert 'versionCode = 131' in gradle
+assert 'versionName = "0.6.94-m6-67-floating-search"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-60-source-filter.py' in workflow
-print("PASS M6-60: triple search row, collapsible site chooser, toolbar menu, signed release contract")
+print("PASS M6-60: independent site source pills and toolbar menu, signed release contract")

@@ -17,7 +17,7 @@ assert 'private val searchCard = LinearLayout(activity).apply' in quark
 assert 'private val filesCard = LinearLayout(activity).apply' in quark
 assert 'minimumHeight = dp(84)' in quark
 
-# Root = white search and file cards. Subfolders = white breadcrumb and file cards.
+# Search is globally floating; folder path and files remain independent white cards.
 assert 'breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))' in quark
 assert 'searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))' in quark
 assert 'filesCard.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })' in quark
@@ -27,7 +27,7 @@ assert 'view.addView(breadcrumbCard, LinearLayout.LayoutParams(-1, -2).apply {' 
 assert 'view.addView(searchCard, LinearLayout.LayoutParams(-1, -2).apply {' in quark
 assert 'view.addView(filesCard, LinearLayout.LayoutParams(-1, -2))' in quark
 assert quark.count('bottomMargin = dp(12)') == 2
-assert 'searchCard.visibility = if (root || searchExpanded) View.VISIBLE else View.GONE' in quark
+assert 'searchCard.visibility = View.GONE' in quark
 assert 'breadcrumbCard.visibility = if (root) View.GONE else View.VISIBLE' in quark
 assert 'breadcrumb.visibility = breadcrumbCard.visibility' in quark
 assert 'background = roundedFill(activity, colors.subtle, 12f)' not in quark
@@ -53,8 +53,8 @@ assert 'updateDriveFolderToolbar(item, folderTitle, root)' in main
 # No new cloud writes or altered signing policy.
 assert 'requestMethod = "POST"' not in quark
 assert 'requestMethod = "DELETE"' not in quark
-assert 'versionCode = 130' in gradle
-assert 'versionName = "0.6.93-m6-66-global-loading"' in gradle
+assert 'versionCode = 131' in gradle
+assert 'versionName = "0.6.94-m6-67-floating-search"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow

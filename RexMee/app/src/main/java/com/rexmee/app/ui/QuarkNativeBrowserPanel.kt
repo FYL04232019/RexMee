@@ -199,7 +199,7 @@ internal class QuarkNativeBrowserPanel(
         hideKeyboard()
     }
 
-    /** Root input stays visible. Nested folders use the one toolbar search action. */
+    /** Retained for legacy callers; the only visible entry is now the AI-aligned circle. */
     fun toggleSearch() {
         if (disposed) return
         if (stack.size == 1) {
@@ -216,6 +216,24 @@ internal class QuarkNativeBrowserPanel(
             updateFolderChrome()
             focusSearch()
         }
+    }
+
+    fun floatingSearchQuery(): String = searchField.text.toString()
+
+    /** Reuse the existing verified cloud search, including its 120-character guard. */
+    fun searchFromFloating(keyword: String) {
+        if (disposed) return
+        val query = keyword.trim()
+        if (query.isBlank()) {
+            if (activeQuery != null) {
+                resetSearchForFolderChange()
+                updateFolderChrome()
+                reload()
+            }
+            return
+        }
+        searchField.setText(query)
+        submitSearch()
     }
 
     private fun navigateTo(index: Int) {
@@ -236,7 +254,8 @@ internal class QuarkNativeBrowserPanel(
 
     private fun updateFolderChrome() {
         val root = stack.size == 1
-        searchCard.visibility = if (root || searchExpanded) View.VISIBLE else View.GONE
+        // Search row moved to the single independent circle above AI.
+        searchCard.visibility = View.GONE
         breadcrumbCard.visibility = if (root) View.GONE else View.VISIBLE
         breadcrumb.visibility = breadcrumbCard.visibility
         breadcrumbItems.removeAllViews()

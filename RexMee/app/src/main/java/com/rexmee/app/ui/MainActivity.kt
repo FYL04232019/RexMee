@@ -135,6 +135,7 @@ class MainActivity : Activity() {
     private lateinit var aiSettings: AiSettingsStore
     private lateinit var homeScroll: ScrollView
     private lateinit var loadingOverlay: FrameLayout
+    private lateinit var floatingSearch: RexMeeFloatingSearch
     private val busyOwners = mutableSetOf<Any>()
     private var siteBrowserBusySink: ((Boolean) -> Unit)? = null
     private var siteDetailBusySink: ((Boolean) -> Unit)? = null
@@ -259,6 +260,7 @@ class MainActivity : Activity() {
         when {
             drawerVisible -> closeDrawer()
             webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
+            ::floatingSearch.isInitialized && floatingSearch.collapse() -> Unit
             showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
             activeTab == RexMeeDestinations.ORGANIZE && organizeRunning() ->
                 Toast.makeText(this, "扫描或整理操作尚未结束，不能退出当前页面",
@@ -409,6 +411,9 @@ class MainActivity : Activity() {
             clipToPadding = false
         }
         contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))
+        floatingSearch = RexMeeFloatingSearch(this, palette)
+        // Separate search button, vertically above the AI circle.
+        contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))
         root.addView(home, LinearLayout.LayoutParams(-1, 0, 1f))
         val shell = FrameLayout(this)
         // Site HTML compatibility executor is attached *behind* the opaque native UI.
@@ -571,13 +576,7 @@ class MainActivity : Activity() {
 
     private fun setMainToolbar(id: Int) {
         when (id) {
-            RexMeeDestinations.SEARCH -> setToolbar("发现",
-                actionIcon = com.rexmee.app.R.drawable.ms_search,
-                actionLabel = "搜索资源") {
-                siteQuery = ""
-                discoveryMode = false
-                showTab(RexMeeDestinations.SEARCH)
-            }
+            RexMeeDestinations.SEARCH -> setToolbar("发现")
             RexMeeDestinations.SOURCES -> setToolbar("来源",
                 actionIcon = com.rexmee.app.R.drawable.ms_add,
                 actionLabel = "添加来源") { showAddSourceMenu() }
@@ -793,6 +792,7 @@ class MainActivity : Activity() {
         endQuarkVerifyBusy()
         busyOwners.clear()
         updateLoadingOverlay()
+        floatingSearch.configure(null)
         if (index !in RexMeeDestinations.all) return
         val switched = index != activeTab
         activeTab = index
@@ -1251,18 +1251,11 @@ class MainActivity : Activity() {
             back = { navigateDriveBack() },
             actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
             actionLabel = "网盘操作") { showDriveActions(item) }
-        if (!root) {
-            val searchAction = FrameLayout(this).apply {
-                isClickable = true
-                isFocusable = true
-                contentDescription = "搜索当前文件夹"
-                addView(materialSymbolView(this@MainActivity,
-                    com.rexmee.app.R.drawable.ms_search, palette.text),
-                    FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-                setOnClickListener { activeQuarkBrowser?.toggleSearch() }
-            }
-            toolbarActions.addView(searchAction, 0, LinearLayout.LayoutParams(dp(44), dp(44)))
-        }
+        floatingSearch.configure(RexMeeFloatingSearch.Spec(
+            placeholder = "搜索整个网盘",
+            initialQuery = activeQuarkBrowser?.floatingSearchQuery().orEmpty(),
+            submit = { keyword -> activeQuarkBrowser?.searchFromFloating(keyword) }
+        ))
     }
 
     /** Native detail shell, never an HTML mirror. File operations require a provider. */
@@ -1273,6 +1266,7 @@ class MainActivity : Activity() {
         quarkWebReadGeneration++
         quarkWebReadBusy = false
         endQuarkVerifyBusy()
+        floatingSearch.configure(null)
         val ui = HubWidgets(this, palette)
         activeDriveDetail = item
         setToolbar(item.name,
@@ -2685,6 +2679,7 @@ class MainActivity : Activity() {
 
     private fun showResourceDetail(item: SiteResultItem) {
         siteDetailId = item.hit.id
+        floatingSearch.configure(null)
         // Only reading the selected detail is permitted. Cached results avoid
         // needless duplicate GETs when returning to a previously opened item.
         if (checkedKey(item.hit.id, item.hit.sourceId) !in siteChecked) startSiteDetailCheck(item.hit.id)
@@ -2880,6 +2875,14 @@ class MainActivity : Activity() {
     private fun showSearch() {
         if (discoveryMode) {
             activeSearchRefresh = null
+            floatingSearch.configure(RexMeeFloatingSearch.Spec(
+                placeholder = "搜索资源关键词",
+                submit = { keyword ->
+                    siteQuery = keyword
+                    discoveryMode = false
+                    showTab(RexMeeDestinations.SEARCH)
+                }
+            ))
             val panel = DiscoveryPanel(this, palette, discoverySettings,
                 searchResource = { title ->
                     siteQuery = title
@@ -2909,16 +2912,21 @@ class MainActivity : Activity() {
             }
         }
         val ui = SearchWidgets(this, palette)
-        val form = ui.panel()
-        val query = ui.input("搜索资源名称、关键词", siteQuery)
-        fun searchNow() {
+        val availablePlugins = sitePluginStore.registry().enabled()
+            .filter { SitePluginCapability.SEARCH_NAVIGATION in it.capabilities }
+        if (availablePlugins.none { it.id == activeSearchPluginId }) {
+            activeSearchPluginId = availablePlugins.firstOrNull()?.id.orEmpty()
+            siteItems = emptyList()
+            siteChecked.clear()
+        }
+        fun searchNow(keyword: String) {
             try {
                 val registry = sitePluginStore.registry()
                 val plugin = registry.find(activeSearchPluginId)
                     ?: throw IllegalArgumentException("请选择已启用的站点插件")
                 sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)
-                val url = registry.searchUrl(plugin.id, query.text.toString())
-                siteQuery = query.text.toString().trim()
+                val url = registry.searchUrl(plugin.id, keyword)
+                siteQuery = keyword.trim()
                 stopSiteDetailCheck()
                 siteItems = emptyList()
                 siteChecked.clear()
@@ -2931,52 +2939,27 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) { notice(e.message ?: "搜索关键词不合法") }
         }
-        activeSearchRefresh = { searchNow() }
-        query.setOnEditorActionListener { _, _, _ -> searchNow(); true }
-        val sourceSelector = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            visibility = View.GONE
-        }
-        var siteExpanded = false
-        form.addView(RexMeeSearchBar.create(this, palette, query,
-            "搜索资源",
-            leadingIcon = com.rexmee.app.R.drawable.ms_filter_list,
-            leadingDescription = "展开搜索站点列表",
-            onLeading = {
-                siteExpanded = !siteExpanded
-                sourceSelector.visibility = if (siteExpanded) View.VISIBLE else View.GONE
-            }) { searchNow() })
-        val availablePlugins = sitePluginStore.registry().enabled()
-            .filter { SitePluginCapability.SEARCH_NAVIGATION in it.capabilities }
-        if (availablePlugins.none { it.id == activeSearchPluginId }) {
-            activeSearchPluginId = availablePlugins.firstOrNull()?.id.orEmpty()
-            siteItems = emptyList()
-            siteChecked.clear()
-        }
-        val sourceRow = ui.row()
-        availablePlugins.forEach { spec ->
-            val pill = ui.chip(spec.name, spec.id == activeSearchPluginId)
-            pill.isClickable = true
-            pill.isFocusable = true
-            pill.setOnClickListener {
-                if (activeSearchPluginId != spec.id) {
-                    siteItems = emptyList()
-                    siteStatus = if (readPluginRules(spec.id) != null) "" else
-                        "${spec.name}：仅提供网页搜索，未声明只读解析规则。"
-                    siteChecked.clear()
+        activeSearchRefresh = { searchNow(siteQuery) }
+        floatingSearch.configure(RexMeeFloatingSearch.Spec(
+            placeholder = "搜索资源名称、关键词",
+            initialQuery = siteQuery,
+            scopeLabel = if (activeSearchPluginId.isNotBlank())
+                "来源：${activePluginName()}" else "选择搜索来源",
+            choices = availablePlugins.map { spec ->
+                RexMeeFloatingSearch.Choice(spec.name) { keyword ->
+                    if (activeSearchPluginId != spec.id) {
+                        siteItems = emptyList()
+                        siteStatus = if (readPluginRules(spec.id) != null) "" else
+                            "${spec.name}：仅提供网页搜索，未声明只读解析规则。"
+                        siteChecked.clear()
+                    }
+                    siteQuery = keyword
+                    activeSearchPluginId = spec.id
+                    showTab(RexMeeDestinations.SEARCH)
                 }
-                // Rerender with the newly selected site, retaining any typed keyword.
-                siteQuery = query.text.toString()
-                activeSearchPluginId = spec.id
-                siteExpanded = false
-                sourceSelector.visibility = View.GONE
-                showTab(RexMeeDestinations.SEARCH)
-            }
-            sourceRow.addView(pill, LinearLayout.LayoutParams(-2, dp(34)).apply { rightMargin = dp(8) })
-        }
-        sourceSelector.addView(sourceRow)
-        form.addView(sourceSelector, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(12) })
-        content.addView(form, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+            },
+            submit = { keyword -> searchNow(keyword) }
+        ))
 
         if (siteItems.isNotEmpty()) {
             val row = ui.row()
@@ -3010,6 +2993,18 @@ class MainActivity : Activity() {
 
     }
 
+    private fun configureOrganizeFloatingSearch(workbench: OrganizeWorkbenchPanel, area: String?) {
+        if (area == null || !workbench.searchAllowed()) {
+            floatingSearch.configure(null)
+            return
+        }
+        floatingSearch.configure(RexMeeFloatingSearch.Spec(
+            placeholder = "搜索文件名或路径",
+            initialQuery = workbench.currentFileFilter(),
+            submit = { keyword -> workbench.filterCurrentResources(keyword) }
+        ))
+    }
+
     private fun showOrganize() {
         // Same route grammar as Drive: card-based home -> toolbar-backed detail.
         lateinit var workbench: OrganizeWorkbenchPanel
@@ -3024,9 +3019,18 @@ class MainActivity : Activity() {
                         actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
                         actionLabel = "$area · 更多操作") { workbench.showMoreActions() }
                 }
+                configureOrganizeFloatingSearch(workbench, area)
+            },
+            onSearchContextChanged = { area ->
+                if (area == null) floatingSearch.configure(null)
+                else configureOrganizeFloatingSearch(workbench, area)
             },
             onSelectionChanged = { active, count, all, area ->
                 showOrganizeSelectionChrome(active, count, all, area)
+                if (active) floatingSearch.configure(null)
+                else activeOrganizeWorkbench?.let { current ->
+                    configureOrganizeFloatingSearch(current, current.searchContext())
+                }
             })
         activeOrganizeWorkbench = workbench
         content.addView(workbench.view, LinearLayout.LayoutParams(-1, -2))
