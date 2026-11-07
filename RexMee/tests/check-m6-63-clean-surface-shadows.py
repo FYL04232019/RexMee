@@ -20,7 +20,7 @@ assert 'Color.rgb(22, 34, 52), Color.rgb(103, 117, 134), Color.rgb(22, 105, 242)
 helper = ui.split('internal fun View.cleanSurfaceShadow(', 1)[1].split('/** All app-owned EditText', 1)[0]
 for code in ('background as? GradientDrawable', 'old.color?.defaultColor',
              'old.cornerRadius', 'elevation = 0f',
-             'outlineProvider = ViewOutlineProvider.NONE', 'clipToOutline = false'):
+             'outlineProvider = ViewOutlineProvider.BACKGROUND', 'clipToOutline = false'):
     assert code in helper, code
 assert 'heightDp >= 3f' in helper
 assert 'elevation = context.rexDp(heightDp)' not in helper

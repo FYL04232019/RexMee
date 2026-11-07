@@ -28,7 +28,7 @@ for forbidden in ['setStroke(', 'BlurMaskFilter', 'drawColor(', 'RenderEffect', 
     assert forbidden not in renderer
 assert 'background = RexMeeLayeredShadowDrawable(' in helper
 assert 'old.color?.defaultColor' in helper and 'old.cornerRadius' in helper
-for expected in ['elevation = 0f', 'outlineProvider = ViewOutlineProvider.NONE',
+for expected in ['elevation = 0f', 'outlineProvider = ViewOutlineProvider.BACKGROUND',
                  'clipToOutline = false', 'stateListAnimator = null']:
     assert expected in helper, expected
 assert 'elevation = context.rexDp(heightDp)' not in helper

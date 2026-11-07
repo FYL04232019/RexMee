@@ -133,7 +133,7 @@ internal fun View.cleanSurfaceShadow(context: Context, heightDp: Float) {
     stateListAnimator = null
     translationZ = 0f
     elevation = 0f
-    outlineProvider = ViewOutlineProvider.NONE
+    outlineProvider = ViewOutlineProvider.BACKGROUND
     clipToOutline = false
 }
 
