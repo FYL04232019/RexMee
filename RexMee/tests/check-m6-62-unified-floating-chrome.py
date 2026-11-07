@@ -27,7 +27,7 @@ assert 'cleanSurfaceShadow(this@MainActivity, 3f)' in top
 # Floating overlays do not reserve a second white toolbar or nav strip.
 assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
 assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
-assert 'setPadding(0, dp(82), 0, dp(88))' in shell
+assert 'setPadding(0, dp(82), 0, dp(152))' in shell  # keep free overflow, extend scroll tail
 assert 'setBackgroundColor(Color.TRANSPARENT)' in bottom
 assert 'home.addView(header' not in shell and 'home.addView(tabs' not in shell
 assert 'window.navigationBarColor = palette.background' in main
