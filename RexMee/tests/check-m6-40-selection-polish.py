@@ -28,8 +28,8 @@ assert actions.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > actio
 assert 'if (guardIdle()) showResourceInfo(item)' in actions
 assert 'private fun selectFile(file: ScannedCloudItem)' in wb
 assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in wb
-assert 'versionCode = 125' in gradle
-assert 'versionName = "0.6.88-m6-61-floating-navigation"' in gradle
+assert 'versionCode = 126' in gradle
+assert 'versionName = "0.6.89-m6-62-unified-floating-chrome"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-40-selection-polish.py' in wf

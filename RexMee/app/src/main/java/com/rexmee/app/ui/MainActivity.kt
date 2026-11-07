@@ -271,7 +271,7 @@ class MainActivity : Activity() {
         }
         palette = RexMeeColors.forDark(dark)
         window.statusBarColor = palette.background
-        window.navigationBarColor = palette.surface
+        window.navigationBarColor = palette.background
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = if (dark) 0 else
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -310,27 +310,30 @@ class MainActivity : Activity() {
         toolbarLeading = FrameLayout(this).apply {
             isFocusable = true
             isClickable = true
-            background = roundedFill(this@MainActivity, palette.subtle, 24f)
-            elevation = dp(2).toFloat()
+            background = roundedFill(this@MainActivity, palette.subtle, 28f)
         }
-        header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+        header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
             rightMargin = dp(10)
         })
         toolbarTitle = label("", 21f, true).apply {
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
+            background = roundedFill(this@MainActivity, palette.subtle, 28f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(12), 0, dp(12), 0)
         }
-        header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(48), 1f))
+        header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(56), 1f).apply {
+            rightMargin = dp(10)
+        })
         toolbarActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(48)))
+        header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(56)))
         content = column().apply { setPadding(dp(18), dp(10), dp(18), dp(24)) }
         homeScroll = ScrollView(this).apply {
             // Reserve comfortable readable insets while drawing behind floating chrome.
-            setPadding(0, dp(72), 0, dp(100))
+            setPadding(0, dp(82), 0, dp(88))
             clipToPadding = false
             addView(content)
             setBackgroundColor(palette.background)
@@ -339,7 +342,7 @@ class MainActivity : Activity() {
         contentHost.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
         loadingOverlay = centeredLoadingLayer(this, palette)
         contentHost.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
-        contentHost.addView(header, FrameLayout.LayoutParams(-1, dp(48), Gravity.TOP).apply {
+        contentHost.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP).apply {
             topMargin = dp(10)
         })
         home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -374,7 +377,7 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
-        contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(82), Gravity.BOTTOM))
+        contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))
         root.addView(home, LinearLayout.LayoutParams(-1, 0, 1f))
         val shell = FrameLayout(this)
         // Site HTML compatibility executor is attached *behind* the opaque native UI.
@@ -422,7 +425,7 @@ class MainActivity : Activity() {
         action: (() -> Unit)? = null
     ) {
         toolbarTitle.text = title
-        toolbarTitle.gravity = Gravity.CENTER_VERTICAL
+        toolbarTitle.gravity = Gravity.CENTER
         toolbarLeading.removeAllViews()
         toolbarLeading.contentDescription = if (back == null) "打开侧边导航" else "返回"
         val leadingIcon = if (back == null) RexMeeMenuIcon(this, palette.text)
@@ -436,13 +439,12 @@ class MainActivity : Activity() {
                 contentDescription = actionLabel
                 isClickable = true
                 isFocusable = true
-                background = roundedFill(this@MainActivity, palette.subtle, 24f)
-                elevation = dp(2).toFloat()
+                background = roundedFill(this@MainActivity, palette.subtle, 28f)
                 addView(materialSymbolView(this@MainActivity, actionIcon, palette.accent),
                     FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
                 setOnClickListener { action() }
             }
-            toolbarActions.addView(control, LinearLayout.LayoutParams(dp(48), dp(48)))
+            toolbarActions.addView(control, LinearLayout.LayoutParams(dp(56), dp(56)))
         }
     }
 
@@ -800,7 +802,7 @@ class MainActivity : Activity() {
                     if (selected) palette.accent else palette.secondaryText),
                     FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             }
-            addView(iconHolder, LinearLayout.LayoutParams(dp(28), dp(27)))
+            addView(iconHolder, LinearLayout.LayoutParams(dp(28), dp(24)))
             addView(label(RexMeeDestinations.title(id), 11f, selected).apply {
                 setTextColor(if (selected) palette.accent else palette.secondaryText)
                 gravity = Gravity.CENTER
@@ -814,19 +816,18 @@ class MainActivity : Activity() {
             val segments = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = roundedFill(this@MainActivity, palette.subtle, 32f)
+                background = roundedFill(this@MainActivity, palette.subtle, 28f)
                 setPadding(dp(3), dp(3), dp(3), dp(3))
-                elevation = dp(2).toFloat()
             }
             primary.forEach { id ->
                 val selected = id == activeTab
                 val item = tabItem(id, selected).apply {
                     background = if (selected)
-                        roundedFill(this@MainActivity, palette.surface, 28f) else null
+                        roundedFill(this@MainActivity, palette.surface, 25f) else null
                 }
                 segments.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
             }
-            tabs.addView(segments, LinearLayout.LayoutParams(0, dp(64), 1f))
+            tabs.addView(segments, LinearLayout.LayoutParams(0, dp(56), 1f))
         }
 
         // AI stays detached on the right; its original Material Symbol is unchanged.
@@ -834,10 +835,9 @@ class MainActivity : Activity() {
             val selected = activeTab == RexMeeDestinations.AI
             val ai = tabItem(RexMeeDestinations.AI, selected).apply {
                 background = roundedFill(this@MainActivity,
-                    if (selected) palette.selected else palette.subtle, 32f)
-                elevation = dp(2).toFloat()
+                    if (selected) palette.selected else palette.subtle, 28f)
             }
-            tabs.addView(ai, LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+            tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
                 if (primary.isNotEmpty()) leftMargin = dp(10)
             })
         }

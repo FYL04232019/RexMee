@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""M6-62: both floating chrome controls are 56dp and do not have redundant shadows."""
+from pathlib import Path
+root = Path(__file__).resolve().parents[1]
+main = (root / "app/src/main/java/com/rexmee/app/ui/MainActivity.kt").read_text()
+ui = (root / "app/src/main/java/com/rexmee/app/ui/RexMeeUi.kt").read_text()
+build = (root / "app/build.gradle.kts").read_text()
+workflow = (root.parent / ".github/workflows/build.yml").read_text()
+shell = main.split("private fun buildShell() {",1)[1].split("/** One shared top bar",1)[0]
+top = main.split("private fun setToolbar(",1)[1].split("/**",1)[0]
+nav = main.split("private fun drawNavigation() {",1)[1].split("private fun showSettings()",1)[0]
+header = shell.split("val header = LinearLayout(this).apply",1)[1].split("content = column()",1)[0]
+bottom = shell.split("tabs = LinearLayout(this).apply",1)[1].split("root.addView(home",1)[0]
+
+# The title, menu/back and action are visually independent 56dp containers.
+assert 'header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(56), dp(56)).apply' in header
+assert 'toolbarTitle = label("", 21f, true).apply' in header
+assert 'gravity = Gravity.CENTER' in header
+assert 'background = roundedFill(this@MainActivity, palette.subtle, 28f)' in header
+assert 'header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(56), 1f).apply {' in header
+assert 'header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(56)))' in header
+assert 'toolbarActions.addView(control, LinearLayout.LayoutParams(dp(56), dp(56)))' in top
+assert 'background = roundedFill(this@MainActivity, palette.subtle, 28f)' in top
+assert 'elevation = dp(2).toFloat()' not in header and 'elevation = dp(2).toFloat()' not in top
+
+# Floating overlays do not reserve a second white toolbar or nav strip.
+assert 'contentHost.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
+assert 'contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
+assert 'setPadding(0, dp(82), 0, dp(88))' in shell
+assert 'setBackgroundColor(Color.TRANSPARENT)' in bottom
+assert 'home.addView(header' not in shell and 'home.addView(tabs' not in shell
+assert 'window.navigationBarColor = palette.background' in main
+
+# One four-segment capsule plus one separate circular AI control, both 56dp.
+assert 'navigationConfig.visibleOrder.filter { it != RexMeeDestinations.AI }' in nav
+assert 'tabs.addView(segments, LinearLayout.LayoutParams(0, dp(56), 1f))' in nav
+assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply' in nav
+assert 'roundedFill(this@MainActivity, palette.surface, 25f)' in nav
+assert 'elevation = dp(2).toFloat()' not in nav
+assert 'addView(iconHolder, LinearLayout.LayoutParams(dp(28), dp(24)))' in nav
+assert 'RexMeeTabIcon(this@MainActivity, id,' in nav
+assert 'showTab(id)' in nav
+for glyph in ('ms_explore','ms_language','ms_cloud','ms_folder','ms_auto_awesome'):
+    assert glyph in ui
+assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
+assert 'versionCode = 126' in build
+assert 'versionName = "0.6.89-m6-62-unified-floating-chrome"' in build
+assert 'beforeVariants(selector().withBuildType("debug"))' in build
+assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
+assert 'python3 tests/check-m6-62-unified-floating-chrome.py' in workflow
+print('PASS M6-62: unified 56dp floating chrome, detached title and AI, no shadows')

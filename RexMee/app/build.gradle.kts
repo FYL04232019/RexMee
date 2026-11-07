@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 125
-        versionName = "0.6.88-m6-61-floating-navigation"
+        versionCode = 126
+        versionName = "0.6.89-m6-62-unified-floating-chrome"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

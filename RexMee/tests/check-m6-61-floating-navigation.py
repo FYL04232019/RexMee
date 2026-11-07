@@ -13,9 +13,9 @@ nav = main.split("private fun drawNavigation() {", 1)[1].split("private fun show
 
 # Real overlay: no reserved header/bottom bar and no full width white dividers.
 assert 'contentHost.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
-assert 'contentHost.addView(header, FrameLayout.LayoutParams(-1, dp(48), Gravity.TOP)' in shell
-assert 'contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(82), Gravity.BOTTOM))' in shell
-assert 'setPadding(0, dp(72), 0, dp(100))' in shell
+assert 'contentHost.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
+assert 'contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
+assert 'setPadding(0, dp(82), 0, dp(88))' in shell
 assert 'clipToPadding = false' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
 assert 'home.addView(header' not in shell
@@ -25,23 +25,23 @@ assert 'setBackgroundColor(palette.surface)' not in shell.split("tabs = LinearLa
 
 # Title has no enclosing card; original leading/menu/back and action icons survive.
 assert 'toolbarTitle = label("", 21f, true)' in shell
-assert 'header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(48), 1f))' in shell
-assert 'background = roundedFill(this@MainActivity, palette.subtle, 24f)' in shell
-assert 'background = roundedFill(this@MainActivity, palette.subtle, 24f)' in top
+assert 'header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(56), 1f).apply {' in shell
+assert 'background = roundedFill(this@MainActivity, palette.subtle, 28f)' in shell
+assert 'background = roundedFill(this@MainActivity, palette.subtle, 28f)' in top
 assert 'com.rexmee.app.R.drawable.ms_arrow_back' in top
 assert 'RexMeeMenuIcon(this, palette.text)' in top
 assert 'materialSymbolView(this@MainActivity, actionIcon, palette.accent)' in top
-assert 'toolbarActions.addView(control, LinearLayout.LayoutParams(dp(48), dp(48)))' in top
+assert 'toolbarActions.addView(control, LinearLayout.LayoutParams(dp(56), dp(56)))' in top
 
 # No icon replacement. Four segments preserve enabled order; AI is the ONLY detached circle.
 assert 'navigationConfig.visibleOrder.filter { it != RexMeeDestinations.AI }' in nav
 assert 'primary.forEach { id ->' in nav
 assert 'segments.addView(item, LinearLayout.LayoutParams(0, -1, 1f))' in nav
-assert 'roundedFill(this@MainActivity, palette.subtle, 32f)' in nav
-assert 'roundedFill(this@MainActivity, palette.surface, 28f)' in nav
-assert 'tabs.addView(segments, LinearLayout.LayoutParams(0, dp(64), 1f))' in nav
+assert 'roundedFill(this@MainActivity, palette.subtle, 28f)' in nav
+assert 'roundedFill(this@MainActivity, palette.surface, 25f)' in nav
+assert 'tabs.addView(segments, LinearLayout.LayoutParams(0, dp(56), 1f))' in nav
 assert 'if (RexMeeDestinations.AI in navigationConfig.visible)' in nav
-assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(64), dp(64)).apply' in nav
+assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply' in nav
 assert 'if (primary.isNotEmpty()) leftMargin = dp(10)' in nav
 assert 'RexMeeTabIcon(this@MainActivity, id,' in nav
 assert 'RexMeeDestinations.title(id)' in nav
@@ -50,8 +50,8 @@ for name in ["ms_explore", "ms_language", "ms_cloud", "ms_folder", "ms_auto_awes
     assert name in ui
 assert 'organizeSelectionDock.visibility = if (active) View.VISIBLE else View.GONE' in main
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 125' in build
-assert 'versionName = "0.6.88-m6-61-floating-navigation"' in build
+assert 'versionCode = 126' in build
+assert 'versionName = "0.6.89-m6-62-unified-floating-chrome"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-61-floating-navigation.py' in workflow
