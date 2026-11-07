@@ -128,6 +128,7 @@ jobs:
           python3 tests/check-m6-58-search-button.py
           python3 tests/check-m6-59-unified-search.py
           python3 tests/check-m6-60-source-filter.py
+          python3 tests/check-m6-61-floating-navigation.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

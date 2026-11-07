@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 124
-        versionName = "0.6.87-m6-60-source-filter"
+        versionCode = 125
+        versionName = "0.6.88-m6-61-floating-navigation"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

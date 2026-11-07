@@ -301,17 +301,20 @@ class MainActivity : Activity() {
     private fun buildShell() {
         val root = column().apply { setBackgroundColor(palette.background) }
         home = column()
+        // Floating chrome is layered over the scroll surface, never a full-width bar.
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(6), dp(16), dp(6))
+            setPadding(dp(18), 0, dp(18), 0)
         }
         toolbarLeading = FrameLayout(this).apply {
             isFocusable = true
             isClickable = true
+            background = roundedFill(this@MainActivity, palette.subtle, 24f)
+            elevation = dp(2).toFloat()
         }
         header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-            rightMargin = dp(4)
+            rightMargin = dp(10)
         })
         toolbarTitle = label("", 21f, true).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -324,9 +327,10 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(48)))
-        home.addView(header, LinearLayout.LayoutParams(-1, dp(60)))
         content = column().apply { setPadding(dp(18), dp(10), dp(18), dp(24)) }
         homeScroll = ScrollView(this).apply {
+            // Reserve comfortable readable insets while drawing behind floating chrome.
+            setPadding(0, dp(72), 0, dp(100))
             clipToPadding = false
             addView(content)
             setBackgroundColor(palette.background)
@@ -335,9 +339,10 @@ class MainActivity : Activity() {
         contentHost.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
         loadingOverlay = centeredLoadingLayer(this, palette)
         contentHost.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
+        contentHost.addView(header, FrameLayout.LayoutParams(-1, dp(48), Gravity.TOP).apply {
+            topMargin = dp(10)
+        })
         home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
-        val edge = View(this).apply { setBackgroundColor(palette.outline) }
-        home.addView(edge, LinearLayout.LayoutParams(-1, dp(1)))
         // Floating Quark-like action panel. Bottom destinations are hidden only
         // while circles are selected; no cloud mutation is initiated by selection.
         organizeSelectionDock = LinearLayout(this).apply {
@@ -363,10 +368,13 @@ class MainActivity : Activity() {
         home.addView(organizeSelectionDock, LinearLayout.LayoutParams(-1, -2))
         tabs = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(6), dp(5), dp(6), dp(3))
-            setBackgroundColor(palette.surface)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(4), dp(18), dp(12))
+            setBackgroundColor(Color.TRANSPARENT)
+            clipChildren = false
+            clipToPadding = false
         }
-        home.addView(tabs, LinearLayout.LayoutParams(-1, dp(70)))
+        contentHost.addView(tabs, FrameLayout.LayoutParams(-1, dp(82), Gravity.BOTTOM))
         root.addView(home, LinearLayout.LayoutParams(-1, 0, 1f))
         val shell = FrameLayout(this)
         // Site HTML compatibility executor is attached *behind* the opaque native UI.
@@ -428,12 +436,13 @@ class MainActivity : Activity() {
                 contentDescription = actionLabel
                 isClickable = true
                 isFocusable = true
-                background = roundedFill(this@MainActivity, palette.selected, 10f)
+                background = roundedFill(this@MainActivity, palette.subtle, 24f)
+                elevation = dp(2).toFloat()
                 addView(materialSymbolView(this@MainActivity, actionIcon, palette.accent),
                     FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
                 setOnClickListener { action() }
             }
-            toolbarActions.addView(control, LinearLayout.LayoutParams(dp(44), dp(44)))
+            toolbarActions.addView(control, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
     }
 
@@ -771,43 +780,70 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Four original destinations share one floating segmented pill; AI floats separately. */
     private fun drawNavigation() {
         tabs.removeAllViews()
-        navigationConfig.visibleOrder.forEach { id ->
-            val selected = id == activeTab
-            val item = column().apply {
-                gravity = android.view.Gravity.CENTER
-                contentDescription = RexMeeDestinations.title(id) + if (selected) "，当前页面" else "，切换页面"
-                isSelected = selected
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    if (id == RexMeeDestinations.SEARCH) discoveryMode = true
-                    showTab(id)
-                }
+
+        fun tabItem(id: Int, selected: Boolean): LinearLayout = column().apply {
+            gravity = Gravity.CENTER
+            contentDescription = RexMeeDestinations.title(id) +
+                if (selected) "，当前页面" else "，切换页面"
+            isSelected = selected
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (id == RexMeeDestinations.SEARCH) discoveryMode = true
+                showTab(id)
             }
-            // Only the icon has a subtle active pill. Don't fill the entire 70dp tab.
-            val iconHolder = FrameLayout(this).apply {
-                background = roundedFill(this@MainActivity,
-                    if (selected) palette.selected else palette.surface, 16f)
+            val iconHolder = FrameLayout(this@MainActivity).apply {
                 addView(RexMeeTabIcon(this@MainActivity, id,
                     if (selected) palette.accent else palette.secondaryText),
-                    FrameLayout.LayoutParams(dp(24), dp(24), android.view.Gravity.CENTER))
+                    FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             }
-            item.addView(iconHolder, LinearLayout.LayoutParams(dp(52), dp(32)))
-            item.addView(label(RexMeeDestinations.title(id), 11f, selected).apply {
+            addView(iconHolder, LinearLayout.LayoutParams(dp(28), dp(27)))
+            addView(label(RexMeeDestinations.title(id), 11f, selected).apply {
                 setTextColor(if (selected) palette.accent else palette.secondaryText)
-                gravity = android.view.Gravity.CENTER
+                gravity = Gravity.CENTER
                 setPadding(0, dp(2), 0, 0)
-            })
-            tabs.addView(item, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                leftMargin = dp(2)
-                rightMargin = dp(2)
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+
+        // Preserve user-configured visibility and ordering of non-AI destinations.
+        val primary = navigationConfig.visibleOrder.filter { it != RexMeeDestinations.AI }
+        if (primary.isNotEmpty()) {
+            val segments = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = roundedFill(this@MainActivity, palette.subtle, 32f)
+                setPadding(dp(3), dp(3), dp(3), dp(3))
+                elevation = dp(2).toFloat()
+            }
+            primary.forEach { id ->
+                val selected = id == activeTab
+                val item = tabItem(id, selected).apply {
+                    background = if (selected)
+                        roundedFill(this@MainActivity, palette.surface, 28f) else null
+                }
+                segments.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+            }
+            tabs.addView(segments, LinearLayout.LayoutParams(0, dp(64), 1f))
+        }
+
+        // AI stays detached on the right; its original Material Symbol is unchanged.
+        if (RexMeeDestinations.AI in navigationConfig.visible) {
+            val selected = activeTab == RexMeeDestinations.AI
+            val ai = tabItem(RexMeeDestinations.AI, selected).apply {
+                background = roundedFill(this@MainActivity,
+                    if (selected) palette.selected else palette.subtle, 32f)
+                elevation = dp(2).toFloat()
+            }
+            tabs.addView(ai, LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+                if (primary.isNotEmpty()) leftMargin = dp(10)
             })
         }
     }
 
-    private fun showSettings() {
+        private fun showSettings() {
         RexMeeDialogs.options(this, "RexMee 设置",
             arrayOf("导航布局与默认启动页", "外观主题", "TMDB 数据源", "全部功能", "关于 RexMee")) { choice ->
             when (choice) {

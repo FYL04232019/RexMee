@@ -29,8 +29,8 @@ assert 'fun refreshFromPull(): Boolean' in wb
 assert 'scanner.scanActiveArea()' in wb
 assert 'fun refreshCurrentScreen(): Boolean' in main
 assert 'RexMeeSearchBar.create(activity, colors, searchField,' in scanner
-assert 'versionCode = 124' in gradle
-assert 'versionName = "0.6.87-m6-60-source-filter"' in gradle
+assert 'versionCode = 125' in gradle
+assert 'versionName = "0.6.88-m6-61-floating-navigation"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-43-minimal-refresh-and-row-list.py' in workflow

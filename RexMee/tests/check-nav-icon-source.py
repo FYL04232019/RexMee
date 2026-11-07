@@ -26,6 +26,7 @@ assert 'val back = navButton("‹"' not in dialog
 assert 'materialSymbolView(' in hub
 assert 'iconAction(' in hub and 'backAction(' in hub
 assert 'FrameLayout.LayoutParams(dp(24), dp(24), android.view.Gravity.CENTER)' in main
-assert 'item.addView(iconHolder, LinearLayout.LayoutParams(dp(52), dp(32)))' in main
-assert 'if (selected) palette.selected else palette.surface' in main
+assert 'addView(iconHolder, LinearLayout.LayoutParams(dp(28), dp(27)))' in main
+assert 'RexMeeTabIcon(this@MainActivity, id,' in main
+assert 'if (selected) palette.accent else palette.secondaryText' in main
 print('PASS official Material Symbols for app-owned navigation and controls')
