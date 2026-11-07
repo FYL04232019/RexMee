@@ -20,8 +20,8 @@ assert 'searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))' in
 assert 'private fun submitSearch() {' in screen
 assert 'activeQuery = query' in screen and 'QuarkCloudSearch.search(query, page, cookie, ua)' in screen
 assert 'fun toggleSearch() {' in screen and 'activeQuarkBrowser?.toggleSearch()' in main
-assert 'versionCode = 129' in gradle
-assert 'versionName = "0.6.92-m6-65-parent-cast-shadows"' in gradle
+assert 'versionCode = 130' in gradle
+assert 'versionName = "0.6.93-m6-66-global-loading"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow
 assert 'python3 tests/check-m6-58-search-button.py' in workflow

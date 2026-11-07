@@ -51,7 +51,7 @@ for source in (drive, discover, match, maintenance):
     assert 'onBusyChanged(true)' in source, source[:40]
     assert 'onBusyChanged(false)' in source, source[:40]
 assert 'onBusyChanged = loadingSink()' in main
-assert 'onBusyChanged = onBusyChanged' in publish
+assert 'onBusyChanged = { active ->' in publish
 assert 'status.visibility = View.GONE' in drive
 assert 'status.visibility = View.VISIBLE' in drive  # failed cloud GET still visible
 assert 'onBusyChanged(false)' in drive.split('private fun loadNext()', 1)[1]
@@ -75,8 +75,8 @@ assert 'onBusyChanged = readBusySink()' in workbench
 assert 'if (hasPending()) {' in workbench
 for source in (main, scanner, workbench, drive, discover, maintenance, match):
     assert 'requestMethod = "POST"' not in source
-assert 'versionCode = 129' in gradle
-assert 'versionName = "0.6.92-m6-65-parent-cast-shadows"' in gradle
+assert 'versionCode = 130' in gradle
+assert 'versionName = "0.6.93-m6-66-global-loading"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-54-centered-loading.py' in wf

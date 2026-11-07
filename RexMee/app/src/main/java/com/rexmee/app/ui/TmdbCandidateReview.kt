@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.Toast
 import com.rexmee.app.core.AutoMovieSearchHints
 import com.rexmee.app.core.DiscoveryTitle
@@ -59,6 +60,8 @@ internal class TmdbCandidateReview(
     }
     private val searchButton = ui.iconAction(
         com.rexmee.app.R.drawable.ms_search, "搜索 TMDB") { search() }
+    private val searchSpinner = inlineLoadingSpinner(
+        activity, RexMeeDialogs.palette(activity)).apply { visibility = View.GONE }
     val view = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
     }
@@ -81,7 +84,12 @@ internal class TmdbCandidateReview(
         }
         searchRow.addView(searchInput,
             LinearLayout.LayoutParams(0, dp(46), 1f))
-        searchRow.addView(searchButton,
+        val actionHolder = FrameLayout(activity).apply {
+            addView(searchButton, FrameLayout.LayoutParams(-1, -1))
+            addView(searchSpinner,
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        }
+        searchRow.addView(actionHolder,
             LinearLayout.LayoutParams(dp(46), dp(46)).apply { leftMargin = dp(8) })
         view.addView(searchRow)
         view.addView(selectedHost, LinearLayout.LayoutParams(-1, -2))
@@ -187,6 +195,8 @@ internal class TmdbCandidateReview(
         val ticket = ++searchTicket
         searching = true
         searchButton.isEnabled = false
+        searchButton.visibility = View.INVISIBLE
+        searchSpinner.visibility = View.VISIBLE
         Thread {
             val results = try {
                 TmdbMovieLookup.search(MovieIdentity(query, hints.year), apiToken)
@@ -195,6 +205,8 @@ internal class TmdbCandidateReview(
                 if (ticket != searchTicket || !valid()) return@runOnUiThread
                 searching = false
                 searchButton.isEnabled = true
+                searchButton.visibility = View.VISIBLE
+                searchSpinner.visibility = View.GONE
                 for (movie in results) {
                     if (movie.mediaType == "movie" && movie.id > 0)
                         byId.putIfAbsent(movie.id, movie)

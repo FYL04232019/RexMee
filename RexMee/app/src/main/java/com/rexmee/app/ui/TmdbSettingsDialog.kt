@@ -6,6 +6,7 @@ import android.text.InputType
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.FrameLayout
 import com.rexmee.app.core.DiscoveryCatalog
 import com.rexmee.app.core.DiscoveryCategory
 import com.rexmee.app.core.DiscoveryException
@@ -116,12 +117,18 @@ internal class TmdbSettingsDialog(
                 .setPositiveButton("关闭", null).show()
             return
         }
-        val progress = RexMeeAlertBuilder(activity)
+        val spinner = inlineLoadingSpinner(activity, colors)
+        val spinnerHolder = FrameLayout(activity).apply {
+            minimumHeight = dp(96)
+            addView(spinner, FrameLayout.LayoutParams(dp(28), dp(28),
+                android.view.Gravity.CENTER))
+        }
+        val dialog = RexMeeAlertBuilder(activity)
             .setTitle("TMDB 连接测试")
-            .setMessage("正在连接 api.themoviedb.org…")
+            .setView(spinnerHolder)
             .setNegativeButton("关闭", null)
             .create()
-        progress.show()
+        dialog.show()
         Thread {
             val message = try {
                 DiscoveryCatalog.load(DiscoveryCategory.TRENDING, 1, token)
@@ -137,8 +144,10 @@ internal class TmdbSettingsDialog(
                 "连接失败：请检查网络或重新配置令牌。"
             }
             activity.runOnUiThread {
-                if (!activity.isFinishing && !activity.isDestroyed && progress.isShowing) {
-                    progress.setMessage(message)
+                if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
+                    spinner.visibility = View.GONE
+                    spinnerHolder.minimumHeight = 0
+                    dialog.setMessage(message)
                 }
             }
         }.start()

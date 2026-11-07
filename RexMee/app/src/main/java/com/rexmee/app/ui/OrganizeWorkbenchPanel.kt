@@ -84,12 +84,13 @@ internal class OrganizeWorkbenchPanel(
         onCloudMutation = { invalidateAfterCloudAction() },
         onBusyChanged = readBusySink())
     private val returner = MediaReturnPanel(activity, ui, colors,
-        onCloudMutation = { invalidateAfterCloudAction() }, embedded = true)
+        onCloudMutation = { invalidateAfterCloudAction() }, embedded = true,
+        onBusyChanged = readBusySink())
     private val care = LibraryCarePanel(activity, ui, colors,
         onStatusChanged = {
             publisher.refreshLibraryPolicy()
             scanResult?.let { scanner.acceptScan(it) } // read-only policy labels refresh
-        })
+        }, onBusyChanged = readBusySink())
 
     private val scanner = LibraryMediaScanPanel(activity, ui, colors,
         onScan = { acceptScan(it) },

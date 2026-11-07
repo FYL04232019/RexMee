@@ -32,6 +32,10 @@ internal class MediaMaintenancePanel(
     @Volatile private var generation = 0
     private var busy = false
     private var lookupBusy = false
+    private fun setWriteBusy(value: Boolean) {
+        busy = value
+        onBusyChanged(busy || lookupBusy)
+    }
     private var manualMode = false
     private val posterRows = MovieCandidatePosterRows(activity, ui)
     private val discoverySettings = DiscoverySettingsStore(activity.applicationContext)
@@ -550,7 +554,7 @@ internal class MediaMaintenancePanel(
         if (disposed || busy) return
         onCloudMutation()
         val ticket = ++generation
-        busy = true
+        setWriteBusy(true)
         refresh()
         status.text = "正在真实创建唯一标准分类目录并核实…"
         writeFeedback.text = "正在提交一次分类目录 Create Folder，之后只读核实。"
@@ -562,7 +566,7 @@ internal class MediaMaintenancePanel(
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isDestroyed || activity.isFinishing) return@runOnUiThread
-                busy = false
+                setWriteBusy(false)
                 media = null
                 selected = null
                 status.text = result.message
@@ -628,7 +632,7 @@ internal class MediaMaintenancePanel(
         if (disposed || busy) return
         onCloudMutation()
         val ticket = ++generation
-        busy = true
+        setWriteBusy(true)
         refresh()
         status.text = "正在真实整理，提交单次写入并重新验证 FID…"
         writeFeedback.text = "单步真实整理正在核实中；请勿重复点击。"
@@ -640,7 +644,7 @@ internal class MediaMaintenancePanel(
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isDestroyed || activity.isFinishing) return@runOnUiThread
-                busy = false
+                setWriteBusy(false)
                 media = null
                 selected = null
                 englishName.setText("")
@@ -657,7 +661,7 @@ internal class MediaMaintenancePanel(
         if (disposed || busy || !QuarkMediaMaintainer.hasPending(activity.applicationContext))
             return
         val ticket = ++generation
-        busy = true
+        setWriteBusy(true)
         refresh()
         status.text = "仅使用 GET 核实未决 Media 操作，不会再提交写入…"
         writeFeedback.text = "只读核实中：不会重复创建文件夹或提交 Move／Rename。"
@@ -669,7 +673,7 @@ internal class MediaMaintenancePanel(
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isDestroyed || activity.isFinishing) return@runOnUiThread
-                busy = false
+                setWriteBusy(false)
                 media = null
                 selected = null
                 status.text = result.message

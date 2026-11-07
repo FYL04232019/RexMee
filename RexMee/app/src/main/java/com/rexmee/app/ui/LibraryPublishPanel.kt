@@ -46,12 +46,20 @@ internal class LibraryPublishPanel(
     @Volatile private var disposed = false
     @Volatile private var generation = 0
     private var busy = false
+    private var matchBusy = false
+    private fun setWriteBusy(value: Boolean) {
+        busy = value
+        onBusyChanged(busy || matchBusy)
+    }
     private var scanned: DualScanResult? = null
     private var source: ScannedCloudItem? = null
     private var target: ScannedCloudItem? = null
     private var category: PublishMediaType? = null
     private val movieMatch = LibraryMovieMatchPanel(activity, ui, colors,
-        onChanged = { refresh() }, onBusyChanged = onBusyChanged)
+        onChanged = { refresh() }, onBusyChanged = { active ->
+            matchBusy = active
+            onBusyChanged(busy || matchBusy)
+        })
     private val sourceText = ui.caption("来源：未选择")
     private val categoryText = ui.caption("分类：待确认")
     private val targetText = ui.caption("目标：待选择现有 Media 目录")
@@ -117,6 +125,8 @@ internal class LibraryPublishPanel(
         generation++
         disposed = true
         movieMatch.dispose()
+        matchBusy = false
+        onBusyChanged(false)
         // A submitted cloud request completes on its worker. The persistent pending
         // record prevents a second POST even if the activity is recreated.
     }
@@ -393,7 +403,7 @@ internal class LibraryPublishPanel(
         if (disposed || busy) return
         onCloudMutation()
         val ticket = ++generation
-        busy = true
+        setWriteBusy(true)
         refresh()
         status.text = "正在重新核实双库，准备单次正式整理写入…"
         val (cookie, ua) = session()
@@ -403,7 +413,7 @@ internal class LibraryPublishPanel(
             activity.runOnUiThread {
                 if (disposed || generation != ticket || activity.isFinishing ||
                     activity.isDestroyed) return@runOnUiThread
-                busy = false
+                setWriteBusy(false)
                 scanned = null
                 source = null
                 movieMatch.selectSource(null)
@@ -422,7 +432,7 @@ internal class LibraryPublishPanel(
         if (disposed || busy || !QuarkMovieOrganizer.hasPending(activity.applicationContext))
             return
         val ticket = ++generation
-        busy = true
+        setWriteBusy(true)
         refresh()
         status.text = "只读 GET 核实正式整理中断状态，不会再发 POST…"
         val (cookie, ua) = session()
@@ -432,7 +442,7 @@ internal class LibraryPublishPanel(
             activity.runOnUiThread {
                 if (disposed || generation != ticket || activity.isFinishing ||
                     activity.isDestroyed) return@runOnUiThread
-                busy = false
+                setWriteBusy(false)
                 scanned = null
                 source = null
                 movieMatch.selectSource(null)
@@ -481,7 +491,7 @@ internal class LibraryPublishPanel(
         if (disposed || busy || !approved.isChecked) return
         onCloudMutation()
         val ticket = ++generation
-        busy = true
+        setWriteBusy(true)
         refresh()
         status.text = "重新检查源文件与 Media 目录，准备执行一次原生 Move…"
         val (cookie, ua) = session()
@@ -491,7 +501,7 @@ internal class LibraryPublishPanel(
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                busy = false
+                setWriteBusy(false)
                 if (result.published) {
                     scanned = null // All pre-Move scan positions are now stale.
                     source = null
@@ -511,7 +521,7 @@ internal class LibraryPublishPanel(
     private fun reconcile() {
         if (disposed || busy || !QuarkLibraryPublisher.hasPending(activity)) return
         val ticket = ++generation
-        busy = true
+        setWriteBusy(true)
         refresh()
         status.text = "仅执行 GET 回读，核实上一次上架；不会重发 Move…"
         val (cookie, ua) = session()
@@ -521,7 +531,7 @@ internal class LibraryPublishPanel(
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                busy = false
+                setWriteBusy(false)
                 if (result.published) {
                     scanned = null
                     source = null

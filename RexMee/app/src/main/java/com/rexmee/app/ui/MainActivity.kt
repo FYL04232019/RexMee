@@ -136,6 +136,22 @@ class MainActivity : Activity() {
     private lateinit var homeScroll: ScrollView
     private lateinit var loadingOverlay: FrameLayout
     private val busyOwners = mutableSetOf<Any>()
+    private var siteBrowserBusySink: ((Boolean) -> Unit)? = null
+    private var siteDetailBusySink: ((Boolean) -> Unit)? = null
+    private var quarkVerifyBusySink: ((Boolean) -> Unit)? = null
+
+    private fun endSiteBrowserBusy() {
+        siteBrowserBusySink?.invoke(false)
+        siteBrowserBusySink = null
+    }
+    private fun endSiteDetailBusy() {
+        siteDetailBusySink?.invoke(false)
+        siteDetailBusySink = null
+    }
+    private fun endQuarkVerifyBusy() {
+        quarkVerifyBusySink?.invoke(false)
+        quarkVerifyBusySink = null
+    }
     private fun loadingSink(): (Boolean) -> Unit {
         val owner = Any()
         return { busy ->
@@ -774,6 +790,7 @@ class MainActivity : Activity() {
         activeQuarkBrowser = null
         quarkWebReadGeneration++
         quarkWebReadBusy = false
+        endQuarkVerifyBusy()
         busyOwners.clear()
         updateLoadingOverlay()
         if (index !in RexMeeDestinations.all) return
@@ -1255,6 +1272,7 @@ class MainActivity : Activity() {
         activeQuarkBrowser = null
         quarkWebReadGeneration++
         quarkWebReadBusy = false
+        endQuarkVerifyBusy()
         val ui = HubWidgets(this, palette)
         activeDriveDetail = item
         setToolbar(item.name,
@@ -1386,14 +1404,22 @@ class MainActivity : Activity() {
                 WebSettings.getDefaultUserAgent(this))
             val generation = ++quarkWebReadGeneration
             quarkWebReadBusy = true
-            statusLabel.text = "正在验证根目录只读接口…"
+            quarkVerifyBusySink = loadingSink().also { it(true) }
+            statusLabel.text = ""
             Thread {
-                val result = com.rexmee.app.core.QuarkWebSessionReader.probe(cookie, ua)
+                val result = try {
+                    com.rexmee.app.core.QuarkWebSessionReader.probe(cookie, ua)
+                } catch (_: Exception) { null }
                 runOnUiThread {
-                    if (generation == quarkWebReadGeneration) quarkWebReadBusy = false
+                    if (generation == quarkWebReadGeneration) {
+                        quarkWebReadBusy = false
+                        endQuarkVerifyBusy()
+                    }
                     if (generation == quarkWebReadGeneration && !isFinishing && !isDestroyed &&
                         activeDriveDetail == item) {
-                        statusLabel.text = when (result.status) {
+                        statusLabel.text = if (result == null)
+                            "网盘只读验证失败，请检查网络并重试。"
+                        else when (result.status) {
                             com.rexmee.app.core.QuarkWebReadStatus.VERIFIED_READ ->
                                 "网页版文件读取成功（非官方 OAuth 授权）。本页 ${result.pageCount} 项" +
                                     (result.totalCount?.let { "，目录总计 ${it} 项" } ?: "") +
@@ -1725,6 +1751,9 @@ class MainActivity : Activity() {
         }
         stopSiteDetailCheck()
         closeBrowser()
+        if (siteSearch || siteThread) {
+            siteBrowserBusySink = loadingSink().also { it(true) }
+        }
         val request = ++siteRequest
         val browserRequest = request
         val threadPlugin = sitePluginStore.registry().find(activeSearchPluginId)
@@ -1897,6 +1926,9 @@ class MainActivity : Activity() {
                                 .optString("state") } catch (_: Exception) { "FORM_NOT_FOUND" }
                             if (result != "SEARCH_REQUESTED") {
                                 siteStatus = "站点搜索表单未就绪（$result）。需要更新原生适配规则。"
+                                closeBrowser()
+                                if (activeTab == RexMeeDestinations.SEARCH)
+                                    showTab(RexMeeDestinations.SEARCH)
                                 notice(siteStatus)
                             } else {
                                 // SPA search does not necessarily trigger page navigation.
@@ -1960,14 +1992,23 @@ class MainActivity : Activity() {
                     val message = if (browserTicket != null && sitePluginRuntime.isCurrent(browserTicket))
                         sitePluginRuntime.failed(browserTicket, SitePluginFailure.NETWORK)
                     else "网页加载失败：${error.description}"
+                    closeBrowser()
+                    if (activeTab == RexMeeDestinations.SEARCH)
+                        showTab(RexMeeDestinations.SEARCH)
                     notice(message)
                 }
             }
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
                 handler.cancel() // Never bypass invalid HTTPS certificates.
-                if (webView === view && browserTicket != null && sitePluginRuntime.isCurrent(browserTicket))
-                    notice(sitePluginRuntime.failed(browserTicket, SitePluginFailure.TLS))
-                else notice("网站 HTTPS 证书校验失败，已阻止加载")
+                if (webView === view) {
+                    val message = if (browserTicket != null && sitePluginRuntime.isCurrent(browserTicket))
+                        sitePluginRuntime.failed(browserTicket, SitePluginFailure.TLS)
+                    else "网站 HTTPS 证书校验失败，已阻止加载"
+                    closeBrowser()
+                    if (activeTab == RexMeeDestinations.SEARCH)
+                        showTab(RexMeeDestinations.SEARCH)
+                    notice(message)
+                }
             }
         }
         view.setDownloadListener { _, _, _, _, _ ->
@@ -1992,6 +2033,7 @@ class MainActivity : Activity() {
     }
 
     private fun closeBrowser() {
+        endSiteBrowserBusy()
         val old = webView
         webView = null
         if (old != null) {
@@ -2469,6 +2511,7 @@ class MainActivity : Activity() {
         }
         siteDetailTimeout = timeout
         siteDetailHandler.postDelayed(timeout, if (plugin.tabbedShares != null) 30000L else 12000L)
+        siteDetailBusySink = loadingSink().also { it(true) }
         scanner.loadUrl(target)
     }
 
@@ -2490,6 +2533,7 @@ class MainActivity : Activity() {
     }
 
     private fun stopSiteDetailCheck() {
+        endSiteDetailBusy()
         siteDetailGeneration++
         siteDetailTimeout?.let(siteDetailHandler::removeCallbacks)
         siteDetailTimeout = null
@@ -3030,6 +3074,15 @@ class MainActivity : Activity() {
             content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
         aiPartialView = null
+        if (aiBusy && aiPartial.isBlank()) {
+            val spinner = inlineLoadingSpinner(this, palette)
+            val waitRow = FrameLayout(this).apply {
+                addView(spinner, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+            }
+            content.addView(waitRow, LinearLayout.LayoutParams(-1, dp(54)).apply {
+                bottomMargin = dp(8)
+            })
+        }
         if (aiBusy && aiPartial.isNotBlank()) {
             val bubble = ui.panel()
             bubble.addView(ui.caption("${profile.name} · 正在生成"))
@@ -3038,7 +3091,7 @@ class MainActivity : Activity() {
             bubble.addView(stream)
             content.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
-        if (aiStatus.isNotBlank()) content.addView(ui.caption(aiStatus).apply {
+        if (!aiBusy && aiStatus.isNotBlank()) content.addView(ui.caption(aiStatus).apply {
             setPadding(0, dp(6), 0, dp(10))
         })
         val composer = ui.panel()

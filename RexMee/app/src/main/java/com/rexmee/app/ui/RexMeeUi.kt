@@ -223,6 +223,14 @@ internal class RexMeeBrowserIcon(context: Context, action: BrowserAction, ink: I
 }
 
 
+/** Shared small animated indicator for operations that must leave controls accessible. */
+internal fun inlineLoadingSpinner(context: Context, colors: RexMeeColors): ProgressBar =
+    ProgressBar(context, null, android.R.attr.progressBarStyleSmall).apply {
+        isIndeterminate = true
+        indeterminateTintList = ColorStateList.valueOf(colors.accent)
+        contentDescription = "正在加载"
+    }
+
 /** The only ordinary loading visual: a centered spinner, never explanatory copy. */
 internal fun centeredLoadingLayer(context: Context, colors: RexMeeColors): FrameLayout =
     FrameLayout(context).apply {

@@ -133,6 +133,7 @@ jobs:
           python3 tests/check-m6-63-clean-surface-shadows.py
           python3 tests/check-m6-64-layered-shadows.py
           python3 tests/check-m6-65-parent-cast-shadows.py
+          python3 tests/check-m6-66-global-loading.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

@@ -447,7 +447,8 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
             .setNegativeButton("取消", null)
             .setPositiveButton("确认转存") { _, _ ->
                 if (saving || closed) return@setPositiveButton
-                saving = true; status.text = "转存请求已开始，正在确认任务状态…"
+                saving = true; status.text = ""
+                showShareBusy(true)
                 updateSelected()
                 val run = ++ticket
                 val ref = share; val parent = selectedParent
@@ -475,12 +476,18 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
                             else -> "转存任务未确认完成，请稍后在目标目录核实，不要重复提交"
                         }
                         activity.runOnUiThread {
-                            if (active(run)) { saving = false; status.text = message; updateSelected() }
+                            if (active(run)) {
+                                saving = false
+                                showShareBusy(false)
+                                status.text = message
+                                updateSelected()
+                            }
                         }
                     } catch (e: Exception) {
                         activity.runOnUiThread {
                             if (active(run)) {
                                 saving = false
+                                showShareBusy(false)
                                 status.text = if (submitted || taskId.isNotBlank())
                                     "转存请求可能已被接收，但状态查询失败，请到目标目录核实，勿重复提交"
                                 else "请求未确认是否被接收：" + fail(e) + "。勿立即重复提交"

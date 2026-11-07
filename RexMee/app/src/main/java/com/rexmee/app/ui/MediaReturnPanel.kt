@@ -27,11 +27,16 @@ internal class MediaReturnPanel(
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
     private val onCloudMutation: () -> Unit = {},
-    private val embedded: Boolean = false
+    private val embedded: Boolean = false,
+    private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
     private var busy = false
+    private fun setWriteBusy(value: Boolean) {
+        busy = value
+        onBusyChanged(value)
+    }
     private var snapshot: DualScanResult? = null
     private var selected: PublishedResource? = null
     private var source: ScannedCloudItem? = null
@@ -82,6 +87,7 @@ internal class MediaReturnPanel(
     fun dispose() {
         generation++
         disposed = true
+        onBusyChanged(false)
         // The worker continues its single request; pending lock remains persistent.
     }
 
@@ -271,7 +277,7 @@ internal class MediaReturnPanel(
         if (disposed || busy) return
         onCloudMutation()
         val ticket = ++generation
-        busy = true
+        setWriteBusy(true)
         refresh()
         status.text = "核对网盘来源和目标；撤销发布后执行单次 Move…"
         val (cookie, ua) = session()
@@ -281,7 +287,7 @@ internal class MediaReturnPanel(
             activity.runOnUiThread {
                 if (disposed || ticket != generation ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                busy = false
+                setWriteBusy(false)
                 if (outcome.verified) {
                     snapshot = null
                     selected = null
@@ -301,7 +307,7 @@ internal class MediaReturnPanel(
     private fun reconcile() {
         if (disposed || busy || !QuarkMediaReturner.hasPending(activity)) return
         val ticket = ++generation
-        busy = true
+        setWriteBusy(true)
         refresh()
         status.text = "只读核实上次回库；不会再发 Move 请求。"
         val (cookie, ua) = session()
@@ -310,7 +316,7 @@ internal class MediaReturnPanel(
             activity.runOnUiThread {
                 if (disposed || ticket != generation ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                busy = false
+                setWriteBusy(false)
                 if (outcome.verified) {
                     snapshot = null
                     selected = null

@@ -26,11 +26,16 @@ internal class LibraryCarePanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
-    private val onStatusChanged: () -> Unit = {}
+    private val onStatusChanged: () -> Unit = {},
+    private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
     private var busy = false
+    private fun setWriteBusy(value: Boolean) {
+        busy = value
+        onBusyChanged(value)
+    }
     private var snapshot: DualScanResult? = null
     private var selected: ScannedCloudItem? = null
     val view = ui.panel()
@@ -56,6 +61,7 @@ internal class LibraryCarePanel(
     fun dispose() {
         generation++
         disposed = true
+        onBusyChanged(false)
     }
 
     fun acceptScan(scan: DualScanResult) {
@@ -183,7 +189,7 @@ internal class LibraryCarePanel(
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
             WebSettings.getDefaultUserAgent(activity))
         val ticket = ++generation
-        busy = true
+        setWriteBusy(true)
         statusText.text = "正在重新核对真实网盘 ID 与完整目录，尚未修改状态…"
         refresh()
         Thread {
@@ -192,7 +198,7 @@ internal class LibraryCarePanel(
             activity.runOnUiThread {
                 if (disposed || ticket != generation ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                busy = false
+                setWriteBusy(false)
                 statusText.text = outcome.message
                 refresh()
                 if (outcome.saved) onStatusChanged()
