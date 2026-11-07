@@ -36,7 +36,7 @@ assert 'if (scanner.selectionActive())' in wb
 assert 'scanner.clearSelection()' in wb
 assert 'selectedResources == null || selectedResources.any' in auto
 assert 'file.path.startsWith(picked.path + "/")' in auto
-assert 'versionCode = 126' in build
-assert 'versionName = "0.6.89-m6-62-unified-floating-chrome"' in build
+assert 'versionCode = 127' in build
+assert 'versionName = "0.6.90-m6-63-clean-surface-shadows"' in build
 assert 'python3 tests/check-long-press-organize.py' in workflow
 print("PASS M6-39: always-visible selection circles, folder tap intact, selected-only auto guarded")
