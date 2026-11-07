@@ -359,11 +359,15 @@ internal class RexMeeFloatingSearch(
             addView(materialSymbolView(activity, com.rexmee.app.R.drawable.ms_search,
                 colors.accent), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             setOnClickListener {
-                if (expanded) {
-                    collapse()
-                } else {
+                if (!expanded) {
                     expanded = true
                     render()
+                } else if (currentQuery().isNotBlank()) {
+                    // An entered keyword turns this same circle into Search.
+                    // Execute the page's original search, not a second UI-only toggle.
+                    execute()
+                } else {
+                    collapse()
                 }
             }
         }

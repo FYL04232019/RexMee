@@ -44,7 +44,7 @@ assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in nav
 assert 'cleanSurfaceShadow(this@MainActivity, 1.5f)' in main
 assert 'cleanSurfaceShadow(context, 1.5f)' in hub
 assert 'cleanSurfaceShadow(context, 1.5f)' in search
-assert 'versionCode = 134' in build
-assert 'versionName = "0.6.97-m6-70-global-search-interactions"' in build
+assert 'versionCode = 135' in build
+assert 'versionName = "0.6.98-m6-71-search-button-submit"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 print('PASS M6-63: unchanged rounded fills, geometry and global navigation')

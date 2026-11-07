@@ -44,8 +44,8 @@ assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in main
 assert 'fun configure(spec: Spec?)' in search
 assert 'fun collapse(): Boolean' in search
 assert 'spec.submit(value)' in search
-assert 'versionCode = 134' in gradle
-assert 'versionName = "0.6.97-m6-70-global-search-interactions"' in gradle
+assert 'versionCode = 135' in gradle
+assert 'versionName = "0.6.98-m6-71-search-button-submit"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-68-ime-avoidance.py' in workflow

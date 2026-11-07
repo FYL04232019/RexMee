@@ -138,6 +138,7 @@ jobs:
           python3 tests/check-m6-68-ime-avoidance.py
           python3 tests/check-m6-69-keyboard-gap-filter-icon.py
           python3 tests/check-m6-70-global-search-interactions.py
+          python3 tests/check-m6-71-search-button-submit.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

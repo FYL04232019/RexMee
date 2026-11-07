@@ -8,12 +8,12 @@ floating=(ui/'RexMeeFloatingSearch.kt').read_text()
 gradle=(r/'app/build.gradle.kts').read_text()
 wf=(r.parent/'.github/workflows/build.yml').read_text()
 
-# Search circle only opens/closes. No automatic IME activation or network request.
+# Search circle opens when collapsed, submits nonblank input, closes when blank.
 circle=floating.split('private fun render() {',1)[1].split('val button = FrameLayout(activity).apply {',1)[1].split('stack.addView(button',1)[0]
 assert 'contentDescription = if (expanded) "收起当前页面搜索" else "展开当前页面搜索"' in circle
-assert 'if (expanded) {' in circle and 'collapse()' in circle
-assert 'expanded = true' in circle and 'render()' in circle
-assert 'execute()' not in circle
+assert 'if (!expanded) {' in circle and 'expanded = true' in circle and 'render()' in circle
+assert '} else if (currentQuery().isNotBlank()) {' in circle
+assert 'execute()' in circle and 'collapse()' in circle
 assert 'showKeyboard()' not in circle
 
 # The input alone focuses and uses the IME search action.
@@ -55,8 +55,8 @@ assert 'super.dispatchTouchEvent(cancel)' in main
 assert 'activeQuarkBrowser?.searchFromFloating(keyword)' in main
 assert 'workbench.filterCurrentResources(keyword)' in main
 assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in main
-assert 'versionCode = 134' in gradle
-assert 'versionName = "0.6.97-m6-70-global-search-interactions"' in gradle
+assert 'versionCode = 135' in gradle
+assert 'versionName = "0.6.98-m6-71-search-button-submit"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-70-global-search-interactions.py' in wf
