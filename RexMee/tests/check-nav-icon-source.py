@@ -10,7 +10,9 @@ assert 'internal class RexMeeTabIcon' in src
 assert 'internal class RexMeeMenuIcon' in src
 assert 'internal class RexMeeBrowserIcon' in src
 assert 'android.widget.ImageView(context)' in src
-assert 'onDraw(' not in src and 'canvas.draw' not in src
+# Restrict the no-custom-Canvas rule to icons: M6-64 draws only surface shadows.
+icons = src.split('internal fun materialSymbolView(', 1)[1].split('/** The only ordinary loading visual', 1)[0]
+assert 'onDraw(' not in icons and 'canvas.draw' not in icons
 for icon in ('explore','language','cloud','folder','auto_awesome','menu','close','arrow_back',
              'arrow_forward','refresh','open_in_new'):
     assert 'R.drawable.ms_'+icon in src
