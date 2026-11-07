@@ -13,7 +13,8 @@ blur = main.split('private fun setSearchBackgroundBlur(expanded: Boolean) {',1)[
 render = floating.split('private fun render() {',1)[1].split('val button = FrameLayout(activity).apply {',1)[0]
 assert 'searchBackdropLayer = FrameLayout(this).apply {' in shell
 assert 'contentHost.addView(searchBackdropLayer, FrameLayout.LayoutParams(-1, -1))' in shell
-assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
+assert 'scrollViewport.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
+assert 'searchBackdropLayer.addView(scrollViewport, FrameLayout.LayoutParams(-1, -1))' in shell
 assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
 assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
 assert 'searchBackdropLayer.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))' in shell
@@ -50,8 +51,8 @@ assert 'fun reopenWithoutKeyboard()' in floating
 assert 'spec.submit(value)' in floating
 assert 'selected = spec.id == activeSearchPluginId' in main
 
-assert 'versionCode = 138' in gradle
-assert 'versionName = "0.7.1-m6-74-discover-search"' in gradle
+assert 'versionCode = 139' in gradle
+assert 'versionName = "0.7.2-m6-75-chrome-overflow"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-72-native-search-blur.py' in workflow

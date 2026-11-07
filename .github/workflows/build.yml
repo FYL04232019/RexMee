@@ -142,6 +142,7 @@ jobs:
           python3 tests/check-m6-72-native-search-blur.py
           python3 tests/check-m6-73-modal-search.py
           python3 tests/check-m6-74-discovery-search-handoff.py
+          python3 tests/check-m6-75-global-chrome-overflow.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

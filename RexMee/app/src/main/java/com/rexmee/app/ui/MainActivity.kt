@@ -332,8 +332,17 @@ class MainActivity : Activity() {
 
     /** One global left drawer. Bottom destinations never duplicate inside it. */
     private fun buildShell() {
-        val root = column().apply { setBackgroundColor(palette.background) }
-        home = column()
+        // Only the floating chrome may draw outside its measured capsules.
+        // Keep the page itself confined to the dedicated scroll viewport below.
+        val root = column().apply {
+            setBackgroundColor(palette.background)
+            clipChildren = false
+            clipToPadding = false
+        }
+        home = column().apply {
+            clipChildren = false
+            clipToPadding = false
+        }
         // Floating chrome is layered over the scroll surface, never a full-width bar.
         val header = RexMeeShadowHost(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -395,7 +404,15 @@ class MainActivity : Activity() {
             clipToPadding = false
         }
         contentHost.addView(searchBackdropLayer, FrameLayout.LayoutParams(-1, -1))
-        searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
+        // Clip scrolling page content to its viewport, independently of
+        // the header, bottom dock and search capsules. Do not clip chrome
+        // shadows at the boundaries of the scrolling page.
+        val scrollViewport = FrameLayout(this).apply {
+            clipChildren = true
+            clipToPadding = true
+        }
+        scrollViewport.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
+        searchBackdropLayer.addView(scrollViewport, FrameLayout.LayoutParams(-1, -1))
         loadingOverlay = centeredLoadingLayer(this, palette)
         searchBackdropLayer.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
         searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP).apply {
@@ -451,7 +468,12 @@ class MainActivity : Activity() {
         // Separate search button, vertically above the AI circle.
         contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))
         root.addView(home, LinearLayout.LayoutParams(-1, 0, 1f))
-        val shell = FrameLayout(this)
+        // The activity shell must not re-clip the independently floating
+        // top/bottom chrome; the scrollViewport still bounds page content.
+        val shell = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
         // Site HTML compatibility executor is attached *behind* the opaque native UI.
         // Its DOM can be evaluated for the narrowly scoped plugin operation, but its
         // pages, toolbars and controls never replace RexMee's own Android screens.
