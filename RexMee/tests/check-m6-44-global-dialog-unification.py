@@ -53,7 +53,7 @@ for p in files:
     assert "PopupMenu(" not in text,p.name
 
 counts={
-    "MainActivity.kt":9,
+    "MainActivity.kt":10,
     "OrganizeWorkbenchPanel.kt":1,
     "LibraryMediaScanPanel.kt":1,
     "LibraryCarePanel.kt":1,
