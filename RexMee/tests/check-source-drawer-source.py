@@ -20,7 +20,10 @@ assert 'header.addView(button("设置")' not in ui
 assert 'RexMeeMenuIcon(' in ui and 'private fun openDrawer()' in ui and 'private fun closeDrawer()' in ui
 assert 'drawerScrim.setOnClickListener' in ui or 'setOnClickListener { closeDrawer() }' in ui
 assert 'drawerVisible -> closeDrawer()' in ui
-assert all('entry("'+s+'")' in ui for s in ("全部功能","设置","插件管理","关于 RexMee"))
+drawer = ui.split('private fun openDrawer() {', 1)[1].split('private fun closeDrawer()', 1)[0]
+order = ['entry("全部功能")', 'entry("插件管理")', 'entry("设置")', 'entry("关于")']
+assert all(value in drawer for value in order)
+assert [drawer.index(value) for value in order] == sorted(drawer.index(value) for value in order)
 assert 'BrowserAction.' not in ui
 assert not any('toolbar.addView(button("'+x+'")' in ui for x in ('关闭','后退','前进','刷新','外部'))
 assert 'internal class RexMeeMenuIcon' in icons
