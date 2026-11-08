@@ -198,6 +198,157 @@ internal object QuarkScrapeAssetUploader {
         }
     }
 
+
+    /**
+     * M6-89: only legacy stage-less records may be considered for manual release.
+     * This is NOT proof that a historical upload request was never accepted.
+     * All paths, root and parent FIDs are grounded by independent complete GETs.
+     */
+    internal data class LegacyReleaseReview(
+        val eligible: Boolean,
+        val fingerprint: String,
+        val message: String
+    )
+
+    private fun pendingFingerprint(raw: String): String =
+        hex(digest("SHA-256", raw.toByteArray(Charsets.UTF_8)))
+
+    private fun legacySafe(record: JSONObject): Boolean {
+        val stage = record.optString("stage")
+        val name = record.optString("name")
+        val path = record.optString("path")
+        return stage.isBlank() &&
+            name in setOf("poster.jpg", "poster.png", "poster.webp",
+                "fanart.jpg", "fanart.png", "fanart.webp", "movie.nfo") &&
+            path.startsWith(MediaDirectoryRules.MOVIES + "/") &&
+            path.endsWith("/" + name) &&
+            record.optString("root").isNotBlank() &&
+            record.optString("parent").isNotBlank() &&
+            record.optLong("size", -1L) > 0
+    }
+
+    private fun legacyMissingInCompleteGet(record: JSONObject,
+                                           cookie: String?, agent: String?): String {
+        val media = snapshot(cookie, agent) // requires complete, authoritative full GET
+        check(media.rootFid == record.getString("root")) {
+            "Media 根目录已变化，不允许解除旧记录"
+        }
+        val folderId = record.getString("parent")
+        val folder = media.entries.singleOrNull {
+            it.folder && it.fid == folderId
+        } ?: throw IllegalStateException("旧版上传目录 FID 不存在")
+        val targetName = record.getString("name")
+        check(record.getString("path") == folder.path + "/" + targetName) {
+            "旧版目标路径与云端目录不一致"
+        }
+        check(MediaDirectoryRules.movieWorkFolder(folder.path)) {
+            "目标不是规范电影作品目录"
+        }
+        // Same-name with changed casing or size is an ambiguity, not absence.
+        val names = media.entries.filter { !it.folder && it.parentFid == folderId &&
+            it.name.equals(targetName, ignoreCase = true) }
+        check(names.isEmpty()) {
+            "发现同名或大小写不同文件；必须保留旧记录并人工核实"
+        }
+        return folder.path
+    }
+
+    /**
+     * GET-only, bounded preflight for a stage-less legacy pending upload.
+     * A new-stage record is never released through this legacy escape route.
+     */
+    fun inspectLegacyRelease(ctx: Context, cookie: String?, agent: String?): LegacyReleaseReview {
+        val raw = prefs(ctx).getString(PENDING, null)
+            ?: return LegacyReleaseReview(false, "", "没有旧版未决上传记录")
+        val record = try { JSONObject(raw) } catch (_: Exception) {
+            return LegacyReleaseReview(false, "", "旧记录损坏，必须保留待核验")
+        }
+        if (!legacySafe(record)) return LegacyReleaseReview(false, "",
+            "非旧版阶段未知记录，或目标信息不符合安全规则，禁止人工解除")
+        if (QuarkMoveGate.active || QuarkMediaMaintainer.hasPending(ctx))
+            return LegacyReleaseReview(false, "", "存在其他正在执行或未决的云端操作")
+        return try {
+            val first = legacyMissingInCompleteGet(record, cookie, agent)
+            Thread.sleep(1000)
+            val second = legacyMissingInCompleteGet(record, cookie, agent)
+            check(first == second) { "两次完整 GET 的目标路径不一致" }
+            check(prefs(ctx).getString(PENDING, null) == raw) {
+                "审核时未决记录已变化，请重新核对"
+            }
+            RexMeeDiagnostics.record("scrape-upload", "legacy-release-review-ready",
+                "asset=" + record.optString("name"))
+            LegacyReleaseReview(true, pendingFingerprint(raw),
+                "旧版上传阶段：未知\n未决文件：" + record.optString("path") +
+                "\n两次完整 Media GET 均未在原目标目录发现同名文件。" +
+                "\n这不证明旧上传从未发生。确认后仅放弃本机旧未决记录，" +
+                "不会删除云端文件，也不会立即上传；后续补全必须重新扫描、重新审核。" +
+                "\n若云端仍有上传操作进行中，请取消。")
+        } catch (e: Exception) {
+            RexMeeDiagnostics.record("scrape-upload", "legacy-release-review-blocked",
+                "reason=" + e.javaClass.simpleName)
+            LegacyReleaseReview(false, "",
+                "无法安全解除旧上传记录：" + (e.message ?: "云端状态未知"))
+        }
+    }
+
+    /**
+     * Explicit human approval only. Revalidates fresh complete GETs after the
+     * approval, then atomically archives the old record and removes its lock.
+     * Never calls upload/pre, upload/finish or OSS writes.
+     */
+    fun abandonLegacyAfterReview(ctx: Context, fingerprint: String,
+                                 cookie: String?, agent: String?): ScrapeUploadResult {
+        if (!Regex("^[0-9a-f]{64}$").matches(fingerprint))
+            return ScrapeUploadResult(false, "审核票据无效，禁止解除")
+        val raw = prefs(ctx).getString(PENDING, null)
+            ?: return ScrapeUploadResult(false, "未决记录已变化，请重新扫描")
+        val record = try { JSONObject(raw) } catch (_: Exception) {
+            return ScrapeUploadResult(false, "旧记录损坏，禁止解除")
+        }
+        if (!legacySafe(record) || pendingFingerprint(raw) != fingerprint)
+            return ScrapeUploadResult(false, "审核对象已变化，必须重新核实")
+        synchronized(QuarkMoveGate.monitor) {
+            if (QuarkMoveGate.active || QuarkMediaMaintainer.hasPending(ctx))
+                return ScrapeUploadResult(false, "其他云端操作仍未结束")
+            // Reserve the cloud write gate until the audit transaction is committed.
+            QuarkMoveGate.active = true
+        }
+        return try {
+            val first = legacyMissingInCompleteGet(record, cookie, agent)
+            Thread.sleep(1000)
+            val second = legacyMissingInCompleteGet(record, cookie, agent)
+            check(first == second) { "复核过程中目标目录发生变化" }
+            check(prefs(ctx).getString(PENDING, null) == raw) {
+                "未决记录已变化，禁止解除"
+            }
+            val audit = JSONObject()
+                .put("kind", "user-abandoned-legacy-upload")
+                .put("at", System.currentTimeMillis())
+                .put("original", record)
+                .put("fingerprint", fingerprint)
+                .put("reason", "owner approval after two additional complete GETs")
+            val auditKey = "manual-review:" + System.currentTimeMillis() +
+                ":" + fingerprint.take(12)
+            // Same SharedPreferences transaction: keep the old record if audit fails.
+            check(prefs(ctx).edit().putString(auditKey, audit.toString())
+                .remove(PENDING).commit()) {
+                "恢复审计保存失败，原记录不应解除"
+            }
+            RexMeeDiagnostics.record("scrape-upload", "legacy-record-abandoned",
+                "asset=" + record.optString("name"))
+            ScrapeUploadResult(true,
+                "已保存人工审核记录并解除旧版上传锁。" +
+                "\n没有删除或上传任何云端文件。请重新扫描作品目录并审核缺失资料补全。")
+        } catch (e: Exception) {
+            RexMeeDiagnostics.record("scrape-upload", "legacy-release-rejected",
+                "reason=" + e.javaClass.simpleName)
+            ScrapeUploadResult(false,
+                "未解除旧记录：" + (e.message ?: "云端无法确认"))
+        } finally {
+            synchronized(QuarkMoveGate.monitor) { QuarkMoveGate.active = false }
+        }
+    }
+
     fun reconcile(ctx: Context, cookie: String?, agent: String?): ScrapeUploadResult {
         val raw = prefs(ctx).getString(PENDING, null)
             ?: return ScrapeUploadResult(false, "没有未决刮削文件")
