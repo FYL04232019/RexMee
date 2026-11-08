@@ -14,7 +14,9 @@ old_bar = (ui/'RexMeeSearchBar.kt').read_text()
 assert 'private val restingBottom = dp(80)' in floating
 assert 'private val keyboardGap = dp(12)' in floating
 assert 'val keyboardShown = imeVisible || hostAlreadyResized || overlap > dp(96)' in floating
-assert 'val baseMargin = if (keyboardShown) keyboardGap else restingBottom' in floating
+assert 'val baseMargin = if (keyboardShown) keyboardGap' in floating
+assert 'else restingBottom + navigationInsetBottom' in floating
+assert 'fun onSystemNavigationInset(bottom: Int)' in floating
 assert 'val desiredMargin = (baseMargin + overlap)' in floating
 assert 'restingBottom + keyboardOverlap' not in floating
 assert 'fun onImeInsets(visible: Boolean, bottom: Int)' in floating

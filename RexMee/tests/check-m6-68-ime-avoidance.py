@@ -25,7 +25,9 @@ assert 'val overlayBottom = screenPosition[1] + view.height' in search
 assert 'val frameOverlap = (overlayBottom - visibleFrame.bottom).coerceAtLeast(0)' in search
 assert 'if (overlap > dp(96)) overlap + keyboardGap else 0' not in search
 assert 'val keyboardShown = imeVisible || hostAlreadyResized || overlap > dp(96)' in search
-assert 'val baseMargin = if (keyboardShown) keyboardGap else restingBottom' in search
+assert 'val baseMargin = if (keyboardShown) keyboardGap' in search
+assert 'else restingBottom + navigationInsetBottom' in search
+assert 'fun onSystemNavigationInset(bottom: Int)' in search
 assert 'val desiredMargin = (baseMargin + overlap)' in search
 assert 'params.bottomMargin = desiredMargin' in search
 assert 'params.height = desiredHeight' in search
