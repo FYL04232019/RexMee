@@ -234,7 +234,9 @@ internal object RexMeeDiagnostics {
         return synchronized(lock) {
             val sizes = (0 until LOG_FILES).map { logFile(it).length() }
             val total = sizes.sum()
-            "运行日志：" + (total / 1024) + " KiB / 32768 KiB" +
+            "运行日志：" + (if (total < 1024) total.toString() + " B"
+                else ((total + 1023) / 1024).toString() + " KiB") +
+                " / 32768 KiB" +
                 "\n滚动文件：" + LOG_FILES + " 个" +
                 "\n崩溃记录：" + (try {
                     crashes().readLines().count { it.isNotBlank() }
