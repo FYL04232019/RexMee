@@ -16,6 +16,7 @@ internal object MediaScrapeExecution {
                  progress: (String) -> Unit): MediaScrapeOutcome {
         val missing = mutableListOf<String>()
         var writes = 0
+        RexMeeDiagnostics.record("scrape", "start", "tmdb=" + item.tmdbId)
         val details = item.scrape?.takeIf { it.id == item.tmdbId } ?: try {
             tmdbToken?.takeIf { it.isNotBlank() }?.let {
                 TmdbMovieScraper.load(item.tmdbId, it)
@@ -27,7 +28,11 @@ internal object MediaScrapeExecution {
         fun snapshot(): ScannedArea = QuarkDualLibraryScanner.scanSelected(
             ScanScope.MEDIA, cookie, agent, cancelled, {}).media
 
-        fun fail(reason: String) = MediaScrapeOutcome(writes, missing, reason)
+        fun fail(reason: String): MediaScrapeOutcome {
+            RexMeeDiagnostics.record("scrape", "stopped",
+                "reason=" + reason.take(500))
+            return MediaScrapeOutcome(writes, missing, reason)
+        }
 
         for ((base, url) in listOf("poster" to details.posterUrl,
                 "fanart" to details.backdropUrl)) {
@@ -97,6 +102,8 @@ internal object MediaScrapeExecution {
             if (!result.verified) return fail("movie.nfo 云端核验未完成：" + result.message)
             writes++
         }
+        RexMeeDiagnostics.record("scrape", "complete",
+            "verified-writes=" + writes + " missing=" + missing.size)
         return MediaScrapeOutcome(writes, missing)
     }
 }

@@ -28,6 +28,7 @@ import com.rexmee.app.core.EmptyFolderReview
 import com.rexmee.app.core.QuarkMediaEmptyFolderCleaner
 import com.rexmee.app.core.ScanScope
 import com.rexmee.app.core.QuarkDualLibraryScanner
+import com.rexmee.app.core.RexMeeDiagnostics
 import com.rexmee.app.core.MediaScrapeNaming
 import com.rexmee.app.core.MediaSidecarPlanner
 import com.rexmee.app.core.TmdbMovieScraper
@@ -1098,6 +1099,7 @@ internal class OrganizeWorkbenchPanel(
         if (!guardIdle() || atHome || activeArea != "Media" ||
             preview.items.isEmpty()) return
         if (hasPending()) {
+            RexMeeDiagnostics.record("organize", "blocked-by-pending")
             RexMeeAlertBuilder(activity).setTitle("整理未执行")
                 .setMessage("有未决云端操作，需先核实")
                 .setPositiveButton("确定", null).show()
@@ -1105,6 +1107,8 @@ internal class OrganizeWorkbenchPanel(
         }
         batchCancel = false
         batchBusy = true
+        RexMeeDiagnostics.record("organize", "confirmed-execution",
+            "approved-items=" + preview.items.size)
         showBatchProgress(BatchPhase.EXECUTE)
         // Same scan invalidation as manual writes. No previous snapshot can
         // authorize another cloud write.
@@ -1223,6 +1227,8 @@ internal class OrganizeWorkbenchPanel(
             WebSettings.getDefaultUserAgent(activity))
         Thread {
             val result = QuarkScrapeAssetUploader.reconcile(ctx, cookie, agent)
+            RexMeeDiagnostics.record("scrape-upload", "manual-reconcile",
+                "verified=" + result.verified)
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 batchBusy = false

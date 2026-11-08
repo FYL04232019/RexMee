@@ -58,8 +58,8 @@ internal object RexMeeDiagnostics {
                 for (i in 0 until LOG_FILES) {
                     val f = logFile(i)
                     if (f.exists() && f.length() > MAX_FILE_BYTES) {
-                        // Drop the invalid oldest segment rather than risk a quota breach.
-                        f.delete()
+                        // Refuse logging rather than exceed the hard cap if deletion fails.
+                        if (!f.delete()) return
                     }
                 }
                 trimCrashes()
@@ -111,7 +111,12 @@ internal object RexMeeDiagnostics {
     fun error(area: String, event: String, throwable: Throwable) {
         record(area, event, "exception=" + throwable.javaClass.name +
             " reason=" + throwable.message.orEmpty())
-        Log.e("RexMeeDiagnostics", area + "/" + event, throwable)
+        Log.e("RexMeeDiagnostics", area + "/" + event + " " +
+            scrub(throwable.message.orEmpty()).take(300))
+        val stack = StringWriter().also {
+            throwable.printStackTrace(PrintWriter(it))
+        }.toString()
+        record(area, event + "-stack", stack.take(1500))
     }
 
     private fun trimCrashes() {
@@ -125,7 +130,7 @@ internal object RexMeeDiagnostics {
                 MAX_CRASH_BYTES) retained.removeAt(0)
         val final = retained.joinToString("\n").toByteArray(Charsets.UTF_8)
         if (final.size > MAX_CRASH_BYTES) f.delete()
-        else f.writeBytes(final + if (final.isNotEmpty()) byteArrayOf(10) else byteArrayOf())
+        else f.writeBytes(final + (if (final.isNotEmpty()) byteArrayOf(10) else byteArrayOf()))
     }
 
     fun saveCrash(thread: Thread, throwable: Throwable) {
