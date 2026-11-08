@@ -59,8 +59,8 @@ assert 'outsideSearchTouch' not in main
 assert 'activeQuarkBrowser?.searchFromFloating(keyword)' in main
 assert 'workbench.filterCurrentResources(keyword)' in main
 assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in main
-assert 'versionCode = 157' in gradle
-assert 'versionName = "0.7.20-m6-93-review-guard"' in gradle
+assert 'versionCode = 158' in gradle
+assert 'versionName = "0.7.21-m6-94-sidecar-integrity"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-70-global-search-interactions.py' in wf
