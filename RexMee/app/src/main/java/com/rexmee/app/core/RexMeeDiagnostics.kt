@@ -191,12 +191,52 @@ internal object RexMeeDiagnostics {
         }
     } catch (_: Exception) { "崩溃记录读取失败，未清除原记录" }
 
+    /**
+     * M6-91: user-approved clearing of app-private diagnostic history only.
+     * Does not touch pending cloud operations, manual-release audit, TMDB
+     * bindings, app settings, or the 24-hour diagnostics unlock timestamp.
+     *
+     * Run files and crash history are independent; caller chooses the scope.
+     * The same lock prevents a concurrent log write/crash capture from racing
+     * with truncation. No diagnostic 'cleared' event is written afterward.
+     */
+    fun clearHistory(clearRunLogs: Boolean, clearCrashReports: Boolean): Boolean {
+        if (!initialized || !unlocked() || (!clearRunLogs && !clearCrashReports)) return false
+        return synchronized(lock) {
+            try {
+                if (clearRunLogs) {
+                    for (i in 0 until LOG_FILES) {
+                        FileOutputStream(logFile(i), false).use { stream ->
+                            stream.fd.sync()
+                        }
+                    }
+                }
+                if (clearCrashReports) {
+                    FileOutputStream(crashes(), false).use { stream ->
+                        stream.fd.sync()
+                    }
+                }
+                val changes = prefs().edit()
+                if (clearRunLogs) changes.putInt("active", 0)
+                if (clearCrashReports) changes.putBoolean("unseen", false)
+                check(changes.commit()) { "诊断状态保存失败" }
+                if (clearRunLogs) active = 0
+                true
+            } catch (_: Exception) {
+                // Do not report success for an incomplete clearing operation.
+                false
+            }
+        }
+    }
+
     fun status(): String {
         if (!initialized) return "日志服务未启动"
         return synchronized(lock) {
             val sizes = (0 until LOG_FILES).map { logFile(it).length() }
             val total = sizes.sum()
-            "运行日志：" + (total / 1024) + " KiB / 32768 KiB" +
+            "运行日志：" + (if (total < 1024) total.toString() + " B"
+                else ((total + 1023) / 1024).toString() + " KiB") +
+                " / 32768 KiB" +
                 "\n滚动文件：" + LOG_FILES + " 个" +
                 "\n崩溃记录：" + (try {
                     crashes().readLines().count { it.isNotBlank() }

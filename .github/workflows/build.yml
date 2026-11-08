@@ -156,6 +156,7 @@ jobs:
           python3 tests/check-m6-88-hidden-diagnostics.py
           python3 tests/check-m6-89-supervised-scrape-resume.py
           python3 tests/check-m6-90-edition-regex-fix.py
+          python3 tests/check-m6-91-settings-diagnostic-clear.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
