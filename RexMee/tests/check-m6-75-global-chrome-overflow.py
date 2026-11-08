@@ -18,7 +18,7 @@ assert 'clipToPadding = false' in shell
 assert 'clipChildren = false' in shell
 assert 'internal class RexMeeChromeLayer' in ui
 assert 'override fun drawChild(canvas: Canvas, child: View, drawingTime: Long)' in ui
-assert 'versionCode = 141' in gradle
-assert 'versionName = "0.7.4-m6-77-chrome-shadow-canvas"' in gradle
+assert 'versionCode = 142' in gradle
+assert 'versionName = "0.7.5-m6-78-edge-to-edge-content"' in gradle
 assert 'REXMEE_CERT_SHA256' in wf
 print('PASS M6-75 corrective: no clipped scroll viewport or chrome regression')

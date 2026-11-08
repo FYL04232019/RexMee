@@ -59,6 +59,7 @@ internal class RexMeeFloatingSearch(
     }
     private val restingBottom = dp(80)
     private val keyboardGap = dp(12)
+    private var navigationInsetBottom = 0
     private val visibleFrame = Rect()
     private val screenPosition = IntArray(2)
     private val decorPosition = IntArray(2)
@@ -97,6 +98,13 @@ internal class RexMeeFloatingSearch(
         view.post { avoidKeyboardOverlap() }
     }
 
+    /** Align the search circle with the AI dock when drawing behind nav bars. */
+    fun onSystemNavigationInset(bottom: Int) {
+        if (navigationInsetBottom == bottom) return
+        navigationInsetBottom = bottom
+        view.post { avoidKeyboardOverlap() }
+    }
+
     private fun avoidKeyboardOverlap() {
         if (view.visibility != View.VISIBLE || view.height <= 0) return
         if (!imeVisible) normalViewportHeight = view.height
@@ -120,7 +128,8 @@ internal class RexMeeFloatingSearch(
         // bottom of the visible area. The previous 80dp resting offset caused
         // the large empty gap in keyboard screenshots. Keep ONLY 12dp there.
         val keyboardShown = imeVisible || hostAlreadyResized || overlap > dp(96)
-        val baseMargin = if (keyboardShown) keyboardGap else restingBottom
+        val baseMargin = if (keyboardShown) keyboardGap
+            else restingBottom + navigationInsetBottom
         // On an overlay/edge-to-edge window add only the real obscured pixels.
         val desiredMargin = (baseMargin + overlap).coerceAtMost(
             (view.height - dp(84)).coerceAtLeast(0))

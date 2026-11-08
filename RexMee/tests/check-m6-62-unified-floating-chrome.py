@@ -27,7 +27,9 @@ assert 'cleanSurfaceShadow(this@MainActivity, 3f)' in top
 # Floating overlays do not reserve a second white toolbar or nav strip.
 assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
 assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
-assert 'setPadding(0, dp(82), 0, dp(152))' in shell  # keep free overflow, extend scroll tail
+assert 'setPadding(0, 0, 0, 0)' in shell  # no viewport reservation
+assert 'addView(scrollStartSpacer, LinearLayout.LayoutParams(-1, dp(82)))' in shell
+assert 'addView(scrollEndSpacer, LinearLayout.LayoutParams(-1, dp(152)))' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in bottom
 assert 'home.addView(header' not in shell and 'home.addView(tabs' not in shell
 assert 'window.navigationBarColor = palette.background' in main
@@ -44,8 +46,8 @@ assert 'showTab(id)' in nav
 for glyph in ('ms_explore','ms_language','ms_cloud','ms_folder','ms_auto_awesome'):
     assert glyph in ui
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 141' in build
-assert 'versionName = "0.7.4-m6-77-chrome-shadow-canvas"' in build
+assert 'versionCode = 142' in build
+assert 'versionName = "0.7.5-m6-78-edge-to-edge-content"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-62-unified-floating-chrome.py' in workflow

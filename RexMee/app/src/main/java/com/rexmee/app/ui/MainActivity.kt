@@ -138,6 +138,8 @@ class MainActivity : Activity() {
     private var gestureStartY = 0f
     private lateinit var aiSettings: AiSettingsStore
     private lateinit var homeScroll: ScrollView
+    private lateinit var scrollStartSpacer: View
+    private lateinit var scrollEndSpacer: View
     private lateinit var loadingOverlay: FrameLayout
     private lateinit var floatingSearch: RexMeeFloatingSearch
     private lateinit var searchBackdropLayer: FrameLayout
@@ -305,6 +307,14 @@ class MainActivity : Activity() {
         palette = RexMeeColors.forDark(dark)
         window.statusBarColor = palette.background
         window.navigationBarColor = palette.background
+        // Native edge-to-edge: app content may draw under system bars. Only
+        // floating controls and the scrollable start/end spacers use insets.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            window.statusBarColor = Color.TRANSPARENT
+            window.navigationBarColor = Color.TRANSPARENT
+            window.isNavigationBarContrastEnforced = false
+        }
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = if (dark) 0 else
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -378,14 +388,28 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
+        // Both spacers are *children of the scroll content*. They can scroll
+        // completely away; the viewport itself reserves no top/bottom strip.
+        // A dynamic page may add more rows to content without moving the tail.
+        scrollStartSpacer = View(this).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        scrollEndSpacer = View(this).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val scrollBody = column().apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(scrollStartSpacer, LinearLayout.LayoutParams(-1, dp(82)))
+            addView(content, LinearLayout.LayoutParams(-1, -2))
+            addView(scrollEndSpacer, LinearLayout.LayoutParams(-1, dp(152)))
+        }
         homeScroll = ScrollView(this).apply {
-            // Reserve comfortable readable insets while drawing behind floating chrome.
-            // Only extend the scrollable tail: page content still paints behind
-            // floating chrome on every screen (no fading or viewport clipping).
-            setPadding(0, dp(82), 0, dp(152))
+            setPadding(0, 0, 0, 0)
             clipToPadding = false
             clipChildren = false
-            addView(content)
+            isFillViewport = false
+            addView(scrollBody, FrameLayout.LayoutParams(-1, -2))
             setBackgroundColor(palette.background)
         }
         val contentHost = FrameLayout(this).apply {
@@ -488,10 +512,40 @@ class MainActivity : Activity() {
         val maxDrawerPx = minOf(dp(320), (resources.displayMetrics.widthPixels * 0.80f).toInt())
         shell.addView(drawer, FrameLayout.LayoutParams(maxDrawerPx, -1, Gravity.START))
         setContentView(shell)
-        if (Build.VERSION.SDK_INT >= 30) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             shell.setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars())
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                // Do not shrink the whole window: scrolling content must be
+                // visible behind the status/navigation bars and floating chrome.
+                view.setPadding(0, 0, 0, 0)
+                val topParams = header.layoutParams as FrameLayout.LayoutParams
+                val topMargin = dp(10) + bars.top
+                if (topParams.topMargin != topMargin) {
+                    topParams.topMargin = topMargin
+                    header.layoutParams = topParams
+                }
+                val bottomParams = tabs.layoutParams as FrameLayout.LayoutParams
+                if (bottomParams.bottomMargin != bars.bottom) {
+                    bottomParams.bottomMargin = bars.bottom
+                    tabs.layoutParams = bottomParams
+                }
+                val startParams = scrollStartSpacer.layoutParams as LinearLayout.LayoutParams
+                val startHeight = dp(82) + bars.top
+                if (startParams.height != startHeight) {
+                    startParams.height = startHeight
+                    scrollStartSpacer.layoutParams = startParams
+                }
+                val endParams = scrollEndSpacer.layoutParams as LinearLayout.LayoutParams
+                val endHeight = dp(152) + bars.bottom
+                if (endParams.height != endHeight) {
+                    endParams.height = endHeight
+                    scrollEndSpacer.layoutParams = endParams
+                }
+                drawer.setPadding(dp(18), dp(16) + bars.top,
+                    dp(18), dp(20) + bars.bottom)
+                organizeSelectionDock.setPadding(dp(18), dp(12),
+                    dp(18), dp(20) + bars.bottom)
+                floatingSearch.onSystemNavigationInset(bars.bottom)
                 floatingSearch.onImeInsets(insets.isVisible(WindowInsets.Type.ime()),
                     insets.getInsets(WindowInsets.Type.ime()).bottom)
                 insets

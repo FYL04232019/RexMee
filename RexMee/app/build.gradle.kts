@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 141
-        versionName = "0.7.4-m6-77-chrome-shadow-canvas"
+        versionCode = 142
+        versionName = "0.7.5-m6-78-edge-to-edge-content"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

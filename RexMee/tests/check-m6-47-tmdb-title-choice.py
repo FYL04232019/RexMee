@@ -92,8 +92,8 @@ assert "title == englishTitle.trim() && releaseYear == confirmed.year" in writer
 assert "checkStep == step" in writer
 for read_only in (titles,rows,sheet,wb,auto,binding):
     assert 'requestMethod = "POST"' not in read_only
-assert "versionCode = 141" in gradle
-assert 'versionName = "0.7.4-m6-77-chrome-shadow-canvas"' in gradle
+assert "versionCode = 142" in gradle
+assert 'versionName = "0.7.5-m6-78-edge-to-edge-content"' in gradle
 assert 'python3 tests/check-m6-47-tmdb-title-choice.py' in wf
 assert "REXMEE_CERT_SHA256" in wf and "apksigner" in wf
 print("PASS M6-47: inline title tap, real TMDB locale choices, selection persistence, verified writer")

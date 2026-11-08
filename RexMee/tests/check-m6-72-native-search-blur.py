@@ -50,8 +50,8 @@ assert 'fun reopenWithoutKeyboard()' in floating
 assert 'spec.submit(value)' in floating
 assert 'selected = spec.id == activeSearchPluginId' in main
 
-assert 'versionCode = 141' in gradle
-assert 'versionName = "0.7.4-m6-77-chrome-shadow-canvas"' in gradle
+assert 'versionCode = 142' in gradle
+assert 'versionName = "0.7.5-m6-78-edge-to-edge-content"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-72-native-search-blur.py' in workflow
