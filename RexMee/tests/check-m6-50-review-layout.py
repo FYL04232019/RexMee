@@ -45,8 +45,8 @@ assert '"匹配分 "' not in picker
 assert "showScrapeReview(preview.copy(items = grouped), token)" in panel
 assert 'requestMethod = "POST"' not in poster + picker + panel
 
-assert "versionCode = 156" in gradle
-assert 'versionName = "0.7.19-m6-92-oss-recovery"' in gradle
+assert "versionCode = 157" in gradle
+assert 'versionName = "0.7.20-m6-93-review-guard"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "python3 tests/check-m6-50-review-layout.py" in workflow
