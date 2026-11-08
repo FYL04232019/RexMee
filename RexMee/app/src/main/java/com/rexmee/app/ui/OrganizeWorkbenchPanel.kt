@@ -1370,9 +1370,15 @@ internal class OrganizeWorkbenchPanel(
 
     /** Two independent full GETs before exposing any abandon confirmation. */
     private fun inspectAbandonLegacyUpload() {
-        if (!guardIdle() ||
-            !QuarkScrapeAssetUploader.hasLegacyStageUnknown(activity.applicationContext))
+        if (!guardIdle()) return
+        // Use the same eligibility rule as the button: M6-92 also permits
+        // cooled pre_accepted uploads, not only stage-less legacy records.
+        if (!QuarkScrapeAssetUploader.hasManuallyReviewable(activity.applicationContext)) {
+            RexMeeAlertBuilder(activity).setTitle("审核条件未满足")
+                .setMessage("未决记录状态已变化或尚未达到人工审核条件。请重新只读核实。")
+                .setPositiveButton("确定", null).show()
             return
+        }
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.PREVIEW)
