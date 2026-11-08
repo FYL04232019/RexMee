@@ -64,8 +64,8 @@ back = main.split("override fun onBackPressed() {",1)[1].split("private fun dp("
 assert back.index("floatingSearch.dismissOneLayer()") < back.index("drawerVisible -> closeDrawer()")
 assert back.index("floatingSearch.dismissOneLayer()") < back.index("webView != null ->")
 
-assert "versionCode = 156" in gradle
-assert 'versionName = "0.7.19-m6-92-oss-recovery"' in gradle
+assert "versionCode = 157" in gradle
+assert 'versionName = "0.7.20-m6-93-review-guard"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "python3 tests/check-m6-73-modal-search.py" in workflow
