@@ -36,7 +36,8 @@ data class MediaCompanionOverview(
     val ambiguous: Int,
     val unassigned: Int,
     val exampleLinks: List<MediaCompanionLink>,
-    val omittedExamples: Int
+    val omittedExamples: Int,
+    val multiVersionGroups: Int = 0
 )
 
 /**
@@ -64,6 +65,12 @@ object MediaCompanionInspector {
         !item.folder && MediaDirectoryRules.video(item.name) && extra.containsMatchIn(stem(item.name))
     private fun primaryVideos(rows: List<ScannedCloudItem>): List<ScannedCloudItem> =
         rows.filter { !it.folder && MediaDirectoryRules.video(it.name) && !isExtraVideo(it) }
+    private fun workKey(item: ScannedCloudItem): String {
+        val identity = MediaNaming.movieIdentity(item.name)
+        return if (identity != null)
+            identity.title.lowercase(Locale.ROOT).trim() + ":" + identity.year
+        else stem(item.name)
+    }
 
     private fun kind(item: ScannedCloudItem): MediaCompanionKind? {
         val lower = item.name.lowercase(Locale.ROOT)
@@ -154,11 +161,15 @@ object MediaCompanionInspector {
         // Even unassigned sidecars in this folder must not be stranded by a solo move.
         val matching = links.filter { it.state == MediaCompanionState.MATCHED && file.path in it.videoPaths }
         val possible = links.filter { it.state != MediaCompanionState.MATCHED || file.path in it.videoPaths }
-        val reason = if (possible.isEmpty()) null else
-            "发现 " + matching.size + " 个明确关联、" +
+        val variants = videos.filter { it.fid != file.fid && workKey(it) == workKey(file) }
+        val blockers = mutableListOf<String>()
+        if (isExtraVideo(file)) blockers.add("预告／花絮不能作为主电影单独整理")
+        if (variants.isNotEmpty()) blockers.add("同作品存在 " + (variants.size + 1) + " 个视频版本，需整组审核")
+        if (possible.isNotEmpty()) blockers.add("发现 " + matching.size + " 个明确关联、" +
             possible.count { it.state == MediaCompanionState.AMBIGUOUS } + " 个归属不明、" +
-            possible.count { it.state == MediaCompanionState.UNASSIGNED } +
-            " 个未归类配套项；禁止单独 Move／Rename，需人工核对整组资源"
+            possible.count { it.state == MediaCompanionState.UNASSIGNED } + " 个未归类配套项")
+        val reason = if (blockers.isEmpty()) null else
+            blockers.joinToString("；") + "；禁止单独 Move／Rename，需人工核对整组资源"
         return MediaCompanionReport(matching.map { it.path }, reason, videos.size, possible)
     }
 
@@ -171,12 +182,15 @@ object MediaCompanionInspector {
         val all = groups.values.flatMap { linksForFolder(it) }
         val ordered = all.sortedWith(compareBy<MediaCompanionLink> { it.state.ordinal }
             .thenBy { it.path.lowercase(Locale.ROOT) })
+        val versionGroups = groups.values.sumOf { rows ->
+            primaryVideos(rows).groupBy { workKey(it) }.values.count { it.size > 1 }
+        }
         val count = maxExamples.coerceIn(0, 100)
         return MediaCompanionOverview(true, "仅基于本次完整 Media 扫描推断文件名关系；并非已刮削或允许写入",
             media.entries.count { !it.folder && MediaDirectoryRules.video(it.name) && !isExtraVideo(it) },
             all.count { it.state == MediaCompanionState.MATCHED },
             all.count { it.state == MediaCompanionState.AMBIGUOUS },
             all.count { it.state == MediaCompanionState.UNASSIGNED },
-            ordered.take(count), (all.size - count).coerceAtLeast(0))
+            ordered.take(count), (all.size - count).coerceAtLeast(0), versionGroups)
     }
 }
