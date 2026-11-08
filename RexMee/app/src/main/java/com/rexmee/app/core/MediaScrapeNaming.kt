@@ -30,55 +30,47 @@ object MediaScrapeNaming {
         return title
     }
 
+    /**
+     * M6-85: a confirmed TMDB work identity is authoritative for the folder and year.
+     * An unstructured source filename is NEVER a reason to drop the matched movie.
+     * Preserve only recognizable release/part/edition tokens; keep originalFilename for audit.
+     */
     fun propose(sourceName: String, tmdbTitle: String,
                 year: Int, tmdbId: Int): ScrapeReadyMovieName {
-        require(year in 1900..2099 && tmdbId > 0) { "必须先确认有效的 TMDB ID 与年份" }
+        require(year in 1900..2099 && tmdbId > 0) { "缺少已经确认的 TMDB 作品身份" }
         val ext = sourceName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        require(ext in video && sourceName.length <= 260) { "不是可识别的单个视频文件" }
-        require(MediaNaming.episodeIdentity(sourceName) == null) { "季集视频不允许按电影整理" }
+        require(ext in video) { "当前文件不是受支持的视频格式" }
         val title = safeTitle(tmdbTitle)
         val folder = title + " (" + year + ") {tmdb-" + tmdbId + "}"
-        require(folder.length <= 190) { "作品文件夹路径过长" }
-        val raw = sourceName.substringBeforeLast('.')
-
-        val ids = idPattern.findAll(raw).toList()
-        require(ids.all { hit ->
-            hit.groupValues[1].ifBlank { hit.groupValues[2] }.toIntOrNull() == tmdbId
-        }) { "原名包含不同的 TMDB ID，请先核对资源身份" }
-        val suffix = if (raw == folder) "" else if (raw.startsWith(folder + " - ")) {
-            raw.removePrefix(folder + " - ").trim()
-        } else {
-            val found = yearToken.find(raw)
-            if (found == null) {
-                require(raw == tmdbTitle || raw == title) {
-                    "原文件名缺少年份，不能可靠拆分片名与发布信息"
-                }
-                ""
-            } else {
-                require(found.value.contains(year.toString())) {
-                    "原文件名年份与人工确认的 TMDB 年份不一致"
-                }
-                idPattern.replace(raw.substring(found.range.last + 1)
-                    .trim(' ', '.', '_', '-'), "").trim(' ', '.', '_', '-')
-            }
+        require(folder.length <= 190) { "作品名称超过网盘允许长度，请人工选择短标题" }
+        val raw = sourceName.substringBeforeLast('.', sourceName)
+        // Old names may have a different year or embedded database ID.
+        // The separately reviewed TMDB choice, not the source string, owns both.
+        val withoutId = idPattern.replace(raw, "").trim()
+        val found = yearToken.find(withoutId)
+        val sourceTail = when {
+            withoutId.startsWith(folder + " - ", true) ->
+                withoutId.substring(folder.length + 3)
+            found != null -> withoutId.substring(found.range.last + 1)
+            else -> withoutId
         }
-        require(suffix.length <= 108 && !invalid.containsMatchIn(suffix) &&
-            suffix.none { it.isISOControl() }) {
-            "版本／发布信息过长或含非法字符，不允许自动丢弃"
-        }
-        require(!parts.containsMatchIn(raw) && !parts.containsMatchIn(suffix)) {
-            "多段电影应先整体识别，不允许单独整理某一段"
-        }
-        require(!extras.containsMatchIn(raw) && !extras.containsMatchIn(suffix)) {
-            "预告片／花絮不能按正片整理"
-        }
-        require(!editions.containsMatchIn(raw) && !editions.containsMatchIn(suffix) &&
-            !raw.contains("{edition-", ignoreCase = true)) {
-            "剪辑版需单独识别 Edition，不能混作普通清晰度版本"
-        }
-        val filename = folder + if (suffix.isBlank()) "." + ext else " - " + suffix + "." + ext
+        // Extract objectively recognizable tags instead of copying a broken filename.
+        val tags = LinkedHashSet<String>()
+        val quality = Regex("(?i)(?:^|[^a-z0-9])(4320p|2160p|1080p|720p|480p|8k|4k|uhd|remux|bluray|blu-ray|bdrip|brrip|web[- .]?dl|webrip|hdtv|dvdrip|hdr10\\+?|hdr|dv|dolby[ ._-]?vision|x264|x265|h264|h265|hevc|av1|10bit|atmos)(?=$|[^a-z0-9])")
+        for (hit in quality.findAll(sourceTail)) tags.add(hit.groupValues[1].replace(' ', '.'))
+        val part = parts.find(raw)?.value?.trim(' ', '.', '_', '-')
+        if (!part.isNullOrBlank()) tags.add(part.uppercase(Locale.ROOT))
+        val extraTag = extras.find(raw)?.value?.trim(' ', '.', '_', '-')
+        if (!extraTag.isNullOrBlank()) tags.add(extraTag.lowercase(Locale.ROOT))
+        val edition = editions.find(raw)?.value?.trim(' ', '.', '_', '-')
+        val editionTag = if (!edition.isNullOrBlank())
+            " {edition-" + safeTitle(edition).take(48) + "}" else ""
+        val version = tags.joinToString(".").take(104)
+        val base = folder + editionTag
+        val stem = base + (if (version.isBlank()) "" else " - " + version)
+        val filename = stem.take(235 - ext.length) + "." + ext
         require(filename.length <= 240) { "规范文件名过长" }
         return ScrapeReadyMovieName(folder, filename,
-            suffix.takeIf { it.isNotEmpty() }, tmdbId, sourceName)
+            version.ifBlank { null }, tmdbId, sourceName)
     }
 }

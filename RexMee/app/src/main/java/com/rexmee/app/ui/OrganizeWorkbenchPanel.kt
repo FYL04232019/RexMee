@@ -29,6 +29,8 @@ import com.rexmee.app.core.QuarkMediaEmptyFolderCleaner
 import com.rexmee.app.core.ScanScope
 import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.MediaScrapeNaming
+import com.rexmee.app.core.MediaSidecarPlanner
+import com.rexmee.app.core.MediaCompanionSelection
 import com.rexmee.app.core.MovieTitleChoice
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkWebSessionReader
@@ -832,6 +834,31 @@ internal class OrganizeWorkbenchPanel(
             .create()
         var dialogActive = true
         val titleChoices = mutableMapOf<String, MovieTitleChoice>()
+        val companionSelections = mutableMapOf<String, MutableSet<String>>()
+        val mediaSnapshot = scanResult?.media
+        fun addCompanionChoices(owner: ScannedCloudItem) {
+            val candidates = mediaSnapshot?.let { MediaSidecarPlanner.candidates(it, owner) }
+                ?: emptyList()
+            if (candidates.isEmpty()) return
+            body.addView(ui.subheading("配套文件 · " + owner.name))
+            val picked = mutableSetOf<String>()
+            companionSelections[owner.fid] = picked
+            for (candidate in candidates) {
+                val check = CheckBox(activity).apply {
+                    text = candidate.kind.label + " · " + candidate.source.name +
+                        "\n" + candidate.reason
+                    textSize = 12f
+                    isEnabled = candidate.selectable
+                    isChecked = candidate.selectable && candidate.suggested
+                    if (isChecked) picked.add(candidate.source.fid)
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) picked.add(candidate.source.fid)
+                        else picked.remove(candidate.source.fid)
+                    }
+                }
+                body.addView(check, LinearLayout.LayoutParams(-1, -2))
+            }
+        }
         val pickers = mutableListOf<Pair<com.rexmee.app.core.MediaAutoReview, TmdbCandidateReview>>()
         dialog.setOnDismissListener {
             dialogActive = false
@@ -855,6 +882,7 @@ internal class OrganizeWorkbenchPanel(
                     titleChoices[item.source.fid] = choice
                 },
                 showDivider = false)
+            addCompanionChoices(item.source)
         }
 
         // New IDs are only suggestions until this same dialog's Confirm action.
@@ -864,6 +892,7 @@ internal class OrganizeWorkbenchPanel(
                 review.source.path, review.hints, review.candidates, token, valid)
             pickers.add(review to picker)
             body.addView(picker.view, LinearLayout.LayoutParams(-1, -2))
+            addCompanionChoices(review.source)
         }
 
         if (preview.skipped.isNotEmpty()) {
@@ -923,8 +952,43 @@ internal class OrganizeWorkbenchPanel(
                             movie, original, choice?.key ?: "original"))
                     }
                     if (approvedItems.isEmpty()) return@setOnClickListener
+                    val used = mutableSetOf<String>()
+                    val grouped = mutableListOf<MediaAutoItem>()
+                    for (item in approvedItems) {
+                        val naming = try {
+                            MediaScrapeNaming.propose(item.source.name, item.title,
+                                item.year, item.tmdbId)
+                        } catch (e: Exception) {
+                            Toast.makeText(activity, e.message ?: "规范命名无法生成",
+                                Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        val candidates = mediaSnapshot?.let {
+                            MediaSidecarPlanner.candidates(it, item.source)
+                        }.orEmpty()
+                        val chosen = companionSelections[item.source.fid].orEmpty()
+                        val associations = candidates.filter {
+                            it.selectable && it.source.fid in chosen
+                        }.map { candidate ->
+                            MediaCompanionSelection(candidate.source,
+                                MediaSidecarPlanner.targetName(naming.filename, candidate),
+                                candidate.kind)
+                        }
+                        if (associations.any { !used.add(it.source.fid) }) {
+                            Toast.makeText(activity, "同一配套文件不能分配给多部电影，请调整勾选",
+                                Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        if (associations.map { it.targetName }.distinct().size !=
+                            associations.size) {
+                            Toast.makeText(activity, "配套文件存在目标重名，请调整选择",
+                                Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        grouped.add(item.copy(companions = associations))
+                    }
                     dialog.dismiss()
-                    startAutoMovies(preview.copy(items = approvedItems))
+                    startAutoMovies(preview.copy(items = grouped))
                 }
             }
         }

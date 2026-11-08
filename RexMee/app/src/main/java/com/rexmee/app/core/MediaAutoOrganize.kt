@@ -18,7 +18,8 @@ internal data class MediaAutoItem(
     val tmdbId: Int,
     val candidate: DiscoveryTitle?,
     val originalTitle: String,
-    val selectedLocale: String = "original"
+    val selectedLocale: String = "original",
+    val companions: List<MediaCompanionSelection> = emptyList()
 )
 internal data class MediaAutoReview(
     val source: ScannedCloudItem,
@@ -324,7 +325,54 @@ internal object MediaAutoOrganize {
                     emit(operation = step.operation)
                 }
                 if (!completedThisFile) return MediaAutoOutcome(finished,
-                    unchanged, writes, true, "单部电影超过最多四步，已停止防止循环")
+                    unchanged, writes, true, "正片超过最多四步，已停止核对")
+                // The already-approved companions are a single logical resource group.
+                // Reuse the same proven one-write engine and GET verification per file.
+                for (companion in item.companions) {
+                    var completedCompanion = false
+                    for (partStep in 0..2) {
+                        if (cancelled()) return MediaAutoOutcome(finished,
+                            unchanged, writes, true, "整组整理已暂停，已完成操作可重新核对")
+                        val area = QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,
+                            cookie, agent, cancelled, {}).media
+                        if (!area.complete || area.rootFid == null)
+                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                                "Media 未完整扫描，配套文件保持原状")
+                        val owner = area.entries.singleOrNull {
+                            it.fid == item.source.fid && it.size == item.source.size && !it.folder
+                        } ?: return MediaAutoOutcome(finished, unchanged, writes, true,
+                            "正片身份变化，请重新审核整组")
+                        val sidecar = area.entries.singleOrNull {
+                            it.fid == companion.source.fid &&
+                                it.size == companion.source.size && !it.folder
+                        } ?: return MediaAutoOutcome(finished, unchanged, writes, true,
+                            "配套文件身份变化，请重新审核整组")
+                        if (partStep == 0 && sidecar != companion.source)
+                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                                "配套文件与审核时的路径不同，请重新审核：" + sidecar.name)
+                        val step = try {
+                            QuarkMediaMaintainer.prepareCompanion(ctx, area, owner,
+                                sidecar, companion.targetName, item.title, item.year)
+                        } catch (e: Exception) {
+                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                                "配套文件核对失败：" + (e.message ?: "请重新审核"))
+                        }
+                        if (step.operation == null) {
+                            completedCompanion = true
+                            break
+                        }
+                        if (partStep == 2) break
+                        progress("整理配套：" + sidecar.name + " · " + step.operation)
+                        val outcome = QuarkMediaMaintainer.executeCompanion(ctx, area,
+                            owner, sidecar, companion.targetName, item.title, item.year,
+                            true, cookie, agent)
+                        if (!outcome.verified) return MediaAutoOutcome(finished,
+                            unchanged, writes, true, "配套文件操作未核实：" + outcome.message)
+                        writes++
+                    }
+                    if (!completedCompanion) return MediaAutoOutcome(finished,
+                        unchanged, writes, true, "配套文件整理未完成，请重新扫描核对")
+                }
             }
             return MediaAutoOutcome(finished, unchanged, writes, false,
                 "自动整理批次完成；其余未匹配或有配套文件的资源仍待核对")
