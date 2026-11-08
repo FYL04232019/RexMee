@@ -78,7 +78,7 @@ internal object TmdbMovieScraper {
     }
     /** Kodi-compatible XML; Jellyfin and Emby can read these standard fields. */
     fun movieNfo(metadata: TmdbMovieMetadata, namingTitle: String,
-                 confirmedYear: Int, hasPoster: Boolean, hasFanart: Boolean): String {
+                 confirmedYear: Int, posterName: String?, fanartName: String?): String {
         require(metadata.id > 0 && confirmedYear in 1900..2099)
         fun value(key: String, data: String): String =
             if (data.isBlank()) "" else "  <$key>" + escape(data) + "</$key>\n"
@@ -105,8 +105,10 @@ internal object TmdbMovieScraper {
                 append("  <actor><name>").append(escape(it))
                     .append("</name></actor>\n")
             }
-            if (hasPoster) append("  <thumb aspect=\"poster\">poster.jpg</thumb>\n")
-            if (hasFanart) append("  <fanart><thumb>fanart.jpg</thumb></fanart>\n")
+            if (posterName != null) append("  <thumb aspect=\"poster\">")
+                .append(escape(posterName)).append("</thumb>\n")
+            if (fanartName != null) append("  <fanart><thumb>")
+                .append(escape(fanartName)).append("</thumb></fanart>\n")
             append("</movie>\n")
         }
     }

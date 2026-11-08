@@ -274,13 +274,17 @@ internal object MediaAutoOrganize {
                                 return MediaAutoOutcome(finished, unchanged, writes,
                                     true, "现有 TMDB 绑定与预览不一致，停止")
                             if (previous == null) {
-                                if (bindings.hasStoredIdentity(file.fid))
-                                    return MediaAutoOutcome(finished, unchanged, writes,
-                                        true, "旧 TMDB 绑定失效，禁止自动覆盖")
-                                // Batch confirmation explicitly approves this
-                                // exact unique movie ID in the displayed preview.
-                                bindings.save(file, item.candidate,
-                                    item.title, item.selectedLocale)
+                                // Re-review is permitted when the same FID/size
+                                // has an obsolete local path binding.
+                                if (bindings.hasStoredIdentity(file.fid)) {
+                                    if (!bindings.replaceAfterReview(file, item.candidate,
+                                            item.title, item.selectedLocale))
+                                        return MediaAutoOutcome(finished, unchanged, writes,
+                                            true, "原绑定文件身份无法核实，需核对云端 FID")
+                                } else {
+                                    bindings.save(file, item.candidate,
+                                        item.title, item.selectedLocale)
+                                }
                             }
                         }
                         val current = bindings.read(file)

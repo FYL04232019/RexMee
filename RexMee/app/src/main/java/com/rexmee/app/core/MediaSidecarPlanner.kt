@@ -72,7 +72,8 @@ internal object MediaSidecarPlanner {
                 MediaSidecarKind.SCREENSHOT, MediaSidecarKind.FOLDER)
             val isOtherPrimary = !row.folder && MediaDirectoryRules.video(row.name) &&
                 category != MediaSidecarKind.EXTRA
-            val selected = !isOtherPrimary && (explicit || singleMovie)
+            val selected = !isOtherPrimary && category != MediaSidecarKind.OTHER &&
+                (explicit || singleMovie)
             MediaSidecarCandidate(row, category, selected,
                 when {
                     isOtherPrimary -> "同目录其他视频，需单独匹配作品"

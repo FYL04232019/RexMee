@@ -61,6 +61,34 @@ internal class MediaMovieBindingStore(context: Context) {
         }
     }
 
+
+    /**
+     * Only after a user-selected TMDB candidate: repair a stale FID/path binding.
+     * The old record is journaled locally, never silently discarded.
+     */
+    fun replaceAfterReview(file: ScannedCloudItem, match: DiscoveryTitle,
+                           naming: String, locale: String): Boolean {
+        val oldRaw = prefs.getString(key(file.fid), null) ?: return false
+        val old = try { JSONObject(oldRaw) } catch (_: Exception) { return false }
+        if (old.optString("fid") != file.fid ||
+            old.optLong("size", -1) != file.size || file.size == null ||
+            match.mediaType != "movie" || match.id <= 0 ||
+            match.year.toIntOrNull() !in 1900..2099 ||
+            naming.isBlank() || naming.length > 180) return false
+        val updated = JSONObject().put("fid", file.fid)
+            .put("name", file.name).put("path", file.path)
+            .put("parentFid", file.parentFid).put("size", file.size)
+            .put("tmdbId", match.id).put("year", match.year.toInt())
+            .put("title", match.title.take(180))
+            .put("originalTitle", match.originalTitle.take(180))
+            .put("namingTitle", naming).put("namingLocale", locale.take(64))
+            .put("verifiedAt", System.currentTimeMillis())
+            .put("revisedAfterHumanReview", true)
+        val historyKey = "review-history:" + file.fid + ":" + System.currentTimeMillis()
+        return prefs.edit().putString(historyKey, oldRaw)
+            .putString(key(file.fid), updated.toString()).commit()
+    }
+
     /** The named option was explicitly chosen in the same batch approval.
      * Never replace the TMDB ID, year, FID, file or size. */
     fun chooseNaming(file: ScannedCloudItem, expectedId: Int, expectedYear: Int,
