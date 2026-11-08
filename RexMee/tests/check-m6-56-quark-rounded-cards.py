@@ -53,8 +53,8 @@ assert 'updateDriveFolderToolbar(item, folderTitle, root)' in main
 # No new cloud writes or altered signing policy.
 assert 'requestMethod = "POST"' not in quark
 assert 'requestMethod = "DELETE"' not in quark
-assert 'versionCode = 157' in gradle
-assert 'versionName = "0.7.20-m6-93-review-guard"' in gradle
+assert 'versionCode = 158' in gradle
+assert 'versionName = "0.7.21-m6-94-sidecar-integrity"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
