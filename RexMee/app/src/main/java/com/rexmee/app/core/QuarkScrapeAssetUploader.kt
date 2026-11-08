@@ -142,23 +142,56 @@ internal object QuarkScrapeAssetUploader {
         check(media.complete && !media.rootFid.isNullOrBlank()) { "Media GET 不完整" }
         return media
     }
+    /** GET-only pending upload reconciliation; no repeat POST or blind unlock. */
     private fun verify(ctx: Context, record: JSONObject,
                        cookie: String?, agent: String?): ScrapeUploadResult {
+        val stage = record.optString("stage").ifBlank { "旧版记录（阶段未知）" }
+        val path = record.optString("path")
         return try {
             val media = snapshot(cookie, agent)
-            check(media.rootFid == record.getString("root"))
-            val matches = media.entries.filter { it.parentFid == record.getString("parent") &&
-                it.path == record.getString("path") &&
-                it.name == record.getString("name") && !it.folder &&
-                it.size == record.getLong("size") &&
-                (record.optString("fid").isBlank() ||
-                    it.fid == record.optString("fid")) }
-            check(matches.size == 1) { "尚未在网盘 GET 中核实唯一同名同大小文件" }
-            check(prefs(ctx).edit().remove(PENDING).commit())
-            ScrapeUploadResult(true, "云端已核实：" + record.getString("name"))
+            check(media.rootFid == record.getString("root")) {
+                "Media 根目录身份发生变化"
+            }
+            val parent = record.getString("parent")
+            val name = record.getString("name")
+            val bytes = record.getLong("size")
+            val folder = media.entries.singleOrNull {
+                it.folder && it.fid == parent
+            } ?: throw IllegalStateException("未找到上传时记录的目标目录 FID")
+            check(path == folder.path + "/" + name) {
+                "记录的目标路径与当前目标目录不一致"
+            }
+            val siblings = media.entries.filter {
+                !it.folder && it.parentFid == parent &&
+                    it.name.equals(name, ignoreCase = true)
+            }
+            val exact = siblings.filter {
+                it.name == name && it.path == path && it.size == bytes
+            }
+            check(exact.size == 1) {
+                when {
+                    siblings.isEmpty() -> "目标目录 GET 未发现同名文件（并不证明上传请求未发生）"
+                    siblings.any { it.size != bytes } ->
+                        "GET 发现同名文件，但大小与上传记录不一致"
+                    siblings.any { it.name != name } ->
+                        "GET 发现名称大小写不同的文件，需人工核对"
+                    else -> "GET 未能确认唯一的同名同大小文件"
+                }
+            }
+            val expectedFid = record.optString("fid")
+            check(expectedFid.isBlank() || exact.single().fid == expectedFid) {
+                "GET 发现同名同大小文件，但 FID 与上传完成记录不同"
+            }
+            check(prefs(ctx).edit().remove(PENDING).commit()) {
+                "云端文件已找到，但清除本地未决记录失败"
+            }
+            ScrapeUploadResult(true,
+                "已在原目标目录 GET 核实：" + name + "；FID 与大小已核对")
         } catch (e: Exception) {
-            ScrapeUploadResult(false, (e.message ?: "未完成核验") +
-                "；保留上传记录，不重复创建；在整理恢复中只读核对")
+            ScrapeUploadResult(false,
+                "未决文件：" + path.take(350) + "\n上传阶段：" + stage +
+                    "\n核实结果：" + (e.message ?: "云端读取或本地状态异常") +
+                    "\n保留记录，仅允许再次只读核实；不自动重传、清锁或覆盖")
         }
     }
 
@@ -196,6 +229,7 @@ internal object QuarkScrapeAssetUploader {
             .put("parent", folder.fid).put("name", name)
             .put("path", folder.path + "/" + name)
             .put("size", data.size).put("startedAt", System.currentTimeMillis())
+            .put("stage", "upload_intent")
         synchronized(QuarkMoveGate.monitor) {
             if (QuarkMoveGate.active || hasPending(ctx) ||
                 QuarkMediaMaintainer.hasPending(ctx))
@@ -227,14 +261,19 @@ internal object QuarkScrapeAssetUploader {
                 task.length in 1..500)
             val ossUrl = URL("https://$bucket.$region.aliyuncs.com/$objectKey")
             val fileId = info.optString("fid")
+            // upload/pre may return a provisional FID, not final cloud proof.
             if (QuarkDriveBrowser.validFolderId(fileId))
-                record.put("fid", fileId)
-            record.put("task_id", task)
+                record.put("pre_fid", fileId)
+            record.put("task_id", task).put("stage", "pre_accepted")
             check(prefs(ctx).edit().putString(PENDING, record.toString()).commit())
             val fast = quark("update/hash", JSONObject().put("task_id", task)
                 .put("md5", hex(digest("MD5", data)))
                 .put("sha1", hex(digest("SHA-1", data))), cookie, agent)
                 .optJSONObject("data")?.optBoolean("finish") == true
+            if (fast) {
+                record.put("stage", "hash_accepted")
+                check(prefs(ctx).edit().putString(PENDING, record.toString()).commit())
+            }
             if (!fast) {
                 val partSize = pre.optJSONObject("metadata")?.optInt("part_size", 4194304)
                     ?.coerceIn(64 * 1024, 8 * 1024 * 1024) ?: 4194304
@@ -278,16 +317,18 @@ internal object QuarkScrapeAssetUploader {
                 oss(URL(ossUrl.toString() + "?uploadId=" + uploadId),
                     "POST", xml, "application/xml", signature.key, signature.time,
                     xmlMd5, callback)
+                record.put("stage", "oss_accepted")
+                check(prefs(ctx).edit().putString(PENDING, record.toString()).commit())
             }
             val finish = quark("upload/finish", JSONObject()
                 .put("task_id", task).put("obj_key", objectKey), cookie, agent)
                 .optJSONObject("data") ?: throw IllegalStateException("完成上传没有返回状态")
             check(finish.optBoolean("finish")) { "夸克尚未确认上传完成" }
             val finalId = finish.optString("fid")
-            if (QuarkDriveBrowser.validFolderId(finalId)) {
+            if (QuarkDriveBrowser.validFolderId(finalId))
                 record.put("fid", finalId)
-                check(prefs(ctx).edit().putString(PENDING, record.toString()).commit())
-            }
+            record.put("stage", "finish_accepted")
+            check(prefs(ctx).edit().putString(PENDING, record.toString()).commit())
             for (attempt in 0..2) {
                 val verified = verify(ctx, record, cookie, agent)
                 if (verified.verified) return verified
