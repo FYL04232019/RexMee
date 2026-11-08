@@ -23,14 +23,15 @@ for token in ['fun propose(', 'fun safeTitle(', '{tmdb-', ' - ',
               '原文件名缺少年份', 'sourceName', 'originalFilename']:
     assert token in naming, token
 for token in ['fun inspect(', 'safeForSingleVideoWrite', 'srt', 'ass', 'mka',
-              'nfo', 'poster', 'bdmv', 'video_ts', 'parts']:
+              'nfo', 'poster', 'BDMV', 'VIDEO_TS', 'parts']:
     assert token in companions, token
 for token in ['MediaMovieBindingStore(ctx).read(file)',
-              'MediaScrapeNaming.propose(', 'MediaCompanionInspector.inspect(area, file)',
-              'companions.safeForSingleVideoWrite', 'record.getInt("tmdbId")',
+              'MediaScrapeNaming.propose(', 'record.getInt("tmdbId")',
               'migrateVerified(', '"tmdbId", tmdbId',
               'QuarkDualLibraryScanner.scanSelected(', 'putString(PENDING, r.toString()).commit()']:
     assert token in maint,token
+assert 'MediaCompanionInspector.inspect(area, file)' not in maint
+assert 'companions.safeForSingleVideoWrite' not in maint
 assert 'MediaMovieBindingStore(ctx).importVerifiedPublication(' in publish
 assert 'LibraryMovieBindingStore(ctx).read(draft.source)' in publish
 assert 'MediaScrapeNaming.propose(' in plan and 'MediaScrapeNaming.propose(' in organ
@@ -52,4 +53,4 @@ assert m and int(m.group(1)) >= 89
 assert 'versionName = "' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-scrape-identity.py' in wf
-print('PASS M6-26: metadata-first movie naming, TMDB identity migration, sidecar guards')
+print('PASS M6-26: metadata-first movie naming, TMDB identity migration, companion inventory without organizing gates')

@@ -115,11 +115,7 @@ internal object MediaAutoOrganize {
                 skipped.add(file.path + "：非安全单部电影，需人工处理")
                 continue
             }
-            val companions = MediaCompanionInspector.inspect(media, file)
-            if (!companions.safeForSingleVideoWrite) {
-                skipped.add(file.path + "：" + companions.reason.orEmpty())
-                continue
-            }
+            // Companion inventory is descriptive, never a TMDB matching precondition.
             val bound: MediaMovieMatch? = bindings.read(file)
             if (bound == null && bindings.hasStoredIdentity(file.fid)) {
                 skipped.add(file.path + "：已有 TMDB 绑定与当前文件不一致，禁止自动覆盖")

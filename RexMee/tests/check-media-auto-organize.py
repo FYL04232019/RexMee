@@ -16,7 +16,6 @@ for token in [
     'MediaAutoMovieQuery.rank(byId.values, hints)',
     'reviews.add(MediaAutoReview(file, hints,',
     'MediaNaming.episodeIdentity(file.name) == null',
-    'MediaCompanionInspector.inspect(media, file)',
     'QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,',
     'file != item.source',
     'QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year)',
@@ -42,13 +41,15 @@ for token in [
     'batchStop.visibility = View.GONE',
 ]:
     assert token in wb, token
+assert 'if (!companions.safeForSingleVideoWrite)' not in core
+assert 'MediaCompanionInspector.inspect(media, file)' not in core
 assert 'requestMethod = "POST"' not in core
 assert '/file/move' not in core and '/file/rename' not in core
 assert 'private fun executeStep(' in writer and 'private fun verify(' in writer
 assert 'if (hasPending(ctx) || otherPending(ctx))' in writer
 assert 'fun reconcile(' in writer
-assert 'versionCode = 147' in gradle
-assert 'versionName = "0.7.10-m6-84-companion-links"' in gradle
+assert 'versionCode = 148' in gradle
+assert 'versionName = "0.7.11-m6-82-restored"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-auto-organize.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf

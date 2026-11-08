@@ -44,8 +44,8 @@ for part in (
 ): assert part in ui, part
 assert 'updateBatchProgress(BatchPhase.EXECUTE, message)' not in ui
 assert 'batchCard' not in ui and 'batchStatus' not in ui
-assert 'versionCode = 147' in gradle
-assert 'versionName = "0.7.10-m6-84-companion-links"' in gradle
+assert 'versionCode = 148' in gradle
+assert 'versionName = "0.7.11-m6-82-restored"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-53-object-progress.py' in wf

@@ -172,7 +172,6 @@ object QuarkMediaMaintainer {
         val work = matchingFolders.single()
         need(work.folder && work.path == workPath,
             "同名目标不是标准作品文件夹")
-        val companions = MediaCompanionInspector.inspect(area, file)
         val conflictAtWork = area.entries.any {
             it.parentFid == work.fid && it.name == file.name && it.fid != file.fid
         }
@@ -182,16 +181,12 @@ object QuarkMediaMaintainer {
         need(!conflictAtWork && !newNameConflict,
             "作品文件夹存在同名文件，禁止覆盖或创建第二份")
         if (file.parentFid != work.fid) {
-            need(companions.safeForSingleVideoWrite,
-                companions.reason ?: "检测到配套文件，拒绝孤立 Move")
             return MediaMaintainStep(
             "move", file.path, workPath + "/" + file.name,
             title, releaseYear, folder, targetName,
             work.fid, work.fid, "将同一 FID 的文件移入标准作品目录（不会复制或删除）"
             )
         }
-        need(file.name == targetName || companions.safeForSingleVideoWrite,
-            companions.reason ?: "存在关联配套文件，禁止只重命名视频")
         if (file.name != targetName) return MediaMaintainStep(
             "rename", file.path, workPath + "/" + targetName,
             title, releaseYear, folder, targetName,
