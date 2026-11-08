@@ -39,7 +39,7 @@ check('no success button',
       'more = ui.action("重试加载")' in panel and
       'ui.action("加载更多")' not in panel)
 check('provider empty page prevents loop',
-      'autoLoadPaused = response.titles.isEmpty() && page <= maxPage' in panel)
+      'autoLoadPaused = uniqueTitles.isEmpty() && page <= maxPage' in panel)
 check('search and floating chrome intact',
       'launchDiscoveryResourceSearch(title)' in main and
       'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main)
