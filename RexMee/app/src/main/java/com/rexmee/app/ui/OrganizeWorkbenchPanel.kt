@@ -1016,14 +1016,22 @@ internal class OrganizeWorkbenchPanel(
                 batchBusy = false
                 hideBatchProgress()
                 if (batchCancel || atHome || activeArea != "Media") return@runOnUiThread
+                // A bad filename or layout error must not terminate the process.
+                try {
                 val body = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), dp(6), dp(12), dp(8))
                 }
                 val snapshot = scanResult?.media
                 for (item in enriched) {
-                    val name = MediaScrapeNaming.propose(item.source.name,
-                        item.title, item.year, item.tmdbId)
+                    val name = try {
+                        MediaScrapeNaming.propose(item.source.name,
+                            item.title, item.year, item.tmdbId)
+                    } catch (e: Exception) {
+                        throw IllegalArgumentException(
+                            "文件 " + item.source.name.take(100) +
+                                " 的目标命名无法生成：" + (e.message ?: "需人工核对"), e)
+                    }
                     val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
                     body.addView(ui.subheading(item.title + " (" + item.year + ")"))
                     body.addView(ui.caption("TMDB #" + item.tmdbId +
@@ -1061,8 +1069,27 @@ internal class OrganizeWorkbenchPanel(
                 RexMeeAlertBuilder(activity).setTitle("整理与刮削审核")
                     .setView(scroll).setNegativeButton("取消", null)
                     .setPositiveButton("确认执行") { _, _ ->
-                        startAutoMovies(preview.copy(items = enriched))
+                        try {
+                            startAutoMovies(preview.copy(items = enriched))
+                        } catch (e: Exception) {
+                            android.util.Log.e("RexMeeOrganize",
+                                "M6-87 confirmed review action failed", e)
+                            RexMeeAlertBuilder(activity).setTitle("整理未执行")
+                                .setMessage("确认后发生本机异常；请核实当前云端状态。" +
+                                    "\n错误：" + e.javaClass.simpleName + " · " +
+                                    (e.message ?: "未知 UI 异常"))
+                                .setPositiveButton("确定", null).show()
+                        }
                     }.show()
+                } catch (e: Exception) {
+                    android.util.Log.e("RexMeeOrganize",
+                        "M6-87 scrape review render failed", e)
+                    RexMeeAlertBuilder(activity).setTitle("预览审核异常")
+                        .setMessage("审核界面未能显示；没有由该界面发起网盘写入。" +
+                            "\n错误：" + e.javaClass.simpleName + " · " +
+                            (e.message ?: "无法生成审核内容"))
+                        .setPositiveButton("确定", null).show()
+                }
             }
         }.start()
     }
@@ -1203,7 +1230,11 @@ internal class OrganizeWorkbenchPanel(
                 RexMeeAlertBuilder(activity).setTitle(
                     if (result.verified) "刮削文件已核实" else "刮削上传仍待核实")
                     .setMessage(result.message)
-                    .setPositiveButton("确定", null).show()
+                    .setNegativeButton("关闭", null)
+                    .setPositiveButton(
+                        if (result.verified) "确定" else "再次只读核实") { _, _ ->
+                        if (!result.verified) recoverScrapeUpload()
+                    }.show()
             }
         }.start()
     }
