@@ -27,6 +27,10 @@ internal object QuarkScrapeAssetUploader {
     private const val QUARK = "https://drive-pc.quark.cn/1/clouddrive/file/"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     fun hasPending(ctx: Context) = !prefs(ctx).getString(PENDING, null).isNullOrBlank()
+    fun hasLegacyStageUnknown(ctx: Context): Boolean {
+        val raw = prefs(ctx).getString(PENDING, null) ?: return false
+        return try { legacySafe(JSONObject(raw)) } catch (_: Exception) { false }
+    }
 
     private fun digest(algorithm: String, bytes: ByteArray): ByteArray =
         MessageDigest.getInstance(algorithm).digest(bytes)
