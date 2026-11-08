@@ -29,6 +29,9 @@ import com.rexmee.app.core.QuarkMediaEmptyFolderCleaner
 import com.rexmee.app.core.ScanScope
 import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.MediaScrapeNaming
+import com.rexmee.app.core.MediaCompanionInspector
+import com.rexmee.app.core.MediaCompanionLink
+import com.rexmee.app.core.MediaCompanionState
 import com.rexmee.app.core.MovieTitleChoice
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkWebSessionReader
@@ -390,6 +393,9 @@ internal class OrganizeWorkbenchPanel(
                         add("整理", com.rexmee.app.R.drawable.ms_auto_mode) {
                             organizeSelectedResources()
                         }
+                        add("伴随文件", com.rexmee.app.R.drawable.ms_info) {
+                            showCompanionAssociations(item)
+                        }
                     }
                     if (returner.canReturn(item))
                         add("下架回 Library", com.rexmee.app.R.drawable.ms_move_to_inbox) {
@@ -558,6 +564,7 @@ internal class OrganizeWorkbenchPanel(
                 // Preserve the original M6-34 all-Media automation as a separate entry.
                 option("自动整理电影（全库预览）") { previewAutoMovies() }
                 option("清理空目录") { previewEmptyFolders() }
+                option("核对伴随文件（只读）") { showCompanionAssociations() }
             }
             option("刷新当前库（只读）") { scanCurrent() }
             option("扫描全部（跨库操作前）") { scanBoth() }
@@ -568,6 +575,8 @@ internal class OrganizeWorkbenchPanel(
                     option("上架至 Media") { openOperation(Operation.PUBLISH) }
                 option("保全／限制状态") { openOperation(Operation.CARE) }
             } else {
+                if (MediaDirectoryRules.video(file.name))
+                    option("核对伴随文件（只读）") { showCompanionAssociations(file) }
                 if (returner.canReturn(file))
                     option("下架回 Library") { openOperation(Operation.RETURN) }
             }
@@ -578,6 +587,66 @@ internal class OrganizeWorkbenchPanel(
         }
         if (hasPending()) option("核实未决操作（只读）") { openRecovery() }
         showOptions(if (file == null) "整理 · 更多操作" else file.name, options)
+    }
+
+
+    /**
+     * Read-only snapshot report: this action never scans with write rights,
+     * guesses a unique owner for shared images, or modifies any cloud file.
+     */
+    private fun showCompanionAssociations(file: ScannedCloudItem? = null) {
+        if (!guardIdle() || atHome || activeArea != "Media") return
+        val area = scanResult?.media
+        fun line(link: MediaCompanionLink): String {
+            val state = when (link.state) {
+                MediaCompanionState.MATCHED -> "已关联（待审核）"
+                MediaCompanionState.AMBIGUOUS -> "归属不明"
+                MediaCompanionState.UNASSIGNED -> "未找到对应视频"
+            }
+            return "· " + link.kind.display + " · " + state + "\n" +
+                link.path + (if (link.videoPaths.size == 1) "\n  → " + link.videoPaths[0]
+                    else if (link.videoPaths.size > 1)
+                        "\n  候选视频 " + link.videoPaths.size + " 个"
+                    else "") + "\n"
+        }
+        val message = when {
+            area == null || !area.complete || area.rootFid == null ->
+                "请先完整扫描 Media；不完整或尚未扫描的结果不能用于文件关联。"
+            file != null && (file.area != "Media" || file.folder ||
+                !MediaDirectoryRules.video(file.name) ||
+                area.entries.count { it == file } != 1) ->
+                "所选视频与完整扫描不一致，请先刷新 Media。"
+            file != null -> {
+                val result = MediaCompanionInspector.inspect(area, file)
+                buildString {
+                    append("视频：").append(file.name).append("\n同目录主视频：")
+                        .append(result.sameFolderVideos).append('\n')
+                    append(result.reason ?: "没有识别到同目录伴随项；这不代表文件已完成刮削。")
+                        .append("\n\n")
+                    result.links.take(35).forEach { append(line(it)) }
+                    if (result.links.size > 35)
+                        append("还有 ").append(result.links.size - 35)
+                            .append(" 项未展开，请核对源目录。")
+                }
+            }
+            else -> {
+                val report = MediaCompanionInspector.summarize(area, 35)
+                buildString {
+                    append(report.message).append("\n主视频：").append(report.videos)
+                        .append("\n文件名关联：").append(report.matched)
+                        .append("\n归属不明：").append(report.ambiguous)
+                        .append("\n未匹配：").append(report.unassigned)
+                        .append("\n\n")
+                    report.exampleLinks.forEach { append(line(it)) }
+                    if (report.omittedExamples > 0)
+                        append("还有 ").append(report.omittedExamples)
+                            .append(" 项未展开；统计已覆盖本次完整扫描。")
+                }
+            }
+        }
+        RexMeeAlertBuilder(activity).setTitle("Media · 伴随文件关联（只读）")
+            .setMessage(message)
+            .setPositiveButton("确定", null).show()
     }
 
     /** Fresh independent Media scan; no cached snapshot authorizes deletion. */
