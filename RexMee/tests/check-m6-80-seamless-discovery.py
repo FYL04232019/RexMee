@@ -49,8 +49,8 @@ assert 'observer.removeOnScrollChangedListener(scrollListener)' in panel
 assert 'more = ui.action("重试加载")' in panel
 assert 'if (!valid(id)) return@runOnUiThread' in panel
 assert 'launchDiscoveryResourceSearch(title)' in main
-assert 'versionCode = 150' in gradle
-assert 'versionName = "0.7.13-m6-86-lossless-naming"' in gradle
+assert 'versionCode = 151' in gradle
+assert 'versionName = "0.7.14-m6-87-scrape-recovery"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
