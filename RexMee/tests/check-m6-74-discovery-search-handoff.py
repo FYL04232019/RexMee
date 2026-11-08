@@ -38,8 +38,8 @@ assert screen.index("val pendingQuery = pendingDiscoveryResourceSearch") > scree
 assert "siteBrowserBusySink = loadingSink().also { it(true) }" in main
 
 assert "spec.submit(value)" in floating
-assert "versionCode = 156" in gradle
-assert 'versionName = "0.7.19-m6-92-oss-recovery"' in gradle
+assert "versionCode = 157" in gradle
+assert 'versionName = "0.7.20-m6-93-review-guard"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
