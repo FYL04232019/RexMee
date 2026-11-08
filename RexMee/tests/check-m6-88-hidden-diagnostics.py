@@ -38,8 +38,8 @@ assert 'if (resultCode == RESULT_OK && uri != null &&' in main
 assert 'RexMeeDiagnostics.record("scrape-upload", "intent-persisted"' in uploader
 assert 'RexMeeDiagnostics.record("scrape-upload", "get-pending"' in uploader
 assert 'RexMeeDiagnostics.record("scrape", "stopped"' in scrape
-assert 'versionCode = 157' in gradle
-assert 'versionName = "0.7.20-m6-93-review-guard"' in gradle
+assert 'versionCode = 158' in gradle
+assert 'versionName = "0.7.21-m6-94-sidecar-integrity"' in gradle
 assert 'variant.enable = false' in gradle
 assert 'QuarkScrapeAssetUploader.hasPending' not in diagnostics
 assert 'remove(PENDING)' not in diagnostics
