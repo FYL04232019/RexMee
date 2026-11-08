@@ -185,9 +185,12 @@ internal object QuarkScrapeAssetUploader {
             check(prefs(ctx).edit().remove(PENDING).commit()) {
                 "云端文件已找到，但清除本地未决记录失败"
             }
+            RexMeeDiagnostics.record("scrape-upload", "get-verified", "asset=" + name)
             ScrapeUploadResult(true,
                 "已在原目标目录 GET 核实：" + name + "；FID 与大小已核对")
         } catch (e: Exception) {
+            RexMeeDiagnostics.record("scrape-upload", "get-pending",
+                "stage=" + stage + " cause=" + e.javaClass.simpleName)
             ScrapeUploadResult(false,
                 "未决文件：" + path.take(350) + "\n上传阶段：" + stage +
                     "\n核实结果：" + (e.message ?: "云端读取或本地状态异常") +
@@ -239,6 +242,8 @@ internal object QuarkScrapeAssetUploader {
                 QuarkMoveGate.active = false
                 return ScrapeUploadResult(false, "无法持久化防重记录")
             }
+            RexMeeDiagnostics.record("scrape-upload", "intent-persisted",
+                "asset=" + name + " size=" + data.size)
         }
         try {
             val now = System.currentTimeMillis()
@@ -329,14 +334,17 @@ internal object QuarkScrapeAssetUploader {
                 record.put("fid", finalId)
             record.put("stage", "finish_accepted")
             check(prefs(ctx).edit().putString(PENDING, record.toString()).commit())
+            RexMeeDiagnostics.record("scrape-upload", "finish-accepted", "asset=" + name)
             for (attempt in 0..2) {
                 val verified = verify(ctx, record, cookie, agent)
                 if (verified.verified) return verified
                 if (attempt < 2) Thread.sleep(800)
             }
+            RexMeeDiagnostics.record("scrape-upload", "get-not-verified", "asset=" + name)
             return ScrapeUploadResult(false, "上传返回成功，但尚未在云端读取到文件；保留核验记录")
         } catch (e: Exception) {
-            return ScrapeUploadResult(false, "上传未能核实：" +
+            RexMeeDiagnostics.error("scrape-upload", "upload-exception", e)
+            return ScrapeUploadResult(false, "上传未能核实："
                 (e.message ?: "网络或接口响应不确定") + "；保留防重锁，不重复 POST")
         } finally {
             synchronized(QuarkMoveGate.monitor) { QuarkMoveGate.active = false }

@@ -84,8 +84,8 @@ assert 'handler.cancel()' in auth
 assert 'flatActionButton(activity' in auth
 gradle=(r/"app/build.gradle.kts").read_text()
 workflow=(r.parent/".github/workflows/build.yml").read_text()
-assert "versionCode = 151" in gradle
-assert 'versionName = "0.7.14-m6-87-scrape-recovery"' in gradle
+assert "versionCode = 152" in gradle
+assert 'versionName = "0.7.15-m6-88-hidden-diagnostics"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

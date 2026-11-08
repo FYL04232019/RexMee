@@ -89,6 +89,7 @@ import com.rexmee.app.storage.AccountStore
 import com.rexmee.app.storage.AiSettingsStore
 import com.rexmee.app.storage.NavigationPreferences
 import com.rexmee.app.storage.DiscoverySettingsStore
+import com.rexmee.app.core.RexMeeDiagnostics
 import com.rexmee.app.core.RexMeeDestinations
 import com.rexmee.app.core.NavigationConfig
 import com.rexmee.app.core.NavigationPolicy
@@ -107,6 +108,9 @@ class MainActivity : Activity() {
     private var activeSearchPluginId = ""
     private val pluginImportRequestCode = 3501
     private val drivePluginImportRequestCode = 3502
+    private val diagnosticExportRequestCode = 3503
+    private var versionTapCount = 0
+    private var lastVersionTapAt = 0L
     private lateinit var home: LinearLayout
     private lateinit var browser: LinearLayout
     private lateinit var tabs: RexMeeShadowHost
@@ -238,6 +242,9 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptCookie(true)
         buildShell()
         showTab(navigationConfig.startTab)
+        RexMeeDiagnostics.record("activity", "created", "MainActivity")
+        if (RexMeeDiagnostics.unlocked() && RexMeeDiagnostics.hasUnseenCrash())
+            showPreviousCrash()
     }
 
     override fun onPause() {
@@ -269,6 +276,7 @@ class MainActivity : Activity() {
         stopSiteDetailCheck()
         closeBrowser()
         store.close()
+        RexMeeDiagnostics.record("activity", "destroyed", "MainActivity")
         super.onDestroy()
     }
 
@@ -907,9 +915,9 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    /** No diagnostics entry is shown to an ordinary user. */
     @Suppress("DEPRECATION")
     private fun showAbout() {
-        // Use installed APK metadata rather than a frozen release label.
         val installed = try { packageManager.getPackageInfo(packageName, 0) }
             catch (_: Exception) { null }
         val version = installed?.versionName ?: "未知"
@@ -919,19 +927,105 @@ class MainActivity : Activity() {
         val type = if ((applicationInfo.flags and
                 android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
             "Debug" else "Release"
-        val details = "RexMee\nResources × Media\n\n" +
-            "资源发现、网盘管理与媒体整理。\n\n" +
-            "版本：" + version + " (" + code + ")\n" +
-            "应用标识：" + packageName + "\n" +
-            "构建类型：" + type + "\n" +
-            "更新渠道：GitHub"
-        RexMeeAlertBuilder(this).setTitle("关于")
-            .setMessage(details)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(10), dp(22), dp(12))
+        }
+        val intro = TextView(this).apply {
+            text = "RexMee\nResources × Media\n\n资源发现、网盘管理与媒体整理。"
+            setPadding(0, dp(4), 0, dp(12))
+        }
+        box.addView(intro)
+        val versionLine = TextView(this).apply {
+            text = "版本：" + version + " (" + code + ")"
+            setPadding(0, dp(8), 0, dp(8))
+            isClickable = true
+            isFocusable = true
+        }
+        box.addView(versionLine)
+        box.addView(TextView(this).apply {
+            text = "应用标识：" + packageName + "\n构建类型：" + type +
+                "\n更新渠道：GitHub"
+            setPadding(0, dp(6), 0, dp(4))
+        })
+        val dialog = RexMeeAlertBuilder(this).setTitle("关于")
+            .setView(box)
             .setNeutralButton("版本更新") { _, _ ->
                 startActivity(Intent(Intent.ACTION_VIEW,
                     android.net.Uri.parse("https://github.com/FYL04232019/RexMee/releases")))
             }
+            .setPositiveButton("关闭", null).create()
+        versionLine.setOnClickListener {
+            val now = android.os.SystemClock.elapsedRealtime()
+            versionTapCount = if (now - lastVersionTapAt <= 2000) versionTapCount + 1 else 1
+            lastVersionTapAt = now
+            if (versionTapCount >= 5) {
+                versionTapCount = 0
+                RexMeeDiagnostics.unlockForOneDay()
+                RexMeeDiagnostics.record("diagnostics", "unlocked", "expires-in=24h")
+                dialog.dismiss()
+                Toast.makeText(this, "调试入口已临时解锁 24 小时",
+                    Toast.LENGTH_SHORT).show()
+                if (RexMeeDiagnostics.hasUnseenCrash()) showPreviousCrash()
+                else showDiagnostics()
+            }
+        }
+        dialog.show()
+    }
+
+    /** Crash details stay hidden until the version-tap gate is unlocked. */
+    private fun showPreviousCrash() {
+        if (!RexMeeDiagnostics.unlocked() || isFinishing || isDestroyed) return
+        RexMeeAlertBuilder(this).setTitle("检测到上一次异常退出")
+            .setMessage(RexMeeDiagnostics.crashSummary().take(15000))
+            .setNegativeButton("关闭") { _, _ ->
+                RexMeeDiagnostics.markCrashSeen()
+            }
+            .setPositiveButton("调试信息") { _, _ ->
+                RexMeeDiagnostics.markCrashSeen()
+                showDiagnostics()
+            }.show()
+    }
+
+    private fun showDiagnostics() {
+        if (!RexMeeDiagnostics.unlocked()) return
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(10))
+        }
+        body.addView(TextView(this).apply {
+            text = RexMeeDiagnostics.status() +
+                "\n\n运行日志（最近事件）：\n" + RexMeeDiagnostics.recent()
+            textSize = 12f
+            setTextIsSelectable(true)
+        })
+        RexMeeAlertBuilder(this).setTitle("调试信息")
+            .setView(body)
+            .setNeutralButton("导出 TXT") { _, _ -> requestDiagnosticsExport() }
+            .setNegativeButton("崩溃报告") { _, _ ->
+                if (RexMeeDiagnostics.unlocked()) {
+                    RexMeeAlertBuilder(this).setTitle("崩溃报告")
+                        .setMessage(RexMeeDiagnostics.crashSummary().take(24000))
+                        .setNegativeButton("返回") { _, _ -> showDiagnostics() }
+                        .setPositiveButton("关闭", null).show()
+                }
+            }
             .setPositiveButton("关闭", null).show()
+    }
+
+    private fun requestDiagnosticsExport() {
+        if (!RexMeeDiagnostics.unlocked()) return
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE, "RexMee-debug-latest.txt")
+        }
+        try { startActivityForResult(intent, diagnosticExportRequestCode) }
+        catch (e: Exception) {
+            RexMeeDiagnostics.error("diagnostics", "export-picker-failed", e)
+            Toast.makeText(this, "无法打开保存位置：" + e.javaClass.simpleName,
+                Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showTab(index: Int) {
@@ -1041,14 +1135,18 @@ class MainActivity : Activity() {
     }
 
         private fun showSettings() {
+        val entries = mutableListOf("导航布局与默认启动页", "外观主题",
+            "TMDB 数据源", "全部功能", "关于")
+        if (RexMeeDiagnostics.unlocked()) entries.add("调试信息")
         RexMeeDialogs.options(this, "RexMee 设置",
-            arrayOf("导航布局与默认启动页", "外观主题", "TMDB 数据源", "全部功能", "关于")) { choice ->
+            entries.toTypedArray()) { choice ->
             when (choice) {
                 0 -> showNavigationSettings()
                 1 -> showThemeSettings()
                 2 -> showTmdbSettings()
                 3 -> showAllFeatures()
                 4 -> showAbout()
+                5 -> if (RexMeeDiagnostics.unlocked()) showDiagnostics()
             }
         }
     }
@@ -1720,6 +1818,29 @@ class MainActivity : Activity() {
     @Deprecated("Android SAF result compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == diagnosticExportRequestCode) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null &&
+                RexMeeDiagnostics.unlocked()) {
+                Thread {
+                    val message = try {
+                        contentResolver.openOutputStream(uri, "w")?.use {
+                            RexMeeDiagnostics.exportTo(it)
+                        } ?: throw IllegalStateException("文件输出流不可用")
+                        RexMeeDiagnostics.record("diagnostics", "export-success")
+                        "诊断日志已导出"
+                    } catch (e: Exception) {
+                        RexMeeDiagnostics.error("diagnostics", "export-failed", e)
+                        "导出失败：" + e.javaClass.simpleName
+                    }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed)
+                            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    }
+                }.start()
+            }
+            return
+        }
         if (requestCode == drivePluginImportRequestCode) {
             if (resultCode == RESULT_OK) handleDrivePluginImport(data)
             return
