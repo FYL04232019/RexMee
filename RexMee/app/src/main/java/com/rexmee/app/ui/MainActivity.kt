@@ -993,13 +993,24 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(8), dp(14), dp(10))
         }
+        val clearAction = TextView(this).apply {
+            text = "清空诊断记录"
+            textSize = 14f
+            setTextColor(palette.accent)
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(14))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "选择并清空运行日志或崩溃报告"
+        }
+        body.addView(clearAction)
         body.addView(TextView(this).apply {
             text = RexMeeDiagnostics.status() +
                 "\n\n运行日志（最近事件）：\n" + RexMeeDiagnostics.recent()
             textSize = 12f
             setTextIsSelectable(true)
         })
-        RexMeeAlertBuilder(this).setTitle("调试信息")
+        val dialog = RexMeeAlertBuilder(this).setTitle("调试信息")
             .setView(body)
             .setNeutralButton("导出 TXT") { _, _ -> requestDiagnosticsExport() }
             .setNegativeButton("崩溃报告") { _, _ ->
@@ -1010,7 +1021,36 @@ class MainActivity : Activity() {
                         .setPositiveButton("关闭", null).show()
                 }
             }
-            .setPositiveButton("关闭", null).show()
+            .setPositiveButton("关闭", null).create()
+        clearAction.setOnClickListener {
+            if (!RexMeeDiagnostics.unlocked()) return@setOnClickListener
+            RexMeeDialogs.options(this, "清空诊断记录",
+                arrayOf("仅清空运行日志", "仅清空崩溃报告", "全部清空")) { choice ->
+                val runs = choice == 0 || choice == 2
+                val crashes = choice == 1 || choice == 2
+                val summary = when (choice) {
+                    0 -> "运行日志（5 个轮转文件）"
+                    1 -> "崩溃历史（最多 10 条）"
+                    else -> "运行日志与崩溃历史"
+                }
+                RexMeeAlertBuilder(this).setTitle("确认清空？")
+                    .setMessage("将永久清空" + summary +
+                        "。不会清理网盘未决操作、上传恢复审计或应用配置。此操作不可撤销。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("确认清空") { _, _ ->
+                        val success = RexMeeDiagnostics.clearHistory(runs, crashes)
+                        if (success) {
+                            dialog.dismiss()
+                            showDiagnostics()
+                        } else {
+                            RexMeeAlertBuilder(this).setTitle("清空未完成")
+                                .setMessage("诊断记录清空失败或未完全完成，请重新打开调试信息检查。网盘恢复记录未受影响。")
+                                .setPositiveButton("确定", null).show()
+                        }
+                    }.show()
+            }
+        }
+        dialog.show()
     }
 
     private fun requestDiagnosticsExport() {
@@ -1134,9 +1174,10 @@ class MainActivity : Activity() {
         }
     }
 
-        private fun showSettings() {
+    private fun showSettings() {
+        // "全部功能" and "关于" already have permanent sidebar entries.
         val entries = mutableListOf("导航布局与默认启动页", "外观主题",
-            "TMDB 数据源", "全部功能", "关于")
+            "TMDB 数据源")
         if (RexMeeDiagnostics.unlocked()) entries.add("调试信息")
         RexMeeDialogs.options(this, "RexMee 设置",
             entries.toTypedArray()) { choice ->
@@ -1144,9 +1185,7 @@ class MainActivity : Activity() {
                 0 -> showNavigationSettings()
                 1 -> showThemeSettings()
                 2 -> showTmdbSettings()
-                3 -> showAllFeatures()
-                4 -> showAbout()
-                5 -> if (RexMeeDiagnostics.unlocked()) showDiagnostics()
+                3 -> if (RexMeeDiagnostics.unlocked()) showDiagnostics()
             }
         }
     }
