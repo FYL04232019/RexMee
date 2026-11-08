@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""M6-90: strict Android ICU regexp compatibility for edition tag extraction."""
+from pathlib import Path
+import re
+r = Path(__file__).resolve().parents[1]
+n = (r / "app/src/main/java/com/rexmee/app/core/MediaScrapeNaming.kt").read_text()
+ui = (r / "app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text()
+jvm = (r / "app/src/test/java/com/rexmee/app/core/MediaM690Test.kt").read_text()
+# Android ICU rejects unescaped literal closing '}'. JVM may silently accept it.
+# Literal delimiters in character classes work on both engines.
+assert 'Regex("[{]edition-[^{}]{1,80}[}]", RegexOption.IGNORE_CASE)' in n
+assert r'\\{edition-[^{}]{1,80}}' not in n
+pattern = re.compile(r'[{]edition-[^{}]{1,80}[}]', re.I)
+assert pattern.search('Film.2024.{edition-Extended-Cut}.BluRay')
+assert pattern.search('Film.2024.{EDITION-Director-Cut}.BluRay')
+assert not pattern.search('Film.2024.{edition-}')
+assert not pattern.search('Film.2024.{edition-no-closing')
+assert 'MediaScrapeNaming.propose(' in ui
+assert 'editionTagDoesNotCrashInitializerAndRemainsStable' in jvm
+assert 'noEditionTagStillPreservesReleaseSuffix' in jvm
+assert 'namedEditionIsPromotedWithoutDroppingCodecOrGroup' in jvm
+assert 'versionCode = 154' in (r/'app/build.gradle.kts').read_text()
+assert 'versionName = "0.7.17-m6-90-edition-regex-fix"' in (r/'app/build.gradle.kts').read_text()
+print("PASS M6-90: Android-compatible literal braces, no init crash, suffix preservation")

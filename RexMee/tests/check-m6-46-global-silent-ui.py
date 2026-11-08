@@ -82,8 +82,8 @@ assert "setAcceptThirdPartyCookies(site, false)" in auth
 assert "handler.cancel()" in auth
 assert "site.loadUrl(target)" in auth
 
-assert "versionCode = 153" in gradle
-assert 'versionName = "0.7.16-m6-89-scrape-resume"' in gradle
+assert "versionCode = 154" in gradle
+assert 'versionName = "0.7.17-m6-90-edition-regex-fix"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

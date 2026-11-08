@@ -36,7 +36,9 @@ object MediaScrapeNaming {
     private val standardTags = Regex(
         "(?i)(?<![a-z0-9])(blu[-._ ]?ray|web[-._ ]?dl|web[-._ ]?rip|h[-._ ]?264|h[-._ ]?265)(?![a-z0-9])"
     )
-    private val editionId = Regex("\\{edition-[^{}]{1,80}}", RegexOption.IGNORE_CASE)
+    // Android ICU treats an unmatched literal closing brace as a PatternSyntaxException.
+    // Use character classes for both literal braces: [{] ... [}].
+    private val editionId = Regex("[{]edition-[^{}]{1,80}[}]", RegexOption.IGNORE_CASE)
 
     private fun normalizeKnownTokens(raw: String): String = standardTags.replace(raw) { hit ->
         when (hit.value.lowercase(Locale.ROOT).replace(Regex("[ ._-]"), "")) {
