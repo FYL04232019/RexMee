@@ -68,6 +68,17 @@ class MediaCompanionInspectorTest {
             .safeForSingleVideoWrite)
     }
 
+    @Test fun trailerAndMultipleVersionsCannotBeMovedAlone() {
+        val primary = file("Example (2024).mkv", "primary")
+        val trailer = file("Example (2024)-trailer.mp4", "trailer")
+        val variant = file("Example (2024).2160p.mkv", "variant")
+        val area = snapshot(primary, trailer, variant)
+        assertFalse(MediaCompanionInspector.inspect(area, trailer).safeForSingleVideoWrite)
+        assertFalse(MediaCompanionInspector.inspect(area, primary).safeForSingleVideoWrite)
+        assertFalse(MediaCompanionInspector.inspect(area, variant).safeForSingleVideoWrite)
+        assertEquals(1, MediaCompanionInspector.summarize(area).multiVersionGroups)
+    }
+
     @Test fun noSidecarsRemainEligibleAndOrphansStayUnassigned() {
         val video = file("Example (2024).mkv")
         assertTrue(MediaCompanionInspector.inspect(snapshot(video), video).safeForSingleVideoWrite)
