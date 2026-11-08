@@ -46,8 +46,8 @@ assert 'cleanSurfaceShadow(context, 1.5f)' in hub
 assert 'cleanSurfaceShadow(context, 1.5f)' in search
 assert 'clipChildren = false' in shell and 'clipToPadding = false' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
-assert 'versionCode = 155' in gradle
-assert 'versionName = "0.7.18-m6-91-settings-diagnostics-clear"' in gradle
+assert 'versionCode = 156' in gradle
+assert 'versionName = "0.7.19-m6-92-oss-recovery"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow
 print('PASS M6-64: script-style double shadows hosted by parent, unchanged palette and geometry')

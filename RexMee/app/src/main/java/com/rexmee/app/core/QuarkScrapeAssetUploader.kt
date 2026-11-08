@@ -27,6 +27,12 @@ internal object QuarkScrapeAssetUploader {
     private const val QUARK = "https://drive-pc.quark.cn/1/clouddrive/file/"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     fun hasPending(ctx: Context) = !prefs(ctx).getString(PENDING, null).isNullOrBlank()
+    fun hasManuallyReviewable(ctx: Context): Boolean {
+        val raw = prefs(ctx).getString(PENDING, null) ?: return false
+        return try { manuallyReviewable(JSONObject(raw)) }
+            catch (_: Exception) { false }
+    }
+
     fun hasLegacyStageUnknown(ctx: Context): Boolean {
         val raw = prefs(ctx).getString(PENDING, null) ?: return false
         return try { legacySafe(JSONObject(raw)) } catch (_: Exception) { false }
@@ -38,6 +44,50 @@ internal object QuarkScrapeAssetUploader {
         "%02x".format(it.toInt() and 0xff)
     }
     private fun b64(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
+
+    /** Only an allowlisted OSS XML code is retained, never a raw error body. */
+    internal fun safeOssErrorCode(raw: String): String =
+        Regex("<Code>\\s*([A-Za-z][A-Za-z0-9_]{0,63})\\s*</Code>")
+            .find(raw.take(4096))?.groupValues?.get(1) ?: "unreported"
+
+    private class OssRejected(val httpStatus: Int, val ossCode: String) :
+        IllegalStateException("OSS HTTP " + httpStatus + " (" + ossCode +
+            ")；保留核验锁，不重复上传")
+
+    private fun trustedOssHost(host: String, bucket: String): Boolean =
+        Regex("^[a-z0-9-]{2,80}$").matches(bucket) &&
+            (Regex("^" + Regex.escape(bucket) +
+                "\\.oss-[a-z0-9-]+\\.aliyuncs\\.com$").matches(host) ||
+             Regex("^" + Regex.escape(bucket) +
+                "\\.(?:[a-z0-9-]+\\.)?pds\\.quark\\.cn$").matches(host))
+
+    /** Prefer a server-supplied upload endpoint over a guessed region host. */
+    private fun ossEndpoint(info: JSONObject, bucket: String, region: String,
+                            objectKey: String): Pair<URL, String> {
+        val supplied = info.optString("upload_url").trim()
+        val host = if (supplied.isNotEmpty()) {
+            val original = URL(if (supplied.contains("://")) supplied
+                else "https://" + supplied)
+            check(original.protocol in setOf("https", "http") &&
+                original.port == -1 &&
+                (original.path.isEmpty() || original.path == "/") &&
+                original.query == null && original.ref == null &&
+                original.userInfo == null) { "夸克预上传返回了不可信的上传地址" }
+            val candidate = original.host.lowercase(Locale.ROOT)
+            if (candidate.startsWith(bucket + ".")) candidate
+            else bucket + "." + candidate
+        } else bucket + "." + region + ".aliyuncs.com"
+        check(trustedOssHost(host, bucket)) {
+            "夸克预上传返回了不支持的 OSS 域名，未发起写入"
+        }
+        val family = when {
+            host.endsWith(".pds.quark.cn") -> "quark-pds"
+            supplied.isNotEmpty() -> "supplied-aliyun"
+            else -> "fallback-region"
+        }
+        return URL("https://" + host + "/" + objectKey) to family
+    }
+
     private fun date(): String = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'",
         Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT") }.format(Date())
 
@@ -93,7 +143,9 @@ internal object QuarkScrapeAssetUploader {
                     mime: String, auth: String, time: String,
                     md5: String?, callback: String?): Pair<Int, String?> {
         check(url.protocol == "https" && url.port == -1 &&
-            Regex("^[a-z0-9-]+\\.oss-[a-z0-9-]+\\.aliyuncs\\.com$").matches(url.host))
+            (Regex("^[a-z0-9-]+\\.oss-[a-z0-9-]+\\.aliyuncs\\.com$").matches(url.host) ||
+             Regex("^[a-z0-9-]+\\.(?:[a-z0-9-]+\\.)?pds\\.quark\\.cn$")
+                 .matches(url.host)))
         val conn = (url.openConnection() as HttpsURLConnection).apply {
             requestMethod = method
             instanceFollowRedirects = false
@@ -111,7 +163,18 @@ internal object QuarkScrapeAssetUploader {
         return try {
             conn.outputStream.use { it.write(bytes) }
             val response = conn.responseCode
-            check(response in 200..299) { "OSS 未确认文件分片，保留核验锁" }
+            if (response !in 200..299) {
+                val code = try {
+                    val text = conn.errorStream?.use { stream ->
+                        val raw = ByteArray(4096)
+                        val count = stream.read(raw)
+                        if (count > 0) String(raw, 0, count, Charsets.UTF_8) else ""
+                    }.orEmpty()
+                    safeOssErrorCode(text)
+                } catch (_: Exception) { "unreported" }
+                // Do not persist the error XML: it can contain signature material.
+                throw OssRejected(response, code)
+            }
             response to conn.getHeaderField("ETag")
         } finally { conn.disconnect() }
     }
@@ -231,6 +294,23 @@ internal object QuarkScrapeAssetUploader {
             record.optLong("size", -1L) > 0
     }
 
+    /**
+     * A pre_accepted record can survive a failed/unknown first OSS PUT even
+     * though no finish was sent. It is reviewable only after a cooling period.
+     * A read-only GET is not proof that no upload request was ever accepted.
+     */
+    private fun manuallyReviewable(record: JSONObject): Boolean {
+        if (legacySafe(record)) return true
+        val stage = record.optString("stage")
+        val startedAt = record.optLong("startedAt", 0L)
+        val elapsed = System.currentTimeMillis() - startedAt
+        if (stage != "pre_accepted" || startedAt <= 0 ||
+            elapsed < 10L * 60 * 1000 || record.optString("task_id").isBlank())
+            return false
+        val clone = JSONObject(record.toString()).put("stage", "")
+        return legacySafe(clone)
+    }
+
     private fun legacyMissingInCompleteGet(record: JSONObject,
                                            cookie: String?, agent: String?): String {
         val media = snapshot(cookie, agent) // requires complete, authoritative full GET
@@ -267,8 +347,9 @@ internal object QuarkScrapeAssetUploader {
         val record = try { JSONObject(raw) } catch (_: Exception) {
             return LegacyReleaseReview(false, "", "旧记录损坏，必须保留待核验")
         }
-        if (!legacySafe(record)) return LegacyReleaseReview(false, "",
-            "非旧版阶段未知记录，或目标信息不符合安全规则，禁止人工解除")
+        if (!manuallyReviewable(record)) return LegacyReleaseReview(false, "",
+            "仅阶段未知的旧记录或至少 10 分钟前的 pre_accepted 上传可进入人工审核；"
+                + "其余上传阶段继续保持核验锁")
         if (QuarkMoveGate.active || QuarkMediaMaintainer.hasPending(ctx))
             return LegacyReleaseReview(false, "", "存在其他正在执行或未决的云端操作")
         return try {
@@ -282,7 +363,8 @@ internal object QuarkScrapeAssetUploader {
             RexMeeDiagnostics.record("scrape-upload", "legacy-release-review-ready",
                 "asset=" + record.optString("name"))
             LegacyReleaseReview(true, pendingFingerprint(raw),
-                "旧版上传阶段：未知\n未决文件：" + record.optString("path") +
+                "上传阶段：" + record.optString("stage").ifBlank { "旧版记录（未知）" } +
+                "\n未决文件：" + record.optString("path") +
                 "\n两次完整 Media GET 均未在原目标目录发现同名文件。" +
                 "\n这不证明旧上传从未发生。确认后仅放弃本机旧未决记录，" +
                 "不会删除云端文件，也不会立即上传；后续补全必须重新扫描、重新审核。" +
@@ -309,7 +391,7 @@ internal object QuarkScrapeAssetUploader {
         val record = try { JSONObject(raw) } catch (_: Exception) {
             return ScrapeUploadResult(false, "旧记录损坏，禁止解除")
         }
-        if (!legacySafe(record) || pendingFingerprint(raw) != fingerprint)
+        if (!manuallyReviewable(record) || pendingFingerprint(raw) != fingerprint)
             return ScrapeUploadResult(false, "审核对象已变化，必须重新核实")
         synchronized(QuarkMoveGate.monitor) {
             if (QuarkMoveGate.active || QuarkMediaMaintainer.hasPending(ctx))
@@ -419,7 +501,9 @@ internal object QuarkScrapeAssetUploader {
                 Regex("^[a-zA-Z0-9_./-]{2,512}$").matches(objectKey) &&
                 uploadId.length in 1..500 && !uploadId.contains('&') &&
                 task.length in 1..500)
-            val ossUrl = URL("https://$bucket.$region.aliyuncs.com/$objectKey")
+            val (ossUrl, ossFamily) = ossEndpoint(info, bucket, region, objectKey)
+            RexMeeDiagnostics.record("scrape-upload", "oss-endpoint",
+                "family=" + ossFamily)
             val fileId = info.optString("fid")
             // upload/pre may return a provisional FID, not final cloud proof.
             if (QuarkDriveBrowser.validFolderId(fileId))
@@ -498,6 +582,16 @@ internal object QuarkScrapeAssetUploader {
             RexMeeDiagnostics.record("scrape-upload", "get-not-verified", "asset=" + name)
             return ScrapeUploadResult(false, "上传返回成功，但尚未在云端读取到文件；保留核验记录")
         } catch (e: Exception) {
+            if (e is OssRejected) {
+                // Persist an evidence-only server rejection; do not retry this task.
+                record.put("lastFailureKind", "oss_http_rejected")
+                    .put("lastHttpStatus", e.httpStatus)
+                    .put("lastOssCode", e.ossCode)
+                prefs(ctx).edit().putString(PENDING, record.toString()).commit()
+                RexMeeDiagnostics.record("scrape-upload", "oss-http-rejected",
+                    "status=" + e.httpStatus + " code=" + e.ossCode +
+                    " stage=" + record.optString("stage"))
+            }
             RexMeeDiagnostics.error("scrape-upload", "upload-exception", e)
             return ScrapeUploadResult(false, "上传未能核实：" +
                 (e.message ?: "网络或接口响应不确定") + "；保留防重锁，不重复 POST")
