@@ -1028,7 +1028,9 @@ internal class OrganizeWorkbenchPanel(
                     body.addView(ui.subheading(item.title + " (" + item.year + ")"))
                     body.addView(ui.caption("TMDB #" + item.tmdbId +
                         "\n正片：" + item.source.path + "\n目标：" +
-                        folder + "/" + name.filename))
+                        folder + "/" + name.filename +
+                        (if (name.reviewNotes.isEmpty()) "" else
+                            "\n命名审核提示：" + name.reviewNotes.joinToString("；"))))
                     if (item.companions.isNotEmpty()) {
                         body.addView(ui.caption("已有配套文件：\n" +
                             item.companions.joinToString("\n") {
