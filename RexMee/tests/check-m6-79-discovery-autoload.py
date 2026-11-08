@@ -31,7 +31,7 @@ check('stale response gate', 'if (!valid(id)) return@runOnUiThread' in panel)
 check('category resets request and scroll',
       'ticket++; loading = false; autoLoadPaused = false' in panel and
       'viewport.scrollTo(0, 0)' in panel)
-check('same page append', 'append(response.titles, id)' in panel)
+check('same page append', 'append(uniqueTitles)' in panel)
 check('queues after layout',
       'viewport.post { if (valid(id)) maybeLoadNextPage() }' in panel)
 check('no success button', 
@@ -44,8 +44,8 @@ check('search and floating chrome intact',
       'launchDiscoveryResourceSearch(title)' in main and
       'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main)
 check('stable release and fixed signing',
-      'versionCode = 143' in gradle and
-      'versionName = "0.7.6-m6-79-discovery-autoload"' in gradle and
+      'versionCode = 144' in gradle and
+      'versionName = "0.7.7-m6-80-seamless-discovery"' in gradle and
       'applicationId = "com.rexmee.app"' in gradle and
       'beforeVariants(selector().withBuildType("debug"))' in gradle and
       'REXMEE_CERT_SHA256' in workflow and

@@ -35,6 +35,12 @@ internal class DiscoveryPanel(private val activity: Activity,
     private var ticket = 0
     private var loading = false
     private var autoLoadPaused = false
+    // IDs can overlap between TMDB pages as the popularity order shifts.
+    private val seenTitles = HashSet<String>()
+    private var openRow: LinearLayout? = null
+    private var openRowCount = 0
+    // Earlier page posters must stay eligible while the next page is fetched.
+    private var posterGeneration = 0
     private var scrollListenerAttached = false
     private val scrollListener = ViewTreeObserver.OnScrollChangedListener { maybeLoadNextPage() }
     private var page = 1
@@ -43,12 +49,14 @@ internal class DiscoveryPanel(private val activity: Activity,
     private lateinit var status: TextView
     private lateinit var results: LinearLayout
     private lateinit var more: View
+    private lateinit var paginationLoading: View
     private fun dp(n: Int) = (n * activity.resources.displayMetrics.density + .5f).toInt()
     private fun valid(id: Int) = !disposed && id == ticket &&
         !activity.isFinishing && !activity.isDestroyed
     fun dispose() {
         disposed = true
         ticket++
+        posterGeneration++
         if (scrollListenerAttached) {
             val observer = viewport.viewTreeObserver
             if (observer.isAlive) observer.removeOnScrollChangedListener(scrollListener)
@@ -91,6 +99,11 @@ internal class DiscoveryPanel(private val activity: Activity,
                         category = c
                         page = 1; maxPage = 1
                         ticket++; loading = false; autoLoadPaused = false
+                        posterGeneration++
+                        seenTitles.clear()
+                        openRow = null
+                        openRowCount = 0
+                        paginationLoading.visibility = View.GONE
                         viewport.scrollTo(0, 0)
                         results.removeAllViews()
                         for (i in 0 until categories.childCount) {
@@ -114,6 +127,17 @@ internal class DiscoveryPanel(private val activity: Activity,
         })
         results = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         panel.addView(results)
+        paginationLoading = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            isClickable = false
+            isFocusable = false
+            setPadding(0, dp(12), 0, dp(12))
+            addView(inlineLoadingSpinner(activity, colors),
+                LinearLayout.LayoutParams(dp(24), dp(24)))
+        }
+        panel.addView(paginationLoading, LinearLayout.LayoutParams(-1, -2))
         // Success uses infinite scroll; only an error exposes manual retry.
         more = ui.action("重试加载") {
             autoLoadPaused = false
@@ -132,6 +156,7 @@ internal class DiscoveryPanel(private val activity: Activity,
         status.visibility = View.GONE
         onBusyChanged(false)
         results.removeAllViews()
+        paginationLoading.visibility = View.GONE
         more.visibility = View.GONE
     }
 
@@ -139,8 +164,11 @@ internal class DiscoveryPanel(private val activity: Activity,
         if (disposed || loading || !store.configured() || page > maxPage || page > 20) return
         val token = try { store.token() } catch (_: Exception) { setup(); return }
         val p = page; val c = category; val id = ++ticket
+        val firstPage = p == 1
         loading = true
-        onBusyChanged(true)
+        // Keep already visible posters in place during subsequent page loads.
+        if (firstPage) onBusyChanged(true)
+        else paginationLoading.visibility = View.VISIBLE
         status.text = ""
         status.visibility = View.GONE
         more.visibility = View.GONE
@@ -150,20 +178,25 @@ internal class DiscoveryPanel(private val activity: Activity,
                 activity.runOnUiThread {
                     if (!valid(id)) return@runOnUiThread
                     loading = false
+                    paginationLoading.visibility = View.GONE
                     maxPage = response.totalPages; page = p + 1
-                    append(response.titles, id)
+                    val uniqueTitles = response.titles.filter {
+                        seenTitles.add("${it.mediaType}:${it.id}")
+                    }
+                    append(uniqueTitles)
                     status.text = ""
                     status.visibility = View.GONE
-                    // Do not loop indefinitely if a provider sends an empty page.
-                    autoLoadPaused = response.titles.isEmpty() && page <= maxPage
+                    // A fully duplicate response must not trigger an auto-loop.
+                    autoLoadPaused = uniqueTitles.isEmpty() && page <= maxPage
                     more.visibility = if (autoLoadPaused) View.VISIBLE else View.GONE
-                    onBusyChanged(false)
+                    if (firstPage) onBusyChanged(false)
                     viewport.post { if (valid(id)) maybeLoadNextPage() }
                 }
             } catch (e: Exception) {
                 activity.runOnUiThread {
                     if (!valid(id)) return@runOnUiThread
                     loading = false
+                    paginationLoading.visibility = View.GONE
                     status.text = when ((e as? DiscoveryException)?.type) {
                         DiscoveryFailure.AUTH -> "TMDB 令牌无效或未授权"
                         DiscoveryFailure.RATE_LIMIT -> "TMDB 请求过于频繁，请稍后再试"
@@ -173,7 +206,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                     status.visibility = View.VISIBLE
                     autoLoadPaused = true
                     more.visibility = View.VISIBLE
-                    onBusyChanged(false)
+                    if (firstPage) onBusyChanged(false)
                 }
             }
         }.start()
@@ -233,18 +266,32 @@ internal class DiscoveryPanel(private val activity: Activity,
         }
 
     /** Rounded native poster card. Source metadata is unchanged; only presentation moves into overlays. */
-    private fun append(items: List<DiscoveryTitle>, id: Int) {
+    private fun append(items: List<DiscoveryTitle>) {
         val width = ((activity.resources.displayMetrics.widthPixels - dp(64)) / 3)
             .coerceAtLeast(dp(70))
-        items.chunked(3).forEach { titles ->
-            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-            for (i in 0..2) {
-                val col = LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(2), dp(4), dp(2), dp(10))
+        items.forEach { movie ->
+            if (openRow == null) {
+                val newRow = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
                 }
-                if (i < titles.size) {
-                    val movie = titles[i]
+                // Three stable slots prevent poster widths from jumping when
+                // the next page supplies the remaining one or two columns.
+                repeat(3) { slot ->
+                    newRow.addView(View(activity),
+                        LinearLayout.LayoutParams(0, -2, 1f).apply {
+                            if (slot > 0) leftMargin = dp(8)
+                        })
+                }
+                results.addView(newRow)
+                openRow = newRow
+                openRowCount = 0
+            }
+            val row = openRow ?: return@forEach
+            val i = openRowCount
+            val col = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(2), dp(4), dp(2), dp(10))
+            }
                     val posterFrame = FrameLayout(activity).apply {
                         background = roundedFill(activity, colors.subtle, 6f)
                         outlineProvider = ViewOutlineProvider.BACKGROUND
@@ -337,13 +384,16 @@ internal class DiscoveryPanel(private val activity: Activity,
                     col.isClickable = true
                     col.isFocusable = true
                     col.setOnClickListener { detail(movie) }
-                    loadPoster(movie.posterPath, poster, id)
-                }
-                row.addView(col, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    if (i > 0) leftMargin = dp(8)
-                })
+                    loadPoster(movie.posterPath, poster, posterGeneration)
+            row.removeViewAt(i)
+            row.addView(col, i, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (i > 0) leftMargin = dp(8)
+            })
+            openRowCount++
+            if (openRowCount == 3) {
+                openRow = null
+                openRowCount = 0
             }
-            results.addView(row)
         }
     }
 
@@ -361,7 +411,10 @@ internal class DiscoveryPanel(private val activity: Activity,
             .setPositiveButton("搜索") { _, _ -> searchResource(movie.title) }.show()
     }
 
-    private fun loadPoster(path: String?, target: ImageView, id: Int) {
+    private fun validPoster(generation: Int) = !disposed &&
+        generation == posterGeneration && !activity.isFinishing && !activity.isDestroyed
+
+    private fun loadPoster(path: String?, target: ImageView, generation: Int) {
         val url = DiscoveryCatalog.posterUrl(path) ?: return
         images.execute {
             var conn: HttpsURLConnection? = null
@@ -384,7 +437,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                     BitmapFactory.decodeByteArray(data, 0, data.size)
                 }
                 if (bitmap != null) activity.runOnUiThread {
-                    if (valid(id)) target.setImageBitmap(bitmap)
+                    if (validPoster(generation)) target.setImageBitmap(bitmap)
                 }
             } catch (_: Exception) {} finally { conn?.disconnect() }
         }
