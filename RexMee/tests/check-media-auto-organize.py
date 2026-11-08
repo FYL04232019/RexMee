@@ -8,11 +8,11 @@ writer = (r/"app/src/main/java/com/rexmee/app/core/QuarkMediaMaintainer.kt").rea
 wf = (r.parent/".github/workflows/build.yml").read_text()
 gradle = (r/"app/build.gradle.kts").read_text()
 for token in [
-    'private const val MAX_MOVIES = 24',
     'private const val MAX_STEPS_PER_MOVIE = 4',
     'val items: List<MediaAutoItem>',
     'val skipped: List<String>',
     'fun preview(', 'fun run(',
+    'MediaOrganizeFallback.searchHints(',
     'MediaAutoMovieQuery.rank(byId.values, hints)',
     'reviews.add(MediaAutoReview(file, hints,',
     'MediaNaming.episodeIdentity(file.name) == null',
@@ -48,9 +48,10 @@ assert '/file/move' not in core and '/file/rename' not in core
 assert 'private fun executeStep(' in writer and 'private fun verify(' in writer
 assert 'if (hasPending(ctx) || otherPending(ctx))' in writer
 assert 'fun reconcile(' in writer
-assert 'versionCode = 148' in gradle
-assert 'versionName = "0.7.11-m6-82-restored"' in gradle
+assert 'versionCode = 149' in gradle
+assert 'versionName = "0.7.12-m6-85-organize-scrape"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-auto-organize.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
-print("PASS M6-34: bounded movie-only batch preview, explicit approval, per-step GET verification, no direct writes")
+assert 'private const val MAX_MOVIES' not in core
+print("PASS M6-34: reviewed movie-only batch preview, explicit approval, per-step GET verification, no direct writes")

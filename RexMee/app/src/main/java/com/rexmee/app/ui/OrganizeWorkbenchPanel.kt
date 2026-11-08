@@ -29,6 +29,10 @@ import com.rexmee.app.core.QuarkMediaEmptyFolderCleaner
 import com.rexmee.app.core.ScanScope
 import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.MediaScrapeNaming
+import com.rexmee.app.core.MediaSidecarPlanner
+import com.rexmee.app.core.TmdbMovieScraper
+import com.rexmee.app.core.QuarkScrapeAssetUploader
+import com.rexmee.app.core.MediaCompanionSelection
 import com.rexmee.app.core.MovieTitleChoice
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkWebSessionReader
@@ -832,6 +836,31 @@ internal class OrganizeWorkbenchPanel(
             .create()
         var dialogActive = true
         val titleChoices = mutableMapOf<String, MovieTitleChoice>()
+        val companionSelections = mutableMapOf<String, MutableSet<String>>()
+        val mediaSnapshot = scanResult?.media
+        fun addCompanionChoices(owner: ScannedCloudItem) {
+            val candidates = mediaSnapshot?.let { MediaSidecarPlanner.candidates(it, owner) }
+                ?: emptyList()
+            if (candidates.isEmpty()) return
+            body.addView(ui.subheading("配套文件 · " + owner.name))
+            val picked = mutableSetOf<String>()
+            companionSelections[owner.fid] = picked
+            for (candidate in candidates) {
+                val check = CheckBox(activity).apply {
+                    text = candidate.kind.label + " · " + candidate.source.name +
+                        "\n" + candidate.reason
+                    textSize = 12f
+                    isEnabled = candidate.selectable
+                    isChecked = candidate.selectable && candidate.suggested
+                    if (isChecked) picked.add(candidate.source.fid)
+                    setOnCheckedChangeListener { _, checked ->
+                        if (checked) picked.add(candidate.source.fid)
+                        else picked.remove(candidate.source.fid)
+                    }
+                }
+                body.addView(check, LinearLayout.LayoutParams(-1, -2))
+            }
+        }
         val pickers = mutableListOf<Pair<com.rexmee.app.core.MediaAutoReview, TmdbCandidateReview>>()
         dialog.setOnDismissListener {
             dialogActive = false
@@ -855,6 +884,7 @@ internal class OrganizeWorkbenchPanel(
                     titleChoices[item.source.fid] = choice
                 },
                 showDivider = false)
+            addCompanionChoices(item.source)
         }
 
         // New IDs are only suggestions until this same dialog's Confirm action.
@@ -864,6 +894,7 @@ internal class OrganizeWorkbenchPanel(
                 review.source.path, review.hints, review.candidates, token, valid)
             pickers.add(review to picker)
             body.addView(picker.view, LinearLayout.LayoutParams(-1, -2))
+            addCompanionChoices(review.source)
         }
 
         if (preview.skipped.isNotEmpty()) {
@@ -923,15 +954,118 @@ internal class OrganizeWorkbenchPanel(
                             movie, original, choice?.key ?: "original"))
                     }
                     if (approvedItems.isEmpty()) return@setOnClickListener
+                    val used = mutableSetOf<String>()
+                    val grouped = mutableListOf<MediaAutoItem>()
+                    for (item in approvedItems) {
+                        val naming = try {
+                            MediaScrapeNaming.propose(item.source.name, item.title,
+                                item.year, item.tmdbId)
+                        } catch (e: Exception) {
+                            Toast.makeText(activity, e.message ?: "规范命名无法生成",
+                                Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        val candidates = mediaSnapshot?.let {
+                            MediaSidecarPlanner.candidates(it, item.source)
+                        }.orEmpty()
+                        val chosen = companionSelections[item.source.fid].orEmpty()
+                        val associations = candidates.filter {
+                            it.selectable && it.source.fid in chosen
+                        }.map { candidate ->
+                            MediaCompanionSelection(candidate.source,
+                                MediaSidecarPlanner.targetName(naming.filename, candidate),
+                                candidate.kind)
+                        }
+                        if (associations.any { !used.add(it.source.fid) }) {
+                            Toast.makeText(activity, "同一配套文件不能分配给多部电影，请调整勾选",
+                                Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        if (associations.map { it.targetName }.distinct().size !=
+                            associations.size) {
+                            Toast.makeText(activity, "配套文件存在目标重名，请调整选择",
+                                Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        grouped.add(item.copy(companions = associations))
+                    }
                     dialog.dismiss()
-                    startAutoMovies(preview.copy(items = approvedItems))
+                    showScrapeReview(preview.copy(items = grouped), token)
                 }
             }
         }
         dialog.show()
     }
 
-        private fun startAutoMovies(preview: MediaAutoPreview) {
+
+    /** Explicit second-stage GET-only scrape and resource-group preview. */
+    private fun showScrapeReview(preview: MediaAutoPreview, token: String?) {
+        if (!guardIdle() || preview.items.isEmpty()) return
+        batchBusy = true
+        batchCancel = false
+        showBatchProgress(BatchPhase.PREVIEW)
+        Thread {
+            val enriched = preview.items.map { item ->
+                if (batchCancel || disposed || token.isNullOrBlank()) item
+                else item.copy(scrape = try {
+                    TmdbMovieScraper.load(item.tmdbId, token)
+                } catch (_: Exception) { null })
+            }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                if (batchCancel || atHome || activeArea != "Media") return@runOnUiThread
+                val body = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(6), dp(12), dp(8))
+                }
+                val snapshot = scanResult?.media
+                for (item in enriched) {
+                    val name = MediaScrapeNaming.propose(item.source.name,
+                        item.title, item.year, item.tmdbId)
+                    val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
+                    body.addView(ui.subheading(item.title + " (" + item.year + ")"))
+                    body.addView(ui.caption("TMDB #" + item.tmdbId +
+                        "\n正片：" + item.source.path + "\n目标：" +
+                        folder + "/" + name.filename))
+                    if (item.companions.isNotEmpty()) {
+                        body.addView(ui.caption("已有配套文件：\n" +
+                            item.companions.joinToString("\n") {
+                                it.source.name + " → " + it.targetName
+                            }))
+                    }
+                    val known = snapshot?.entries?.filter {
+                        !it.folder && it.path.startsWith(folder + "/")
+                    }?.map { it.name }.orEmpty() +
+                        item.companions.map { it.targetName }
+                    val hasPoster = known.any { it.startsWith("poster.", true) }
+                    val hasFanart = known.any { it.startsWith("fanart.", true) }
+                    val hasNfo = known.any { it.equals("movie.nfo", true) }
+                    body.addView(ui.caption(
+                        "封面：" + (if (hasPoster) "保留已有" else if (item.scrape?.posterUrl != null)
+                            "从 TMDB 补全" else "无可用来源") +
+                        " · 背景图：" + (if (hasFanart) "保留已有"
+                            else if (item.scrape?.backdropUrl != null) "从 TMDB 补全"
+                            else "无可用来源") +
+                        " · NFO：" + (if (hasNfo) "保留已有"
+                            else if (item.scrape != null) "生成 movie.nfo"
+                            else "未获取 TMDB 详情，待补全")))
+                    if (item.scrape == null)
+                        body.addView(ui.caption("TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
+                    body.addView(ui.caption("字幕、外挂音轨、截图仅处理已有资源，不伪造缺失文件。"))
+                }
+                val scroll = ScrollView(activity).apply { addView(body) }
+                RexMeeAlertBuilder(activity).setTitle("整理与刮削审核")
+                    .setView(scroll).setNegativeButton("取消", null)
+                    .setPositiveButton("确认执行") { _, _ ->
+                        startAutoMovies(preview.copy(items = enriched))
+                    }.show()
+            }
+        }.start()
+    }
+
+    private fun startAutoMovies(preview: MediaAutoPreview) {
         if (!guardIdle() || atHome || activeArea != "Media" ||
             preview.items.isEmpty()) return
         if (hasPending()) {
@@ -952,10 +1086,11 @@ internal class OrganizeWorkbenchPanel(
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
             WebSettings.getDefaultUserAgent(activity))
         Thread {
+            val token = try { DiscoverySettingsStore(ctx).token() } catch (_: Exception) { null }
             val outcome = MediaAutoOrganize.run(ctx, preview, cookie, agent,
                 { batchCancel || disposed },
                 { event -> activity.runOnUiThread { updateObjectProgress(event) } },
-                { _ -> })
+                { _ -> }, token)
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 batchBusy = false
@@ -1027,6 +1162,7 @@ internal class OrganizeWorkbenchPanel(
     private fun hasPending(): Boolean =
         QuarkMediaMaintainer.hasPending(activity.applicationContext) ||
             QuarkMediaEmptyFolderCleaner.hasPending(activity.applicationContext) ||
+            QuarkScrapeAssetUploader.hasPending(activity.applicationContext) ||
             QuarkMovieOrganizer.hasPending(activity.applicationContext) ||
             QuarkLibraryPublisher.hasPending(activity.applicationContext) ||
             QuarkMediaReturner.hasPending(activity.applicationContext)
@@ -1037,10 +1173,37 @@ internal class OrganizeWorkbenchPanel(
             recoverEmptyFolderCleanup()
             return
         }
+        if (QuarkScrapeAssetUploader.hasPending(activity.applicationContext)) {
+            recoverScrapeUpload()
+            return
+        }
         operation = Operation.RECOVERY
         selected = null
         status.text = "仅执行旧操作的只读核实。未核实前禁止重复提交。"
         showActivePanel()
+    }
+
+    /** GET-only recovery of a partially completed NFO or artwork upload. */
+    private fun recoverScrapeUpload() {
+        batchBusy = true
+        showBatchProgress(BatchPhase.EXECUTE)
+        val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val result = QuarkScrapeAssetUploader.reconcile(ctx, cookie, agent)
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                RexMeeAlertBuilder(activity).setTitle(
+                    if (result.verified) "刮削文件已核实" else "刮削上传仍待核实")
+                    .setMessage(result.message)
+                    .setPositiveButton("确定", null).show()
+            }
+        }.start()
     }
 
     private fun showActivePanel() {

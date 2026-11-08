@@ -18,7 +18,9 @@ internal data class MediaAutoItem(
     val tmdbId: Int,
     val candidate: DiscoveryTitle?,
     val originalTitle: String,
-    val selectedLocale: String = "original"
+    val selectedLocale: String = "original",
+    val companions: List<MediaCompanionSelection> = emptyList(),
+    val scrape: TmdbMovieMetadata? = null
 )
 internal data class MediaAutoReview(
     val source: ScannedCloudItem,
@@ -50,7 +52,7 @@ internal data class MediaAutoObjectProgress(
 )
 
 internal object MediaAutoOrganize {
-    private const val MAX_MOVIES = 24
+    // No arbitrary work-count business limit.
     private const val MAX_STEPS_PER_MOVIE = 4 // mkdir root -> work -> move -> rename
 
     /** Derived from the first verified cloud plan; absent operations do not count. */
@@ -104,7 +106,7 @@ internal object MediaAutoOrganize {
                     else file == picked
                 })
         }.sortedBy { it.path.lowercase(Locale.ROOT) }
-        val limited = all.take(MAX_MOVIES)
+        val limited = all
         val choices = mutableListOf<MediaAutoItem>()
         val reviews = mutableListOf<MediaAutoReview>()
         val skipped = mutableListOf<String>()
@@ -117,25 +119,17 @@ internal object MediaAutoOrganize {
             }
             // Companion inventory is descriptive, never a TMDB matching precondition.
             val bound: MediaMovieMatch? = bindings.read(file)
-            if (bound == null && bindings.hasStoredIdentity(file.fid)) {
-                skipped.add(file.path + "：已有 TMDB 绑定与当前文件不一致，禁止自动覆盖")
-                continue
-            }
+            // Stale stored identity is reviewed again by the original TMDB selector.
             if (bound == null) {
                 val hints = MediaAutoMovieQuery.infer(file.name,
                     MediaDirectoryRules.parentPath(file.path))
-                if (hints == null) {
-                    skipped.add(file.path + "：不能可靠解析电影名称与年份")
-                    continue
-                }
-                if (tmdbToken.isNullOrBlank()) {
-                    skipped.add(file.path + "：未配置 TMDB，无法搜索候选")
-                    continue
-                }
+                    ?: MediaOrganizeFallback.searchHints(file.name,
+                        MediaDirectoryRules.parentPath(file.path))
                 // All useful queries contribute candidates; exact match never short-circuits.
                 val byId = LinkedHashMap<Int, DiscoveryTitle>()
                 for (query in hints.queries.take(4)) {
                     if (cancelled()) break
+                    if (tmdbToken.isNullOrBlank()) continue
                     try {
                         for (movie in TmdbMovieLookup.search(
                                 MovieIdentity(query, hints.year), tmdbToken)) {
@@ -167,19 +161,7 @@ internal object MediaAutoOrganize {
             try {
                 val canonical = MediaScrapeNaming.safeTitle(title)
                 val naming = MediaScrapeNaming.propose(file.name, canonical, year, tmdbId)
-                // Already in the exact canonical destination? No write needed.
-                if (file.path == MediaDirectoryRules.MOVIES + "/" +
-                    naming.folder + "/" + naming.filename) {
-                    skipped.add(file.path + "：已符合标准")
-                    continue
-                }
-                // For a known binding, check the complete existing step planner as well.
-                if (bound != null && bound.namingTitle == canonical &&
-                    QuarkMediaMaintainer.prepare(ctx, media, file, canonical, year)
-                        .operation == null) {
-                    skipped.add(file.path + "：已符合标准")
-                    continue
-                }
+                // The canonical video still enters sidecar + metadata review.
                 choices.add(MediaAutoItem(file, canonical, year, tmdbId, candidate,
                     originalTitle, selectedLocale))
             } catch (e: Exception) {
@@ -194,9 +176,7 @@ internal object MediaAutoOrganize {
             if (all.isEmpty())
                 skipped.add("选中范围内没有可整理的电影视频")
         }
-        if (all.size > MAX_MOVIES)
-            skipped.add("本次最多规划 " + MAX_MOVIES + " 个视频，其余资源本次未处理")
-        return MediaAutoPreview(choices, skipped, limited.size, all.size > MAX_MOVIES, reviews)
+        return MediaAutoPreview(choices, skipped, limited.size, false, reviews)
     }
 
     /**
@@ -211,13 +191,15 @@ internal object MediaAutoOrganize {
         agent: String?,
         cancelled: () -> Boolean,
         objectProgress: ((MediaAutoObjectProgress) -> Unit)? = null,
-        progress: (String) -> Unit
+        progress: (String) -> Unit,
+        tmdbToken: String? = null
     ): MediaAutoOutcome {
         if (!busy.compareAndSet(false, true))
             return MediaAutoOutcome(0, 0, 0, true, "已有自动整理正在执行")
         var finished = 0
         var unchanged = 0
         var writes = 0
+        val missingScrape = mutableListOf<String>()
         try {
             if (preview.items.isEmpty())
                 return MediaAutoOutcome(0, 0, 0, false, "没有符合自动整理条件的电影")
@@ -273,13 +255,17 @@ internal object MediaAutoOrganize {
                                 return MediaAutoOutcome(finished, unchanged, writes,
                                     true, "现有 TMDB 绑定与预览不一致，停止")
                             if (previous == null) {
-                                if (bindings.hasStoredIdentity(file.fid))
-                                    return MediaAutoOutcome(finished, unchanged, writes,
-                                        true, "旧 TMDB 绑定失效，禁止自动覆盖")
-                                // Batch confirmation explicitly approves this
-                                // exact unique movie ID in the displayed preview.
-                                bindings.save(file, item.candidate,
-                                    item.title, item.selectedLocale)
+                                // Re-review is permitted when the same FID/size
+                                // has an obsolete local path binding.
+                                if (bindings.hasStoredIdentity(file.fid)) {
+                                    if (!bindings.replaceAfterReview(file, item.candidate,
+                                            item.title, item.selectedLocale))
+                                        return MediaAutoOutcome(finished, unchanged, writes,
+                                            true, "原绑定文件身份无法核实，需核对云端 FID")
+                                } else {
+                                    bindings.save(file, item.candidate,
+                                        item.title, item.selectedLocale)
+                                }
                             }
                         }
                         val current = bindings.read(file)
@@ -324,10 +310,65 @@ internal object MediaAutoOrganize {
                     emit(operation = step.operation)
                 }
                 if (!completedThisFile) return MediaAutoOutcome(finished,
-                    unchanged, writes, true, "单部电影超过最多四步，已停止防止循环")
+                    unchanged, writes, true, "正片超过最多四步，已停止核对")
+                // The already-approved companions are a single logical resource group.
+                // Reuse the same proven one-write engine and GET verification per file.
+                for (companion in item.companions) {
+                    var completedCompanion = false
+                    for (partStep in 0..2) {
+                        if (cancelled()) return MediaAutoOutcome(finished,
+                            unchanged, writes, true, "整组整理已暂停，已完成操作可重新核对")
+                        val area = QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,
+                            cookie, agent, cancelled, {}).media
+                        if (!area.complete || area.rootFid == null)
+                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                                "Media 未完整扫描，配套文件保持原状")
+                        val owner = area.entries.singleOrNull {
+                            it.fid == item.source.fid && it.size == item.source.size && !it.folder
+                        } ?: return MediaAutoOutcome(finished, unchanged, writes, true,
+                            "正片身份变化，请重新审核整组")
+                        val sidecar = area.entries.singleOrNull {
+                            it.fid == companion.source.fid &&
+                                it.size == companion.source.size && !it.folder
+                        } ?: return MediaAutoOutcome(finished, unchanged, writes, true,
+                            "配套文件身份变化，请重新审核整组")
+                        if (partStep == 0 && sidecar != companion.source)
+                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                                "配套文件与审核时的路径不同，请重新审核：" + sidecar.name)
+                        val step = try {
+                            QuarkMediaMaintainer.prepareCompanion(ctx, area, owner,
+                                sidecar, companion.targetName, item.title, item.year)
+                        } catch (e: Exception) {
+                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                                "配套文件核对失败：" + (e.message ?: "请重新审核"))
+                        }
+                        if (step.operation == null) {
+                            completedCompanion = true
+                            break
+                        }
+                        if (partStep == 2) break
+                        progress("整理配套：" + sidecar.name + " · " + step.operation)
+                        val outcome = QuarkMediaMaintainer.executeCompanion(ctx, area,
+                            owner, sidecar, companion.targetName, item.title, item.year,
+                            true, cookie, agent)
+                        if (!outcome.verified) return MediaAutoOutcome(finished,
+                            unchanged, writes, true, "配套文件操作未核实：" + outcome.message)
+                        writes++
+                    }
+                    if (!completedCompanion) return MediaAutoOutcome(finished,
+                        unchanged, writes, true, "配套文件整理未完成，请重新扫描核对")
+                }
+                val scrapeResult = MediaScrapeExecution.complete(ctx, item,
+                    cookie, agent, tmdbToken, cancelled, progress)
+                writes += scrapeResult.verifiedWrites
+                missingScrape.addAll(scrapeResult.missing)
+                if (scrapeResult.stoppedReason != null)
+                    return MediaAutoOutcome(finished, unchanged, writes, true,
+                        scrapeResult.stoppedReason)
             }
             return MediaAutoOutcome(finished, unchanged, writes, false,
-                "自动整理批次完成；其余未匹配或有配套文件的资源仍待核对")
+                "确认作品的正片、已勾选配套文件及可获取的刮削资料已执行。\n" +
+                    missingScrape.take(20).joinToString("\n"))
         } catch (e: Exception) {
             return MediaAutoOutcome(finished, unchanged, writes, true,
                 "自动整理已停止：" + (e.message ?: "网络或本机状态异常"))

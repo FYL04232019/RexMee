@@ -29,7 +29,7 @@ for phrase in (
     "byId.putIfAbsent(movie.id, movie)",
     "reviews.add(MediaAutoReview(file, hints,",
     "MediaAutoMovieQuery.rank(byId.values, hints)",
-    "return MediaAutoPreview(choices, skipped, limited.size, all.size > MAX_MOVIES, reviews)",
+    "return MediaAutoPreview(choices, skipped, limited.size, false, reviews)",
     "bindings.save(file, item.candidate,",
     "if (QuarkMediaMaintainer.hasPending(ctx))",
     "QuarkMediaMaintainer.executeMovie(ctx, area, file,",
@@ -62,11 +62,11 @@ for phrase in (
     "val movie = picker.selected",
     "MediaScrapeNaming.propose(review.source.name,",
     "approvedItems.add(MediaAutoItem(",
-    "startAutoMovies(preview.copy(items = approvedItems))",
+    "showScrapeReview(preview.copy(items = grouped), token)",
 ):
     assert phrase in workbench, phrase
-assert "versionCode = 148" in gradle
-assert 'versionName = "0.7.11-m6-82-restored"' in gradle
+assert "versionCode = 149" in gradle
+assert 'versionName = "0.7.12-m6-85-organize-scrape"' in gradle
 assert 'testImplementation("junit:junit:4.13.2")' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

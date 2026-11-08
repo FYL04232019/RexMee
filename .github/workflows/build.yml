@@ -151,6 +151,7 @@ jobs:
           python3 tests/check-m6-81-empty-folder-cleanup.py
           python3 tests/check-m6-82-delete-task-recovery.py
           python3 tests/check-m6-85-no-companion-gates.py
+          python3 tests/check-m6-85-organize-scrape-policy.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
