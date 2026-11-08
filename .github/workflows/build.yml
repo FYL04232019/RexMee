@@ -150,6 +150,7 @@ jobs:
           python3 tests/check-m6-80-seamless-discovery.py
           python3 tests/check-m6-81-empty-folder-cleanup.py
           python3 tests/check-m6-82-delete-task-recovery.py
+          python3 tests/check-m6-84-companion-links.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
