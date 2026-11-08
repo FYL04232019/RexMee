@@ -66,7 +66,7 @@ internal object MediaScrapeExecution {
             progress("补全 " + target + "：" + item.source.name)
             val result = QuarkScrapeAssetUploader.upload(ctx, media, folder, target,
                 content, mime, cookie, agent)
-            if (!result.verified) return fail("图片云端核验未完成：" + result.message)
+            if (!result.verified) return fail("图片 " + target + " 云端核验未完成：" + result.message)
             writes++
         }
 
@@ -94,7 +94,7 @@ internal object MediaScrapeExecution {
             progress("生成 movie.nfo：" + item.source.name)
             val result = QuarkScrapeAssetUploader.upload(ctx, media, folder,
                 "movie.nfo", nfo, "application/xml", cookie, agent)
-            if (!result.verified) return fail("NFO 云端核验未完成：" + result.message)
+            if (!result.verified) return fail("movie.nfo 云端核验未完成：" + result.message)
             writes++
         }
         return MediaScrapeOutcome(writes, missing)
