@@ -27,7 +27,7 @@ assert 'area.complete' in core
 assert 'val folders = area.entries.filter {' in core
 assert 'compareByDescending<ScannedCloudItem>' in core
 assert 'need(steps <= 32' in core
-assert 'it.name != "." && it.name != ".."' in core
+assert 'item.name != "." && item.name != ".."' in core
 assert 'QuarkDualLibraryScanner.scanSelected(' in core
 assert 'ScanScope.MEDIA, cookie, agent' in core
 assert 'fresh.entries == review.media.entries' in core
