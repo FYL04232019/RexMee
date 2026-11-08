@@ -633,6 +633,7 @@ internal class OrganizeWorkbenchPanel(
                 val report = MediaCompanionInspector.summarize(area, 35)
                 buildString {
                     append(report.message).append("\n主视频：").append(report.videos)
+                        .append("\n多版本资源组：").append(report.multiVersionGroups)
                         .append("\n文件名关联：").append(report.matched)
                         .append("\n归属不明：").append(report.ambiguous)
                         .append("\n未匹配：").append(report.unassigned)
