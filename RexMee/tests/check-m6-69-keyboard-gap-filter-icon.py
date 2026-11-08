@@ -39,8 +39,8 @@ assert 'selected = spec.id == activeSearchPluginId' in main
 assert 'RexMeeSearchBar.create(this, palette, query,' not in main
 
 # Existing fixed signing, security policy and package/version continuity.
-assert 'versionCode = 149' in gradle
-assert 'versionName = "0.7.12-m6-85-organize-scrape"' in gradle
+assert 'versionCode = 150' in gradle
+assert 'versionName = "0.7.13-m6-86-lossless-naming"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-69-keyboard-gap-filter-icon.py' in workflow
