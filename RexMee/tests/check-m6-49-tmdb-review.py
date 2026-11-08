@@ -29,7 +29,7 @@ for phrase in (
     "byId.putIfAbsent(movie.id, movie)",
     "reviews.add(MediaAutoReview(file, hints,",
     "MediaAutoMovieQuery.rank(byId.values, hints)",
-    "return MediaAutoPreview(choices, skipped, limited.size, all.size > MAX_MOVIES, reviews)",
+    "return MediaAutoPreview(choices, skipped, limited.size, false, reviews)",
     "bindings.save(file, item.candidate,",
     "if (QuarkMediaMaintainer.hasPending(ctx))",
     "QuarkMediaMaintainer.executeMovie(ctx, area, file,",
@@ -62,7 +62,7 @@ for phrase in (
     "val movie = picker.selected",
     "MediaScrapeNaming.propose(review.source.name,",
     "approvedItems.add(MediaAutoItem(",
-    "startAutoMovies(preview.copy(items = approvedItems))",
+    "showScrapeReview(preview.copy(items = grouped), token)",
 ):
     assert phrase in workbench, phrase
 assert "versionCode = 149" in gradle

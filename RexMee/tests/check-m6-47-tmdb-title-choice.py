@@ -63,9 +63,9 @@ for item in [
     "titleChoices[item.source.fid] = choice",
     "initialNamingTitle = item.title",
     "initialNamingLocale = item.selectedLocale",
-    "startAutoMovies(preview.copy(items = approvedItems))",
+    "showScrapeReview(preview.copy(items = grouped), token)",
     "MediaScrapeNaming.safeTitle(selectedName.title)",
-    "startAutoMovies(preview.copy(items = approvedItems))",
+    "showScrapeReview(preview.copy(items = grouped), token)",
 ]:
     assert item in wb,item
 for item in [

@@ -42,7 +42,7 @@ assert 'toggle.text = if (expanded)' not in picker
 assert 'matchingSummary = "匹配评分：" +' in picker
 assert '"匹配评分：" + MediaAutoMovieQuery.score(movie, hints)' in picker
 assert '"匹配分 "' not in picker
-assert "startAutoMovies(preview.copy(items = approvedItems))" in panel
+assert "showScrapeReview(preview.copy(items = grouped), token)" in panel
 assert 'requestMethod = "POST"' not in poster + picker + panel
 
 assert "versionCode = 149" in gradle
