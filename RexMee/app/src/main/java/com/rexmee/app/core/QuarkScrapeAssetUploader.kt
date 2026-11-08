@@ -344,7 +344,7 @@ internal object QuarkScrapeAssetUploader {
             return ScrapeUploadResult(false, "上传返回成功，但尚未在云端读取到文件；保留核验记录")
         } catch (e: Exception) {
             RexMeeDiagnostics.error("scrape-upload", "upload-exception", e)
-            return ScrapeUploadResult(false, "上传未能核实："
+            return ScrapeUploadResult(false, "上传未能核实：" +
                 (e.message ?: "网络或接口响应不确定") + "；保留防重锁，不重复 POST")
         } finally {
             synchronized(QuarkMoveGate.monitor) { QuarkMoveGate.active = false }
