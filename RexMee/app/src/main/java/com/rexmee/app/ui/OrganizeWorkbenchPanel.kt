@@ -11,6 +11,7 @@ import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.view.Gravity
 import android.widget.FrameLayout
+import android.widget.CheckBox
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.view.View
@@ -23,6 +24,10 @@ import com.rexmee.app.core.MediaAutoItem
 import com.rexmee.app.core.MediaAutoObjectProgress
 import com.rexmee.app.core.MediaAutoOrganize
 import com.rexmee.app.core.MediaAutoPreview
+import com.rexmee.app.core.EmptyFolderReview
+import com.rexmee.app.core.QuarkMediaEmptyFolderCleaner
+import com.rexmee.app.core.ScanScope
+import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.MediaScrapeNaming
 import com.rexmee.app.core.MovieTitleChoice
 import com.rexmee.app.core.DriveWebLoginPolicy
@@ -552,6 +557,7 @@ internal class OrganizeWorkbenchPanel(
             if (activeArea == "Media") {
                 // Preserve the original M6-34 all-Media automation as a separate entry.
                 option("自动整理电影（全库预览）") { previewAutoMovies() }
+                option("清理空目录") { previewEmptyFolders() }
             }
             option("刷新当前库（只读）") { scanCurrent() }
             option("扫描全部（跨库操作前）") { scanBoth() }
@@ -572,6 +578,176 @@ internal class OrganizeWorkbenchPanel(
         }
         if (hasPending()) option("核实未决操作（只读）") { openRecovery() }
         showOptions(if (file == null) "整理 · 更多操作" else file.name, options)
+    }
+
+    /** Fresh independent Media scan; no cached snapshot authorizes deletion. */
+    private fun previewEmptyFolders() {
+        if (!guardIdle() || atHome || activeArea != "Media") return
+        if (hasPending()) {
+            RexMeeAlertBuilder(activity).setTitle("清理空目录")
+                .setMessage("存在待核实网盘操作，请先核实。")
+                .setPositiveButton("确定", null).show()
+            return
+        }
+        batchBusy = true
+        batchCancel = false
+        showBatchProgress(BatchPhase.PREVIEW)
+        batchTitle.text = "检查空目录中"
+        batchStop.contentDescription = "停止检查空目录"
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val area = QuarkDualLibraryScanner.scanSelected(
+                ScanScope.MEDIA, cookie, agent, { batchCancel || disposed }, {}).media
+            val review = try { QuarkMediaEmptyFolderCleaner.review(area) }
+                         catch (_: Exception) { null }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                val cancelled = batchCancel
+                batchBusy = false
+                hideBatchProgress()
+                when {
+                    cancelled -> status.text = "已停止空目录检查"
+                    review == null -> RexMeeAlertBuilder(activity)
+                        .setTitle("检查失败")
+                        .setMessage("Media 完整扫描或目录校验失败：" + area.message +
+                            "。未执行任何删除。")
+                        .setPositiveButton("确定", null).show()
+                    review.candidates.isEmpty() -> RexMeeAlertBuilder(activity)
+                        .setTitle("清理空目录")
+                        .setMessage("没有需要清理的空目录。")
+                        .setPositiveButton("确定", null).show()
+                    else -> showEmptyFolderReview(review)
+                }
+            }
+        }.start()
+    }
+
+    /** Default checked, but each candidate can be deselected before consent. */
+    private fun showEmptyFolderReview(review: EmptyFolderReview) {
+        if (disposed || atHome || activeArea != "Media") return
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(6), dp(12), dp(8))
+        }
+        body.addView(ui.caption("发现 " + review.candidates.size +
+            " 个空目录（含空目录树）。仅保护 /Media、/Media/Movies、/Media/TV Shows。").apply {
+            setPadding(0, dp(2), 0, dp(10))
+        })
+        val selectedIds = LinkedHashSet<String>()
+        for (folder in review.candidates) {
+            selectedIds.add(folder.fid)
+            val check = CheckBox(activity).apply {
+                text = folder.path
+                textSize = 13f
+                setTextColor(colors.text)
+                buttonTintList = ColorStateList.valueOf(colors.accent)
+                isChecked = true
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selectedIds.add(folder.fid)
+                    else selectedIds.remove(folder.fid)
+                }
+            }
+            body.addView(check, LinearLayout.LayoutParams(-1, -2))
+        }
+        val dialog = RexMeeAlertBuilder(activity).setTitle("清理空目录 · 审核")
+            .setView(body)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("下一步", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                if (selectedIds.isEmpty()) {
+                    Toast.makeText(activity, "请至少选择一个空目录",
+                        Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val approved = selectedIds.toSet()
+                dialog.dismiss()
+                confirmEmptyFolderCleanup(review, approved)
+            }
+        }
+        dialog.show()
+    }
+
+    private fun confirmEmptyFolderCleanup(review: EmptyFolderReview,
+                                          approved: Set<String>) {
+        if (!guardIdle() || atHome || activeArea != "Media") return
+        RexMeeAlertBuilder(activity).setTitle("确认清理空目录")
+            .setMessage("将 " + approved.size + " 个已审核空目录移入夸克回收站。" +
+                "\n\n执行前重新扫描 Media；每个目录删除前再次核对" +
+                "真实路径与空状态，删除后核实结果。\n\n确定执行吗？")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("确认清理") { _, _ ->
+                executeEmptyFolderCleanup(review, approved)
+            }.show()
+    }
+
+    private fun executeEmptyFolderCleanup(review: EmptyFolderReview,
+                                          approved: Set<String>) {
+        if (!guardIdle() || atHome || activeArea != "Media") return
+        batchBusy = true
+        batchCancel = false
+        showBatchProgress(BatchPhase.EXECUTE)
+        batchTitle.text = "清理空目录中"
+        batchStop.contentDescription = "停止清理空目录（完成当前核验后）"
+        // Immediately invalidate stale file selections and cloud snapshots.
+        invalidateAfterCloudAction()
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val outcome = QuarkMediaEmptyFolderCleaner.clean(
+                activity.applicationContext, review, approved, true, cookie, agent,
+                { batchCancel || disposed },
+                { index, total, path ->
+                    activity.runOnUiThread {
+                        if (!disposed && batchBusy) {
+                            batchTitle.text = "清理空目录 · " + index + "/" + total
+                            batchSubtitle.text = path
+                            batchSubtitle.visibility = View.VISIBLE
+                        }
+                    }
+                })
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                RexMeeAlertBuilder(activity)
+                    .setTitle(if (outcome.stopped) "清理已停止" else "清理已结束")
+                    .setMessage("已核实清理 " + outcome.cleared + " 个；跳过 " +
+                        outcome.skipped + " 个。\n" + outcome.message +
+                        "\n请刷新 Media 核对目录。")
+                    .setPositiveButton("确定", null).show()
+            }
+        }.start()
+    }
+
+    private fun recoverEmptyFolderCleanup() {
+        if (!guardIdle()) return
+        batchBusy = true
+        batchCancel = false
+        showBatchProgress(BatchPhase.PREVIEW)
+        batchTitle.text = "核实空目录清理中"
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val outcome = QuarkMediaEmptyFolderCleaner.recover(
+                activity.applicationContext, cookie, agent)
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                RexMeeAlertBuilder(activity).setTitle("空目录清理 · 只读核实")
+                    .setMessage(outcome.message)
+                    .setPositiveButton("确定", null).show()
+            }
+        }.start()
     }
 
     /**
@@ -848,12 +1024,17 @@ internal class OrganizeWorkbenchPanel(
 
     private fun hasPending(): Boolean =
         QuarkMediaMaintainer.hasPending(activity.applicationContext) ||
+            QuarkMediaEmptyFolderCleaner.hasPending(activity.applicationContext) ||
             QuarkMovieOrganizer.hasPending(activity.applicationContext) ||
             QuarkLibraryPublisher.hasPending(activity.applicationContext) ||
             QuarkMediaReturner.hasPending(activity.applicationContext)
 
     private fun openRecovery() {
         if (!guardIdle() || !hasPending()) return
+        if (QuarkMediaEmptyFolderCleaner.hasPending(activity.applicationContext)) {
+            recoverEmptyFolderCleanup()
+            return
+        }
         operation = Operation.RECOVERY
         selected = null
         status.text = "仅执行旧操作的只读核实。未核实前禁止重复提交。"

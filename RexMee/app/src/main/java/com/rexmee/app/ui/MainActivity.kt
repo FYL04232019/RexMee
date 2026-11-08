@@ -747,9 +747,9 @@ class MainActivity : Activity() {
             drawer.addView(cell, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
         }
         entry("全部功能") { showAllFeatures() }
-        entry("设置") { showSettings() }
         entry("插件管理") { showSourcePluginManagement() }
-        entry("关于 RexMee") { showAbout() }
+        entry("设置") { showSettings() }
+        entry("关于") { showAbout() }
         drawerScrim.visibility = View.VISIBLE
         drawer.visibility = View.VISIBLE
         drawerVisible = true
@@ -907,9 +907,30 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    @Suppress("DEPRECATION")
     private fun showAbout() {
-        RexMeeAlertBuilder(this).setTitle("关于 RexMee")
-            .setMessage("RexMee")
+        // Use installed APK metadata rather than a frozen release label.
+        val installed = try { packageManager.getPackageInfo(packageName, 0) }
+            catch (_: Exception) { null }
+        val version = installed?.versionName ?: "未知"
+        val code = if (android.os.Build.VERSION.SDK_INT >= 28)
+            installed?.longVersionCode ?: 0L
+        else installed?.versionCode?.toLong() ?: 0L
+        val type = if ((applicationInfo.flags and
+                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
+            "Debug" else "Release"
+        val details = "RexMee\nResources × Media\n\n" +
+            "资源发现、网盘管理与媒体整理。\n\n" +
+            "版本：" + version + " (" + code + ")\n" +
+            "应用标识：" + packageName + "\n" +
+            "构建类型：" + type + "\n" +
+            "更新渠道：GitHub"
+        RexMeeAlertBuilder(this).setTitle("关于")
+            .setMessage(details)
+            .setNeutralButton("版本更新") { _, _ ->
+                startActivity(Intent(Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://github.com/FYL04232019/RexMee/releases")))
+            }
             .setPositiveButton("关闭", null).show()
     }
 
@@ -1021,7 +1042,7 @@ class MainActivity : Activity() {
 
         private fun showSettings() {
         RexMeeDialogs.options(this, "RexMee 设置",
-            arrayOf("导航布局与默认启动页", "外观主题", "TMDB 数据源", "全部功能", "关于 RexMee")) { choice ->
+            arrayOf("导航布局与默认启动页", "外观主题", "TMDB 数据源", "全部功能", "关于")) { choice ->
             when (choice) {
                 0 -> showNavigationSettings()
                 1 -> showThemeSettings()

@@ -75,7 +75,8 @@ object QuarkMediaMaintainer {
     private fun otherPending(ctx: Context): Boolean =
         QuarkLibraryPublisher.hasPending(ctx) || QuarkMediaReturner.hasPending(ctx) ||
             QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) ||
-            QuarkMovieOrganizer.hasPending(ctx)
+            QuarkMovieOrganizer.hasPending(ctx) ||
+            QuarkMediaEmptyFolderCleaner.hasPending(ctx)
 
     private fun mediaArea(cookie: String?, ua: String?): ScannedArea {
         val scanned = QuarkDualLibraryScanner.scanSelected(
