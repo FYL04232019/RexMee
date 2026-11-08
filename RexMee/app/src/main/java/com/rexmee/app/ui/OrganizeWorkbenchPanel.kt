@@ -1105,9 +1105,15 @@ internal class OrganizeWorkbenchPanel(
                 batchBusy = false
                 hideBatchProgress()
                 RexMeeAlertBuilder(activity).setTitle(
-                    if (result.stoppedReason == null) "刮削资料补全结束" else "刮削补全已暂停")
-                    .setMessage("云端 GET 已核实新文件：" + result.verifiedWrites +
-                        " 个\n" + result.missing.joinToString("\n") +
+                    when {
+                        result.stoppedReason != null -> "刮削补全已暂停"
+                        result.missing.isNotEmpty() -> "刮削资料部分补全"
+                        else -> "刮削资料补全结束"
+                    })
+                    .setMessage("云端 GET 已核对新文件（目录、名称、FID、大小）：" +
+                        result.verifiedWrites + " 个\n" +
+                        "注意：网盘列表未提供逐字节内容比对。\n" +
+                        result.missing.joinToString("\n") +
                         (if (result.stoppedReason == null) "" else
                             "\n停止原因：" + result.stoppedReason) +
                         "\n请刷新 Media 查看云端实际文件。")
