@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 145
-        versionName = "0.7.8-m6-81-empty-folder-cleanup"
+        versionCode = 146
+        versionName = "0.7.9-m6-82-delete-task-recovery"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -158,7 +158,7 @@ internal object QuarkMediaEmptyFolderCleaner {
         }
     }
 
-    private fun sendOnce(fid: String, cookie: String?, agent: String?) {
+    private fun sendOnce(fid: String, cookie: String?, agent: String?): String? {
         val url = URL(DELETE_URL)
         need(url.protocol == "https" && url.host == HOST && url.port == -1,
             "删除接口主机验证失败")
@@ -196,16 +196,38 @@ internal object QuarkMediaEmptyFolderCleaner {
             }
             need(result.opt("code")?.toString() == "0",
                 "网盘未确认删除请求")
+            // Quark confirms task acceptance, not synchronous deletion.
+            return result.optJSONObject("data")?.optString("task_id")
+                ?.takeIf { QuarkDriveBrowser.validFolderId(it) }
         } finally { conn?.disconnect() }
+    }
+
+    /** Read-only polling of the accepted deletion task. Never a second POST. */
+    private fun awaitDeleteTask(taskId: String, cookie: String?, agent: String?,
+                                cancelled: () -> Boolean): QuarkTransferState {
+        var state = QuarkTransferState.UNKNOWN
+        for (attempt in 0 until 18) {
+            if (cancelled()) return state
+            state = try { QuarkShareTransfer.task(taskId, cookie, agent).state }
+                catch (_: Exception) { QuarkTransferState.UNKNOWN }
+            if (state == QuarkTransferState.DONE ||
+                state == QuarkTransferState.FAILED) return state
+            if (attempt < 17) try { Thread.sleep(1000) }
+            catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return state
+            }
+        }
+        return state
     }
 
     private fun absence(fid: String, parent: String,
                         cookie: String?, agent: String?): Boolean {
-        for (attempt in 0..3) {
+        for (attempt in 0..5) {
             val siblings = readAll(parent, cookie, agent)
             if (siblings.none { it.fid == fid }) return true
-            if (attempt < 3) {
-                try { Thread.sleep(800) }
+            if (attempt < 5) {
+                try { Thread.sleep(1000) }
                 catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     return false
@@ -277,11 +299,28 @@ internal object QuarkMediaEmptyFolderCleaner {
                 need(prefs(ctx).edit().putString(PENDING, record).commit(),
                     "清理防重复记录无法保存，未发送删除请求")
                 var postError = ""
-                try { sendOnce(folder.fid, cookie, agent) }
-                catch (e: Exception) {
+                try {
+                    val taskId = sendOnce(folder.fid, cookie, agent)
+                    if (taskId != null) {
+                        // Save this accepted task for read-only recovery after restart.
+                        val update = JSONObject(record).put("task_id", taskId).toString()
+                        if (!prefs(ctx).edit().putString(PENDING, update).commit())
+                            postError = "删除任务已受理，但任务 ID 保存失败"
+                        val state = awaitDeleteTask(taskId, cookie, agent, cancelled)
+                        when (state) {
+                            QuarkTransferState.FAILED ->
+                                postError = "夸克删除任务报告失败"
+                            QuarkTransferState.PENDING, QuarkTransferState.RUNNING ->
+                                postError = "夸克删除任务尚未完成"
+                            QuarkTransferState.UNKNOWN ->
+                                postError = "无法确认夸克删除任务状态"
+                            QuarkTransferState.DONE -> {}
+                        }
+                    }
+                } catch (e: Exception) {
                     postError = (e as? Blocked)?.reason ?: "删除请求状态不明确"
                 }
-                // Even on an ambiguous POST, only GET is retried.
+                // Task state alone is never deletion proof; verify parent by GET.
                 val removed = try { absence(folder.fid, folder.parentFid, cookie, agent) }
                               catch (_: Exception) { false }
                 if (!removed) throw Blocked(
@@ -338,9 +377,26 @@ internal object QuarkMediaEmptyFolderCleaner {
                     it.fid == parent && it.path == parentPath && it.folder
                 }
             need(actualParent, "原父目录无法核实，保留待核实记录")
-            need(current.entries.none { it.fid == fid } &&
-                readAll(parent, cookie, agent).none { it.fid == fid },
-                "目录仍存在或已移动，保留记录，不能重发删除")
+            // Old M6-81 records have no task ID: still recoverable by proof
+            // of absence, but never by replaying the original delete.
+            val taskId = record.optString("task_id").takeIf {
+                QuarkDriveBrowser.validFolderId(it)
+            }
+            val taskState = taskId?.let {
+                awaitDeleteTask(it, cookie, agent, { false })
+            }
+            val absent = current.entries.none { it.fid == fid } &&
+                readAll(parent, cookie, agent).none { it.fid == fid }
+            need(absent, when (taskState) {
+                QuarkTransferState.PENDING, QuarkTransferState.RUNNING ->
+                    "原删除任务仍在进行；保留记录，不得重复提交"
+                QuarkTransferState.FAILED ->
+                    "原删除任务报告失败，目录仍存在；保留记录，不能自动重试"
+                QuarkTransferState.DONE ->
+                    "原任务已完成，但目录仍存在；保留记录，需人工排查"
+                else ->
+                    "原目录仍存在或删除状态不明；保留记录，不能重复提交"
+            })
             need(prefs(ctx).edit().remove(PENDING).commit(),
                 "只读核实成功，但清除防重锁失败")
             EmptyFolderCleanResult(1, 0, false, "已通过完整 Media 扫描核实原目录不存在")

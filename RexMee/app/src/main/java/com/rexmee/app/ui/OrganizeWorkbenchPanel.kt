@@ -693,8 +693,8 @@ internal class OrganizeWorkbenchPanel(
         showBatchProgress(BatchPhase.EXECUTE)
         batchTitle.text = "清理空目录中"
         batchStop.contentDescription = "停止清理空目录（完成当前核验后）"
-        // Immediately invalidate stale file selections and cloud snapshots.
-        invalidateAfterCloudAction()
+        // Keep the last visible tree during execution; batchBusy blocks edits.
+        // After the result, invalidate it and immediately start a new Media scan.
         val cookie = CookieManager.getInstance().getCookie(
             QuarkWebSessionReader.COOKIE_ORIGIN)
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
@@ -716,11 +716,13 @@ internal class OrganizeWorkbenchPanel(
                 if (disposed) return@runOnUiThread
                 batchBusy = false
                 hideBatchProgress()
+                invalidateAfterCloudAction()
+                scanner.scanActiveArea() // Restore the real Media tree without manual steps.
                 RexMeeAlertBuilder(activity)
                     .setTitle(if (outcome.stopped) "清理已停止" else "清理已结束")
                     .setMessage("已核实清理 " + outcome.cleared + " 个；跳过 " +
                         outcome.skipped + " 个。\n" + outcome.message +
-                        "\n请刷新 Media 核对目录。")
+                        "\nMedia 正在重新扫描，请核对实际目录。")
                     .setPositiveButton("确定", null).show()
             }
         }.start()

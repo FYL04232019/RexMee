@@ -25,7 +25,7 @@ assert 'private val restingBottom = dp(80)' in floating
 assert 'stack.addView(button, LinearLayout.LayoutParams(dp(56), dp(56)))' in floating
 # At scroll end, 152dp padding clears 80dp position + 56dp circle + 16dp shadow.
 assert 152 == 80 + 56 + 16
-assert 'versionCode = 145' in gradle
-assert 'versionName = "0.7.8-m6-81-empty-folder-cleanup"' in gradle
+assert 'versionCode = 146' in gradle
+assert 'versionName = "0.7.9-m6-82-delete-task-recovery"' in gradle
 assert 'REXMEE_CERT_SHA256' in wf
 print('PASS M6-76 corrective: content paints behind chrome, scroll tail remains reachable')
