@@ -9,9 +9,11 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import com.rexmee.app.core.*
 import com.rexmee.app.storage.DiscoverySettingsStore
@@ -24,13 +26,17 @@ import javax.net.ssl.HttpsURLConnection
 internal class DiscoveryPanel(private val activity: Activity,
     private val colors: RexMeeColors, private val store: DiscoverySettingsStore,
     private val searchResource: (String) -> Unit,
-    private val onBusyChanged: (Boolean) -> Unit = {}
+    private val onBusyChanged: (Boolean) -> Unit = {},
+    private val viewport: ScrollView
 ) {
     private val ui = SearchWidgets(activity, colors)
     private val images = Executors.newFixedThreadPool(4)
     private var disposed = false
     private var ticket = 0
     private var loading = false
+    private var autoLoadPaused = false
+    private var scrollListenerAttached = false
+    private val scrollListener = ViewTreeObserver.OnScrollChangedListener { maybeLoadNextPage() }
     private var page = 1
     private var maxPage = 1
     private var category = DiscoveryCategory.TRENDING
@@ -40,7 +46,34 @@ internal class DiscoveryPanel(private val activity: Activity,
     private fun dp(n: Int) = (n * activity.resources.displayMetrics.density + .5f).toInt()
     private fun valid(id: Int) = !disposed && id == ticket &&
         !activity.isFinishing && !activity.isDestroyed
-    fun dispose() { disposed = true; ticket++; images.shutdownNow(); onBusyChanged(false) }
+    fun dispose() {
+        disposed = true
+        ticket++
+        if (scrollListenerAttached) {
+            val observer = viewport.viewTreeObserver
+            if (observer.isAlive) observer.removeOnScrollChangedListener(scrollListener)
+            scrollListenerAttached = false
+        }
+        images.shutdownNow()
+        onBusyChanged(false)
+    }
+
+    /**
+     * Trigger only when the real shared page scroll approaches its end.
+     * An empty viewport may fill itself, but normal pagination waits for
+     * scrolling; failures pause auto-retries until a deliberate user retry.
+     */
+    private fun maybeLoadNextPage() {
+        if (disposed || loading || autoLoadPaused || page < 2 ||
+            page > maxPage || page > 20) return
+        val body = viewport.getChildAt(0) ?: return
+        if (viewport.height <= 0 || body.height <= 0) return
+        val remaining = body.height - viewport.scrollY - viewport.height
+        val reachedEnd = remaining <= dp(320)
+        val userScrolled = viewport.scrollY > 0
+        val listTooShort = body.height <= viewport.height
+        if (reachedEnd && (userScrolled || listTooShort)) fetch()
+    }
 
     fun attach(parent: LinearLayout) {
         val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -57,7 +90,8 @@ internal class DiscoveryPanel(private val activity: Activity,
                     if (category != c) {
                         category = c
                         page = 1; maxPage = 1
-                        ticket++; loading = false
+                        ticket++; loading = false; autoLoadPaused = false
+                        viewport.scrollTo(0, 0)
                         results.removeAllViews()
                         for (i in 0 until categories.childCount) {
                             val v = categories.getChildAt(i) as TextView
@@ -80,8 +114,15 @@ internal class DiscoveryPanel(private val activity: Activity,
         })
         results = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         panel.addView(results)
-        more = ui.action("加载更多") { fetch() }
+        // Success uses infinite scroll; only an error exposes manual retry.
+        more = ui.action("重试加载") {
+            autoLoadPaused = false
+            fetch()
+        }
+        more.visibility = View.GONE
         panel.addView(more, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        viewport.viewTreeObserver.addOnScrollChangedListener(scrollListener)
+        scrollListenerAttached = true
         if (store.configured()) fetch() else setup()
     }
 
@@ -113,8 +154,11 @@ internal class DiscoveryPanel(private val activity: Activity,
                     append(response.titles, id)
                     status.text = ""
                     status.visibility = View.GONE
-                    more.visibility = if (page <= maxPage) View.VISIBLE else View.GONE
+                    // Do not loop indefinitely if a provider sends an empty page.
+                    autoLoadPaused = response.titles.isEmpty() && page <= maxPage
+                    more.visibility = if (autoLoadPaused) View.VISIBLE else View.GONE
                     onBusyChanged(false)
+                    viewport.post { if (valid(id)) maybeLoadNextPage() }
                 }
             } catch (e: Exception) {
                 activity.runOnUiThread {
@@ -127,6 +171,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                         else -> "影视数据加载失败，请检查网络后重试"
                     }
                     status.visibility = View.VISIBLE
+                    autoLoadPaused = true
                     more.visibility = View.VISIBLE
                     onBusyChanged(false)
                 }

@@ -75,8 +75,8 @@ assert 'onBusyChanged = readBusySink()' in workbench
 assert 'if (hasPending()) {' in workbench
 for source in (main, scanner, workbench, drive, discover, maintenance, match):
     assert 'requestMethod = "POST"' not in source
-assert 'versionCode = 142' in gradle
-assert 'versionName = "0.7.5-m6-78-edge-to-edge-content"' in gradle
+assert 'versionCode = 143' in gradle
+assert 'versionName = "0.7.6-m6-79-discovery-autoload"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-54-centered-loading.py' in wf

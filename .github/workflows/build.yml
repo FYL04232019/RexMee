@@ -146,6 +146,7 @@ jobs:
           python3 tests/check-m6-76-chrome-safe-scroll.py
           python3 tests/check-m6-77-chrome-shadow-canvas.py
           python3 tests/check-m6-78-edge-to-edge-content.py
+          python3 tests/check-m6-79-discovery-autoload.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

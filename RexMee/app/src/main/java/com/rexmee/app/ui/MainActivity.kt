@@ -3033,7 +3033,7 @@ class MainActivity : Activity() {
             ))
             val panel = DiscoveryPanel(this, palette, discoverySettings,
                 searchResource = { title -> launchDiscoveryResourceSearch(title) },
-                onBusyChanged = loadingSink())
+                onBusyChanged = loadingSink(), viewport = homeScroll)
             activeDiscoveryPanel = panel
             panel.attach(content)
             return
