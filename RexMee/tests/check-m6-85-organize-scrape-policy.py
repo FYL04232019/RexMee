@@ -41,5 +41,5 @@ assert "QuarkScrapeAssetUploader.reconcile(" in ui
 assert "putString(PENDING, record.toString()).commit()" in upload
 assert "return verify(ctx, record, cookie, agent)" in upload
 assert "applicationId = \"com.rexmee.app\"" in (r/"app/build.gradle.kts").read_text()
-assert "versionCode = 149" in (r/"app/build.gradle.kts").read_text()
+assert "versionCode = 150" in (r/"app/build.gradle.kts").read_text()
 print("PASS M6-85: matching intact, no business sidecar veto, standard fallback, reviewed groups and scrape recovery")
