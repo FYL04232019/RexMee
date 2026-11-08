@@ -30,7 +30,7 @@ assert "MediaScrapeRecovery.preview(ctx, file," in ui
 assert "MediaScrapeRecovery.execute(ctx, review," in ui
 assert "QuarkScrapeAssetUploader.inspectLegacyRelease(ctx, cookie, agent)" in ui
 assert "QuarkScrapeAssetUploader.abandonLegacyAfterReview(" in ui
-assert "setPositiveButton(\"确认放弃旧记录\")" in ui
+assert "setPositiveButton(\"确认放弃记录\")" in ui
 assert "setPositiveButton(\"确认补全\")" in ui
 assert "if (result.verified) invalidateAfterCloudAction()" in ui
 assert "QuarkScrapeAssetUploader.hasPending(ctx)" in r
