@@ -13,8 +13,8 @@ assert "val text = conn.errorStream?.use" in src
 assert "safeOssErrorCode(text)" in src
 assert "throw OssRejected(response, code)" in src
 assert 'record.put("lastFailureKind", "oss_http_rejected")' in src
-assert 'record.put("lastHttpStatus", e.httpStatus)' in src
-assert 'record.put("lastOssCode", e.ossCode)' in src
+assert '.put("lastHttpStatus", e.httpStatus)' in src
+assert '.put("lastOssCode", e.ossCode)' in src
 assert 'RexMeeDiagnostics.record("scrape-upload", "oss-http-rejected"' in src
 assert 'prefs(ctx).edit().putString(PENDING, record.toString()).commit()' in src
 assert "private fun trustedOssHost(host: String, bucket: String)" in src
