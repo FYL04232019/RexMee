@@ -16,6 +16,8 @@
 5. .nfo 元数据，以及 Extras、Subtitles、Artwork、Screenshots、BDMV / VIDEO_TS 目录。
 6. 花絮、预告和示例片段；多版本视频按各自完整文件名前缀优先识别。
 
+同作品不同清晰度或编码版本在同一目录时，单视频自动整理会被阻止；预告／花絮也不得被误识别为主电影。完整 Media 概览会显示多版本资源组数。
+
 状态：MATCHED 只是文件名推断，需核对；AMBIGUOUS 表示多个候选视频或共享文件；UNASSIGNED 表示没有可靠候选视频。共享的 poster.jpg、movie.nfo 不会在一个目录有多个主视频时被静默分配给某一版本。
 
 ## UI

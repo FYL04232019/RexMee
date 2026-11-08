@@ -20,6 +20,8 @@ for needle in (
     'media.name == "Media" && media.complete',
     "media.entries.count { it == file } != 1",
     "val possible = links.filter",
+    "val variants = videos.filter", "isExtraVideo(file)",
+    "multiVersionGroups", "blockers.joinToString",
     "val safeForSingleVideoWrite: Boolean get() = reason == null",
 ):
     assert needle in core, needle

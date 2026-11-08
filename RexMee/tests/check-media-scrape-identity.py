@@ -23,7 +23,7 @@ for token in ['fun propose(', 'fun safeTitle(', '{tmdb-', ' - ',
               '原文件名缺少年份', 'sourceName', 'originalFilename']:
     assert token in naming, token
 for token in ['fun inspect(', 'safeForSingleVideoWrite', 'srt', 'ass', 'mka',
-              'nfo', 'poster', 'BDMV', 'VIDEO_TS', 'parts']:
+              'nfo', 'poster', 'bdmv', 'video_ts', 'parts']:
     assert token in companions, token
 for token in ['MediaMovieBindingStore(ctx).read(file)',
               'MediaScrapeNaming.propose(', 'MediaCompanionInspector.inspect(area, file)',
