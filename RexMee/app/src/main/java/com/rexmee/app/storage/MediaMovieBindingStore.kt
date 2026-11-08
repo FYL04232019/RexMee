@@ -73,7 +73,7 @@ internal class MediaMovieBindingStore(context: Context) {
         if (old.optString("fid") != file.fid ||
             old.optLong("size", -1) != file.size || file.size == null ||
             match.mediaType != "movie" || match.id <= 0 ||
-            match.year.toIntOrNull() !in 1900..2099 ||
+            match.year.toIntOrNull()?.let { it in 1900..2099 } != true ||
             naming.isBlank() || naming.length > 180) return false
         val updated = JSONObject().put("fid", file.fid)
             .put("name", file.name).put("path", file.path)

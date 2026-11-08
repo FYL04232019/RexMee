@@ -1162,6 +1162,7 @@ internal class OrganizeWorkbenchPanel(
     private fun hasPending(): Boolean =
         QuarkMediaMaintainer.hasPending(activity.applicationContext) ||
             QuarkMediaEmptyFolderCleaner.hasPending(activity.applicationContext) ||
+            QuarkScrapeAssetUploader.hasPending(activity.applicationContext) ||
             QuarkMovieOrganizer.hasPending(activity.applicationContext) ||
             QuarkLibraryPublisher.hasPending(activity.applicationContext) ||
             QuarkMediaReturner.hasPending(activity.applicationContext)
@@ -1172,10 +1173,37 @@ internal class OrganizeWorkbenchPanel(
             recoverEmptyFolderCleanup()
             return
         }
+        if (QuarkScrapeAssetUploader.hasPending(activity.applicationContext)) {
+            recoverScrapeUpload()
+            return
+        }
         operation = Operation.RECOVERY
         selected = null
         status.text = "仅执行旧操作的只读核实。未核实前禁止重复提交。"
         showActivePanel()
+    }
+
+    /** GET-only recovery of a partially completed NFO or artwork upload. */
+    private fun recoverScrapeUpload() {
+        batchBusy = true
+        showBatchProgress(BatchPhase.EXECUTE)
+        val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val result = QuarkScrapeAssetUploader.reconcile(ctx, cookie, agent)
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                RexMeeAlertBuilder(activity).setTitle(
+                    if (result.verified) "刮削文件已核实" else "刮削上传仍待核实")
+                    .setMessage(result.message)
+                    .setPositiveButton("确定", null).show()
+            }
+        }.start()
     }
 
     private fun showActivePanel() {

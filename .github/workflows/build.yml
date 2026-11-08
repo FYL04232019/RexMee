@@ -3,14 +3,14 @@ name: Build RexMee
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/m6-85-organize-fallback]
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || github.ref == 'refs/heads/feature/m6-85-organize-fallback'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -151,6 +151,7 @@ jobs:
           python3 tests/check-m6-81-empty-folder-cleanup.py
           python3 tests/check-m6-82-delete-task-recovery.py
           python3 tests/check-m6-85-no-companion-gates.py
+          python3 tests/check-m6-85-organize-scrape-policy.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

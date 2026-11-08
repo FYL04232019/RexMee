@@ -20,7 +20,7 @@ for token in ['fun read(', 'fun save(', 'fun migrateVerified(',
     assert token in store, token
 for token in ['fun propose(', 'fun safeTitle(', '{tmdb-', ' - ',
               'tmdbId > 0', 'idPattern', 'parts', 'extras', 'editions',
-              '原文件名缺少年份', 'sourceName', 'originalFilename']:
+              'val found = yearToken.find(withoutId)', 'sourceName', 'originalFilename']:
     assert token in naming, token
 for token in ['fun inspect(', 'safeForSingleVideoWrite', 'srt', 'ass', 'mka',
               'nfo', 'poster', 'BDMV', 'VIDEO_TS', 'parts']:
