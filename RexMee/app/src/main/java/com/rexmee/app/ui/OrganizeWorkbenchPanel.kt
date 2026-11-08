@@ -20,6 +20,8 @@ import android.widget.TextView
 import android.widget.Toast
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.DiscoveryTitle
+import com.rexmee.app.core.MediaScrapeRecovery
+import com.rexmee.app.core.ScrapeResumePreview
 import com.rexmee.app.core.MediaAutoItem
 import com.rexmee.app.core.MediaAutoObjectProgress
 import com.rexmee.app.core.MediaAutoOrganize
@@ -395,6 +397,9 @@ internal class OrganizeWorkbenchPanel(
                         add("整理", com.rexmee.app.R.drawable.ms_auto_mode) {
                             organizeSelectedResources()
                         }
+                        add("补全刮削资料", com.rexmee.app.R.drawable.ms_auto_mode) {
+                            previewMissingScrape(item)
+                        }
                     }
                     if (returner.canReturn(item))
                         add("下架回 Library", com.rexmee.app.R.drawable.ms_move_to_inbox) {
@@ -573,6 +578,8 @@ internal class OrganizeWorkbenchPanel(
                     option("上架至 Media") { openOperation(Operation.PUBLISH) }
                 option("保全／限制状态") { openOperation(Operation.CARE) }
             } else {
+                if (MediaDirectoryRules.video(file.name))
+                    option("补全刮削资料（审核）") { previewMissingScrape(file) }
                 if (returner.canReturn(file))
                     option("下架回 Library") { openOperation(Operation.RETURN) }
             }
@@ -999,6 +1006,116 @@ internal class OrganizeWorkbenchPanel(
     }
 
 
+    /**
+     * Already-organized movie sidecar recovery, not a new organizer entry.
+     * Fresh Media GET + exact file/FID before exposing the manual write approval.
+     */
+    private fun previewMissingScrape(file: ScannedCloudItem) {
+        if (!guardIdle() || atHome || activeArea != "Media" || file.folder ||
+            !MediaDirectoryRules.video(file.name)) return
+        if (hasPending()) {
+            RexMeeAlertBuilder(activity).setTitle("暂不能补全")
+                .setMessage("仍存在未决云端操作，先完成核实或人工审核。")
+                .setPositiveButton("确定", null).show()
+            return
+        }
+        batchBusy = true
+        batchCancel = false
+        showBatchProgress(BatchPhase.PREVIEW)
+        val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        val token = try { DiscoverySettingsStore(ctx).token() }
+            catch (_: Exception) { null }
+        Thread {
+            val result = try {
+                Result.success(MediaScrapeRecovery.preview(ctx, file,
+                    cookie, agent, token))
+            } catch (e: Exception) {
+                RexMeeDiagnostics.error("scrape-resume", "preview-failed", e)
+                Result.failure<ScrapeResumePreview>(e)
+            }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                if (batchCancel || atHome || activeArea != "Media") return@runOnUiThread
+                result.fold(onSuccess = { review ->
+                    val details = review.item.scrape
+                    val text = "已经整理的正片：" + review.item.source.path +
+                        "\n作品目录：" + review.folderPath +
+                        "\nTMDB ID：" + review.item.tmdbId +
+                        "\n电影：" + (details?.title ?: review.item.title) +
+                        "\n文件夹年份：" + review.item.year +
+                        "\nTMDB 年份：" + (details?.year ?: 0) +
+                        "\n\n已有资料（保留不覆盖）：" +
+                        review.existing.joinToString("、").ifBlank { "无" } +
+                        "\n待补资料：" +
+                        review.missing.joinToString("、").ifBlank { "无" } +
+                        (if (review.unavailable.isEmpty()) "" else
+                            "\n无法补全：" + review.unavailable.joinToString("、")) +
+                        "\n\n这里只补全缺失资料，不移动、重命名或替换正片；" +
+                        "执行前将再次 GET 核对正片及目录身份。"
+                    val dialog = RexMeeAlertBuilder(activity).setTitle("刮削缺失资料审核")
+                        .setMessage(text).setNegativeButton("取消", null)
+                    if (review.missing.isNotEmpty())
+                        dialog.setPositiveButton("确认补全") { _, _ ->
+                            executeMissingScrape(review)
+                        }
+                    else dialog.setPositiveButton("确定", null)
+                    dialog.show()
+                }, onFailure = { error ->
+                    RexMeeAlertBuilder(activity).setTitle("无法生成补全计划")
+                        .setMessage(error.message ?: "未完成安全核实")
+                        .setPositiveButton("确定", null).show()
+                })
+            }
+        }.start()
+    }
+
+    private fun executeMissingScrape(review: ScrapeResumePreview) {
+        if (!guardIdle() || hasPending() || atHome || activeArea != "Media") return
+        batchBusy = true
+        batchCancel = false
+        showBatchProgress(BatchPhase.EXECUTE)
+        // No previously cached snapshot authorizes writes.
+        invalidateAfterCloudAction()
+        val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val result = try {
+                MediaScrapeRecovery.execute(ctx, review, cookie, agent,
+                    { batchCancel || disposed }, { message ->
+                        activity.runOnUiThread {
+                            if (!disposed) updateBatchProgress(BatchPhase.EXECUTE, message)
+                        }
+                    })
+            } catch (e: Exception) {
+                RexMeeDiagnostics.error("scrape-resume", "execute-failed", e)
+                com.rexmee.app.core.MediaScrapeOutcome(
+                    stoppedReason = "本机异常：" + (e.message ?: "请核对云端状态"))
+            }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                RexMeeAlertBuilder(activity).setTitle(
+                    if (result.stoppedReason == null) "刮削资料补全结束" else "刮削补全已暂停")
+                    .setMessage("云端 GET 已核实新文件：" + result.verifiedWrites +
+                        " 个\n" + result.missing.joinToString("\n") +
+                        (if (result.stoppedReason == null) "" else
+                            "\n停止原因：" + result.stoppedReason) +
+                        "\n请刷新 Media 查看云端实际文件。")
+                    .setPositiveButton("确定", null).show()
+            }
+        }.start()
+    }
+
     /** Explicit second-stage GET-only scrape and resource-group preview. */
     private fun showScrapeReview(preview: MediaAutoPreview, token: String?) {
         if (!guardIdle() || preview.items.isEmpty()) return
@@ -1233,14 +1350,81 @@ internal class OrganizeWorkbenchPanel(
                 if (disposed) return@runOnUiThread
                 batchBusy = false
                 hideBatchProgress()
-                RexMeeAlertBuilder(activity).setTitle(
+                val dialog = RexMeeAlertBuilder(activity).setTitle(
                     if (result.verified) "刮削文件已核实" else "刮削上传仍待核实")
                     .setMessage(result.message)
                     .setNegativeButton("关闭", null)
-                    .setPositiveButton(
-                        if (result.verified) "确定" else "再次只读核实") { _, _ ->
-                        if (!result.verified) recoverScrapeUpload()
-                    }.show()
+                if (!result.verified &&
+                    QuarkScrapeAssetUploader.hasLegacyStageUnknown(ctx)) {
+                    dialog.setNeutralButton("审核旧记录") { _, _ ->
+                        inspectAbandonLegacyUpload()
+                    }
+                }
+                dialog.setPositiveButton(
+                    if (result.verified) "确定" else "再次只读核实") { _, _ ->
+                    if (!result.verified) recoverScrapeUpload()
+                }.show()
+            }
+        }.start()
+    }
+
+    /** Two independent full GETs before exposing any abandon confirmation. */
+    private fun inspectAbandonLegacyUpload() {
+        if (!guardIdle() ||
+            !QuarkScrapeAssetUploader.hasLegacyStageUnknown(activity.applicationContext))
+            return
+        batchBusy = true
+        batchCancel = false
+        showBatchProgress(BatchPhase.PREVIEW)
+        val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val review = QuarkScrapeAssetUploader.inspectLegacyRelease(ctx, cookie, agent)
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                if (batchCancel) return@runOnUiThread
+                val dialog = RexMeeAlertBuilder(activity)
+                    .setTitle(if (review.eligible) "放弃旧上传记录？" else "暂不能解除旧记录")
+                    .setMessage(review.message)
+                    .setNegativeButton("取消", null)
+                if (review.eligible) {
+                    dialog.setPositiveButton("确认放弃旧记录") { _, _ ->
+                        approveAbandonLegacyUpload(review.fingerprint)
+                    }
+                } else dialog.setPositiveButton("确定", null)
+                dialog.show()
+            }
+        }.start()
+    }
+
+    /** Confirmed on device; repeat independent cloud scans before atomic audit+unlock. */
+    private fun approveAbandonLegacyUpload(fingerprint: String) {
+        if (!guardIdle() || fingerprint.isBlank()) return
+        batchBusy = true
+        batchCancel = false
+        showBatchProgress(BatchPhase.EXECUTE)
+        val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val result = QuarkScrapeAssetUploader.abandonLegacyAfterReview(
+                ctx, fingerprint, cookie, agent)
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                if (result.verified) invalidateAfterCloudAction()
+                RexMeeAlertBuilder(activity).setTitle(
+                    if (result.verified) "旧记录已审核解除" else "旧记录继续保留")
+                    .setMessage(result.message)
+                    .setPositiveButton("确定", null).show()
             }
         }.start()
     }
