@@ -42,11 +42,14 @@ internal object MediaScrapeExecution {
             val owner = media.entries.singleOrNull {
                 !it.folder && it.fid == item.source.fid && it.size == item.source.size
             } ?: return fail("刮削时正片文件身份发生变化")
-            if (media.entries.any {
+            val existingArtwork = media.entries.filter {
                 it.parentFid == owner.parentFid && !it.folder &&
                     it.name.matches(Regex("^" + base + "\\.(jpg|jpeg|png|webp)$",
                         RegexOption.IGNORE_CASE))
-            }) continue
+            }
+            if (existingArtwork.size > 1)
+                return fail("同一作品存在多个 " + base + " 图片，需要人工确认，不进行写入")
+            if (existingArtwork.isNotEmpty()) continue
             if (url == null) {
                 missing.add(item.source.name + "：" + base + " 无可用图片")
                 continue
@@ -84,7 +87,10 @@ internal object MediaScrapeExecution {
         val siblings = media.entries.filter {
             !it.folder && it.parentFid == owner.parentFid
         }
-        if (siblings.none { it.name.equals("movie.nfo", true) }) {
+        val existingNfo = siblings.filter { it.name.equals("movie.nfo", true) }
+        if (existingNfo.size > 1)
+            return fail("同一作品存在多个 movie.nfo，需要人工确认，不进行写入")
+        if (existingNfo.isEmpty()) {
             val poster = siblings.map { it.name }.firstOrNull {
                 it.matches(Regex("^poster\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE))
             }
