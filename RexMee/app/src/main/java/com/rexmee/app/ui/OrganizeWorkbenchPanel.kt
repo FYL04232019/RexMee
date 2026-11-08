@@ -1092,7 +1092,7 @@ internal class OrganizeWorkbenchPanel(
                 MediaScrapeRecovery.execute(ctx, review, cookie, agent,
                     { batchCancel || disposed }, { message ->
                         activity.runOnUiThread {
-                            if (!disposed) updateBatchProgress(BatchPhase.EXECUTE, message)
+                            if (!disposed) batchTitle.text = message
                         }
                     })
             } catch (e: Exception) {
