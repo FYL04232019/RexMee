@@ -36,9 +36,10 @@ for token in [
     'if (picked.folder)', 'file.path.startsWith(picked.path + "/")',
     'else file == picked', 'selectedResources == null || selectedResources.any',
     'QuarkMediaMaintainer.executeMovie(ctx, area, file,',
-    'if (!outcome.verified) return', 'private const val MAX_MOVIES = 24',
+    'if (!outcome.verified) return',
 ]:
     assert token in auto,token
+assert 'private const val MAX_MOVIES' not in auto
 assert 'option("标准目录管理")' not in wb
 assert 'requestMethod = "POST"' not in auto+wb+scanner
 assert 'versionCode = 149' in gradle
