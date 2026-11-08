@@ -72,8 +72,8 @@ assert 'items.addView(row, LinearLayout.LayoutParams(-1, -2))' in drive
 # Existing cloud-write policies, package identity and Release-only fixed signing untouched.
 for source in (main,drive):
     assert 'requestMethod = "POST"' not in source
-assert 'versionCode = 154' in build
-assert 'versionName = "0.7.17-m6-90-edition-regex-fix"' in build
+assert 'versionCode = 155' in build
+assert 'versionName = "0.7.18-m6-91-settings-diagnostics-clear"' in build
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
