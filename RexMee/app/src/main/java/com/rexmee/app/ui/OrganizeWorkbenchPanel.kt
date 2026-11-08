@@ -1355,8 +1355,8 @@ internal class OrganizeWorkbenchPanel(
                     .setMessage(result.message)
                     .setNegativeButton("关闭", null)
                 if (!result.verified &&
-                    QuarkScrapeAssetUploader.hasLegacyStageUnknown(ctx)) {
-                    dialog.setNeutralButton("审核旧记录") { _, _ ->
+                    QuarkScrapeAssetUploader.hasManuallyReviewable(ctx)) {
+                    dialog.setNeutralButton("人工审核记录") { _, _ ->
                         inspectAbandonLegacyUpload()
                     }
                 }
@@ -1389,11 +1389,11 @@ internal class OrganizeWorkbenchPanel(
                 hideBatchProgress()
                 if (batchCancel) return@runOnUiThread
                 val dialog = RexMeeAlertBuilder(activity)
-                    .setTitle(if (review.eligible) "放弃旧上传记录？" else "暂不能解除旧记录")
+                    .setTitle(if (review.eligible) "放弃未决上传记录？" else "暂不能解除未决记录")
                     .setMessage(review.message)
                     .setNegativeButton("取消", null)
                 if (review.eligible) {
-                    dialog.setPositiveButton("确认放弃旧记录") { _, _ ->
+                    dialog.setPositiveButton("确认放弃记录") { _, _ ->
                         approveAbandonLegacyUpload(review.fingerprint)
                     }
                 } else dialog.setPositiveButton("确定", null)
