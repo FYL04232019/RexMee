@@ -48,8 +48,8 @@ assert 'R.drawable.ms_close' in sheet
 assert 'RexMeeDialogs.options(this,' in main
 assert 'fun toggleSelectAllCurrent()' in scanner
 
-assert 'versionCode = 146' in gradle
-assert 'versionName = "0.7.9-m6-82-delete-task-recovery"' in gradle
+assert 'versionCode = 147' in gradle
+assert 'versionName = "0.7.10-m6-84-companion-links"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert "REXMEE_CERT_SHA256" in wf and "apksigner" in wf
 assert 'python3 tests/check-m6-45-clean-action-entry.py' in wf
