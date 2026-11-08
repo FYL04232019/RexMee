@@ -19,7 +19,8 @@ internal data class MediaAutoItem(
     val candidate: DiscoveryTitle?,
     val originalTitle: String,
     val selectedLocale: String = "original",
-    val companions: List<MediaCompanionSelection> = emptyList()
+    val companions: List<MediaCompanionSelection> = emptyList(),
+    val scrape: TmdbMovieMetadata? = null
 )
 internal data class MediaAutoReview(
     val source: ScannedCloudItem,
@@ -51,7 +52,7 @@ internal data class MediaAutoObjectProgress(
 )
 
 internal object MediaAutoOrganize {
-    private const val MAX_MOVIES = 24
+    // No arbitrary work-count business limit.
     private const val MAX_STEPS_PER_MOVIE = 4 // mkdir root -> work -> move -> rename
 
     /** Derived from the first verified cloud plan; absent operations do not count. */
@@ -105,7 +106,7 @@ internal object MediaAutoOrganize {
                     else file == picked
                 })
         }.sortedBy { it.path.lowercase(Locale.ROOT) }
-        val limited = all.take(MAX_MOVIES)
+        val limited = all
         val choices = mutableListOf<MediaAutoItem>()
         val reviews = mutableListOf<MediaAutoReview>()
         val skipped = mutableListOf<String>()
@@ -118,25 +119,17 @@ internal object MediaAutoOrganize {
             }
             // Companion inventory is descriptive, never a TMDB matching precondition.
             val bound: MediaMovieMatch? = bindings.read(file)
-            if (bound == null && bindings.hasStoredIdentity(file.fid)) {
-                skipped.add(file.path + "：已有 TMDB 绑定与当前文件不一致，禁止自动覆盖")
-                continue
-            }
+            // Stale stored identity is reviewed again by the original TMDB selector.
             if (bound == null) {
                 val hints = MediaAutoMovieQuery.infer(file.name,
                     MediaDirectoryRules.parentPath(file.path))
-                if (hints == null) {
-                    skipped.add(file.path + "：不能可靠解析电影名称与年份")
-                    continue
-                }
-                if (tmdbToken.isNullOrBlank()) {
-                    skipped.add(file.path + "：未配置 TMDB，无法搜索候选")
-                    continue
-                }
+                    ?: MediaOrganizeFallback.searchHints(file.name,
+                        MediaDirectoryRules.parentPath(file.path))
                 // All useful queries contribute candidates; exact match never short-circuits.
                 val byId = LinkedHashMap<Int, DiscoveryTitle>()
                 for (query in hints.queries.take(4)) {
                     if (cancelled()) break
+                    if (tmdbToken.isNullOrBlank()) continue
                     try {
                         for (movie in TmdbMovieLookup.search(
                                 MovieIdentity(query, hints.year), tmdbToken)) {
@@ -168,19 +161,7 @@ internal object MediaAutoOrganize {
             try {
                 val canonical = MediaScrapeNaming.safeTitle(title)
                 val naming = MediaScrapeNaming.propose(file.name, canonical, year, tmdbId)
-                // Already in the exact canonical destination? No write needed.
-                if (file.path == MediaDirectoryRules.MOVIES + "/" +
-                    naming.folder + "/" + naming.filename) {
-                    skipped.add(file.path + "：已符合标准")
-                    continue
-                }
-                // For a known binding, check the complete existing step planner as well.
-                if (bound != null && bound.namingTitle == canonical &&
-                    QuarkMediaMaintainer.prepare(ctx, media, file, canonical, year)
-                        .operation == null) {
-                    skipped.add(file.path + "：已符合标准")
-                    continue
-                }
+                // The canonical video still enters sidecar + metadata review.
                 choices.add(MediaAutoItem(file, canonical, year, tmdbId, candidate,
                     originalTitle, selectedLocale))
             } catch (e: Exception) {
@@ -195,9 +176,7 @@ internal object MediaAutoOrganize {
             if (all.isEmpty())
                 skipped.add("选中范围内没有可整理的电影视频")
         }
-        if (all.size > MAX_MOVIES)
-            skipped.add("本次最多规划 " + MAX_MOVIES + " 个视频，其余资源本次未处理")
-        return MediaAutoPreview(choices, skipped, limited.size, all.size > MAX_MOVIES, reviews)
+        return MediaAutoPreview(choices, skipped, limited.size, false, reviews)
     }
 
     /**
@@ -212,13 +191,15 @@ internal object MediaAutoOrganize {
         agent: String?,
         cancelled: () -> Boolean,
         objectProgress: ((MediaAutoObjectProgress) -> Unit)? = null,
-        progress: (String) -> Unit
+        progress: (String) -> Unit,
+        tmdbToken: String? = null
     ): MediaAutoOutcome {
         if (!busy.compareAndSet(false, true))
             return MediaAutoOutcome(0, 0, 0, true, "已有自动整理正在执行")
         var finished = 0
         var unchanged = 0
         var writes = 0
+        val missingScrape = mutableListOf<String>()
         try {
             if (preview.items.isEmpty())
                 return MediaAutoOutcome(0, 0, 0, false, "没有符合自动整理条件的电影")
@@ -377,9 +358,17 @@ internal object MediaAutoOrganize {
                     if (!completedCompanion) return MediaAutoOutcome(finished,
                         unchanged, writes, true, "配套文件整理未完成，请重新扫描核对")
                 }
+                val scrapeResult = MediaScrapeExecution.complete(ctx, item,
+                    cookie, agent, tmdbToken, cancelled, progress)
+                writes += scrapeResult.verifiedWrites
+                missingScrape.addAll(scrapeResult.missing)
+                if (scrapeResult.stoppedReason != null)
+                    return MediaAutoOutcome(finished, unchanged, writes, true,
+                        scrapeResult.stoppedReason)
             }
             return MediaAutoOutcome(finished, unchanged, writes, false,
-                "自动整理批次完成；其余未匹配或有配套文件的资源仍待核对")
+                "确认作品的正片、已勾选配套文件及可获取的刮削资料已执行。\n" +
+                    missingScrape.take(20).joinToString("\n"))
         } catch (e: Exception) {
             return MediaAutoOutcome(finished, unchanged, writes, true,
                 "自动整理已停止：" + (e.message ?: "网络或本机状态异常"))

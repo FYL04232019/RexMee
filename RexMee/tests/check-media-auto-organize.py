@@ -12,7 +12,7 @@ for token in [
     'val items: List<MediaAutoItem>',
     'val skipped: List<String>',
     'fun preview(', 'fun run(',
-    'MediaOrganizeFallback.searchHints(file.name,',
+    'MediaOrganizeFallback.searchHints(',
     'MediaAutoMovieQuery.rank(byId.values, hints)',
     'reviews.add(MediaAutoReview(file, hints,',
     'MediaNaming.episodeIdentity(file.name) == null',
