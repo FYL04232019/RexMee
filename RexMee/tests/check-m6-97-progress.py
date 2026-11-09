@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""M6-97: real auto-organize stages, no premature global completion or new cloud veto."""
+from pathlib import Path
+r = Path(__file__).resolve().parents[1]
+core = r / "app/src/main/java/com/rexmee/app/core"
+ui = (r / "app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text()
+auto = (core / "MediaAutoOrganize.kt").read_text()
+scrape = (core / "MediaScrapeExecution.kt").read_text()
+gradle = (r / "app/build.gradle.kts").read_text()
+workflow = (r.parent / ".github/workflows/build.yml").read_text()
+execution_ui = ui.split("private fun startAutoMovies(", 1)[1].split("private fun showOptions(", 1)[0]
+object_ui = ui.split("private fun updateObjectProgress(", 1)[1].split("private fun hideBatchProgress()", 1)[0]
+assert "private fun updateExecutionMessage(message: String)" in ui
+assert "batchTitle.text = message" in ui
+assert "batchProgress.isIndeterminate = true" in ui
+assert "{ message -> activity.runOnUiThread { updateExecutionMessage(message) } }, token)" in execution_ui
+assert "{ _ -> }, token)" not in execution_ui
+assert "batchSubtitle.text = \"正片已核验，继续处理配套及刮削资料\"" in object_ui
+assert "batchProgress.setProgress(1000" not in object_ui
+assert "if (!outcome.stopped)" in execution_ui
+assert "batchProgress.setProgress(1000, false)" in execution_ui
+for stage in ("正片核验完成：", "核验配套文件：", "配套文件核验完成：",
+              "开始刮削补全：", "本组刮削处理完成："):
+    assert stage in auto, stage
+for stage in ("读取 TMDB 作品资料：", "核验云端目录：",
+              "核验 \" + base + \" 图片：", "同名洗版 \" + base + \"：",
+              "下载 \" + target + \"：", "补全 \" + target + \"：",
+              "图片已核验：", "核验 movie.nfo：", "生成 movie.nfo：",
+              "movie.nfo 已核验：", "刮削流程核验结束："):
+    assert stage in scrape, stage
+assert "QuarkSidecarReplacement.replace(" in scrape
+assert "QuarkScrapeAssetUploader.upload(" in scrape
+assert 'versionCode = 161' in gradle
+assert 'versionName = "0.7.24-m6-97-progress-visibility"' in gradle
+assert "python3 tests/check-m6-97-progress.py" in workflow
+assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
+print("PASS M6-97: full progress stages, final-only 100%, unchanged cloud write path")
