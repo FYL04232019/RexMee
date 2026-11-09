@@ -32,7 +32,7 @@ for token in [
     'sourcePath = item.source.path', 'posterToken = token',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")',
     'showScrapeReview(preview.copy(items = grouped), token)',
-    'startAutoMovies(preview.copy(items = enriched))',
+    'startAutoMovies(preview.copy(items = enriched.map { item ->',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'MediaAutoOrganize.run(ctx, preview, cookie, agent,',
 ]:
