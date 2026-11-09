@@ -37,7 +37,7 @@ internal object MediaScrapeExecution {
             RexMeeDiagnostics.record("scrape", "stopped",
                 "reason=" + reason.take(500))
             return MediaScrapeOutcome(writes, missing, reason,
-                assetResults.toList() + "当前处理未完成：" + reason)
+                assetResults.toList() + ("当前处理未完成：" + reason))
         }
 
         for ((base, defaultUrl) in listOf("poster" to details.posterUrl,
