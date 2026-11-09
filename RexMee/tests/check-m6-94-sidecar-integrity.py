@@ -17,7 +17,7 @@ assert 'if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx))' in up
 assert 'if (fresh.rootFid != area.rootFid || fresh.entries != area.entries)' in up
 assert '"刮削资料部分补全"' in panel
 assert "网盘列表未提供逐字节内容比对" in panel
-assert 'versionCode = 159' in gradle
-assert 'versionName = "0.7.22-m6-95-no-business-blocks"' in gradle
+assert 'versionCode = 160' in gradle
+assert 'versionName = "0.7.23-m6-96-artwork-choice"' in gradle
 assert 'variant.enable = false' in gradle
 print("PASS: M6-94 metadata protections preserved, unapproved business gates rolled back")

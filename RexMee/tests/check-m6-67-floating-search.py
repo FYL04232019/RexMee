@@ -78,8 +78,8 @@ assert 'if (active) floatingSearch.configure(null)' in main
 assert 'showBatchProgress(BatchPhase.EXECUTE)' in work
 
 # Existing package, palette, write protections and fixed release-only signature.
-assert 'versionCode = 159' in gradle
-assert 'versionName = "0.7.22-m6-95-no-business-blocks"' in gradle
+assert 'versionCode = 160' in gradle
+assert 'versionName = "0.7.23-m6-96-artwork-choice"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-67-floating-search.py' in wf

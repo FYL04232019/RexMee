@@ -44,8 +44,8 @@ check('search and floating chrome intact',
       'launchDiscoveryResourceSearch(title)' in main and
       'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main)
 check('stable release and fixed signing',
-      'versionCode = 159' in gradle and
-      'versionName = "0.7.22-m6-95-no-business-blocks"' in gradle and
+      'versionCode = 160' in gradle and
+      'versionName = "0.7.23-m6-96-artwork-choice"' in gradle and
       'applicationId = "com.rexmee.app"' in gradle and
       'beforeVariants(selector().withBuildType("debug"))' in gradle and
       'REXMEE_CERT_SHA256' in workflow and

@@ -28,13 +28,14 @@ internal object QuarkSidecarReplacement {
     fun hasPending(ctx: Context): Boolean =
         !prefs(ctx).getString(PENDING, null).isNullOrBlank()
     /** Internal staged writes require a matching explicit, durable wash intent. */
-    fun matchesStagedIntent(ctx: Context, parent: String, name: String, size: Int): Boolean =
-        try {
-            val j = JSONObject(prefs(ctx).getString(PENDING, null) ?: return false)
+    fun matchesStagedIntent(ctx: Context, parent: String, name: String, size: Int): Boolean {
+        val raw = prefs(ctx).getString(PENDING, null) ?: return false
+        return try {
+            val j = JSONObject(raw)
             j.optString("stage") == "uploading" && j.optString("parent") == parent &&
                 j.optString("stageName") == name && j.optLong("newSize") == size.toLong()
         } catch (_: Exception) { false }
-
+    }
 
     fun pendingSummary(ctx: Context): String? {
         val raw = prefs(ctx).getString(PENDING, null) ?: return null
@@ -210,7 +211,7 @@ internal object QuarkSidecarReplacement {
             QuarkMediaMaintainer.hasPending(ctx) || QuarkMoveGate.active)
             return ScrapeUploadResult(false, "存在未决网盘操作，请先核对")
         val kind = original.name.substringBefore('.', "").lowercase(Locale.ROOT)
-        if (kind !in setOf("poster", "fanart") ||
+        if (original.size == null || kind !in setOf("poster", "fanart") ||
             original.name.substringAfterLast('.').lowercase(Locale.ROOT) !in
                 setOf("jpg", "jpeg", "png", "webp"))
             return ScrapeUploadResult(false, "请选择作品目录中的真实海报或背景图")
