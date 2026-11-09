@@ -6,7 +6,8 @@ import java.util.Locale
 internal data class MediaScrapeOutcome(
     val verifiedWrites: Int = 0,
     val missing: List<String> = emptyList(),
-    val stoppedReason: String? = null
+    val stoppedReason: String? = null,
+    val assetResults: List<String> = emptyList()
 )
 
 /** Complete existing-file awareness + real TMDB poster, fanart and NFO generation. */
@@ -15,6 +16,7 @@ internal object MediaScrapeExecution {
                  tmdbToken: String?, cancelled: () -> Boolean,
                  progress: (String) -> Unit): MediaScrapeOutcome {
         val missing = mutableListOf<String>()
+        val assetResults = mutableListOf<String>()
         var writes = 0
         RexMeeDiagnostics.record("scrape", "start", "tmdb=" + item.tmdbId)
         progress("读取 TMDB 作品资料：" + item.source.name)
@@ -24,7 +26,8 @@ internal object MediaScrapeExecution {
             }
         } catch (_: Exception) { null }
         if (details == null) return MediaScrapeOutcome(
-            missing = listOf(item.source.name + "：TMDB 详情未能取得，资料待补全"))
+            missing = listOf(item.source.name + "：TMDB 详情未能取得，资料待补全"),
+            assetResults = listOf("封面、背景图、电影信息：未检查（未能取得 TMDB 资料）"))
 
         fun snapshot(): ScannedArea = QuarkDualLibraryScanner.scanSelected(
             ScanScope.MEDIA, cookie, agent, cancelled,
@@ -33,11 +36,13 @@ internal object MediaScrapeExecution {
         fun fail(reason: String): MediaScrapeOutcome {
             RexMeeDiagnostics.record("scrape", "stopped",
                 "reason=" + reason.take(500))
-            return MediaScrapeOutcome(writes, missing, reason)
+            return MediaScrapeOutcome(writes, missing, reason,
+                assetResults.toList() + ("当前处理未完成：" + reason))
         }
 
         for ((base, defaultUrl) in listOf("poster" to details.posterUrl,
                 "fanart" to details.backdropUrl)) {
+            val label = if (base == "poster") "封面" else "背景图"
             val selectedUrl = if (base == "poster") item.selectedPosterUrl
                 else item.selectedBackdropUrl
             val allowed = item.gallery?.let { gallery ->
@@ -61,6 +66,7 @@ internal object MediaScrapeExecution {
             if (existing.isNotEmpty()) {
                 if (chosenUrl == null) {
                     progress("跳过 " + base + "：已有图片，未选择替换")
+                    assetResults.add(label + "：原有文件已保留（" + existing.first().name + "）")
                     continue
                 }
                 progress("同名洗版 " + base + "：" + item.source.name)
@@ -71,11 +77,13 @@ internal object MediaScrapeExecution {
                 if (!result.verified) return fail("图片 " + targetFile.name +
                     " 同名洗版未核实：" + result.message)
                 writes++
+                assetResults.add(label + "：已替换并核验（" + targetFile.name + "）")
                 progress("同名洗版已核验：" + targetFile.name)
                 continue
             }
             if (url == null) {
                 missing.add(item.source.name + "：" + base + " 无可用图片")
+                assetResults.add(label + "：未补全（TMDB 没有可用图片）")
                 continue
             }
             val ext = url.substringAfterLast('.').lowercase(Locale.ROOT).let {
@@ -86,6 +94,8 @@ internal object MediaScrapeExecution {
             val content = try { TmdbMovieScraper.downloadImage(url) } catch (e: Exception) {
                 missing.add(item.source.name + "：" + base +
                     " 下载失败（" + (e.message ?: "网络错误") + "）")
+                assetResults.add(label + "：下载失败，未上传（" +
+                    (e.message ?: "网络错误") + "）")
                 continue
             }
             val folder = media.entries.singleOrNull {
@@ -101,6 +111,7 @@ internal object MediaScrapeExecution {
                 content, mime, cookie, agent)
             if (!result.verified) return fail("图片 " + target + " 云端核验未完成：" + result.message)
             writes++
+            assetResults.add(label + "：已补全并核验（" + target + "）")
             progress("图片已核验：" + target)
         }
 
@@ -131,13 +142,16 @@ internal object MediaScrapeExecution {
                 "movie.nfo", nfo, "application/xml", cookie, agent)
             if (!result.verified) return fail("movie.nfo 云端核验未完成：" + result.message)
             writes++
+            assetResults.add("电影信息：已生成并核验（movie.nfo）")
             progress("movie.nfo 已核验：" + item.source.name)
         } else {
+            assetResults.add("电影信息：原有文件已保留（movie.nfo）")
             progress("跳过 movie.nfo：已有文件")
         }
         progress("刮削流程核验结束：" + item.source.name)
         RexMeeDiagnostics.record("scrape", "complete",
             "verified-writes=" + writes + " missing=" + missing.size)
-        return MediaScrapeOutcome(writes, missing)
+        return MediaScrapeOutcome(writes, missing,
+            assetResults = assetResults.toList())
     }
 }

@@ -1148,13 +1148,16 @@ internal class OrganizeWorkbenchPanel(
                         result.missing.isNotEmpty() -> "刮削资料部分补全"
                         else -> "刮削资料补全结束"
                     })
-                    .setMessage("云端 GET 已核对新文件（目录、名称、FID、大小）：" +
-                        result.verifiedWrites + " 个\n" +
-                        "注意：网盘列表未提供逐字节内容比对。\n" +
-                        result.missing.joinToString("\n") +
-                        (if (result.stoppedReason == null) "" else
-                            "\n停止原因：" + result.stoppedReason) +
-                        "\n请刷新 Media 查看云端实际文件。")
+                    .setMessage(buildString {
+                        append("封面、背景图、电影信息的处理结果：\n")
+                        append(if (result.assetResults.isEmpty())
+                            "本次没有已确认的文件明细。"
+                            else result.assetResults.joinToString("\n"))
+                        if (result.stoppedReason != null)
+                            append("\n\n处理未全部完成：" + result.stoppedReason)
+                        append("\n\n已核实的云端写入：" + result.verifiedWrites + " 次。")
+                        append("\n请刷新 Media 查看实际文件。")
+                    })
                     .setPositiveButton("确定", null).show()
             }
         }.start()
@@ -1354,12 +1357,35 @@ internal class OrganizeWorkbenchPanel(
                 }
                 batchBusy = false
                 hideBatchProgress()
-                val report = "完成 " + outcome.finished + " 项；无需处理 " +
-                    outcome.unchanged + " 项；已核实云端操作 " + outcome.writes +
-                    " 步。\n" + outcome.message +
-                    "\n请刷新 Media 查看实际目录。"
+                val report = buildString {
+                    append("本次涉及 " + preview.items.size + " 部电影。\n")
+                    if (outcome.stopped) {
+                        append("处理没有全部完成，已完成的步骤不会自动重做。\n")
+                    } else {
+                        append("正片调整了 " + outcome.finished + " 部，")
+                        append("原本已整理好的有 " + outcome.unchanged + " 部。\n")
+                    }
+                    append("\n具体处理结果：\n")
+                    if (outcome.reportLines.isEmpty()) append("没有已确认的处理明细。\n")
+                    else append(outcome.reportLines.take(80).joinToString("\n") + "\n")
+                    if (outcome.reportLines.size > 80)
+                        append("另有 " + (outcome.reportLines.size - 80) +
+                            " 条未在本弹窗显示，请分批查看。\n")
+                    if (outcome.stopped) append("\n停止原因：" + outcome.message + "\n")
+                    else if (outcome.message.contains("待补全") ||
+                             outcome.message.contains("下载失败") ||
+                             outcome.message.contains("无可用"))
+                        append("\n未能补全的原因：" + outcome.message + "\n")
+                    append("\n本次已核实的云端写入：" + outcome.writes + " 次")
+                    append("（包括整理、配套文件或刮削资料，不代表电影数量）。")
+                    append("\n请刷新 Media 查看实际目录。")
+                }
                 RexMeeAlertBuilder(activity)
-                    .setTitle(if (outcome.stopped) "自动整理已暂停" else "自动整理已结束")
+                    .setTitle(if (outcome.stopped) "整理未全部完成" else
+                        if (outcome.message.contains("待补全") ||
+                            outcome.message.contains("下载失败") ||
+                            outcome.message.contains("无可用")) "整理完成，部分资料待补全"
+                        else "整理完成")
                     .setMessage(report).setPositiveButton("确定", null).show()
             }
         }.start()

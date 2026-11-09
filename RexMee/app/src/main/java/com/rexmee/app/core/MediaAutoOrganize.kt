@@ -42,7 +42,8 @@ internal data class MediaAutoOutcome(
     val unchanged: Int,
     val writes: Int,
     val stopped: Boolean,
-    val message: String
+    val message: String,
+    val reportLines: List<String> = emptyList()
 )
 
 internal data class MediaAutoObjectProgress(
@@ -203,15 +204,19 @@ internal object MediaAutoOrganize {
         var unchanged = 0
         var writes = 0
         val missingScrape = mutableListOf<String>()
+        val reportLines = mutableListOf<String>()
+        fun reported(f: Int, u: Int, w: Int, stopped: Boolean, message: String) =
+            MediaAutoOutcome(f, u, w, stopped, message, reportLines.toList())
         try {
             if (preview.items.isEmpty())
-                return MediaAutoOutcome(0, 0, 0, false, "没有符合自动整理条件的电影")
+                return reported(0, 0, 0, false, "没有符合自动整理条件的电影")
             val bindings = MediaMovieBindingStore(ctx)
             for ((index, item) in preview.items.withIndex()) {
-                if (cancelled()) return MediaAutoOutcome(finished, unchanged, writes,
+                reportLines.add("《" + item.title + "》（" + item.year + "）")
+                if (cancelled()) return reported(finished, unchanged, writes,
                     true, "已停止；未继续提交下一项写入")
                 if (QuarkMediaMaintainer.hasPending(ctx))
-                    return MediaAutoOutcome(finished, unchanged, writes, true,
+                    return reported(finished, unchanged, writes, true,
                         "有未决云端操作，已停止。只允许 GET 核实")
                 var completedThisFile = false
                 var plannedWrites: Int? = null
@@ -223,7 +228,7 @@ internal object MediaAutoOrganize {
                 }
                 emit()
                 for (stepNo in 0..MAX_STEPS_PER_MOVIE) {
-                    if (cancelled()) return MediaAutoOutcome(finished, unchanged, writes,
+                    if (cancelled()) return reported(finished, unchanged, writes,
                         true, "已停止；当前操作核验结果保留")
                     progress("自动整理 " + (index + 1) + "/" + preview.items.size +
                         " · 第 " + (stepNo + 1) + " 步：" + item.source.name)
@@ -231,17 +236,17 @@ internal object MediaAutoOrganize {
                     val area = QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,
                         cookie, agent, cancelled, {}).media
                     if (!area.complete || area.rootFid == null)
-                        return MediaAutoOutcome(finished, unchanged, writes, true,
+                        return reported(finished, unchanged, writes, true,
                             "Media 云端扫描不完整，自动整理已停止")
                     val file = area.entries.singleOrNull {
                         !it.folder && it.fid == item.source.fid &&
                             it.size == item.source.size && it.area == "Media"
-                    } ?: return MediaAutoOutcome(finished, unchanged, writes, true,
+                    } ?: return reported(finished, unchanged, writes, true,
                         "文件 FID 或大小变化，自动整理停止：" + item.source.path)
                     if (stepNo == 0) {
                         // Preview snapshot must still name the same source before
                         // establishing an identity binding.
-                        if (file != item.source) return MediaAutoOutcome(
+                        if (file != item.source) return reported(
                             finished, unchanged, writes, true, "预览后文件位置发生变化，已停止")
                         if (item.candidate != null) {
                             if (item.candidate.id != item.tmdbId ||
@@ -250,12 +255,12 @@ internal object MediaAutoOrganize {
                                     item.candidate.originalTitle.ifBlank {
                                         item.candidate.title
                                     }) != MediaScrapeNaming.safeTitle(item.originalTitle))
-                                return MediaAutoOutcome(finished, unchanged, writes,
+                                return reported(finished, unchanged, writes,
                                     true, "预览的 TMDB 身份已变化，禁止自动写入")
                             val previous = bindings.read(file)
                             if (previous != null &&
                                 (previous.tmdbId != item.tmdbId || previous.year != item.year))
-                                return MediaAutoOutcome(finished, unchanged, writes,
+                                return reported(finished, unchanged, writes,
                                     true, "现有 TMDB 绑定与预览不一致，停止")
                             if (previous == null) {
                                 // Re-review is permitted when the same FID/size
@@ -263,7 +268,7 @@ internal object MediaAutoOrganize {
                                 if (bindings.hasStoredIdentity(file.fid)) {
                                     if (!bindings.replaceAfterReview(file, item.candidate,
                                             item.title, item.selectedLocale))
-                                        return MediaAutoOutcome(finished, unchanged, writes,
+                                        return reported(finished, unchanged, writes,
                                             true, "原绑定文件身份无法核实，需核对云端 FID")
                                 } else {
                                     bindings.save(file, item.candidate,
@@ -274,20 +279,20 @@ internal object MediaAutoOrganize {
                         val current = bindings.read(file)
                         if (current == null || current.tmdbId != item.tmdbId ||
                             current.year != item.year)
-                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                            return reported(finished, unchanged, writes, true,
                                 "TMDB 绑定未核实，停止")
                         if (current.namingTitle != item.title ||
                             current.namingLocale != item.selectedLocale) {
                             if (!bindings.chooseNaming(file, item.tmdbId, item.year,
                                     item.title, item.selectedLocale))
-                                return MediaAutoOutcome(finished, unchanged, writes, true,
+                                return reported(finished, unchanged, writes, true,
                                     "片名选择保存失败，停止")
                         }
                     }
                     val step = try {
                         QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year)
                     } catch (e: Exception) {
-                        return MediaAutoOutcome(finished, unchanged, writes, true,
+                        return reported(finished, unchanged, writes, true,
                             "计划被阻止：" + ((e as? MediaMaintainBlocked)?.reason
                                 ?: e.message ?: "操作环境已变化"))
                     }
@@ -296,55 +301,61 @@ internal object MediaAutoOrganize {
                         if (stepNo == 0) unchanged++ else finished++
                         completedThisFile = true
                         emit(complete = true)
+                        reportLines.add(if (stepNo == 0)
+                            "正片：原本已整理好，没有重复移动或改名"
+                            else "正片：已整理并完成云端核验")
                         progress("正片核验完成：" + item.source.name + "；继续处理配套与刮削资料")
                         break
                     }
                     if (stepNo == MAX_STEPS_PER_MOVIE) break
-                    if (cancelled()) return MediaAutoOutcome(finished, unchanged, writes,
+                    if (cancelled()) return reported(finished, unchanged, writes,
                         true, "已停止，下一步尚未写入")
                     emit(operation = step.operation)
                     // One existing guarded writer, NEVER a new ad-hoc POST.
                     val outcome = QuarkMediaMaintainer.executeMovie(ctx, area, file,
                         item.title, item.year, true, cookie, agent)
-                    if (!outcome.verified) return MediaAutoOutcome(
+                    if (!outcome.verified) return reported(
                         finished, unchanged, writes, true,
                         "当前一步未核实，已停止：" + outcome.message)
                     writes++
                     verifiedWrites++
                     emit(operation = step.operation)
                 }
-                if (!completedThisFile) return MediaAutoOutcome(finished,
+                if (!completedThisFile) return reported(finished,
                     unchanged, writes, true, "正片超过最多四步，已停止核对")
                 // The already-approved companions are a single logical resource group.
                 // Reuse the same proven one-write engine and GET verification per file.
+                if (item.companions.isEmpty())
+                    reportLines.add("配套文件：本次没有勾选（未改动）")
                 for (companion in item.companions) {
                     progress("核验配套文件：" + companion.source.name)
                     var completedCompanion = false
+                    var changedCompanion = false
                     for (partStep in 0..2) {
-                        if (cancelled()) return MediaAutoOutcome(finished,
+                        if (cancelled()) return reported(finished,
                             unchanged, writes, true, "整组整理已暂停，已完成操作可重新核对")
                         val area = QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,
                             cookie, agent, cancelled, {}).media
                         if (!area.complete || area.rootFid == null)
-                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                            return reported(finished, unchanged, writes, true,
                                 "Media 未完整扫描，配套文件保持原状")
                         val owner = area.entries.singleOrNull {
                             it.fid == item.source.fid && it.size == item.source.size && !it.folder
-                        } ?: return MediaAutoOutcome(finished, unchanged, writes, true,
+                        } ?: return reported(finished, unchanged, writes, true,
                             "正片身份变化，请重新审核整组")
                         val sidecar = area.entries.singleOrNull {
                             it.fid == companion.source.fid &&
                                 it.size == companion.source.size && !it.folder
-                        } ?: return MediaAutoOutcome(finished, unchanged, writes, true,
+                        } ?: return reported(finished, unchanged, writes, true,
                             "配套文件身份变化，请重新审核整组")
                         if (partStep == 0 && sidecar != companion.source)
-                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                            return reported(finished, unchanged, writes, true,
                                 "配套文件与审核时的路径不同，请重新审核：" + sidecar.name)
                         val step = try {
                             QuarkMediaMaintainer.prepareCompanion(ctx, area, owner,
                                 sidecar, companion.targetName, item.title, item.year)
                         } catch (e: Exception) {
-                            return MediaAutoOutcome(finished, unchanged, writes, true,
+                            return reported(finished, unchanged, writes, true,
                                 "配套文件核对失败：" + (e.message ?: "请重新审核"))
                         }
                         if (step.operation == null) {
@@ -357,28 +368,32 @@ internal object MediaAutoOrganize {
                         val outcome = QuarkMediaMaintainer.executeCompanion(ctx, area,
                             owner, sidecar, companion.targetName, item.title, item.year,
                             true, cookie, agent)
-                        if (!outcome.verified) return MediaAutoOutcome(finished,
+                        if (!outcome.verified) return reported(finished,
                             unchanged, writes, true, "配套文件操作未核实：" + outcome.message)
                         writes++
+                        changedCompanion = true
                     }
-                    if (!completedCompanion) return MediaAutoOutcome(finished,
+                    if (!completedCompanion) return reported(finished,
                         unchanged, writes, true, "配套文件整理未完成，请重新扫描核对")
+                    reportLines.add("配套 " + companion.source.name + "：" +
+                        (if (changedCompanion) "已整理并核验" else "原本已就绪"))
                 }
                 progress("开始刮削补全：" + item.source.name)
                 val scrapeResult = MediaScrapeExecution.complete(ctx, item,
                     cookie, agent, tmdbToken, cancelled, progress)
                 writes += scrapeResult.verifiedWrites
                 missingScrape.addAll(scrapeResult.missing)
+                reportLines.addAll(scrapeResult.assetResults)
                 if (scrapeResult.stoppedReason != null)
-                    return MediaAutoOutcome(finished, unchanged, writes, true,
+                    return reported(finished, unchanged, writes, true,
                         scrapeResult.stoppedReason)
                 progress("本组刮削处理完成：" + item.source.name)
             }
-            return MediaAutoOutcome(finished, unchanged, writes, false,
+            return reported(finished, unchanged, writes, false,
                 "确认作品的正片、已勾选配套文件及可获取的刮削资料已执行。\n" +
                     missingScrape.take(20).joinToString("\n"))
         } catch (e: Exception) {
-            return MediaAutoOutcome(finished, unchanged, writes, true,
+            return reported(finished, unchanged, writes, true,
                 "自动整理已停止：" + (e.message ?: "网络或本机状态异常"))
         } finally {
             busy.set(false)

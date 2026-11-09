@@ -42,7 +42,7 @@ assert 'const val LOG_FILES = 5' in diag
 assert 'const val MAX_LOG_BYTES = 32L * 1024 * 1024' in diag
 assert 'const val MAX_CRASH_COUNT = 10' in diag
 assert 'const val UNLOCK_MILLIS = 24L * 60 * 60 * 1000' in diag
-assert 'versionCode = 161' in gradle
-assert 'versionName = "0.7.24-m6-97-progress-visibility"' in gradle
+assert 'versionCode = 162' in gradle
+assert 'versionName = "0.7.25-m6-98-readable-results"' in gradle
 assert 'variant.enable = false' in gradle
 print("PASS M6-91: no duplicate settings navigation; independently cleared, locked diagnostics only")

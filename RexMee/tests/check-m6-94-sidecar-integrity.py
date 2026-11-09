@@ -18,8 +18,8 @@ assert '(!staged && QuarkSidecarReplacement.hasPending(ctx)))' in up
 assert 'QuarkSidecarReplacement.matchesStagedIntent(' in up
 assert 'if (fresh.rootFid != area.rootFid || fresh.entries != area.entries)' in up
 assert '"刮削资料部分补全"' in panel
-assert "网盘列表未提供逐字节内容比对" in panel
-assert 'versionCode = 161' in gradle
-assert 'versionName = "0.7.24-m6-97-progress-visibility"' in gradle
+assert "result.assetResults.joinToString" in panel
+assert 'versionCode = 162' in gradle
+assert 'versionName = "0.7.25-m6-98-readable-results"' in gradle
 assert 'variant.enable = false' in gradle
 print("PASS: M6-94 metadata protections preserved, unapproved business gates rolled back")
