@@ -52,8 +52,8 @@ for name in ["ms_explore", "ms_language", "ms_cloud", "ms_folder", "ms_auto_awes
     assert name in ui
 assert 'organizeSelectionDock.visibility = if (active) View.VISIBLE else View.GONE' in main
 assert 'tabs.visibility = if (active) View.GONE else View.VISIBLE' in main
-assert 'versionCode = 160' in build
-assert 'versionName = "0.7.23-m6-96-artwork-choice"' in build
+assert 'versionCode = 161' in build
+assert 'versionName = "0.7.24-m6-97-progress-visibility"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-61-floating-navigation.py' in workflow
