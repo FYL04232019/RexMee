@@ -13,7 +13,10 @@ assert 'record.put("fid", finalId)' in upload
 assert '"GET 发现同名文件，但大小与上传记录不一致"' in upload
 assert 'folder.path + "/" + name' in upload
 assert 'fun reconcile(' in upload and 'return verify(ctx, record, cookie, agent)' in upload
-assert 'if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx))' in upload
+assert 'if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx) ||' in upload
+assert '(!staged && QuarkSidecarReplacement.hasPending(ctx)))' in upload
+assert 'QuarkSidecarReplacement.matchesStagedIntent(' in upload
+assert 'staged && Regex(' in upload
 assert '"M6-87 scrape review render failed"' in ui
 assert '"M6-87 confirmed review action failed"' in ui
 assert 'if (!result.verified) recoverScrapeUpload()' in ui
