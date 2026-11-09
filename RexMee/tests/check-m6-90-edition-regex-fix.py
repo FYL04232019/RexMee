@@ -19,6 +19,6 @@ assert 'MediaScrapeNaming.propose(' in ui
 assert 'editionTagDoesNotCrashInitializerAndRemainsStable' in jvm
 assert 'noEditionTagStillPreservesReleaseSuffix' in jvm
 assert 'namedEditionIsPromotedWithoutDroppingCodecOrGroup' in jvm
-assert 'versionCode = 160' in (r/'app/build.gradle.kts').read_text()
-assert 'versionName = "0.7.23-m6-96-artwork-choice"' in (r/'app/build.gradle.kts').read_text()
+assert 'versionCode = 161' in (r/'app/build.gradle.kts').read_text()
+assert 'versionName = "0.7.24-m6-97-progress-visibility"' in (r/'app/build.gradle.kts').read_text()
 print("PASS M6-90: Android-compatible literal braces, no init crash, suffix preservation")

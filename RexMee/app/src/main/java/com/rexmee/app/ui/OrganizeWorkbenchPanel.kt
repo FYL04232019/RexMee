@@ -201,6 +201,15 @@ internal class OrganizeWorkbenchPanel(
         }
     }
 
+    /** Show the real worker stage, including companion files and scrape uploads. */
+    private fun updateExecutionMessage(message: String) {
+        if (disposed || !batchBusy || batchCancel || batchPhase != BatchPhase.EXECUTE) return
+        batchTitle.text = message
+        batchSubtitle.visibility = View.GONE
+        // Later cloud scans and uploads have no trustworthy byte-level percentage.
+        batchProgress.isIndeterminate = true
+    }
+
     private fun updateObjectProgress(event: MediaAutoObjectProgress) {
         if (disposed || !batchBusy || batchCancel ||
             batchPhase != BatchPhase.EXECUTE || event.current !in 1..event.total) return
@@ -215,9 +224,9 @@ internal class OrganizeWorkbenchPanel(
         batchSubtitle.visibility = View.VISIBLE
         val planned = event.plannedWrites
         if (event.completed) {
-            batchSubtitle.text = "核验完成"
-            batchProgress.isIndeterminate = false
-            batchProgress.setProgress(1000, true)
+            // This only finishes the movie's placement, not companions or scraping.
+            batchSubtitle.text = "正片已核验，继续处理配套及刮削资料"
+            batchProgress.isIndeterminate = true
         } else if (planned == null) {
             batchProgress.isIndeterminate = true
         } else {
@@ -1336,9 +1345,13 @@ internal class OrganizeWorkbenchPanel(
             val outcome = MediaAutoOrganize.run(ctx, preview, cookie, agent,
                 { batchCancel || disposed },
                 { event -> activity.runOnUiThread { updateObjectProgress(event) } },
-                { _ -> }, token)
+                { message -> activity.runOnUiThread { updateExecutionMessage(message) } }, token)
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
+                if (!outcome.stopped) {
+                    batchProgress.isIndeterminate = false
+                    batchProgress.setProgress(1000, false)
+                }
                 batchBusy = false
                 hideBatchProgress()
                 val report = "完成 " + outcome.finished + " 项；无需处理 " +

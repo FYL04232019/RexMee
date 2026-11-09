@@ -1,0 +1,125 @@
+name: M6-97 progress validation (unsigned only)
+
+on:
+  push:
+    branches: ["dev/m6-97-progress-visibility"]
+
+permissions:
+  contents: read
+
+jobs:
+  validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+      - name: Test and lint without publishing any APK
+        working-directory: RexMee
+        run: |
+          python3 tests/check-m6-97-progress.py
+          python3 tests/check-m6-96-artwork-choice.py
+          python3 tests/check-m6-95-no-new-business-gates.py
+          python3 tests/check-drive-website-entry.py
+          python3 tests/check-quark-desktop-only.py
+          python3 tests/check-quark-authorization-gate.py
+          python3 tests/check-quark-web-read-only.py
+          python3 tests/check-quark-native-browser.py
+          python3 tests/check-quark-native-browser-ui.py
+          python3 tests/check-quark-standard-icons.py
+          python3 tests/check-quark-share-transfer.py
+          python3 tests/check-quark-library-default.py
+          python3 tests/check-quark-direct-transfer.py
+          python3 tests/check-quark-feedback-icons.py
+          python3 tests/check-dual-library-scan.py
+          python3 tests/check-scoped-library-scan.py
+          python3 tests/check-organize-probe.py
+          python3 tests/check-movie-organize.py
+          python3 tests/check-media-inventory-audit.py
+          python3 tests/check-canonical-media-maintenance.py
+          python3 tests/check-media-scrape-identity.py
+          python3 tests/check-auto-tmdb-candidates.py
+          python3 tests/check-auto-poster-confirmation.py
+          python3 tests/check-media-pending-recovery.py
+          python3 tests/check-media-auto-organize.py
+          python3 tests/check-selected-media-auto.py
+          python3 tests/check-organize-navigation.py
+          python3 tests/check-long-press-organize.py
+          python3 tests/check-quark-selection-chrome.py
+          python3 tests/check-material-selection-icons.py
+          python3 tests/check-m6-40-selection-polish.py
+          python3 tests/check-m6-41-navigation-cleanup.py
+          python3 tests/check-m6-42-global-pull-refresh.py
+          python3 tests/check-m6-43-minimal-refresh-and-row-list.py
+          python3 tests/check-m6-44-global-dialog-unification.py
+          python3 tests/check-m6-45-clean-action-entry.py
+          python3 tests/check-m6-46-global-silent-ui.py
+          python3 tests/check-m6-47-tmdb-title-choice.py
+          python3 tests/check-m6-48-review-preview.py
+          python3 tests/check-m6-49-tmdb-review.py
+          python3 tests/check-m6-50-review-layout.py
+          python3 tests/check-m6-51-navigation-cleanup.py
+          python3 tests/check-m6-52-compact-progress.py
+          python3 tests/check-m6-53-object-progress.py
+          python3 tests/check-m6-54-centered-loading.py
+          python3 tests/check-m6-55-quark-folder-navigation.py
+          python3 tests/check-m6-56-quark-rounded-cards.py
+          python3 tests/check-m6-57-quark-cloud-search.py
+          python3 tests/check-m6-58-search-button.py
+          python3 tests/check-m6-59-unified-search.py
+          python3 tests/check-m6-60-source-filter.py
+          python3 tests/check-m6-61-floating-navigation.py
+          python3 tests/check-m6-62-unified-floating-chrome.py
+          python3 tests/check-m6-63-clean-surface-shadows.py
+          python3 tests/check-m6-64-layered-shadows.py
+          python3 tests/check-m6-65-parent-cast-shadows.py
+          python3 tests/check-m6-66-global-loading.py
+          python3 tests/check-m6-67-floating-search.py
+          python3 tests/check-m6-68-ime-avoidance.py
+          python3 tests/check-m6-69-keyboard-gap-filter-icon.py
+          python3 tests/check-m6-70-global-search-interactions.py
+          python3 tests/check-m6-71-search-button-submit.py
+          python3 tests/check-m6-72-native-search-blur.py
+          python3 tests/check-m6-73-modal-search.py
+          python3 tests/check-m6-74-discovery-search-handoff.py
+          python3 tests/check-m6-75-global-chrome-overflow.py
+          python3 tests/check-m6-76-chrome-safe-scroll.py
+          python3 tests/check-m6-77-chrome-shadow-canvas.py
+          python3 tests/check-m6-78-edge-to-edge-content.py
+          python3 tests/check-m6-79-discovery-autoload.py
+          python3 tests/check-m6-80-seamless-discovery.py
+          python3 tests/check-m6-81-empty-folder-cleanup.py
+          python3 tests/check-m6-82-delete-task-recovery.py
+          python3 tests/check-m6-85-no-companion-gates.py
+          python3 tests/check-m6-85-organize-scrape-policy.py
+          python3 tests/check-m6-87-scrape-recovery.py
+          python3 tests/check-m6-88-hidden-diagnostics.py
+          python3 tests/check-m6-89-supervised-scrape-resume.py
+          python3 tests/check-m6-90-edition-regex-fix.py
+          python3 tests/check-m6-91-settings-diagnostic-clear.py
+          python3 tests/check-m6-92-oss-diagnostics.py
+          python3 tests/check-m6-93-review-button-guard.py
+          python3 tests/check-m6-94-sidecar-integrity.py
+          python3 tests/check-quark-move-probe.py
+          python3 tests/check-library-publish.py
+          python3 tests/check-media-return.py
+          python3 tests/check-library-policy.py
+          python3 tests/check-library-tmdb.py
+          python3 tests/check-media-naming-standard.py
+          python3 tests/check-global-action-spacing.py
+          python3 tests/check-source-card-overflow.py
+          python3 tests/check-discover-source.py
+          python3 tests/check-reply-first-source.py
+          python3 tests/check-hmxz-resource-titles-source.py
+          python3 tests/check-global-toolbar-source.py
+          python3 tests/check-source-drawer-source.py
+          python3 tests/check-nav-icon-source.py
+          gradle --no-daemon --console=plain clean :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease

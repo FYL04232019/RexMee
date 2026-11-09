@@ -296,6 +296,7 @@ internal object MediaAutoOrganize {
                         if (stepNo == 0) unchanged++ else finished++
                         completedThisFile = true
                         emit(complete = true)
+                        progress("正片核验完成：" + item.source.name + "；继续处理配套与刮削资料")
                         break
                     }
                     if (stepNo == MAX_STEPS_PER_MOVIE) break
@@ -317,6 +318,7 @@ internal object MediaAutoOrganize {
                 // The already-approved companions are a single logical resource group.
                 // Reuse the same proven one-write engine and GET verification per file.
                 for (companion in item.companions) {
+                    progress("核验配套文件：" + companion.source.name)
                     var completedCompanion = false
                     for (partStep in 0..2) {
                         if (cancelled()) return MediaAutoOutcome(finished,
@@ -347,6 +349,7 @@ internal object MediaAutoOrganize {
                         }
                         if (step.operation == null) {
                             completedCompanion = true
+                            progress("配套文件核验完成：" + sidecar.name)
                             break
                         }
                         if (partStep == 2) break
@@ -361,6 +364,7 @@ internal object MediaAutoOrganize {
                     if (!completedCompanion) return MediaAutoOutcome(finished,
                         unchanged, writes, true, "配套文件整理未完成，请重新扫描核对")
                 }
+                progress("开始刮削补全：" + item.source.name)
                 val scrapeResult = MediaScrapeExecution.complete(ctx, item,
                     cookie, agent, tmdbToken, cancelled, progress)
                 writes += scrapeResult.verifiedWrites
@@ -368,6 +372,7 @@ internal object MediaAutoOrganize {
                 if (scrapeResult.stoppedReason != null)
                     return MediaAutoOutcome(finished, unchanged, writes, true,
                         scrapeResult.stoppedReason)
+                progress("本组刮削处理完成：" + item.source.name)
             }
             return MediaAutoOutcome(finished, unchanged, writes, false,
                 "确认作品的正片、已勾选配套文件及可获取的刮削资料已执行。\n" +
