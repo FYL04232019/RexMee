@@ -13,7 +13,9 @@ assert "validSidecarPayload(" not in up
 assert "existingArtwork.size > 1" not in ex and "existingNfo.size > 1" not in ex
 assert "posterFiles.size <= 1" not in rec
 assert 'it.name.equals(name, ignoreCase = true)' in up
-assert 'if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx))' in up
+assert 'if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx) ||' in up
+assert '(!staged && QuarkSidecarReplacement.hasPending(ctx)))' in up
+assert 'QuarkSidecarReplacement.matchesStagedIntent(' in up
 assert 'if (fresh.rootFid != area.rootFid || fresh.entries != area.entries)' in up
 assert '"刮削资料部分补全"' in panel
 assert "网盘列表未提供逐字节内容比对" in panel
