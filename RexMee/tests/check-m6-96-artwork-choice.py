@@ -19,7 +19,7 @@ assert 'selectedLocale' in gallery and 'originalLanguage' in gallery
 assert 'selectedPosterUrl()' in picker and 'selectedBackdropUrl()' in picker
 assert 'class TmdbArtworkPicker' in picker and 'gallery?.visible(' in picker
 assert 'val chosenUrl = if (allowed) selectedUrl else null' in execution
-assert 'if (chosenUrl == null) continue' in execution
+assert 'if (chosenUrl == null) {' in execution
 assert 'QuarkSidecarReplacement.replace(' in execution
 assert 'gallery = try { TmdbArtworkGallery.load' in recovery
 assert 'titleChoices: List<MovieTitleChoice>' in recovery
@@ -36,6 +36,6 @@ assert 'fun matchesStagedIntent(' in replace
 assert 'staged: Boolean = false' in upload
 assert 'QuarkSidecarReplacement.matchesStagedIntent(' in upload
 assert 'validSidecarPayload(' not in upload
-assert 'versionCode = 160' in gradle
-assert 'versionName = "0.7.23-m6-96-artwork-choice"' in gradle
+assert 'versionCode = 161' in gradle
+assert 'versionName = "0.7.24-m6-97-progress-visibility"' in gradle
 print("PASS M6-96: locale-ranked 20+20 candidates; optional choice and explicit same-name wash")

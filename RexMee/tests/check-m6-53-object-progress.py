@@ -36,7 +36,7 @@ for part in (
     '"rename" -> "对象重命名中…"',
     'else -> "核验中…"',
     'val scaled = (verified * 1000L / (planned + 1)).toInt().coerceIn(0, 990)',
-    'batchProgress.setProgress(1000, true)',
+    'batchProgress.isIndeterminate = true',
     'if (event.completed)',
     '{ event -> activity.runOnUiThread { updateObjectProgress(event) } }',
     'batchTitle.text = "停止中"',
@@ -44,8 +44,8 @@ for part in (
 ): assert part in ui, part
 assert 'updateBatchProgress(BatchPhase.EXECUTE, message)' not in ui
 assert 'batchCard' not in ui and 'batchStatus' not in ui
-assert 'versionCode = 160' in gradle
-assert 'versionName = "0.7.23-m6-96-artwork-choice"' in gradle
+assert 'versionCode = 161' in gradle
+assert 'versionName = "0.7.24-m6-97-progress-visibility"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-53-object-progress.py' in wf
