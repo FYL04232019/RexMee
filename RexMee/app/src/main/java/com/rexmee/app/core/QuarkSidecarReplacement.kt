@@ -96,6 +96,8 @@ internal object QuarkSidecarReplacement {
         check(area.entries.count { !it.folder &&
             it.fid == record.getString("owner") &&
             it.parentFid == folder.fid &&
+            it.name == record.getString("ownerName") &&
+            it.size == record.getLong("ownerSize") &&
             MediaDirectoryRules.video(it.name) } == 1) {
             "正片身份发生变化"
         }
@@ -208,10 +210,14 @@ internal object QuarkSidecarReplacement {
                 original: ScannedCloudItem, chosenUrl: String,
                 cookie: String?, agent: String?, cancelled: () -> Boolean): ScrapeUploadResult {
         if (hasPending(ctx) || QuarkScrapeAssetUploader.hasPending(ctx) ||
-            QuarkMediaMaintainer.hasPending(ctx) || QuarkMoveGate.active)
+            QuarkMediaMaintainer.hasPending(ctx) || QuarkLibraryPublisher.hasPending(ctx) ||
+            QuarkMediaReturner.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
+            QuarkMediaEmptyFolderCleaner.hasPending(ctx) || QuarkMoveProbe.hasPending(ctx) ||
+            QuarkOrganizeProbe.hasPending(ctx) || QuarkMoveGate.active)
             return ScrapeUploadResult(false, "存在未决网盘操作，请先核对")
         val kind = original.name.substringBefore('.', "").lowercase(Locale.ROOT)
-        if (original.size == null || kind !in setOf("poster", "fanart") ||
+        if (owner.size == null || original.size == null ||
+            kind !in setOf("poster", "fanart") ||
             original.name.substringAfterLast('.').lowercase(Locale.ROOT) !in
                 setOf("jpg", "jpeg", "png", "webp"))
             return ScrapeUploadResult(false, "请选择作品目录中的真实海报或背景图")
@@ -231,13 +237,16 @@ internal object QuarkSidecarReplacement {
             catch (e: Exception) {
                 return ScrapeUploadResult(false, "图片转换失败：" + (e.message ?: "解码异常"))
             }
+        if (prepared.first.isEmpty() || prepared.first.size > 15 * 1024 * 1024)
+            return ScrapeUploadResult(false, "候选图片超出既有上传大小限制，原图不变")
         if (cancelled()) return ScrapeUploadResult(false, "已取消洗版，未修改云端")
         val stageName = "__rexmee_swap_" +
             UUID.randomUUID().toString().replace("-", "").take(12) +
             "_" + kind + "." + original.name.substringAfterLast('.').lowercase(Locale.ROOT)
         val record = JSONObject().put("root", area.rootFid)
             .put("parent", folder.fid).put("folder", folder.path)
-            .put("owner", owner.fid).put("oldFid", original.fid)
+            .put("owner", owner.fid).put("ownerName", owner.name)
+            .put("ownerSize", owner.size).put("oldFid", original.fid)
             .put("oldName", original.name).put("oldSize", original.size)
             .put("stageName", stageName).put("newFid", "")
             .put("newSize", prepared.first.size).put("startedAt", System.currentTimeMillis())

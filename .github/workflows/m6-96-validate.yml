@@ -27,4 +27,5 @@ jobs:
         run: |
           python3 tests/check-m6-96-artwork-choice.py
           python3 tests/check-m6-95-no-new-business-gates.py
+          for test in tests/check-*.py; do python3 "$test"; done
           gradle --no-daemon --console=plain clean :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
