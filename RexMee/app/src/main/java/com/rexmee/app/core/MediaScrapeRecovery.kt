@@ -60,17 +60,9 @@ internal object MediaScrapeRecovery {
         check(details.id == id) { "TMDB 返回的身份与已审核目录不一致" }
         val siblings = area.entries.filter { !it.folder && it.parentFid == folder.fid }
             .map { it.name }
-        val posterFiles = siblings.filter {
-            artwork.matches(it) && it.startsWith("poster.", true) }
-        val fanartFiles = siblings.filter {
-            artwork.matches(it) && it.startsWith("fanart.", true) }
-        val nfoFiles = siblings.filter { it.equals("movie.nfo", true) }
-        check(posterFiles.size <= 1 && fanartFiles.size <= 1 && nfoFiles.size <= 1) {
-            "作品目录存在重复的同类刮削资料，请先人工核对；不会覆盖或补写"
-        }
-        val poster = posterFiles.isNotEmpty()
-        val fanart = fanartFiles.isNotEmpty()
-        val nfo = nfoFiles.isNotEmpty()
+        val poster = siblings.any { artwork.matches(it) && it.startsWith("poster.", true) }
+        val fanart = siblings.any { artwork.matches(it) && it.startsWith("fanart.", true) }
+        val nfo = siblings.any { it.equals("movie.nfo", true) }
         val already = listOfNotNull(if (poster) "poster" else null,
             if (fanart) "fanart" else null, if (nfo) "movie.nfo" else null)
         val missing = listOfNotNull(

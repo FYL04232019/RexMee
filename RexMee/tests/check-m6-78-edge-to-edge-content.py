@@ -57,8 +57,8 @@ assert 'searchTouchBlocker.visibility = if (expanded) View.VISIBLE else View.GON
 assert 'RenderEffect.createBlurEffect(' in main
 assert 'launchDiscoveryResourceSearch(title)' in main
 
-assert 'versionCode = 158' in gradle
-assert 'versionName = "0.7.21-m6-94-sidecar-integrity"' in gradle
+assert 'versionCode = 159' in gradle
+assert 'versionName = "0.7.22-m6-95-no-business-blocks"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf

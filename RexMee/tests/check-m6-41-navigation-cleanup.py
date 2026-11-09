@@ -39,8 +39,8 @@ assert 'onAutoSelected(selectedResources.values.toList())' in scan
 assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in wb
 for code in (scan, wb):
     assert 'requestMethod = "POST"' not in code
-assert 'versionCode = 158' in gradle
-assert 'versionName = "0.7.21-m6-94-sidecar-integrity"' in gradle
+assert 'versionCode = 159' in gradle
+assert 'versionName = "0.7.22-m6-95-no-business-blocks"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-41-navigation-cleanup.py' in workflow

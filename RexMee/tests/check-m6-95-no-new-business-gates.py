@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""M6-95 immutable business policy regression, while preserving genuine cloud write protections."""
+from pathlib import Path
+r = Path(__file__).resolve().parents[1]
+core = r / "app/src/main/java/com/rexmee/app/core"
+up = (core / "QuarkScrapeAssetUploader.kt").read_text()
+ex = (core / "MediaScrapeExecution.kt").read_text()
+rec = (core / "MediaScrapeRecovery.kt").read_text()
+auto = (core / "MediaAutoOrganize.kt").read_text()
+policy = (r.parent / "docs/M6-85-ORGANIZE-BUSINESS-POLICY.md").read_text()
+gradle = (r / "app/build.gradle.kts").read_text()
+for banned in ["validSidecarPayload(", "刮削文件内容签名或格式无效", "check(siblings.size <= 1)"]:
+    assert banned not in up, banned
+for banned in ["existingArtwork.size > 1", "existingNfo.size > 1"]:
+    assert banned not in ex, banned
+assert "check(posterFiles.size <= 1" not in rec
+assert 'if (siblings.none { it.name.equals("movie.nfo", true) })' in ex
+assert 'MediaAutoMovieQuery.rank(byId.values, hints)' in auto
+assert "禁止静默跳过" in policy and "安全校验与业务流程分离" in policy
+for needed in ["data.isEmpty()", "mime !in setOf(", "hasPending(ctx)", "it.name.equals(name, ignoreCase = true)", "fresh.rootFid != area.rootFid", "putString(PENDING, record.toString()).commit()"]:
+    assert needed in up, needed
+assert 'versionCode = 159' in gradle
+assert 'versionName = "0.7.22-m6-95-no-business-blocks"' in gradle
+print("PASS M6-95: unauthorized business gates removed; cloud write safety preserved")

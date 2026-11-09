@@ -38,39 +38,6 @@ internal object QuarkScrapeAssetUploader {
         return try { legacySafe(JSONObject(raw)) } catch (_: Exception) { false }
     }
 
-    /** One logical artwork slot per folder; an existing .png/.jpeg/.webp blocks .jpg. */
-    internal fun sidecarKind(name: String): String? = when {
-        name.equals("movie.nfo", true) -> "nfo"
-        Regex("^poster\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE).matches(name) -> "poster"
-        Regex("^fanart\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE).matches(name) -> "fanart"
-        else -> null
-    }
-
-    /** Validate local payload before recording any cloud-write intent. */
-    internal fun validSidecarPayload(name: String, data: ByteArray, mime: String): Boolean {
-        if (data.isEmpty() || data.size > 15 * 1024 * 1024 ||
-            sidecarKind(name) == null) return false
-        val ext = name.substringAfterLast('.').lowercase(Locale.ROOT)
-        return when (ext) {
-            "nfo" -> mime == "application/xml" &&
-                String(data, Charsets.UTF_8).let { xml ->
-                    xml.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<movie>\n") &&
-                        xml.contains("<uniqueid type=\"tmdb\" default=\"true\">") &&
-                        xml.endsWith("</movie>\n") && '\u0000' !in xml
-                }
-            "jpg" -> mime == "image/jpeg" && data.size >= 3 &&
-                data[0] == 0xff.toByte() && data[1] == 0xd8.toByte() &&
-                data[2] == 0xff.toByte()
-            "png" -> mime == "image/png" && data.size >= 8 &&
-                data.copyOfRange(0, 8).contentEquals(
-                    byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))
-            "webp" -> mime == "image/webp" && data.size >= 12 &&
-                String(data, 0, 4, Charsets.US_ASCII) == "RIFF" &&
-                String(data, 8, 4, Charsets.US_ASCII) == "WEBP"
-            else -> false
-        }
-    }
-
     private fun digest(algorithm: String, bytes: ByteArray): ByteArray =
         MessageDigest.getInstance(algorithm).digest(bytes)
     private fun hex(bytes: ByteArray): String = bytes.joinToString("") {
@@ -261,13 +228,10 @@ internal object QuarkScrapeAssetUploader {
             check(path == folder.path + "/" + name) {
                 "记录的目标路径与当前目标目录不一致"
             }
-            val kind = sidecarKind(name)
-                ?: throw IllegalStateException("未决资料类型无效，禁止自动解除")
             val siblings = media.entries.filter {
                 !it.folder && it.parentFid == parent &&
-                    sidecarKind(it.name) == kind
+                    it.name.equals(name, ignoreCase = true)
             }
-            check(siblings.size <= 1) { "同一作品目录存在多个同类资料，禁止自动核验" }
             val exact = siblings.filter {
                 it.name == name && it.path == path && it.size == bytes
             }
@@ -485,16 +449,17 @@ internal object QuarkScrapeAssetUploader {
                cookie: String?, agent: String?): ScrapeUploadResult {
         if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx))
             return ScrapeUploadResult(false, "存在未决网盘操作，请先核对")
-        if (name !in setOf("movie.nfo", "poster.jpg", "poster.png",
+        if (data.isEmpty() || data.size > 15 * 1024 * 1024 ||
+            name !in setOf("movie.nfo", "poster.jpg", "poster.png",
                 "poster.webp", "fanart.jpg", "fanart.png", "fanart.webp") ||
-            !validSidecarPayload(name, data, mime))
-            return ScrapeUploadResult(false, "刮削文件内容签名或格式无效，未发起云端写入")
+            mime !in setOf("application/xml", "image/jpeg", "image/png", "image/webp"))
+            return ScrapeUploadResult(false, "刮削文件不符合限定格式")
         if (!area.complete || area.name != "Media" || !folder.folder ||
             area.entries.count { it == folder } != 1 ||
             !folder.path.startsWith(MediaDirectoryRules.MOVIES + "/") ||
-            area.entries.any { !it.folder && it.parentFid == folder.fid &&
-                sidecarKind(it.name) == sidecarKind(name) })
-            return ScrapeUploadResult(false, "目标目录无效或已有同类资料（不同图片扩展名也不覆盖）")
+            area.entries.any { it.parentFid == folder.fid &&
+                it.name.equals(name, ignoreCase = true) })
+            return ScrapeUploadResult(false, "目标作品目录不存在或已有同名资料")
         val fresh = try { snapshot(cookie, agent) } catch (e: Exception) {
             return ScrapeUploadResult(false, "Media 无法完整核对：" + e.message)
         }

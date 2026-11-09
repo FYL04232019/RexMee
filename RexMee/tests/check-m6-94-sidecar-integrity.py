@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
-"""M6-94: fail closed on mismatched payload, duplicate variants and partial results."""
+"""M6-94 cloud metadata protections remain, but unauthorized business blockers were rolled back."""
 from pathlib import Path
-r = Path(__file__).resolve().parents[1]
-core = r / "app/src/main/java/com/rexmee/app/core"
-ui = r / "app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt"
-upload = (core / "QuarkScrapeAssetUploader.kt").read_text()
-execution = (core / "MediaScrapeExecution.kt").read_text()
-recovery = (core / "MediaScrapeRecovery.kt").read_text()
-panel = ui.read_text()
-gradle = (r / "app/build.gradle.kts").read_text()
-assert "internal fun sidecarKind(name: String): String?" in upload
-assert "internal fun validSidecarPayload(name: String, data: ByteArray, mime: String)" in upload
-assert "!validSidecarPayload(name, data, mime)" in upload
-assert "sidecarKind(it.name) == sidecarKind(name)" in upload
-assert "check(siblings.size <= 1)" in upload
-assert "existingArtwork.size > 1" in execution and "existingNfo.size > 1" in execution
-assert "posterFiles.size <= 1 && fanartFiles.size <= 1 && nfoFiles.size <= 1" in recovery
+r=Path(__file__).resolve().parents[1]
+core=r/"app/src/main/java/com/rexmee/app/core"
+ui=r/"app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt"
+up=(core/"QuarkScrapeAssetUploader.kt").read_text()
+ex=(core/"MediaScrapeExecution.kt").read_text()
+rec=(core/"MediaScrapeRecovery.kt").read_text()
+panel=ui.read_text()
+gradle=(r/"app/build.gradle.kts").read_text()
+assert "validSidecarPayload(" not in up
+assert "existingArtwork.size > 1" not in ex and "existingNfo.size > 1" not in ex
+assert "posterFiles.size <= 1" not in rec
+assert 'it.name.equals(name, ignoreCase = true)' in up
+assert 'if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx))' in up
+assert 'if (fresh.rootFid != area.rootFid || fresh.entries != area.entries)' in up
 assert '"刮削资料部分补全"' in panel
 assert "网盘列表未提供逐字节内容比对" in panel
-assert 'versionCode = 158' in gradle
-assert 'versionName = "0.7.21-m6-94-sidecar-integrity"' in gradle
+assert 'versionCode = 159' in gradle
+assert 'versionName = "0.7.22-m6-95-no-business-blocks"' in gradle
 assert 'variant.enable = false' in gradle
-print("PASS M6-94: local signatures, no sidecar duplicates/overwrite, honest GET metadata status")
+print("PASS: M6-94 metadata protections preserved, unapproved business gates rolled back")
