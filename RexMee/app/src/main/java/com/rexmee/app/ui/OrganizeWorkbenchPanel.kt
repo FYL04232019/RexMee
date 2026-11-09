@@ -399,7 +399,7 @@ internal class OrganizeWorkbenchPanel(
                         add("整理", com.rexmee.app.R.drawable.ms_auto_mode) {
                             organizeSelectedResources()
                         }
-                        add("补全刮削资料", com.rexmee.app.R.drawable.ms_auto_mode) {
+                        add("补全刮削资料／图片洗版", com.rexmee.app.R.drawable.ms_auto_mode) {
                             previewMissingScrape(item)
                         }
                     }
@@ -581,7 +581,7 @@ internal class OrganizeWorkbenchPanel(
                 option("保全／限制状态") { openOperation(Operation.CARE) }
             } else {
                 if (MediaDirectoryRules.video(file.name))
-                    option("补全刮削资料（审核）") { previewMissingScrape(file) }
+                    option("补全刮削资料／图片洗版（审核）") { previewMissingScrape(file) }
                 if (returner.canReturn(file))
                     option("下架回 Library") { openOperation(Operation.RETURN) }
             }
@@ -1047,15 +1047,15 @@ internal class OrganizeWorkbenchPanel(
                 result.fold(onSuccess = { review ->
                     val details = review.item.scrape
                     val message = "已经整理的正片：" + review.item.source.path +
-                        "\\n作品目录：" + review.folderPath +
-                        "\\nTMDB ID：" + review.item.tmdbId +
-                        "\\n电影：" + (details?.title ?: review.item.title) +
-                        "\\n已有资料（默认保留不覆盖）：" +
+                        "\n作品目录：" + review.folderPath +
+                        "\nTMDB ID：" + review.item.tmdbId +
+                        "\n电影：" + (details?.title ?: review.item.title) +
+                        "\n已有资料（默认保留不覆盖）：" +
                         review.existing.joinToString("、").ifBlank { "无" } +
-                        "\\n待补资料：" + review.missing.joinToString("、").ifBlank { "无" } +
+                        "\n待补资料：" + review.missing.joinToString("、").ifBlank { "无" } +
                         (if (review.unavailable.isEmpty()) "" else
-                            "\\n无法补全：" + review.unavailable.joinToString("、")) +
-                        "\\n\\n不选择图片：按 M6-95 原流程补全或保留。选择已存在的图片：经确认同名洗版，不留副本。"
+                            "\n无法补全：" + review.unavailable.joinToString("、")) +
+                        "\n\n不选择图片：按 M6-95 原流程补全或保留。选择已存在的图片：经确认同名洗版，不留副本。"
                     val body = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(6), dp(12), dp(8))

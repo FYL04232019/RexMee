@@ -340,7 +340,8 @@ object QuarkMediaReturner {
         if (hasPending(ctx) || QuarkLibraryPublisher.hasPending(ctx) ||
             QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
             QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx))
+            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
+            QuarkSidecarReplacement.hasPending(ctx))
             return ReturnOutcome(false, "存在未核实的 Move 任务，禁止继续")
         val current = publishedItems(ctx).singleOrNull {
             it.fileId == plan.record.fileId && it == plan.record
@@ -355,7 +356,8 @@ object QuarkMediaReturner {
                 QuarkLibraryPublisher.hasPending(ctx) || QuarkMoveProbe.hasPending(ctx) ||
                 QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
             QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx))
+            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
+            QuarkSidecarReplacement.hasPending(ctx))
                 return ReturnOutcome(false, "当前还有 Move 操作，禁止并发")
             running = true
             QuarkMoveGate.active = true

@@ -353,7 +353,8 @@ object QuarkLibraryPublisher {
         if (hasPending(ctx) || QuarkMoveProbe.hasPending(ctx) ||
             QuarkMediaReturner.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
             QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx))
+            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
+            QuarkSidecarReplacement.hasPending(ctx))
             return LibraryPublishResult(false, "仍有未核实的 Move 操作；请先处理后再上架")
         try {
             LibraryResourcePolicy.requirePublishable(ctx, draft.source)
@@ -370,7 +371,8 @@ object QuarkLibraryPublisher {
                 hasPending(ctx) || QuarkMoveProbe.hasPending(ctx) ||
                 QuarkMediaReturner.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
             QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx))
+            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
+            QuarkSidecarReplacement.hasPending(ctx))
                 return LibraryPublishResult(false, "已有 Move 操作在进行或等待核实")
             if (prefs(ctx).contains("published:" + draft.source.fid))
                 return LibraryPublishResult(false, "此文件已有发布记录，禁止重复发布")

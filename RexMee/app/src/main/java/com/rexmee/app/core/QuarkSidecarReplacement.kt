@@ -27,6 +27,14 @@ internal object QuarkSidecarReplacement {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     fun hasPending(ctx: Context): Boolean =
         !prefs(ctx).getString(PENDING, null).isNullOrBlank()
+    /** Internal staged writes require a matching explicit, durable wash intent. */
+    fun matchesStagedIntent(ctx: Context, parent: String, name: String, size: Int): Boolean =
+        try {
+            val j = JSONObject(prefs(ctx).getString(PENDING, null) ?: return false)
+            j.optString("stage") == "uploading" && j.optString("parent") == parent &&
+                j.optString("stageName") == name && j.optLong("newSize") == size.toLong()
+        } catch (_: Exception) { false }
+
 
     fun pendingSummary(ctx: Context): String? {
         val raw = prefs(ctx).getString(PENDING, null) ?: return null

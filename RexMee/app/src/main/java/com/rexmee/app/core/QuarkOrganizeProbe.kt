@@ -79,7 +79,8 @@ object QuarkOrganizeProbe {
         file.sizeBytes != null && file.sizeBytes in 0..MAX_SIZE &&
         QuarkDriveBrowser.validFolderId(file.fid)
 
-    private fun noOtherWrites(ctx: Context) = !hasPending(ctx) &&
+    private fun noOtherWrites(ctx: Context) = !QuarkSidecarReplacement.hasPending(ctx) &&
+        !hasPending(ctx) &&
         !QuarkMoveProbe.hasPending(ctx) &&
         !QuarkLibraryPublisher.hasPending(ctx) &&
         !QuarkMediaReturner.hasPending(ctx) &&

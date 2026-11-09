@@ -453,7 +453,8 @@ internal object QuarkScrapeAssetUploader {
         val ordinary = name in setOf("movie.nfo", "poster.jpg", "poster.jpeg", "poster.png",
             "poster.webp", "fanart.jpg", "fanart.jpeg", "fanart.png", "fanart.webp")
         val stageName = staged && Regex("^__rexmee_swap_[a-f0-9]{12}_(poster|fanart)\\.(jpg|jpeg|png|webp)$")
-            .matches(name)
+            .matches(name) && QuarkSidecarReplacement.matchesStagedIntent(
+                ctx, folder.fid, name, data.size)
         if (data.isEmpty() || data.size > 15 * 1024 * 1024 ||
             !(ordinary || stageName) ||
             mime !in setOf("application/xml", "image/jpeg", "image/png", "image/webp"))
