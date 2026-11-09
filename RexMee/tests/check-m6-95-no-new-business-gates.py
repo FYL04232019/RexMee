@@ -19,6 +19,6 @@ assert 'MediaAutoMovieQuery.rank(byId.values, hints)' in auto
 assert "禁止静默跳过" in policy and "安全校验与业务流程分离" in policy
 for needed in ["data.isEmpty()", "mime !in setOf(", "hasPending(ctx)", "it.name.equals(name, ignoreCase = true)", "fresh.rootFid != area.rootFid", "putString(PENDING, record.toString()).commit()"]:
     assert needed in up, needed
-assert 'versionCode = 160' in gradle
-assert 'versionName = "0.7.23-m6-96-artwork-choice"' in gradle
+assert 'versionCode = 161' in gradle
+assert 'versionName = "0.7.24-m6-97-progress-visibility"' in gradle
 print("PASS M6-95: unauthorized business gates removed; cloud write safety preserved")

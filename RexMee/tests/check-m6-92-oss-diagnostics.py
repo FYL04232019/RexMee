@@ -39,7 +39,7 @@ assert '.remove(PENDING).commit()' in src
 body=src.split("fun abandonLegacyAfterReview(",1)[1].split("fun reconcile(",1)[0]
 assert all(x not in body for x in ['quark("upload/pre"', 'quark("upload/finish"', 'oss(', 'QuarkScrapeAssetUploader.upload('])
 assert 'SignatureDoesNotMatch' in tests and 'InvalidDigest' in tests and 'unreported' in tests
-assert 'versionCode = 160' in gradle
-assert 'versionName = "0.7.23-m6-96-artwork-choice"' in gradle
+assert 'versionCode = 161' in gradle
+assert 'versionName = "0.7.24-m6-97-progress-visibility"' in gradle
 assert "variant.enable = false" in gradle
 print("PASS M6-92: sanitized OSS status/error, bounded host trust, manual cooled-pending review")
