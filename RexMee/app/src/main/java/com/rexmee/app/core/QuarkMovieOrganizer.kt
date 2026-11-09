@@ -37,7 +37,8 @@ object QuarkMovieOrganizer {
         QuarkLibraryPublisher.hasPending(ctx) || QuarkMediaReturner.hasPending(ctx) ||
             QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) ||
             QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx)
+            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
+        QuarkSidecarReplacement.hasPending(ctx)
 
     /** Only the canonical /Media/Movies category root is a write destination. */
     fun categoryParent(parent: ScannedCloudItem): Boolean =

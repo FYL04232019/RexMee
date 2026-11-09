@@ -34,19 +34,38 @@ internal object MediaScrapeExecution {
             return MediaScrapeOutcome(writes, missing, reason)
         }
 
-        for ((base, url) in listOf("poster" to details.posterUrl,
+        for ((base, defaultUrl) in listOf("poster" to details.posterUrl,
                 "fanart" to details.backdropUrl)) {
+            val selectedUrl = if (base == "poster") item.selectedPosterUrl
+                else item.selectedBackdropUrl
+            val allowed = item.gallery?.let { gallery ->
+                val candidates = if (base == "poster") gallery.posters else gallery.backdrops
+                candidates.any { it.originalUrl == selectedUrl }
+            } ?: false
+            val chosenUrl = if (allowed) selectedUrl else null
+            val url = chosenUrl ?: defaultUrl
             if (cancelled()) return fail("刮削已取消；已核实的文件保持原状")
             val media = snapshot()
             if (!media.complete) return fail("刮削前 Media 扫描不完整")
             val owner = media.entries.singleOrNull {
                 !it.folder && it.fid == item.source.fid && it.size == item.source.size
             } ?: return fail("刮削时正片文件身份发生变化")
-            if (media.entries.any {
+            val existing = media.entries.filter {
                 it.parentFid == owner.parentFid && !it.folder &&
                     it.name.matches(Regex("^" + base + "\\.(jpg|jpeg|png|webp)$",
                         RegexOption.IGNORE_CASE))
-            }) continue
+            }
+            if (existing.isNotEmpty()) {
+                if (chosenUrl == null) continue
+                val targetFile = existing.firstOrNull { it.name.equals(base + ".jpg", true) }
+                    ?: existing.first()
+                val result = QuarkSidecarReplacement.replace(ctx, media, owner,
+                    targetFile, chosenUrl, cookie, agent, cancelled)
+                if (!result.verified) return fail("图片 " + targetFile.name +
+                    " 同名洗版未核实：" + result.message)
+                writes++
+                continue
+            }
             if (url == null) {
                 missing.add(item.source.name + "：" + base + " 无可用图片")
                 continue

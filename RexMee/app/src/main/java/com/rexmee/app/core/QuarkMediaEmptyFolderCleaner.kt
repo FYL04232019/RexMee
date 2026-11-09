@@ -243,7 +243,8 @@ internal object QuarkMediaEmptyFolderCleaner {
         QuarkMediaMaintainer.hasPending(ctx) ||
         QuarkMovieOrganizer.hasPending(ctx) ||
         QuarkMoveProbe.hasPending(ctx) ||
-        QuarkOrganizeProbe.hasPending(ctx)
+        QuarkOrganizeProbe.hasPending(ctx) ||
+        QuarkSidecarReplacement.hasPending(ctx)
 
     /**
      * Exactly one batch authorization, but each POST deletes only one folder,

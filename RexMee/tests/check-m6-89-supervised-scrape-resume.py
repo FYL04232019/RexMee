@@ -31,7 +31,7 @@ assert "MediaScrapeRecovery.execute(ctx, review," in ui
 assert "QuarkScrapeAssetUploader.inspectLegacyRelease(ctx, cookie, agent)" in ui
 assert "QuarkScrapeAssetUploader.abandonLegacyAfterReview(" in ui
 assert "setPositiveButton(\"确认放弃记录\")" in ui
-assert "setPositiveButton(\"确认补全\")" in ui
+assert "setPositiveButton(\"确认补全/洗版\")" in ui
 assert "if (result.verified) invalidateAfterCloudAction()" in ui
 assert "QuarkScrapeAssetUploader.hasPending(ctx)" in r
 assert "val (movie, folder) = currentMovie(area, chosen)" in r
@@ -43,6 +43,6 @@ assert "MediaScrapeExecution.complete(ctx, approved.item" in r
 assert "QuarkMediaMaintainer.executeMovie" not in r
 assert "QuarkMediaMaintainer.executeCompanion" not in r
 assert "QuarkScrapeAssetUploader.upload(ctx, media, folder, target" in scrape
-assert 'versionCode = 159' in build and 'versionName = "0.7.22-m6-95-no-business-blocks"' in build
+assert 'versionCode = 160' in build and 'versionName = "0.7.23-m6-96-artwork-choice"' in build
 assert "variant.enable = false" in build and "Intentionally NO signingConfig" in build
 print("PASS M6-89: legacy GET-only release review, atomic audit, sidecar-only manual resume, fixed release")

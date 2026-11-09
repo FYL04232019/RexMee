@@ -12,7 +12,7 @@ internal data class TmdbMovieMetadata(
     val year: Int, val released: String, val rating: Double, val runtime: Int,
     val tagline: String, val genres: List<String>, val directors: List<String>,
     val cast: List<String>, val imdbId: String?, val posterUrl: String?,
-    val backdropUrl: String?
+    val backdropUrl: String?, val originalLanguage: String = ""
 )
 
 internal object TmdbMovieScraper {
@@ -62,7 +62,8 @@ internal object TmdbMovieScraper {
             body.optInt("runtime").coerceIn(0, 1000), body.optString("tagline").take(300),
             names("genres"), directors, cast, imdb,
             poster?.let { "https://image.tmdb.org/t/p/original" + it },
-            backdrop?.let { "https://image.tmdb.org/t/p/original" + it })
+            backdrop?.let { "https://image.tmdb.org/t/p/original" + it },
+            body.optString("original_language").lowercase(Locale.ROOT))
     }
 
     private fun escape(value: String): String = buildString {

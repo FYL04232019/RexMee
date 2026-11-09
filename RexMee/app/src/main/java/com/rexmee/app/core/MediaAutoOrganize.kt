@@ -20,7 +20,10 @@ internal data class MediaAutoItem(
     val originalTitle: String,
     val selectedLocale: String = "original",
     val companions: List<MediaCompanionSelection> = emptyList(),
-    val scrape: TmdbMovieMetadata? = null
+    val scrape: TmdbMovieMetadata? = null,
+    val gallery: TmdbArtworkGallery? = null,
+    val selectedPosterUrl: String? = null,
+    val selectedBackdropUrl: String? = null
 )
 internal data class MediaAutoReview(
     val source: ScannedCloudItem,

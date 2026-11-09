@@ -13,13 +13,16 @@ assert 'record.put("fid", finalId)' in upload
 assert '"GET 发现同名文件，但大小与上传记录不一致"' in upload
 assert 'folder.path + "/" + name' in upload
 assert 'fun reconcile(' in upload and 'return verify(ctx, record, cookie, agent)' in upload
-assert 'if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx))' in upload
+assert 'if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx) ||' in upload
+assert '(!staged && QuarkSidecarReplacement.hasPending(ctx)))' in upload
+assert 'QuarkSidecarReplacement.matchesStagedIntent(' in upload
+assert 'staged && Regex(' in upload
 assert '"M6-87 scrape review render failed"' in ui
 assert '"M6-87 confirmed review action failed"' in ui
 assert 'if (!result.verified) recoverScrapeUpload()' in ui
 assert 'if (!result.verified) return fail("图片 " + target' in execution
 assert 'if (!result.verified) return fail("movie.nfo' in execution
 gradle=(r/"app/build.gradle.kts").read_text()
-assert 'versionCode = 159' in gradle
-assert 'versionName = "0.7.22-m6-95-no-business-blocks"' in gradle
+assert 'versionCode = 160' in gradle
+assert 'versionName = "0.7.23-m6-96-artwork-choice"' in gradle
 print("PASS M6-87: no automatic re-POST, stage-aware GET diagnosis and UI guards")
