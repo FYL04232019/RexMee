@@ -36,6 +36,7 @@ internal class TmdbArtworkPicker(
     private var posterPath: String? = null
     private var backdropPath: String? = null
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    val candidateGallery: TmdbArtworkGallery? get() = gallery
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
     fun selectedPosterUrl(): String? =
         gallery?.posters?.firstOrNull { it.filePath == posterPath }?.originalUrl
@@ -187,7 +188,7 @@ internal class TmdbArtworkPicker(
             val picked = selected == item.filePath
             desc.addView(ui.text((if (picked) "● " else "○ ") +
                 (index + 1) + ". " + (item.language ?: "无语言"), 13f, picked))
-            desc.addView(ui.caption(item.width + "×" + item.height +
+            desc.addView(ui.caption(item.width.toString() + "×" + item.height +
                 " · 评分 " + String.format(java.util.Locale.US, "%.1f", item.rating) +
                 " · " + item.votes + " 票"))
             desc.addView(ui.caption("点图片看大图，点此行选择"))

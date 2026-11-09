@@ -1163,9 +1163,7 @@ internal class OrganizeWorkbenchPanel(
                 else {
                     val details = try { TmdbMovieScraper.load(item.tmdbId, token) }
                         catch (_: Exception) { null }
-                    val gallery = try { TmdbArtworkGallery.load(item.tmdbId, token) }
-                        catch (_: Exception) { null }
-                    item.copy(scrape = details, gallery = gallery)
+                    item.copy(scrape = details)
                 }
             }
             activity.runOnUiThread {
@@ -1181,6 +1179,8 @@ internal class OrganizeWorkbenchPanel(
                 }
                 val snapshot = scanResult?.media
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
+                val loadingArtworks = mutableSetOf<String>()
+                var reviewOpen = true
                 for (item in enriched) {
                     val name = try {
                         MediaScrapeNaming.propose(item.source.name,
@@ -1235,17 +1235,35 @@ internal class OrganizeWorkbenchPanel(
                         isFocusable = true
                     }
                     openChoices.setOnClickListener {
-                        val picker = artworkPickers[item.source.fid]
-                            ?: TmdbArtworkPicker(activity, ui, item.gallery,
-                                item.selectedLocale, item.scrape?.originalLanguage.orEmpty(),
-                                hasPoster, hasFanart).also {
-                                    artworkPickers[item.source.fid] = it
-                                    host.addView(it.view)
+                        val existingPicker = artworkPickers[item.source.fid]
+                        if (existingPicker != null) {
+                            host.visibility = if (host.visibility == View.VISIBLE)
+                                View.GONE else View.VISIBLE
+                            openChoices.text = if (host.visibility == View.VISIBLE)
+                                "收起图片候选" else "查看/选择海报与背景图候选（各最多20张）"
+                        } else if (loadingArtworks.add(item.source.fid)) {
+                            openChoices.text = "正在读取 TMDB 图片候选…"
+                            Thread {
+                                val gallery = try {
+                                    token?.takeIf { it.isNotBlank() }?.let {
+                                        TmdbArtworkGallery.load(item.tmdbId, it)
+                                    }
+                                } catch (_: Exception) { null }
+                                activity.runOnUiThread {
+                                    loadingArtworks.remove(item.source.fid)
+                                    if (!reviewOpen || disposed || activity.isDestroyed)
+                                        return@runOnUiThread
+                                    val picker = TmdbArtworkPicker(activity, ui, gallery,
+                                        item.selectedLocale,
+                                        item.scrape?.originalLanguage.orEmpty(),
+                                        hasPoster, hasFanart)
+                                    artworkPickers[item.source.fid] = picker
+                                    host.addView(picker.view)
+                                    host.visibility = View.VISIBLE
+                                    openChoices.text = "收起图片候选"
                                 }
-                        host.visibility = if (host.visibility == View.VISIBLE)
-                            View.GONE else View.VISIBLE
-                        openChoices.text = if (host.visibility == View.VISIBLE)
-                            "收起图片候选" else "查看/选择海报与背景图候选（各最多20张）"
+                            }.start()
+                        }
                     }
                     body.addView(openChoices)
                     body.addView(host)
@@ -1258,7 +1276,8 @@ internal class OrganizeWorkbenchPanel(
                             startAutoMovies(preview.copy(items = enriched.map { item ->
                                 val picker = artworkPickers[item.source.fid]
                                 item.copy(selectedPosterUrl = picker?.selectedPosterUrl(),
-                                    selectedBackdropUrl = picker?.selectedBackdropUrl())
+                                    selectedBackdropUrl = picker?.selectedBackdropUrl(),
+                                    gallery = picker?.candidateGallery ?: item.gallery)
                             }))
                         } catch (e: Exception) {
                             android.util.Log.e("RexMeeOrganize",
@@ -1271,6 +1290,7 @@ internal class OrganizeWorkbenchPanel(
                         }
                     }.create().also { dialog ->
                         dialog.setOnDismissListener {
+                            reviewOpen = false
                             artworkPickers.values.forEach { it.close() }
                         }
                         dialog.show()
