@@ -12,7 +12,8 @@ internal data class ScrapeResumePreview(
     val existing: List<String>,
     val missing: List<String>,
     val unavailable: List<String>,
-    val folderPath: String
+    val folderPath: String,
+    val titleChoices: List<MovieTitleChoice> = emptyList()
 )
 
 internal object MediaScrapeRecovery {
@@ -75,8 +76,14 @@ internal object MediaScrapeRecovery {
             if (!fanart && details.backdropUrl == null) "TMDB 没有背景图" else null
         )
         val item = MediaAutoItem(movie, title, year, id, null,
-            details.originalTitle.ifBlank { title }, scrape = details)
-        return ScrapeResumePreview(item, already, missing, unavailable, folder.path)
+            details.originalTitle.ifBlank { title },
+            selectedLocale = bound?.namingLocale ?: "original", scrape = details,
+            gallery = try { TmdbArtworkGallery.load(id, tmdbToken) }
+                catch (_: Exception) { null })
+        val choices = try { TmdbMovieTitles.load(id,
+            details.originalTitle.ifBlank { title }, tmdbToken) }
+            catch (_: Exception) { emptyList() }
+        return ScrapeResumePreview(item, already, missing, unavailable, folder.path, choices)
     }
 
     /** Only approved missing sidecars; cloud inventory and FID are rechecked. */

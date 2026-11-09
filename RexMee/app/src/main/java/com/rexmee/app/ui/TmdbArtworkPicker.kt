@@ -1,0 +1,211 @@
+package com.rexmee.app.ui
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.view.Gravity
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.rexmee.app.core.TmdbArtworkChoice
+import com.rexmee.app.core.TmdbArtworkGallery
+import java.io.ByteArrayOutputStream
+import java.net.URL
+import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
+import javax.net.ssl.HttpsURLConnection
+
+/**
+ * Review-only TMDB image picker. Showing 20 of each does not truncate or
+ * disqualify the gallery. A blank selection always uses M6-95 behavior.
+ */
+internal class TmdbArtworkPicker(
+    private val activity: Activity,
+    private val ui: HubWidgets,
+    private val gallery: TmdbArtworkGallery?,
+    initialLocale: String,
+    private val originalLanguage: String,
+    private val existingPoster: Boolean,
+    private val existingBackdrop: Boolean
+) {
+    private val executor = Executors.newFixedThreadPool(3)
+    private val bitmapCache = ConcurrentHashMap<String, Bitmap>()
+    @Volatile private var closed = false
+    private var locale = initialLocale
+    private var posterPath: String? = null
+    private var backdropPath: String? = null
+    val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
+    fun selectedPosterUrl(): String? =
+        gallery?.posters?.firstOrNull { it.filePath == posterPath }?.originalUrl
+    fun selectedBackdropUrl(): String? =
+        gallery?.backdrops?.firstOrNull { it.filePath == backdropPath }?.originalUrl
+    fun hasSelection(): Boolean = selectedPosterUrl() != null || selectedBackdropUrl() != null
+
+    init { render() }
+
+    fun setLocale(key: String) {
+        if (closed) return
+        locale = key
+        render()
+    }
+
+    fun close() {
+        closed = true
+        executor.shutdownNow()
+        bitmapCache.clear()
+    }
+
+    private fun fetchImage(path: String, large: Boolean, backdrop: Boolean,
+                           target: ImageView) {
+        if (closed) return
+        val size = if (large) {
+            if (backdrop) "w1280" else "w780"
+        } else if (backdrop) "w300" else "w185"
+        val key = size + path
+        val cached = bitmapCache[key]
+        if (cached != null) { target.setImageBitmap(cached); return }
+        try {
+            executor.execute {
+                val url = try { URL("https://image.tmdb.org/t/p/" + size + path) }
+                    catch (_: Exception) { return@execute }
+                if (url.host != "image.tmdb.org" || url.protocol != "https") return@execute
+                var conn: HttpsURLConnection? = null
+                try {
+                    conn = (url.openConnection() as HttpsURLConnection).apply {
+                        requestMethod = "GET"
+                        instanceFollowRedirects = false
+                        connectTimeout = 10000
+                        readTimeout = 12000
+                    }
+                    if (conn.responseCode != 200) return@execute
+                    val out = ByteArrayOutputStream()
+                    conn.inputStream.use { stream ->
+                        val chunk = ByteArray(8192)
+                        while (true) {
+                            val n = stream.read(chunk)
+                            if (n < 0) break
+                            if (out.size() + n > 3 * 1024 * 1024) return@execute
+                            out.write(chunk, 0, n)
+                        }
+                    }
+                    val bytes = out.toByteArray()
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = if (large) 2 else 1
+                    }
+                    val bitmap = BitmapFactory.decodeByteArray(
+                        bytes, 0, bytes.size, options) ?: return@execute
+                    bitmapCache[key] = bitmap
+                    activity.runOnUiThread {
+                        if (!closed && !activity.isDestroyed && !activity.isFinishing &&
+                            target.tag == key) target.setImageBitmap(bitmap)
+                    }
+                } catch (_: Exception) {
+                    // A failed thumbnail GET is never an eligibility gate.
+                } finally { conn?.disconnect() }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { }
+    }
+
+    private fun imageView(item: TmdbArtworkChoice, backdrop: Boolean,
+                          large: Boolean): ImageView {
+        val iv = ImageView(activity).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "TMDB " + (if (backdrop) "背景图" else "海报")
+            setImageResource(com.rexmee.app.R.drawable.ms_image)
+            tag = (if (large) { if (backdrop) "w1280" else "w780" }
+                else if (backdrop) "w300" else "w185") + item.filePath
+        }
+        fetchImage(item.filePath, large, backdrop, iv)
+        return iv
+    }
+
+    private fun showLarger(item: TmdbArtworkChoice, backdrop: Boolean,
+                           choose: () -> Unit) {
+        if (closed) return
+        val holder = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        holder.addView(imageView(item, backdrop, true), LinearLayout.LayoutParams(
+            -1, if (backdrop) dp(200) else dp(360)))
+        holder.addView(ui.caption(
+            "语言：" + (item.language ?: "无语言") +
+                " · " + item.width + "×" + item.height +
+                " · TMDB评分：" + String.format(java.util.Locale.US, "%.1f", item.rating)))
+        RexMeeAlertBuilder(activity).setTitle(if (backdrop) "背景图预览" else "海报预览")
+            .setView(holder).setNegativeButton("返回", null)
+            .setPositiveButton("选择这张") { _, _ -> if (!closed) choose() }.show()
+    }
+
+    private fun section(backdrop: Boolean) {
+        val items = gallery?.visible(backdrop, locale, originalLanguage).orEmpty()
+        val existing = if (backdrop) existingBackdrop else existingPoster
+        val selected = if (backdrop) backdropPath else posterPath
+        val label = if (backdrop) "背景图" else "海报"
+        view.addView(ui.subheading(label + "候选（最多20张）"))
+        view.addView(ui.caption(if (existing)
+            "当前已有" + label + "：不选择即保留；选择后确认同名洗版"
+            else "当前缺失" + label + "：不选择即使用 M6-95 默认补全"))
+        val clear = ui.caption("○ " + if (existing) "保留已有" else "使用默认").apply {
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            isClickable = true
+            isFocusable = true
+            setTextColor(RexMeeDialogs.palette(activity).accent)
+        }
+        clear.setOnClickListener {
+            if (backdrop) backdropPath = null else posterPath = null
+            render()
+        }
+        view.addView(clear)
+        if (items.isEmpty()) {
+            view.addView(ui.caption("TMDB 没有可展示的候选；原流程不受影响"))
+            return
+        }
+        for ((index, item) in items.withIndex()) {
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(5), dp(4), dp(5))
+                isClickable = true
+                isFocusable = true
+            }
+            val iv = imageView(item, backdrop, false)
+            iv.setOnClickListener {
+                showLarger(item, backdrop) {
+                    if (backdrop) backdropPath = item.filePath else posterPath = item.filePath
+                    render()
+                }
+            }
+            row.addView(iv, LinearLayout.LayoutParams(
+                if (backdrop) dp(116) else dp(72), if (backdrop) dp(72) else dp(104)))
+            val desc = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), 0, 0, 0)
+            }
+            val picked = selected == item.filePath
+            desc.addView(ui.text((if (picked) "● " else "○ ") +
+                (index + 1) + ". " + (item.language ?: "无语言"), 13f, picked))
+            desc.addView(ui.caption(item.width + "×" + item.height +
+                " · 评分 " + String.format(java.util.Locale.US, "%.1f", item.rating) +
+                " · " + item.votes + " 票"))
+            desc.addView(ui.caption("点图片看大图，点此行选择"))
+            row.addView(desc, LinearLayout.LayoutParams(0, -2, 1f))
+            row.setOnClickListener {
+                if (backdrop) backdropPath = item.filePath else posterPath = item.filePath
+                render()
+            }
+            view.addView(row)
+        }
+    }
+
+    private fun render() {
+        if (closed) return
+        view.removeAllViews()
+        view.addView(ui.caption("图片语言跟随片名选项排序；当前：" + locale +
+            "。语言、评分只决定排序，不限制候选资格。"))
+        section(false)
+        section(true)
+    }
+}

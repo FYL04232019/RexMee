@@ -35,6 +35,8 @@ import com.rexmee.app.core.MediaScrapeNaming
 import com.rexmee.app.core.MediaSidecarPlanner
 import com.rexmee.app.core.TmdbMovieScraper
 import com.rexmee.app.core.QuarkScrapeAssetUploader
+import com.rexmee.app.core.QuarkSidecarReplacement
+import com.rexmee.app.core.TmdbArtworkGallery
 import com.rexmee.app.core.MediaCompanionSelection
 import com.rexmee.app.core.MovieTitleChoice
 import com.rexmee.app.core.DriveWebLoginPolicy
@@ -1044,27 +1046,54 @@ internal class OrganizeWorkbenchPanel(
                 if (batchCancel || atHome || activeArea != "Media") return@runOnUiThread
                 result.fold(onSuccess = { review ->
                     val details = review.item.scrape
-                    val text = "已经整理的正片：" + review.item.source.path +
-                        "\n作品目录：" + review.folderPath +
-                        "\nTMDB ID：" + review.item.tmdbId +
-                        "\n电影：" + (details?.title ?: review.item.title) +
-                        "\n文件夹年份：" + review.item.year +
-                        "\nTMDB 年份：" + (details?.year ?: 0) +
-                        "\n\n已有资料（保留不覆盖）：" +
+                    val message = "已经整理的正片：" + review.item.source.path +
+                        "\\n作品目录：" + review.folderPath +
+                        "\\nTMDB ID：" + review.item.tmdbId +
+                        "\\n电影：" + (details?.title ?: review.item.title) +
+                        "\\n已有资料（默认保留不覆盖）：" +
                         review.existing.joinToString("、").ifBlank { "无" } +
-                        "\n待补资料：" +
-                        review.missing.joinToString("、").ifBlank { "无" } +
+                        "\\n待补资料：" + review.missing.joinToString("、").ifBlank { "无" } +
                         (if (review.unavailable.isEmpty()) "" else
-                            "\n无法补全：" + review.unavailable.joinToString("、")) +
-                        "\n\n这里只补全缺失资料，不移动、重命名或替换正片；" +
-                        "执行前将再次 GET 核对正片及目录身份。"
-                    val dialog = RexMeeAlertBuilder(activity).setTitle("刮削缺失资料审核")
-                        .setMessage(text).setNegativeButton("取消", null)
-                    if (review.missing.isNotEmpty())
-                        dialog.setPositiveButton("确认补全") { _, _ ->
-                            executeMissingScrape(review)
+                            "\\n无法补全：" + review.unavailable.joinToString("、")) +
+                        "\\n\\n不选择图片：按 M6-95 原流程补全或保留。选择已存在的图片：经确认同名洗版，不留副本。"
+                    val body = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(12), dp(6), dp(12), dp(8))
+                    }
+                    body.addView(ui.caption(message))
+                    val picker = TmdbArtworkPicker(activity, ui, review.item.gallery,
+                        review.item.selectedLocale, details?.originalLanguage.orEmpty(),
+                        review.existing.contains("poster"),
+                        review.existing.contains("fanart"))
+                    if (review.titleChoices.isNotEmpty()) {
+                        var locale = review.item.selectedLocale
+                        val language = ui.text("图片候选语言（点选）： " + locale, 14f, true).apply {
+                            setTextColor(colors.accent)
+                            setPadding(0, dp(14), 0, dp(10))
+                            isClickable = true
+                            isFocusable = true
                         }
-                    else dialog.setPositiveButton("确定", null)
+                        language.setOnClickListener {
+                            RexMeeDialogs.titleOptions(activity, review.titleChoices, locale) { choice ->
+                                locale = choice.key
+                                language.text = "图片候选语言（点选）： " + choice.label
+                                picker.setLocale(choice.key)
+                            }
+                        }
+                        body.addView(language)
+                        body.addView(ui.caption("仅影响图片候选排序，不修改现有片名或目录"))
+                    }
+                    body.addView(picker.view)
+                    val dialog = RexMeeAlertBuilder(activity)
+                        .setTitle("刮削资料补全与洗版审核")
+                        .setView(body).setNegativeButton("取消", null)
+                        .setPositiveButton("确认补全/洗版") { _, _ ->
+                            if (review.missing.isNotEmpty() || picker.hasSelection())
+                                executeMissingScrape(review.copy(item = review.item.copy(
+                                    selectedPosterUrl = picker.selectedPosterUrl(),
+                                    selectedBackdropUrl = picker.selectedBackdropUrl())))
+                        }.create()
+                    dialog.setOnDismissListener { picker.close() }
                     dialog.show()
                 }, onFailure = { error ->
                     RexMeeAlertBuilder(activity).setTitle("无法生成补全计划")
@@ -1131,9 +1160,13 @@ internal class OrganizeWorkbenchPanel(
         Thread {
             val enriched = preview.items.map { item ->
                 if (batchCancel || disposed || token.isNullOrBlank()) item
-                else item.copy(scrape = try {
-                    TmdbMovieScraper.load(item.tmdbId, token)
-                } catch (_: Exception) { null })
+                else {
+                    val details = try { TmdbMovieScraper.load(item.tmdbId, token) }
+                        catch (_: Exception) { null }
+                    val gallery = try { TmdbArtworkGallery.load(item.tmdbId, token) }
+                        catch (_: Exception) { null }
+                    item.copy(scrape = details, gallery = gallery)
+                }
             }
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
@@ -1147,6 +1180,7 @@ internal class OrganizeWorkbenchPanel(
                     setPadding(dp(12), dp(6), dp(12), dp(8))
                 }
                 val snapshot = scanResult?.media
+                val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
                 for (item in enriched) {
                     val name = try {
                         MediaScrapeNaming.propose(item.source.name,
@@ -1188,13 +1222,44 @@ internal class OrganizeWorkbenchPanel(
                     if (item.scrape == null)
                         body.addView(ui.caption("TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
                     body.addView(ui.caption("字幕、外挂音轨、截图仅处理已有资源，不伪造缺失文件。"))
+                    // Lazily expand 20 poster + 20 backdrop candidates for this movie.
+                    // A collapsed picker has no effect on the verified M6-95 flow.
+                    val host = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        visibility = View.GONE
+                    }
+                    val openChoices = ui.text("查看/选择海报与背景图候选（各最多20张）", 14f, true).apply {
+                        setTextColor(colors.accent)
+                        setPadding(0, dp(10), 0, dp(8))
+                        isClickable = true
+                        isFocusable = true
+                    }
+                    openChoices.setOnClickListener {
+                        val picker = artworkPickers[item.source.fid]
+                            ?: TmdbArtworkPicker(activity, ui, item.gallery,
+                                item.selectedLocale, item.scrape?.originalLanguage.orEmpty(),
+                                hasPoster, hasFanart).also {
+                                    artworkPickers[item.source.fid] = it
+                                    host.addView(it.view)
+                                }
+                        host.visibility = if (host.visibility == View.VISIBLE)
+                            View.GONE else View.VISIBLE
+                        openChoices.text = if (host.visibility == View.VISIBLE)
+                            "收起图片候选" else "查看/选择海报与背景图候选（各最多20张）"
+                    }
+                    body.addView(openChoices)
+                    body.addView(host)
                 }
                 val scroll = ScrollView(activity).apply { addView(body) }
                 RexMeeAlertBuilder(activity).setTitle("整理与刮削审核")
                     .setView(scroll).setNegativeButton("取消", null)
                     .setPositiveButton("确认执行") { _, _ ->
                         try {
-                            startAutoMovies(preview.copy(items = enriched))
+                            startAutoMovies(preview.copy(items = enriched.map { item ->
+                                val picker = artworkPickers[item.source.fid]
+                                item.copy(selectedPosterUrl = picker?.selectedPosterUrl(),
+                                    selectedBackdropUrl = picker?.selectedBackdropUrl())
+                            }))
                         } catch (e: Exception) {
                             android.util.Log.e("RexMeeOrganize",
                                 "M6-87 confirmed review action failed", e)
@@ -1204,7 +1269,12 @@ internal class OrganizeWorkbenchPanel(
                                     (e.message ?: "未知 UI 异常"))
                                 .setPositiveButton("确定", null).show()
                         }
-                    }.show()
+                    }.create().also { dialog ->
+                        dialog.setOnDismissListener {
+                            artworkPickers.values.forEach { it.close() }
+                        }
+                        dialog.show()
+                    }
                 } catch (e: Exception) {
                     android.util.Log.e("RexMeeOrganize",
                         "M6-87 scrape review render failed", e)
@@ -1319,6 +1389,7 @@ internal class OrganizeWorkbenchPanel(
         QuarkMediaMaintainer.hasPending(activity.applicationContext) ||
             QuarkMediaEmptyFolderCleaner.hasPending(activity.applicationContext) ||
             QuarkScrapeAssetUploader.hasPending(activity.applicationContext) ||
+            QuarkSidecarReplacement.hasPending(activity.applicationContext) ||
             QuarkMovieOrganizer.hasPending(activity.applicationContext) ||
             QuarkLibraryPublisher.hasPending(activity.applicationContext) ||
             QuarkMediaReturner.hasPending(activity.applicationContext)
@@ -1333,10 +1404,89 @@ internal class OrganizeWorkbenchPanel(
             recoverScrapeUpload()
             return
         }
+        if (QuarkSidecarReplacement.hasPending(activity.applicationContext)) {
+            recoverSidecarReplacement()
+            return
+        }
         operation = Operation.RECOVERY
         selected = null
         status.text = "仅执行旧操作的只读核实。未核实前禁止重复提交。"
         showActivePanel()
+    }
+
+    /** GET-only wash recovery; resume requires explicit user confirmation. */
+    private fun recoverSidecarReplacement() {
+        if (!guardIdle()) return
+        batchBusy = true
+        showBatchProgress(BatchPhase.PREVIEW)
+        val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val result = QuarkSidecarReplacement.reconcile(ctx, cookie, agent)
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                val dialog = RexMeeAlertBuilder(activity).setTitle(
+                    if (result.verified) "图片洗版已核实" else "图片洗版待核实")
+                    .setMessage(result.message).setNegativeButton("关闭", null)
+                if (!result.verified) {
+                    dialog.setPositiveButton("确认继续洗版") { _, _ ->
+                        continueSidecarReplacement()
+                    }
+                    dialog.setNeutralButton("放弃尚未写入的洗版") { _, _ ->
+                        abandonUnstartedSidecarReplacement()
+                    }
+                } else dialog.setPositiveButton("确定", null)
+                dialog.show()
+            }
+        }.start()
+    }
+
+    private fun continueSidecarReplacement() {
+        RexMeeAlertBuilder(activity).setTitle("确认继续同名替换")
+            .setMessage("只继续此前授权且经 GET 核对的同名图片洗版。可能删除旧图片并将新图片重命名为原文件名，不保留副本。未决 POST 不会重复发送。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("确认继续") { _, _ ->
+                performSidecarRecovery(false)
+            }.show()
+    }
+
+    private fun abandonUnstartedSidecarReplacement() {
+        RexMeeAlertBuilder(activity).setTitle("确认放弃尚未写入的洗版")
+            .setMessage("仅当两次完整 GET 均确认原图片完好且没有暂存新图时，才放弃本机未决记录。不会删除或修改云端文件。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("确认核实") { _, _ ->
+                performSidecarRecovery(true)
+            }.show()
+    }
+
+    private fun performSidecarRecovery(abandon: Boolean) {
+        if (!guardIdle()) return
+        batchBusy = true
+        showBatchProgress(BatchPhase.EXECUTE)
+        val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(
+            QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val outcome = if (abandon)
+                QuarkSidecarReplacement.abandonBeforeDelete(ctx, cookie, agent)
+            else QuarkSidecarReplacement.resume(ctx, cookie, agent)
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                if (outcome.verified) invalidateAfterCloudAction()
+                RexMeeAlertBuilder(activity).setTitle(
+                    if (outcome.verified) "图片洗版记录已核实" else "图片洗版仍待核实")
+                    .setMessage(outcome.message).setPositiveButton("确定", null).show()
+            }
+        }.start()
     }
 
     /** GET-only recovery of a partially completed NFO or artwork upload. */

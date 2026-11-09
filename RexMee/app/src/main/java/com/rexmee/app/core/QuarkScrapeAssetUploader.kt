@@ -446,12 +446,16 @@ internal object QuarkScrapeAssetUploader {
 
     fun upload(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
                name: String, data: ByteArray, mime: String,
-               cookie: String?, agent: String?): ScrapeUploadResult {
-        if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx))
+               cookie: String?, agent: String?, staged: Boolean = false): ScrapeUploadResult {
+        if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx) ||
+            (!staged && QuarkSidecarReplacement.hasPending(ctx)))
             return ScrapeUploadResult(false, "存在未决网盘操作，请先核对")
+        val ordinary = name in setOf("movie.nfo", "poster.jpg", "poster.jpeg", "poster.png",
+            "poster.webp", "fanart.jpg", "fanart.jpeg", "fanart.png", "fanart.webp")
+        val stageName = staged && Regex("^__rexmee_swap_[a-f0-9]{12}_(poster|fanart)\\.(jpg|jpeg|png|webp)$")
+            .matches(name)
         if (data.isEmpty() || data.size > 15 * 1024 * 1024 ||
-            name !in setOf("movie.nfo", "poster.jpg", "poster.png",
-                "poster.webp", "fanart.jpg", "fanart.png", "fanart.webp") ||
+            !(ordinary || stageName) ||
             mime !in setOf("application/xml", "image/jpeg", "image/png", "image/webp"))
             return ScrapeUploadResult(false, "刮削文件不符合限定格式")
         if (!area.complete || area.name != "Media" || !folder.folder ||
