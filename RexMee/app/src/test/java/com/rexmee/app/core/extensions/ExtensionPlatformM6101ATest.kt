@@ -65,17 +65,10 @@ class ExtensionPlatformM6101ATest {
     }
 
     @Test fun handlesSingleCapabilityProvider() {
-        val single = sample.replace(
-            ""","capabilities":[
-            {"id":"media.filename.parse","version":1,"entry":"parseFilename"},
-            {"id":"media.naming.suggest","version":1,"entry":"suggestName"}
-          ]""", "SHOULD_NOT_MATCH")
-        assertTrue(single.contains("SHOULD_NOT_MATCH").not())
-        val one = sample.replace(
-            """{"id":"media.filename.parse","version":1,"entry":"parseFilename"},
-            {"id":"media.naming.suggest","version":1,"entry":"suggestName"}""",
-            """{"id":"media.filename.parse","version":1,"entry":"parseFilename"}"""
-        )
+        val oneObject = org.json.JSONObject(sample)
+        val first = oneObject.getJSONArray("capabilities").getJSONObject(0)
+        oneObject.put("capabilities", org.json.JSONArray().put(first))
+        val one = oneObject.toString()
         val parsed = inspect(packageBytes(one)).manifest
         assertEquals(listOf("media.filename.parse"), parsed.capabilities.map { it.id })
         val index = ExtensionCapabilityIndex(listOf(parsed))
@@ -139,7 +132,7 @@ class ExtensionPlatformM6101ATest {
         }
         expectFailure<IllegalArgumentException> {
             inspect(archive(listOf("manifest.json" to sample,
-                "manifest.json" to sample, "rules/filename.json" to rules)))
+                "Manifest.json" to sample, "rules/filename.json" to rules)))
         }
         expectFailure<IllegalArgumentException> {
             inspect(archive(listOf("manifest.json" to sample)))
