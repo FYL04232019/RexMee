@@ -17,9 +17,9 @@ assert 'if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx) ||' in up
 assert '(!staged && QuarkSidecarReplacement.hasPending(ctx)))' in up
 assert 'QuarkSidecarReplacement.matchesStagedIntent(' in up
 assert 'if (fresh.rootFid != area.rootFid || fresh.entries != area.entries)' in up
-assert '"刮削资料部分补全"' in panel
-assert "result.assetResults.joinToString" in panel
-assert 'versionCode = 162' in gradle
-assert 'versionName = "0.7.25-m6-98-readable-results"' in gradle
+assert '"补全完成 · 部分待补全"' in panel
+assert "MediaResultFormatter.compact(" in panel
+assert 'versionCode = 163' in gradle
+assert 'versionName = "0.7.26-m6-99-compact-results"' in gradle
 assert 'variant.enable = false' in gradle
 print("PASS: M6-94 metadata protections preserved, unapproved business gates rolled back")

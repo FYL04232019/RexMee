@@ -32,17 +32,17 @@ assert "正片：已整理并完成云端核验" in auto
 assert "配套文件：本次没有勾选（未改动）" in auto
 assert "reportLines.addAll(scrapeResult.assetResults)" in auto
 assert 'val report = buildString {' in panel
-assert "outcome.reportLines.take(80).joinToString" in panel
-assert "本次涉及 " in panel and "具体处理结果：" in panel
-assert "本次已核实的云端写入：" in panel
-assert "result.assetResults.joinToString" in panel
+assert "MediaResultFormatter.compact(outcome.reportLines)" in panel
+assert '"整理完成"' in panel and '"整理未完成"' in panel
+assert "MediaResultFormatter.summary(preview.items.size, details)" in panel
+assert "result.assetResults)" in panel
 assert 'val report = "完成 " + outcome.finished' not in panel
 assert "云端 GET 已核对新文件（目录、名称、FID、大小）" not in panel
 assert "QuarkSidecarReplacement.replace(" in scrape
 assert "QuarkScrapeAssetUploader.upload(" in scrape
 assert "QuarkMediaMaintainer.executeMovie(ctx, area, file," in auto
-assert 'versionCode = 162' in gradle
-assert 'versionName = "0.7.25-m6-98-readable-results"' in gradle
+assert 'versionCode = 163' in gradle
+assert 'versionName = "0.7.26-m6-99-compact-results"' in gradle
 assert "python3 tests/check-m6-98-readable-results.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS M6-98: truthful per-film/per-asset results, no changed cloud write policy")

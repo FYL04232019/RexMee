@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""M6-99: concise factual results; only display changed and existing file status once."""
+from pathlib import Path
+r = Path(__file__).resolve().parents[1]
+core = r / "app/src/main/java/com/rexmee/app/core"
+ui = (r / "app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text()
+formatter = (core / "MediaResultFormatter.kt").read_text()
+auto = (core / "MediaAutoOrganize.kt").read_text()
+scrape = (core / "MediaScrapeExecution.kt").read_text()
+gradle = (r / "app/build.gradle.kts").read_text()
+wf = (r.parent / ".github/workflows/build.yml").read_text()
+assert "internal object MediaResultFormatter" in formatter
+assert "fun compact(lines: List<String>): List<String>" in formatter
+assert "fun changedCount(lines: List<String>): Int" in formatter
+assert "fun hasIssue(lines: List<String>): Boolean" in formatter
+assert 'line.startsWith("正片：原本已整理好")' in formatter
+assert 'line.startsWith("封面：")' in formatter
+assert 'line.startsWith("背景图：")' in formatter
+assert 'line.startsWith("电影信息：")' in formatter
+assert 'if (category != null && category in covered) null' in formatter
+assert "val details = MediaResultFormatter.compact(outcome.reportLines)" in ui
+assert "MediaResultFormatter.summary(preview.items.size, details)" in ui
+assert "result.assetResults)" in ui
+assert "outcome.reportLines.take(80).joinToString" not in ui
+assert "本次已核实的云端写入：" not in ui
+assert 'append("本次涉及 "' not in ui
+assert '"请刷新 Media 查看实际目录。"' not in ui
+assert "QuarkMediaMaintainer.executeMovie(ctx, area, file," in auto
+assert "QuarkSidecarReplacement.replace(" in scrape
+assert "QuarkScrapeAssetUploader.upload(" in scrape
+assert "val reportLines: List<String> = emptyList()" in auto
+assert "val assetResults: List<String> = emptyList()" in scrape
+assert 'versionCode = 163' in gradle
+assert 'versionName = "0.7.26-m6-99-compact-results"' in gradle
+assert "python3 tests/check-m6-99-compact-results.py" in wf
+assert "REXMEE_CERT_SHA256" in wf and "apksigner" in wf
+print("PASS M6-99: concise per-movie statuses, duplicate suppression, unchanged cloud operations")
