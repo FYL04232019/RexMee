@@ -48,8 +48,8 @@ assert '/file/move' not in core and '/file/rename' not in core
 assert 'private fun executeStep(' in writer and 'private fun verify(' in writer
 assert 'if (hasPending(ctx) || otherPending(ctx))' in writer
 assert 'fun reconcile(' in writer
-assert 'versionCode = 164' in gradle
-assert 'versionName = "0.7.27-m6-100-mixed-name-sort"' in gradle
+assert 'versionCode = 165' in gradle
+assert 'versionName = "0.7.28-m6-101b-extension-management"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-auto-organize.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
