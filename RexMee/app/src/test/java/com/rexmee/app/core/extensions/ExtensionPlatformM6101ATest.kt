@@ -166,4 +166,18 @@ class ExtensionPlatformM6101ATest {
         }
         expectFailure<Exception> { inspect(packageBytes("{broken")) }
     }
+
+    @Test fun inspectsActualSingleAndMultiCapabilityRxpFixtures() {
+        val names = listOf("single-capability", "multi-capability")
+        val counts = listOf(1, 2)
+        names.forEachIndexed { index, name ->
+            val input = javaClass.getResourceAsStream("/extensions/" + name + ".rxp")
+            assertNotNull("missing test fixture: " + name, input)
+            val packageResult = input!!.use { ExtensionPackageInspector.inspect(it) }
+            assertEquals(counts[index], packageResult.manifest.capabilities.size)
+            assertEquals(setOf("manifest.json", "rules/filename.json", "checksums.json"),
+                packageResult.entryNames)
+            assertFalse(packageResult.publisherSignatureVerified)
+        }
+    }
 }

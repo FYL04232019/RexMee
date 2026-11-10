@@ -18,6 +18,10 @@ assert "MAX_PACKAGE_BYTES = 1024 * 1024" in inspector
 assert "MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024" in inspector
 assert "publisherSignatureVerified: Boolean = false" in inspector
 assert "module/code.dex" in tests and "../rules/filename.json" in tests
+assert "inspectsActualSingleAndMultiCapabilityRxpFixtures" in tests
+for filename in ("single-capability.rxp", "multi-capability.rxp"):
+    p = r / "app/src/test/resources/extensions" / filename
+    assert p.is_file() and p.read_bytes().startswith(b"PK\x03\x04")
 assert "class ExtensionCapabilityIndex" in index
 assert "options.singleOrNull()" in index
 assert "class SitePluginStore" in site and "class DrivePluginStore" in drive
