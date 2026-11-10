@@ -65,8 +65,8 @@ for phrase in (
     "showScrapeReview(preview.copy(items = grouped), token)",
 ):
     assert phrase in workbench, phrase
-assert "versionCode = 163" in gradle
-assert 'versionName = "0.7.26-m6-99-compact-results"' in gradle
+assert "versionCode = 164" in gradle
+assert 'versionName = "0.7.27-m6-100-mixed-name-sort"' in gradle
 assert 'testImplementation("junit:junit:4.13.2")' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
