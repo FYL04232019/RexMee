@@ -11,7 +11,7 @@ class MediaIntelligenceReleaseRulesTest {
         var dir: Path? = Paths.get("").toAbsolutePath()
         while (dir != null) {
             val candidate = dir.resolve("plugins/media-intelligence/rules/filename.json")
-            if (Files.isRegularFile(candidate)) return Files.readString(candidate)
+            if (Files.isRegularFile(candidate)) return String(Files.readAllBytes(candidate), Charsets.UTF_8)
             dir = dir.parent
         }
         error("production media rules source missing from checkout")
