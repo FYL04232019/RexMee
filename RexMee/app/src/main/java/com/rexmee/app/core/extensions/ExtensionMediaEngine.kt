@@ -42,7 +42,7 @@ object ExtensionMediaEngine {
     const val SUGGEST = "media.naming.suggest"
 
     private val yearPattern = Regex("(?<![0-9])(?:19[0-9]{2}|20[0-9]{2})(?![0-9])")
-    private val fieldNames = setOf("resolution", "source", "videoCodec", "audio", "hdr",
+    private val fieldNames = setOf("resolution", "source", "videoCodec", "audio", "spatialAudio", "hdr",
         "edition", "releaseGroup", "tag")
 
     private data class Rule(val field: String, val value: String, val aliases: List<String>)
@@ -191,6 +191,20 @@ object ExtensionMediaEngine {
                 if (pos > start) unknown += FilenameUnknown(stem.substring(start, pos), start, pos)
             }
         }
+        // Preserve dotted numeric continuations (e.g. an unknown AAC2.0 tag).
+        // The entire verbatim suffix is retained independently in all cases.
+        val combinedUnknown = mutableListOf<FilenameUnknown>()
+        for (token in unknown) {
+            val previous = combinedUnknown.lastOrNull()
+            if (previous != null && previous.endExclusive + 1 == token.start &&
+                stem[previous.endExclusive] == '.' &&
+                previous.original.last().isDigit() &&
+                token.original.all(Char::isDigit)) {
+                combinedUnknown[combinedUnknown.lastIndex] = FilenameUnknown(
+                    stem.substring(previous.start, token.endExclusive),
+                    previous.start, token.endExclusive)
+            } else combinedUnknown += token
+        }
         var proposal: String? = null
         if (capability == SUGGEST) {
             proposal = if (year == null || title.isBlank()) filename else {
@@ -213,6 +227,6 @@ object ExtensionMediaEngine {
             }
         }
         return FilenameAnalysis(pluginId, pluginVersion, capability, filename, title, year,
-            extension, suffix, sorted, unknown, proposal)
+            extension, suffix, sorted, combinedUnknown, proposal)
     }
 }
