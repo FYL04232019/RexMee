@@ -64,8 +64,8 @@ assert 'actionIcon = com.rexmee.app.R.drawable.ms_more_horiz' in detail
 for source in (main, wb, quark):
     assert 'requestMethod = "POST"' not in source
 
-assert 'versionCode = 165' in gradle
-assert 'versionName = "0.7.28-m6-101b-extension-management"' in gradle
+assert 'versionCode = 166' in gradle
+assert 'versionName = "0.7.29-m6-101c-media-intelligence"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
