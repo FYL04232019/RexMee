@@ -15,7 +15,7 @@ class ExtensionMediaEngineM6101CTest {
             {"field":"source","value":"WEB-DL","aliases":["WEB-DL","WEB DL"]},
             {"field":"videoCodec","value":"H.265","aliases":["H265","x265","H.265"]},
             {"field":"audio","value":"DDP5.1","aliases":["DDP5.1"]},
-            {"field":"hdr","value":"Atmos","aliases":["Atmos"]},
+            {"field":"spatialAudio","value":"Atmos","aliases":["Atmos"]},
             {"field":"edition","value":"DirectorsCut","aliases":["DirectorsCut"]}
           ],
           "naming":{"separator":".","normalizeKnown":true}
@@ -146,4 +146,54 @@ class ExtensionMediaEngineM6101CTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test fun realMediaIntelligenceSignedPluginTracksRuleChangesAndUnknownTagsAcrossRollback() {
+        val dir = Files.createTempDirectory("rexmee-m6-101c-media").toFile()
+        try {
+            val store = ExtensionPackageStore(dir)
+            fun load(version: String): ByteArray =
+                requireNotNull(javaClass.getResourceAsStream(
+                    "/extensions/MediaIntelligence-" + version + ".rxp")).use { it.readBytes() }
+            val id = "org.rexmee.media-intelligence"
+            val first = store.preview(ByteArrayInputStream(load("1.0.0")))
+            assertEquals(1, first.inspected.manifest.capabilities.size)
+            store.install(first, approvePublisher = true)
+            store.setEnabled(id, true)
+            val name = "Avatar.2009.2160p.WEB-DL.H265.DDP5.1.Atmos.WEIRD-NTb.mkv"
+            val firstResult = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, name)
+            assertEquals("1.0.0", firstResult.pluginVersion)
+            assertNull(firstResult.fields()["videoCodec"])
+            assertEquals("WEB-DL", firstResult.fields()["source"])
+            assertTrue(firstResult.unknownTokens.any { it.original == "H265" })
+            assertEquals(".2160p.WEB-DL.H265.DDP5.1.Atmos.WEIRD-NTb",
+                firstResult.originalSuffix)
+
+            val update = store.preview(ByteArrayInputStream(load("1.1.0")))
+            assertEquals(setOf(ExtensionMediaEngine.SUGGEST), update.newCapabilities)
+            val next = store.install(update, approvePublisher = false)
+            assertEquals("1.0.0", next.rollbackVersion)
+            assertEquals(2, next.manifest.capabilities.size)
+            val parsed = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, name)
+            assertEquals("1.1.0", parsed.pluginVersion)
+            assertEquals("H.265", parsed.fields()["videoCodec"])
+            assertEquals("DDP5.1", parsed.fields()["audio"])
+            assertEquals("Atmos", parsed.fields()["spatialAudio"])
+            assertEquals("NTb", parsed.fields()["releaseGroup"])
+            assertTrue(parsed.unknownTokens.any { it.original == "WEIRD" })
+
+            val proposed = store.runMediaCapability(id, ExtensionMediaEngine.SUGGEST, name)
+            assertEquals("Avatar.2009.2160p.WEB-DL.H.265.DDP5.1.Atmos.WEIRD-NTb.mkv",
+                proposed.suggestedName)
+            assertTrue(proposed.suggestedName!!.contains("WEIRD-NTb"))
+            assertEquals(name, proposed.originalName)
+
+            store.rollback(id)
+            val rolledBack = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, name)
+            assertEquals("1.0.0", rolledBack.pluginVersion)
+            assertNull(rolledBack.fields()["videoCodec"])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
 }
