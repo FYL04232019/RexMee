@@ -4,28 +4,42 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.security.KeyFactory
 import java.security.MessageDigest
+import java.security.Signature
+import java.security.interfaces.ECPublicKey
+import java.security.spec.X509EncodedKeySpec
 import java.util.Locale
 import java.util.zip.ZipInputStream
 
 /**
- * Bounded, READ-ONLY inspection of a .rxp candidate.
- * It does not install, enable, execute or authenticate plugin code.
+ * Inspects bounded declarative .rxp files. It NEVER executes plugin content.
+ *
+ * Signature v1: SHA256withECDSA (P-256) over the exact checksums.json bytes.
+ * checksums.json covers all non-signature payload files including manifest.json.
+ * The supplied SPKI public key is untrusted until its fingerprint is explicitly
+ * approved on first import. Upgrades are bound to that original fingerprint.
  */
 data class InspectedExtensionPackage(
     val manifest: ExtensionManifest,
     val packageSha256: String,
     val entryNames: Set<String>,
-    val publisherSignatureVerified: Boolean = false
+    val publisherSignatureVerified: Boolean = false,
+    val publisherFingerprint: String? = null
 )
 
 object ExtensionPackageInspector {
-    private const val MAX_PACKAGE_BYTES = 1024 * 1024
+    const val MAX_PACKAGE_BYTES = 1024 * 1024
     private const val MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024
     private const val MAX_ENTRY_BYTES = 512 * 1024
     private const val MAX_ENTRIES = 32
+    private const val SIGNATURE_PATH = "signatures/package.ecdsa"
+    private const val KEY_PATH = "signatures/publisher.spki"
     private val allowedPath = Regex(
-        "manifest\\.json|checksums\\.json|signatures/package\\.ed25519|" +
+        "manifest\\.json|checksums\\.json|" +
+            "signatures/(?:package\\.ecdsa|publisher\\.spki)|" +
             "rules/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.json"
     )
     private val shaPattern = Regex("[a-f0-9]{64}")
@@ -61,20 +75,48 @@ object ExtensionPackageInspector {
             "当前 RexMee Host API 不兼容"
         }
         require(files.containsKey(manifest.rulesPath)) { "缺少声明的规则文件" }
+        // Every rule must be valid structured JSON, not a script or arbitrary bytes.
+        files.filterKeys { it.startsWith("rules/") }.forEach { (_, bytes) ->
+            require(bytes.size <= 512 * 1024 && bytes.isNotEmpty()) { "规则数据无效" }
+            JSONObject(strictUtf8(bytes))
+        }
 
-        if (files.containsKey("checksums.json")) verifyChecksums(files)
+        val checksumBytes = files["checksums.json"]
+        if (checksumBytes != null) verifyChecksums(files, checksumBytes)
 
-        // Publisher name or signature bytes alone do not prove authenticity.
-        // Installation requires a later stage's trusted signature verification.
-        return InspectedExtensionPackage(manifest, sha256(archive), files.keys.toSet())
+        val hasSignature = files.containsKey(SIGNATURE_PATH)
+        val hasKey = files.containsKey(KEY_PATH)
+        require(hasSignature == hasKey) { "插件签名与公钥必须同时提供" }
+        var verified = false
+        var fingerprint: String? = null
+        if (hasSignature) {
+            require(checksumBytes != null) { "签名插件缺少哈希清单" }
+            val keyBytes = files.getValue(KEY_PATH)
+            val signatureBytes = files.getValue(SIGNATURE_PATH)
+            require(keyBytes.size in 32..512 && signatureBytes.size in 32..256) {
+                "插件签名材料大小异常"
+            }
+            val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(keyBytes))
+            require(key is ECPublicKey && key.params.curve.field.fieldSize == 256) {
+                "仅支持 P-256 签名公钥"
+            }
+            fingerprint = sha256(keyBytes)
+            require(manifest.publisherKeyId == fingerprint) { "插件发布者指纹不匹配" }
+            val verifier = Signature.getInstance("SHA256withECDSA")
+            verifier.initVerify(key)
+            verifier.update(checksumBytes)
+            require(verifier.verify(signatureBytes)) { "插件签名校验失败" }
+            verified = true
+        }
+        return InspectedExtensionPackage(manifest, sha256(archive), files.keys.toSet(),
+            verified, fingerprint)
     }
 
-    private fun verifyChecksums(files: Map<String, ByteArray>) {
-        val bytes = files.getValue("checksums.json")
-        require(bytes.size <= 16 * 1024) { "哈希清单过大" }
-        val checksumJson = JSONObject(bytes.toString(Charsets.UTF_8))
+    private fun verifyChecksums(files: Map<String, ByteArray>, bytes: ByteArray) {
+        require(bytes.isNotEmpty() && bytes.size <= 16 * 1024) { "哈希清单大小无效" }
+        val checksumJson = JSONObject(strictUtf8(bytes))
         val expectedNames = files.keys.filter {
-            it != "checksums.json" && it != "signatures/package.ed25519"
+            it != "checksums.json" && it != SIGNATURE_PATH && it != KEY_PATH
         }.toSet()
         require(checksumJson.keys().asSequence().toSet() == expectedNames) {
             "哈希清单条目不一致"
@@ -88,6 +130,11 @@ object ExtensionPackageInspector {
         }
     }
 
+    private fun strictUtf8(bytes: ByteArray): String =
+        Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes)).toString()
+
     private fun readBounded(input: InputStream, limit: Int): ByteArray {
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
@@ -100,7 +147,7 @@ object ExtensionPackageInspector {
         return output.toByteArray()
     }
 
-    private fun sha256(bytes: ByteArray): String =
+    fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
             "%02x".format(Locale.ROOT, it.toInt() and 0xff)
         }

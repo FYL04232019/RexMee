@@ -25,7 +25,7 @@ for filename in ("single-capability.rxp", "multi-capability.rxp"):
 assert "class ExtensionCapabilityIndex" in index
 assert "options.singleOrNull()" in index
 assert "class SitePluginStore" in site and "class DrivePluginStore" in drive
-assert 'versionCode = 164' in app
-assert 'versionName = "0.7.27-m6-100-mixed-name-sort"' in app
+assert 'versionCode = 165' in app
+assert 'versionName = "0.7.28-m6-101b-extension-management"' in app
 assert 'testImplementation("org.json:json:20240303")' in app
 print("PASS M6-101A: read-only extension inspection, capability index, legacy paths unchanged")

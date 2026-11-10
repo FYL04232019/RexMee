@@ -57,9 +57,8 @@
     },
     "publisherKeyId": {
       "type": "string",
-      "minLength": 3,
-      "maxLength": 96,
-      "pattern": "^[a-zA-Z0-9._-]+$"
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "SHA-256 of DER SPKI public key in signatures/publisher.spki"
     },
     "runtime": {
       "oneOf": [

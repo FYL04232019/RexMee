@@ -1,0 +1,247 @@
+package com.rexmee.app.storage
+
+import com.rexmee.app.core.extensions.ExtensionCapabilityIndex
+import com.rexmee.app.core.extensions.ExtensionManifest
+import com.rexmee.app.core.extensions.ExtensionPackageInspector
+import com.rexmee.app.core.extensions.InspectedExtensionPackage
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/** Immutable package storage. No plugin code execution, cloud data access or legacy mutation. */
+data class ExtensionInstallPreview(
+    val archiveBytes: ByteArray,
+    val inspected: InspectedExtensionPackage,
+    val previousVersion: String?,
+    val newCapabilities: Set<String>
+)
+
+data class InstalledExtension(
+    val manifest: ExtensionManifest,
+    val enabled: Boolean,
+    val publisherFingerprint: String,
+    val rollbackVersion: String?,
+    val packageHash: String
+)
+
+class ExtensionPackageStore(private val root: File) {
+    private val idPattern = Regex("[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,7}")
+    private val hashPattern = Regex("[a-f0-9]{64}")
+
+    private data class State(
+        val active: String,
+        val previous: String?,
+        val fingerprint: String,
+        val enabled: Boolean
+    )
+
+    private fun directory(id: String): File {
+        require(id.length <= 96 && idPattern.matches(id)) { "插件 ID 无效" }
+        return File(root, id)
+    }
+    private fun objectFile(id: String, sha: String): File {
+        require(hashPattern.matches(sha)) { "插件文件哈希无效" }
+        return File(directory(id), "objects/$sha.rxp")
+    }
+
+    private fun stateFile(id: String): File = File(directory(id), "state.json")
+
+    private fun readState(id: String): State? {
+        val file = stateFile(id)
+        if (!file.isFile) return null
+        val obj = JSONObject(file.readText(Charsets.UTF_8))
+        require(obj.keys().asSequence().toSet() ==
+            setOf("active", "previous", "fingerprint", "enabled")) { "插件状态文件损坏" }
+        val active = obj.getString("active")
+        val previous = if (obj.isNull("previous")) null else obj.getString("previous")
+        val fingerprint = obj.getString("fingerprint")
+        require(hashPattern.matches(active) && (previous == null || hashPattern.matches(previous)) &&
+            hashPattern.matches(fingerprint)) { "插件状态校验失败" }
+        return State(active, previous, fingerprint, obj.getBoolean("enabled"))
+    }
+
+    private fun writeState(id: String, value: State) {
+        val obj = JSONObject().put("active", value.active)
+            .put("previous", value.previous ?: JSONObject.NULL)
+            .put("fingerprint", value.fingerprint).put("enabled", value.enabled)
+        val file = stateFile(id)
+        require(directory(id).isDirectory || directory(id).mkdirs()) {
+            "无法建立扩展插件目录"
+        }
+        val temp = File(directory(id), "state.pending")
+        try {
+            FileOutputStream(temp).use { output ->
+                output.write(obj.toString().toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            // Android API 26+ and Linux provide atomic same-filesystem rename.
+            // The old active state remains intact if the swap is interrupted.
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun verified(id: String, sha: String, fingerprint: String): InspectedExtensionPackage {
+        val file = objectFile(id, sha)
+        require(file.isFile && file.length() in 1..ExtensionPackageInspector.MAX_PACKAGE_BYTES.toLong()) {
+            "插件包缺失或已损坏"
+        }
+        val actual = file.readBytes()
+        require(ExtensionPackageInspector.sha256(actual) == sha) { "插件包哈希变化" }
+        val result = ExtensionPackageInspector.inspect(ByteArrayInputStream(actual))
+        require(result.publisherSignatureVerified && result.publisherFingerprint == fingerprint &&
+            result.manifest.id == id) { "插件签名与已信任发布者不匹配" }
+        return result
+    }
+
+    private fun installed(id: String, state: State): InstalledExtension {
+        val current = verified(id, state.active, state.fingerprint)
+        val previousVersion = state.previous?.let {
+            try { verified(id, it, state.fingerprint).manifest.version } catch (_: Exception) { null }
+        }
+        return InstalledExtension(current.manifest, state.enabled, state.fingerprint,
+            previousVersion, state.active)
+    }
+
+    @Synchronized fun all(): List<InstalledExtension> =
+        root.listFiles().orEmpty().filter { it.isDirectory && it.name.matches(idPattern) }
+            .mapNotNull { folder ->
+                try { readState(folder.name)?.let { installed(folder.name, it) } }
+                catch (_: Exception) { null }
+            }.sortedWith(compareBy<InstalledExtension> { it.manifest.name }.thenBy { it.manifest.id })
+
+    @Synchronized fun find(id: String): InstalledExtension? =
+        readState(id)?.let { installed(id, it) }
+
+    /** Explicitly called from SAF. No storage mutations during preview. */
+    @Synchronized fun preview(input: InputStream): ExtensionInstallPreview {
+        val data = readBounded(input)
+        val inspected = ExtensionPackageInspector.inspect(ByteArrayInputStream(data))
+        require(inspected.publisherSignatureVerified) {
+            "插件包没有可验证的发布者签名"
+        }
+        val old = find(inspected.manifest.id)
+        if (old != null) {
+            require(old.publisherFingerprint == inspected.publisherFingerprint) {
+                "插件升级不能更换发布者密钥"
+            }
+            val versionCompare = compareVersion(inspected.manifest.version, old.manifest.version)
+            require(versionCompare > 0 ||
+                versionCompare == 0 && inspected.packageSha256 == old.packageHash) {
+                "版本必须递增；旧版本请使用回退"
+            }
+        }
+        val oldCapabilities = old?.manifest?.capabilities?.map { it.id }?.toSet().orEmpty()
+        return ExtensionInstallPreview(data, inspected, old?.manifest?.version,
+            inspected.manifest.capabilities.map { it.id }.toSet() - oldCapabilities)
+    }
+
+    @Synchronized fun install(preview: ExtensionInstallPreview, approvePublisher: Boolean): InstalledExtension {
+        val inspected = ExtensionPackageInspector.inspect(ByteArrayInputStream(preview.archiveBytes))
+        require(inspected == preview.inspected && inspected.publisherSignatureVerified) {
+            "插件包内容已变化"
+        }
+        val id = inspected.manifest.id
+        val priorState = readState(id)
+        val old = priorState?.let { installed(id, it) }
+        require(old?.manifest?.version == preview.previousVersion) { "插件状态已变化，请重新预览" }
+        val signer = requireNotNull(inspected.publisherFingerprint)
+        if (old == null) require(approvePublisher) { "首次安装必须确认发布者指纹" }
+        else {
+            require(old.publisherFingerprint == signer) { "发布者密钥不匹配" }
+            val compare = compareVersion(inspected.manifest.version, old.manifest.version)
+            require(compare > 0 || compare == 0 && inspected.packageSha256 == old.packageHash) {
+                "插件版本不允许倒退"
+            }
+            if (compare == 0) return old
+        }
+        val dest = objectFile(id, inspected.packageSha256)
+        require(dest.parentFile?.mkdirs() == true || dest.parentFile?.isDirectory == true) {
+            "无法建立插件私有目录"
+        }
+        if (!dest.exists()) {
+            val temporary = File(dest.parentFile, inspected.packageSha256 + ".pending")
+            try {
+                FileOutputStream(temporary).use { output ->
+                    output.write(preview.archiveBytes)
+                    output.fd.sync()
+                }
+                require(temporary.readBytes().let { ExtensionPackageInspector.sha256(it) } ==
+                    inspected.packageSha256) { "暂存文件校验失败" }
+                require(temporary.renameTo(dest)) { "插件存储提交失败" }
+            } finally { temporary.delete() }
+        }
+        verified(id, inspected.packageSha256, signer)
+        val next = State(inspected.packageSha256, priorState?.active, signer,
+            priorState?.enabled ?: false)
+        writeState(id, next)
+        pruneUnreferenced(id, next)
+        return requireNotNull(find(id))
+    }
+
+    /** Best-effort housekeeping after durable commit; never affects business operations. */
+    private fun pruneUnreferenced(id: String, state: State) {
+        val keep = setOfNotNull(state.active, state.previous)
+        val objects = File(directory(id), "objects")
+        objects.listFiles().orEmpty().filter { file ->
+            file.isFile && file.name.endsWith(".rxp") &&
+                hashPattern.matches(file.name.removeSuffix(".rxp")) &&
+                file.name.removeSuffix(".rxp") !in keep
+        }.forEach { it.delete() }
+    }
+
+    @Synchronized fun setEnabled(id: String, enabled: Boolean): InstalledExtension {
+        val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
+        installed(id, state) // verify before changing state
+        writeState(id, state.copy(enabled = enabled))
+        return requireNotNull(find(id))
+    }
+
+    @Synchronized fun rollback(id: String): InstalledExtension {
+        val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
+        val previous = state.previous ?: throw IllegalArgumentException("没有可回退的插件版本")
+        verified(id, state.active, state.fingerprint)
+        verified(id, previous, state.fingerprint)
+        writeState(id, state.copy(active = previous, previous = state.active))
+        return requireNotNull(find(id))
+    }
+
+    @Synchronized fun uninstall(id: String) {
+        require(readState(id) != null) { "插件不存在" }
+        val folder = directory(id)
+        val removed = File(root, ".removed-" + id + "-" + System.nanoTime())
+        require(folder.renameTo(removed)) { "无法移除插件存储入口" }
+        // No reference to other plugin states or host cloud/account data.
+        removed.deleteRecursively()
+    }
+
+    @Synchronized fun capabilityIndex(): ExtensionCapabilityIndex =
+        ExtensionCapabilityIndex(all().filter { it.enabled }.map { it.manifest })
+
+    private fun readBounded(input: InputStream): ByteArray {
+        val buffer = ByteArray(8192)
+        val out = java.io.ByteArrayOutputStream()
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            require(count <= ExtensionPackageInspector.MAX_PACKAGE_BYTES - out.size()) {
+                "插件包超过 1 MiB"
+            }
+            out.write(buffer, 0, count)
+        }
+        return out.toByteArray()
+    }
+
+    private fun compareVersion(a: String, b: String): Int {
+        val left = a.split('.').map(String::toInt)
+        val right = b.split('.').map(String::toInt)
+        for (i in 0..2) if (left[i] != right[i]) return left[i].compareTo(right[i])
+        return 0
+    }
+}
