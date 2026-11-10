@@ -112,6 +112,29 @@ object ExtensionPackageInspector {
             verified, fingerprint)
     }
 
+    /**
+     * Read rules from the SAME immutable archive snapshot that the store has
+     * already checked for SHA-256, publisher signature and active identity.
+     * No path other than the manifest-declared rule may be requested.
+     */
+    fun ruleJson(verifiedArchive: ByteArray, inspected: InspectedExtensionPackage): String {
+        require(inspected.publisherSignatureVerified &&
+            inspected.packageSha256 == sha256(verifiedArchive)) { "插件未完成可信校验" }
+        val rulePath = inspected.manifest.rulesPath
+        require(rulePath in inspected.entryNames) { "扩展规则缺失" }
+        ZipInputStream(ByteArrayInputStream(verifiedArchive)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name == rulePath) {
+                    val rule = readBounded(zip, MAX_ENTRY_BYTES)
+                    return strictUtf8(rule)
+                }
+                zip.closeEntry()
+            }
+        }
+        throw IllegalArgumentException("扩展规则不存在")
+    }
+
     private fun verifyChecksums(files: Map<String, ByteArray>, bytes: ByteArray) {
         require(bytes.isNotEmpty() && bytes.size <= 16 * 1024) { "哈希清单大小无效" }
         val checksumJson = JSONObject(strictUtf8(bytes))
