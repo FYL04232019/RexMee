@@ -46,8 +46,8 @@ assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in main
 assert 'fun configure(spec: Spec?)' in search
 assert 'fun collapse(): Boolean' in search
 assert 'spec.submit(value)' in search
-assert 'versionCode = 164' in gradle
-assert 'versionName = "0.7.27-m6-100-mixed-name-sort"' in gradle
+assert 'versionCode = 165' in gradle
+assert 'versionName = "0.7.28-m6-101b-extension-management"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-68-ime-avoidance.py' in workflow
