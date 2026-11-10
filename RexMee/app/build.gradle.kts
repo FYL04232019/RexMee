@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 163
-        versionName = "0.7.26-m6-99-compact-results"
+        versionCode = 164
+        versionName = "0.7.27-m6-100-mixed-name-sort"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -37,5 +37,7 @@ android {
 // M2 uses Android WebView; no feed/WebDAV HTTP client dependency.
 
 dependencies {
+    // Local display sort only; cloud listing and paths remain unchanged (BSD-licensed).
+    implementation("com.belerweb:pinyin4j:2.5.1")
     testImplementation("junit:junit:4.13.2")
 }
