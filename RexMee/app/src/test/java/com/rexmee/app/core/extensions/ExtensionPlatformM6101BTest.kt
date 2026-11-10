@@ -210,6 +210,9 @@ class ExtensionPlatformM6101BTest {
         assertEquals("1.1.0", storage.find(pluginId)?.rollbackVersion)
         assertEquals("1.0.0", storage.find(secondId)?.manifest?.version)
         assertEquals(2, storage.all().size)
+        val objects = File(File(folder, pluginId), "objects").listFiles().orEmpty()
+            .filter { it.extension == "rxp" }
+        assertEquals("only active + previous packages are retained", 2, objects.size)
         storage.uninstall(pluginId)
         assertNotNull(storage.find(secondId))
     }

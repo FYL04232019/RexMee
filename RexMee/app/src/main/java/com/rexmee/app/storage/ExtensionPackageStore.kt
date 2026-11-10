@@ -178,9 +178,22 @@ class ExtensionPackageStore(private val root: File) {
             } finally { temporary.delete() }
         }
         verified(id, inspected.packageSha256, signer)
-        writeState(id, State(inspected.packageSha256, priorState?.active, signer,
-            priorState?.enabled ?: false))
+        val next = State(inspected.packageSha256, priorState?.active, signer,
+            priorState?.enabled ?: false)
+        writeState(id, next)
+        pruneUnreferenced(id, next)
         return requireNotNull(find(id))
+    }
+
+    /** Best-effort housekeeping after durable commit; never affects business operations. */
+    private fun pruneUnreferenced(id: String, state: State) {
+        val keep = setOfNotNull(state.active, state.previous)
+        val objects = File(directory(id), "objects")
+        objects.listFiles().orEmpty().filter { file ->
+            file.isFile && file.name.endsWith(".rxp") &&
+                hashPattern.matches(file.name.removeSuffix(".rxp")) &&
+                file.name.removeSuffix(".rxp") !in keep
+        }.forEach { it.delete() }
     }
 
     @Synchronized fun setEnabled(id: String, enabled: Boolean): InstalledExtension {
