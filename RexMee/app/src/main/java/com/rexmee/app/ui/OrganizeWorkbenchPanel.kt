@@ -24,6 +24,7 @@ import com.rexmee.app.core.MediaScrapeRecovery
 import com.rexmee.app.core.ScrapeResumePreview
 import com.rexmee.app.core.MediaAutoItem
 import com.rexmee.app.core.MediaAutoObjectProgress
+import com.rexmee.app.core.MediaResultFormatter
 import com.rexmee.app.core.MediaAutoOrganize
 import com.rexmee.app.core.MediaAutoPreview
 import com.rexmee.app.core.EmptyFolderReview
@@ -1142,21 +1143,20 @@ internal class OrganizeWorkbenchPanel(
                 if (disposed) return@runOnUiThread
                 batchBusy = false
                 hideBatchProgress()
-                RexMeeAlertBuilder(activity).setTitle(
-                    when {
-                        result.stoppedReason != null -> "刮削补全已暂停"
-                        result.missing.isNotEmpty() -> "刮削资料部分补全"
-                        else -> "刮削资料补全结束"
-                    })
+                val details = MediaResultFormatter.compact(
+                    listOf("《" + review.item.title + "》（" + review.item.year + "）") +
+                        result.assetResults)
+                RexMeeAlertBuilder(activity).setTitle(when {
+                    result.stoppedReason != null -> "补全未完成"
+                    result.missing.isNotEmpty() || MediaResultFormatter.hasIssue(details) ->
+                        "补全完成 · 部分待补全"
+                    else -> "补全完成"
+                })
                     .setMessage(buildString {
-                        append("封面、背景图、电影信息的处理结果：\n")
-                        append(if (result.assetResults.isEmpty())
-                            "本次没有已确认的文件明细。"
-                            else result.assetResults.joinToString("\n"))
+                        append(if (details.isEmpty()) "暂无可核实的结果"
+                            else details.joinToString("\n"))
                         if (result.stoppedReason != null)
-                            append("\n\n处理未全部完成：" + result.stoppedReason)
-                        append("\n\n已核实的云端写入：" + result.verifiedWrites + " 次。")
-                        append("\n请刷新 Media 查看实际文件。")
+                            append("\n\n原因：" + result.stoppedReason)
                     })
                     .setPositiveButton("确定", null).show()
             }
@@ -1357,35 +1357,22 @@ internal class OrganizeWorkbenchPanel(
                 }
                 batchBusy = false
                 hideBatchProgress()
+                val details = MediaResultFormatter.compact(outcome.reportLines)
                 val report = buildString {
-                    append("本次涉及 " + preview.items.size + " 部电影。\n")
-                    if (outcome.stopped) {
-                        append("处理没有全部完成，已完成的步骤不会自动重做。\n")
-                    } else {
-                        append("正片调整了 " + outcome.finished + " 部，")
-                        append("原本已整理好的有 " + outcome.unchanged + " 部。\n")
-                    }
-                    append("\n具体处理结果：\n")
-                    if (outcome.reportLines.isEmpty()) append("没有已确认的处理明细。\n")
-                    else append(outcome.reportLines.take(80).joinToString("\n") + "\n")
-                    if (outcome.reportLines.size > 80)
-                        append("另有 " + (outcome.reportLines.size - 80) +
-                            " 条未在本弹窗显示，请分批查看。\n")
-                    if (outcome.stopped) append("\n停止原因：" + outcome.message + "\n")
-                    else if (outcome.message.contains("待补全") ||
-                             outcome.message.contains("下载失败") ||
-                             outcome.message.contains("无可用"))
-                        append("\n未能补全的原因：" + outcome.message + "\n")
-                    append("\n本次已核实的云端写入：" + outcome.writes + " 次")
-                    append("（包括整理、配套文件或刮削资料，不代表电影数量）。")
-                    append("\n请刷新 Media 查看实际目录。")
+                    append(if (details.isEmpty()) "暂无可核实的结果"
+                        else details.take(80).joinToString("\n"))
+                    if (details.size > 80)
+                        append("\n另有 " + (details.size - 80) + " 项未显示")
+                    if (outcome.stopped) append("\n\n原因：" + outcome.message)
+                    else append("\n\n" +
+                        MediaResultFormatter.summary(preview.items.size, details))
                 }
                 RexMeeAlertBuilder(activity)
-                    .setTitle(if (outcome.stopped) "整理未全部完成" else
-                        if (outcome.message.contains("待补全") ||
-                            outcome.message.contains("下载失败") ||
-                            outcome.message.contains("无可用")) "整理完成，部分资料待补全"
-                        else "整理完成")
+                    .setTitle(when {
+                        outcome.stopped -> "整理未完成"
+                        MediaResultFormatter.hasIssue(details) -> "整理完成 · 部分待补全"
+                        else -> "整理完成"
+                    })
                     .setMessage(report).setPositiveButton("确定", null).show()
             }
         }.start()
