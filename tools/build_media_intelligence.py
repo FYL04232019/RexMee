@@ -38,7 +38,7 @@ def validate_rules(raw):
         if set(rule) != {"field", "value", "aliases"} or rule["field"] not in fields:
             raise ValueError("unknown rule fields")
         value = rule["value"]
-        if not isinstance(value, str) or not 1 <= len(value) <= 48 or any(ch in value for ch in "/\\\n\r"):
+        if not isinstance(value, str) or not 1 <= len(value) <= 48 or any(ch in value for ch in ('/', chr(92), chr(10), chr(13), '<', '>', ':', chr(34), '|', '?', '*')):
             raise ValueError("invalid canonical value")
         terms = rule["aliases"]
         if not isinstance(terms, list) or not 1 <= len(terms) <= 12:

@@ -24,7 +24,7 @@
     {"field": "audio", "value": "AAC", "aliases": ["AAC"]},
     {"field": "audio", "value": "FLAC", "aliases": ["FLAC"]},
     {"field": "spatialAudio", "value": "Atmos", "aliases": ["Atmos"]},
-    {"field": "spatialAudio", "value": "DTS:X", "aliases": ["DTS-X", "DTS.X"]},
+    {"field": "spatialAudio", "value": "DTS-X", "aliases": ["DTS-X", "DTS.X"]},
     {"field": "hdr", "value": "DolbyVision", "aliases": ["DolbyVision", "Dolby.Vision", "DoVi"]},
     {"field": "hdr", "value": "HDR10", "aliases": ["HDR10"]},
     {"field": "hdr", "value": "HLG", "aliases": ["HLG"]},
