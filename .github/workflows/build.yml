@@ -167,6 +167,7 @@ jobs:
           python3 tests/check-m6-99-compact-results.py
           python3 tests/check-m6-100-mixed-name-sort.py
           python3 tests/check-m6-101a-extension-core.py
+          python3 tests/check-m6-101c-media-intelligence.py
           python3 tests/check-m6-101b-extension-management.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py

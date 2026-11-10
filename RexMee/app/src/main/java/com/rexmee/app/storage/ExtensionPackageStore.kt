@@ -4,6 +4,8 @@ import com.rexmee.app.core.extensions.ExtensionCapabilityIndex
 import com.rexmee.app.core.extensions.ExtensionManifest
 import com.rexmee.app.core.extensions.ExtensionPackageInspector
 import com.rexmee.app.core.extensions.InspectedExtensionPackage
+import com.rexmee.app.core.extensions.ExtensionMediaEngine
+import com.rexmee.app.core.extensions.FilenameAnalysis
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -219,6 +221,37 @@ class ExtensionPackageStore(private val root: File) {
         require(folder.renameTo(removed)) { "无法移除插件存储入口" }
         // No reference to other plugin states or host cloud/account data.
         removed.deleteRecursively()
+    }
+
+    /**
+     * Execute only one supported declarative capability from the currently
+     * enabled, signature-verified plugin version. No filesystem/cloud side effects.
+     * The immutable file bytes used for validation are reused to read the rules.
+     */
+    @Synchronized fun runMediaCapability(
+        id: String, capability: String, filename: String
+    ): FilenameAnalysis {
+        val state = readState(id) ?: throw IllegalArgumentException("扩展插件不存在")
+        require(state.enabled) { "请先启用扩展插件" }
+        require(capability == ExtensionMediaEngine.PARSE ||
+            capability == ExtensionMediaEngine.SUGGEST) { "扩展能力不支持执行" }
+        val path = objectFile(id, state.active)
+        require(path.isFile && path.length() in 1..ExtensionPackageInspector.MAX_PACKAGE_BYTES.toLong()) {
+            "扩展插件文件缺失"
+        }
+        val snapshot = path.readBytes()
+        require(ExtensionPackageInspector.sha256(snapshot) == state.active) { "插件内容发生变化" }
+        val inspected = ExtensionPackageInspector.inspect(ByteArrayInputStream(snapshot))
+        val manifest = inspected.manifest
+        require(inspected.publisherSignatureVerified &&
+            inspected.publisherFingerprint == state.fingerprint &&
+            manifest.id == id) { "插件身份校验失败" }
+        val entry = manifest.capabilities.singleOrNull { it.id == capability && it.version == 1 }
+            ?: throw IllegalArgumentException("插件没有声明该能力")
+        require(entry.entry == if (capability == ExtensionMediaEngine.PARSE)
+            "parseFilename" else "suggestName") { "不支持的能力实现入口" }
+        val rules = ExtensionPackageInspector.ruleJson(snapshot, inspected)
+        return ExtensionMediaEngine.run(filename, rules, id, manifest.version, capability)
     }
 
     @Synchronized fun capabilityIndex(): ExtensionCapabilityIndex =

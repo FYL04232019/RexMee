@@ -30,8 +30,8 @@ for stage in ("读取 TMDB 作品资料：", "核验云端目录：",
     assert stage in scrape, stage
 assert "QuarkSidecarReplacement.replace(" in scrape
 assert "QuarkScrapeAssetUploader.upload(" in scrape
-assert 'versionCode = 165' in gradle
-assert 'versionName = "0.7.28-m6-101b-extension-management"' in gradle
+assert 'versionCode = 166' in gradle
+assert 'versionName = "0.7.29-m6-101c-media-intelligence"' in gradle
 assert "python3 tests/check-m6-97-progress.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS M6-97: full progress stages, final-only 100%, unchanged cloud write path")

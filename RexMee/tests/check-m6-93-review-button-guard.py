@@ -19,7 +19,7 @@ assert 'stage != "pre_accepted"' in u
 assert 'elapsed < 10L * 60 * 1000' in u
 assert 'fun abandonLegacyAfterReview(' in u
 assert 'if (!manuallyReviewable(record) || pendingFingerprint(raw) != fingerprint)' in u
-assert 'versionCode = 165' in g
-assert 'versionName = "0.7.28-m6-101b-extension-management"' in g
+assert 'versionCode = 166' in g
+assert 'versionName = "0.7.29-m6-101c-media-intelligence"' in g
 assert 'variant.enable = false' in g
 print("PASS M6-93: pre_accepted visible action invokes same eligibility path, never silent no-op")
