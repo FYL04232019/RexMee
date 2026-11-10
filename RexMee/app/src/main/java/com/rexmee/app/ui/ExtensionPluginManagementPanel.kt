@@ -2,6 +2,10 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.widget.LinearLayout
+import android.view.ViewGroup
+import android.widget.ScrollView
+import com.rexmee.app.core.extensions.ExtensionMediaEngine
+import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
 
 /**
@@ -54,9 +58,24 @@ internal class ExtensionPluginManagementPanel(
                 item.publisherFingerprint.take(16) + "…").apply {
                 setPadding(0, dp(6), 0, 0)
             })
-            panel.addView(ui.caption("运行状态：仅注册能力，尚未开放执行").apply {
+            val hasParse = manifest.capabilities.any {
+                it.id == ExtensionMediaEngine.PARSE && it.version == 1 && it.entry == "parseFilename"
+            }
+            val hasSuggest = manifest.capabilities.any {
+                it.id == ExtensionMediaEngine.SUGGEST && it.version == 1 && it.entry == "suggestName"
+            }
+            panel.addView(ui.caption(if (hasParse || hasSuggest)
+                "运行状态：文件名能力可用（只读，不读取媒体码流）"
+                else "运行状态：仅注册能力，尚未开放执行").apply {
                 setPadding(0, dp(6), 0, dp(4))
             })
+            if (item.enabled && (hasParse || hasSuggest)) {
+                panel.addView(ui.action("试运行文件名能力", true) {
+                    showMediaTool(ui, manifest.id, manifest.name, hasParse, hasSuggest)
+                }, LinearLayout.LayoutParams(-1, dp(48)).apply {
+                    topMargin = dp(8)
+                })
+            }
             val controls = ui.row()
             controls.addView(ui.action(if (item.enabled) "停用" else "启用") {
                 try {
@@ -106,5 +125,79 @@ internal class ExtensionPluginManagementPanel(
                 bottomMargin = dp(10)
             })
         }
+    }
+
+    /**
+     * Explicit on-device test surface; no auto-organize, rename, account
+     * access or cloud write. Only signed active .rxp rules are evaluated.
+     */
+    private fun showMediaTool(
+        ui: HubWidgets, pluginId: String, pluginName: String,
+        hasParse: Boolean, hasSuggest: Boolean
+    ) {
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        val filename = ui.input("粘贴或输入包含影片信息的文件名").apply {
+            isSingleLine = false
+            maxLines = 3
+            setText("Avatar.2009.2160p.WEB-DL.H265.DDP5.1.Atmos-NTb.mkv")
+        }
+        body.addView(ui.caption("本地试运行：输入完整文件名，不会扫描或修改任何云端文件。"))
+        body.addView(filename, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8); bottomMargin = dp(10)
+        })
+        val output = ui.text("选择一项能力查看解析结果。", 13f)
+        fun format(result: FilenameAnalysis): String = buildString {
+            append("插件：").append(pluginName).append(" · v")
+                .append(result.pluginVersion).append("\n")
+            append("证据：仅文件名推断（不是视频流检测）\n\n")
+            append("标题：").append(result.title.ifBlank { "未识别" }).append("\n")
+            append("年份：").append(result.year ?: "未识别").append("\n")
+            append("扩展名：").append(result.extension.ifBlank { "未识别" }).append("\n")
+            if (result.tags.isNotEmpty()) {
+                append("\n识别参数：\n")
+                result.tags.forEach { append("  ").append(it.field).append(" = ")
+                    .append(it.canonical).append("（").append(it.original).append("）\n") }
+            }
+            append("\n未识别参数：")
+                .append(result.unknownTokens.joinToString("、") { it.original }.ifEmpty { "无" })
+            append("\n完整原始后缀：").append(result.originalSuffix.ifEmpty { "无" })
+            if (result.suggestedName != null) {
+                append("\n\n命名建议：\n").append(result.suggestedName)
+                append("\n仅提供建议，不执行重命名。")
+            }
+            if (result.year == null) append("\n未发现可靠年份，未对原文件名作重排。")
+        }
+        fun execute(capability: String) {
+            val input = filename.text.toString()
+            output.text = "正在本地解析…"
+            Thread {
+                val result = try { Result.success(store.runMediaCapability(pluginId, capability, input)) }
+                    catch (e: Exception) { Result.failure<FilenameAnalysis>(e) }
+                activity.runOnUiThread {
+                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                    result.fold(onSuccess = { analysis ->
+                        val current = try { store.find(pluginId) } catch (_: Exception) { null }
+                        output.text = if (current?.enabled == true &&
+                            current.manifest.version == analysis.pluginVersion)
+                            format(analysis) else "插件版本或启用状态已变化，请重新执行。"
+                    }, onFailure = {
+                        output.text = "执行失败：" + (it.message ?: it.javaClass.simpleName)
+                    })
+                }
+            }.start()
+        }
+        if (hasParse) body.addView(ui.action("解析文件名") {
+            execute(ExtensionMediaEngine.PARSE)
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
+        if (hasSuggest) body.addView(ui.action("生成命名建议") {
+            execute(ExtensionMediaEngine.SUGGEST)
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
+        body.addView(output, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        RexMeeAlertBuilder(activity).setTitle(pluginName + " · 文件名能力")
+            .setView(ScrollView(activity).apply { addView(body) })
+            .setPositiveButton("关闭", null).show()
     }
 }
