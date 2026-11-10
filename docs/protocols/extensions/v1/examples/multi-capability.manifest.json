@@ -1,0 +1,33 @@
+{
+  "packageType": "rexmee.extension",
+  "formatVersion": 1,
+  "name": "Media Intelligence",
+  "id": "org.rexmee.media-intelligence",
+  "version": "1.0.0",
+  "hostApi": {
+    "min": 1,
+    "max": 1
+  },
+  "publisherKeyId": "first-party-media-key",
+  "runtime": {
+    "type": "declarative",
+    "rulesPath": "rules/filename.json"
+  },
+  "capabilities": [
+    {
+      "id": "media.filename.parse",
+      "version": 1,
+      "entry": "parseFilename"
+    },
+    {
+      "id": "media.naming.suggest",
+      "version": 1,
+      "entry": "suggestName"
+    }
+  ],
+  "permissions": {
+    "networkDomains": [],
+    "mediaBytes": false,
+    "cloudWrite": false
+  }
+}
