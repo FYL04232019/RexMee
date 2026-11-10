@@ -40,4 +40,6 @@ dependencies {
     // Apache-2.0 TinyPinyin: display-only sorting, cloud paths unchanged.
     implementation("io.github.biezhi:TinyPinyin:2.0.3.RELEASE")
     testImplementation("junit:junit:4.13.2")
+    // Use a real JSON implementation for local JVM tests of the Android org.json API.
+    testImplementation("org.json:json:20240303")
 }
