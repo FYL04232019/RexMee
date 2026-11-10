@@ -164,6 +164,7 @@ jobs:
           python3 tests/check-m6-96-artwork-choice.py
           python3 tests/check-m6-97-progress.py
           python3 tests/check-m6-98-readable-results.py
+          python3 tests/check-m6-99-compact-results.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py

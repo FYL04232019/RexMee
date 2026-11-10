@@ -32,10 +32,10 @@ assert "正片：已整理并完成云端核验" in auto
 assert "配套文件：本次没有勾选（未改动）" in auto
 assert "reportLines.addAll(scrapeResult.assetResults)" in auto
 assert 'val report = buildString {' in panel
-assert "outcome.reportLines.take(80).joinToString" in panel
-assert "本次涉及 " in panel and "具体处理结果：" in panel
-assert "本次已核实的云端写入：" in panel
-assert "result.assetResults.joinToString" in panel
+assert "MediaResultFormatter.compact(outcome.reportLines)" in panel
+assert '"整理完成"' in panel and '"整理未完成"' in panel
+assert "MediaResultFormatter.summary(preview.items.size, details)" in panel
+assert "result.assetResults)" in panel
 assert 'val report = "完成 " + outcome.finished' not in panel
 assert "云端 GET 已核对新文件（目录、名称、FID、大小）" not in panel
 assert "QuarkSidecarReplacement.replace(" in scrape
