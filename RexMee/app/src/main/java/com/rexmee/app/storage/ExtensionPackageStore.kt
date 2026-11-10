@@ -1,7 +1,5 @@
 package com.rexmee.app.storage
 
-import android.content.Context
-import android.util.AtomicFile
 import com.rexmee.app.core.extensions.ExtensionCapabilityIndex
 import com.rexmee.app.core.extensions.ExtensionManifest
 import com.rexmee.app.core.extensions.ExtensionPackageInspector
@@ -11,6 +9,8 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /** Immutable package storage. No plugin code execution, cloud data access or legacy mutation. */
 data class ExtensionInstallPreview(
@@ -28,8 +28,7 @@ data class InstalledExtension(
     val packageHash: String
 )
 
-class ExtensionPackageStore(context: Context) {
-    private val root = context.getDir("extension_packages_v1", Context.MODE_PRIVATE)
+class ExtensionPackageStore(private val root: File) {
     private val idPattern = Regex("[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,7}")
     private val hashPattern = Regex("[a-f0-9]{64}")
 
@@ -49,12 +48,12 @@ class ExtensionPackageStore(context: Context) {
         return File(directory(id), "objects/$sha.rxp")
     }
 
-    private fun stateFile(id: String): AtomicFile = AtomicFile(File(directory(id), "state.json"))
+    private fun stateFile(id: String): File = File(directory(id), "state.json")
 
     private fun readState(id: String): State? {
-        val state = stateFile(id)
-        if (!state.baseFile.exists() && !File(state.baseFile.path + ".bak").exists()) return null
-        val obj = JSONObject(state.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
+        val file = stateFile(id)
+        if (!file.isFile) return null
+        val obj = JSONObject(file.readText(Charsets.UTF_8))
         require(obj.keys().asSequence().toSet() ==
             setOf("active", "previous", "fingerprint", "enabled")) { "插件状态文件损坏" }
         val active = obj.getString("active")
@@ -69,15 +68,22 @@ class ExtensionPackageStore(context: Context) {
         val obj = JSONObject().put("active", value.active)
             .put("previous", value.previous ?: JSONObject.NULL)
             .put("fingerprint", value.fingerprint).put("enabled", value.enabled)
-        val atomic = stateFile(id)
-        directory(id).mkdirs()
-        val stream = atomic.startWrite()
+        val file = stateFile(id)
+        require(directory(id).isDirectory || directory(id).mkdirs()) {
+            "无法建立扩展插件目录"
+        }
+        val temp = File(directory(id), "state.pending")
         try {
-            stream.write(obj.toString().toByteArray(Charsets.UTF_8))
-            atomic.finishWrite(stream)
-        } catch (e: Exception) {
-            atomic.failWrite(stream)
-            throw e
+            FileOutputStream(temp).use { output ->
+                output.write(obj.toString().toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            // Android API 26+ and Linux provide atomic same-filesystem rename.
+            // The old active state remains intact if the swap is interrupted.
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temp.delete()
         }
     }
 
