@@ -43,6 +43,6 @@ assert "MediaScrapeExecution.complete(ctx, approved.item" in r
 assert "QuarkMediaMaintainer.executeMovie" not in r
 assert "QuarkMediaMaintainer.executeCompanion" not in r
 assert "QuarkScrapeAssetUploader.upload(ctx, media, folder, target" in scrape
-assert 'versionCode = 163' in build and 'versionName = "0.7.26-m6-99-compact-results"' in build
+assert 'versionCode = 164' in build and 'versionName = "0.7.27-m6-100-mixed-name-sort"' in build
 assert "variant.enable = false" in build and "Intentionally NO signingConfig" in build
 print("PASS M6-89: legacy GET-only release review, atomic audit, sidecar-only manual resume, fixed release")

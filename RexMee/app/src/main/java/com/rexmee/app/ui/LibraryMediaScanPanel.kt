@@ -8,6 +8,7 @@ import android.text.TextWatcher
 import com.rexmee.app.core.LibraryResourcePolicy
 import com.rexmee.app.core.LibraryCareState
 import com.rexmee.app.core.MediaDirectoryRules
+import com.rexmee.app.core.MediaMixedNameSort
 import android.view.View
 import android.view.Gravity
 import android.widget.FrameLayout
@@ -251,7 +252,7 @@ internal class LibraryMediaScanPanel(
             else result?.media?.entries.orEmpty()
         val folders = entries.filter { it.folder &&
             MediaDirectoryRules.parentPath(it.path) == browsingFolder }
-            .sortedBy { it.name.lowercase(Locale.ROOT) }
+            .let { MediaMixedNameSort.sorted(it) }
         val choices = mutableListOf<Pair<String, String>>()
         if (browsingFolder != root) {
             val parent = browsingFolder.substringBeforeLast('/', root)
@@ -506,12 +507,13 @@ internal class LibraryMediaScanPanel(
     private fun filtered(entries: List<ScannedCloudItem>): List<ScannedCloudItem> {
         if (!workbenchMode) return entries
         val q = searchField.text.toString().trim()
-        return if (q.isNotEmpty())
+        val visible = if (q.isNotEmpty())
             entries.filter { it.path.contains(q, ignoreCase = true) }
         else entries.filter {
             MediaDirectoryRules.parentPath(it.path) == browsingFolder
-        }.sortedWith(compareByDescending<ScannedCloudItem> { it.folder }
-            .thenBy { it.name.lowercase(Locale.ROOT) })
+        }
+        // Same local mixed Pinyin/English ordering for folders, normal rows and search.
+        return MediaMixedNameSort.sorted(visible)
     }
 
     private fun rowStatus(item: ScannedCloudItem): String {
