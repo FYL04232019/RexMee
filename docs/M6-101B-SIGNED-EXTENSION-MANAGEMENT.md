@@ -58,3 +58,14 @@ For backwards-compatible M6-101A inspection fixtures, an unsigned package may st
 - Real media stream inspection or arbitrary code plugins.
 - Automatic remote subscriptions and background updates.
 - M6-101B unit/CI success does not imply on-device acceptance; a phone test of import, upgrade, rollback, process restart and app update still needs to be recorded.
+
+## Signed demo archives for user acceptance
+
+Two **test-only** ZIP archives, signed by one temporary P-256 key, are bundled in the repository:
+- plugins/samples/MediaIntelligenceDemo-1.0.0.rxp — filename parsing capability only.
+- plugins/samples/MediaIntelligenceDemo-1.1.0.rxp — adds naming suggestion capability.
+
+Publisher public-key SHA-256 fingerprint:
+    4a4014b29de28548256d2c7310fb2a52f9524168b8e6e62accff44ea141a59b1
+
+This is a demonstrator, not an endorsement of any external vendor, and it **does not parse filenames yet**. The private test-signing key was never checked into the repo. For phone acceptance, install v1.0.0, enable it, upgrade to v1.1.0, roll back to v1.0.0, disable and uninstall. On every step verify the original sources, drive plugin, and media operation paths still work normally.

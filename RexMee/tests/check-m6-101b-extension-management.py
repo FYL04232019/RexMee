@@ -30,4 +30,30 @@ drive = (code / "storage/DrivePluginStore.kt").read_text()
 assert "class SitePluginStore" in legacy and "class DrivePluginStore" in drive
 build = (root / "app/build.gradle.kts").read_text()
 assert 'applicationId = "com.rexmee.app"' in build
+
+# Real signed archive samples for the phone import -> upgrade -> rollback smoke test.
+import hashlib
+import json
+from zipfile import ZipFile
+samples = [
+    (root.parent / "plugins/samples/MediaIntelligenceDemo-1.0.0.rxp", "1.0.0", 1),
+    (root.parent / "plugins/samples/MediaIntelligenceDemo-1.1.0.rxp", "1.1.0", 2),
+]
+for path, version, capacity in samples:
+    assert path.is_file()
+    with ZipFile(path) as z:
+        names = set(z.namelist())
+        assert names == {"manifest.json", "rules/filename.json", "checksums.json",
+                         "signatures/publisher.spki", "signatures/package.ecdsa"}
+        manifest = json.loads(z.read("manifest.json"))
+        assert manifest["id"] == "org.rexmee.demo-media"
+        assert manifest["version"] == version
+        assert len(manifest["capabilities"]) == capacity
+        assert manifest["publisherKeyId"] == hashlib.sha256(
+            z.read("signatures/publisher.spki")).hexdigest()
+        checksums = json.loads(z.read("checksums.json"))
+        for filename, checksum in checksums.items():
+            assert hashlib.sha256(z.read(filename)).hexdigest() == checksum
+        assert len(z.read("signatures/package.ecdsa")) > 32
+
 print("PASS M6-101B signed extension lifecycle, explicit user import, legacy isolated")
