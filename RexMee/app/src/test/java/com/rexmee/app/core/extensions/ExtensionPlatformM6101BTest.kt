@@ -182,10 +182,9 @@ class ExtensionPlatformM6101BTest {
             preview(storage, pack(key = newKey, version = "1.1.0"))
         }
         failWith<IllegalArgumentException> { preview(storage, pack(version = "0.9.0")) }
-        val duplicate = preview(storage, pack(version = "1.0.0"))
-        // Fresh P-256 signatures may vary each time, and same-version content changes
-        // are not allowed; never quietly accept an unapproved repackaging.
-        failWith<IllegalArgumentException> { storage.install(duplicate, false) }
+        // Fresh P-256 signatures can vary even when the data is unchanged:
+        // same-version re-signed archives are not quietly substituted.
+        failWith<IllegalArgumentException> { preview(storage, pack(version = "1.0.0")) }
         assertEquals("1.0.0", storage.find(pluginId)!!.manifest.version)
     }
 
