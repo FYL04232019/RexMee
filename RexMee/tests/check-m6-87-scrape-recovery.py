@@ -23,6 +23,6 @@ assert 'if (!result.verified) recoverScrapeUpload()' in ui
 assert 'if (!result.verified) return fail("图片 " + target' in execution
 assert 'if (!result.verified) return fail("movie.nfo' in execution
 gradle=(r/"app/build.gradle.kts").read_text()
-assert 'versionCode = 165' in gradle
-assert 'versionName = "0.7.28-m6-101b-extension-management"' in gradle
+assert 'versionCode = 166' in gradle
+assert 'versionName = "0.7.29-m6-101c-media-intelligence"' in gradle
 print("PASS M6-87: no automatic re-POST, stage-aware GET diagnosis and UI guards")
