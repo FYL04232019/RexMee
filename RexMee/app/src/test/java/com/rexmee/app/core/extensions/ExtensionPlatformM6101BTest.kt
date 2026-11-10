@@ -1,0 +1,217 @@
+package com.rexmee.app.core.extensions
+
+import com.rexmee.app.storage.ExtensionPackageStore
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class ExtensionPlatformM6101BTest {
+    private lateinit var folder: File
+    private lateinit var publisher: KeyPair
+    private val pluginId = "org.rexmee.media-intelligence"
+
+    @Before fun setup() {
+        folder = Files.createTempDirectory("rexmee-extension-b").toFile()
+        val keygen = KeyPairGenerator.getInstance("EC")
+        keygen.initialize(ECGenParameterSpec("secp256r1"))
+        publisher = keygen.generateKeyPair()
+    }
+
+    @After fun cleanup() {
+        folder.deleteRecursively()
+    }
+
+    private fun pack(
+        key: KeyPair = publisher,
+        version: String = "1.0.0",
+        id: String = pluginId,
+        twoCapabilities: Boolean = true,
+        rule: String = """{"tag":"WEB-DL"}"""
+    ): ByteArray {
+        val keyHash = ExtensionPackageInspector.sha256(key.public.encoded)
+        val caps = JSONArray().put(JSONObject().put("id", "media.filename.parse")
+            .put("version", 1).put("entry", "parseFilename"))
+        if (twoCapabilities) caps.put(JSONObject().put("id", "media.naming.suggest")
+            .put("version", 1).put("entry", "suggestName"))
+        val manifest = JSONObject()
+            .put("packageType", "rexmee.extension")
+            .put("formatVersion", 1)
+            .put("id", id)
+            .put("name", "Media Intelligence")
+            .put("version", version)
+            .put("hostApi", JSONObject().put("min", 1).put("max", 1))
+            .put("publisherKeyId", keyHash)
+            .put("runtime", JSONObject().put("type", "declarative")
+                .put("rulesPath", "rules/filename.json"))
+            .put("capabilities", caps)
+            .put("permissions", JSONObject().put("networkDomains", JSONArray())
+                .put("mediaBytes", false).put("cloudWrite", false))
+            .toString().toByteArray(Charsets.UTF_8)
+        val rules = rule.toByteArray(Charsets.UTF_8)
+        val checksumBytes = JSONObject()
+            .put("manifest.json", ExtensionPackageInspector.sha256(manifest))
+            .put("rules/filename.json", ExtensionPackageInspector.sha256(rules))
+            .toString().toByteArray(Charsets.UTF_8)
+        val signer = Signature.getInstance("SHA256withECDSA")
+        signer.initSign(key.private)
+        signer.update(checksumBytes)
+        return zip(listOf(
+            "manifest.json" to manifest,
+            "rules/filename.json" to rules,
+            "checksums.json" to checksumBytes,
+            "signatures/publisher.spki" to key.public.encoded,
+            "signatures/package.ecdsa" to signer.sign()
+        ))
+    }
+
+    private fun zip(entries: List<Pair<String, ByteArray>>): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            for ((name, bytes) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun store() = ExtensionPackageStore(folder)
+    private fun preview(store: ExtensionPackageStore, bytes: ByteArray) =
+        store.preview(ByteArrayInputStream(bytes))
+
+    private inline fun <reified E : Throwable> failWith(noinline task: () -> Unit) {
+        try {
+            task()
+            fail("Expected " + E::class.java.simpleName)
+        } catch (e: Throwable) {
+            if (e !is E) throw e
+        }
+    }
+
+    @Test fun verifiesRealP256SignatureAndPublisherFingerprint() {
+        val result = ExtensionPackageInspector.inspect(ByteArrayInputStream(pack()))
+        assertTrue(result.publisherSignatureVerified)
+        assertEquals(ExtensionPackageInspector.sha256(publisher.public.encoded),
+            result.publisherFingerprint)
+        assertEquals(pluginId, result.manifest.id)
+        assertEquals(2, result.manifest.capabilities.size)
+    }
+
+    @Test fun installsDisablesByDefaultEnablesUpgradesRollsBackAndRemoves() {
+        val storage = store()
+        val first = preview(storage, pack(version = "1.0.0", twoCapabilities = false))
+        failWith<IllegalArgumentException> { storage.install(first, approvePublisher = false) }
+        assertTrue(storage.all().isEmpty())
+        val v1 = storage.install(first, approvePublisher = true)
+        assertEquals("1.0.0", v1.manifest.version)
+        assertFalse(v1.enabled)
+        assertNull(v1.rollbackVersion)
+        assertEquals(1, v1.manifest.capabilities.size)
+
+        storage.setEnabled(pluginId, true)
+        assertTrue(storage.find(pluginId)!!.enabled)
+        assertEquals(1, storage.capabilityIndex().providersFor("media.filename.parse", 1).size)
+
+        val upgraded = preview(storage, pack(version = "1.1.0"))
+        assertEquals(setOf("media.naming.suggest"), upgraded.newCapabilities)
+        val v11 = storage.install(upgraded, approvePublisher = false)
+        assertTrue(v11.enabled)
+        assertEquals("1.1.0", v11.manifest.version)
+        assertEquals("1.0.0", v11.rollbackVersion)
+        assertEquals(2, v11.manifest.capabilities.size)
+        assertEquals(1, storage.capabilityIndex().providersFor("media.naming.suggest", 1).size)
+
+        val restored = store() // process/restart reloads active state from disk
+        assertEquals("1.1.0", restored.find(pluginId)?.manifest?.version)
+        val rolledBack = restored.rollback(pluginId)
+        assertEquals("1.0.0", rolledBack.manifest.version)
+        assertEquals("1.1.0", rolledBack.rollbackVersion)
+        assertTrue(rolledBack.enabled)
+        restored.setEnabled(pluginId, false)
+        assertTrue(restored.capabilityIndex().providersFor("media.filename.parse", 1).isEmpty())
+        restored.uninstall(pluginId)
+        assertNull(store().find(pluginId))
+    }
+
+    @Test fun rejectsUnsignedInvalidAndTamperedSignatures() {
+        val storage = store()
+        val oldUnsigned = javaClass.getResourceAsStream("/extensions/multi-capability.rxp")!!
+        failWith<IllegalArgumentException> { oldUnsigned.use { storage.preview(it) } }
+
+        val good = pack()
+        val tampered = good.clone()
+        // ZIP bytes changed; a trusted signer must not be silently impersonated.
+        val source = java.util.zip.ZipInputStream(ByteArrayInputStream(good))
+        val extracted = mutableListOf<Pair<String, ByteArray>>()
+        source.use { zip ->
+            while (true) {
+                val next = zip.nextEntry ?: break
+                extracted += next.name to zip.readBytes()
+                zip.closeEntry()
+            }
+        }
+        val altered = zip(extracted.map { (name, bytes) ->
+            if (name == "rules/filename.json") name to """{"tag":"untrusted"}""".toByteArray()
+            else name to bytes
+        })
+        failWith<IllegalArgumentException> { preview(storage, altered) }
+        assertEquals(good.size, tampered.size)
+    }
+
+    @Test fun updatesRequireSameSigningKeyAndVersionMonotonicity() {
+        val storage = store()
+        storage.install(preview(storage, pack()), approvePublisher = true)
+        val newKey = KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair()
+        failWith<IllegalArgumentException> {
+            preview(storage, pack(key = newKey, version = "1.1.0"))
+        }
+        failWith<IllegalArgumentException> { preview(storage, pack(version = "0.9.0")) }
+        val duplicate = preview(storage, pack(version = "1.0.0"))
+        // Fresh P-256 signatures may vary each time, and same-version content changes
+        // are not allowed; never quietly accept an unapproved repackaging.
+        failWith<IllegalArgumentException> { storage.install(duplicate, false) }
+        assertEquals("1.0.0", storage.find(pluginId)!!.manifest.version)
+    }
+
+    @Test fun interruptedStagingDoesNotPromoteUncommittedPlugin() {
+        val storage = store()
+        val first = storage.install(preview(storage, pack()), true)
+        val pluginFolder = File(folder, pluginId)
+        val pending = File(pluginFolder, "state.pending")
+        pending.writeText("""{"active":"invalid"}""")
+        // A leftover uncommitted file cannot replace the active state.
+        assertEquals(first.packageHash, store().find(pluginId)?.packageHash)
+        assertEquals("1.0.0", store().find(pluginId)?.manifest?.version)
+    }
+
+    @Test fun retainedVersionsStayScopedToEachPlugin() {
+        val storage = store()
+        storage.install(preview(storage, pack()), true)
+        storage.install(preview(storage, pack(version = "1.1.0")), false)
+        storage.install(preview(storage, pack(version = "1.2.0")), false)
+        val secondId = "org.rexmee.other-plugin"
+        storage.install(preview(storage, pack(id = secondId)), true)
+        assertEquals("1.2.0", storage.find(pluginId)?.manifest?.version)
+        assertEquals("1.1.0", storage.find(pluginId)?.rollbackVersion)
+        assertEquals("1.0.0", storage.find(secondId)?.manifest?.version)
+        assertEquals(2, storage.all().size)
+        storage.uninstall(pluginId)
+        assertNotNull(storage.find(secondId))
+    }
+}
