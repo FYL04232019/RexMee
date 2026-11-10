@@ -65,6 +65,7 @@ import com.rexmee.app.core.SiteTabbedShares
 import com.rexmee.app.core.SiteShareUrlDecoder
 import com.rexmee.app.storage.SitePluginStore
 import com.rexmee.app.storage.DrivePluginStore
+import com.rexmee.app.storage.ExtensionPackageStore
 import com.rexmee.app.core.DrivePluginSpec
 import com.rexmee.app.core.DriveSessionStage
 import com.rexmee.app.core.DriveHomeIndex
@@ -101,6 +102,7 @@ class MainActivity : Activity() {
     private lateinit var sitePluginStore: SitePluginStore
     private lateinit var sitePluginRuntime: SitePluginRuntime
     private lateinit var drivePluginStore: DrivePluginStore
+    private lateinit var extensionPackageStore: ExtensionPackageStore
     private fun readPluginRules(id: String = activeSearchPluginId) = sitePluginStore.readRules(id)
     private fun replyPluginRules(id: String = activeSearchPluginId) = sitePluginStore.replyRules(id)
     private fun activePluginName(): String = sitePluginStore.registry().find(activeSearchPluginId)?.name ?: "来源"
@@ -108,6 +110,7 @@ class MainActivity : Activity() {
     private var activeSearchPluginId = ""
     private val pluginImportRequestCode = 3501
     private val drivePluginImportRequestCode = 3502
+    private val extensionPluginImportRequestCode = 3504
     private val diagnosticExportRequestCode = 3503
     private var versionTapCount = 0
     private var lastVersionTapAt = 0L
@@ -234,6 +237,7 @@ class MainActivity : Activity() {
         store = AccountStore(this)
         sitePluginStore = SitePluginStore(this)
         drivePluginStore = DrivePluginStore(this)
+        extensionPackageStore = ExtensionPackageStore(java.io.File(filesDir, "extension_packages_v1"))
         sitePluginRuntime = SitePluginRuntime { sitePluginStore.registry() }
         activeSearchPluginId = sitePluginStore.defaultPluginId()
         aiSettings = AiSettingsStore(this)
@@ -1456,6 +1460,12 @@ class MainActivity : Activity() {
         homeScroll.scrollTo(0, 0)
         val ui = HubWidgets(this, palette)
         showSitePluginManager(ui)
+        ExtensionPluginManagementPanel(this, extensionPackageStore).show(
+            content, ui,
+            importPackage = { requestExtensionPluginImport() },
+            refresh = { showSourcePluginManagement() },
+            showError = { notice(it) }
+        )
         // Legacy RSS/WebDAV records are not auto-migrated or silently dropped.
         val oldKinds = listOf(AccountKind.RSS, AccountKind.WEBDAV)
         val legacy = oldKinds.flatMap { store.all(it) }
@@ -1845,6 +1855,56 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Independently signed and versioned declarative extensions use their own SAF path. */
+    private fun requestExtensionPluginImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*" // .rxp is not reliably assigned a MIME type by file providers.
+        }
+        startActivityForResult(intent, extensionPluginImportRequestCode)
+    }
+
+    private fun handleExtensionPluginImport(data: Intent?) {
+        val uri = data?.data ?: return
+        try {
+            val preview = contentResolver.openInputStream(uri)?.use {
+                extensionPackageStore.preview(it)
+            } ?: throw IllegalArgumentException("无法读取扩展插件")
+            val m = preview.inspected.manifest
+            val fingerprint = preview.inspected.publisherFingerprint.orEmpty()
+            val message = buildString {
+                append("插件：").append(m.name).append(" · v").append(m.version).append("\n")
+                if (preview.previousVersion != null)
+                    append("更新：v").append(preview.previousVersion).append(" → v")
+                        .append(m.version).append("\n")
+                else append("首次导入，需要确认并信任发布者公钥。\n")
+                append("能力：").append(m.capabilities.joinToString("、") { it.id }).append("\n")
+                if (preview.newCapabilities.isNotEmpty() && preview.previousVersion != null)
+                    append("新增能力：").append(preview.newCapabilities.joinToString("、")).append("\n")
+                append("SHA-256 发布者公钥指纹：\n").append(fingerprint).append("\n\n")
+                append("包的数字签名已校验，但不能自动证明发布者的现实身份。")
+                append(" 本阶段只有声明式规则、能力登记和版本管理，不执行插件代码，也不修改云端文件。")
+                append(" 首次安装默认停用。")
+            }
+            RexMeeAlertBuilder(this)
+                .setTitle(if (preview.previousVersion == null) "确认安装扩展插件" else "确认扩展插件升级")
+                .setMessage(message)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认导入") { _, _ ->
+                    try {
+                        val installed = extensionPackageStore.install(preview, approvePublisher = true)
+                        showSourcePluginManagement()
+                        notice("已保存 " + installed.manifest.name + " · v" +
+                            installed.manifest.version + "。可在扩展插件列表启用；解析执行将在后续阶段接入。")
+                    } catch (e: Exception) {
+                        notice("扩展插件安装失败：" + (e.message ?: "保存或签名校验失败"))
+                    }
+                }.show()
+        } catch (e: Exception) {
+            notice("扩展插件不受支持：" + (e.message ?: "文件无效"))
+        }
+    }
+
     /** Install only data-only *.rexplugin packages selected by the user through SAF. */
     private fun requestSitePluginImport() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -1878,6 +1938,10 @@ class MainActivity : Activity() {
                     }
                 }.start()
             }
+            return
+        }
+        if (requestCode == extensionPluginImportRequestCode) {
+            if (resultCode == RESULT_OK) handleExtensionPluginImport(data)
             return
         }
         if (requestCode == drivePluginImportRequestCode) {
