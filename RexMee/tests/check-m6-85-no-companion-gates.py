@@ -20,7 +20,7 @@ assert 'MediaMovieBindingStore(ctx).read(file)' in writer
 assert 'need(!conflictAtWork && !newNameConflict,' in writer
 assert 'putString(PENDING, r.toString()).commit()' in writer
 assert '仅供核对，不阻断 TMDB 匹配和整理' in companion
-assert 'versionCode = 164' in gradle
-assert 'versionName = "0.7.27-m6-100-mixed-name-sort"' in gradle
+assert 'versionCode = 165' in gradle
+assert 'versionName = "0.7.28-m6-101b-extension-management"' in gradle
 assert 'python3 tests/check-m6-85-no-companion-gates.py' in wf
 print("PASS restore: no companion veto in pre-match or Move/Rename; TMDB and no-overwrite gates remain")
