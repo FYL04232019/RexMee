@@ -37,7 +37,7 @@ android {
 // M2 uses Android WebView; no feed/WebDAV HTTP client dependency.
 
 dependencies {
-    // Local display sort only; cloud listing and paths remain unchanged (BSD-licensed).
-    implementation("com.belerweb:pinyin4j:2.5.1")
+    // Apache-2.0 TinyPinyin: display-only sorting, cloud paths unchanged.
+    implementation("io.github.biezhi:TinyPinyin:2.0.3.RELEASE")
     testImplementation("junit:junit:4.13.2")
 }

@@ -14,11 +14,11 @@ assert "entries.filter { it.path.contains(q, ignoreCase = true) }" in ui
 assert "MediaDirectoryRules.parentPath(it.path) == browsingFolder" in ui
 assert "fun sorted(items: List<ScannedCloudItem>)" in sort
 assert "compareByDescending<ScannedCloudItem> { it.folder }" in sort
-assert "PinyinHelper.toHanyuPinyinStringArray(char, format)" in sort
+assert "Pinyin.toPinyin(char)" in sort
 assert ".thenBy { it.path }" in sort and ".thenBy { it.fid }" in sort
 assert "entries.forEach(::addEntry)" in native
 assert "_sort=file_name%3Aasc" in api
-assert "com.belerweb:pinyin4j:2.5.1" in gradle
+assert "io.github.biezhi:TinyPinyin:2.0.3.RELEASE" in gradle
 assert 'versionCode = 164' in gradle
 assert 'versionName = "0.7.27-m6-100-mixed-name-sort"' in gradle
 assert "python3 tests/check-m6-100-mixed-name-sort.py" in workflow

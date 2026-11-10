@@ -1,10 +1,6 @@
 package com.rexmee.app.core
 
-import net.sourceforge.pinyin4j.PinyinHelper
-import net.sourceforge.pinyin4j.format.HanyuPinyinCaseType
-import net.sourceforge.pinyin4j.format.HanyuPinyinOutputFormat
-import net.sourceforge.pinyin4j.format.HanyuPinyinToneType
-import net.sourceforge.pinyin4j.format.HanyuPinyinVCharType
+import com.github.promeg.pinyinhelper.Pinyin
 import java.text.Normalizer
 import java.util.Locale
 
@@ -13,20 +9,13 @@ import java.util.Locale
  * prefixes are before letters. Never modifies the cloud inventory, names or FIDs.
  */
 internal object MediaMixedNameSort {
-    private val format = HanyuPinyinOutputFormat().apply {
-        caseType = HanyuPinyinCaseType.LOWERCASE
-        toneType = HanyuPinyinToneType.WITHOUT_TONE
-        vCharType = HanyuPinyinVCharType.WITH_V
-    }
     private val accentMarks = Regex("\\p{M}+")
 
     fun key(name: String): String {
         val raw = Normalizer.normalize(name.trim(), Normalizer.Form.NFKC)
         val key = StringBuilder(raw.length * 2)
         for (char in raw) {
-            val pinyin = if (char in '\u3400'..'\u9fff')
-                PinyinHelper.toHanyuPinyinStringArray(char, format)?.firstOrNull()
-            else null
+            val pinyin = if (Pinyin.isChinese(char)) Pinyin.toPinyin(char) else null
             key.append(pinyin ?: char.lowercaseChar())
         }
         return Normalizer.normalize(key.toString(), Normalizer.Form.NFD)
