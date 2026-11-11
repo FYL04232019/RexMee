@@ -6,6 +6,9 @@ import com.rexmee.app.core.extensions.ExtensionPackageInspector
 import com.rexmee.app.core.extensions.InspectedExtensionPackage
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
 import com.rexmee.app.core.extensions.FilenameAnalysis
+import com.rexmee.app.core.extensions.MediaStreamFacts
+import com.rexmee.app.core.extensions.MediaStreamComparisonEngine
+import com.rexmee.app.core.extensions.MediaStreamReport
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -285,6 +288,39 @@ class ExtensionPackageStore(private val root: File) {
             "parseFilename" else "suggestName") { "不支持的能力实现入口" }
         val rules = ExtensionPackageInspector.ruleJson(snapshot, inspected)
         return ExtensionMediaEngine.run(filename, rules, id, manifest.version, capability)
+    }
+
+    /**
+     * Run a signed, explicitly enabled declarative capability against ONLY
+     * the host-extracted track-header summary. No URI, descriptor, cookies,
+     * frame data or cloud credentials are ever given to the extension.
+     */
+    @Synchronized fun runStreamCapability(id: String, facts: MediaStreamFacts): MediaStreamReport {
+        val state = readState(id) ?: throw IllegalArgumentException("媒体扩展插件不存在")
+        require(state.enabled) { "请先启用媒体扩展插件" }
+        val file = objectFile(id, state.active)
+        require(file.isFile && file.length() in 1..ExtensionPackageInspector.MAX_PACKAGE_BYTES.toLong()) {
+            "媒体扩展插件文件缺失"
+        }
+        val archive = file.readBytes()
+        require(ExtensionPackageInspector.sha256(archive) == state.active) { "媒体插件文件已变化" }
+        val inspected = ExtensionPackageInspector.inspect(ByteArrayInputStream(archive))
+        val manifest = inspected.manifest
+        require(inspected.publisherSignatureVerified &&
+            inspected.publisherFingerprint == state.fingerprint &&
+            manifest.id == id && manifest.runtimeType == "declarative") {
+            "媒体插件签名或执行方式不符合要求"
+        }
+        val entry = manifest.capabilities.singleOrNull {
+            it.id == MediaStreamComparisonEngine.INSPECT &&
+                it.version == 1 && it.entry == "inspectStream"
+        } ?: throw IllegalArgumentException("插件未提供 media.stream.inspect@1")
+        require(!manifest.permissions.mediaBytes &&
+            !manifest.permissions.cloudWrite &&
+            manifest.permissions.networkDomains.isEmpty()) { "插件不得接收媒体字节或云权限" }
+        val rules = ExtensionPackageInspector.ruleJson(archive, inspected)
+        return MediaStreamComparisonEngine.inspect(
+            facts, rules, id, manifest.version, state.active)
     }
 
     @Synchronized fun capabilityIndex(): ExtensionCapabilityIndex =

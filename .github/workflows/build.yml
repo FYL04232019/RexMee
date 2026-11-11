@@ -169,6 +169,7 @@ jobs:
           python3 tests/check-m6-101a-extension-core.py
           python3 tests/check-m6-101c-media-intelligence.py
           python3 tests/check-m6-101b-extension-management.py
+          python3 tests/check-m6-102a-stream-metadata.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -229,8 +230,10 @@ jobs:
           # Demo publisher key is temporary, shared by the 1.0 and 1.1
           # samples in THIS release only, never the RexMee APK signing key.
           python3 tools/build_m6101d_wasm_demo.py dist
+          python3 tools/build_m6102a_stream_plugin.py dist
           test -s dist/M6-101D-WasmDemo-1.0.0.rxp
           test -s dist/M6-101D-WasmDemo-1.1.0.rxp
+          test -s dist/M6-102A-StreamIntelligence-1.0.0.rxp
 
       - name: Upload signed Release APK and demo .rxp packages
         uses: actions/upload-artifact@v4
@@ -256,7 +259,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-101D development Release from ${GITHUB_SHA}. NOT YET PRODUCT-ACCEPTED. WasmDemo sample .rxp publisher key is ephemeral per release: install v1.0 and upgrade to v1.1 ONLY using assets in this same release." \
+            --notes "Signed RexMee M6-102A development Release from ${GITHUB_SHA}. NOT YET PRODUCT-ACCEPTED. StreamIntelligence uses explicitly selected files and signed mappings; never writes to cloud. Demo publisher keys are ephemeral per release. WasmDemo .rxp: install v1.0 and upgrade to v1.1 ONLY using assets in this same release." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
