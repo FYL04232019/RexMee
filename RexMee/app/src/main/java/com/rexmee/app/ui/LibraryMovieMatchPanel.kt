@@ -1,5 +1,7 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.MetadataCapabilityHost
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.view.View
@@ -109,7 +111,7 @@ internal class LibraryMovieMatchPanel(
         render()
         Thread {
             val result = try {
-                Pair(TmdbMovieLookup.search(inferred, token), null)
+                Pair(MetadataCapabilityHost.searchMovie(inferred, token), null)
             } catch (e: DiscoveryException) {
                 Pair(emptyList<DiscoveryTitle>(), e.type)
             } catch (_: Exception) {

@@ -1,5 +1,7 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.MetadataCapabilityHost
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.text.InputType
@@ -138,7 +140,7 @@ internal class TmdbSettingsDialog(
         dialog.show()
         Thread {
             val message = try {
-                DiscoveryCatalog.load(DiscoveryCategory.TRENDING, 1, token)
+                MetadataCapabilityHost.discover(DiscoveryCategory.TRENDING, 1, token)
                 "连接成功，TMDB 影视数据可正常读取。"
             } catch (e: DiscoveryException) {
                 when (e.type) {

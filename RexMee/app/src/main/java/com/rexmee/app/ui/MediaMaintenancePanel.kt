@@ -1,5 +1,7 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.MetadataCapabilityHost
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.widget.ScrollView
@@ -334,7 +336,7 @@ internal class MediaMaintenancePanel(
             for (query in queries.distinct().take(3)) {
                 if (disposed || generation != ticket) break
                 try {
-                    val results = TmdbMovieLookup.search(MovieIdentity(query, yearHint), token)
+                    val results = MetadataCapabilityHost.searchMovie(MovieIdentity(query, yearHint), token)
                     for (movie in results) {
                         if (movie.id > 0 && movie.mediaType == "movie")
                             byId.putIfAbsent(movie.id, movie)
