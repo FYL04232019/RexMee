@@ -149,8 +149,10 @@ internal class TmdbSettingsDialog(
                     DiscoveryFailure.UNEXPECTED -> "连接失败：TMDB 返回了无法识别的数据。"
                     DiscoveryFailure.NETWORK -> "连接失败：请检查网络后重试。"
                 }
-            } catch (_: Exception) {
-                "连接失败：请检查网络或重新配置令牌。"
+            } catch (e: Exception) {
+                if (e.message.orEmpty().contains("TMDB 插件"))
+                    "连接失败：" + e.message.orEmpty()
+                else "连接失败：请检查网络或重新配置令牌。"
             }
             activity.runOnUiThread {
                 if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
