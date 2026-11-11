@@ -1521,7 +1521,8 @@ class MainActivity : Activity() {
         showUnifiedPluginOverview(ui)
         showSitePluginManager(ui)
         showDrivePluginManager(ui)
-        ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()).show(
+        ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager(),
+            capabilityDispatcher).show(
             content, ui,
             refresh = { showSourcePluginManagement() },
             showError = { notice(it) }
@@ -2153,11 +2154,26 @@ class MainActivity : Activity() {
     }
 
     private fun runCloudMediaInspector(entry: QuarkDriveEntry, pluginId: String) {
+        // Only a deliberate choice of one cloud item admits this read-only
+        // capability. The extension never receives Quark cookies or the URL.
+        val ticket = try {
+            capabilityDispatcher.begin(HostCapabilityRequest(
+                capability = UnifiedPluginCapability("media.stream.inspect"),
+                providerKey = "extensions:" + pluginId,
+                hostPermissions = setOf(HostPermission.SELECTED_MEDIA_READ),
+                userInitiated = true,
+                timeoutMillis = 180_000L
+            ))
+        } catch (e: Exception) {
+            notice("无法运行媒体插件：" + (e.message ?: "能力不可调用"))
+            return
+        }
         val cookie = CookieManager.getInstance()
             .getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
         val userAgent = DriveWebLoginPolicy.desktopBrowserUserAgent(
             WebSettings.getDefaultUserAgent(this))
         if (userAgent == null) {
+            capabilityDispatcher.cancel(ticket)
             notice("无法获取电脑版网盘浏览器标识")
             return
         }
@@ -2167,21 +2183,30 @@ class MainActivity : Activity() {
                 val url = QuarkMediaStreamLink.resolve(entry.fid, cookie, userAgent)
                 QuarkMediaStreamLink.verifyRange(url, userAgent)
                 val facts = MediaStreamReader.inspectRemote(url, entry.name, userAgent)
-                val report = extensionPackageStore.runStreamCapability(pluginId, facts)
-                val current = extensionPackageStore.find(pluginId)
-                require(current?.enabled == true &&
-                    current.packageHash == report.packageHash) {
-                    "插件已更新、回退或停用，结果已废止"
-                }
-                Result.success(report)
+                Result.success(extensionPackageStore.runStreamCapability(pluginId, facts))
             } catch (e: Exception) {
                 Result.failure<MediaStreamReport>(e)
             }
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (isFinishing || isDestroyed) {
+                    capabilityDispatcher.cancel(ticket)
+                    return@runOnUiThread
+                }
                 result.fold(
-                    onSuccess = { showStreamReport(it, fromQuark = true) },
+                    onSuccess = { report ->
+                        try {
+                            val checked = capabilityDispatcher.complete(ticket, report) {
+                                it.pluginId == pluginId &&
+                                    it.pluginVersion == ticket.version &&
+                                    it.packageHash == ticket.packageEvidence
+                            }
+                            showStreamReport(checked, fromQuark = true)
+                        } catch (e: Exception) {
+                            notice("媒体插件结果已失效：" + (e.message ?: "请重试"))
+                        }
+                    },
                     onFailure = {
+                        capabilityDispatcher.cancel(ticket)
                         notice("网盘媒体读取失败：" +
                             (it.message ?: it.javaClass.simpleName))
                     }
