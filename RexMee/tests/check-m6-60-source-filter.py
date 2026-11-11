@@ -38,7 +38,7 @@ assert 'showTab(RexMeeDestinations.SOURCES)' in search
 assert '"其他收藏站点"' not in search
 assert 'content.addView(ui.action("登录 / 授权")' not in search
 
-assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in search
+assert 'beginAuthorizedSiteAction(plugin.id, SitePluginAction.SEARCH)' in search
 assert 'openBrowser(url, siteSearch = true)' in search
 assert 'activeSearchRefresh = { searchNow(siteQuery) }' in search
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
