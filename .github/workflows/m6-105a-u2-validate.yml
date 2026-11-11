@@ -2,7 +2,7 @@ name: M6-105A U2 Unified Plugin Lifecycle validation
 
 on:
   push:
-    branches: ["dev/m6-105a-u2-install-lifecycle", "dev/m6-105a-u2a-publisher-recovery"]
+    branches: ["dev/m6-105a-u2-install-lifecycle", "dev/m6-105a-u2a-publisher-recovery", "dev/m6-105a-u2b-same-version-recovery"]
   pull_request:
     branches: [main]
     paths:
@@ -13,6 +13,7 @@ on:
       - 'RexMee/app/src/main/java/com/rexmee/app/storage/OfficialPluginPublisherRecovery.kt'
       - 'RexMee/app/src/test/java/com/rexmee/app/core/extensions/**'
       - 'RexMee/tests/check-m6-105a-u2a-publisher-recovery.py'
+      - 'RexMee/tests/check-m6-105a-u2b-same-version-recovery.py'
       - 'plugins/**'
       - 'RexMee/app/src/main/java/com/rexmee/app/ui/**'
       - 'RexMee/app/src/main/java/com/rexmee/app/build.gradle.kts'
