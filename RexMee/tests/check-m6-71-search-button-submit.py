@@ -34,8 +34,8 @@ assert 'workbench.filterCurrentResources(keyword)' in main
 assert 'selected = spec.id == activeSearchPluginId' in main
 assert 'floatingSearch.reopenWithoutKeyboard()' in main
 assert 'private val keyboardGap = dp(12)' in floating
-assert 'versionCode = 166' in gradle
-assert 'versionName = "0.7.29-m6-101c-media-intelligence"' in gradle
+assert 'versionCode = 167' in gradle
+assert 'versionName = "0.7.30-m6-101d-isolated-wasm"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-71-search-button-submit.py' in workflow
