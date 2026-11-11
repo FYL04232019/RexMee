@@ -1501,6 +1501,7 @@ class MainActivity : Activity() {
         val ui = HubWidgets(this, palette)
         showUnifiedPluginOverview(ui)
         showSitePluginManager(ui)
+        showDrivePluginManager(ui)
         ExtensionPluginManagementPanel(this, extensionPackageStore).show(
             content, ui,
             importPackage = { requestExtensionPluginImport() },
@@ -1890,7 +1891,10 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun requestDrivePluginImport() {
+    private var driveImportFromPluginManager = false
+
+    private fun requestDrivePluginImport(fromPluginManager: Boolean = false) {
+        driveImportFromPluginManager = fromPluginManager
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*" // .rxp is a bounded ZIP; MIME may be application/octet-stream.
@@ -1899,6 +1903,8 @@ class MainActivity : Activity() {
     }
 
     private fun handleDrivePluginImport(data: Intent?) {
+        val fromPluginManager = driveImportFromPluginManager
+        driveImportFromPluginManager = false
         val uri = data?.data ?: return
         try {
             val (spec, bytes) = contentResolver.openInputStream(uri)?.use { drivePluginStore.preview(it) }
@@ -1912,7 +1918,8 @@ class MainActivity : Activity() {
                         drivePluginStore.setAdded(spec.id, true)
                         notice("已导入 ${spec.name} · v${spec.version}")
                     } catch (e: Exception) { notice("网盘插件导入失败：${e.message}") }
-                    showTab(RexMeeDestinations.DRIVES)
+                    if (fromPluginManager) showSourcePluginManagement()
+                    else showTab(RexMeeDestinations.DRIVES)
                 }.show()
         } catch (e: Exception) { notice("网盘插件不受支持：${e.message}") }
     }
@@ -2148,6 +2155,7 @@ class MainActivity : Activity() {
         }
         if (requestCode == drivePluginImportRequestCode) {
             if (resultCode == RESULT_OK) handleDrivePluginImport(data)
+            else driveImportFromPluginManager = false
             return
         }
         if (requestCode != pluginImportRequestCode || resultCode != RESULT_OK) return
@@ -2188,6 +2196,59 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             notice("插件导入失败：${e.message ?: "包不符合安全格式"}")
             showTab(RexMeeDestinations.SOURCES)
+        }
+    }
+
+
+    /** M6-104B: real drive management cards, rather than a count-only overview. */
+    private fun showDrivePluginManager(ui: HubWidgets) {
+        val title = ui.row()
+        title.addView(ui.subheading("网盘插件"), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(ui.action("导入插件") {
+            requestDrivePluginImport(fromPluginManager = true)
+        }, LinearLayout.LayoutParams(-2, dp(46)))
+        content.addView(title, LinearLayout.LayoutParams(-1, dp(58)))
+
+        val added = drivePluginStore.addedIds()
+        drivePluginStore.all().forEach { spec ->
+            val enabled = drivePluginStore.isEnabled(spec.id)
+            val card = ui.panel()
+            val row = ui.row()
+            row.addView(ui.threadLabel(spec.name), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(ui.pill(if (enabled) "已启用" else "未启用", enabled))
+            card.addView(row)
+            card.addView(ui.caption(spec.id + " · v" + spec.version + " · " + spec.baseUrl).apply {
+                setPadding(0, dp(6), 0, dp(6))
+            })
+            card.addView(ui.caption(
+                "能力：WEB_LOGIN（官方网页登录，不代表网盘文件操作已授权）"
+            ))
+            card.addView(ui.caption(if (spec.id in added)
+                "已添加至网盘首页" else "尚未添加至网盘首页"))
+
+            val actions = ui.row()
+            actions.addView(ui.action(if (enabled) "停用" else "启用") {
+                try {
+                    drivePluginStore.setEnabled(spec.id, !enabled)
+                    showSourcePluginManagement()
+                } catch (e: Exception) {
+                    notice(e.message ?: "网盘插件状态更新失败")
+                }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(8) })
+            actions.addView(ui.action(if (spec.id in added) "从首页移除" else "添加到首页") {
+                try {
+                    drivePluginStore.setAdded(spec.id, spec.id !in added)
+                    showSourcePluginManagement()
+                } catch (e: Exception) {
+                    notice(e.message ?: "网盘首页状态更新失败")
+                }
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+            card.addView(actions, LinearLayout.LayoutParams(-1, dp(48)).apply {
+                topMargin = dp(10)
+            })
+            content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(10)
+            })
         }
     }
 
