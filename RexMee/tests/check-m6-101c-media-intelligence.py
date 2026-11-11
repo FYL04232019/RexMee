@@ -20,7 +20,7 @@ assert "runMediaCapability" in store and "state.enabled" in store
 assert "publisherSignatureVerified" in store and "state.fingerprint" in store
 assert "ruleJson(snapshot, inspected)" in store
 assert "showMediaTool(" in manager and 'add("试运行文件名能力")' in manager
-assert "format(analysis)" in manager
+assert "format(checked)" in manager and "dispatcher.complete(ticket, analysis)" in manager
 assert "仅文件名推断（不是视频流检测）" in manager
 assert "不会扫描或修改任何云端文件" in manager
 assert "extensionPackageStore = ExtensionPackageStore(" in main

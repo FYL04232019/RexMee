@@ -69,6 +69,11 @@ import com.rexmee.app.storage.ExtensionPackageStore
 import com.rexmee.app.storage.UnifiedPluginManager
 import com.rexmee.app.storage.UnifiedInstallPreview
 import com.rexmee.app.core.plugins.PluginFamily
+import com.rexmee.app.core.plugins.HostCapabilityDispatcher
+import com.rexmee.app.core.plugins.HostCapabilityRequest
+import com.rexmee.app.core.plugins.HostPermission
+import com.rexmee.app.core.plugins.UnifiedPluginCapability
+import com.rexmee.app.core.plugins.LegacyPluginCapabilities
 import com.rexmee.app.core.extensions.MediaStreamReader
 import com.rexmee.app.core.extensions.MediaStreamComparisonEngine
 import com.rexmee.app.core.extensions.MediaStreamReport
@@ -113,6 +118,7 @@ class MainActivity : Activity() {
     private lateinit var sitePluginRuntime: SitePluginRuntime
     private lateinit var drivePluginStore: DrivePluginStore
     private lateinit var extensionPackageStore: ExtensionPackageStore
+    private lateinit var capabilityDispatcher: HostCapabilityDispatcher
     private fun pluginManager() = UnifiedPluginManager(sitePluginStore, drivePluginStore, extensionPackageStore)
     private fun readPluginRules(id: String = activeSearchPluginId) = sitePluginStore.readRules(id)
     private fun replyPluginRules(id: String = activeSearchPluginId) = sitePluginStore.replyRules(id)
@@ -251,8 +257,16 @@ class MainActivity : Activity() {
         drivePluginStore = DrivePluginStore(this)
         extensionPackageStore = ExtensionPackageStore(java.io.File(filesDir, "extension_packages_v1"))
         bootstrapTmdbPlugin()
-        com.rexmee.app.core.MetadataCapabilityHost.bind(extensionPackageStore)
         sitePluginRuntime = SitePluginRuntime { sitePluginStore.registry() }
+        capabilityDispatcher = HostCapabilityDispatcher(
+            registry = { pluginManager().snapshot() },
+            verifiedEvidence = { entry ->
+                if (entry.family == PluginFamily.EXTENSION)
+                    extensionPackageStore.find(entry.legacyId)?.packageHash
+                else null
+            }
+        )
+        com.rexmee.app.core.MetadataCapabilityHost.bind(extensionPackageStore, capabilityDispatcher)
         activeSearchPluginId = sitePluginStore.defaultPluginId()
         aiSettings = AiSettingsStore(this)
         discoverySettings = DiscoverySettingsStore(this)
@@ -1507,7 +1521,8 @@ class MainActivity : Activity() {
         showUnifiedPluginOverview(ui)
         showSitePluginManager(ui)
         showDrivePluginManager(ui)
-        ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()).show(
+        ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager(),
+            capabilityDispatcher).show(
             content, ui,
             refresh = { showSourcePluginManagement() },
             showError = { notice(it) }
@@ -1960,6 +1975,16 @@ class MainActivity : Activity() {
         }
         val url = plugin?.baseUrl ?: item.website
         try {
+            if (plugin != null) {
+                // WEB_LOGIN grants website opening only; not Quark file APIs,
+                // cookies, credential export or cloud write capabilities.
+                capabilityDispatcher.authorize(HostCapabilityRequest(
+                    capability = UnifiedPluginCapability("drive.website.login"),
+                    providerKey = "drives:" + plugin.id,
+                    hostPermissions = setOf(HostPermission.DRIVE_WEB_LOGIN),
+                    userInitiated = true
+                ))
+            }
             val uri = java.net.URI(url)
             require(uri.scheme.equals("https", true) &&
                 !uri.host.isNullOrBlank() && uri.host.contains('.') &&
@@ -2020,7 +2045,25 @@ class MainActivity : Activity() {
     }
 
     /** Plugin changes invalidate in-memory resource state; do not keep old rules in a live check. */
+    /**
+     * Reuse SitePluginRuntime tickets for WebView callback epochs, but authorize
+     * the explicit legacy site adapter through U3 first. The host owns the grant.
+     */
+    private fun beginAuthorizedSiteAction(id: String, action: SitePluginAction):
+        com.rexmee.app.core.SitePluginTicket {
+        val permission = if (action == SitePluginAction.REPLY)
+            HostPermission.SITE_REPLY else HostPermission.SITE_BROWSE
+        capabilityDispatcher.authorize(HostCapabilityRequest(
+            capability = LegacyPluginCapabilities.site(action.capability.name),
+            providerKey = "sites:" + id,
+            hostPermissions = setOf(permission),
+            userInitiated = action == SitePluginAction.REPLY
+        ))
+        return sitePluginRuntime.begin(id, action)
+    }
+
     private fun onSitePluginChanged(id: String) {
+        capabilityDispatcher.invalidate("sites:" + id)
         sitePluginRuntime.invalidate(id)
         if (activeSearchPluginId == id) {
             stopSiteDetailCheck()
@@ -2111,11 +2154,26 @@ class MainActivity : Activity() {
     }
 
     private fun runCloudMediaInspector(entry: QuarkDriveEntry, pluginId: String) {
+        // Only a deliberate choice of one cloud item admits this read-only
+        // capability. The extension never receives Quark cookies or the URL.
+        val ticket = try {
+            capabilityDispatcher.begin(HostCapabilityRequest(
+                capability = UnifiedPluginCapability("media.stream.inspect"),
+                providerKey = "extensions:" + pluginId,
+                hostPermissions = setOf(HostPermission.SELECTED_MEDIA_READ),
+                userInitiated = true,
+                timeoutMillis = 180_000L
+            ))
+        } catch (e: Exception) {
+            notice("无法运行媒体插件：" + (e.message ?: "能力不可调用"))
+            return
+        }
         val cookie = CookieManager.getInstance()
             .getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
         val userAgent = DriveWebLoginPolicy.desktopBrowserUserAgent(
             WebSettings.getDefaultUserAgent(this))
         if (userAgent == null) {
+            capabilityDispatcher.cancel(ticket)
             notice("无法获取电脑版网盘浏览器标识")
             return
         }
@@ -2125,21 +2183,30 @@ class MainActivity : Activity() {
                 val url = QuarkMediaStreamLink.resolve(entry.fid, cookie, userAgent)
                 QuarkMediaStreamLink.verifyRange(url, userAgent)
                 val facts = MediaStreamReader.inspectRemote(url, entry.name, userAgent)
-                val report = extensionPackageStore.runStreamCapability(pluginId, facts)
-                val current = extensionPackageStore.find(pluginId)
-                require(current?.enabled == true &&
-                    current.packageHash == report.packageHash) {
-                    "插件已更新、回退或停用，结果已废止"
-                }
-                Result.success(report)
+                Result.success(extensionPackageStore.runStreamCapability(pluginId, facts))
             } catch (e: Exception) {
                 Result.failure<MediaStreamReport>(e)
             }
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (isFinishing || isDestroyed) {
+                    capabilityDispatcher.cancel(ticket)
+                    return@runOnUiThread
+                }
                 result.fold(
-                    onSuccess = { showStreamReport(it, fromQuark = true) },
+                    onSuccess = { report ->
+                        try {
+                            val checked = capabilityDispatcher.complete(ticket, report) {
+                                it.pluginId == pluginId &&
+                                    it.pluginVersion == ticket.version &&
+                                    it.packageHash == ticket.packageEvidence
+                            }
+                            showStreamReport(checked, fromQuark = true)
+                        } catch (e: Exception) {
+                            notice("媒体插件结果已失效：" + (e.message ?: "请重试"))
+                        }
+                    },
                     onFailure = {
+                        capabilityDispatcher.cancel(ticket)
                         notice("网盘媒体读取失败：" +
                             (it.message ?: it.javaClass.simpleName))
                     }
@@ -2515,7 +2582,7 @@ class MainActivity : Activity() {
         val browserRequest = request
         val threadPlugin = sitePluginStore.registry().find(activeSearchPluginId)
         val browserTicket = if (siteSearch || siteThread) try {
-            sitePluginRuntime.begin(activeSearchPluginId,
+            beginAuthorizedSiteAction(activeSearchPluginId,
                 if (siteSearch) SitePluginAction.SEARCH else SitePluginAction.THREAD)
         } catch (_: IllegalArgumentException) { null } else null
         val threadReadRules = readPluginRules()
@@ -2670,7 +2737,7 @@ class MainActivity : Activity() {
                     val form = spec?.searchFormRules
                     if (form != null && !formSearchAttempted) {
                         formSearchAttempted = true
-                        val searchTicket = try { sitePluginRuntime.begin(spec.id, SitePluginAction.SEARCH) }
+                        val searchTicket = try { beginAuthorizedSiteAction(spec.id, SitePluginAction.SEARCH) }
                             catch (_: Exception) { null }
                         // Let the site's SPA hydrate the search input and click handler.
                         Handler(Looper.getMainLooper()).postDelayed({
@@ -3056,7 +3123,7 @@ class MainActivity : Activity() {
     ) {
         if (webView !== view || request != siteRequest) return
         val plugin = sitePluginStore.registry().find(activeSearchPluginId) ?: return
-        val ticket = try { sitePluginRuntime.begin(plugin.id, SitePluginAction.THREAD) }
+        val ticket = try { beginAuthorizedSiteAction(plugin.id, SitePluginAction.THREAD) }
             catch (e: IllegalArgumentException) { notice(e.message ?: "插件不支持原帖检查"); return }
         val rules = readPluginRules(plugin.id) ?: return
         val threadId = rules.threadId(plugin.baseUrl, view.url)
@@ -3182,7 +3249,7 @@ class MainActivity : Activity() {
         val generation = ++siteDetailGeneration
         siteActiveDetailScanId = id
         val plugin = sitePluginStore.registry().find(activeSearchPluginId) ?: return
-        val ticket = try { sitePluginRuntime.begin(plugin.id, SitePluginAction.THREAD) }
+        val ticket = try { beginAuthorizedSiteAction(plugin.id, SitePluginAction.THREAD) }
             catch (e: IllegalArgumentException) {
                 siteChecked[checkedKey(id)] = SiteThreadState(
                     e.message ?: "插件不支持原帖检查", emptyList(), emptyList(), "CHECK_FAILED")
@@ -3332,7 +3399,7 @@ class MainActivity : Activity() {
     private fun extractSiteResults(view: WebView, request: Int, requireItems: Boolean = false) {
         if (webView !== view || siteRequest != request) return
         val plugin = sitePluginStore.registry().find(activeSearchPluginId) ?: return
-        val ticket = try { sitePluginRuntime.begin(plugin.id, SitePluginAction.RESULTS) }
+        val ticket = try { beginAuthorizedSiteAction(plugin.id, SitePluginAction.RESULTS) }
             catch (e: IllegalArgumentException) { notice(e.message ?: "站点解析不可用"); return }
         val rules = readPluginRules(plugin.id) ?: return
         if (!rules.isSearchPage(plugin.baseUrl, view.url)) {
@@ -3395,7 +3462,7 @@ class MainActivity : Activity() {
         // Present choices from the captured site, then verify the exact choice on
         // this specific live thread before prefill. The user submits in the website.
         val plugin = sitePluginStore.registry().find(item.hit.sourceId) ?: return
-        val replyTicket = try { sitePluginRuntime.begin(plugin.id, SitePluginAction.REPLY) }
+        val replyTicket = try { beginAuthorizedSiteAction(plugin.id, SitePluginAction.REPLY) }
             catch (e: IllegalArgumentException) { notice(e.message ?: "插件不支持人工回复"); return }
         val reply = replyPluginRules(plugin.id) ?: run { notice("站点未提供受限回复协议"); return }
         RexMeeDialogs.options(this,
@@ -3691,7 +3758,7 @@ class MainActivity : Activity() {
                 val registry = sitePluginStore.registry()
                 val plugin = registry.find(activeSearchPluginId)
                     ?: throw IllegalArgumentException("请选择已启用的站点插件")
-                sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)
+                beginAuthorizedSiteAction(plugin.id, SitePluginAction.SEARCH)
                 val url = registry.searchUrl(plugin.id, keyword)
                 siteQuery = keyword.trim()
                 stopSiteDetailCheck()

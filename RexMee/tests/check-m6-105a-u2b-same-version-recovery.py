@@ -37,6 +37,7 @@ assert "恢复迁移前发行包" in panel
 assert "officialPublisherRecoveryNeedsExactPinnedBytesAndSeparateApproval" in test
 assert "val migratedSameVersion" in test
 assert "sameVersionRestart.rollback(pluginId)" in test
-assert "versionCode = 179" in gradle
-assert "0.7.42-m6-105a-u2b-same-version-recovery" in gradle
+assert int(next(line.split("=", 1)[1].strip() for line in gradle.splitlines()
+                if line.strip().startswith("versionCode ="))) >= 179
+assert 'versionName = "0.7.' in gradle
 print("PASS U2b: signed official Wasm hashes, explicit same-version signer recovery, previous signer rollback guards")

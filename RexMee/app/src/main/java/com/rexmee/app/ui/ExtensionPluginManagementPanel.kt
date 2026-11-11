@@ -11,6 +11,10 @@ import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
 import com.rexmee.app.storage.UnifiedPluginManager
 import com.rexmee.app.core.plugins.PluginFamily
+import com.rexmee.app.core.plugins.HostCapabilityDispatcher
+import com.rexmee.app.core.plugins.HostCapabilityRequest
+import com.rexmee.app.core.plugins.HostPermission
+import com.rexmee.app.core.plugins.UnifiedPluginCapability
 
 /**
  * Dedicated presentation for signed declarative and limited Wasm extensions.
@@ -19,7 +23,8 @@ import com.rexmee.app.core.plugins.PluginFamily
 internal class ExtensionPluginManagementPanel(
     private val activity: Activity,
     private val store: ExtensionPackageStore,
-    private val lifecycle: UnifiedPluginManager
+    private val lifecycle: UnifiedPluginManager,
+    private val dispatcher: HostCapabilityDispatcher
 ) {
     private fun dp(n: Int): Int = (n * activity.resources.displayMetrics.density + .5f).toInt()
 
@@ -169,18 +174,38 @@ internal class ExtensionPluginManagementPanel(
         }
         fun execute(capability: String) {
             val input = filename.text.toString()
+            val ticket = try {
+                dispatcher.begin(HostCapabilityRequest(
+                    capability = UnifiedPluginCapability(capability),
+                    providerKey = "extensions:" + pluginId,
+                    hostPermissions = setOf(HostPermission.LOCAL_FILENAME_RULES),
+                    userInitiated = true
+                ))
+            } catch (e: Exception) {
+                output.text = "执行失败：" + (e.message ?: "能力不可调用")
+                return
+            }
             output.text = "正在本地解析…"
             Thread {
                 val result = try { Result.success(store.runMediaCapability(pluginId, capability, input)) }
                     catch (e: Exception) { Result.failure<FilenameAnalysis>(e) }
                 activity.runOnUiThread {
-                    if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                    if (activity.isFinishing || activity.isDestroyed) {
+                        dispatcher.cancel(ticket)
+                        return@runOnUiThread
+                    }
                     result.fold(onSuccess = { analysis ->
-                        val current = try { store.find(pluginId) } catch (_: Exception) { null }
-                        output.text = if (current?.enabled == true &&
-                            current.manifest.version == analysis.pluginVersion)
-                            format(analysis) else "插件版本或启用状态已变化，请重新执行。"
+                        output.text = try {
+                            val checked = dispatcher.complete(ticket, analysis) {
+                                it.pluginId == pluginId &&
+                                    it.pluginVersion == ticket.version && it.capability == capability
+                            }
+                            format(checked)
+                        } catch (e: Exception) {
+                            "执行失败：" + (e.message ?: "插件结果已失效")
+                        }
                     }, onFailure = {
+                        dispatcher.cancel(ticket)
                         output.text = "执行失败：" + (it.message ?: it.javaClass.simpleName)
                     })
                 }
@@ -216,31 +241,59 @@ internal class ExtensionPluginManagementPanel(
             if (first == null || second == null) {
                 output.text = "请输入两个 32 位整数"
             } else {
+                val ticket = try {
+                    dispatcher.begin(HostCapabilityRequest(
+                        capability = UnifiedPluginCapability("compute.i32.binary"),
+                        providerKey = "extensions:" + pluginId,
+                        hostPermissions = setOf(HostPermission.ISOLATED_WASM),
+                        userInitiated = true,
+                        timeoutMillis = 30_000L
+                    ))
+                } catch (e: Exception) {
+                    output.text = "运行失败：" + (e.message ?: "能力不可调用")
+                    return@action
+                }
                 output.text = "正在隔离进程执行…"
                 Thread {
                     val result = try {
                         val snapshot = store.wasmSnapshot(pluginId)
+                        require(snapshot.packageHash == ticket.packageEvidence &&
+                            snapshot.pluginVersion == ticket.version) {
+                            "插件版本或签名快照已变化"
+                        }
                         val answer = ExtensionWasmClient(activity.applicationContext)
                             .run(snapshot, first, second)
-                        val current = store.find(pluginId)
-                        require(current?.enabled == true &&
-                            current.packageHash == snapshot.packageHash) {
-                            "插件已升级、回退或停用，本次结果已废止"
-                        }
-                        Result.success("插件：$pluginName · v${snapshot.pluginVersion}\n" +
-                            "算法结果：${answer.value}\n" +
-                            "独立进程 PID：${answer.isolatedPid}\n" +
-                            "隔离 UID：${answer.isolatedUid}\n" +
-                            "仅限 i32 演示能力，无云端写入")
+                        Result.success(snapshot to answer)
                     } catch (e: Exception) {
-                        Result.failure<String>(e)
+                        Result.failure<Pair<com.rexmee.app.storage.VerifiedWasmSnapshot,
+                            com.rexmee.app.core.extensions.ExtensionWasmResult>>(e)
                     }
                     activity.runOnUiThread {
-                        if (!activity.isFinishing && !activity.isDestroyed) {
-                            output.text = result.getOrElse {
-                                "运行失败：" + (it.message ?: it.javaClass.simpleName)
-                            }
+                        if (activity.isFinishing || activity.isDestroyed) {
+                            dispatcher.cancel(ticket)
+                            return@runOnUiThread
                         }
+                        output.text = result.fold(onSuccess = { pair ->
+                            try {
+                                val checked = dispatcher.complete(ticket, pair) {
+                                    it.first.pluginVersion == ticket.version &&
+                                        it.first.packageHash == ticket.packageEvidence &&
+                                        it.second.isolatedPid > 0 && it.second.isolatedUid > 0
+                                }
+                                val snapshot = checked.first
+                                val answer = checked.second
+                                "插件：" + pluginName + " · v" + snapshot.pluginVersion + "\n" +
+                                    "算法结果：" + answer.value + "\n" +
+                                    "独立进程 PID：" + answer.isolatedPid + "\n" +
+                                    "隔离 UID：" + answer.isolatedUid + "\n" +
+                                    "仅限 i32 演示能力，无云端写入"
+                            } catch (e: Exception) {
+                                "运行失败：" + (e.message ?: "插件结果已失效")
+                            }
+                        }, onFailure = {
+                            dispatcher.cancel(ticket)
+                            "运行失败：" + (it.message ?: it.javaClass.simpleName)
+                        })
                     }
                 }.start()
             }

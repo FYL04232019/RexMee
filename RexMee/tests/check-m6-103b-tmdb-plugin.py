@@ -70,7 +70,7 @@ policy = (source / "core/extensions/MetadataPluginPolicy.kt").read_text()
 manager = (source / "ui/ExtensionPluginManagementPanel.kt").read_text()
 assert "bootstrapTmdbPlugin()" in boot
 assert 'assets.open("extensions/TMDB.rxp")' in boot
-assert "MetadataCapabilityHost.bind(extensionPackageStore)" in boot
+assert "MetadataCapabilityHost.bind(extensionPackageStore, capabilityDispatcher)" in boot
 assert 'putBoolean("initialized", true)' in boot
 assert "BUNDLED_SHA256" in boot and "metadataSnapshot()" in host
 assert "store.metadataSnapshot()" in host
@@ -85,3 +85,5 @@ assert "TMDB_SIGNING_PASSPHRASE" in (root / "tools/build_tmdb_plugin.py").read_t
 assert int(__import__('re').search(r'versionCode = (\d+)', (app / "build.gradle.kts").read_text()).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', (app / "build.gradle.kts").read_text())
 print("PASS M6-103B: both signed TMDB plugins, lifecycle, host dispatch and historical metadata routes")
+
+assert "hostDispatcher" in host and "HostPermission.METADATA_HOST_READ" in host

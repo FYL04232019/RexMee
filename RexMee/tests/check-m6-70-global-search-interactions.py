@@ -58,7 +58,7 @@ assert 'outsideSearchTouch' not in main
 # identity/security contract is not modified.
 assert 'activeQuarkBrowser?.searchFromFloating(keyword)' in main
 assert 'workbench.filterCurrentResources(keyword)' in main
-assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in main
+assert 'beginAuthorizedSiteAction(plugin.id, SitePluginAction.SEARCH)' in main
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
