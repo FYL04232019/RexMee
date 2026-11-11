@@ -35,7 +35,7 @@ assert 'ui.action("搜索", true)' not in discover
 
 # Existing domain-specific actions and subordinate controls remain.
 assert 'activeSearchRefresh = { searchNow(siteQuery) }' in discover
-assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in discover
+assert 'beginAuthorizedSiteAction(plugin.id, SitePluginAction.SEARCH)' in discover
 assert 'choices = availablePlugins.map { spec ->' in discover
 assert 'searchField.addTextChangedListener' in organize
 assert 'displayRows()' in organize
