@@ -26,7 +26,7 @@ assert 'showDivider = false' in picker
 assert 'ui.input("搜索 TMDB 作品")' in picker
 assert picker.index("view.addView(searchRow)") < picker.index(
     "view.addView(selectedHost") < picker.index("view.addView(toggleRow")
-assert "TmdbMovieLookup.search(MovieIdentity(query, hints.year), apiToken)" in picker
+assert "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints.year), apiToken)" in picker
 
 # Default collapsed single chevron: no separate fill, no text label, touch 48dp.
 assert "private var expanded = false" in picker
