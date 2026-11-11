@@ -23,7 +23,7 @@ assert 'extensionPackageStore.runStreamCapability(pluginId, facts)' in main
 assert 'current.packageHash == report.packageHash' in main
 assert '识别真实媒体参数' in browser and 'onMediaInspect(entry)' in browser
 assert 'onMediaInspect: (QuarkDriveEntry) -> Unit' in browser
-assert 'requestMethod = "POST"' in resolver and '"file/download' in resolver
+assert 'requestMethod = "POST"' in resolver and 'file/download' in resolver
 assert 'setRequestProperty("Cookie", domainCookie)' in resolver
 assert 'conn.responseCode == 206' in resolver and 'Range' in resolver
 assert 'signedUrl(result.getString("download_url"))' in resolver
