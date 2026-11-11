@@ -13,8 +13,8 @@ main = (u / "MainActivity.kt").read_text()
 unit = (r / "app/src/test/java/com/rexmee/app/core/extensions/MediaStreamComparisonM6102ATest.kt").read_text()
 build = (r.parent / "tools/build_m6102a_stream_plugin.py").read_text()
 
-assert 'versionCode = 169' in app
-assert 'versionName = "0.7.32-m6-102a-quark-stream"' in app
+assert 'versionCode = 170' in app
+assert 'versionName = "0.7.33-m6-102b-contextual-plugins"' in app
 assert 'applicationId = "com.rexmee.app"' in app
 assert 'MediaExtractor()' in reader and 'extractor.release()' in reader
 assert 'require(uri.scheme == "content")' in reader
@@ -27,10 +27,10 @@ assert '原始 MIME' in main and '文件名推断' in main
 assert 'suggestedFilename' in analysis
 assert 'runStreamCapability' in store and 'publisherSignatureVerified' in store
 assert 'manifest.permissions.mediaBytes' in store
-assert 'extensionStreamPickerRequestCode' in main
+assert 'extensionStreamPickerRequestCode' not in main
 assert 'Intent.ACTION_OPEN_DOCUMENT' in main
-assert 'pickStream = { requestMediaStreamInspect(it) }' in main
-assert 'hasStream' in panel and '识别真实媒体参数' in panel
+assert 'requestMediaStreamInspect' not in main
+assert 'hasStream' in panel and '不负责选择文件' in panel
 assert 'signedPackageRequiredBeforeEnabledPluginCanInspectTracks' in unit
 assert 'StreamIntelligence.rxp' in build
 assert 'AccountStore' not in reader and 'CookieManager' not in reader and 'setRequestProperty("Cookie"' not in reader

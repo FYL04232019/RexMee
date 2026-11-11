@@ -19,8 +19,8 @@ assert ".thenBy { it.path }" in sort and ".thenBy { it.fid }" in sort
 assert "entries.forEach(::addEntry)" in native
 assert "_sort=file_name%3Aasc" in api
 assert "io.github.biezhi:TinyPinyin:2.0.3.RELEASE" in gradle
-assert 'versionCode = 169' in gradle
-assert 'versionName = "0.7.32-m6-102a-quark-stream"' in gradle
+assert 'versionCode = 170' in gradle
+assert 'versionName = "0.7.33-m6-102b-contextual-plugins"' in gradle
 assert "python3 tests/check-m6-100-mixed-name-sort.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS M6-100: stable local Pinyin/English ordering; Quark cloud browsing untouched")

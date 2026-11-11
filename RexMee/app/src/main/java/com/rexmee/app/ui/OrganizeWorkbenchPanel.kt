@@ -63,6 +63,7 @@ internal class OrganizeWorkbenchPanel(
     private val onPageChanged: (String?) -> Unit = {},
     private val onSearchContextChanged: (String?) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
+    private val onInspectMedia: (ScannedCloudItem) -> Unit = {},
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private val ui = HubWidgets(activity, colors)
@@ -396,6 +397,12 @@ internal class OrganizeWorkbenchPanel(
         if (picked.size == 1) {
             val item = picked.single()
             if (!item.folder) {
+                // Contextual host action: the resource is already selected;
+                // the extension does not open cloud accounts or pick files.
+                if (MediaDirectoryRules.video(item.name))
+                    add("分析媒体参数", com.rexmee.app.R.drawable.ms_video_file) {
+                        if (guardIdle()) onInspectMedia(item)
+                    }
                 if (activeArea == "Library") {
                     if (MediaDirectoryRules.video(item.name))
                         add("上架至 Media", com.rexmee.app.R.drawable.ms_publish) {
@@ -585,6 +592,8 @@ internal class OrganizeWorkbenchPanel(
             option("扫描全部（跨库操作前）") { scanBoth() }
         } else {
             option("详情") { showResourceInfo(file) }
+            if (MediaDirectoryRules.video(file.name))
+                option("分析媒体参数") { onInspectMedia(file) }
             if (file.area == "Library") {
                 if (MediaDirectoryRules.video(file.name))
                     option("上架至 Media") { openOperation(Operation.PUBLISH) }
