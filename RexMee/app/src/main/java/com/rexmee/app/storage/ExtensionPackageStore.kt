@@ -25,7 +25,14 @@ data class ExtensionInstallPreview(
     val archiveBytes: ByteArray,
     val inspected: InspectedExtensionPackage,
     val previousVersion: String?,
-    val newCapabilities: Set<String>
+    val newCapabilities: Set<String>,
+    val publisherChange: ExtensionPublisherChange? = null
+)
+
+/** Visible, independently authenticated publisher transition; never a normal upgrade. */
+data class ExtensionPublisherChange(
+    val oldFingerprint: String,
+    val newFingerprint: String
 )
 
 data class InstalledExtension(
@@ -51,7 +58,10 @@ internal data class MetadataPluginSnapshot(
     val rules: MetadataPluginRules
 )
 
-class ExtensionPackageStore(private val root: File) {
+class ExtensionPackageStore(
+    private val root: File,
+    private val trustedRecoveryPackageHashes: Set<String> = OfficialPluginPublisherRecovery.packageSha256
+) {
     private val idPattern = Regex("[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,7}")
     private val hashPattern = Regex("[a-f0-9]{64}")
 
@@ -59,7 +69,8 @@ class ExtensionPackageStore(private val root: File) {
         val active: String,
         val previous: String?,
         val fingerprint: String,
-        val enabled: Boolean
+        val enabled: Boolean,
+        val previousFingerprint: String? = null
     )
 
     private fun directory(id: String): File {
@@ -77,20 +88,29 @@ class ExtensionPackageStore(private val root: File) {
         val file = stateFile(id)
         if (!file.isFile) return null
         val obj = JSONObject(file.readText(Charsets.UTF_8))
-        require(obj.keys().asSequence().toSet() ==
-            setOf("active", "previous", "fingerprint", "enabled")) { "插件状态文件损坏" }
+        val fields = obj.keys().asSequence().toSet()
+        val legacyFields = setOf("active", "previous", "fingerprint", "enabled")
+        require(fields == legacyFields || fields == legacyFields + "previousFingerprint") {
+            "插件状态文件损坏"
+        }
         val active = obj.getString("active")
         val previous = if (obj.isNull("previous")) null else obj.getString("previous")
         val fingerprint = obj.getString("fingerprint")
+        val previousFingerprint = if (!obj.has("previousFingerprint") ||
+            obj.isNull("previousFingerprint")) null else obj.getString("previousFingerprint")
         require(hashPattern.matches(active) && (previous == null || hashPattern.matches(previous)) &&
-            hashPattern.matches(fingerprint)) { "插件状态校验失败" }
-        return State(active, previous, fingerprint, obj.getBoolean("enabled"))
+            hashPattern.matches(fingerprint) && (previousFingerprint == null ||
+            (previous != null && hashPattern.matches(previousFingerprint)))) { "插件状态校验失败" }
+        return State(active, previous, fingerprint, obj.getBoolean("enabled"), previousFingerprint)
     }
 
     private fun writeState(id: String, value: State) {
         val obj = JSONObject().put("active", value.active)
             .put("previous", value.previous ?: JSONObject.NULL)
             .put("fingerprint", value.fingerprint).put("enabled", value.enabled)
+        if (value.previousFingerprint != null) {
+            obj.put("previousFingerprint", value.previousFingerprint)
+        }
         val file = stateFile(id)
         require(directory(id).isDirectory || directory(id).mkdirs()) {
             "无法建立扩展插件目录"
@@ -126,7 +146,8 @@ class ExtensionPackageStore(private val root: File) {
     private fun installed(id: String, state: State): InstalledExtension {
         val current = verified(id, state.active, state.fingerprint)
         val previousVersion = state.previous?.let {
-            try { verified(id, it, state.fingerprint).manifest.version } catch (_: Exception) { null }
+            try { verified(id, it, state.previousFingerprint ?: state.fingerprint).manifest.version }
+            catch (_: Exception) { null }
         }
         return InstalledExtension(current.manifest, state.enabled, state.fingerprint,
             previousVersion, state.active)
@@ -150,9 +171,14 @@ class ExtensionPackageStore(private val root: File) {
             "插件包没有可验证的发布者签名"
         }
         val old = find(inspected.manifest.id)
+        var publisherChange: ExtensionPublisherChange? = null
         if (old != null) {
-            require(old.publisherFingerprint == inspected.publisherFingerprint) {
-                "插件升级不能更换发布者密钥"
+            val nextFingerprint = requireNotNull(inspected.publisherFingerprint)
+            if (old.publisherFingerprint != nextFingerprint) {
+                require(inspected.packageSha256 in trustedRecoveryPackageHashes) {
+                    "插件发布者已变化，且新文件不在可信官方恢复清单中"
+                }
+                publisherChange = ExtensionPublisherChange(old.publisherFingerprint, nextFingerprint)
             }
             val versionCompare = compareVersion(inspected.manifest.version, old.manifest.version)
             require(versionCompare > 0 ||
@@ -162,10 +188,15 @@ class ExtensionPackageStore(private val root: File) {
         }
         val oldCapabilities = old?.manifest?.capabilities?.map { it.id }?.toSet().orEmpty()
         return ExtensionInstallPreview(data, inspected, old?.manifest?.version,
-            inspected.manifest.capabilities.map { it.id }.toSet() - oldCapabilities)
+            inspected.manifest.capabilities.map { it.id }.toSet() - oldCapabilities,
+            publisherChange)
     }
 
-    @Synchronized fun install(preview: ExtensionInstallPreview, approvePublisher: Boolean): InstalledExtension {
+    @Synchronized fun install(
+        preview: ExtensionInstallPreview,
+        approvePublisher: Boolean,
+        approvePublisherChange: Boolean = false
+    ): InstalledExtension {
         val inspected = ExtensionPackageInspector.inspect(ByteArrayInputStream(preview.archiveBytes))
         require(inspected == preview.inspected && inspected.publisherSignatureVerified) {
             "插件包内容已变化"
@@ -175,9 +206,19 @@ class ExtensionPackageStore(private val root: File) {
         val old = priorState?.let { installed(id, it) }
         require(old?.manifest?.version == preview.previousVersion) { "插件状态已变化，请重新预览" }
         val signer = requireNotNull(inspected.publisherFingerprint)
-        if (old == null) require(approvePublisher) { "首次安装必须确认发布者指纹" }
-        else {
-            require(old.publisherFingerprint == signer) { "发布者密钥不匹配" }
+        if (old == null) {
+            require(approvePublisher && preview.publisherChange == null) {
+                "首次安装必须确认发布者指纹"
+            }
+        } else {
+            val change = if (old.publisherFingerprint != signer)
+                ExtensionPublisherChange(old.publisherFingerprint, signer) else null
+            require(preview.publisherChange == change) { "发布者迁移状态已变化，请重新预览" }
+            if (change != null) {
+                require(approvePublisherChange && inspected.packageSha256 in trustedRecoveryPackageHashes) {
+                    "发布者迁移需要可信官方文件及独立确认"
+                }
+            }
             val compare = compareVersion(inspected.manifest.version, old.manifest.version)
             require(compare > 0 || compare == 0 && inspected.packageSha256 == old.packageHash) {
                 "插件版本不允许倒退"
@@ -202,7 +243,8 @@ class ExtensionPackageStore(private val root: File) {
         }
         verified(id, inspected.packageSha256, signer)
         val next = State(inspected.packageSha256, priorState?.active, signer,
-            priorState?.enabled ?: false)
+            priorState?.enabled ?: false,
+            if (preview.publisherChange != null) old?.publisherFingerprint else null)
         writeState(id, next)
         pruneUnreferenced(id, next)
         return requireNotNull(find(id))
@@ -230,8 +272,11 @@ class ExtensionPackageStore(private val root: File) {
         val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
         val previous = state.previous ?: throw IllegalArgumentException("没有可回退的插件版本")
         verified(id, state.active, state.fingerprint)
-        verified(id, previous, state.fingerprint)
-        writeState(id, state.copy(active = previous, previous = state.active))
+        val priorFingerprint = state.previousFingerprint ?: state.fingerprint
+        verified(id, previous, priorFingerprint)
+        writeState(id, state.copy(active = previous, previous = state.active,
+            fingerprint = priorFingerprint,
+            previousFingerprint = state.fingerprint.takeIf { it != priorFingerprint }))
         return requireNotNull(find(id))
     }
 
