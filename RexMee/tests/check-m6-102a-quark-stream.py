@@ -25,7 +25,7 @@ assert '识别真实媒体参数' in browser and 'onMediaInspect(entry)' in brow
 assert 'onMediaInspect: (QuarkDriveEntry) -> Unit' in browser
 assert 'requestMethod = "POST"' in resolver and 'file/download' in resolver
 assert 'setRequestProperty("Cookie", domainCookie)' in resolver
-assert 'conn.responseCode == 206' in resolver and 'Range' in resolver
+assert 'if (status != 206)' in resolver and 'setRequestProperty("Range"' in resolver
 assert 'signedUrl(result.getString("download_url"))' in resolver
 assert '"https"' in resolver and 'endsWith(".quark.cn")' in resolver
 assert 'extractor.setDataSource(url.toExternalForm()' in extractor
