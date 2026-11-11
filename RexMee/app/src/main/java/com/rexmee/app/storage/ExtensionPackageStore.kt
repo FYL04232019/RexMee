@@ -1,5 +1,8 @@
 package com.rexmee.app.storage
 
+import com.rexmee.app.core.extensions.MetadataPluginPolicy
+import com.rexmee.app.core.extensions.MetadataPluginRules
+
 import com.rexmee.app.core.extensions.ExtensionCapabilityIndex
 import com.rexmee.app.core.extensions.ExtensionManifest
 import com.rexmee.app.core.extensions.ExtensionPackageInspector
@@ -38,6 +41,14 @@ data class VerifiedWasmSnapshot(
     val pluginVersion: String,
     val packageHash: String,
     val module: ByteArray
+)
+
+data class MetadataPluginSnapshot(
+    val pluginId: String,
+    val pluginVersion: String,
+    val packageHash: String,
+    val capabilities: Set<String>,
+    val rules: MetadataPluginRules
 )
 
 class ExtensionPackageStore(private val root: File) {
@@ -321,6 +332,26 @@ class ExtensionPackageStore(private val root: File) {
         val rules = ExtensionPackageInspector.ruleJson(archive, inspected)
         return MediaStreamComparisonEngine.inspect(
             facts, rules, id, manifest.version, state.active)
+    }
+
+    /**
+     * Active signed provider snapshot. Each entry point resolves the CURRENT
+     * installation state; a disabled or uninstalled TMDB plugin is never bypassed.
+     * A matching signature, publisher fingerprint, and signed rule set are required.
+     */
+    @Synchronized fun metadataSnapshot(): MetadataPluginSnapshot {
+        val id = MetadataPluginPolicy.PLUGIN_ID
+        val state = readState(id) ?: throw IllegalStateException("请先安装 TMDB 插件")
+        require(state.enabled) { "TMDB 插件已停用，请在插件管理中启用" }
+        val archive = objectFile(id, state.active).readBytes()
+        require(ExtensionPackageInspector.sha256(archive) == state.active) {
+            "TMDB 插件包内容变化"
+        }
+        val inspected = verified(id, state.active, state.fingerprint)
+        val rules = MetadataPluginPolicy.parse(inspected.manifest,
+            ExtensionPackageInspector.ruleJson(archive, inspected))
+        return MetadataPluginSnapshot(id, inspected.manifest.version, state.active,
+            inspected.manifest.capabilities.map { it.id }.toSet(), rules)
     }
 
     @Synchronized fun capabilityIndex(): ExtensionCapabilityIndex =

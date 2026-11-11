@@ -1,5 +1,7 @@
 package com.rexmee.app.core
 
+import com.rexmee.app.storage.ExtensionPackageStore
+
 /**
  * Host-side metadata capability contract. App entry points request capabilities,
  * not a particular TMDB screen or an independent cloud-file picker.
@@ -51,34 +53,69 @@ internal object BuiltinTmdbMetadataProvider : MetadataCapabilityProvider {
     override fun downloadImage(url: String) = TmdbMovieScraper.downloadImage(url)
 }
 
+/** Imported TMDB .rxp remains declarative; host executes only known TMDB APIs. */
 /**
  * Single host authority. Multiple providers never silently use last-installed-wins.
  * Tokens stay within the trusted app and are not passed to imported extensions.
  * Signed .rxp network/host-call support is NOT implied by this adapter.
  */
 internal object MetadataCapabilityHost {
-    private val providers: List<MetadataCapabilityProvider> = listOf(BuiltinTmdbMetadataProvider)
+    @Volatile private var installed: ExtensionPackageStore? = null
+
+    /** One process-wide host registry, never an external plugin token bridge. */
+    fun bind(store: ExtensionPackageStore) { installed = store }
+
+    internal fun clearForTests() { installed = null }
 
     fun providersFor(capability: MetadataCapability): List<MetadataProviderDescriptor> {
         require(capability in MetadataCapabilityIds.ALL) { "未知的元数据能力" }
-        return providers.filter { capability in it.descriptor.capabilities }
-            .map { it.descriptor }
+        val store = installed ?: return emptyList()
+        val snapshot = runCatching { store.metadataSnapshot() }.getOrNull() ?: return emptyList()
+        return if (capability.id in snapshot.capabilities)
+            listOf(MetadataProviderDescriptor(snapshot.pluginId, MetadataCapabilityIds.ALL))
+        else emptyList()
     }
 
-    private fun provider(capability: MetadataCapability): MetadataCapabilityProvider =
-        providers.filter { capability in it.descriptor.capabilities }
-            .singleOrNull() ?: throw IllegalStateException("元数据能力未启用或存在多个提供方")
+    private inline fun <T> run(
+        capability: MetadataCapability,
+        operation: (com.rexmee.app.storage.MetadataPluginSnapshot) -> T
+    ): T {
+        val store = installed ?: throw IllegalStateException("TMDB 插件尚未初始化")
+        val before = store.metadataSnapshot()
+        require(capability.id in before.capabilities) { "TMDB 插件未提供该能力" }
+        val result = operation(before)
+        val after = store.metadataSnapshot()
+        check(after.packageHash == before.packageHash) { "TMDB 插件在请求期间已变更" }
+        return result
+    }
 
     fun discover(category: DiscoveryCategory, page: Int, token: String): DiscoveryResult =
-        provider(MetadataCapabilityIds.CATALOG).discover(category, page, token)
+        run(MetadataCapabilityIds.CATALOG) {
+            BuiltinTmdbMetadataProvider.discover(category, page, token)
+        }
+
     fun searchMovie(identity: MovieIdentity, token: String): List<DiscoveryTitle> =
-        provider(MetadataCapabilityIds.SEARCH).searchMovie(identity, token)
+        run(MetadataCapabilityIds.SEARCH) {
+            BuiltinTmdbMetadataProvider.searchMovie(identity, token)
+        }
+
     fun movieDetail(movieId: Int, token: String): TmdbMovieMetadata =
-        provider(MetadataCapabilityIds.DETAIL).movieDetail(movieId, token)
+        run(MetadataCapabilityIds.DETAIL) {
+            BuiltinTmdbMetadataProvider.movieDetail(movieId, token)
+        }
+
     fun movieTitles(movieId: Int, fallbackOriginal: String, token: String): List<MovieTitleChoice> =
-        provider(MetadataCapabilityIds.TITLES).movieTitles(movieId, fallbackOriginal, token)
+        run(MetadataCapabilityIds.TITLES) {
+            BuiltinTmdbMetadataProvider.movieTitles(movieId, fallbackOriginal, token)
+        }
+
     fun movieImages(movieId: Int, token: String): TmdbArtworkGallery =
-        provider(MetadataCapabilityIds.IMAGES).movieImages(movieId, token)
+        run(MetadataCapabilityIds.IMAGES) {
+            BuiltinTmdbMetadataProvider.movieImages(movieId, token)
+        }
+
     fun downloadImage(url: String): ByteArray =
-        provider(MetadataCapabilityIds.IMAGE_DOWNLOAD).downloadImage(url)
+        run(MetadataCapabilityIds.IMAGE_DOWNLOAD) {
+            BuiltinTmdbMetadataProvider.downloadImage(url)
+        }
 }
