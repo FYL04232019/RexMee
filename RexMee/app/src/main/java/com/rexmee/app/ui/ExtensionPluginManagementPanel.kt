@@ -9,6 +9,8 @@ import com.rexmee.app.core.extensions.MediaStreamComparisonEngine
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
+import com.rexmee.app.storage.UnifiedPluginManager
+import com.rexmee.app.core.plugins.PluginFamily
 
 /**
  * Dedicated presentation for signed declarative and limited Wasm extensions.
@@ -16,7 +18,8 @@ import com.rexmee.app.storage.ExtensionPackageStore
  */
 internal class ExtensionPluginManagementPanel(
     private val activity: Activity,
-    private val store: ExtensionPackageStore
+    private val store: ExtensionPackageStore,
+    private val lifecycle: UnifiedPluginManager
 ) {
     private fun dp(n: Int): Int = (n * activity.resources.displayMetrics.density + .5f).toInt()
 
@@ -69,7 +72,7 @@ internal class ExtensionPluginManagementPanel(
                 }
                 add(if (item.enabled) "停用插件" else "启用插件") {
                     try {
-                        store.setEnabled(manifest.id, !item.enabled)
+                        lifecycle.setEnabled(PluginFamily.EXTENSION, manifest.id, !item.enabled)
                         refresh()
                     } catch (e: Exception) {
                         showError(e.message ?: "插件状态保存失败")
@@ -82,7 +85,7 @@ internal class ExtensionPluginManagementPanel(
                         .setNegativeButton("取消", null)
                         .setPositiveButton("卸载") { _, _ ->
                             try {
-                                store.uninstall(manifest.id)
+                                lifecycle.uninstall(PluginFamily.EXTENSION, manifest.id)
                                 refresh()
                             } catch (e: Exception) {
                                 showError(e.message ?: "卸载失败")
@@ -98,7 +101,7 @@ internal class ExtensionPluginManagementPanel(
                             .setNegativeButton("取消", null)
                             .setPositiveButton("确认回退") { _, _ ->
                                 try {
-                                    store.rollback(manifest.id)
+                                    lifecycle.rollback(PluginFamily.EXTENSION, manifest.id)
                                     refresh()
                                 } catch (e: Exception) {
                                     showError(e.message ?: "回退失败")

@@ -20,9 +20,9 @@ assert '"signatures/package.ecdsa"' in inspector
 assert "manifest.publisherKeyId == fingerprint" in inspector
 assert "extensionPluginImportRequestCode = 3504" in ui
 assert "requestExtensionPluginImport()" in ui and "handleExtensionPluginImport(data)" in ui
-assert "ExtensionPluginManagementPanel(this, extensionPackageStore).show(" in ui
+assert "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()).show(" in ui
 assert "ui.pluginCard(" in panel and "RexMeeDialogs.options(activity, manifest.name," in panel
-assert "store.setEnabled(manifest.id, !item.enabled)" in panel and "store.uninstall(manifest.id)" in panel
+assert "lifecycle.setEnabled(PluginFamily.EXTENSION, manifest.id, !item.enabled)" in panel and "lifecycle.uninstall(PluginFamily.EXTENSION, manifest.id)" in panel
 assert "installsDisablesByDefaultEnablesUpgradesRollsBackAndRemoves" in unit
 assert "updatesRequireSameSigningKeyAndVersionMonotonicity" in unit
 assert "interruptedStagingDoesNotPromoteUncommittedPlugin" in unit

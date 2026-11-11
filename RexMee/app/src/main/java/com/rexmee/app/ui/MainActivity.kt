@@ -66,6 +66,9 @@ import com.rexmee.app.core.SiteShareUrlDecoder
 import com.rexmee.app.storage.SitePluginStore
 import com.rexmee.app.storage.DrivePluginStore
 import com.rexmee.app.storage.ExtensionPackageStore
+import com.rexmee.app.storage.UnifiedPluginManager
+import com.rexmee.app.storage.UnifiedInstallPreview
+import com.rexmee.app.core.plugins.PluginFamily
 import com.rexmee.app.core.extensions.MediaStreamReader
 import com.rexmee.app.core.extensions.MediaStreamComparisonEngine
 import com.rexmee.app.core.extensions.MediaStreamReport
@@ -110,6 +113,7 @@ class MainActivity : Activity() {
     private lateinit var sitePluginRuntime: SitePluginRuntime
     private lateinit var drivePluginStore: DrivePluginStore
     private lateinit var extensionPackageStore: ExtensionPackageStore
+    private fun pluginManager() = UnifiedPluginManager(sitePluginStore, drivePluginStore, extensionPackageStore)
     private fun readPluginRules(id: String = activeSearchPluginId) = sitePluginStore.readRules(id)
     private fun replyPluginRules(id: String = activeSearchPluginId) = sitePluginStore.replyRules(id)
     private fun activePluginName(): String = sitePluginStore.registry().find(activeSearchPluginId)?.name ?: "来源"
@@ -118,6 +122,7 @@ class MainActivity : Activity() {
     private val pluginImportRequestCode = 3501
     private val drivePluginImportRequestCode = 3502
     private val extensionPluginImportRequestCode = 3504
+    private val unifiedPluginImportRequestCode = 3505
     private val diagnosticExportRequestCode = 3503
     private var versionTapCount = 0
     private var lastVersionTapAt = 0L
@@ -1502,7 +1507,7 @@ class MainActivity : Activity() {
         showUnifiedPluginOverview(ui)
         showSitePluginManager(ui)
         showDrivePluginManager(ui)
-        ExtensionPluginManagementPanel(this, extensionPackageStore).show(
+        ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()).show(
             content, ui,
             refresh = { showSourcePluginManagement() },
             showError = { notice(it) }
@@ -1541,7 +1546,7 @@ class MainActivity : Activity() {
         val header = ui.row()
         header.addView(ui.subheading("全部插件 · " + entries.size),
             LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(ui.action("导入插件") { showUnifiedPluginImportMenu() },
+        header.addView(ui.action("导入插件") { requestUnifiedPluginImport() },
             LinearLayout.LayoutParams(-2, dp(46)))
         panel.addView(header)
         val families = listOf(
@@ -1557,14 +1562,78 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun showUnifiedPluginImportMenu() {
-        RexMeeDialogs.options(this, "导入插件",
-            arrayOf("来源插件", "网盘插件", "扩展插件")) { choice ->
-            when (choice) {
-                0 -> requestSitePluginImport()
-                1 -> requestDrivePluginImport(fromPluginManager = true)
-                2 -> requestExtensionPluginImport()
+    /** One SAF entry; classify the selected package by verified manifest content. */
+    private fun requestUnifiedPluginImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, unifiedPluginImportRequestCode)
+    }
+
+    private fun handleUnifiedPluginImport(data: Intent?) {
+        val uri = data?.data ?: return
+        try {
+            val proposal = contentResolver.openInputStream(uri)?.use {
+                pluginManager().previewInstall(it)
+            } ?: throw IllegalArgumentException("无法读取插件文件")
+            val familyName = when (proposal.family) {
+                PluginFamily.SITE -> "来源插件"
+                PluginFamily.DRIVE -> "网盘插件"
+                PluginFamily.EXTENSION -> "扩展插件"
             }
+            val details = buildString {
+                append(proposal.name).append(" · v").append(proposal.version)
+                    .append("\n").append(familyName)
+                if (proposal.previousVersion != null) append("\n当前版本：v")
+                    .append(proposal.previousVersion)
+                when (proposal) {
+                    is UnifiedInstallPreview.Site -> {
+                        append("\n网站：").append(proposal.preview.plugin.baseUrl)
+                        if (proposal.preview.newCapabilities.isNotEmpty()) {
+                            append("\n新增能力：").append(proposal.preview.newCapabilities
+                                .joinToString("、") { it.name })
+                        }
+                        if (proposal.preview.replacesInstalledIds.isNotEmpty()) {
+                            append("\n合并旧插件：").append(proposal.preview.replacesInstalledIds
+                                .joinToString("、"))
+                        }
+                    }
+                    is UnifiedInstallPreview.Drive ->
+                        append("\n网站：").append(proposal.spec.baseUrl)
+                    is UnifiedInstallPreview.Extension -> {
+                        append("\n能力：").append(proposal.preview.inspected.manifest.capabilities
+                            .joinToString("、") { it.id })
+                        if (proposal.preview.newCapabilities.isNotEmpty()) {
+                            append("\n新增能力：").append(proposal.preview.newCapabilities
+                                .joinToString("、"))
+                        }
+                        append("\n发布者公钥 SHA-256：\n")
+                            .append(proposal.preview.inspected.publisherFingerprint.orEmpty())
+                    }
+                }
+            }
+            RexMeeAlertBuilder(this)
+                .setTitle(if (proposal.previousVersion == null) "确认安装插件" else "确认插件升级")
+                .setMessage(details)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认") { _, _ ->
+                    try {
+                        val installed = pluginManager().install(proposal, approved = true)
+                        if (installed.family == PluginFamily.SITE) {
+                            val switchFromLegacy = activeSearchPluginId in installed.replacedSiteIds
+                            installed.replacedSiteIds.forEach { onSitePluginChanged(it) }
+                            if (switchFromLegacy) activeSearchPluginId = installed.id
+                            onSitePluginChanged(installed.id)
+                        }
+                        showSourcePluginManagement()
+                        notice("已安装 " + installed.name + " · v" + installed.version)
+                    } catch (e: Exception) {
+                        notice("插件安装失败：" + (e.message ?: "安装校验失败"))
+                    }
+                }.show()
+        } catch (e: Exception) {
+            notice("插件导入失败：" + (e.message ?: "无法识别或验证插件文件"))
         }
     }
 
@@ -1903,11 +1972,7 @@ class MainActivity : Activity() {
 
     private fun requestDrivePluginImport(fromPluginManager: Boolean = false) {
         driveImportFromPluginManager = fromPluginManager
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*" // .rxp is a bounded ZIP; MIME may be application/octet-stream.
-        }
-        startActivityForResult(intent, drivePluginImportRequestCode)
+        requestUnifiedPluginImport()
     }
 
     private fun handleDrivePluginImport(data: Intent?) {
@@ -1949,11 +2014,7 @@ class MainActivity : Activity() {
 
     /** Independently signed and versioned declarative extensions use their own SAF path. */
     private fun requestExtensionPluginImport() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*" // .rxp is not reliably assigned a MIME type by file providers.
-        }
-        startActivityForResult(intent, extensionPluginImportRequestCode)
+        requestUnifiedPluginImport()
     }
 
     private fun handleExtensionPluginImport(data: Intent?) {
@@ -2124,11 +2185,7 @@ class MainActivity : Activity() {
 
     /** Install only data-only *.rexplugin packages selected by the user through SAF. */
     private fun requestSitePluginImport() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*" // Android file providers may label .rexplugin as octet-stream.
-        }
-        startActivityForResult(intent, pluginImportRequestCode)
+        requestUnifiedPluginImport()
     }
 
     @Deprecated("Android SAF result compatibility")
@@ -2155,6 +2212,11 @@ class MainActivity : Activity() {
                     }
                 }.start()
             }
+            return
+        }
+        if (requestCode == unifiedPluginImportRequestCode) {
+            driveImportFromPluginManager = false
+            if (resultCode == RESULT_OK) handleUnifiedPluginImport(data)
             return
         }
         if (requestCode == extensionPluginImportRequestCode) {
@@ -2226,20 +2288,59 @@ class MainActivity : Activity() {
         val spec = drivePluginStore.find(id) ?: return
         val enabled = drivePluginStore.isEnabled(id)
         val added = id in drivePluginStore.addedIds()
+        val manager = pluginManager()
         val labels = mutableListOf<String>()
         val tasks = mutableListOf<() -> Unit>()
         fun add(label: String, action: () -> Unit) { labels += label; tasks += action }
+
         add(if (enabled) "停用插件" else "启用插件") {
             try {
-                drivePluginStore.setEnabled(id, !enabled)
+                manager.setEnabled(PluginFamily.DRIVE, id, !enabled)
                 showSourcePluginManagement()
             } catch (e: Exception) { notice(e.message ?: "网盘插件状态更新失败") }
         }
         add(if (added) "从网盘首页移除" else "添加到网盘首页") {
             try {
-                drivePluginStore.setAdded(id, !added)
+                manager.setDriveHomeAdded(id, !added)
                 showSourcePluginManagement()
             } catch (e: Exception) { notice(e.message ?: "网盘首页状态更新失败") }
+        }
+        val previous = manager.rollbackVersion(PluginFamily.DRIVE, id)
+        if (previous != null) add("回退插件 · v" + previous) {
+            RexMeeAlertBuilder(this).setTitle("回退网盘插件")
+                .setMessage("将 " + spec.name + " 回退到 v" + previous + "？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认回退") { _, _ ->
+                    try {
+                        manager.rollback(PluginFamily.DRIVE, id)
+                        showSourcePluginManagement()
+                    } catch (e: Exception) { notice(e.message ?: "网盘插件回退失败") }
+                }.show()
+        }
+        if (drivePluginStore.isBuiltin(id)) {
+            if (manager.canResetDriveBuiltin(id)) add("恢复内置插件") {
+                RexMeeAlertBuilder(this).setTitle("恢复内置网盘插件")
+                    .setMessage("恢复 " + spec.name + " 的内置版本？")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("确认恢复") { _, _ ->
+                        try {
+                            manager.resetDriveBuiltin(id)
+                            showSourcePluginManagement()
+                        } catch (e: Exception) { notice(e.message ?: "恢复失败") }
+                    }.show()
+            }
+        } else {
+            add("卸载插件") {
+                RexMeeAlertBuilder(this).setTitle("卸载网盘插件")
+                    .setMessage("卸载 " + spec.name + " 的本地插件？")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("卸载") { _, _ ->
+                        try {
+                            manager.uninstall(PluginFamily.DRIVE, id)
+                            showSourcePluginManagement()
+                        } catch (e: Exception) { notice(e.message ?: "网盘插件卸载失败") }
+                    }.show()
+            }
         }
         RexMeeDialogs.options(this, spec.name, labels.toTypedArray()) { choice ->
             tasks[choice]()
@@ -2277,7 +2378,7 @@ class MainActivity : Activity() {
         if (spec.builtin) {
             add("恢复内置规则") {
                 try {
-                    sitePluginStore.resetBuiltinRules(spec.id)
+                    pluginManager().resetSiteBuiltin(spec.id)
                     onSitePluginChanged(spec.id)
                     showSourcePluginManagement()
                 } catch (e: Exception) { notice(e.message ?: "恢复失败") }
@@ -2285,7 +2386,7 @@ class MainActivity : Activity() {
         } else {
             add(if (registry.isEnabled(spec.id)) "停用插件" else "启用插件") {
                 try {
-                    sitePluginStore.setEnabled(spec.id, !registry.isEnabled(spec.id))
+                    pluginManager().setEnabled(PluginFamily.SITE, spec.id, !registry.isEnabled(spec.id))
                     onSitePluginChanged(spec.id)
                     showSourcePluginManagement()
                 } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
@@ -2296,14 +2397,14 @@ class MainActivity : Activity() {
                     .setNegativeButton("取消", null)
                     .setPositiveButton("卸载") { _, _ ->
                         try {
-                            sitePluginStore.uninstall(spec.id)
+                            pluginManager().uninstall(PluginFamily.SITE, spec.id)
                             onSitePluginChanged(spec.id)
                             showSourcePluginManagement()
                         } catch (e: Exception) { notice(e.message ?: "卸载失败") }
                     }.show()
             }
         }
-        val previous = sitePluginStore.rollbackVersion(spec.id)
+        val previous = pluginManager().rollbackVersion(PluginFamily.SITE, spec.id)
         if (previous != null) add("回退插件 · v" + previous) {
             RexMeeAlertBuilder(this).setTitle("回退插件版本")
                 .setMessage("将 " + spec.name + " 回退到 v" + previous +
@@ -2311,7 +2412,7 @@ class MainActivity : Activity() {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("确认回退") { _, _ ->
                     try {
-                        sitePluginStore.rollback(spec.id)
+                        pluginManager().rollback(PluginFamily.SITE, spec.id)
                         onSitePluginChanged(spec.id)
                         showSourcePluginManagement()
                     } catch (e: Exception) { notice(e.message ?: "插件回退失败") }

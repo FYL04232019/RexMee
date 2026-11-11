@@ -20,10 +20,10 @@ for token in ["panel()", "setOnClickListener { onActions() }", "R.drawable.ms_mo
 manager = main.split("private fun showSourcePluginManagement()", 1)[1].split(
     "private fun driveHomeItems()", 1)[0]
 for token in ["showUnifiedPluginOverview(ui)", "showSitePluginManager(ui)",
-              "showDrivePluginManager(ui)", "ExtensionPluginManagementPanel(this, extensionPackageStore).show(",
-              "showUnifiedPluginImportMenu()", "requestSitePluginImport()",
-              "requestDrivePluginImport(fromPluginManager = true)",
-              "requestExtensionPluginImport()"]:
+              "showDrivePluginManager(ui)", "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()).show(",
+              "requestUnifiedPluginImport()", "private fun handleUnifiedPluginImport(data: Intent?)",
+              "pluginManager().previewInstall(it)",
+              "pluginManager().install(proposal, approved = true)"]:
     assert token in manager, token
 assert manager.count('ui.action("导入插件")') == 1
 assert "兼容索引实时读取原有插件" not in manager
@@ -33,12 +33,12 @@ drive = main.split("private fun showDrivePluginManager(ui: HubWidgets)", 1)[1].s
 source = main.split("private fun showSitePluginManager(ui: HubWidgets)", 1)[1].split(
     "private fun addWebsiteDialog(kind: AccountKind)", 1)[0]
 for token in ["ui.pluginCard(", "R.drawable.ms_cloud", "showDrivePluginActions",
-              "drivePluginStore.setEnabled(id, !enabled)", "drivePluginStore.setAdded(id, !added)",
+              "manager.setEnabled(PluginFamily.DRIVE, id, !enabled)", "manager.setDriveHomeAdded(id, !added)",
               "RexMeeDialogs.options(this, spec.name, labels.toTypedArray())"]:
     assert token in drive, token
 for token in ["ui.pluginCard(", "R.drawable.ms_language", "showSitePluginActions",
-              "sitePluginStore.resetBuiltinRules(", "sitePluginStore.setEnabled(",
-              "sitePluginStore.uninstall(", "sitePluginStore.rollback(",
+              "pluginManager().resetSiteBuiltin(", "pluginManager().setEnabled(",
+              "pluginManager().uninstall(", "pluginManager().rollback(",
               "onSitePluginChanged(", "RexMeeDialogs.options(this, spec.name, labels.toTypedArray())"]:
     assert token in source, token
 for text in ["能力：WEB_LOGIN", "已添加至网盘首页", "尚未添加至网盘首页",
@@ -47,14 +47,14 @@ for text in ["能力：WEB_LOGIN", "已添加至网盘首页", "尚未添加至�
 extui = ext.split("fun show(", 1)[1].split("private fun showMediaTool(", 1)[0]
 for token in ["ui.pluginCard(", "R.drawable.ms_image", "R.drawable.ms_code",
               "R.drawable.ms_graphic_eq", "R.drawable.ms_rule_folder",
-              "showMediaTool(", "showWasmTool(", "store.setEnabled(",
-              "store.uninstall(", "store.rollback(",
+              "showMediaTool(", "showWasmTool(", "lifecycle.setEnabled(",
+              "lifecycle.uninstall(", "lifecycle.rollback(",
               "RexMeeDialogs.options(activity, manifest.name,"]:
     assert token in extui, token
 for forbidden in ["panel.addView(ui.caption(", "声明能力：", "发布者公钥指纹", "运行状态：",
                   'ui.action("卸载")', 'ui.action("回退上一版', "真实媒体识别由 RexMee"]:
     assert forbidden not in extui, forbidden
-for token in ['versionCode = 176', 'versionName = "0.7.39-m6-104c-unified-plugin-ui"']:
+for token in ['versionCode = 177', 'versionName = "0.7.40-m6-105a-u2-plugin-lifecycle"']:
     assert token in gradle, token
 assert "python3 tests/check-m6-104c-unified-plugin-ui.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow
