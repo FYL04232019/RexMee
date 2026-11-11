@@ -21,7 +21,7 @@ manager = main.split("private fun showSourcePluginManagement()", 1)[1].split(
     "private fun driveHomeItems()", 1)[0]
 for token in ["showUnifiedPluginOverview(ui)", "showSitePluginManager(ui)",
               "showDrivePluginManager(ui)", "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()).show(",
-              "requestUnifiedPluginImport()", "handleUnifiedPluginImport(data)",
+              "requestUnifiedPluginImport()", "private fun handleUnifiedPluginImport(data: Intent?)",
               "pluginManager().previewInstall(it)",
               "pluginManager().install(proposal, approved = true)"]:
     assert token in manager, token
