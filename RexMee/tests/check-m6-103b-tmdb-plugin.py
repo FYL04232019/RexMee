@@ -79,6 +79,7 @@ assert "fun metadataSnapshot()" in store
 assert "MetadataPluginPolicy.parse" in store
 assert "rules/tmdb.json" in policy
 assert "TMDB 元数据接口由宿主代执行" in manager
+assert "TMDB_SIGNING_PASSPHRASE" in (root / "tools/build_tmdb_plugin.py").read_text()
 assert 'versionCode = 173' in (app / "build.gradle.kts").read_text()
 assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in (app / "build.gradle.kts").read_text()
 print("PASS M6-103B: both signed TMDB plugins, lifecycle, host dispatch and historical metadata routes")
