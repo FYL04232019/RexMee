@@ -1577,6 +1577,8 @@ class MainActivity : Activity() {
             val proposal = contentResolver.openInputStream(uri)?.use {
                 pluginManager().previewInstall(it)
             } ?: throw IllegalArgumentException("无法读取插件文件")
+            val publisherRecovery = (proposal as? UnifiedInstallPreview.Extension)
+                ?.preview?.publisherChange
             val familyName = when (proposal.family) {
                 PluginFamily.SITE -> "来源插件"
                 PluginFamily.DRIVE -> "网盘插件"
@@ -1608,18 +1610,31 @@ class MainActivity : Activity() {
                             append("\n新增能力：").append(proposal.preview.newCapabilities
                                 .joinToString("、"))
                         }
-                        append("\n发布者公钥 SHA-256：\n")
-                            .append(proposal.preview.inspected.publisherFingerprint.orEmpty())
+                        if (publisherRecovery != null) {
+                            append("\n\n发布者身份与已安装版本不同。")
+                            append("\n此文件已通过 RexMee 内置官方发布包校验。")
+                            append("\n确认后原有启用状态不变，旧版可回退。")
+                            append("\n旧身份：").append(publisherRecovery.oldFingerprint.take(16))
+                            append("\n新身份：").append(publisherRecovery.newFingerprint.take(16))
+                        } else {
+                            append("\n发布者公钥 SHA-256：\n")
+                                .append(proposal.preview.inspected.publisherFingerprint.orEmpty())
+                        }
                     }
                 }
             }
             RexMeeAlertBuilder(this)
-                .setTitle(if (proposal.previousVersion == null) "确认安装插件" else "确认插件升级")
+                .setTitle(when {
+                    publisherRecovery != null -> "确认官方插件身份迁移"
+                    proposal.previousVersion == null -> "确认安装插件"
+                    else -> "确认插件升级"
+                })
                 .setMessage(details)
                 .setNegativeButton("取消", null)
-                .setPositiveButton("确认") { _, _ ->
+                .setPositiveButton(if (publisherRecovery != null) "迁移并升级" else "确认") { _, _ ->
                     try {
-                        val installed = pluginManager().install(proposal, approved = true)
+                        val installed = pluginManager().install(proposal, approved = true,
+                            approvedPublisherChange = publisherRecovery != null)
                         if (installed.family == PluginFamily.SITE) {
                             val switchFromLegacy = activeSearchPluginId in installed.replacedSiteIds
                             installed.replacedSiteIds.forEach { onSitePluginChanged(it) }

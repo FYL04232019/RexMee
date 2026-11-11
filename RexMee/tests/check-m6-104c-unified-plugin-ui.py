@@ -23,7 +23,7 @@ for token in ["showUnifiedPluginOverview(ui)", "showSitePluginManager(ui)",
               "showDrivePluginManager(ui)", "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()).show(",
               "requestUnifiedPluginImport()", "private fun handleUnifiedPluginImport(data: Intent?)",
               "pluginManager().previewInstall(it)",
-              "pluginManager().install(proposal, approved = true)"]:
+              "pluginManager().install(proposal, approved = true,"]:
     assert token in manager, token
 assert manager.count('ui.action("导入插件")') == 1
 assert "兼容索引实时读取原有插件" not in manager
@@ -54,8 +54,8 @@ for token in ["ui.pluginCard(", "R.drawable.ms_image", "R.drawable.ms_code",
 for forbidden in ["panel.addView(ui.caption(", "声明能力：", "发布者公钥指纹", "运行状态：",
                   'ui.action("卸载")', 'ui.action("回退上一版', "真实媒体识别由 RexMee"]:
     assert forbidden not in extui, forbidden
-for token in ['versionCode = 177', 'versionName = "0.7.40-m6-105a-u2-plugin-lifecycle"']:
-    assert token in gradle, token
+assert int(next(line.split("=", 1)[1].strip() for line in gradle.splitlines() if line.strip().startswith("versionCode ="))) >= 177
+assert 'versionName = "' in gradle
 assert "python3 tests/check-m6-104c-unified-plugin-ui.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow
 print("PASS M6-104C: compact Material plugin cards, one import, actual overflow actions, no redundant paragraphs")

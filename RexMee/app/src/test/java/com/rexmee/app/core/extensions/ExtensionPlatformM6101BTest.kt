@@ -1,6 +1,7 @@
 package com.rexmee.app.core.extensions
 
 import com.rexmee.app.storage.ExtensionPackageStore
+import com.rexmee.app.storage.ExtensionPublisherChange
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -186,6 +187,65 @@ class ExtensionPlatformM6101BTest {
         // same-version re-signed archives are not quietly substituted.
         failWith<IllegalArgumentException> { preview(storage, pack(version = "1.0.0")) }
         assertEquals("1.0.0", storage.find(pluginId)!!.manifest.version)
+    }
+
+    @Test fun officialPublisherRecoveryNeedsExactPinnedBytesAndSeparateApproval() {
+        val keygen = KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }
+        val newPublisher = keygen.generateKeyPair()
+        val firstBytes = pack(version = "1.0.0")
+        val nextBytes = pack(key = newPublisher, version = "1.1.0")
+        val nextHash = ExtensionPackageInspector.sha256(nextBytes)
+        val storage = ExtensionPackageStore(folder, setOf(nextHash))
+        storage.install(preview(storage, firstBytes), approvePublisher = true)
+        storage.setEnabled(pluginId, true)
+        val originalFingerprint = requireNotNull(storage.find(pluginId)).publisherFingerprint
+        val incomingFingerprint = ExtensionPackageInspector.sha256(newPublisher.public.encoded)
+
+        val unpinned = pack(key = newPublisher, version = "1.2.0")
+        failWith<IllegalArgumentException> { preview(storage, unpinned) }
+        val sameVersion = pack(key = newPublisher, version = "1.0.0")
+        // Even when the package is trusted, an identity migration must advance version.
+        val pinnedSameVersion = ExtensionPackageStore(folder,
+            setOf(ExtensionPackageInspector.sha256(sameVersion)))
+        failWith<IllegalArgumentException> { preview(pinnedSameVersion, sameVersion) }
+
+        val proposal = preview(storage, nextBytes)
+        assertEquals(ExtensionPublisherChange(originalFingerprint, incomingFingerprint),
+            proposal.publisherChange)
+        failWith<IllegalArgumentException> {
+            storage.install(proposal, approvePublisher = true)
+        }
+        assertEquals("1.0.0", storage.find(pluginId)?.manifest?.version)
+        assertEquals(originalFingerprint, storage.find(pluginId)?.publisherFingerprint)
+
+        val upgraded = storage.install(proposal, approvePublisher = true,
+            approvePublisherChange = true)
+        assertEquals("1.1.0", upgraded.manifest.version)
+        assertEquals(incomingFingerprint, upgraded.publisherFingerprint)
+        assertEquals("1.0.0", upgraded.rollbackVersion)
+        assertTrue(upgraded.enabled)
+
+        val restarted = ExtensionPackageStore(folder, setOf(nextHash))
+        val back = restarted.rollback(pluginId)
+        assertEquals("1.0.0", back.manifest.version)
+        assertEquals(originalFingerprint, back.publisherFingerprint)
+        assertEquals("1.1.0", back.rollbackVersion)
+        assertTrue(back.enabled)
+        val forward = restarted.rollback(pluginId)
+        assertEquals("1.1.0", forward.manifest.version)
+        assertEquals(incomingFingerprint, forward.publisherFingerprint)
+        assertEquals("1.0.0", forward.rollbackVersion)
+        assertTrue(forward.enabled)
+
+        // Subsequent normal same-publisher upgrades do not need recovery consent.
+        val nextNormal = preview(restarted, pack(key = newPublisher, version = "1.2.0"))
+        assertNull(nextNormal.publisherChange)
+        val normal = restarted.install(nextNormal, approvePublisher = false)
+        assertEquals("1.2.0", normal.manifest.version)
+        assertEquals("1.1.0", normal.rollbackVersion)
+        assertEquals(incomingFingerprint, normal.publisherFingerprint)
     }
 
     @Test fun interruptedStagingDoesNotPromoteUncommittedPlugin() {

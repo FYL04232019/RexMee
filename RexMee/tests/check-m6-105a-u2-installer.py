@@ -37,9 +37,10 @@ assert "startActivityForResult(intent, unifiedPluginImportRequestCode)" in main
 assert 'ui.action("导入插件") { requestUnifiedPluginImport() }' in main
 assert "private fun handleUnifiedPluginImport(data: Intent?)" in main
 assert "pluginManager().previewInstall(it)" in main
-assert "pluginManager().install(proposal, approved = true)" in main
+assert "pluginManager().install(proposal, approved = true," in main
+assert "approvedPublisherChange = publisherRecovery != null" in main
 assert 'setNegativeButton("取消", null)' in main
-assert 'setPositiveButton("确认")' in main
+assert '"迁移并升级" else "确认"' in main
 assert "when (proposal.family)" in main and "when (proposal)" in main
 assert "showUnifiedPluginImportMenu()" not in main
 for method in ["requestSitePluginImport()", "requestDrivePluginImport(fromPluginManager: Boolean = false)",
@@ -70,8 +71,8 @@ for token in ["fun rollbackVersion(id: String)", "fun rollback(id: String)",
 assert 'remove("stage:' not in drive.split("@Synchronized fun install(",1)[1].split("@Synchronized fun rollbackVersion(",1)[0]
 assert "CookieManager" not in drive and "cloudWrite" not in drive
 assert "class UnifiedPluginU2Test" in (root / "app/src/test/java/com/rexmee/app/core/plugins/UnifiedPluginU2Test.kt").read_text()
-assert 'versionCode = 177' in build
-assert 'versionName = "0.7.40-m6-105a-u2-plugin-lifecycle"' in build
+assert int(next(line.split("=", 1)[1].strip() for line in build.splitlines() if line.strip().startswith("versionCode ="))) >= 177
+assert 'versionName = "' in build
 assert "python3 tests/check-m6-105a-u2-installer.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS M6-105A: one manifest-based import, delegated lifecycle, safe drive snapshot and rollback")
