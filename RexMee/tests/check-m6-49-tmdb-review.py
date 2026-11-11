@@ -49,7 +49,7 @@ for phrase in (
     "if (expanded) View.VISIBLE else View.GONE",
     '"展开候选，共" + alternatives.size + "部"',
     "fun close() { searchTicket++ }",
-    "TmdbMovieLookup.search(MovieIdentity(query, hints.year), apiToken)",
+    "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints.year), apiToken)",
     "byId.putIfAbsent(movie.id, movie)",
     "MediaAutoMovieQuery.score(movie, hints)",
 ):
@@ -65,8 +65,8 @@ for phrase in (
     "showScrapeReview(preview.copy(items = grouped), token)",
 ):
     assert phrase in workbench, phrase
-assert "versionCode = 171" in gradle
-assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in gradle
+assert "versionCode = 172" in gradle
+assert 'versionName = "0.7.35-m6-103a-metadata-capability-host"' in gradle
 assert 'testImplementation("junit:junit:4.13.2")' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

@@ -1,5 +1,7 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.MetadataCapabilityHost
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.drawable.GradientDrawable
@@ -34,7 +36,6 @@ import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.RexMeeDiagnostics
 import com.rexmee.app.core.MediaScrapeNaming
 import com.rexmee.app.core.MediaSidecarPlanner
-import com.rexmee.app.core.TmdbMovieScraper
 import com.rexmee.app.core.QuarkScrapeAssetUploader
 import com.rexmee.app.core.QuarkSidecarReplacement
 import com.rexmee.app.core.TmdbArtworkGallery
@@ -1182,7 +1183,7 @@ internal class OrganizeWorkbenchPanel(
             val enriched = preview.items.map { item ->
                 if (batchCancel || disposed || token.isNullOrBlank()) item
                 else {
-                    val details = try { TmdbMovieScraper.load(item.tmdbId, token) }
+                    val details = try { MetadataCapabilityHost.movieDetail(item.tmdbId, token) }
                         catch (_: Exception) { null }
                     item.copy(scrape = details)
                 }
@@ -1267,7 +1268,7 @@ internal class OrganizeWorkbenchPanel(
                             Thread {
                                 val gallery = try {
                                     token?.takeIf { it.isNotBlank() }?.let {
-                                        TmdbArtworkGallery.load(item.tmdbId, it)
+                                        MetadataCapabilityHost.movieImages(item.tmdbId, it)
                                     }
                                 } catch (_: Exception) { null }
                                 activity.runOnUiThread {

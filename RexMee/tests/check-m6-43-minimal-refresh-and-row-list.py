@@ -31,8 +31,8 @@ assert 'fun refreshCurrentScreen(): Boolean' in main
 assert 'fun filterFromFloating(query: String)' in scanner
 assert 'val toolbar = RexMeeSearchBar.create' not in scanner
 assert 'fun configureOrganizeFloatingSearch(' in main
-assert 'versionCode = 171' in gradle
-assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in gradle
+assert 'versionCode = 172' in gradle
+assert 'versionName = "0.7.35-m6-103a-metadata-capability-host"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-43-minimal-refresh-and-row-list.py' in workflow

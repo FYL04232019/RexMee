@@ -1,5 +1,7 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.MetadataCapabilityHost
+
 import android.app.Activity
 import android.view.Gravity
 import android.view.View
@@ -199,7 +201,7 @@ internal class TmdbCandidateReview(
         searchSpinner.visibility = View.VISIBLE
         Thread {
             val results = try {
-                TmdbMovieLookup.search(MovieIdentity(query, hints.year), apiToken)
+                MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints.year), apiToken)
             } catch (_: Exception) { emptyList() }
             activity.runOnUiThread {
                 if (ticket != searchTicket || !valid()) return@runOnUiThread

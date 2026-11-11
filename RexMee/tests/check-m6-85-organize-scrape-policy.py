@@ -33,7 +33,7 @@ assert "fun executeCompanion(" in work
 assert "fun prepareCompanion(" in work
 assert "fun addCompanionChoices" in ui
 assert "showScrapeReview(preview.copy(items = grouped), token)" in ui
-assert "TmdbMovieScraper.load(" in ui
+assert "MetadataCapabilityHost.movieDetail(" in ui
 assert "fun candidates(" in sidecars
 assert "fun movieNfo(" in scrape and "uniqueid type=" in scrape
 assert "QuarkScrapeAssetUploader.upload(" in runner
@@ -41,5 +41,5 @@ assert "QuarkScrapeAssetUploader.reconcile(" in ui
 assert "putString(PENDING, record.toString()).commit()" in upload
 assert "return verify(ctx, record, cookie, agent)" in upload
 assert "applicationId = \"com.rexmee.app\"" in (r/"app/build.gradle.kts").read_text()
-assert "versionCode = 171" in (r/"app/build.gradle.kts").read_text()
+assert "versionCode = 172" in (r/"app/build.gradle.kts").read_text()
 print("PASS M6-85: matching intact, no business sidecar veto, standard fallback, reviewed groups and scrape recovery")

@@ -1,5 +1,7 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.MetadataCapabilityHost
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.BitmapFactory
@@ -174,7 +176,7 @@ internal class DiscoveryPanel(private val activity: Activity,
         more.visibility = View.GONE
         Thread {
             try {
-                val response = DiscoveryCatalog.load(c, p, token)
+                val response = MetadataCapabilityHost.discover(c, p, token)
                 activity.runOnUiThread {
                     if (!valid(id)) return@runOnUiThread
                     loading = false

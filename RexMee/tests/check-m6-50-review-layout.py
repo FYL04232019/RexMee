@@ -26,7 +26,7 @@ assert 'showDivider = false' in picker
 assert 'ui.input("搜索 TMDB 作品")' in picker
 assert picker.index("view.addView(searchRow)") < picker.index(
     "view.addView(selectedHost") < picker.index("view.addView(toggleRow")
-assert "TmdbMovieLookup.search(MovieIdentity(query, hints.year), apiToken)" in picker
+assert "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints.year), apiToken)" in picker
 
 # Default collapsed single chevron: no separate fill, no text label, touch 48dp.
 assert "private var expanded = false" in picker
@@ -45,8 +45,8 @@ assert '"匹配分 "' not in picker
 assert "showScrapeReview(preview.copy(items = grouped), token)" in panel
 assert 'requestMethod = "POST"' not in poster + picker + panel
 
-assert "versionCode = 171" in gradle
-assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in gradle
+assert "versionCode = 172" in gradle
+assert 'versionName = "0.7.35-m6-103a-metadata-capability-host"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "python3 tests/check-m6-50-review-layout.py" in workflow

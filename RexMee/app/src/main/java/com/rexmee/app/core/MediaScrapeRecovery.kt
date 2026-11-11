@@ -57,7 +57,7 @@ internal object MediaScrapeRecovery {
         require(bound == null || (bound.tmdbId == id && bound.year == year)) {
             "已保存的电影身份与目录 TMDB ID 冲突，请先人工核对"
         }
-        val details = TmdbMovieScraper.load(id, tmdbToken)
+        val details = MetadataCapabilityHost.movieDetail(id, tmdbToken)
         check(details.id == id) { "TMDB 返回的身份与已审核目录不一致" }
         val siblings = area.entries.filter { !it.folder && it.parentFid == folder.fid }
             .map { it.name }
@@ -78,9 +78,9 @@ internal object MediaScrapeRecovery {
         val item = MediaAutoItem(movie, title, year, id, null,
             details.originalTitle.ifBlank { title },
             selectedLocale = bound?.namingLocale ?: "original", scrape = details,
-            gallery = try { TmdbArtworkGallery.load(id, tmdbToken) }
+            gallery = try { MetadataCapabilityHost.movieImages(id, tmdbToken) }
                 catch (_: Exception) { null })
-        val choices = try { TmdbMovieTitles.load(id,
+        val choices = try { MetadataCapabilityHost.movieTitles(id,
             details.originalTitle.ifBlank { title }, tmdbToken) }
             catch (_: Exception) { emptyList() }
         return ScrapeResumePreview(item, already, missing, unavailable, folder.path, choices)

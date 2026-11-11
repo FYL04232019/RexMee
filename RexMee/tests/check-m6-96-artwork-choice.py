@@ -21,7 +21,7 @@ assert 'class TmdbArtworkPicker' in picker and 'gallery?.visible(' in picker
 assert 'val chosenUrl = if (allowed) selectedUrl else null' in execution
 assert 'if (chosenUrl == null) {' in execution
 assert 'QuarkSidecarReplacement.replace(' in execution
-assert 'gallery = try { TmdbArtworkGallery.load' in recovery
+assert 'gallery = try { MetadataCapabilityHost.movieImages' in recovery
 assert 'titleChoices: List<MovieTitleChoice>' in recovery
 assert 'item.copy(selectedPosterUrl = picker?.selectedPosterUrl()' in panel
 assert 'review.item.copy(' in panel and 'selectedPosterUrl = picker.selectedPosterUrl()' in panel
@@ -36,6 +36,6 @@ assert 'fun matchesStagedIntent(' in replace
 assert 'staged: Boolean = false' in upload
 assert 'QuarkSidecarReplacement.matchesStagedIntent(' in upload
 assert 'validSidecarPayload(' not in upload
-assert 'versionCode = 171' in gradle
-assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in gradle
+assert 'versionCode = 172' in gradle
+assert 'versionName = "0.7.35-m6-103a-metadata-capability-host"' in gradle
 print("PASS M6-96: locale-ranked 20+20 candidates; optional choice and explicit same-name wash")
