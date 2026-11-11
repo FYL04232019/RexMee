@@ -1,0 +1,32 @@
+name: M6-103A TMDB metadata capability validation
+
+on:
+  push:
+    branches: ["dev/m6-103a-tmdb-metadata-capabilities"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+      - name: Validate metadata capability routing and unchanged Android release compile
+        working-directory: RexMee
+        run: |
+          set -euo pipefail
+          python3 tests/check-m6-103a-tmdb-capabilities.py
+          python3 tests/check-m6-102b-contextual-plugin-invocation.py
+          python3 tests/check-m6-95-no-new-business-gates.py
+          gradle --no-daemon --console=plain :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
