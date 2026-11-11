@@ -36,8 +36,8 @@ import hashlib
 import json
 from zipfile import ZipFile
 samples = [
-    (root.parent / "plugins/samples/MediaIntelligenceDemo-1.0.0.rxp", "1.0.0", 1),
-    (root.parent / "plugins/samples/MediaIntelligenceDemo-1.1.0.rxp", "1.1.0", 2),
+    (root / "tests/fixtures/plugins/MediaIntelligenceDemo/1.0.0/MediaIntelligenceDemo.rxp", "1.0.0", 1),
+    (root.parent / "plugins/samples/MediaIntelligenceDemo.rxp", "1.1.0", 2),
 ]
 for path, version, capacity in samples:
     assert path.is_file()

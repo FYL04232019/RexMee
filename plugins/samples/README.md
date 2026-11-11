@@ -1,19 +1,28 @@
-# Signed extension sample packages
+# RexMee signed sample plugins
 
-These are the **original signed bytes** previously published with RexMee
-M6-101D / M6-102A. They were copied directly from the original
-`dev-latest` release before that release was returned to APK-only packaging.
-Their package IDs, publisher fingerprints and versions have not changed.
+Current sample distribution files have **stable names**:
 
-- `M6-101D-WasmDemo-1.0.0.rxp` — isolated Wasm addition demo
-- `M6-101D-WasmDemo-1.1.0.rxp` — same-publisher subtraction upgrade/rollback demo
-- `M6-102A-StreamIntelligence-1.0.0.rxp` — selected-file media track header mappings
+| File | Embedded manifest version | Purpose |
+| --- | --- | --- |
+| `MediaIntelligence.rxp` | 1.1.0 | Filename parsing and naming suggestions |
+| `MediaIntelligenceDemo.rxp` | 1.1.0 | Signed multi-capability management example |
+| `StreamIntelligence.rxp` | 1.0.0 | Selected-file real track header comparison |
+| `WasmDemo.rxp` | 1.1.0 | Isolated Wasm arithmetic (subtraction) |
 
-Verify integrity using `sha256sum -c PUBLISHED-SAMPLE-SHA256SUMS.txt`
-from within this folder. Signed demo packages live in `plugins/samples/`;
-they are **not** APK Release assets.
+Older 1.0.0 samples used by upgrade/rollback tests are in
+`RexMee/tests/fixtures/plugins/`, with **the same fixed basename** in a
+versioned test directory. They do not appear here as alternate distributable
+versions.
 
-Do not regenerate these with a new random signing key and overwrite the same
-package ID/version. That would break publisher-bound install/upgrade. The
-original demo signing private keys were ephemeral, so future signed upgrades
-need a separately approved stable publisher identity and new ID where needed.
+**Existing signed archives were renamed/moved without touching their bytes.**
+The previously published WasmDemo and StreamIntelligence hashes can be
+verified from repository root:
+
+```sh
+sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt
+```
+
+These are experimental samples. They do not automatically modify media or
+cloud files. The original WasmDemo and StreamIntelligence signing private
+keys were ephemeral and are not available for future publisher-bound upgrades.
+Do not regenerate their files with a new signing key under the same ID.

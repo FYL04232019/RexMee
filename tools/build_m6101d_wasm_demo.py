@@ -69,7 +69,8 @@ def build(folder: Path):
             subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(public_pem),
                             "-signature", str(sig), str(source)], check=True,
                            capture_output=True)
-            archive = folder / f"M6-101D-WasmDemo-{version}.rxp"
+            archive = folder / version / "WasmDemo.rxp"
+            archive.parent.mkdir(parents=True, exist_ok=True)
             with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as z:
                 for name, data in files.items():
                     z.writestr(name, data)
@@ -84,8 +85,8 @@ def build(folder: Path):
                 assert digest(z.read("signatures/publisher.spki")) == key_id
             outputs.append(archive)
             print("PASS signed", archive.name, "SHA256", digest(archive.read_bytes()))
-        (folder / "M6-101D-WasmDemo-SHA256SUMS.txt").write_text(
-            "".join(f"{digest(p.read_bytes())}  {p.name}\n" for p in outputs),
+        (folder / "WasmDemo-SHA256SUMS.txt").write_text(
+            "".join(f"{digest(p.read_bytes())}  {p.parent.name}/{p.name}\n" for p in outputs),
             encoding="utf-8")
     print("PASS M6-101D signed same-publisher upgrade/rollback demo packages")
 

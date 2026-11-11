@@ -1,14 +1,64 @@
-# RexMee Plugin Package Distribution
+# RexMee Plugin Distribution Policy
 
-## File extension
+## Canonical directory layout
 
-Canonical RexMee plugin files use **`.rxp`** (RexMee Plugin), following the common practice of short, application-specific extension suffixes. This is a RexMee-defined convention, **not an industry-registered plugin file standard**.
+The repository distributes one **current** `.rxp` file per plugin, with a
+stable **plugin-name-only** filename (PascalCase or an established acronym).
+File names MUST NOT contain project milestone IDs, version numbers, date
+stamps, "latest", or protocol labels. Examples:
 
-- `plugins/FilmyHub.rxp` — stable plugin ID `filmy-hub`, version `0.3.0`, schema v6.
-- `plugins/HMXZ.rxp` — plugin ID `hmxz`, version `1.2.0`, schema v3.
+```text
+plugins/
+├── sites/
+│   ├── FilmyHub.rxp
+│   └── HMXZ.rxp
+├── drives/
+│   └── Quark.rxp
+└── samples/
+    ├── MediaIntelligence.rxp
+    ├── MediaIntelligenceDemo.rxp
+    ├── StreamIntelligence.rxp
+    └── WasmDemo.rxp
+```
 
-Current RexMee imports packages by their bounded ZIP data and exact root `manifest.json`, not by file suffix. Therefore existing `.rexplugin` packages remain importable on the same app version. A `.rxp` package is the same restricted ZIP format, **not executable code**.
+- `sites/`: website/source plugins, including FilmyHub and HMXZ.
+- `drives/`: cloud-drive plugins (Quark).
+- `samples/`: demonstrators and experimental extension packages, NOT
+  implicitly approved as production providers.
+- Previous signed versions needed by regression tests belong under
+  `RexMee/tests/fixtures/plugins/<PluginName>/<manifest-version>/<PluginName>.rxp`,
+  never alongside a current distribution file in `plugins/`.
+- Only one file for a plugin can be current in each distribution category.
+  Upgrade history is stored in Git and the manifest `version`, never by
+  renaming the distributed file.
 
-Use a stable, site-only filename and replace its contents on each release. Preserve the plugin manifest ID across updates. Historical versions remain in Git history; do not create parallel versions under `plugins/`.
+## Stable package identity
 
-Renaming the repository file does not update user-installed plugins, change plugin identity or grant additional capabilities. User import/upgrade approval remains required where relevant. No APK, root `RexMee-source.zip`, signing workflow, embedded plugin or cookies are modified in this commit.
+The `.rxp` suffix is RexMee's application-defined plugin extension.
+`manifest.json` determines **plugin ID, version, capabilities, and publisher
+identity**; the filename is only the distribution display name.
+
+Rename or relocate the repository path without altering the ZIP payload.
+For signed extensions, publisher fingerprint stays bound to the plugin ID
+across updates; a new signing key cannot silently replace it. A change to
+the file name does not install, migrate, update, or grant permissions to an
+already installed plugin. Manual approval remains required.
+
+Legacy site `.rexplugin` packages stay import-compatible. The `.rxp`
+suffix does not by itself assert that an archive is executable: current
+formats include signed declarative extensions and the limited isolated Wasm
+ABI. Existing source/drive business flows and in-app storage remain separate.
+
+## Release boundary
+
+The `dev-latest` release distributes **only** the signed RexMee APK, its
+SHA-256 file and its signing identity report (plus GitHub-generated source
+archives). Plugin packages are distributed from `plugins/`, not attached
+to Releases. Sample archive byte hashes are pinned in
+`RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt` and checked
+in Release CI.
+
+Sample WasmDemo and StreamIntelligence publisher keys were generated only
+for their originally shipped packages; the signing private keys were not
+retained. Keep their existing signed bytes unchanged. Regenerating archives
+with an unrelated key under the same ID/version is not a valid update.

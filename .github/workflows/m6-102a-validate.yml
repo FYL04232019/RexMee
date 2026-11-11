@@ -25,8 +25,8 @@ jobs:
       - name: Generate and check same-release signed Stream Intelligence
         run: |
           python3 tools/build_m6102a_stream_plugin.py /tmp/rexmee-stream-samples
-          test -s /tmp/rexmee-stream-samples/M6-102A-StreamIntelligence-1.0.0.rxp
-          (cd /tmp/rexmee-stream-samples && sha256sum -c M6-102A-StreamIntelligence-SHA256SUMS.txt)
+          test -s /tmp/rexmee-stream-samples/StreamIntelligence.rxp
+          (cd /tmp/rexmee-stream-samples && sha256sum -c StreamIntelligence-SHA256SUMS.txt)
       - name: Source regression, JVM tests, release lint and unsigned APK
         working-directory: RexMee
         run: |

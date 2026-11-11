@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Canonical plugin distribution layout and immutable signed sample payloads."""
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+import json
+import re
+
+root = Path(__file__).resolve().parents[2]
+plugins = root / "plugins"
+tests = root / "RexMee/tests/fixtures/plugins"
+expected = {
+    "sites/FilmyHub.rxp": ("filmy-hub", None),
+    "sites/HMXZ.rxp": ("hmxz", None),
+    "drives/Quark.rxp": (None, None),
+    "samples/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.1.0"),
+    "samples/MediaIntelligenceDemo.rxp": ("org.rexmee.demo-media", "1.1.0"),
+    "samples/StreamIntelligence.rxp": ("org.rexmee.stream-intelligence", "1.0.0"),
+    "samples/WasmDemo.rxp": ("org.rexmee.wasm-demo", "1.1.0"),
+}
+actual = {str(f.relative_to(plugins)) for f in plugins.rglob("*.rxp")}
+assert actual == set(expected), f"plugin catalog mismatch: {actual ^ set(expected)}"
+assert not any(plugins.glob("*.rxp")), "root-level plugins must be categorized"
+
+for path, (plugin_id, version) in expected.items():
+    filepath = plugins / path
+    assert re.fullmatch(r"[A-Z][A-Za-z0-9]*[.]rxp", filepath.name), filepath
+    with ZipFile(filepath) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        if plugin_id is not None:
+            assert manifest["id"] == plugin_id, (path, manifest.get("id"))
+        if version is not None:
+            assert manifest["version"] == version, (path, manifest.get("version"))
+        assert not archive.testzip(), f"damaged zip {path}"
+
+# Versioned directories are acceptable for test fixtures, not filenames.
+fixtures = {
+    "MediaIntelligence/1.0.0/MediaIntelligence.rxp": "org.rexmee.media-intelligence",
+    "MediaIntelligenceDemo/1.0.0/MediaIntelligenceDemo.rxp": "org.rexmee.demo-media",
+    "WasmDemo/1.0.0/WasmDemo.rxp": "org.rexmee.wasm-demo",
+}
+for path, plugin_id in fixtures.items():
+    file = tests / path
+    assert file.is_file(), file
+    with ZipFile(file) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        assert manifest["id"] == plugin_id
+        assert manifest["version"] == "1.0.0"
+
+# Confirm byte-for-byte continuity with previously released, signed samples.
+lines = (tests / "PUBLISHED-ORIGINAL-SHA256SUMS.txt").read_text().splitlines()
+assert len(lines) == 3
+for line in lines:
+    digest, file = line.split("  ", 1)
+    path = root / file
+    assert path.is_file(), path
+    assert sha256(path.read_bytes()).hexdigest() == digest, file
+
+workflow = (root / ".github/workflows/build.yml").read_text()
+assert "dist/*.rxp" not in workflow
+assert "Enforce APK-only Release inventory" in workflow
+assert "sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt" in workflow
+print("PASS: sites/drives/samples canonical stable names, signed payloads unchanged, APK-only Releases")
