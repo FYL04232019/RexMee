@@ -24,7 +24,6 @@ internal class ExtensionPluginManagementPanel(
         content: LinearLayout,
         ui: HubWidgets,
         importPackage: () -> Unit,
-        pickStream: (String) -> Unit,
         refresh: () -> Unit,
         showError: (String) -> Unit
     ) {
@@ -89,11 +88,9 @@ internal class ExtensionPluginManagementPanel(
                 })
             }
             if (item.enabled && hasStream) {
-                panel.addView(ui.action("识别真实媒体参数", true) {
-                    pickStream(manifest.id)
-                }, LinearLayout.LayoutParams(-1, dp(48)).apply {
-                    topMargin = dp(8)
-                })
+                panel.addView(ui.caption(
+                    "真实媒体识别由 RexMee 的资源详情、整理等操作按需调用，插件不负责选择文件。"
+                ))
             }
             if (item.enabled && isWasm) {
                 panel.addView(ui.action("运行独立 Wasm 算法", true) {

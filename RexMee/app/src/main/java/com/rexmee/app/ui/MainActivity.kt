@@ -118,8 +118,6 @@ class MainActivity : Activity() {
     private val pluginImportRequestCode = 3501
     private val drivePluginImportRequestCode = 3502
     private val extensionPluginImportRequestCode = 3504
-    private val extensionStreamPickerRequestCode = 3505
-    private var pendingStreamPluginId: String? = null
     private val diagnosticExportRequestCode = 3503
     private var versionTapCount = 0
     private var lastVersionTapAt = 0L
@@ -1472,7 +1470,6 @@ class MainActivity : Activity() {
         ExtensionPluginManagementPanel(this, extensionPackageStore).show(
             content, ui,
             importPackage = { requestExtensionPluginImport() },
-            pickStream = { requestMediaStreamInspect(it) },
             refresh = { showSourcePluginManagement() },
             showError = { notice(it) }
         )
@@ -1984,26 +1981,6 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    /** M6-102A: explicit SAF document selection. Never auto-scan cloud files. */
-    private fun requestMediaStreamInspect(pluginId: String) {
-        try {
-            val active = extensionPackageStore.find(pluginId)
-            require(active?.enabled == true && active.manifest.capabilities.any {
-                it.id == MediaStreamComparisonEngine.INSPECT &&
-                    it.version == 1 && it.entry == "inspectStream"
-            }) { "媒体插件未启用或没有真实轨道识别能力" }
-            pendingStreamPluginId = pluginId
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*" // Video containers may have nonstandard MIME, e.g. MKV.
-            }
-            startActivityForResult(intent, extensionStreamPickerRequestCode)
-        } catch (e: Exception) {
-            pendingStreamPluginId = null
-            notice("无法选择媒体文件：" + (e.message ?: "插件不可用"))
-        }
-    }
-
     private fun showStreamReport(report: MediaStreamReport, fromQuark: Boolean = false) {
         val titles = mapOf(
             "resolution" to "分辨率（编码高度）",
@@ -2061,33 +2038,6 @@ class MainActivity : Activity() {
             .setPositiveButton("关闭", null).show()
     }
 
-    private fun handleSelectedMediaStream(data: Intent?, pluginId: String) {
-        val uri = data?.data ?: return
-        notice("正在读取所选文件的媒体轨道…")
-        Thread {
-            val result = try {
-                val facts = MediaStreamReader.inspect(applicationContext, uri)
-                val report = extensionPackageStore.runStreamCapability(pluginId, facts)
-                val active = extensionPackageStore.find(pluginId)
-                require(active?.enabled == true &&
-                    active.packageHash == report.packageHash) {
-                    "插件已更新、回退或停用，本次结果已废止"
-                }
-                Result.success(report)
-            } catch (e: Exception) {
-                Result.failure<MediaStreamReport>(e)
-            }
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                result.fold(
-                    onSuccess = { showStreamReport(it) },
-                    onFailure = { notice("媒体轨道识别失败：" +
-                        (it.message ?: it.javaClass.simpleName)) }
-                )
-            }
-        }.start()
-    }
-
     /** Install only data-only *.rexplugin packages selected by the user through SAF. */
     private fun requestSitePluginImport() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -2121,13 +2071,6 @@ class MainActivity : Activity() {
                     }
                 }.start()
             }
-            return
-        }
-        if (requestCode == extensionStreamPickerRequestCode) {
-            val pluginId = pendingStreamPluginId
-            pendingStreamPluginId = null
-            if (resultCode == RESULT_OK && pluginId != null)
-                handleSelectedMediaStream(data, pluginId)
             return
         }
         if (requestCode == extensionPluginImportRequestCode) {
@@ -3598,6 +3541,14 @@ class MainActivity : Activity() {
         // Same route grammar as Drive: card-based home -> toolbar-backed detail.
         lateinit var workbench: OrganizeWorkbenchPanel
         workbench = OrganizeWorkbenchPanel(this, palette,
+            onInspectMedia = { file ->
+                // Existing workbench already selected the resource. No new
+                // picker: host resolves approved stream data, extension compares
+                // evidence without ever seeing file ID, cookie or URL.
+                chooseCloudMediaInspector(QuarkDriveEntry(
+                    file.fid, file.name, false, file.size, null,
+                    parentFid = file.parentFid, filePath = file.path))
+            },
             onBusyChanged = loadingSink(),
             onPageChanged = { area ->
                 if (area == null) {
