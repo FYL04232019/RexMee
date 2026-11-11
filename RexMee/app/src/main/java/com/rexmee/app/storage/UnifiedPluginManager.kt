@@ -155,6 +155,7 @@ class UnifiedPluginManager(
     }
 
     fun resetSiteBuiltin(id: String) = sites.resetBuiltinRules(id)
+    fun resetDriveBuiltin(id: String) = drives.resetBuiltin(id)
     fun setDriveHomeAdded(id: String, added: Boolean) = drives.setAdded(id, added)
 
     private fun readBounded(input: InputStream): ByteArray {
