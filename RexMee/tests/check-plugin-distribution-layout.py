@@ -13,6 +13,7 @@ expected = {
     "sites/FilmyHub.rxp": ("filmy-hub", None),
     "sites/HMXZ.rxp": ("hmxz", None),
     "drives/Quark.rxp": (None, None),
+    "metadata/TMDB.rxp": ("org.rexmee.tmdb", "1.1.0"),
     "samples/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.1.0"),
     "samples/MediaIntelligenceDemo.rxp": ("org.rexmee.demo-media", "1.1.0"),
     "samples/StreamIntelligence.rxp": ("org.rexmee.stream-intelligence", "1.0.0"),
