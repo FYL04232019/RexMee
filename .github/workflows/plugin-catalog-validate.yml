@@ -1,0 +1,27 @@
+name: Validate canonical RexMee plugin catalog
+
+on:
+  push:
+    branches: ["dev/normalize-plugin-directory-names"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate unchanged signed packages and current-only naming
+        run: |
+          set -euo pipefail
+          python3 RexMee/tests/check-plugin-distribution-layout.py
+          sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt
+          (cd RexMee && python3 tests/check-m6-101b-extension-management.py)
+          (cd RexMee && python3 tests/check-m6-101c-media-intelligence.py)
+          (cd RexMee && python3 tests/check-m6-102a-stream-metadata.py)
+          python3 tools/build_m6101d_wasm_demo.py /tmp/rexmee-wasm-generated
+          (cd /tmp/rexmee-wasm-generated && sha256sum -c WasmDemo-SHA256SUMS.txt)
+          python3 tools/build_m6102a_stream_plugin.py /tmp/rexmee-stream-generated
+          (cd /tmp/rexmee-stream-generated && sha256sum -c StreamIntelligence-SHA256SUMS.txt)

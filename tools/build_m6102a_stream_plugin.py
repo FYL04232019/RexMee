@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build M6-102A signed declarative stream comparison sample (.rxp).
 
-Publisher key is ephemeral per GitHub Release. The sample must be imported
+Publisher key is ephemeral per invocation (test tooling only). The sample must be imported
 as a fresh plugin, not treated as a key-stable production update channel.
 Neither the APK signing identity nor cloud credentials are used here.
 """
@@ -101,7 +101,7 @@ def build(folder: Path):
         subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(pub),
                         "-signature", str(signature_file), str(checksum_file)],
                        check=True, capture_output=True)
-        output = folder / "M6-102A-StreamIntelligence-1.0.0.rxp"
+        output = folder / "StreamIntelligence.rxp"
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for name, data in files.items():
                 archive.writestr(name, data)
@@ -114,7 +114,7 @@ def build(folder: Path):
                 "manifest.json", "rules/filename.json", "checksums.json",
                 "signatures/publisher.spki", "signatures/package.ecdsa"
             }
-        (folder / "M6-102A-StreamIntelligence-SHA256SUMS.txt").write_text(
+        (folder / "StreamIntelligence-SHA256SUMS.txt").write_text(
             f"{sha256(output.read_bytes())}  {output.name}\n", encoding="utf-8"
         )
         print(f"PASS signed {output.name}, SHA256 {sha256(output.read_bytes())}")
