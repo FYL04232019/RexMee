@@ -2299,20 +2299,59 @@ class MainActivity : Activity() {
         val spec = drivePluginStore.find(id) ?: return
         val enabled = drivePluginStore.isEnabled(id)
         val added = id in drivePluginStore.addedIds()
+        val manager = pluginManager()
         val labels = mutableListOf<String>()
         val tasks = mutableListOf<() -> Unit>()
         fun add(label: String, action: () -> Unit) { labels += label; tasks += action }
+
         add(if (enabled) "停用插件" else "启用插件") {
             try {
-                drivePluginStore.setEnabled(id, !enabled)
+                manager.setEnabled(PluginFamily.DRIVE, id, !enabled)
                 showSourcePluginManagement()
             } catch (e: Exception) { notice(e.message ?: "网盘插件状态更新失败") }
         }
         add(if (added) "从网盘首页移除" else "添加到网盘首页") {
             try {
-                drivePluginStore.setAdded(id, !added)
+                manager.setDriveHomeAdded(id, !added)
                 showSourcePluginManagement()
             } catch (e: Exception) { notice(e.message ?: "网盘首页状态更新失败") }
+        }
+        val previous = manager.rollbackVersion(PluginFamily.DRIVE, id)
+        if (previous != null) add("回退插件 · v" + previous) {
+            RexMeeAlertBuilder(this).setTitle("回退网盘插件")
+                .setMessage("将 " + spec.name + " 回退到 v" + previous + "？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认回退") { _, _ ->
+                    try {
+                        manager.rollback(PluginFamily.DRIVE, id)
+                        showSourcePluginManagement()
+                    } catch (e: Exception) { notice(e.message ?: "网盘插件回退失败") }
+                }.show()
+        }
+        if (drivePluginStore.isBuiltin(id)) {
+            if (manager.canResetDriveBuiltin(id)) add("恢复内置插件") {
+                RexMeeAlertBuilder(this).setTitle("恢复内置网盘插件")
+                    .setMessage("恢复 " + spec.name + " 的内置版本？")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("确认恢复") { _, _ ->
+                        try {
+                            manager.resetDriveBuiltin(id)
+                            showSourcePluginManagement()
+                        } catch (e: Exception) { notice(e.message ?: "恢复失败") }
+                    }.show()
+            }
+        } else {
+            add("卸载插件") {
+                RexMeeAlertBuilder(this).setTitle("卸载网盘插件")
+                    .setMessage("卸载 " + spec.name + " 的本地插件？")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("卸载") { _, _ ->
+                        try {
+                            manager.uninstall(PluginFamily.DRIVE, id)
+                            showSourcePluginManagement()
+                        } catch (e: Exception) { notice(e.message ?: "网盘插件卸载失败") }
+                    }.show()
+            }
         }
         RexMeeDialogs.options(this, spec.name, labels.toTypedArray()) { choice ->
             tasks[choice]()
@@ -2350,7 +2389,7 @@ class MainActivity : Activity() {
         if (spec.builtin) {
             add("恢复内置规则") {
                 try {
-                    sitePluginStore.resetBuiltinRules(spec.id)
+                    pluginManager().resetSiteBuiltin(spec.id)
                     onSitePluginChanged(spec.id)
                     showSourcePluginManagement()
                 } catch (e: Exception) { notice(e.message ?: "恢复失败") }
@@ -2358,7 +2397,7 @@ class MainActivity : Activity() {
         } else {
             add(if (registry.isEnabled(spec.id)) "停用插件" else "启用插件") {
                 try {
-                    sitePluginStore.setEnabled(spec.id, !registry.isEnabled(spec.id))
+                    pluginManager().setEnabled(PluginFamily.SITE, spec.id, !registry.isEnabled(spec.id))
                     onSitePluginChanged(spec.id)
                     showSourcePluginManagement()
                 } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
@@ -2369,14 +2408,14 @@ class MainActivity : Activity() {
                     .setNegativeButton("取消", null)
                     .setPositiveButton("卸载") { _, _ ->
                         try {
-                            sitePluginStore.uninstall(spec.id)
+                            pluginManager().uninstall(PluginFamily.SITE, spec.id)
                             onSitePluginChanged(spec.id)
                             showSourcePluginManagement()
                         } catch (e: Exception) { notice(e.message ?: "卸载失败") }
                     }.show()
             }
         }
-        val previous = sitePluginStore.rollbackVersion(spec.id)
+        val previous = pluginManager().rollbackVersion(PluginFamily.SITE, spec.id)
         if (previous != null) add("回退插件 · v" + previous) {
             RexMeeAlertBuilder(this).setTitle("回退插件版本")
                 .setMessage("将 " + spec.name + " 回退到 v" + previous +
@@ -2384,7 +2423,7 @@ class MainActivity : Activity() {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("确认回退") { _, _ ->
                     try {
-                        sitePluginStore.rollback(spec.id)
+                        pluginManager().rollback(PluginFamily.SITE, spec.id)
                         onSitePluginChanged(spec.id)
                         showSourcePluginManagement()
                     } catch (e: Exception) { notice(e.message ?: "插件回退失败") }
