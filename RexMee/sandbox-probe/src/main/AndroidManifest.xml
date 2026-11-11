@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Deliberately no INTERNET, READ/WRITE storage or cloud permissions. -->
+    <application android:allowBackup="false" android:label="RexMee Wasm sandbox probe">
+        <!-- Private, explicit-only Binder endpoint in a separate Android isolated UID. -->
+        <service
+            android:name=".IsolatedWasmService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":rxp_probe" />
+    </application>
+</manifest>
