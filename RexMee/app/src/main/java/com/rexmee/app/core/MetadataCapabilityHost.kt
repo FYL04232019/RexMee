@@ -88,7 +88,7 @@ internal object MetadataCapabilityHost {
         else emptyList()
     }
 
-    private inline fun <T> run(
+    private fun <T> run(
         capability: MetadataCapability,
         operation: (com.rexmee.app.storage.MetadataPluginSnapshot) -> T
     ): T {
