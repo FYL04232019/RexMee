@@ -10,8 +10,8 @@ browser = (ui / "QuarkNativeBrowserPanel.kt").read_text()
 store = (r / "app/src/main/java/com/rexmee/app/storage/ExtensionPackageStore.kt").read_text()
 gradle = (r / "app/build.gradle.kts").read_text()
 
-assert 'versionCode = 171' in gradle
-assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in gradle
+assert 'versionCode = 172' in gradle
+assert 'versionName = "0.7.35-m6-103a-metadata-capability-host"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 
 # Plugin UI is lifecycle/permissions management, never the source selector.

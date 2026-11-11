@@ -39,8 +39,8 @@ assert 'cleanSurfaceShadow(context, 1.5f)' in hub
 assert 'cleanSurfaceShadow(context, 1.5f)' in search
 assert 'Color.rgb(246, 247, 249), Color.WHITE, Color.rgb(239, 244, 250)' in ui
 assert 'Color.rgb(9, 19, 35), Color.rgb(17, 31, 49), Color.rgb(25, 43, 64)' in ui
-assert 'versionCode = 171' in gradle
-assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in gradle
+assert 'versionCode = 172' in gradle
+assert 'versionName = "0.7.35-m6-103a-metadata-capability-host"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 print('PASS M6-65: shadow cast behind components, no boxed edge, unchanged geometry/colors')

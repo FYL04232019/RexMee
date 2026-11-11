@@ -22,11 +22,11 @@ jobs:
           gradle-version: '8.14'
       - uses: android-actions/setup-android@v4
       - run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
-      - name: Validate metadata capability routing and unchanged Android release compile
+      - name: Run every existing Release source regression, then JVM lint and APK compile
+        shell: bash
         working-directory: RexMee
         run: |
           set -euo pipefail
-          python3 tests/check-m6-103a-tmdb-capabilities.py
-          python3 tests/check-m6-102b-contextual-plugin-invocation.py
-          python3 tests/check-m6-95-no-new-business-gates.py
+          awk '$1 == "python3" && $2 ~ /^tests\\/check.*\\.py$/ {print $2}' ../.github/workflows/build.yml |
+            while IFS= read -r test_file; do python3 "$test_file"; done
           gradle --no-daemon --console=plain :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease

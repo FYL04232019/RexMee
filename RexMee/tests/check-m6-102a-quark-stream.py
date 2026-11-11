@@ -10,8 +10,8 @@ extractor = (app / "core/extensions/MediaStreamReader.kt").read_text()
 store = (app / "storage/ExtensionPackageStore.kt").read_text()
 gradle = (root / "app/build.gradle.kts").read_text()
 test = (root / "app/src/test/java/com/rexmee/app/core/QuarkMediaStreamLinkTest.kt").read_text()
-assert "versionCode = 171" in gradle
-assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in gradle
+assert "versionCode = 172" in gradle
+assert 'versionName = "0.7.35-m6-103a-metadata-capability-host"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'onMediaInspect = { entry -> chooseCloudMediaInspector(entry) }' in main
 assert 'QuarkDriveEntry' in main and 'runCloudMediaInspector' in main
