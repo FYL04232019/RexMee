@@ -20,7 +20,7 @@ for token in ["panel()", "setOnClickListener { onActions() }", "R.drawable.ms_mo
 manager = main.split("private fun showSourcePluginManagement()", 1)[1].split(
     "private fun driveHomeItems()", 1)[0]
 for token in ["showUnifiedPluginOverview(ui)", "showSitePluginManager(ui)",
-              "showDrivePluginManager(ui)", "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()).show(",
+              "showDrivePluginManager(ui)", "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager(),",
               "requestUnifiedPluginImport()", "private fun handleUnifiedPluginImport(data: Intent?)",
               "pluginManager().previewInstall(it)",
               "pluginManager().install(proposal, approved = true,"]:
@@ -59,3 +59,5 @@ assert 'versionName = "' in gradle
 assert "python3 tests/check-m6-104c-unified-plugin-ui.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow
 print("PASS M6-104C: compact Material plugin cards, one import, actual overflow actions, no redundant paragraphs")
+
+assert "capabilityDispatcher).show(" in manager
