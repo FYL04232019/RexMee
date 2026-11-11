@@ -20,7 +20,7 @@ assert '"signatures/package.ecdsa"' in inspector
 assert "manifest.publisherKeyId == fingerprint" in inspector
 assert "extensionPluginImportRequestCode = 3504" in ui
 assert "requestExtensionPluginImport()" in ui and "handleExtensionPluginImport(data)" in ui
-assert "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()).show(" in ui
+assert "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()," in ui
 assert "ui.pluginCard(" in panel and "RexMeeDialogs.options(activity, manifest.name," in panel
 assert "lifecycle.setEnabled(PluginFamily.EXTENSION, manifest.id, !item.enabled)" in panel and "lifecycle.uninstall(PluginFamily.EXTENSION, manifest.id)" in panel
 assert "installsDisablesByDefaultEnablesUpgradesRollsBackAndRemoves" in unit
@@ -58,3 +58,5 @@ for path, version, capacity in samples:
         assert len(z.read("signatures/package.ecdsa")) > 32
 
 print("PASS M6-101B signed extension lifecycle, explicit user import, legacy isolated")
+
+assert "private val dispatcher: HostCapabilityDispatcher" in panel
