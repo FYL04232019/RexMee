@@ -25,5 +25,5 @@ for needle in ("sites.registry()", "drives.all()", "extensions.all()",
 assert "UnifiedPluginCatalog(" in screen
 assert "sitePluginStore, drivePluginStore, extensionPackageStore" in screen
 assert "showUnifiedPluginOverview(ui)" in screen
-assert "versionCode = 174" in (root / "app/build.gradle.kts").read_text()  # U1 branch before release bump
+assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", (root / "app/build.gradle.kts").read_text()).group(1)) >= 174
 print("PASS U1: read-only compatibility registry, three legacy formats, no data migration")
