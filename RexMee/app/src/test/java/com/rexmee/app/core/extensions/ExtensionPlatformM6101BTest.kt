@@ -238,7 +238,8 @@ class ExtensionPlatformM6101BTest {
         assertEquals(migratedSameVersion.packageHash,
             sameVersionRestart.install(identical, approvePublisher = false).packageHash)
         failWith<IllegalArgumentException> {
-            preview(sameVersionRestart, pack(key = newPublisher, version = "1.0.0"))
+            preview(sameVersionRestart, pack(key = newPublisher, version = "1.0.0",
+                rule = """{"tag":"HDTV"}"""))
         }
 
         val proposal = preview(storage, nextBytes)
