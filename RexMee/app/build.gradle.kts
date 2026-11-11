@@ -18,8 +18,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 166
-        versionName = "0.7.29-m6-101c-media-intelligence"
+        versionCode = 167
+        versionName = "0.7.30-m6-101d-isolated-wasm"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -39,6 +39,8 @@ android {
 dependencies {
     // Apache-2.0 TinyPinyin: display-only sorting, cloud paths unchanged.
     implementation("io.github.biezhi:TinyPinyin:2.0.3.RELEASE")
+    // Pure-Java interpreter used by the Android isolatedProcess runtime.
+    implementation("com.dylibso.chicory:runtime:1.5.2")
     testImplementation("junit:junit:4.13.2")
     // Use a real JSON implementation for local JVM tests of the Android org.json API.
     testImplementation("org.json:json:20240303")

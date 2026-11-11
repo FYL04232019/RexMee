@@ -15,7 +15,7 @@ import java.util.Locale
 import java.util.zip.ZipInputStream
 
 /**
- * Inspects bounded declarative .rxp files. It NEVER executes plugin content.
+ * Inspects bounded signed declarative/Wasm .rxp files. It NEVER executes plugin content.
  *
  * Signature v1: SHA256withECDSA (P-256) over the exact checksums.json bytes.
  * checksums.json covers all non-signature payload files including manifest.json.
@@ -40,7 +40,7 @@ object ExtensionPackageInspector {
     private val allowedPath = Regex(
         "manifest\\.json|checksums\\.json|" +
             "signatures/(?:package\\.ecdsa|publisher\\.spki)|" +
-            "rules/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.json"
+            "rules/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.json|modules/main\\.wasm"
     )
     private val shaPattern = Regex("[a-f0-9]{64}")
 
@@ -74,11 +74,24 @@ object ExtensionPackageInspector {
         require(manifest.supportsHost(ExtensionManifest.CURRENT_HOST_API)) {
             "当前 RexMee Host API 不兼容"
         }
-        require(files.containsKey(manifest.rulesPath)) { "缺少声明的规则文件" }
-        // Every rule must be valid structured JSON, not a script or arbitrary bytes.
-        files.filterKeys { it.startsWith("rules/") }.forEach { (_, bytes) ->
-            require(bytes.size <= 512 * 1024 && bytes.isNotEmpty()) { "规则数据无效" }
-            JSONObject(strictUtf8(bytes))
+        if (manifest.runtimeType == "declarative") {
+            require(files.containsKey(manifest.rulesPath)) { "缺少声明的规则文件" }
+            require(files.keys.none { it.startsWith("modules/") }) { "声明式插件不允许携带代码" }
+            files.filterKeys { it.startsWith("rules/") }.forEach { (_, bytes) ->
+                require(bytes.size <= 512 * 1024 && bytes.isNotEmpty()) { "规则数据无效" }
+                JSONObject(strictUtf8(bytes))
+            }
+        } else {
+            require(files.keys.none { it.startsWith("rules/") }) { "Wasm 插件不能混入声明式规则" }
+            val module = files[manifest.modulePath]
+                ?: throw IllegalArgumentException("缺少 Wasm 模块")
+            require(module.size in 8..8192 &&
+                module.copyOfRange(0, 8).contentEquals(
+                    byteArrayOf(0, 97, 115, 109, 1, 0, 0, 0))) {
+                "Wasm 模块头部或长度无效"
+            }
+            require(files.keys == setOf("manifest.json", manifest.modulePath, "checksums.json",
+                SIGNATURE_PATH, KEY_PATH)) { "Wasm 插件包含未经允许的归档条目" }
         }
 
         val checksumBytes = files["checksums.json"]
@@ -133,6 +146,27 @@ object ExtensionPackageInspector {
             }
         }
         throw IllegalArgumentException("扩展规则不存在")
+    }
+
+    /** Extract ONLY the manifest-selected signed bytes from the verified immutable archive. */
+    fun wasmBytes(verifiedArchive: ByteArray, inspected: InspectedExtensionPackage): ByteArray {
+        require(inspected.publisherSignatureVerified &&
+            inspected.packageSha256 == sha256(verifiedArchive) &&
+            inspected.manifest.runtimeType == "wasm") { "Wasm 插件未完成可信校验" }
+        val path = inspected.manifest.modulePath
+        require(path in inspected.entryNames) { "Wasm 模块不存在" }
+        ZipInputStream(ByteArrayInputStream(verifiedArchive)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name == path) {
+                    val data = readBounded(zip, 8192)
+                    require(data.size >= 8) { "Wasm 模块为空" }
+                    return data
+                }
+                zip.closeEntry()
+            }
+        }
+        throw IllegalArgumentException("Wasm 模块缺失")
     }
 
     private fun verifyChecksums(files: Map<String, ByteArray>, bytes: ByteArray) {

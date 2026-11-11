@@ -4,6 +4,7 @@ import android.app.Activity
 import android.widget.LinearLayout
 import android.view.ViewGroup
 import android.widget.ScrollView
+import com.rexmee.app.core.extensions.ExtensionWasmClient
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
@@ -64,7 +65,10 @@ internal class ExtensionPluginManagementPanel(
             val hasSuggest = manifest.capabilities.any {
                 it.id == ExtensionMediaEngine.SUGGEST && it.version == 1 && it.entry == "suggestName"
             }
-            panel.addView(ui.caption(if (hasParse || hasSuggest)
+            val isWasm = manifest.runtimeType == "wasm"
+            panel.addView(ui.caption(if (isWasm)
+                "运行状态：独立 Wasm 算法（隔离进程，只读 i32 测试能力）"
+                else if (hasParse || hasSuggest)
                 "运行状态：文件名能力可用（只读，不读取媒体码流）"
                 else "运行状态：仅注册能力，尚未开放执行").apply {
                 setPadding(0, dp(6), 0, dp(4))
@@ -72,6 +76,13 @@ internal class ExtensionPluginManagementPanel(
             if (item.enabled && (hasParse || hasSuggest)) {
                 panel.addView(ui.action("试运行文件名能力", true) {
                     showMediaTool(ui, manifest.id, manifest.name, hasParse, hasSuggest)
+                }, LinearLayout.LayoutParams(-1, dp(48)).apply {
+                    topMargin = dp(8)
+                })
+            }
+            if (item.enabled && isWasm) {
+                panel.addView(ui.action("运行独立 Wasm 算法", true) {
+                    showWasmTool(ui, manifest.id, manifest.name)
                 }, LinearLayout.LayoutParams(-1, dp(48)).apply {
                     topMargin = dp(8)
                 })
@@ -200,4 +211,60 @@ internal class ExtensionPluginManagementPanel(
             .setView(ScrollView(activity).apply { addView(body) })
             .setPositiveButton("关闭", null).show()
     }
+    /** Explicit user action only. No cloud access or business interception. */
+    private fun showWasmTool(ui: HubWidgets, pluginId: String, pluginName: String) {
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        body.addView(ui.caption("此插件在 Android 隔离进程执行签名 Wasm 模块。" +
+            "输入两个整数，测试算法结果。不会读取或修改任何云端文件。"))
+        val a = ui.input("第一个整数").apply { setText("5"); isSingleLine = true }
+        val b = ui.input("第二个整数").apply { setText("7"); isSingleLine = true }
+        body.addView(a, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        body.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val output = ui.text("等待执行。", 13f)
+        body.addView(ui.action("执行算法", true) {
+            val first = a.text.toString().trim().toIntOrNull()
+            val second = b.text.toString().trim().toIntOrNull()
+            if (first == null || second == null) {
+                output.text = "请输入两个 32 位整数"
+            } else {
+                output.text = "正在隔离进程执行…"
+                Thread {
+                    val result = try {
+                        val snapshot = store.wasmSnapshot(pluginId)
+                        val answer = ExtensionWasmClient(activity.applicationContext)
+                            .run(snapshot, first, second)
+                        val current = store.find(pluginId)
+                        require(current?.enabled == true &&
+                            current.packageHash == snapshot.packageHash) {
+                            "插件已升级、回退或停用，本次结果已废止"
+                        }
+                        Result.success("插件：$pluginName · v${snapshot.pluginVersion}\n" +
+                            "算法结果：${answer.value}\n" +
+                            "独立进程 PID：${answer.isolatedPid}\n" +
+                            "隔离 UID：${answer.isolatedUid}\n" +
+                            "仅限 i32 演示能力，无云端写入")
+                    } catch (e: Exception) {
+                        Result.failure<String>(e)
+                    }
+                    activity.runOnUiThread {
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            output.text = result.getOrElse {
+                                "运行失败：" + (it.message ?: it.javaClass.simpleName)
+                            }
+                        }
+                    }
+                }.start()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(10); bottomMargin = dp(10)
+        })
+        body.addView(output, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        RexMeeAlertBuilder(activity).setTitle(pluginName + " · Wasm 算法")
+            .setView(ScrollView(activity).apply { addView(body) })
+            .setPositiveButton("关闭", null).show()
+    }
+
 }
