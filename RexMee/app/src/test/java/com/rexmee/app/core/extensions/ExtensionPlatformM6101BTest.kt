@@ -1,6 +1,7 @@
 package com.rexmee.app.core.extensions
 
 import com.rexmee.app.storage.ExtensionPackageStore
+import com.rexmee.app.storage.ExtensionPublisherChange
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
