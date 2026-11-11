@@ -22,7 +22,7 @@ internal object MediaScrapeExecution {
         progress("读取 TMDB 作品资料：" + item.source.name)
         val details = item.scrape?.takeIf { it.id == item.tmdbId } ?: try {
             tmdbToken?.takeIf { it.isNotBlank() }?.let {
-                TmdbMovieScraper.load(item.tmdbId, it)
+                MetadataCapabilityHost.movieDetail(item.tmdbId, it)
             }
         } catch (_: Exception) { null }
         if (details == null) return MediaScrapeOutcome(
@@ -91,7 +91,7 @@ internal object MediaScrapeExecution {
             }
             val target = base + "." + ext
             progress("下载 " + target + "：" + item.source.name)
-            val content = try { TmdbMovieScraper.downloadImage(url) } catch (e: Exception) {
+            val content = try { MetadataCapabilityHost.downloadImage(url) } catch (e: Exception) {
                 missing.add(item.source.name + "：" + base +
                     " 下载失败（" + (e.message ?: "网络错误") + "）")
                 assetResults.add(label + "：下载失败，未上传（" +

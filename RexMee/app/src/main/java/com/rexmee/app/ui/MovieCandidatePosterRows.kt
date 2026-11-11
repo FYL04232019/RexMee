@@ -1,5 +1,7 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.MetadataCapabilityHost
+
 import android.app.Activity
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -114,7 +116,7 @@ internal class MovieCandidatePosterRows(
                     try {
                         titlesExecutor.execute {
                             val list = try {
-                                TmdbMovieTitles.load(movie.id,
+                                MetadataCapabilityHost.movieTitles(movie.id,
                                     movie.originalTitle.ifBlank { movie.title }, token)
                             } catch (_: Exception) { null }
                             activity.runOnUiThread {

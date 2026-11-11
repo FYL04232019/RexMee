@@ -135,7 +135,7 @@ internal object MediaAutoOrganize {
                     if (cancelled()) break
                     if (tmdbToken.isNullOrBlank()) continue
                     try {
-                        for (movie in TmdbMovieLookup.search(
+                        for (movie in MetadataCapabilityHost.searchMovie(
                                 MovieIdentity(query, hints.year), tmdbToken)) {
                             if (movie.id > 0 && movie.mediaType == "movie")
                                 byId.putIfAbsent(movie.id, movie)
