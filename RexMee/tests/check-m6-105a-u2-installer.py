@@ -40,7 +40,7 @@ assert "pluginManager().previewInstall(it)" in main
 assert "pluginManager().install(proposal, approved = true," in main
 assert "approvedPublisherChange = publisherRecovery != null" in main
 assert 'setNegativeButton("取消", null)' in main
-assert '"迁移并升级" else "确认"' in main
+assert '"迁移并升级"' in main and '"恢复官方身份"' in main
 assert "when (proposal.family)" in main and "when (proposal)" in main
 assert "showUnifiedPluginImportMenu()" not in main
 for method in ["requestSitePluginImport()", "requestDrivePluginImport(fromPluginManager: Boolean = false)",
