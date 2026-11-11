@@ -49,7 +49,7 @@ assert 'choices = availablePlugins.map { spec ->' in search
 assert 'selected = spec.id == activeSearchPluginId' in search
 assert 'activeSearchPluginId = spec.id' in search
 assert 'siteQuery = keyword' in search
-assert 'sitePluginRuntime.begin(plugin.id, SitePluginAction.SEARCH)' in search
+assert 'beginAuthorizedSiteAction(plugin.id, SitePluginAction.SEARCH)' in search
 assert 'openBrowser(url, siteSearch = true)' in search
 assert 'RexMeeSearchBar.create(' not in search
 assert 'sourceSelector' not in search
