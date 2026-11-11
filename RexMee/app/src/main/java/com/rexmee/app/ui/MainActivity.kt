@@ -1579,6 +1579,8 @@ class MainActivity : Activity() {
             } ?: throw IllegalArgumentException("无法读取插件文件")
             val publisherRecovery = (proposal as? UnifiedInstallPreview.Extension)
                 ?.preview?.publisherChange
+            val sameVersionRecovery = publisherRecovery != null &&
+                proposal.previousVersion == proposal.version
             val familyName = when (proposal.family) {
                 PluginFamily.SITE -> "来源插件"
                 PluginFamily.DRIVE -> "网盘插件"
@@ -1625,13 +1627,18 @@ class MainActivity : Activity() {
             }
             RexMeeAlertBuilder(this)
                 .setTitle(when {
+                    sameVersionRecovery -> "确认同版本官方身份恢复"
                     publisherRecovery != null -> "确认官方插件身份迁移"
                     proposal.previousVersion == null -> "确认安装插件"
                     else -> "确认插件升级"
                 })
                 .setMessage(details)
                 .setNegativeButton("取消", null)
-                .setPositiveButton(if (publisherRecovery != null) "迁移并升级" else "确认") { _, _ ->
+                .setPositiveButton(when {
+                    sameVersionRecovery -> "恢复官方身份"
+                    publisherRecovery != null -> "迁移并升级"
+                    else -> "确认"
+                }) { _, _ ->
                     try {
                         val installed = pluginManager().install(proposal, approved = true,
                             approvedPublisherChange = publisherRecovery != null)
