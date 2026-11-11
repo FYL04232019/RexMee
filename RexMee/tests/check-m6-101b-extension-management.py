@@ -8,7 +8,7 @@ inspector = (code / "core/extensions/ExtensionPackageInspector.kt").read_text()
 ui = (code / "ui/MainActivity.kt").read_text()
 panel = (code / "ui/ExtensionPluginManagementPanel.kt").read_text()
 unit = (root / "app/src/test/java/com/rexmee/app/core/extensions/ExtensionPlatformM6101BTest.kt").read_text()
-assert "class ExtensionPackageStore(private val root: File)" in store
+assert "class ExtensionPackageStore(" in store and "private val root: File" in store
 assert "StandardCopyOption.ATOMIC_MOVE" in store
 assert 'ExtensionPackageInspector.inspect' in store
 assert "publisherSignatureVerified" in store
