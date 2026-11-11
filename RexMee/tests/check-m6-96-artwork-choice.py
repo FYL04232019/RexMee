@@ -36,6 +36,6 @@ assert 'fun matchesStagedIntent(' in replace
 assert 'staged: Boolean = false' in upload
 assert 'QuarkSidecarReplacement.matchesStagedIntent(' in upload
 assert 'validSidecarPayload(' not in upload
-assert 'versionCode = 168' in gradle
-assert 'versionName = "0.7.31-m6-102a-stream-metadata"' in gradle
+assert 'versionCode = 169' in gradle
+assert 'versionName = "0.7.32-m6-102a-quark-stream"' in gradle
 print("PASS M6-96: locale-ranked 20+20 candidates; optional choice and explicit same-name wash")

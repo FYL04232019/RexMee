@@ -53,8 +53,8 @@ assert 'scanner.selectionActive()' in wb
 assert 'scanner.scanActiveArea()' in wb
 assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
 assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in scan
-assert 'versionCode = 168' in gradle
-assert 'versionName = "0.7.31-m6-102a-stream-metadata"' in gradle
+assert 'versionCode = 169' in gradle
+assert 'versionName = "0.7.32-m6-102a-quark-stream"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-42-global-pull-refresh.py' in workflow

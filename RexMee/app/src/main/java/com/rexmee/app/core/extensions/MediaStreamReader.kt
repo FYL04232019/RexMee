@@ -56,6 +56,32 @@ object MediaStreamReader {
             ?.take(128)?.takeIf { it.isNotBlank() }
         else null
 
+    /**
+     * Remote seekable Quark stream inspection. Caller must resolve and range-
+     * verify the signed URL; never pass provider cookies to a signed CDN URL.
+     * This method runs on a worker thread only.
+     */
+    fun inspectRemote(url: java.net.URL, originalName: String, desktopUserAgent: String):
+        MediaStreamFacts {
+        require(url.protocol == "https" &&
+            (url.host == "quark.cn" || url.host.endsWith(".quark.cn"))) {
+            "媒体流地址不受支持"
+        }
+        require(originalName.length in 1..1024 &&
+            originalName.none { it == '/' || it == '\\' || it.isISOControl() }) {
+            "文件名无效"
+        }
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(url.toExternalForm(),
+                mapOf("User-Agent" to desktopUserAgent,
+                    "Accept-Encoding" to "identity"))
+            return readTrackFacts(extractor, originalName)
+        } finally {
+            extractor.release()
+        }
+    }
+
     fun inspect(context: Context, uri: Uri): MediaStreamFacts {
         require(uri.scheme == "content") { "仅支持主动选择的文档" }
         // Do not persist URI permission, copy media, or retain a file descriptor.
@@ -74,7 +100,14 @@ object MediaStreamReader {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(context, uri, null)
-            val trackCount = extractor.trackCount
+            return readTrackFacts(extractor, displayName)
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun readTrackFacts(extractor: MediaExtractor, displayName: String): MediaStreamFacts {
+        val trackCount = extractor.trackCount
             require(trackCount in 1..64) { "未发现可读取的媒体轨道，或轨道过多" }
             val tracks = (0 until trackCount).map { index ->
                 val format = extractor.getTrackFormat(index)
@@ -96,9 +129,6 @@ object MediaStreamReader {
             require(tracks.any { it.kind == "video" || it.kind == "audio" }) {
                 "所选文件不包含系统可识别的音视频轨道"
             }
-            return MediaStreamFacts(displayName, tracks)
-        } finally {
-            extractor.release()
-        }
+        return MediaStreamFacts(displayName, tracks)
     }
 }

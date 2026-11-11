@@ -19,7 +19,7 @@ assert 'stage != "pre_accepted"' in u
 assert 'elapsed < 10L * 60 * 1000' in u
 assert 'fun abandonLegacyAfterReview(' in u
 assert 'if (!manuallyReviewable(record) || pendingFingerprint(raw) != fingerprint)' in u
-assert 'versionCode = 168' in g
-assert 'versionName = "0.7.31-m6-102a-stream-metadata"' in g
+assert 'versionCode = 169' in g
+assert 'versionName = "0.7.32-m6-102a-quark-stream"' in g
 assert 'variant.enable = false' in g
 print("PASS M6-93: pre_accepted visible action invokes same eligibility path, never silent no-op")

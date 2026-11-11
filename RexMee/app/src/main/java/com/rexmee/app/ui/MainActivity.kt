@@ -69,6 +69,10 @@ import com.rexmee.app.storage.ExtensionPackageStore
 import com.rexmee.app.core.extensions.MediaStreamReader
 import com.rexmee.app.core.extensions.MediaStreamComparisonEngine
 import com.rexmee.app.core.extensions.MediaStreamReport
+import com.rexmee.app.core.QuarkDriveEntry
+import com.rexmee.app.core.QuarkMediaStreamLink
+import com.rexmee.app.core.QuarkWebSessionReader
+import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.DrivePluginSpec
 import com.rexmee.app.core.DriveSessionStage
 import com.rexmee.app.core.DriveHomeIndex
@@ -1603,7 +1607,8 @@ class MainActivity : Activity() {
                         updateDriveFolderToolbar(item, folderTitle, root)
                         homeScroll.scrollTo(0, 0)
                     }
-                })
+                },
+                onMediaInspect = { entry -> chooseCloudMediaInspector(entry) })
             activeQuarkBrowser = nativeBrowser
             content.addView(nativeBrowser.view, LinearLayout.LayoutParams(-1, -2))
             val statusLabel = ui.caption("")
@@ -1911,6 +1916,74 @@ class MainActivity : Activity() {
         }
     }
 
+    /** A cloud file is explicitly selected in the native Quark browser. */
+    private fun chooseCloudMediaInspector(entry: QuarkDriveEntry) {
+        if (entry.isDirectory || !QuarkMediaStreamLink.allowedMediaName(entry.name) ||
+            !com.rexmee.app.core.QuarkDriveBrowser.validFolderId(entry.fid)) {
+            notice("请选择一个支持的视频文件")
+            return
+        }
+        val candidates = extensionPackageStore.all().filter { installed ->
+            installed.enabled && installed.manifest.capabilities.any {
+                it.id == MediaStreamComparisonEngine.INSPECT &&
+                    it.version == 1 && it.entry == "inspectStream"
+            }
+        }
+        if (candidates.isEmpty()) {
+            notice("没有已启用的媒体参数插件，请先在来源 → 插件管理中启用 Stream Intelligence。")
+            return
+        }
+        if (candidates.size == 1) {
+            runCloudMediaInspector(entry, candidates.first().manifest.id)
+        } else {
+            RexMeeDialogs.options(this, "选择媒体分析插件",
+                candidates.map { it.manifest.name + " · v" + it.manifest.version }
+                    .toTypedArray()) { index ->
+                candidates.getOrNull(index)?.let { installed ->
+                    runCloudMediaInspector(entry, installed.manifest.id)
+                }
+            }
+        }
+    }
+
+    private fun runCloudMediaInspector(entry: QuarkDriveEntry, pluginId: String) {
+        val cookie = CookieManager.getInstance()
+            .getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+        val userAgent = DriveWebLoginPolicy.desktopBrowserUserAgent(
+            WebSettings.getDefaultUserAgent(this))
+        if (userAgent == null) {
+            notice("无法获取电脑版网盘浏览器标识")
+            return
+        }
+        notice("正在读取所选网盘视频的真实轨道信息…")
+        Thread {
+            val result = try {
+                val url = QuarkMediaStreamLink.resolve(entry.fid, cookie, userAgent)
+                QuarkMediaStreamLink.verifyRange(url, userAgent)
+                val facts = MediaStreamReader.inspectRemote(url, entry.name, userAgent)
+                val report = extensionPackageStore.runStreamCapability(pluginId, facts)
+                val current = extensionPackageStore.find(pluginId)
+                require(current?.enabled == true &&
+                    current.packageHash == report.packageHash) {
+                    "插件已更新、回退或停用，结果已废止"
+                }
+                Result.success(report)
+            } catch (e: Exception) {
+                Result.failure<MediaStreamReport>(e)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = { showStreamReport(it, fromQuark = true) },
+                    onFailure = {
+                        notice("网盘媒体读取失败：" +
+                            (it.message ?: it.javaClass.simpleName))
+                    }
+                )
+            }
+        }.start()
+    }
+
     /** M6-102A: explicit SAF document selection. Never auto-scan cloud files. */
     private fun requestMediaStreamInspect(pluginId: String) {
         try {
@@ -1931,7 +2004,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showStreamReport(report: MediaStreamReport) {
+    private fun showStreamReport(report: MediaStreamReport, fromQuark: Boolean = false) {
         val titles = mapOf(
             "resolution" to "分辨率（编码高度）",
             "videoCodec" to "视频编码",
@@ -1939,7 +2012,9 @@ class MainActivity : Activity() {
         )
         val body = buildString {
             append("文件：").append(report.facts.fileName).append("\n")
-            append("来源：Android 从选中文档读取的媒体容器轨道信息。")
+            append(if (fromQuark)
+                "来源：夸克网盘指定文件的在线媒体轨道读取。"
+                else "来源：Android 从选中文档读取的媒体容器轨道信息。")
             append("未进行逐帧解码，不等同于完整码流验证。\n")
             append("插件：").append(report.pluginId).append(" · v")
                 .append(report.pluginVersion).append("\n\n")
@@ -1977,7 +2052,9 @@ class MainActivity : Activity() {
                 append("只读命名建议：\n").append(report.suggestedFilename).append("\n")
                 append("此建议来自插件映射；不会自动重命名。\n")
             } else append("命名建议：无可靠替换项，保留原文件名。\n")
-            append("没有扫描、移动、覆盖或上传任何文件。")
+            append(if (fromQuark)
+                "仅对所选网盘文件进行按需读取；不保存完整视频，不修改、转存、上传任何文件。"
+                else "没有扫描、移动、覆盖或上传任何文件。")
         }
         RexMeeAlertBuilder(this).setTitle("真实媒体参数 · " + report.pluginVersion)
             .setMessage(body)

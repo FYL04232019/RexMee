@@ -13,8 +13,8 @@ main = (u / "MainActivity.kt").read_text()
 unit = (r / "app/src/test/java/com/rexmee/app/core/extensions/MediaStreamComparisonM6102ATest.kt").read_text()
 build = (r.parent / "tools/build_m6102a_stream_plugin.py").read_text()
 
-assert 'versionCode = 168' in app
-assert 'versionName = "0.7.31-m6-102a-stream-metadata"' in app
+assert 'versionCode = 169' in app
+assert 'versionName = "0.7.32-m6-102a-quark-stream"' in app
 assert 'applicationId = "com.rexmee.app"' in app
 assert 'MediaExtractor()' in reader and 'extractor.release()' in reader
 assert 'require(uri.scheme == "content")' in reader
@@ -33,5 +33,5 @@ assert 'pickStream = { requestMediaStreamInspect(it) }' in main
 assert 'hasStream' in panel and '识别真实媒体参数' in panel
 assert 'signedPackageRequiredBeforeEnabledPluginCanInspectTracks' in unit
 assert 'StreamIntelligence.rxp' in build
-assert 'AccountStore' not in reader and 'Quark' not in reader
+assert 'AccountStore' not in reader and 'CookieManager' not in reader and 'setRequestProperty("Cookie"' not in reader
 print("PASS M6-102A: explicit-only selected media, signed mapping, read-only comparison")
