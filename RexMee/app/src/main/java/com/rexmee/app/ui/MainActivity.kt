@@ -1972,11 +1972,7 @@ class MainActivity : Activity() {
 
     private fun requestDrivePluginImport(fromPluginManager: Boolean = false) {
         driveImportFromPluginManager = fromPluginManager
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*" // .rxp is a bounded ZIP; MIME may be application/octet-stream.
-        }
-        startActivityForResult(intent, drivePluginImportRequestCode)
+        requestUnifiedPluginImport()
     }
 
     private fun handleDrivePluginImport(data: Intent?) {
@@ -2018,11 +2014,7 @@ class MainActivity : Activity() {
 
     /** Independently signed and versioned declarative extensions use their own SAF path. */
     private fun requestExtensionPluginImport() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*" // .rxp is not reliably assigned a MIME type by file providers.
-        }
-        startActivityForResult(intent, extensionPluginImportRequestCode)
+        requestUnifiedPluginImport()
     }
 
     private fun handleExtensionPluginImport(data: Intent?) {
@@ -2193,11 +2185,7 @@ class MainActivity : Activity() {
 
     /** Install only data-only *.rexplugin packages selected by the user through SAF. */
     private fun requestSitePluginImport() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*" // Android file providers may label .rexplugin as octet-stream.
-        }
-        startActivityForResult(intent, pluginImportRequestCode)
+        requestUnifiedPluginImport()
     }
 
     @Deprecated("Android SAF result compatibility")
@@ -2227,6 +2215,7 @@ class MainActivity : Activity() {
             return
         }
         if (requestCode == unifiedPluginImportRequestCode) {
+            driveImportFromPluginManager = false
             if (resultCode == RESULT_OK) handleUnifiedPluginImport(data)
             return
         }
