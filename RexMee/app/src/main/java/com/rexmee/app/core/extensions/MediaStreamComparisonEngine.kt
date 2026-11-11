@@ -92,6 +92,7 @@ object MediaStreamComparisonEngine {
             val mime = mimes[field]
             val status = when {
                 mime == null -> "无轨道证据"
+                measured == null && field == "resolution" -> "轨道缺少编码高度"
                 measured == null -> "插件没有该 MIME 映射"
                 claim == null -> "文件名未声明"
                 canonical(claim) == canonical(measured) -> "一致"

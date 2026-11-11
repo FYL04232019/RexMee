@@ -1889,7 +1889,7 @@ class MainActivity : Activity() {
                     append("新增能力：").append(preview.newCapabilities.joinToString("、")).append("\n")
                 append("SHA-256 发布者公钥指纹：\n").append(fingerprint).append("\n\n")
                 append("包的数字签名已校验，但不能自动证明发布者的现实身份。")
-                append(" 本阶段只有声明式规则、能力登记和版本管理，不执行插件代码，也不修改云端文件。")
+                append(" 可在扩展插件列表使用其已实现的能力。真实媒体参数仅在主动选择文件后读取；插件不会取得媒体字节或网盘账号，也不会修改云端文件。")
                 append(" 首次安装默认停用。")
             }
             RexMeeAlertBuilder(this)
@@ -1901,7 +1901,7 @@ class MainActivity : Activity() {
                         val installed = extensionPackageStore.install(preview, approvePublisher = true)
                         showSourcePluginManagement()
                         notice("已保存 " + installed.manifest.name + " · v" +
-                            installed.manifest.version + "。可在扩展插件列表启用；解析执行将在后续阶段接入。")
+                            installed.manifest.version + "。可在扩展插件列表启用并运行对应能力。")
                     } catch (e: Exception) {
                         notice("扩展插件安装失败：" + (e.message ?: "保存或签名校验失败"))
                     }

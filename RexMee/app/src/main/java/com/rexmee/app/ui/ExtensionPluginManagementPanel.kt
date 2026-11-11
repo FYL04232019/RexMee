@@ -11,7 +11,7 @@ import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
 
 /**
- * Dedicated presentation for signed declarative extensions.
+ * Dedicated presentation for signed declarative and limited Wasm extensions.
  * Legacy source and drive plugin cards and stores are not touched.
  */
 internal class ExtensionPluginManagementPanel(
@@ -39,7 +39,7 @@ internal class ExtensionPluginManagementPanel(
         if (installed.isEmpty()) {
             val panel = ui.panel()
             panel.addView(ui.caption("暂无扩展插件。可以导入已签名的声明式 .rxp 包。"))
-            panel.addView(ui.caption("此阶段支持管理和能力登记；插件实际解析执行将在后续阶段接入。"))
+            panel.addView(ui.caption("导入并启用后，可使用插件已实现的只读分析能力。"))
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(10)
             })
