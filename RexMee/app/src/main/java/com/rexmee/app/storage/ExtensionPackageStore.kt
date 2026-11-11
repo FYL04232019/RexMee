@@ -43,7 +43,7 @@ data class VerifiedWasmSnapshot(
     val module: ByteArray
 )
 
-data class MetadataPluginSnapshot(
+internal data class MetadataPluginSnapshot(
     val pluginId: String,
     val pluginVersion: String,
     val packageHash: String,
@@ -339,15 +339,16 @@ class ExtensionPackageStore(private val root: File) {
      * installation state; a disabled or uninstalled TMDB plugin is never bypassed.
      * A matching signature, publisher fingerprint, and signed rule set are required.
      */
-    @Synchronized fun metadataSnapshot(): MetadataPluginSnapshot {
+    @Synchronized internal fun metadataSnapshot(): MetadataPluginSnapshot {
         val id = MetadataPluginPolicy.PLUGIN_ID
         val state = readState(id) ?: throw IllegalStateException("请先安装 TMDB 插件")
         require(state.enabled) { "TMDB 插件已停用，请在插件管理中启用" }
+        // Verify size, signature, publisher and hash before reading rule bytes.
+        val inspected = verified(id, state.active, state.fingerprint)
         val archive = objectFile(id, state.active).readBytes()
         require(ExtensionPackageInspector.sha256(archive) == state.active) {
             "TMDB 插件包内容变化"
         }
-        val inspected = verified(id, state.active, state.fingerprint)
         val rules = MetadataPluginPolicy.parse(inspected.manifest,
             ExtensionPackageInspector.ruleJson(archive, inspected))
         return MetadataPluginSnapshot(id, inspected.manifest.version, state.active,

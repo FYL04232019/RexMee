@@ -57,7 +57,8 @@ internal object BuiltinTmdbMetadataProvider : MetadataCapabilityProvider {
 /**
  * Single host authority. Multiple providers never silently use last-installed-wins.
  * Tokens stay within the trusted app and are not passed to imported extensions.
- * Signed .rxp network/host-call support is NOT implied by this adapter.
+ * Only the explicitly verified TMDB declarative .rxp can select this adapter;
+ * imported packages never receive tokens, network access or HTTP response bytes.
  */
 internal object MetadataCapabilityHost {
     @Volatile private var installed: ExtensionPackageStore? = null
