@@ -10,8 +10,8 @@ extractor = (app / "core/extensions/MediaStreamReader.kt").read_text()
 store = (app / "storage/ExtensionPackageStore.kt").read_text()
 gradle = (root / "app/build.gradle.kts").read_text()
 test = (root / "app/src/test/java/com/rexmee/app/core/QuarkMediaStreamLinkTest.kt").read_text()
-assert "versionCode = 170" in gradle
-assert 'versionName = "0.7.33-m6-102b-contextual-plugins"' in gradle
+assert "versionCode = 171" in gradle
+assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'onMediaInspect = { entry -> chooseCloudMediaInspector(entry) }' in main
 assert 'QuarkDriveEntry' in main and 'runCloudMediaInspector' in main
@@ -25,7 +25,7 @@ assert '识别真实媒体参数' in browser and 'onMediaInspect(entry)' in brow
 assert 'onMediaInspect: (QuarkDriveEntry) -> Unit' in browser
 assert 'requestMethod = "POST"' in resolver and 'file/download' in resolver
 assert 'setRequestProperty("Cookie", domainCookie)' in resolver
-assert 'conn.responseCode == 206' in resolver and 'Range' in resolver
+assert 'if (status != 206)' in resolver and 'setRequestProperty("Range"' in resolver
 assert 'signedUrl(result.getString("download_url"))' in resolver
 assert '"https"' in resolver and 'endsWith(".quark.cn")' in resolver
 assert 'extractor.setDataSource(url.toExternalForm()' in extractor

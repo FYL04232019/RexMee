@@ -42,7 +42,7 @@ for token in [
 assert 'private const val MAX_MOVIES' not in auto
 assert 'option("标准目录管理")' not in wb
 assert 'requestMethod = "POST"' not in auto+wb+scanner
-assert 'versionCode = 170' in gradle
-assert 'versionName = "0.7.33-m6-102b-contextual-plugins"' in gradle
+assert 'versionCode = 171' in gradle
+assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in gradle
 assert 'python3 tests/check-selected-media-auto.py' in wf
 print("PASS M6-39: selected-only preview, auto poster approval and full-library option retained")
