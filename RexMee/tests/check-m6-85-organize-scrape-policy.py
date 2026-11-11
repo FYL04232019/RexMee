@@ -33,7 +33,7 @@ assert "fun executeCompanion(" in work
 assert "fun prepareCompanion(" in work
 assert "fun addCompanionChoices" in ui
 assert "showScrapeReview(preview.copy(items = grouped), token)" in ui
-assert "TmdbMovieScraper.load(" in ui
+assert "MetadataCapabilityHost.movieDetail(" in ui
 assert "fun candidates(" in sidecars
 assert "fun movieNfo(" in scrape and "uniqueid type=" in scrape
 assert "QuarkScrapeAssetUploader.upload(" in runner

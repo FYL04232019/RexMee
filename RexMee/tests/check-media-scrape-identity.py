@@ -37,7 +37,7 @@ assert 'LibraryMovieBindingStore(ctx).read(draft.source)' in publish
 assert 'MediaScrapeNaming.propose(' in plan and 'MediaScrapeNaming.propose(' in organ
 assert 'MediaScrapeNaming.propose(' in libpanel
 assert 'fun movieFolderName(' in rules and 'name.none { it.isISOControl() }' in rules
-for token in ['TmdbMovieLookup.search(', 'MediaMovieBindingStore(',
+for token in ['MetadataCapabilityHost.searchMovie(', 'MediaMovieBindingStore(',
               'setPositiveButton("确认绑定")',
               'movieBindings.save(file, movie)', 'confirmed()',
               'identityTitle(match)', 'MediaCompanionInspector.inspect(']:

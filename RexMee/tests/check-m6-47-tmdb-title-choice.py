@@ -48,7 +48,7 @@ for item in [
     'ui.caption("片名：")',
     "setTextColor(RexMeeDialogs.palette(activity).accent)",
     "currentTitle.setOnClickListener",
-    "TmdbMovieTitles.load(movie.id,",
+    "MetadataCapabilityHost.movieTitles(movie.id,",
     "RexMeeDialogs.titleOptions(activity, list, locale)",
     "currentTitle.text = choice.title",
 ]:

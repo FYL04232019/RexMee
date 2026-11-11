@@ -49,7 +49,7 @@ for phrase in (
     "if (expanded) View.VISIBLE else View.GONE",
     '"展开候选，共" + alternatives.size + "部"',
     "fun close() { searchTicket++ }",
-    "TmdbMovieLookup.search(MovieIdentity(query, hints.year), apiToken)",
+    "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints.year), apiToken)",
     "byId.putIfAbsent(movie.id, movie)",
     "MediaAutoMovieQuery.score(movie, hints)",
 ):

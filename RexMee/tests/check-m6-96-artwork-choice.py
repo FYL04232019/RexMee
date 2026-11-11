@@ -21,7 +21,7 @@ assert 'class TmdbArtworkPicker' in picker and 'gallery?.visible(' in picker
 assert 'val chosenUrl = if (allowed) selectedUrl else null' in execution
 assert 'if (chosenUrl == null) {' in execution
 assert 'QuarkSidecarReplacement.replace(' in execution
-assert 'gallery = try { TmdbArtworkGallery.load' in recovery
+assert 'gallery = try { MetadataCapabilityHost.movieImages' in recovery
 assert 'titleChoices: List<MovieTitleChoice>' in recovery
 assert 'item.copy(selectedPosterUrl = picker?.selectedPosterUrl()' in panel
 assert 'review.item.copy(' in panel and 'selectedPosterUrl = picker.selectedPosterUrl()' in panel
