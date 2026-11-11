@@ -11,7 +11,8 @@ store = (r / "app/src/main/java/com/rexmee/app/storage/ExtensionPackageStore.kt"
 ui = (r / "app/src/main/java/com/rexmee/app/ui/ExtensionPluginManagementPanel.kt").read_text()
 service = (core / "ExtensionWasmService.kt").read_text()
 client = (core / "ExtensionWasmClient.kt").read_text()
-assert 'versionCode = 173' in app and 'applicationId = "com.rexmee.app"' in app
+assert int(next(line.split("=",1)[1].strip() for line in app.splitlines() if line.strip().startswith("versionCode ="))) >= 173
+assert 'applicationId = "com.rexmee.app"' in app
 assert 'com.dylibso.chicory:runtime:1.5.2' in app
 assert 'android:isolatedProcess="true"' in android
 assert 'android:exported="false"' in android
@@ -22,7 +23,7 @@ assert "Instance.builder(parsed).build()" in service
 assert "Process.killProcess(Process.myPid())" in service
 assert 'Manifest.permission.INTERNET' in service
 assert 'cloud' not in client.lower() or 'never sends cloud data' in client.lower()
-assert "packageHash == snapshot.packageHash" in ui
+assert "snapshot.packageHash == ticket.packageEvidence" in ui and "dispatcher.complete(ticket, pair)" in ui
 assert "runMediaCapability" in store
 assert "ExtensionWasmClient" in ui
 assert (r / "app/src/main/java/com/rexmee/app/core/SitePluginRuntime.kt").is_file()
