@@ -181,8 +181,14 @@ class ExtensionPackageStore(
                 publisherChange = ExtensionPublisherChange(old.publisherFingerprint, nextFingerprint)
             }
             val versionCompare = compareVersion(inspected.manifest.version, old.manifest.version)
-            require(versionCompare > 0 ||
-                versionCompare == 0 && inspected.packageSha256 == old.packageHash) {
+            // Only an exact app-pinned, signed official archive may recover an
+            // existing different publisher at the *same* manifest version.
+            // Same-publisher same-version changes remain rejected.
+            val samePackage = versionCompare == 0 &&
+                inspected.packageSha256 == old.packageHash
+            val sameVersionPublisherRecovery = versionCompare == 0 &&
+                publisherChange != null && inspected.packageSha256 in trustedRecoveryPackageHashes
+            require(versionCompare > 0 || samePackage || sameVersionPublisherRecovery) {
                 "版本必须递增；旧版本请使用回退"
             }
         }
@@ -220,10 +226,13 @@ class ExtensionPackageStore(
                 }
             }
             val compare = compareVersion(inspected.manifest.version, old.manifest.version)
-            require(compare > 0 || compare == 0 && inspected.packageSha256 == old.packageHash) {
-                "插件版本不允许倒退"
+            val samePackage = compare == 0 && inspected.packageSha256 == old.packageHash
+            val sameVersionPublisherRecovery = compare == 0 && change != null &&
+                approvePublisherChange && inspected.packageSha256 in trustedRecoveryPackageHashes
+            require(compare > 0 || samePackage || sameVersionPublisherRecovery) {
+                "插件版本不允许倒退或无授权同版本替换"
             }
-            if (compare == 0) return old
+            if (samePackage) return old
         }
         val dest = objectFile(id, inspected.packageSha256)
         require(dest.parentFile?.mkdirs() == true || dest.parentFile?.isDirectory == true) {
