@@ -66,6 +66,9 @@ import com.rexmee.app.core.SiteShareUrlDecoder
 import com.rexmee.app.storage.SitePluginStore
 import com.rexmee.app.storage.DrivePluginStore
 import com.rexmee.app.storage.ExtensionPackageStore
+import com.rexmee.app.core.extensions.MediaStreamReader
+import com.rexmee.app.core.extensions.MediaStreamComparisonEngine
+import com.rexmee.app.core.extensions.MediaStreamReport
 import com.rexmee.app.core.DrivePluginSpec
 import com.rexmee.app.core.DriveSessionStage
 import com.rexmee.app.core.DriveHomeIndex
@@ -111,6 +114,8 @@ class MainActivity : Activity() {
     private val pluginImportRequestCode = 3501
     private val drivePluginImportRequestCode = 3502
     private val extensionPluginImportRequestCode = 3504
+    private val extensionStreamPickerRequestCode = 3505
+    private var pendingStreamPluginId: String? = null
     private val diagnosticExportRequestCode = 3503
     private var versionTapCount = 0
     private var lastVersionTapAt = 0L
@@ -1463,6 +1468,7 @@ class MainActivity : Activity() {
         ExtensionPluginManagementPanel(this, extensionPackageStore).show(
             content, ui,
             importPackage = { requestExtensionPluginImport() },
+            pickStream = { requestMediaStreamInspect(it) },
             refresh = { showSourcePluginManagement() },
             showError = { notice(it) }
         )
@@ -1883,7 +1889,7 @@ class MainActivity : Activity() {
                     append("新增能力：").append(preview.newCapabilities.joinToString("、")).append("\n")
                 append("SHA-256 发布者公钥指纹：\n").append(fingerprint).append("\n\n")
                 append("包的数字签名已校验，但不能自动证明发布者的现实身份。")
-                append(" 本阶段只有声明式规则、能力登记和版本管理，不执行插件代码，也不修改云端文件。")
+                append(" 可在扩展插件列表使用其已实现的能力。真实媒体参数仅在主动选择文件后读取；插件不会取得媒体字节或网盘账号，也不会修改云端文件。")
                 append(" 首次安装默认停用。")
             }
             RexMeeAlertBuilder(this)
@@ -1895,7 +1901,7 @@ class MainActivity : Activity() {
                         val installed = extensionPackageStore.install(preview, approvePublisher = true)
                         showSourcePluginManagement()
                         notice("已保存 " + installed.manifest.name + " · v" +
-                            installed.manifest.version + "。可在扩展插件列表启用；解析执行将在后续阶段接入。")
+                            installed.manifest.version + "。可在扩展插件列表启用并运行对应能力。")
                     } catch (e: Exception) {
                         notice("扩展插件安装失败：" + (e.message ?: "保存或签名校验失败"))
                     }
@@ -1903,6 +1909,106 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             notice("扩展插件不受支持：" + (e.message ?: "文件无效"))
         }
+    }
+
+    /** M6-102A: explicit SAF document selection. Never auto-scan cloud files. */
+    private fun requestMediaStreamInspect(pluginId: String) {
+        try {
+            val active = extensionPackageStore.find(pluginId)
+            require(active?.enabled == true && active.manifest.capabilities.any {
+                it.id == MediaStreamComparisonEngine.INSPECT &&
+                    it.version == 1 && it.entry == "inspectStream"
+            }) { "媒体插件未启用或没有真实轨道识别能力" }
+            pendingStreamPluginId = pluginId
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*" // Video containers may have nonstandard MIME, e.g. MKV.
+            }
+            startActivityForResult(intent, extensionStreamPickerRequestCode)
+        } catch (e: Exception) {
+            pendingStreamPluginId = null
+            notice("无法选择媒体文件：" + (e.message ?: "插件不可用"))
+        }
+    }
+
+    private fun showStreamReport(report: MediaStreamReport) {
+        val titles = mapOf(
+            "resolution" to "分辨率（编码高度）",
+            "videoCodec" to "视频编码",
+            "audio" to "音频编码"
+        )
+        val body = buildString {
+            append("文件：").append(report.facts.fileName).append("\n")
+            append("来源：Android 从选中文档读取的媒体容器轨道信息。")
+            append("未进行逐帧解码，不等同于完整码流验证。\n")
+            append("插件：").append(report.pluginId).append(" · v")
+                .append(report.pluginVersion).append("\n\n")
+            append("真实轨道信息（系统提供）：\n")
+            report.facts.tracks.forEach { track ->
+                val kind = when (track.kind) {
+                    "video" -> "视频"
+                    "audio" -> "音频"
+                    "subtitle" -> "字幕/文本"
+                    else -> "其他"
+                }
+                append("轨道 ").append(track.index + 1).append(" · ")
+                    .append(kind).append("\n")
+                append("  MIME：").append(track.mime).append("\n")
+                if (track.width != null && track.height != null)
+                    append("  编码尺寸：").append(track.width).append(" × ")
+                        .append(track.height).append("\n")
+                track.frameRate?.let { append("  声明帧率：").append(it).append(" fps\n") }
+                track.channels?.let { append("  声道：").append(it).append("\n") }
+                track.sampleRate?.let { append("  采样率：").append(it).append(" Hz\n") }
+                track.language?.let { append("  语言：").append(it).append("\n") }
+                track.bitRate?.let { append("  轨道码率：").append(it).append(" bps\n") }
+            }
+            append("\n文件名与轨道对照（使用首个视频/音频轨道）：\n")
+            report.comparisons.forEach { row ->
+                append(titles[row.field] ?: row.field).append(" · ")
+                    .append(row.status).append("\n")
+                append("  文件名推断：").append(row.filenameClaim ?: "未声明").append("\n")
+                append("  轨道/插件映射：").append(row.streamValue ?: "未知").append("\n")
+                if (row.streamMime != null)
+                    append("  原始 MIME：").append(row.streamMime).append("\n")
+            }
+            append("\n")
+            if (report.suggestedFilename != null) {
+                append("只读命名建议：\n").append(report.suggestedFilename).append("\n")
+                append("此建议来自插件映射；不会自动重命名。\n")
+            } else append("命名建议：无可靠替换项，保留原文件名。\n")
+            append("没有扫描、移动、覆盖或上传任何文件。")
+        }
+        RexMeeAlertBuilder(this).setTitle("真实媒体参数 · " + report.pluginVersion)
+            .setMessage(body)
+            .setPositiveButton("关闭", null).show()
+    }
+
+    private fun handleSelectedMediaStream(data: Intent?, pluginId: String) {
+        val uri = data?.data ?: return
+        notice("正在读取所选文件的媒体轨道…")
+        Thread {
+            val result = try {
+                val facts = MediaStreamReader.inspect(applicationContext, uri)
+                val report = extensionPackageStore.runStreamCapability(pluginId, facts)
+                val active = extensionPackageStore.find(pluginId)
+                require(active?.enabled == true &&
+                    active.packageHash == report.packageHash) {
+                    "插件已更新、回退或停用，本次结果已废止"
+                }
+                Result.success(report)
+            } catch (e: Exception) {
+                Result.failure<MediaStreamReport>(e)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = { showStreamReport(it) },
+                    onFailure = { notice("媒体轨道识别失败：" +
+                        (it.message ?: it.javaClass.simpleName)) }
+                )
+            }
+        }.start()
     }
 
     /** Install only data-only *.rexplugin packages selected by the user through SAF. */
@@ -1938,6 +2044,13 @@ class MainActivity : Activity() {
                     }
                 }.start()
             }
+            return
+        }
+        if (requestCode == extensionStreamPickerRequestCode) {
+            val pluginId = pendingStreamPluginId
+            pendingStreamPluginId = null
+            if (resultCode == RESULT_OK && pluginId != null)
+                handleSelectedMediaStream(data, pluginId)
             return
         }
         if (requestCode == extensionPluginImportRequestCode) {

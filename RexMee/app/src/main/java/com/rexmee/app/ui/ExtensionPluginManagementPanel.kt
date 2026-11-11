@@ -5,12 +5,13 @@ import android.widget.LinearLayout
 import android.view.ViewGroup
 import android.widget.ScrollView
 import com.rexmee.app.core.extensions.ExtensionWasmClient
+import com.rexmee.app.core.extensions.MediaStreamComparisonEngine
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
 
 /**
- * Dedicated presentation for signed declarative extensions.
+ * Dedicated presentation for signed declarative and limited Wasm extensions.
  * Legacy source and drive plugin cards and stores are not touched.
  */
 internal class ExtensionPluginManagementPanel(
@@ -23,6 +24,7 @@ internal class ExtensionPluginManagementPanel(
         content: LinearLayout,
         ui: HubWidgets,
         importPackage: () -> Unit,
+        pickStream: (String) -> Unit,
         refresh: () -> Unit,
         showError: (String) -> Unit
     ) {
@@ -37,7 +39,7 @@ internal class ExtensionPluginManagementPanel(
         if (installed.isEmpty()) {
             val panel = ui.panel()
             panel.addView(ui.caption("暂无扩展插件。可以导入已签名的声明式 .rxp 包。"))
-            panel.addView(ui.caption("此阶段支持管理和能力登记；插件实际解析执行将在后续阶段接入。"))
+            panel.addView(ui.caption("导入并启用后，可使用插件已实现的只读分析能力。"))
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(10)
             })
@@ -65,9 +67,15 @@ internal class ExtensionPluginManagementPanel(
             val hasSuggest = manifest.capabilities.any {
                 it.id == ExtensionMediaEngine.SUGGEST && it.version == 1 && it.entry == "suggestName"
             }
+            val hasStream = manifest.capabilities.any {
+                it.id == MediaStreamComparisonEngine.INSPECT &&
+                    it.version == 1 && it.entry == "inspectStream"
+            }
             val isWasm = manifest.runtimeType == "wasm"
             panel.addView(ui.caption(if (isWasm)
                 "运行状态：独立 Wasm 算法（隔离进程，只读 i32 测试能力）"
+                else if (hasStream)
+                "运行状态：可读取主动选择文件的媒体轨道信息（只读）"
                 else if (hasParse || hasSuggest)
                 "运行状态：文件名能力可用（只读，不读取媒体码流）"
                 else "运行状态：仅注册能力，尚未开放执行").apply {
@@ -76,6 +84,13 @@ internal class ExtensionPluginManagementPanel(
             if (item.enabled && (hasParse || hasSuggest)) {
                 panel.addView(ui.action("试运行文件名能力", true) {
                     showMediaTool(ui, manifest.id, manifest.name, hasParse, hasSuggest)
+                }, LinearLayout.LayoutParams(-1, dp(48)).apply {
+                    topMargin = dp(8)
+                })
+            }
+            if (item.enabled && hasStream) {
+                panel.addView(ui.action("识别真实媒体参数", true) {
+                    pickStream(manifest.id)
                 }, LinearLayout.LayoutParams(-1, dp(48)).apply {
                     topMargin = dp(8)
                 })

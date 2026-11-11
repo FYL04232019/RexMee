@@ -1,0 +1,37 @@
+name: M6-102A real media stream metadata validation (unsigned)
+
+on:
+  push:
+    branches: ["dev/m6-102a-stream-metadata"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+      - name: Generate and check same-release signed Stream Intelligence
+        run: |
+          python3 tools/build_m6102a_stream_plugin.py /tmp/rexmee-stream-samples
+          test -s /tmp/rexmee-stream-samples/M6-102A-StreamIntelligence-1.0.0.rxp
+          (cd /tmp/rexmee-stream-samples && sha256sum -c M6-102A-StreamIntelligence-SHA256SUMS.txt)
+      - name: Source regression, JVM tests, release lint and unsigned APK
+        working-directory: RexMee
+        run: |
+          python3 tests/check-m6-102a-stream-metadata.py
+          python3 tests/check-m6-101c-media-intelligence.py
+          python3 tests/check-m6-101d-rexmee-integration.py
+          python3 tests/check-m6-95-no-new-business-gates.py
+          gradle --no-daemon --console=plain :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
