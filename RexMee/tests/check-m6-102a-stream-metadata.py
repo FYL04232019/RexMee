@@ -33,5 +33,5 @@ assert 'pickStream = { requestMediaStreamInspect(it) }' in main
 assert 'hasStream' in panel and '识别真实媒体参数' in panel
 assert 'signedPackageRequiredBeforeEnabledPluginCanInspectTracks' in unit
 assert 'StreamIntelligence.rxp' in build
-assert 'AccountStore' not in reader and 'Quark' not in reader
+assert 'AccountStore' not in reader and 'CookieManager' not in reader and 'setRequestProperty("Cookie"' not in reader
 print("PASS M6-102A: explicit-only selected media, signed mapping, read-only comparison")
