@@ -34,9 +34,8 @@ class HostCapabilityIntegrationU3Test {
                     )
                 })
             }
-            val gate = HostCapabilityDispatcher(registry) {
-                entry -> store.find(entry.legacyId)?.packageHash
-            }
+            val gate = HostCapabilityDispatcher(registry,
+                verifiedEvidence = { entry -> store.find(entry.legacyId)?.packageHash })
             val capability = UnifiedPluginCapability(ExtensionMediaEngine.PARSE)
             val request = HostCapabilityRequest(capability,
                 providerKey = "extensions:" + id,
