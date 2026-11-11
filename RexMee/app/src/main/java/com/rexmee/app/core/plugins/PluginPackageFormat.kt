@@ -11,6 +11,7 @@ enum class PluginPackageFamily { LEGACY_SITE, LEGACY_DRIVE, SIGNED_EXTENSION }
 object PluginPackageFormat {
     private const val MAX_ARCHIVE_BYTES = 16 * 1024 * 1024
     private const val MAX_MANIFEST_BYTES = 16 * 1024
+    private const val MAX_INFLATED_BYTES = 4 * 1024 * 1024
 
     fun identifyManifest(raw: ByteArray): PluginPackageFamily {
         require(raw.isNotEmpty() && raw.size <= MAX_MANIFEST_BYTES) { "插件清单大小不合法" }
@@ -58,27 +59,33 @@ object PluginPackageFormat {
         }
         var manifest: ByteArray? = null
         var countEntries = 0
+        var totalInflated = 0
+        val seen = mutableSetOf<String>()
         ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 countEntries++
                 require(countEntries <= 64) { "插件包条目过多" }
                 require(!entry.name.startsWith("/") && !entry.name.contains("\\") &&
-                    entry.name.split('/').none { it == ".." || it == "." }) {
-                    "插件包路径无效"
-                }
-                if (entry.name == "manifest.json" && !entry.isDirectory) {
-                    require(manifest == null) { "插件包清单重复" }
-                    val output = ByteArrayOutputStream()
-                    while (true) {
-                        val read = zip.read(buffer)
-                        if (read < 0) break
+                    entry.name.split('/').none { it == ".." || it == "." } &&
+                    seen.add(entry.name)) { "插件包路径非法或条目重复" }
+                val manifestEntry = entry.name == "manifest.json" && !entry.isDirectory
+                val output = if (manifestEntry) ByteArrayOutputStream() else null
+                while (true) {
+                    val read = zip.read(buffer)
+                    if (read < 0) break
+                    totalInflated += read
+                    require(totalInflated <= MAX_INFLATED_BYTES) { "插件包解压内容超过限制" }
+                    if (output != null) {
                         require(output.size() + read <= MAX_MANIFEST_BYTES) {
                             "插件清单超过限制"
                         }
                         output.write(buffer, 0, read)
                     }
-                    manifest = output.toByteArray()
+                }
+                if (manifestEntry) {
+                    require(manifest == null) { "插件包清单重复" }
+                    manifest = output!!.toByteArray()
                 }
                 zip.closeEntry()
             }
