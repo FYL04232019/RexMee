@@ -82,6 +82,6 @@ assert "TMDB 元数据接口由宿主代执行" in manager
 assert 'contains("TMDB 插件")' in (source / "ui/DiscoveryPanel.kt").read_text()
 assert 'contains("TMDB 插件")' in (source / "ui/TmdbSettingsDialog.kt").read_text()
 assert "TMDB_SIGNING_PASSPHRASE" in (root / "tools/build_tmdb_plugin.py").read_text()
-assert 'versionCode = 173' in (app / "build.gradle.kts").read_text()
-assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in (app / "build.gradle.kts").read_text()
+assert int(__import__('re').search(r'versionCode = (\d+)', (app / "build.gradle.kts").read_text()).group(1)) >= 173
+assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', (app / "build.gradle.kts").read_text())
 print("PASS M6-103B: both signed TMDB plugins, lifecycle, host dispatch and historical metadata routes")

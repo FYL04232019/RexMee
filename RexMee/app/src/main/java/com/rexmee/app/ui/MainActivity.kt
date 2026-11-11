@@ -1499,6 +1499,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         homeScroll.scrollTo(0, 0)
         val ui = HubWidgets(this, palette)
+        showUnifiedPluginOverview(ui)
         showSitePluginManager(ui)
         ExtensionPluginManagementPanel(this, extensionPackageStore).show(
             content, ui,
@@ -1521,6 +1522,41 @@ class MainActivity : Activity() {
                 content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
             }
         }
+    }
+
+    /**
+     * U1: one live read-only view over site, drive and signed extension stores.
+     * Existing store writers and all business actions stay untouched.
+     */
+    private fun showUnifiedPluginOverview(ui: HubWidgets) {
+        val catalog = com.rexmee.app.storage.UnifiedPluginCatalog(
+            sitePluginStore, drivePluginStore, extensionPackageStore
+        ).snapshot()
+        val entries = catalog.all()
+        val panel = ui.panel()
+        panel.addView(ui.subheading("全部插件 · " + entries.size))
+        val categories = listOf(
+            com.rexmee.app.core.plugins.PluginFamily.SITE to "站点",
+            com.rexmee.app.core.plugins.PluginFamily.DRIVE to "网盘",
+            com.rexmee.app.core.plugins.PluginFamily.EXTENSION to "扩展"
+        )
+        categories.forEach { (family, label) ->
+            val items = catalog.byCategory(family)
+            panel.addView(ui.caption(label + " · " + items.size + " 个").apply {
+                setPadding(0, dp(10), 0, dp(4))
+            })
+            items.forEach { plugin ->
+                val state = if (plugin.enabled) "已启用" else "未启用"
+                panel.addView(ui.caption(plugin.name + " · v" + plugin.version +
+                    " · " + state + (if (plugin.builtIn) " · 内置" else "")))
+            }
+        }
+        panel.addView(ui.caption(
+            "兼容索引实时读取原有插件；具体安装和管理操作暂沿用下方现有入口。"
+        ).apply { setPadding(0, dp(10), 0, 0) })
+        content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(10); bottomMargin = dp(12)
+        })
     }
 
     /** M6-02A: only added drives appear here. The plugin registry is not the home list. */

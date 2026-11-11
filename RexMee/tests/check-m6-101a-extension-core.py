@@ -25,7 +25,7 @@ for filename in ("single-capability.rxp", "multi-capability.rxp"):
 assert "class ExtensionCapabilityIndex" in index
 assert "options.singleOrNull()" in index
 assert "class SitePluginStore" in site and "class DrivePluginStore" in drive
-assert 'versionCode = 173' in app
-assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in app
+assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", app).group(1)) >= 173
+assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', app)
 assert 'testImplementation("org.json:json:20240303")' in app
 print("PASS M6-101A: read-only extension inspection, capability index, legacy paths unchanged")

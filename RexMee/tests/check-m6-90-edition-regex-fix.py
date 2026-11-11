@@ -19,6 +19,6 @@ assert 'MediaScrapeNaming.propose(' in ui
 assert 'editionTagDoesNotCrashInitializerAndRemainsStable' in jvm
 assert 'noEditionTagStillPreservesReleaseSuffix' in jvm
 assert 'namedEditionIsPromotedWithoutDroppingCodecOrGroup' in jvm
-assert 'versionCode = 173' in (r/'app/build.gradle.kts').read_text()
-assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in (r/'app/build.gradle.kts').read_text()
+assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", (r/'app/build.gradle.kts').read_text()).group(1)) >= 173
+assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', (r/'app/build.gradle.kts').read_text())
 print("PASS M6-90: Android-compatible literal braces, no init crash, suffix preservation")

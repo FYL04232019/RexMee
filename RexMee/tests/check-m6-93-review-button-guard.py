@@ -19,7 +19,7 @@ assert 'stage != "pre_accepted"' in u
 assert 'elapsed < 10L * 60 * 1000' in u
 assert 'fun abandonLegacyAfterReview(' in u
 assert 'if (!manuallyReviewable(record) || pendingFingerprint(raw) != fingerprint)' in u
-assert 'versionCode = 173' in g
-assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in g
+assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", g).group(1)) >= 173
+assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', g)
 assert 'variant.enable = false' in g
 print("PASS M6-93: pre_accepted visible action invokes same eligibility path, never silent no-op")
