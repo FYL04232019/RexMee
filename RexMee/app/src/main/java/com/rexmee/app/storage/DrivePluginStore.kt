@@ -134,6 +134,7 @@ class DrivePluginStore(private val context: Context) {
     }
 
     fun isBuiltin(id: String): Boolean = id == bundled().id
+    fun hasBuiltinOverride(id: String): Boolean = isBuiltin(id) && activeFile(id).isFile
     fun isEnabled(id: String): Boolean = prefs.getBoolean("enabled:$id", isBuiltin(id))
     @Synchronized fun setEnabled(id: String, enabled: Boolean) {
         require(all().any { it.id == id }) { "网盘插件不存在" }
