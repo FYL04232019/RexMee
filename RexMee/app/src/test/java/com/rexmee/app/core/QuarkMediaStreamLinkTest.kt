@@ -49,4 +49,32 @@ class QuarkMediaStreamLinkTest {
             } catch (_: IllegalArgumentException) {}
         }
     }
+    @Test fun httpFailuresExposeSafeStatusWithoutClaimingTheFileIsBlocked() {
+        val forbidden = QuarkMediaStreamLink.httpFailureMessage(403,
+            """{"code":23018,"message":"https://secret.example/?token=abc"}""")
+        assertTrue(forbidden.contains("HTTP 403"))
+        assertTrue(forbidden.contains("业务码 23018"))
+        assertTrue(forbidden.contains("不代表文件被禁止上架或不能播放"))
+        assertFalse(forbidden.contains("secret.example"))
+        assertFalse(forbidden.contains("token"))
+        assertTrue(QuarkMediaStreamLink.httpFailureMessage(401).contains("会话"))
+        assertTrue(QuarkMediaStreamLink.httpFailureMessage(429).contains("频率"))
+        assertTrue(QuarkMediaStreamLink.httpFailureMessage(503).contains("服务异常"))
+        assertTrue(QuarkMediaStreamLink.httpFailureMessage(302).contains("重定向"))
+        assertFalse(QuarkMediaStreamLink.httpFailureMessage(502,
+            "<html><script>credentials</script></html>").contains("credentials"))
+    }
+
+    @Test fun providerBusinessCodeIsReportedWithoutDisplayingOpaqueServerText() {
+        try {
+            QuarkMediaStreamLink.parseDownloadResponse(
+                """{"code":23018,"message":"https://secret.example/?token=abc","data":[]}""",
+                "abc123")
+            fail("unsupported response must not be treated as a signed stream")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message.orEmpty().contains("业务码 23018"))
+            assertFalse(e.message.orEmpty().contains("token"))
+        }
+    }
+
 }

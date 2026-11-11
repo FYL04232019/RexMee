@@ -179,6 +179,7 @@ jobs:
           python3 tests/check-m6-102a-stream-metadata.py
           python3 tests/check-m6-102a-quark-stream.py
           python3 tests/check-m6-102b-contextual-plugin-invocation.py
+          python3 tests/check-m6-102c-quark-stream-errors.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -265,7 +266,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-102B contextual plugin development Release from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED; Quark online stream requires provider-supported HTTP Range and current web login. Signed extension plugin packages are distributed from the repository plugins/ directory, not attached to this Release." \
+            --notes "Signed RexMee M6-102C network diagnostics development Release from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED; Quark online stream requires provider-supported HTTP Range and current web login. Signed extension plugin packages are distributed from the repository plugins/ directory, not attached to this Release." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"

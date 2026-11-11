@@ -7,6 +7,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import com.rexmee.app.core.LibraryResourcePolicy
 import com.rexmee.app.core.LibraryCareState
+import com.rexmee.app.core.LibraryCareBlocked
 import com.rexmee.app.core.MediaDirectoryRules
 import com.rexmee.app.core.MediaMixedNameSort
 import android.view.View
@@ -525,7 +526,13 @@ internal class LibraryMediaScanPanel(
                     LibraryCareState.PROTECTED -> "保全"
                     LibraryCareState.RESTRICTED -> "受限"
                 }
-            } catch (_: Exception) { "状态异常 · 禁止上架" }
+            } catch (e: LibraryCareBlocked) {
+                // A local publication-policy inconsistency is independent of
+                // the explicitly requested, read-only media plugin operation.
+                "上架状态待核对 · " + e.detail.take(60)
+            } catch (_: Exception) {
+                "本地上架状态无法确认 · 不影响只读媒体分析"
+            }
         }
         if (!MediaDirectoryRules.video(item.name)) return "其他文件"
         if (item.path in problemPaths) return "待核对"

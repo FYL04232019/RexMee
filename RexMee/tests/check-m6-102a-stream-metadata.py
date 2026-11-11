@@ -13,8 +13,8 @@ main = (u / "MainActivity.kt").read_text()
 unit = (r / "app/src/test/java/com/rexmee/app/core/extensions/MediaStreamComparisonM6102ATest.kt").read_text()
 build = (r.parent / "tools/build_m6102a_stream_plugin.py").read_text()
 
-assert 'versionCode = 170' in app
-assert 'versionName = "0.7.33-m6-102b-contextual-plugins"' in app
+assert 'versionCode = 171' in app
+assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in app
 assert 'applicationId = "com.rexmee.app"' in app
 assert 'MediaExtractor()' in reader and 'extractor.release()' in reader
 assert 'require(uri.scheme == "content")' in reader

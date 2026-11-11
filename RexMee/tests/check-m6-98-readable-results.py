@@ -41,8 +41,8 @@ assert "云端 GET 已核对新文件（目录、名称、FID、大小）" not i
 assert "QuarkSidecarReplacement.replace(" in scrape
 assert "QuarkScrapeAssetUploader.upload(" in scrape
 assert "QuarkMediaMaintainer.executeMovie(ctx, area, file," in auto
-assert 'versionCode = 170' in gradle
-assert 'versionName = "0.7.33-m6-102b-contextual-plugins"' in gradle
+assert 'versionCode = 171' in gradle
+assert 'versionName = "0.7.34-m6-102c-stream-response-diagnostics"' in gradle
 assert "python3 tests/check-m6-98-readable-results.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS M6-98: truthful per-film/per-asset results, no changed cloud write policy")
