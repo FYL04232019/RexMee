@@ -30,7 +30,8 @@ assert 'manifest.permissions.mediaBytes' in store
 assert 'extensionStreamPickerRequestCode' not in main
 assert 'Intent.ACTION_OPEN_DOCUMENT' in main
 assert 'requestMediaStreamInspect' not in main
-assert 'hasStream' in panel and '不负责选择文件' in panel
+assert 'hasStream' in panel and 'R.drawable.ms_graphic_eq' in panel
+assert 'requestMediaStreamInspect' not in panel
 assert 'signedPackageRequiredBeforeEnabledPluginCanInspectTracks' in unit
 assert 'StreamIntelligence.rxp' in build
 assert 'AccountStore' not in reader and 'CookieManager' not in reader and 'setRequestProperty("Cookie"' not in reader

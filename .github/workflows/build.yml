@@ -184,6 +184,7 @@ jobs:
           python3 tests/check-m6-103b-tmdb-plugin.py
           python3 tests/check-u1-unified-plugin-registry.py
           python3 tests/check-m6-104b-drive-plugin-management.py
+          python3 tests/check-m6-104c-unified-plugin-ui.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -270,7 +271,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-104B drive plugin management Release from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Drive plugin management cards now appear alongside site and extension plugins; Quark account, cookies, desktop-only policy, package identity and existing business flows remain unchanged. Canonical .rxp packages remain in repository plugins/, not APK-only Release." \
+            --notes "Signed RexMee M6-104C compact plugin card Release from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Source, drive and extension cards use Material Symbols icons and 3-dot actions; single import menu, no visible action rows or technical paragraphs. Existing plugin stores, cookies, data and signing identity unchanged." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
