@@ -182,6 +182,7 @@ jobs:
           python3 tests/check-m6-102c-quark-stream-errors.py
           python3 tests/check-m6-103a-tmdb-capabilities.py
           python3 tests/check-m6-103b-tmdb-plugin.py
+          python3 tests/check-u1-unified-plugin-registry.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -268,7 +269,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-103B signed TMDB metadata plugin Release from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Signed TMDB 1.1.0 extension is distributed in repository plugins/metadata/TMDB.rxp, not attached to APK-only Release. TMDB requests remain host-delegated and credentials are never passed to plugins." \
+            --notes "Signed RexMee U1 unified plugin registry Release from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Read-only unified plugin catalog for sites/drives/signed extensions; legacy stores and business flows unchanged. Canonical .rxp packages remain in repository plugins/, not APK-only Release." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"

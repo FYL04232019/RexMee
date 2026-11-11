@@ -22,7 +22,8 @@ for needle in ("LEGACY_SITE", "LEGACY_DRIVE", "SIGNED_EXTENSION",
 for needle in ("sites.registry()", "drives.all()", "extensions.all()",
                "rollbackVersion", "publisherFingerprint"):
     assert needle in catalog, needle
-assert "UnifiedPluginCatalog(sitePluginStore, drivePluginStore, extensionPackageStore)" in screen
+assert "UnifiedPluginCatalog(" in screen
+assert "sitePluginStore, drivePluginStore, extensionPackageStore" in screen
 assert "showUnifiedPluginOverview(ui)" in screen
-assert "versionCode = 173" in (root / "app/build.gradle.kts").read_text()  # U1 branch before release bump
+assert "versionCode = 174" in (root / "app/build.gradle.kts").read_text()  # U1 branch before release bump
 print("PASS U1: read-only compatibility registry, three legacy formats, no data migration")
