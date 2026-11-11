@@ -56,6 +56,23 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Free runner disk space for Android 16 emulator
+        run: |
+          echo "Space before cleanup:"
+          df -h "$HOME"
+          # GitHub's hosted Ubuntu image includes SDKs unrelated to this
+          # Java/Android job. They can exhaust AVD userdata partition space.
+          # Never remove the Android SDK, JDK, Gradle cache, or project files.
+          sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          echo "Space after cleanup:"
+          df -h "$HOME"
+          # Fail immediately with an actionable cause, not after 10 minutes
+          # of adb "device not found" boot polling.
+          free_kib=$(df -Pk "$HOME" | awk 'NR==2 {print $4}')
+          if [ "$free_kib" -lt 9000000 ]; then
+            echo "::error::Insufficient disk space for emulator userdata partition"
+            exit 1
+          fi
       - name: Test isolated Binder + actual WebAssembly on Android
         uses: reactivecircus/android-emulator-runner@v2
         with:
