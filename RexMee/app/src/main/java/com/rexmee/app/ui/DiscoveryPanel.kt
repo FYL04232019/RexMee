@@ -199,7 +199,9 @@ internal class DiscoveryPanel(private val activity: Activity,
                     if (!valid(id)) return@runOnUiThread
                     loading = false
                     paginationLoading.visibility = View.GONE
-                    status.text = when ((e as? DiscoveryException)?.type) {
+                    status.text = if (e.message.orEmpty().contains("TMDB 插件"))
+                        e.message.orEmpty()
+                    else when ((e as? DiscoveryException)?.type) {
                         DiscoveryFailure.AUTH -> "TMDB 令牌无效或未授权"
                         DiscoveryFailure.RATE_LIMIT -> "TMDB 请求过于频繁，请稍后再试"
                         DiscoveryFailure.UNEXPECTED -> "TMDB 数据格式不支持"

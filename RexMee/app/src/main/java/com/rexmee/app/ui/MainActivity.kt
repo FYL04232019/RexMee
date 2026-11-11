@@ -245,6 +245,8 @@ class MainActivity : Activity() {
         sitePluginStore = SitePluginStore(this)
         drivePluginStore = DrivePluginStore(this)
         extensionPackageStore = ExtensionPackageStore(java.io.File(filesDir, "extension_packages_v1"))
+        bootstrapTmdbPlugin()
+        com.rexmee.app.core.MetadataCapabilityHost.bind(extensionPackageStore)
         sitePluginRuntime = SitePluginRuntime { sitePluginStore.registry() }
         activeSearchPluginId = sitePluginStore.defaultPluginId()
         aiSettings = AiSettingsStore(this)
@@ -256,6 +258,37 @@ class MainActivity : Activity() {
         RexMeeDiagnostics.record("activity", "created", "MainActivity")
         if (RexMeeDiagnostics.unlocked() && RexMeeDiagnostics.hasUnseenCrash())
             showPreviousCrash()
+    }
+
+    /**
+     * Once-only install of the APK-signed, publisher-signed TMDB 1.0.0 provider.
+     * Do NOT reinstall after explicit disable/uninstall. Later 1.1.0 upgrades
+     * are imported from plugins/metadata/TMDB.rxp with the same publisher key.
+     */
+    private fun bootstrapTmdbPlugin() {
+        val prefs = getSharedPreferences("rexmee.tmdb.bootstrap.v1", MODE_PRIVATE)
+        if (prefs.getBoolean("initialized", false)) return
+        try {
+            if (extensionPackageStore.find(
+                    com.rexmee.app.core.extensions.MetadataPluginPolicy.PLUGIN_ID) == null) {
+                val preview = assets.open("extensions/TMDB.rxp").use {
+                    extensionPackageStore.preview(it)
+                }
+                require(preview.inspected.manifest.id ==
+                    com.rexmee.app.core.extensions.MetadataPluginPolicy.PLUGIN_ID &&
+                    preview.inspected.packageSha256 ==
+                    com.rexmee.app.core.extensions.MetadataPluginPolicy.BUNDLED_SHA256) {
+                    "内置 TMDB 插件身份不匹配"
+                }
+                val installed = extensionPackageStore.install(preview, approvePublisher = true)
+                extensionPackageStore.setEnabled(installed.manifest.id, true)
+            }
+            check(prefs.edit().putBoolean("initialized", true).commit()) {
+                "TMDB 首次安装标记写入失败"
+            }
+        } catch (e: Exception) {
+            RexMeeDiagnostics.error("tmdb-plugin", "bootstrap-failed", e)
+        }
     }
 
     override fun onPause() {

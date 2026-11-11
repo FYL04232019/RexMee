@@ -47,8 +47,8 @@ assert proc.index('val outcome = QuarkMediaEmptyFolderCleaner.clean(') < proc.in
        'invalidateAfterCloudAction()') < proc.index('scanner.scanActiveArea()')
 assert 'Media 正在重新扫描，请核对实际目录' in proc
 assert 'batchBusy = true' in proc and 'batchBusy = false' in proc
-assert 'versionCode = 172' in gradle
-assert 'versionName = "0.7.35-m6-103a-metadata-capability-host"' in gradle
+assert 'versionCode = 173' in gradle
+assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf

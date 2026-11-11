@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""M6-103B: signed TMDB plugin, shared host delegation, and APK-only distribution."""
+from pathlib import Path
+from zipfile import ZipFile
+import hashlib
+import json
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[2]
+app = root / "RexMee/app"
+embedded = app / "src/main/assets/extensions/TMDB.rxp"
+distributed = root / "plugins/metadata/TMDB.rxp"
+fixtures = app / "src/test/resources/extensions"
+expected = [
+    ("1.0.0", embedded, "90658af4af0f5b4e5fbf6202194e3d71e8560aa023c6107fc116d0bcf1323b8d"),
+    ("1.1.0", distributed, "ccb03c68020f95a1de11b0ecc69383ead18e000697d82f6188b7287ed251c233"),
+]
+publisher = "ff7ff64f593b3b7bad210422404baaf1a0e4836174a9148f49cecd5a8418964d"
+caps = {
+    "metadata.catalog.discover": "discover",
+    "metadata.movie.search": "searchMovie",
+    "metadata.movie.detail": "movieDetail",
+    "metadata.movie.titles": "movieTitles",
+    "metadata.movie.images": "movieImages",
+    "metadata.image.download": "downloadImage",
+}
+for version, path, digest in expected:
+    data = path.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == digest, path
+    assert (fixtures / ("TMDB-" + version + ".rxp")).read_bytes() == data
+    with ZipFile(path) as z:
+        names = set(z.namelist())
+        assert names == {"manifest.json", "rules/tmdb.json", "checksums.json",
+                         "signatures/publisher.spki", "signatures/package.ecdsa"}
+        assert z.testzip() is None
+        manifest = json.loads(z.read("manifest.json"))
+        assert manifest["id"] == "org.rexmee.tmdb"
+        assert manifest["name"] == "TMDB" and manifest["version"] == version
+        assert manifest["publisherKeyId"] == publisher
+        assert manifest["runtime"] == {"type": "declarative", "rulesPath": "rules/tmdb.json"}
+        assert manifest["permissions"] == {"networkDomains": [], "mediaBytes": False, "cloudWrite": False}
+        assert {c["id"]: c["entry"] for c in manifest["capabilities"]} == caps
+        assert all(c["version"] == 1 for c in manifest["capabilities"])
+        assert json.loads(z.read("rules/tmdb.json")) == {
+            "schemaVersion": 1, "provider": "tmdb-v3", "locale": "zh-CN"
+        }
+        checksums = json.loads(z.read("checksums.json"))
+        assert checksums == {x: hashlib.sha256(z.read(x)).hexdigest()
+                             for x in ("manifest.json", "rules/tmdb.json")}
+        spki = z.read("signatures/publisher.spki")
+        assert hashlib.sha256(spki).hexdigest() == publisher
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            (base / "pub.der").write_bytes(spki)
+            (base / "checksums.json").write_bytes(z.read("checksums.json"))
+            (base / "sig.der").write_bytes(z.read("signatures/package.ecdsa"))
+            (base / "pub.pem").write_bytes(subprocess.check_output(
+                ["openssl", "pkey", "-pubin", "-inform", "DER", "-in",
+                 str(base / "pub.der"), "-outform", "PEM"]))
+            subprocess.run(["openssl", "dgst", "-sha256", "-verify",
+                str(base / "pub.pem"), "-signature", str(base / "sig.der"),
+                str(base / "checksums.json")], check=True, capture_output=True)
+
+source = (app / "src/main/java/com/rexmee/app")
+boot = (source / "ui/MainActivity.kt").read_text()
+host = (source / "core/MetadataCapabilityHost.kt").read_text()
+store = (source / "storage/ExtensionPackageStore.kt").read_text()
+policy = (source / "core/extensions/MetadataPluginPolicy.kt").read_text()
+manager = (source / "ui/ExtensionPluginManagementPanel.kt").read_text()
+assert "bootstrapTmdbPlugin()" in boot
+assert 'assets.open("extensions/TMDB.rxp")' in boot
+assert "MetadataCapabilityHost.bind(extensionPackageStore)" in boot
+assert 'putBoolean("initialized", true)' in boot
+assert "BUNDLED_SHA256" in boot and "metadataSnapshot()" in host
+assert "store.metadataSnapshot()" in host
+assert "after.packageHash == before.packageHash" in host
+assert "fun metadataSnapshot()" in store
+assert "MetadataPluginPolicy.parse" in store
+assert "rules/tmdb.json" in policy
+assert "TMDB 元数据接口由宿主代执行" in manager
+assert 'contains("TMDB 插件")' in (source / "ui/DiscoveryPanel.kt").read_text()
+assert 'contains("TMDB 插件")' in (source / "ui/TmdbSettingsDialog.kt").read_text()
+assert "TMDB_SIGNING_PASSPHRASE" in (root / "tools/build_tmdb_plugin.py").read_text()
+assert 'versionCode = 173' in (app / "build.gradle.kts").read_text()
+assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in (app / "build.gradle.kts").read_text()
+print("PASS M6-103B: both signed TMDB plugins, lifecycle, host dispatch and historical metadata routes")

@@ -11,7 +11,7 @@ store = (r / "app/src/main/java/com/rexmee/app/storage/ExtensionPackageStore.kt"
 ui = (r / "app/src/main/java/com/rexmee/app/ui/ExtensionPluginManagementPanel.kt").read_text()
 service = (core / "ExtensionWasmService.kt").read_text()
 client = (core / "ExtensionWasmClient.kt").read_text()
-assert 'versionCode = 172' in app and 'applicationId = "com.rexmee.app"' in app
+assert 'versionCode = 173' in app and 'applicationId = "com.rexmee.app"' in app
 assert 'com.dylibso.chicory:runtime:1.5.2' in app
 assert 'android:isolatedProcess="true"' in android
 assert 'android:exported="false"' in android

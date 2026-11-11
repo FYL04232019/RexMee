@@ -42,7 +42,7 @@ assert 'const val LOG_FILES = 5' in diag
 assert 'const val MAX_LOG_BYTES = 32L * 1024 * 1024' in diag
 assert 'const val MAX_CRASH_COUNT = 10' in diag
 assert 'const val UNLOCK_MILLIS = 24L * 60 * 60 * 1000' in diag
-assert 'versionCode = 172' in gradle
-assert 'versionName = "0.7.35-m6-103a-metadata-capability-host"' in gradle
+assert 'versionCode = 173' in gradle
+assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in gradle
 assert 'variant.enable = false' in gradle
 print("PASS M6-91: no duplicate settings navigation; independently cleared, locked diagnostics only")
