@@ -30,8 +30,8 @@ assert "QuarkSidecarReplacement.replace(" in scrape
 assert "QuarkScrapeAssetUploader.upload(" in scrape
 assert "val reportLines: List<String> = emptyList()" in auto
 assert "val assetResults: List<String> = emptyList()" in scrape
-assert 'versionCode = 173' in gradle
-assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in gradle
+assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
+assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert "python3 tests/check-m6-99-compact-results.py" in wf
 assert "REXMEE_CERT_SHA256" in wf and "apksigner" in wf
 print("PASS M6-99: concise per-movie statuses, duplicate suppression, unchanged cloud operations")

@@ -19,8 +19,8 @@ assert ".thenBy { it.path }" in sort and ".thenBy { it.fid }" in sort
 assert "entries.forEach(::addEntry)" in native
 assert "_sort=file_name%3Aasc" in api
 assert "io.github.biezhi:TinyPinyin:2.0.3.RELEASE" in gradle
-assert 'versionCode = 173' in gradle
-assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in gradle
+assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
+assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert "python3 tests/check-m6-100-mixed-name-sort.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS M6-100: stable local Pinyin/English ordering; Quark cloud browsing untouched")

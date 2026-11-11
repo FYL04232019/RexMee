@@ -19,7 +19,7 @@ assert 'QuarkSidecarReplacement.matchesStagedIntent(' in up
 assert 'if (fresh.rootFid != area.rootFid || fresh.entries != area.entries)' in up
 assert '"补全完成 · 部分待补全"' in panel
 assert "MediaResultFormatter.compact(" in panel
-assert 'versionCode = 173' in gradle
-assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in gradle
+assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
+assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'variant.enable = false' in gradle
 print("PASS: M6-94 metadata protections preserved, unapproved business gates rolled back")

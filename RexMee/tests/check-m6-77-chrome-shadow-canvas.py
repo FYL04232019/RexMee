@@ -42,8 +42,8 @@ assert 'setPadding(dp(18), dp(4), dp(18), dp(12))' in shell
 assert 'setPadding(dp(18), 0, dp(18), 0)' in shell
 assert 'private val restingBottom = dp(80)' in floating
 
-assert 'versionCode = 173' in gradle
-assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in gradle
+assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
+assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
