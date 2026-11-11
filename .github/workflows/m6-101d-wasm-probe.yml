@@ -33,6 +33,20 @@ jobs:
             :sandbox-probe:assembleDebugAndroidTest
           # Build the unmodified main application as a regression check.
           gradle --no-daemon --console=plain :app:testReleaseUnitTest :app:assembleRelease
+      - name: Record probe APK SHA-256
+        working-directory: RexMee
+        run: |
+          cd sandbox-probe/build/outputs/apk
+          find debug androidTest/debug -maxdepth 1 -type f -name '*.apk' -print -exec sha256sum {} \\\;
+      - name: Upload M6-101D test-only APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: M6-101D-sandbox-probe-test-APKs
+          path: |
+            RexMee/sandbox-probe/build/outputs/apk/debug/*.apk
+            RexMee/sandbox-probe/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
   emulator:
     needs: compile
