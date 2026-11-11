@@ -43,6 +43,12 @@ jobs:
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
 
+      - name: Verify committed, publisher-signed sample plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd plugins/samples && sha256sum -c PUBLISHED-SAMPLE-SHA256SUMS.txt)
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -223,19 +229,17 @@ jobs:
           cp "$RUNNER_TEMP/rexmee-signature-report.txt" "dist/RexMee-${VERSION_NAME}-SIGNATURE.txt"
           (cd dist && sha256sum "RexMee-${VERSION_NAME}.apk" > "RexMee-${VERSION_NAME}-SHA256SUMS.txt")
 
-      - name: Build signed M6-101D sample Wasm plugins
+      - name: Enforce APK-only Release inventory
         shell: bash
         run: |
           set -euo pipefail
-          # Demo publisher key is temporary, shared by the 1.0 and 1.1
-          # samples in THIS release only, never the RexMee APK signing key.
-          python3 tools/build_m6101d_wasm_demo.py dist
-          python3 tools/build_m6102a_stream_plugin.py dist
-          test -s dist/M6-101D-WasmDemo-1.0.0.rxp
-          test -s dist/M6-101D-WasmDemo-1.1.0.rxp
-          test -s dist/M6-102A-StreamIntelligence-1.0.0.rxp
+          test -s "dist/RexMee-${VERSION_NAME}.apk"
+          test -s "dist/RexMee-${VERSION_NAME}-SHA256SUMS.txt"
+          test -s "dist/RexMee-${VERSION_NAME}-SIGNATURE.txt"
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 3
+          test -z "$(find dist -maxdepth 1 -type f -name '*.rxp' -print -quit)"
 
-      - name: Upload signed Release APK and demo .rxp packages
+      - name: Upload signed RexMee APK and verification files only
         uses: actions/upload-artifact@v4
         with:
           name: RexMee-${{ env.VERSION_NAME }}
@@ -255,11 +259,10 @@ jobs:
           fi
           gh release create dev-latest \
             dist/*.apk \
-            dist/*.rxp \
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-102A development Release from ${GITHUB_SHA}. NOT YET PRODUCT-ACCEPTED. StreamIntelligence uses explicitly selected files and signed mappings; never writes to cloud. Demo publisher keys are ephemeral per release. WasmDemo .rxp: install v1.0 and upgrade to v1.1 ONLY using assets in this same release." \
+            --notes "Signed RexMee M6-102A development Release from ${GITHUB_SHA}. NOT YET PRODUCT-ACCEPTED. Signed extension plugin packages are distributed from the repository plugins/ directory, not attached to this Release." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
