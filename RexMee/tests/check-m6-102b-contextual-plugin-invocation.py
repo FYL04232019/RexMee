@@ -20,7 +20,8 @@ assert 'pickStream = ' not in main
 assert 'requestMediaStreamInspect(' not in main
 assert 'extensionStreamPickerRequestCode' not in main
 assert 'handleSelectedMediaStream(' not in main
-assert '真实媒体识别由 RexMee 的资源详情、整理等操作按需调用' in panel
+assert 'hasStream = manifest.capabilities.any' in panel
+assert 'showMediaTool(ui, manifest.id, manifest.name, hasParse, hasSuggest)' in panel
 
 # Host passes the currently selected file, rather than opening a second picker.
 assert 'onInspectMedia: (ScannedCloudItem) -> Unit' in workbench

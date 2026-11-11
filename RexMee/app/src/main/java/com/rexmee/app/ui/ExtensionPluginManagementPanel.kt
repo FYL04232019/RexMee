@@ -23,43 +23,13 @@ internal class ExtensionPluginManagementPanel(
     fun show(
         content: LinearLayout,
         ui: HubWidgets,
-        importPackage: () -> Unit,
         refresh: () -> Unit,
         showError: (String) -> Unit
     ) {
-        val heading = ui.row()
-        heading.addView(ui.subheading("扩展插件"), LinearLayout.LayoutParams(0, -2, 1f))
-        heading.addView(ui.action("导入 .rxp") { importPackage() },
-            LinearLayout.LayoutParams(-2, dp(46)))
-        content.addView(heading, LinearLayout.LayoutParams(-1, dp(58)).apply {
-            topMargin = dp(12)
-        })
-        val installed = store.all()
-        if (installed.isEmpty()) {
-            val panel = ui.panel()
-            panel.addView(ui.caption("暂无扩展插件。可以导入已签名的声明式 .rxp 包。"))
-            panel.addView(ui.caption("导入并启用后，可使用插件已实现的只读分析能力。"))
-            content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(10)
-            })
-        }
-        installed.forEach { item ->
+        content.addView(ui.subheading("扩展插件"),
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        store.all().forEach { item ->
             val manifest = item.manifest
-            val panel = ui.panel()
-            val line = ui.row()
-            line.addView(ui.threadLabel(manifest.name), LinearLayout.LayoutParams(0, -2, 1f))
-            line.addView(ui.pill(if (item.enabled) "已启用" else "未启用", item.enabled))
-            panel.addView(line)
-            panel.addView(ui.caption(manifest.id + " · v" + manifest.version).apply {
-                setPadding(0, dp(6), 0, dp(6))
-            })
-            panel.addView(ui.caption("声明能力：" + manifest.capabilities.joinToString("、") {
-                it.id + "@" + it.version
-            }))
-            panel.addView(ui.caption("已验证签名 · 密钥 " +
-                item.publisherFingerprint.take(16) + "…").apply {
-                setPadding(0, dp(6), 0, 0)
-            })
             val hasParse = manifest.capabilities.any {
                 it.id == ExtensionMediaEngine.PARSE && it.version == 1 && it.entry == "parseFilename"
             }
@@ -74,88 +44,72 @@ internal class ExtensionPluginManagementPanel(
             val isTmdb = manifest.id ==
                 com.rexmee.app.core.extensions.MetadataPluginPolicy.PLUGIN_ID &&
                 manifest.capabilities.any { it.id == "metadata.movie.search" }
-            panel.addView(ui.caption(if (isWasm)
-                "运行状态：独立 Wasm 算法（隔离进程，只读 i32 测试能力）"
-                else if (hasStream)
-                "运行状态：可读取主动选择文件的媒体轨道信息（只读）"
-                else if (isTmdb)
-                "运行状态：TMDB 元数据接口由宿主代执行，供发现、Library、Media 与刮削调用"
-                else if (hasParse || hasSuggest)
-                "运行状态：文件名能力可用（只读，不读取媒体码流）"
-                else "运行状态：仅注册能力，尚未开放执行").apply {
-                setPadding(0, dp(6), 0, dp(4))
-            })
-            if (item.enabled && (hasParse || hasSuggest)) {
-                panel.addView(ui.action("试运行文件名能力", true) {
-                    showMediaTool(ui, manifest.id, manifest.name, hasParse, hasSuggest)
-                }, LinearLayout.LayoutParams(-1, dp(48)).apply {
-                    topMargin = dp(8)
-                })
+            val iconRes = when {
+                isTmdb -> com.rexmee.app.R.drawable.ms_image
+                isWasm -> com.rexmee.app.R.drawable.ms_code
+                hasStream -> com.rexmee.app.R.drawable.ms_graphic_eq
+                else -> com.rexmee.app.R.drawable.ms_rule_folder
             }
-            if (isTmdb) {
-                panel.addView(ui.caption(
-                    "TMDB 凭据仍由 RexMee 保存。停用插件即停用所有 TMDB 数据调用；" +
-                        "不会清除原有电影绑定或改变云端文件。"
-                ))
-            }
-            if (item.enabled && hasStream) {
-                panel.addView(ui.caption(
-                    "真实媒体识别由 RexMee 的资源详情、整理等操作按需调用，插件不负责选择文件。"
-                ))
-            }
-            if (item.enabled && isWasm) {
-                panel.addView(ui.action("运行独立 Wasm 算法", true) {
-                    showWasmTool(ui, manifest.id, manifest.name)
-                }, LinearLayout.LayoutParams(-1, dp(48)).apply {
-                    topMargin = dp(8)
-                })
-            }
-            val controls = ui.row()
-            controls.addView(ui.action(if (item.enabled) "停用" else "启用") {
-                try {
-                    store.setEnabled(manifest.id, !item.enabled)
-                    refresh()
-                } catch (e: Exception) {
-                    showError(e.message ?: "插件状态保存失败")
+            val card = ui.pluginCard(manifest.name, manifest.version, item.enabled, iconRes) {
+                val labels = mutableListOf<String>()
+                val tasks = mutableListOf<() -> Unit>()
+                fun add(label: String, action: () -> Unit) {
+                    labels += label
+                    tasks += action
                 }
-            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(8) })
-            controls.addView(ui.action("卸载") {
-                RexMeeAlertBuilder(activity).setTitle("卸载扩展插件")
-                    .setMessage("卸载 " + manifest.name + " 及本地规则与历史版本？不会清理 RexMee 电影、云盘文件、账号或来源插件。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("卸载") { _, _ ->
-                        try {
-                            store.uninstall(manifest.id)
-                            refresh()
-                        } catch (e: Exception) {
-                            showError(e.message ?: "卸载失败")
-                        }
-                    }.show()
-            }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            panel.addView(controls, LinearLayout.LayoutParams(-1, dp(48)).apply {
-                topMargin = dp(9)
-            })
-            if (item.rollbackVersion != null) {
-                val previous = item.rollbackVersion
-                panel.addView(ui.action("回退上一版 · v$previous") {
-                    RexMeeAlertBuilder(activity).setTitle("回退扩展插件")
-                        .setMessage("将 " + manifest.name + " 从 v" + manifest.version +
-                            " 回退到 v" + previous +
-                            "？当前版会保留为可切换的上一版，插件启用状态不变。")
+                if (item.enabled && (hasParse || hasSuggest)) {
+                    add("试运行文件名能力") {
+                        showMediaTool(ui, manifest.id, manifest.name, hasParse, hasSuggest)
+                    }
+                }
+                if (item.enabled && isWasm) {
+                    add("运行独立 Wasm 算法") {
+                        showWasmTool(ui, manifest.id, manifest.name)
+                    }
+                }
+                add(if (item.enabled) "停用插件" else "启用插件") {
+                    try {
+                        store.setEnabled(manifest.id, !item.enabled)
+                        refresh()
+                    } catch (e: Exception) {
+                        showError(e.message ?: "插件状态保存失败")
+                    }
+                }
+                add("卸载插件") {
+                    RexMeeAlertBuilder(activity).setTitle("卸载扩展插件")
+                        .setMessage("卸载 " + manifest.name +
+                            " 及本地规则与历史版本？不会清理 RexMee 电影、云盘文件、账号或来源插件。")
                         .setNegativeButton("取消", null)
-                        .setPositiveButton("确认回退") { _, _ ->
+                        .setPositiveButton("卸载") { _, _ ->
                             try {
-                                store.rollback(manifest.id)
+                                store.uninstall(manifest.id)
                                 refresh()
                             } catch (e: Exception) {
-                                showError(e.message ?: "回退失败")
+                                showError(e.message ?: "卸载失败")
                             }
                         }.show()
-                }, LinearLayout.LayoutParams(-1, dp(48)).apply {
-                    topMargin = dp(8)
-                })
+                }
+                val previous = item.rollbackVersion
+                if (previous != null) {
+                    add("回退插件 · v" + previous) {
+                        RexMeeAlertBuilder(activity).setTitle("回退扩展插件")
+                            .setMessage("将 " + manifest.name + " 从 v" + manifest.version +
+                                " 回退到 v" + previous + "？插件启用状态不变。")
+                            .setNegativeButton("取消", null)
+                            .setPositiveButton("确认回退") { _, _ ->
+                                try {
+                                    store.rollback(manifest.id)
+                                    refresh()
+                                } catch (e: Exception) {
+                                    showError(e.message ?: "回退失败")
+                                }
+                            }.show()
+                    }
+                }
+                RexMeeDialogs.options(activity, manifest.name,
+                    labels.toTypedArray()) { choice -> tasks[choice]() }
             }
-            content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
+            content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(10)
             })
         }

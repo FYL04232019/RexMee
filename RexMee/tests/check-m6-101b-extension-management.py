@@ -21,7 +21,8 @@ assert "manifest.publisherKeyId == fingerprint" in inspector
 assert "extensionPluginImportRequestCode = 3504" in ui
 assert "requestExtensionPluginImport()" in ui and "handleExtensionPluginImport(data)" in ui
 assert "ExtensionPluginManagementPanel(this, extensionPackageStore).show(" in ui
-assert "运行状态：仅注册能力，尚未开放执行" in panel
+assert "ui.pluginCard(" in panel and "RexMeeDialogs.options(activity, manifest.name," in panel
+assert "store.setEnabled(manifest.id, !item.enabled)" in panel and "store.uninstall(manifest.id)" in panel
 assert "installsDisablesByDefaultEnablesUpgradesRollsBackAndRemoves" in unit
 assert "updatesRequireSameSigningKeyAndVersionMonotonicity" in unit
 assert "interruptedStagingDoesNotPromoteUncommittedPlugin" in unit

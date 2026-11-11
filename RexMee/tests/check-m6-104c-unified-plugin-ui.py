@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""M6-104C: UI-ICON-01 card consistency, overflow operations, old state paths."""
+from pathlib import Path
+import re
+root = Path(__file__).resolve().parents[1]
+code = root / "app/src/main/java/com/rexmee/app/ui"
+main = (code / "MainActivity.kt").read_text()
+hub = (code / "HubWidgets.kt").read_text()
+ext = (code / "ExtensionPluginManagementPanel.kt").read_text()
+gradle = (root / "app/build.gradle.kts").read_text()
+workflow = (root.parent / ".github/workflows/build.yml").read_text()
+standard = (root.parent / "docs/UI-ICON-SYSTEM.md").read_text()
+assert "Google Material Symbols Outlined" in standard and "48×48dp" in standard
+assert "fun pluginCard(" in hub
+card = hub.split("fun pluginCard(", 1)[1].split("fun backAction(", 1)[0]
+for token in ["panel()", "setOnClickListener { onActions() }", "R.drawable.ms_more_horiz",
+              "px(48)", "px(24)", 'caption("v" + version)',
+              '"已启用" else "未启用"', "colors.accent", "contentDescription"]:
+    assert token in card, token
+manager = main.split("private fun showSourcePluginManagement()", 1)[1].split(
+    "private fun driveHomeItems()", 1)[0]
+for token in ["showUnifiedPluginOverview(ui)", "showSitePluginManager(ui)",
+              "showDrivePluginManager(ui)", "ExtensionPluginManagementPanel(this, extensionPackageStore).show(",
+              "showUnifiedPluginImportMenu()", "requestSitePluginImport()",
+              "requestDrivePluginImport(fromPluginManager = true)",
+              "requestExtensionPluginImport()"]:
+    assert token in manager, token
+assert manager.count('ui.action("导入插件")') == 1
+assert "兼容索引实时读取原有插件" not in manager
+assert 'panel.addView(ui.caption(plugin.name + " · v"' not in manager
+drive = main.split("private fun showDrivePluginManager(ui: HubWidgets)", 1)[1].split(
+    "private fun showSitePluginManager(ui: HubWidgets)", 1)[0]
+source = main.split("private fun showSitePluginManager(ui: HubWidgets)", 1)[1].split(
+    "private fun addWebsiteDialog(kind: AccountKind)", 1)[0]
+for token in ["ui.pluginCard(", "R.drawable.ms_cloud", "showDrivePluginActions",
+              "drivePluginStore.setEnabled(id, !enabled)", "drivePluginStore.setAdded(id, !added)",
+              "RexMeeDialogs.options(this, spec.name, labels.toTypedArray())"]:
+    assert token in drive, token
+for token in ["ui.pluginCard(", "R.drawable.ms_language", "showSitePluginActions",
+              "sitePluginStore.resetBuiltinRules(", "sitePluginStore.setEnabled(",
+              "sitePluginStore.uninstall(", "sitePluginStore.rollback(",
+              "onSitePluginChanged(", "RexMeeDialogs.options(this, spec.name, labels.toTypedArray())"]:
+    assert token in source, token
+for text in ["能力：WEB_LOGIN", "已添加至网盘首页", "尚未添加至网盘首页",
+             'ui.action("卸载")', 'ui.action("导入插件")', 'ui.action("登录 / 授权")']:
+    assert text not in drive + source, text
+extui = ext.split("fun show(", 1)[1].split("private fun showMediaTool(", 1)[0]
+for token in ["ui.pluginCard(", "R.drawable.ms_image", "R.drawable.ms_code",
+              "R.drawable.ms_graphic_eq", "R.drawable.ms_rule_folder",
+              "showMediaTool(", "showWasmTool(", "store.setEnabled(",
+              "store.uninstall(", "store.rollback(",
+              "RexMeeDialogs.options(activity, manifest.name,"]:
+    assert token in extui, token
+for forbidden in ["panel.addView(ui.caption(", "声明能力：", "发布者公钥指纹", "运行状态：",
+                  'ui.action("卸载")', 'ui.action("回退上一版', "真实媒体识别由 RexMee"]:
+    assert forbidden not in extui, forbidden
+for token in ['versionCode = 176', 'versionName = "0.7.39-m6-104c-unified-plugin-ui"']:
+    assert token in gradle, token
+assert "python3 tests/check-m6-104c-unified-plugin-ui.py" in workflow
+assert "REXMEE_CERT_SHA256" in workflow
+print("PASS M6-104C: compact Material plugin cards, one import, actual overflow actions, no redundant paragraphs")

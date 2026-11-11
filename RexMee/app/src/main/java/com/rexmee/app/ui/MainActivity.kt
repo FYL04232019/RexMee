@@ -1504,7 +1504,6 @@ class MainActivity : Activity() {
         showDrivePluginManager(ui)
         ExtensionPluginManagementPanel(this, extensionPackageStore).show(
             content, ui,
-            importPackage = { requestExtensionPluginImport() },
             refresh = { showSourcePluginManagement() },
             showError = { notice(it) }
         )
@@ -1516,48 +1515,57 @@ class MainActivity : Activity() {
             
             legacy.forEach { record ->
                 val panel = ui.panel()
-                panel.addView(ui.threadLabel(record.name))
-                panel.addView(ui.caption(record.endpoint))
-                panel.addView(ui.action("删除旧配置") { confirmDelete(record) },
-                    LinearLayout.LayoutParams(-1, dp(48)))
-                content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                val line = ui.row()
+                line.addView(ui.threadLabel(record.name), LinearLayout.LayoutParams(0, -2, 1f))
+                line.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz,
+                    record.name + " · 更多操作") {
+                    RexMeeDialogs.options(this, record.name, arrayOf("删除旧配置")) { _ ->
+                        confirmDelete(record)
+                    }
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                panel.addView(line)
+                content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(10)
+                })
             }
         }
     }
 
-    /**
-     * U1: one live read-only view over site, drive and signed extension stores.
-     * Existing store writers and all business actions stay untouched.
-     */
+    /** U1 catalog remains read-only; M6-104C renders only useful aggregate counts. */
     private fun showUnifiedPluginOverview(ui: HubWidgets) {
         val catalog = com.rexmee.app.storage.UnifiedPluginCatalog(
             sitePluginStore, drivePluginStore, extensionPackageStore
         ).snapshot()
         val entries = catalog.all()
         val panel = ui.panel()
-        panel.addView(ui.subheading("全部插件 · " + entries.size))
-        val categories = listOf(
+        val header = ui.row()
+        header.addView(ui.subheading("全部插件 · " + entries.size),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(ui.action("导入插件") { showUnifiedPluginImportMenu() },
+            LinearLayout.LayoutParams(-2, dp(46)))
+        panel.addView(header)
+        val families = listOf(
             com.rexmee.app.core.plugins.PluginFamily.SITE to "站点",
             com.rexmee.app.core.plugins.PluginFamily.DRIVE to "网盘",
             com.rexmee.app.core.plugins.PluginFamily.EXTENSION to "扩展"
         )
-        categories.forEach { (family, label) ->
-            val items = catalog.byCategory(family)
-            panel.addView(ui.caption(label + " · " + items.size + " 个").apply {
-                setPadding(0, dp(10), 0, dp(4))
-            })
-            items.forEach { plugin ->
-                val state = if (plugin.enabled) "已启用" else "未启用"
-                panel.addView(ui.caption(plugin.name + " · v" + plugin.version +
-                    " · " + state + (if (plugin.builtIn) " · 内置" else "")))
-            }
-        }
-        panel.addView(ui.caption(
-            "兼容索引实时读取原有插件；具体安装和管理操作暂沿用下方现有入口。"
-        ).apply { setPadding(0, dp(10), 0, 0) })
+        panel.addView(ui.caption(families.joinToString(" · ") { (family, name) ->
+            name + " " + catalog.byCategory(family).size
+        }).apply { setPadding(0, dp(8), 0, 0) })
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(10); bottomMargin = dp(12)
         })
+    }
+
+    private fun showUnifiedPluginImportMenu() {
+        RexMeeDialogs.options(this, "导入插件",
+            arrayOf("来源插件", "网盘插件", "扩展插件")) { choice ->
+            when (choice) {
+                0 -> requestSitePluginImport()
+                1 -> requestDrivePluginImport(fromPluginManager = true)
+                2 -> requestExtensionPluginImport()
+            }
+        }
     }
 
     /** M6-02A: only added drives appear here. The plugin registry is not the home list. */
@@ -2200,134 +2208,117 @@ class MainActivity : Activity() {
     }
 
 
-    /** M6-104B: real drive management cards, rather than a count-only overview. */
+    /** M6-104C: drive operations live in the same 3-dot menu as source cards. */
     private fun showDrivePluginManager(ui: HubWidgets) {
-        val title = ui.row()
-        title.addView(ui.subheading("网盘插件"), LinearLayout.LayoutParams(0, -2, 1f))
-        title.addView(ui.action("导入插件") {
-            requestDrivePluginImport(fromPluginManager = true)
-        }, LinearLayout.LayoutParams(-2, dp(46)))
-        content.addView(title, LinearLayout.LayoutParams(-1, dp(58)))
-
+        content.addView(ui.subheading("网盘插件"),
+            LinearLayout.LayoutParams(-1, dp(48)))
         val added = drivePluginStore.addedIds()
         drivePluginStore.all().forEach { spec ->
             val enabled = drivePluginStore.isEnabled(spec.id)
-            val card = ui.panel()
-            val row = ui.row()
-            row.addView(ui.threadLabel(spec.name), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(ui.pill(if (enabled) "已启用" else "未启用", enabled))
-            card.addView(row)
-            card.addView(ui.caption(spec.id + " · v" + spec.version + " · " + spec.baseUrl).apply {
-                setPadding(0, dp(6), 0, dp(6))
-            })
-            card.addView(ui.caption(
-                "能力：WEB_LOGIN（官方网页登录，不代表网盘文件操作已授权）"
-            ))
-            card.addView(ui.caption(if (spec.id in added)
-                "已添加至网盘首页" else "尚未添加至网盘首页"))
+            content.addView(ui.pluginCard(spec.name, spec.version, enabled,
+                com.rexmee.app.R.drawable.ms_cloud) {
+                showDrivePluginActions(spec.id)
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }
+    }
 
-            val actions = ui.row()
-            actions.addView(ui.action(if (enabled) "停用" else "启用") {
-                try {
-                    drivePluginStore.setEnabled(spec.id, !enabled)
-                    showSourcePluginManagement()
-                } catch (e: Exception) {
-                    notice(e.message ?: "网盘插件状态更新失败")
-                }
-            }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(8) })
-            actions.addView(ui.action(if (spec.id in added) "从首页移除" else "添加到首页") {
-                try {
-                    drivePluginStore.setAdded(spec.id, spec.id !in added)
-                    showSourcePluginManagement()
-                } catch (e: Exception) {
-                    notice(e.message ?: "网盘首页状态更新失败")
-                }
-            }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            card.addView(actions, LinearLayout.LayoutParams(-1, dp(48)).apply {
-                topMargin = dp(10)
-            })
-            content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(10)
-            })
+    private fun showDrivePluginActions(id: String) {
+        val spec = drivePluginStore.find(id) ?: return
+        val enabled = drivePluginStore.isEnabled(id)
+        val added = id in drivePluginStore.addedIds()
+        val labels = mutableListOf<String>()
+        val tasks = mutableListOf<() -> Unit>()
+        fun add(label: String, action: () -> Unit) { labels += label; tasks += action }
+        add(if (enabled) "停用插件" else "启用插件") {
+            try {
+                drivePluginStore.setEnabled(id, !enabled)
+                showSourcePluginManagement()
+            } catch (e: Exception) { notice(e.message ?: "网盘插件状态更新失败") }
+        }
+        add(if (added) "从网盘首页移除" else "添加到网盘首页") {
+            try {
+                drivePluginStore.setAdded(id, !added)
+                showSourcePluginManagement()
+            } catch (e: Exception) { notice(e.message ?: "网盘首页状态更新失败") }
+        }
+        RexMeeDialogs.options(this, spec.name, labels.toTypedArray()) { choice ->
+            tasks[choice]()
         }
     }
 
     private fun showSitePluginManager(ui: HubWidgets) {
         val registry = sitePluginStore.registry()
-        val title = ui.row()
-        title.addView(ui.subheading("来源插件"), LinearLayout.LayoutParams(0, -2, 1f))
-        title.addView(ui.action("导入插件") { requestSitePluginImport() },
-            LinearLayout.LayoutParams(-2, dp(46)))
-        content.addView(title, LinearLayout.LayoutParams(-1, dp(58)))
-        
+        content.addView(ui.subheading("来源插件"),
+            LinearLayout.LayoutParams(-1, dp(48)))
         registry.all().forEach { spec ->
-            val card = ui.panel()
-            val row = ui.row()
-            row.addView(ui.threadLabel(spec.name), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(ui.pill(when {
-                spec.builtin -> "内置插件"
-                registry.isEnabled(spec.id) -> "已启用"
-                else -> "未启用"
-            }))
-            card.addView(row)
-            card.addView(ui.caption("${spec.id} · v${spec.version} · ${spec.baseUrl}").apply {
-                setPadding(0, dp(6), 0, dp(8))
-            })
-            val health = sitePluginRuntime.health(spec.id)
-            if (health.lastError != null) card.addView(ui.caption(health.summary))
-            val actions = ui.row()
-            actions.addView(ui.action("登录 / 授权") { showSourceAuthentication(spec.name, spec.baseUrl) },
-                LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
-            if (spec.builtin) {
-                actions.addView(ui.action("恢复内置规则") {
-                    try { sitePluginStore.resetBuiltinRules(spec.id); onSitePluginChanged(spec.id); showTab(RexMeeDestinations.SOURCES) }
-                    catch (e: Exception) { notice(e.message ?: "恢复失败") }
-                }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
-                actions.addView(ui.action("前往搜索", true) {
-                    activeSearchPluginId = spec.id
-                    discoveryMode = false
-                    showTab(RexMeeDestinations.SEARCH)
-                }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            } else {
-                actions.addView(ui.action(if (registry.isEnabled(spec.id)) "停用" else "启用") {
+            content.addView(ui.pluginCard(spec.name, spec.version,
+                registry.isEnabled(spec.id), com.rexmee.app.R.drawable.ms_language) {
+                showSitePluginActions(spec.id)
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }
+    }
+
+    private fun showSitePluginActions(id: String) {
+        val registry = sitePluginStore.registry()
+        val spec = registry.find(id) ?: return
+        val labels = mutableListOf<String>()
+        val tasks = mutableListOf<() -> Unit>()
+        fun add(label: String, action: () -> Unit) { labels += label; tasks += action }
+
+        add("登录 / 授权") { showSourceAuthentication(spec.name, spec.baseUrl) }
+        if (registry.isEnabled(spec.id) &&
+            com.rexmee.app.core.SitePluginAction.SEARCH in sitePluginRuntime.supported(spec.id)) {
+            add("前往搜索") {
+                activeSearchPluginId = spec.id
+                discoveryMode = false
+                showTab(RexMeeDestinations.SEARCH)
+            }
+        }
+        if (spec.builtin) {
+            add("恢复内置规则") {
+                try {
+                    sitePluginStore.resetBuiltinRules(spec.id)
+                    onSitePluginChanged(spec.id)
+                    showSourcePluginManagement()
+                } catch (e: Exception) { notice(e.message ?: "恢复失败") }
+            }
+        } else {
+            add(if (registry.isEnabled(spec.id)) "停用插件" else "启用插件") {
+                try {
+                    sitePluginStore.setEnabled(spec.id, !registry.isEnabled(spec.id))
+                    onSitePluginChanged(spec.id)
+                    showSourcePluginManagement()
+                } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
+            }
+            add("卸载插件") {
+                RexMeeAlertBuilder(this).setTitle("卸载来源插件")
+                    .setMessage("卸载 " + spec.name + " 的本地插件配置？不会清除网站 Cookie 和收藏网址。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("卸载") { _, _ ->
+                        try {
+                            sitePluginStore.uninstall(spec.id)
+                            onSitePluginChanged(spec.id)
+                            showSourcePluginManagement()
+                        } catch (e: Exception) { notice(e.message ?: "卸载失败") }
+                    }.show()
+            }
+        }
+        val previous = sitePluginStore.rollbackVersion(spec.id)
+        if (previous != null) add("回退插件 · v" + previous) {
+            RexMeeAlertBuilder(this).setTitle("回退插件版本")
+                .setMessage("将 " + spec.name + " 回退到 v" + previous +
+                    "？保留网站 Cookie 和启用状态。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认回退") { _, _ ->
                     try {
-                        sitePluginStore.setEnabled(spec.id, !registry.isEnabled(spec.id))
+                        sitePluginStore.rollback(spec.id)
                         onSitePluginChanged(spec.id)
-                        showTab(RexMeeDestinations.SOURCES)
-                    } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
-                }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
-                actions.addView(ui.action("卸载") {
-                    RexMeeAlertBuilder(this)
-                        .setTitle("卸载来源插件")
-                        .setMessage("卸载 ${spec.name} 的本地插件配置？不会清除网站 Cookie 和收藏网址。")
-                        .setNegativeButton("取消", null)
-                        .setPositiveButton("卸载") { _, _ ->
-                            try {
-                                sitePluginStore.uninstall(spec.id)
-                                onSitePluginChanged(spec.id)
-                                showTab(RexMeeDestinations.SOURCES)
-                            } catch (e: Exception) { notice(e.message ?: "卸载失败") }
-                        }.show()
-                }, LinearLayout.LayoutParams(0, dp(48), 1f))
-            }
-            card.addView(actions, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
-            val previousVersion = sitePluginStore.rollbackVersion(spec.id)
-            if (previousVersion != null) {
-                card.addView(ui.action("回退上一版 · v$previousVersion") {
-                    RexMeeAlertBuilder(this)
-                        .setTitle("回退插件版本")
-                        .setMessage("将 ${spec.name} 从 v${spec.version} 回退到 v$previousVersion？保留网站 Cookie 和启用状态。")
-                        .setNegativeButton("取消", null)
-                        .setPositiveButton("确认回退") { _, _ ->
-                            try {
-                                sitePluginStore.rollback(spec.id)
-                                onSitePluginChanged(spec.id)
-                                showTab(RexMeeDestinations.SOURCES)
-                            } catch (e: Exception) { notice(e.message ?: "插件回退失败") }
-                        }.show()
-                }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-            }
-            content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+                        showSourcePluginManagement()
+                    } catch (e: Exception) { notice(e.message ?: "插件回退失败") }
+                }.show()
+        }
+        RexMeeDialogs.options(this, spec.name, labels.toTypedArray()) { choice ->
+            tasks[choice]()
         }
     }
 

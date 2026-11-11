@@ -19,15 +19,21 @@ for token in [
     'drivePluginStore.all().forEach { spec ->',
     'drivePluginStore.isEnabled(spec.id)',
     'drivePluginStore.addedIds()',
-    'ui.threadLabel(spec.name)',
-    'spec.id + " · v" + spec.version + " · " + spec.baseUrl',
-    'WEB_LOGIN',
-    'drivePluginStore.setEnabled(spec.id, !enabled)',
-    'drivePluginStore.setAdded(spec.id, spec.id !in added)',
-    'showSourcePluginManagement()',
-    'requestDrivePluginImport(fromPluginManager = true)',
+    'ui.pluginCard(spec.name, spec.version, enabled,',
+    'showDrivePluginActions(spec.id)',
+    'com.rexmee.app.R.drawable.ms_cloud',
 ]:
     assert token in panel, token
+menu = activity.split("private fun showDrivePluginActions(id: String)", 1)[1].split(
+    "private fun showSitePluginManager(ui: HubWidgets)", 1)[0]
+for token in [
+    'drivePluginStore.setEnabled(id, !enabled)',
+    'drivePluginStore.setAdded(id, !added)',
+    'showSourcePluginManagement()',
+    'RexMeeDialogs.options(this, spec.name, labels.toTypedArray())',
+]:
+    assert token in menu, token
+assert 'requestDrivePluginImport(fromPluginManager = true)' in activity
 assert 'driveImportFromPluginManager = fromPluginManager' in activity
 assert 'if (fromPluginManager) showSourcePluginManagement()' in activity
 assert 'else driveImportFromPluginManager = false' in activity
@@ -37,8 +43,8 @@ for token in ['fun all(): List<DrivePluginSpec>', 'fun isEnabled(id: String)',
 assert "CookieManager.getInstance().removeAllCookies" not in panel
 assert "QuarkNativeBrowserPanel" in activity
 assert "quarkDesktopOnly = quarkDesktopOnly" in activity
-assert 'versionCode = 175' in gradle
-assert 'versionName = "0.7.38-m6-104b-drive-plugin-management"' in gradle
+assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 175
+assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert "REXMEE_CERT_SHA256" in workflow
 assert "python3 tests/check-m6-104b-drive-plugin-management.py" in workflow
 print("PASS M6-104B: drive plugin cards and controls, import return, legacy flows unchanged")
