@@ -71,10 +71,15 @@ internal class ExtensionPluginManagementPanel(
                     it.version == 1 && it.entry == "inspectStream"
             }
             val isWasm = manifest.runtimeType == "wasm"
+            val isTmdb = manifest.id ==
+                com.rexmee.app.core.extensions.MetadataPluginPolicy.PLUGIN_ID &&
+                manifest.capabilities.any { it.id == "metadata.movie.search" }
             panel.addView(ui.caption(if (isWasm)
                 "运行状态：独立 Wasm 算法（隔离进程，只读 i32 测试能力）"
                 else if (hasStream)
                 "运行状态：可读取主动选择文件的媒体轨道信息（只读）"
+                else if (isTmdb)
+                "运行状态：TMDB 元数据接口由宿主代执行，供发现、Library、Media 与刮削调用"
                 else if (hasParse || hasSuggest)
                 "运行状态：文件名能力可用（只读，不读取媒体码流）"
                 else "运行状态：仅注册能力，尚未开放执行").apply {
@@ -86,6 +91,12 @@ internal class ExtensionPluginManagementPanel(
                 }, LinearLayout.LayoutParams(-1, dp(48)).apply {
                     topMargin = dp(8)
                 })
+            }
+            if (isTmdb) {
+                panel.addView(ui.caption(
+                    "TMDB 凭据仍由 RexMee 保存。停用插件即停用所有 TMDB 数据调用；" +
+                        "不会清除原有电影绑定或改变云端文件。"
+                ))
             }
             if (item.enabled && hasStream) {
                 panel.addView(ui.caption(
