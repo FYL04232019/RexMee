@@ -222,7 +222,17 @@ jobs:
           cp "$RUNNER_TEMP/rexmee-signature-report.txt" "dist/RexMee-${VERSION_NAME}-SIGNATURE.txt"
           (cd dist && sha256sum "RexMee-${VERSION_NAME}.apk" > "RexMee-${VERSION_NAME}-SHA256SUMS.txt")
 
-      - name: Upload signed Release APK only
+      - name: Build signed M6-101D sample Wasm plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Demo publisher key is temporary, shared by the 1.0 and 1.1
+          # samples in THIS release only, never the RexMee APK signing key.
+          python3 tools/build_m6101d_wasm_demo.py dist
+          test -s dist/M6-101D-WasmDemo-1.0.0.rxp
+          test -s dist/M6-101D-WasmDemo-1.1.0.rxp
+
+      - name: Upload signed Release APK and demo .rxp packages
         uses: actions/upload-artifact@v4
         with:
           name: RexMee-${{ env.VERSION_NAME }}
@@ -242,10 +252,11 @@ jobs:
           fi
           gh release create dev-latest \
             dist/*.apk \
+            dist/*.rxp \
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M1 development Release from ${GITHUB_SHA}. Not yet product-accepted." \
+            --notes "Signed RexMee M6-101D development Release from ${GITHUB_SHA}. NOT YET PRODUCT-ACCEPTED. WasmDemo sample .rxp publisher key is ephemeral per release: install v1.0 and upgrade to v1.1 ONLY using assets in this same release." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"

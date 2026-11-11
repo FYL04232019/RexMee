@@ -22,7 +22,9 @@ data class ExtensionManifest(
     val hostApiMax: Int,
     val rulesPath: String,
     val capabilities: List<ExtensionCapability>,
-    val permissions: ExtensionPermissions
+    val permissions: ExtensionPermissions,
+    val runtimeType: String = "declarative",
+    val modulePath: String = ""
 ) {
     fun supportsHost(api: Int): Boolean = api in hostApiMin..hostApiMax
 
@@ -32,8 +34,8 @@ data class ExtensionManifest(
 }
 
 /**
- * Data-only manifest decoder. APK DEX/JAR/native modules, wasm, and privileged
- * extension execution are intentionally NOT supported by M6-101A.
+ * Strict declarative or bounded M6-101D Wasm manifest decoder.
+ * No DEX/JAR/native executables or privileged host APIs.
  * Parsing a manifest does not authenticate its claimed publisherKeyId.
  */
 object ExtensionManifestParser {
@@ -75,11 +77,26 @@ object ExtensionManifestParser {
         require(min in 1..10000 && max in min..10000) { "Host API 范围无效" }
 
         val runtime = root.getJSONObject("runtime")
-        // A read-only evaluator is the only declared runtime in 101A.
-        runtime.exactKeys(setOf("type", "rulesPath"))
-        require(runtime.strictString("type") == "declarative") { "尚未支持执行型插件" }
-        val rulesPath = runtime.strictString("rulesPath")
-        require(rulePath.matches(rulesPath)) { "规则路径无效" }
+        val runtimeType = runtime.strictString("type")
+        val rulesPath: String
+        val modulePath: String
+        when (runtimeType) {
+            "declarative" -> {
+                runtime.exactKeys(setOf("type", "rulesPath"))
+                rulesPath = runtime.strictString("rulesPath")
+                require(rulePath.matches(rulesPath)) { "规则路径无效" }
+                modulePath = ""
+            }
+            "wasm" -> {
+                // First executable ABI is intentionally tiny: one import-free
+                // i32 binary function, no filesystem/network/cloud API surface.
+                runtime.exactKeys(setOf("type", "modulePath"))
+                modulePath = runtime.strictString("modulePath")
+                require(modulePath == "modules/main.wasm") { "Wasm 模块路径不支持" }
+                rulesPath = ""
+            }
+            else -> throw IllegalArgumentException("不支持的扩展执行格式")
+        }
 
         val caps = root.getJSONArray("capabilities")
         require(caps.length() in 1..32) { "扩展能力数量无效" }
@@ -92,6 +109,12 @@ object ExtensionManifestParser {
             require(capabilityId.matches(capId) && capId.length <= 96) { "能力 ID 无效" }
             require(capVersion in 1..1000 && token.matches(entry)) { "能力接口无效" }
             ExtensionCapability(capId, capVersion, entry)
+        }
+        if (runtimeType == "wasm") {
+            require(capabilities.size == 1 && capabilities[0].id == "compute.i32.binary" &&
+                capabilities[0].version == 1 && capabilities[0].entry == "add") {
+                "Wasm 扩展仅支持 compute.i32.binary@1（add）"
+            }
         }
         require(capabilities.map { it.id }.distinct().size == capabilities.size) {
             "同一插件不能重复声明能力"
@@ -112,7 +135,8 @@ object ExtensionManifestParser {
             "声明式扩展协议暂不支持外部权限"
         }
         return ExtensionManifest(id, name, version, publisher, min, max,
-            rulesPath, capabilities, ExtensionPermissions(networkDomains, mediaBytes, cloudWrite))
+            rulesPath, capabilities, ExtensionPermissions(networkDomains, mediaBytes, cloudWrite),
+            runtimeType, modulePath)
     }
 
     private fun JSONObject.exactKeys(expected: Set<String>) {

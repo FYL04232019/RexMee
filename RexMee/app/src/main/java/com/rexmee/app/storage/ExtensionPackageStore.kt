@@ -30,6 +30,13 @@ data class InstalledExtension(
     val packageHash: String
 )
 
+data class VerifiedWasmSnapshot(
+    val pluginId: String,
+    val pluginVersion: String,
+    val packageHash: String,
+    val module: ByteArray
+)
+
 class ExtensionPackageStore(private val root: File) {
     private val idPattern = Regex("[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,7}")
     private val hashPattern = Regex("[a-f0-9]{64}")
@@ -221,6 +228,32 @@ class ExtensionPackageStore(private val root: File) {
         require(folder.renameTo(removed)) { "无法移除插件存储入口" }
         // No reference to other plugin states or host cloud/account data.
         removed.deleteRecursively()
+    }
+
+    /**
+     * Snapshot a signed, currently enabled, bound-publisher executable module.
+     * The caller must verify packageHash + enabled status again before showing
+     * a result after a possibly concurrent rollback, upgrade or disable.
+     */
+    @Synchronized fun wasmSnapshot(id: String): VerifiedWasmSnapshot {
+        val state = readState(id) ?: throw IllegalArgumentException("Wasm 插件不存在")
+        require(state.enabled) { "请先启用 Wasm 插件" }
+        val file = objectFile(id, state.active)
+        require(file.isFile && file.length() in 1..ExtensionPackageInspector.MAX_PACKAGE_BYTES.toLong()) {
+            "Wasm 插件文件缺失"
+        }
+        val bytes = file.readBytes()
+        require(ExtensionPackageInspector.sha256(bytes) == state.active) { "Wasm 插件内容变化" }
+        val inspected = ExtensionPackageInspector.inspect(ByteArrayInputStream(bytes))
+        require(inspected.publisherSignatureVerified &&
+            inspected.publisherFingerprint == state.fingerprint &&
+            inspected.manifest.id == id &&
+            inspected.manifest.runtimeType == "wasm" &&
+            inspected.manifest.capabilities.singleOrNull()?.id == "compute.i32.binary") {
+            "Wasm 插件身份、签名或能力验证失败"
+        }
+        return VerifiedWasmSnapshot(id, inspected.manifest.version, state.active,
+            ExtensionPackageInspector.wasmBytes(bytes, inspected))
     }
 
     /**

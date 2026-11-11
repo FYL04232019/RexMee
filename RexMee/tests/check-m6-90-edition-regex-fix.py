@@ -19,6 +19,6 @@ assert 'MediaScrapeNaming.propose(' in ui
 assert 'editionTagDoesNotCrashInitializerAndRemainsStable' in jvm
 assert 'noEditionTagStillPreservesReleaseSuffix' in jvm
 assert 'namedEditionIsPromotedWithoutDroppingCodecOrGroup' in jvm
-assert 'versionCode = 166' in (r/'app/build.gradle.kts').read_text()
-assert 'versionName = "0.7.29-m6-101c-media-intelligence"' in (r/'app/build.gradle.kts').read_text()
+assert 'versionCode = 167' in (r/'app/build.gradle.kts').read_text()
+assert 'versionName = "0.7.30-m6-101d-isolated-wasm"' in (r/'app/build.gradle.kts').read_text()
 print("PASS M6-90: Android-compatible literal braces, no init crash, suffix preservation")
