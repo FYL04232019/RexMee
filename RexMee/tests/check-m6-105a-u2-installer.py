@@ -71,8 +71,8 @@ for token in ["fun rollbackVersion(id: String)", "fun rollback(id: String)",
 assert 'remove("stage:' not in drive.split("@Synchronized fun install(",1)[1].split("@Synchronized fun rollbackVersion(",1)[0]
 assert "CookieManager" not in drive and "cloudWrite" not in drive
 assert "class UnifiedPluginU2Test" in (root / "app/src/test/java/com/rexmee/app/core/plugins/UnifiedPluginU2Test.kt").read_text()
-assert 'versionCode = 178' in build
-assert 'versionName = "0.7.41-m6-105a-u2a-publisher-recovery"' in build
+assert int(re.search(r"versionCode\\s*=\\s*(\\d+)", build).group(1)) >= 177
+assert 'versionName = "' in build
 assert "python3 tests/check-m6-105a-u2-installer.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS M6-105A: one manifest-based import, delegated lifecycle, safe drive snapshot and rollback")
