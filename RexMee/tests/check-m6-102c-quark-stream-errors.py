@@ -11,8 +11,8 @@ main = (src / "ui/MainActivity.kt").read_text()
 signing = (root / "app/build.gradle.kts").read_text()
 tests = (root / "app/src/test/java/com/rexmee/app/core/QuarkMediaStreamLinkTest.kt").read_text()
 
-assert 'versionCode = 172' in signing
-assert 'versionName = "0.7.35-m6-103a-metadata-capability-host"' in signing
+assert 'versionCode = 173' in signing
+assert 'versionName = "0.7.36-m6-103b-tmdb-signed-provider"' in signing
 assert 'applicationId = "com.rexmee.app"' in signing
 assert '网盘不允许读取此文件' not in resolver
 assert 'httpFailureMessage(status, errorBody)' in resolver
