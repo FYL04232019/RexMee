@@ -37,7 +37,7 @@ jobs:
         working-directory: RexMee
         run: |
           cd sandbox-probe/build/outputs/apk
-          find debug androidTest/debug -maxdepth 1 -type f -name '*.apk' -print -exec sha256sum {} \\\;
+          sha256sum debug/*.apk androidTest/debug/*.apk
       - name: Upload M6-101D test-only APKs
         uses: actions/upload-artifact@v4
         with:
