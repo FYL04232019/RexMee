@@ -206,10 +206,41 @@ class ExtensionPlatformM6101BTest {
         val unpinned = pack(key = newPublisher, version = "1.2.0")
         failWith<IllegalArgumentException> { preview(storage, unpinned) }
         val sameVersion = pack(key = newPublisher, version = "1.0.0")
-        // Even when the package is trusted, an identity migration must advance version.
-        val pinnedSameVersion = ExtensionPackageStore(folder,
+        val sameVersionFolder = File(folder, "same-version-recovery")
+        val pinnedSameVersion = ExtensionPackageStore(sameVersionFolder,
             setOf(ExtensionPackageInspector.sha256(sameVersion)))
-        failWith<IllegalArgumentException> { preview(pinnedSameVersion, sameVersion) }
+        pinnedSameVersion.install(preview(pinnedSameVersion, firstBytes), approvePublisher = true)
+        pinnedSameVersion.setEnabled(pluginId, true)
+        val sameProposal = preview(pinnedSameVersion, sameVersion)
+        assertEquals("1.0.0", sameProposal.previousVersion)
+        assertEquals(ExtensionPublisherChange(originalFingerprint, incomingFingerprint),
+            sameProposal.publisherChange)
+        failWith<IllegalArgumentException> {
+            pinnedSameVersion.install(sameProposal, approvePublisher = true)
+        }
+        assertEquals(originalFingerprint, pinnedSameVersion.find(pluginId)?.publisherFingerprint)
+        val migratedSameVersion = pinnedSameVersion.install(sameProposal, approvePublisher = true,
+            approvePublisherChange = true)
+        assertEquals("1.0.0", migratedSameVersion.manifest.version)
+        assertEquals("1.0.0", migratedSameVersion.rollbackVersion)
+        assertEquals(incomingFingerprint, migratedSameVersion.publisherFingerprint)
+        assertTrue(migratedSameVersion.enabled)
+        val sameVersionRestart = ExtensionPackageStore(sameVersionFolder,
+            setOf(ExtensionPackageInspector.sha256(sameVersion)))
+        assertEquals(originalFingerprint, sameVersionRestart.rollback(pluginId).publisherFingerprint)
+        assertEquals("1.0.0", sameVersionRestart.find(pluginId)?.rollbackVersion)
+        assertEquals(incomingFingerprint, sameVersionRestart.rollback(pluginId).publisherFingerprint)
+        assertEquals("1.0.0", sameVersionRestart.find(pluginId)?.rollbackVersion)
+        // Exact replay is idempotent, not a replacement; another signature over
+        // the same-version manifest, even by the new publisher, is still denied.
+        val identical = preview(sameVersionRestart, sameVersion)
+        assertNull(identical.publisherChange)
+        assertEquals(migratedSameVersion.packageHash,
+            sameVersionRestart.install(identical, approvePublisher = false).packageHash)
+        failWith<IllegalArgumentException> {
+            preview(sameVersionRestart, pack(key = newPublisher, version = "1.0.0",
+                rule = """{"tag":"HDTV"}"""))
+        }
 
         val proposal = preview(storage, nextBytes)
         assertEquals(ExtensionPublisherChange(originalFingerprint, incomingFingerprint),

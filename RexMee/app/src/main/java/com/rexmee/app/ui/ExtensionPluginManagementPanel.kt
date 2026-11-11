@@ -94,10 +94,16 @@ internal class ExtensionPluginManagementPanel(
                 }
                 val previous = item.rollbackVersion
                 if (previous != null) {
-                    add("回退插件 · v" + previous) {
-                        RexMeeAlertBuilder(activity).setTitle("回退扩展插件")
-                            .setMessage("将 " + manifest.name + " 从 v" + manifest.version +
-                                " 回退到 v" + previous + "？插件启用状态不变。")
+                    val sameVersion = previous == manifest.version
+                    add(if (sameVersion) "恢复迁移前发行包 · v" + previous
+                        else "回退插件 · v" + previous) {
+                        RexMeeAlertBuilder(activity).setTitle(
+                            if (sameVersion) "恢复迁移前发行包" else "回退扩展插件")
+                            .setMessage(if (sameVersion)
+                                "恢复 " + manifest.name + " 的迁移前发行包（同为 v" +
+                                    previous + "，但签名身份不同）？插件启用状态不变。"
+                                else "将 " + manifest.name + " 从 v" + manifest.version +
+                                    " 回退到 v" + previous + "？插件启用状态不变。")
                             .setNegativeButton("取消", null)
                             .setPositiveButton("确认回退") { _, _ ->
                                 try {
