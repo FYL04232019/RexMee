@@ -10,7 +10,7 @@ workflow = (root.parent / ".github/workflows/build.yml").read_text()
 manager = activity.split("private fun showSourcePluginManagement()", 1)[1].split(
     "private fun showUnifiedPluginOverview", 1)[0]
 assert manager.index("showSitePluginManager(ui)") < manager.index("showDrivePluginManager(ui)") < manager.index(
-    "ExtensionPluginManagementPanel(this, extensionPackageStore).show(")
+    "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()).show(")
 assert activity.count("private fun showDrivePluginManager(ui: HubWidgets)") == 1
 panel = activity.split("private fun showDrivePluginManager(ui: HubWidgets)", 1)[1].split(
     "private fun showSitePluginManager(ui: HubWidgets)", 1)[0]
@@ -27,13 +27,13 @@ for token in [
 menu = activity.split("private fun showDrivePluginActions(id: String)", 1)[1].split(
     "private fun showSitePluginManager(ui: HubWidgets)", 1)[0]
 for token in [
-    'drivePluginStore.setEnabled(id, !enabled)',
-    'drivePluginStore.setAdded(id, !added)',
+    'manager.setEnabled(PluginFamily.DRIVE, id, !enabled)',
+    'manager.setDriveHomeAdded(id, !added)',
     'showSourcePluginManagement()',
     'RexMeeDialogs.options(this, spec.name, labels.toTypedArray())',
 ]:
     assert token in menu, token
-assert 'requestDrivePluginImport(fromPluginManager = true)' in activity
+assert 'requestUnifiedPluginImport()' in activity
 assert 'driveImportFromPluginManager = fromPluginManager' in activity
 assert 'if (fromPluginManager) showSourcePluginManagement()' in activity
 assert 'else driveImportFromPluginManager = false' in activity
