@@ -1,0 +1,220 @@
+package com.rexmee.app.core.plugins
+
+import java.util.concurrent.atomic.AtomicLong
+
+/** U3: permissions are issued by RexMee host code, never loaded from a .rxp manifest. */
+enum class HostPermission {
+    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN,
+    METADATA_HOST_READ, LOCAL_FILENAME_RULES, SELECTED_MEDIA_READ, ISOLATED_WASM
+}
+
+enum class HostDispatchError {
+    NO_PROVIDER, AMBIGUOUS_PROVIDER, ABI_MISMATCH, NOT_ENABLED,
+    UNSUPPORTED, PERMISSION_DENIED, UNVERIFIED, STALE, TIMEOUT, INVALID_OUTPUT
+}
+
+class HostDispatchException(val code: HostDispatchError, reason: String) :
+    IllegalArgumentException(reason)
+
+/**
+ * Host-owned, closed route table. An extension's declaration can never create
+ * a new host capability, network permission, cookie access or cloud write.
+ */
+object HostCapabilityPolicy {
+    private val site = mapOf(
+        "site.page.open" to HostPermission.SITE_BROWSE,
+        "site.search.navigate" to HostPermission.SITE_BROWSE,
+        "site.search.results" to HostPermission.SITE_BROWSE,
+        "site.thread.inspect" to HostPermission.SITE_BROWSE,
+        "site.share.extract" to HostPermission.SITE_BROWSE,
+        "site.thread.reply" to HostPermission.SITE_REPLY
+    )
+    private val drive = mapOf("drive.website.login" to HostPermission.DRIVE_WEB_LOGIN)
+    private val extension = mapOf(
+        "metadata.catalog.discover" to HostPermission.METADATA_HOST_READ,
+        "metadata.movie.search" to HostPermission.METADATA_HOST_READ,
+        "metadata.movie.detail" to HostPermission.METADATA_HOST_READ,
+        "metadata.movie.titles" to HostPermission.METADATA_HOST_READ,
+        "metadata.movie.images" to HostPermission.METADATA_HOST_READ,
+        "metadata.image.download" to HostPermission.METADATA_HOST_READ,
+        "media.filename.parse" to HostPermission.LOCAL_FILENAME_RULES,
+        "media.naming.suggest" to HostPermission.LOCAL_FILENAME_RULES,
+        "media.stream.inspect" to HostPermission.SELECTED_MEDIA_READ,
+        "compute.i32.binary" to HostPermission.ISOLATED_WASM
+    )
+
+    fun permission(family: PluginFamily, capability: UnifiedPluginCapability): HostPermission? {
+        if (capability.apiVersion != 1) return null
+        return when (family) {
+            PluginFamily.SITE -> site[capability.id]
+            PluginFamily.DRIVE -> drive[capability.id]
+            PluginFamily.EXTENSION -> extension[capability.id]
+        }
+    }
+
+    /** Every network login, post, selected media inspection or Wasm execution needs a gesture. */
+    fun requiresGesture(permission: HostPermission): Boolean = permission in setOf(
+        HostPermission.SITE_REPLY, HostPermission.DRIVE_WEB_LOGIN,
+        HostPermission.SELECTED_MEDIA_READ, HostPermission.ISOLATED_WASM
+    )
+}
+
+data class HostCapabilityRequest(
+    val capability: UnifiedPluginCapability,
+    /** Explicit ID is required whenever more than one enabled provider exists. */
+    val providerKey: String? = null,
+    /** Granted by the trusted call site, not by plugin manifest permissions. */
+    val hostPermissions: Set<HostPermission> = emptySet(),
+    val userInitiated: Boolean = false,
+    val timeoutMillis: Long = 120_000L
+)
+
+data class HostInvocationTicket(
+    val requestId: Long,
+    val capability: UnifiedPluginCapability,
+    val providerKey: String,
+    val version: String,
+    val publisherFingerprint: String?,
+    val packageEvidence: String?,
+    val permission: HostPermission,
+    val epoch: Long,
+    val startNanos: Long,
+    val timeoutNanos: Long
+)
+
+data class HostCapabilityState(
+    val declared: Boolean,
+    val supported: Boolean,
+    val enabled: Boolean,
+    val callable: Boolean
+)
+
+/**
+ * One admission / completion gate around existing trusted adapters.
+ * It NEVER executes data from a plugin itself. SitePluginRuntime/WebView,
+ * existing Drive WEB_LOGIN, TMDB host delegation, declarative media and
+ * isolated Wasm keep their own narrower validation and cancellation logic.
+ */
+class HostCapabilityDispatcher(
+    private val registry: () -> UnifiedPluginRegistry,
+    private val verifiedEvidence: (UnifiedPluginEntry) -> String? = { null },
+    private val clock: () -> Long = System::nanoTime
+) {
+    private val sequence = AtomicLong()
+    private val epochs = mutableMapOf<String, Long>()
+    private val pending = mutableSetOf<Long>()
+    private val hexHash = Regex("[a-f0-9]{64}")
+
+    /** An enabled declaration is not sufficient; host support and proof are independent. */
+    fun state(providerKey: String, capability: UnifiedPluginCapability): HostCapabilityState {
+        val entry = registry().all().find { it.registryKey == providerKey }
+            ?: return HostCapabilityState(false, false, false, false)
+        val declared = capability in entry.capabilities
+        val supported = declared && HostCapabilityPolicy.permission(entry.family, capability) != null
+        val enabled = supported && entry.enabled
+        val verified = entry.family != PluginFamily.EXTENSION ||
+            verifiedEvidence(entry)?.matches(hexHash) == true
+        return HostCapabilityState(declared, supported, enabled, enabled && verified)
+    }
+
+    /** Only an existing, verified provider can authorize a known host adapter route. */
+    fun authorize(request: HostCapabilityRequest): UnifiedPluginEntry {
+        require(request.timeoutMillis in 100L..600_000L) { "插件调用超时范围无效" }
+        val values = registry()
+        val declared = values.declaredProviders(request.capability.id, request.capability.apiVersion)
+        if (declared.isEmpty()) {
+            val otherVersion = values.all().any { entry -> entry.capabilities.any {
+                it.id == request.capability.id
+            } }
+            fail(if (otherVersion) HostDispatchError.ABI_MISMATCH else HostDispatchError.NO_PROVIDER,
+                if (otherVersion) "插件能力协议版本不匹配" else "没有提供此能力的插件")
+        }
+        val entry = if (request.providerKey != null) {
+            declared.find { it.registryKey == request.providerKey }
+                ?: fail(HostDispatchError.NO_PROVIDER, "指定插件未声明该能力")
+        } else {
+            val enabled = declared.filter { it.enabled }
+            if (enabled.size != 1) fail(
+                if (enabled.size > 1) HostDispatchError.AMBIGUOUS_PROVIDER else HostDispatchError.NOT_ENABLED,
+                if (enabled.size > 1) "需要明确选择能力提供者" else "没有已启用的能力提供者"
+            )
+            enabled.single()
+        }
+        if (!entry.enabled) fail(HostDispatchError.NOT_ENABLED, "插件未启用")
+        val permission = HostCapabilityPolicy.permission(entry.family, request.capability)
+            ?: fail(HostDispatchError.UNSUPPORTED, "宿主不支持该插件能力")
+        if (permission !in request.hostPermissions ||
+            HostCapabilityPolicy.requiresGesture(permission) && !request.userInitiated) {
+            fail(HostDispatchError.PERMISSION_DENIED, "该插件操作缺少宿主授权或用户操作")
+        }
+        if (entry.family == PluginFamily.EXTENSION &&
+            verifiedEvidence(entry)?.matches(hexHash) != true) {
+            fail(HostDispatchError.UNVERIFIED, "扩展插件签名快照不可验证")
+        }
+        return entry
+    }
+
+    @Synchronized fun begin(request: HostCapabilityRequest): HostInvocationTicket {
+        val entry = authorize(request)
+        val id = sequence.incrementAndGet()
+        pending += id
+        return HostInvocationTicket(id, request.capability, entry.registryKey, entry.version,
+            entry.publisherFingerprint, verifiedEvidence(entry),
+            requireNotNull(HostCapabilityPolicy.permission(entry.family, request.capability)),
+            epochs[entry.registryKey] ?: 0L, clock(), request.timeoutMillis * 1_000_000L)
+    }
+
+    /** On disable, upgrade, rollback, delete or context switch invalidate outstanding results. */
+    @Synchronized fun invalidate(providerKey: String) {
+        epochs[providerKey] = (epochs[providerKey] ?: 0L) + 1L
+    }
+
+    @Synchronized fun cancel(ticket: HostInvocationTicket) {
+        pending.remove(ticket.requestId)
+    }
+
+    @Synchronized fun isCurrent(ticket: HostInvocationTicket): Boolean {
+        if (ticket.requestId !in pending) return false
+        val entry = registry().all().find { it.registryKey == ticket.providerKey } ?: return false
+        return entry.enabled && ticket.capability in entry.capabilities &&
+            HostCapabilityPolicy.permission(entry.family, ticket.capability) == ticket.permission &&
+            entry.version == ticket.version &&
+            entry.publisherFingerprint == ticket.publisherFingerprint &&
+            verifiedEvidence(entry) == ticket.packageEvidence &&
+            ticket.epoch == (epochs[ticket.providerKey] ?: 0L)
+    }
+
+    @Synchronized fun <T> complete(ticket: HostInvocationTicket, output: T,
+                                   outputValid: (T) -> Boolean = { true }): T {
+        if (!pending.remove(ticket.requestId)) fail(HostDispatchError.STALE, "插件请求已取消")
+        // Recheck all identity fields AFTER the adapter's work and BEFORE publishing UI data.
+        val entry = registry().all().find { it.registryKey == ticket.providerKey }
+        if (entry == null || !entry.enabled || ticket.capability !in entry.capabilities ||
+            HostCapabilityPolicy.permission(entry.family, ticket.capability) != ticket.permission ||
+            entry.version != ticket.version ||
+            entry.publisherFingerprint != ticket.publisherFingerprint ||
+            verifiedEvidence(entry) != ticket.packageEvidence ||
+            ticket.epoch != (epochs[ticket.providerKey] ?: 0L)) {
+            fail(HostDispatchError.STALE, "插件版本或状态已变化，本次结果已废止")
+        }
+        if (clock() - ticket.startNanos > ticket.timeoutNanos)
+            fail(HostDispatchError.TIMEOUT, "插件执行超时，本次结果已废止")
+        if (!outputValid(output)) fail(HostDispatchError.INVALID_OUTPUT, "插件输出不符合能力协议")
+        return output
+    }
+
+    /** Host may supply an existing adapter implementation; no untrusted plugin code runs here. */
+    fun <T> execute(request: HostCapabilityRequest, adapter: () -> T,
+                    outputValid: (T) -> Boolean = { true }): T {
+        val ticket = begin(request)
+        try {
+            val result = adapter()
+            return complete(ticket, result, outputValid)
+        } finally {
+            cancel(ticket)
+        }
+    }
+
+    private fun fail(code: HostDispatchError, message: String): Nothing =
+        throw HostDispatchException(code, message)
+}
