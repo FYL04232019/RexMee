@@ -35,13 +35,14 @@ for declared in ("metadata.catalog.discover", "metadata.movie.search",
                  "metadata.movie.images", "metadata.image.download"):
     assert declared in host
 assert "builtin.tmdb" in host
-assert "No imported .rxp" in host
+assert "imported packages never receive tokens" in host
 assert "TmdbMovieLookup.search(" in host
 assert "TmdbMovieScraper.load(" in host
 assert "TmdbArtworkGallery.load(" in host
 assert "TmdbMovieTitles.load(" in host
 assert "DiscoveryCatalog.load(" in host
-assert "listOf(BuiltinTmdbMetadataProvider)" in host
+assert "BuiltinTmdbMetadataProvider" in host
+assert "store.metadataSnapshot()" in host
 assert "applicationId = \"com.rexmee.app\"" in (root / "app/build.gradle.kts").read_text()
 assert "CloudWrite" not in host
 print("PASS M6-103A: TMDB read-only host capability adapter shared by existing entry points")
