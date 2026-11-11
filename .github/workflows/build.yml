@@ -186,6 +186,7 @@ jobs:
           python3 tests/check-m6-104b-drive-plugin-management.py
           python3 tests/check-m6-104c-unified-plugin-ui.py
           python3 tests/check-m6-105a-u2-installer.py
+          python3 tests/check-m6-105a-u2a-publisher-recovery.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -272,7 +273,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-105A U2 plugin lifecycle Release from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. All visible imports share one manifest-based SAF dispatcher; lifecycle commands use legacy store delegates. Drive upgrades preserve login and home state with verified rollback snapshots; Quark desktop-only and original APK signature unchanged." \
+            --notes "Signed RexMee M6-105A U2a publisher-recovery hotfix from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Official plugin publisher transitions require exact app-pinned archive SHA-256, verified package signature and distinct user confirmation. Prior signed version stays available for rollback; original app signing, cookies and data unchanged." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
