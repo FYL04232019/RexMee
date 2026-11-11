@@ -87,7 +87,11 @@ class UnifiedPluginManager(
      * Called ONLY after the UI asks for explicit approval. All stores re-check
      * the bytes and persisted state before committing. No auto-enable.
      */
-    fun install(preview: UnifiedInstallPreview, approved: Boolean): UnifiedInstallResult {
+    fun install(
+        preview: UnifiedInstallPreview,
+        approved: Boolean,
+        approvedPublisherChange: Boolean = false
+    ): UnifiedInstallResult {
         require(approved) { "安装或升级需要确认" }
         return when (preview) {
             is UnifiedInstallPreview.Site -> {
@@ -116,7 +120,8 @@ class UnifiedPluginManager(
                 UnifiedInstallResult(PluginFamily.DRIVE, preview.id, preview.name, preview.version)
             }
             is UnifiedInstallPreview.Extension -> {
-                val installed = extensions.install(preview.preview, approvePublisher = true)
+                val installed = extensions.install(preview.preview, approvePublisher = true,
+                    approvePublisherChange = approvedPublisherChange)
                 UnifiedInstallResult(PluginFamily.EXTENSION, installed.manifest.id,
                     installed.manifest.name, installed.manifest.version)
             }
