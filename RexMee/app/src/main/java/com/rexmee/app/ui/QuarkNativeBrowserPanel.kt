@@ -23,6 +23,7 @@ import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkCloudSearch
 import com.rexmee.app.core.QuarkDriveBrowser
 import com.rexmee.app.core.QuarkDriveEntry
+import com.rexmee.app.core.QuarkMediaStreamLink
 import com.rexmee.app.core.QuarkWebReadStatus
 import com.rexmee.app.core.QuarkWebSessionReader
 import java.text.SimpleDateFormat
@@ -37,7 +38,8 @@ internal class QuarkNativeBrowserPanel(
     private val colors: RexMeeColors,
     private val onBusyChanged: (Boolean) -> Unit = {},
     private val rootTitle: String = "夸克网盘",
-    private val onFolderChanged: (String, Boolean) -> Unit = { _, _ -> }
+    private val onFolderChanged: (String, Boolean) -> Unit = { _, _ -> },
+    private val onMediaInspect: (QuarkDriveEntry) -> Unit = {}
 ) {
     private data class Folder(val fid: String, val title: String)
     private val stack = mutableListOf(Folder("0", "根目录"))
@@ -537,11 +539,16 @@ internal class QuarkNativeBrowserPanel(
                     openSearchResult(entry)
                     return@setOnClickListener
                 }
-                RexMeeAlertBuilder(activity).setTitle(entry.name)
+                val dialog = RexMeeAlertBuilder(activity).setTitle(entry.name)
                     .setMessage("文件大小：" + fileSize(entry.sizeBytes) +
                         (date(entry.updatedAtMillis)?.let { "\n更新时间：" + it } ?: "") +
-                        "\n本版仅支持原生文件浏览，不执行下载或转存。")
-                    .setPositiveButton("确定", null).show()
+                        "\n只读网盘浏览；不会保存完整视频或执行转存。")
+                if (QuarkMediaStreamLink.allowedMediaName(entry.name)) {
+                    dialog.setNeutralButton("识别真实媒体参数") { _, _ ->
+                        onMediaInspect(entry)
+                    }
+                }
+                dialog.setPositiveButton("关闭", null).show()
             }
         }
         items.addView(row, LinearLayout.LayoutParams(-1, -2))

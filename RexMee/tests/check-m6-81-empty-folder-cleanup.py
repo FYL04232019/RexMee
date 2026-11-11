@@ -90,8 +90,8 @@ assert 'setNeutralButton("版本更新")' in main
 assert 'github.com/FYL04232019/RexMee/releases' in main
 
 # Release only, same app ID / signing identity; scope documented.
-assert 'versionCode = 168' in gradle
-assert 'versionName = "0.7.31-m6-102a-stream-metadata"' in gradle
+assert 'versionCode = 169' in gradle
+assert 'versionName = "0.7.32-m6-102a-quark-stream"' in gradle
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
