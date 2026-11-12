@@ -32,7 +32,7 @@ assert 'if (selected) colors.selected else colors.subtle' in floating
 assert 'spec.choices.sortedByDescending { it.selected }.take(3)' in floating
 assert 'selected = spec.id == activeSearchPluginId' in main
 assert 'floatingSearch.reopenWithoutKeyboard()' in main
-assert 'siteQuery = keyword' in main and 'activeSearchPluginId = spec.id' in main
+assert 'siteQuery = keyword' in main and 'chooseSearchProvider(spec.id)' in main
 
 # Touch on blank dismisses IME -> source list -> input; actual actions survive.
 dismiss=floating.split('fun dismissOneLayer(): Boolean {',1)[1].split('fun reopenWithoutKeyboard()',1)[0]

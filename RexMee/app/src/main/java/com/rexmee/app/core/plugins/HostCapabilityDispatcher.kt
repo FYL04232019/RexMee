@@ -10,7 +10,8 @@ enum class HostPermission {
 
 enum class HostDispatchError {
     NO_PROVIDER, AMBIGUOUS_PROVIDER, ABI_MISMATCH, NOT_ENABLED,
-    UNSUPPORTED, PERMISSION_DENIED, UNVERIFIED, STALE, TIMEOUT, INVALID_OUTPUT
+    UNSUPPORTED, PERMISSION_DENIED, UNVERIFIED, STALE, TIMEOUT, INVALID_OUTPUT,
+    PROVIDER_REVIEW_REQUIRED
 }
 
 class HostDispatchException(val code: HostDispatchError, reason: String) :
@@ -98,7 +99,10 @@ data class HostCapabilityState(
 class HostCapabilityDispatcher(
     private val registry: () -> UnifiedPluginRegistry,
     private val verifiedEvidence: (UnifiedPluginEntry) -> String? = { null },
-    private val clock: () -> Long = System::nanoTime
+    private val clock: () -> Long = System::nanoTime,
+    private val selectedProvider: (UnifiedPluginCapability) -> HostProviderSelection = {
+        HostProviderSelection(HostProviderSelectionStatus.NONE)
+    }
 ) {
     private val sequence = AtomicLong()
     private val epochs = mutableMapOf<String, Long>()
@@ -129,8 +133,16 @@ class HostCapabilityDispatcher(
             fail(if (otherVersion) HostDispatchError.ABI_MISMATCH else HostDispatchError.NO_PROVIDER,
                 if (otherVersion) "插件能力协议版本不匹配" else "没有提供此能力的插件")
         }
-        val entry = if (request.providerKey != null) {
-            declared.find { it.registryKey == request.providerKey }
+        // User-owned saved choices are identity-pinned. A changed signer,
+        // version or package requires review, never fallback to the first provider.
+        val saved = if (request.providerKey == null) selectedProvider(request.capability)
+            else HostProviderSelection(HostProviderSelectionStatus.NONE)
+        if (saved.status == HostProviderSelectionStatus.REVIEW_REQUIRED) {
+            fail(HostDispatchError.PROVIDER_REVIEW_REQUIRED, "原能力提供者已变化，请重新选择")
+        }
+        val chosen = request.providerKey ?: saved.registryKey
+        val entry = if (chosen != null) {
+            declared.find { it.registryKey == chosen }
                 ?: fail(HostDispatchError.NO_PROVIDER, "指定插件未声明该能力")
         } else {
             val enabled = declared.filter { it.enabled }

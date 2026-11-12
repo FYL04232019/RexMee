@@ -23,7 +23,7 @@ assert 'LinearLayout.LayoutParams(dp(48), dp(48))' in shared
 
 assert 'choices = availablePlugins.map { spec ->' in search
 assert 'selected = spec.id == activeSearchPluginId' in search
-assert 'activeSearchPluginId = spec.id' in search
+assert 'chooseSearchProvider(spec.id)' in search
 assert 'siteQuery = keyword' in search
 assert 'scopeLabel = if (activeSearchPluginId.isNotBlank())' in search
 assert 'floatingSearch.configure(RexMeeFloatingSearch.Spec(' in search

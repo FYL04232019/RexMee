@@ -70,6 +70,9 @@ import com.rexmee.app.storage.UnifiedPluginManager
 import com.rexmee.app.storage.UnifiedInstallPreview
 import com.rexmee.app.core.plugins.PluginFamily
 import com.rexmee.app.core.plugins.HostCapabilityDispatcher
+import com.rexmee.app.core.plugins.HostProviderPreferences
+import com.rexmee.app.core.plugins.HostProviderPreferenceBackend
+import com.rexmee.app.core.plugins.HostProviderSelectionStatus
 import com.rexmee.app.core.plugins.HostCapabilityRequest
 import com.rexmee.app.core.plugins.HostPermission
 import com.rexmee.app.core.plugins.UnifiedPluginCapability
@@ -119,6 +122,8 @@ class MainActivity : Activity() {
     private lateinit var drivePluginStore: DrivePluginStore
     private lateinit var extensionPackageStore: ExtensionPackageStore
     private lateinit var capabilityDispatcher: HostCapabilityDispatcher
+    private lateinit var providerPreferences: HostProviderPreferences
+    private var siteSelectionNeedsReview = false
     private fun pluginManager() = UnifiedPluginManager(sitePluginStore, drivePluginStore, extensionPackageStore)
     private fun readPluginRules(id: String = activeSearchPluginId) = sitePluginStore.readRules(id)
     private fun replyPluginRules(id: String = activeSearchPluginId) = sitePluginStore.replyRules(id)
@@ -258,16 +263,45 @@ class MainActivity : Activity() {
         extensionPackageStore = ExtensionPackageStore(java.io.File(filesDir, "extension_packages_v1"))
         bootstrapTmdbPlugin()
         sitePluginRuntime = SitePluginRuntime { sitePluginStore.registry() }
+        val choicePrefs = getSharedPreferences("rexmee_host_provider_choices_v1", MODE_PRIVATE)
+        providerPreferences = HostProviderPreferences(
+            backend = object : HostProviderPreferenceBackend {
+                override fun read(key: String): String? = choicePrefs.getString(key, null)
+                override fun write(key: String, value: String) {
+                    check(choicePrefs.edit().putString(key, value).commit()) {
+                        "提供者选择保存失败"
+                    }
+                }
+                override fun remove(key: String) {
+                    check(choicePrefs.edit().remove(key).commit()) {
+                        "提供者选择清理失败"
+                    }
+                }
+            },
+            registry = { pluginManager().snapshot() },
+            verifiedEvidence = { entry ->
+                if (entry.family == PluginFamily.EXTENSION)
+                    extensionPackageStore.find(entry.legacyId)?.packageHash else null
+            }
+        )
         capabilityDispatcher = HostCapabilityDispatcher(
             registry = { pluginManager().snapshot() },
             verifiedEvidence = { entry ->
                 if (entry.family == PluginFamily.EXTENSION)
                     extensionPackageStore.find(entry.legacyId)?.packageHash
                 else null
-            }
+            },
+            selectedProvider = { capability -> providerPreferences.resolve(capability) }
         )
         com.rexmee.app.core.MetadataCapabilityHost.bind(extensionPackageStore, capabilityDispatcher)
-        activeSearchPluginId = sitePluginStore.defaultPluginId()
+        val priorSource = providerPreferences.resolve(UnifiedPluginCapability("site.search.navigate"))
+        siteSelectionNeedsReview =
+            priorSource.status == HostProviderSelectionStatus.REVIEW_REQUIRED
+        activeSearchPluginId = when (priorSource.status) {
+            HostProviderSelectionStatus.READY -> priorSource.registryKey.orEmpty().removePrefix("sites:")
+            HostProviderSelectionStatus.REVIEW_REQUIRED -> ""
+            HostProviderSelectionStatus.NONE -> sitePluginStore.defaultPluginId()
+        }
         aiSettings = AiSettingsStore(this)
         discoverySettings = DiscoverySettingsStore(this)
         updateColors()
@@ -1442,9 +1476,10 @@ class MainActivity : Activity() {
         if (plugin != null && sitePluginStore.registry().isEnabled(plugin.id) &&
             SitePluginAction.SEARCH in sitePluginRuntime.supported(plugin.id)) {
             add("前往搜索") {
-                activeSearchPluginId = plugin.id
-                discoveryMode = false
-                showTab(RexMeeDestinations.SEARCH)
+                if (chooseSearchProvider(plugin.id)) {
+                    discoveryMode = false
+                    showTab(RexMeeDestinations.SEARCH)
+                }
             }
         }
         add("查看来源信息") {
@@ -2049,6 +2084,17 @@ class MainActivity : Activity() {
      * Reuse SitePluginRuntime tickets for WebView callback epochs, but authorize
      * the explicit legacy site adapter through U3 first. The host owns the grant.
      */
+    /** Explicit site selection survives restart only for the same verified provider identity. */
+    private fun chooseSearchProvider(id: String): Boolean = try {
+        providerPreferences.select(UnifiedPluginCapability("site.search.navigate"), "sites:" + id)
+        activeSearchPluginId = id
+        siteSelectionNeedsReview = false
+        true
+    } catch (e: Exception) {
+        notice(e.message ?: "来源选择保存失败")
+        false
+    }
+
     private fun beginAuthorizedSiteAction(id: String, action: SitePluginAction):
         com.rexmee.app.core.SitePluginTicket {
         val permission = if (action == SitePluginAction.REPLY)
@@ -2072,8 +2118,14 @@ class MainActivity : Activity() {
             siteChecked.clear()
             siteDetailId = null
             siteStatus = ""
-            if (!sitePluginStore.registry().isEnabled(id))
+            val remembered = providerPreferences.resolve(
+                UnifiedPluginCapability("site.search.navigate"))
+            if (remembered.status == HostProviderSelectionStatus.REVIEW_REQUIRED) {
+                activeSearchPluginId = ""
+                siteSelectionNeedsReview = true
+            } else if (!sitePluginStore.registry().isEnabled(id)) {
                 activeSearchPluginId = sitePluginStore.defaultPluginId()
+            }
         }
     }
 
@@ -2140,14 +2192,29 @@ class MainActivity : Activity() {
             notice("没有已启用的媒体参数插件，请先在来源 → 插件管理中启用 Stream Intelligence。")
             return
         }
-        if (candidates.size == 1) {
+        val capability = UnifiedPluginCapability(MediaStreamComparisonEngine.INSPECT)
+        val selection = providerPreferences.resolve(capability)
+        val remembered = candidates.find {
+            "extensions:" + it.manifest.id == selection.registryKey
+        }
+        if (selection.status == HostProviderSelectionStatus.READY && remembered != null) {
+            runCloudMediaInspector(entry, remembered.manifest.id)
+        } else if (candidates.size == 1 &&
+            selection.status != HostProviderSelectionStatus.REVIEW_REQUIRED) {
             runCloudMediaInspector(entry, candidates.first().manifest.id)
         } else {
+            // Stale saved identity must be explicitly reviewed, even with only one
+            // provider available. Do not silently substitute another plugin.
             RexMeeDialogs.options(this, "选择媒体分析插件",
                 candidates.map { it.manifest.name + " · v" + it.manifest.version }
                     .toTypedArray()) { index ->
                 candidates.getOrNull(index)?.let { installed ->
-                    runCloudMediaInspector(entry, installed.manifest.id)
+                    try {
+                        providerPreferences.select(capability, "extensions:" + installed.manifest.id)
+                        runCloudMediaInspector(entry, installed.manifest.id)
+                    } catch (e: Exception) {
+                        notice(e.message ?: "能力提供者选择失败")
+                    }
                 }
             }
         }
@@ -2459,9 +2526,10 @@ class MainActivity : Activity() {
         if (registry.isEnabled(spec.id) &&
             com.rexmee.app.core.SitePluginAction.SEARCH in sitePluginRuntime.supported(spec.id)) {
             add("前往搜索") {
-                activeSearchPluginId = spec.id
-                discoveryMode = false
-                showTab(RexMeeDestinations.SEARCH)
+                if (chooseSearchProvider(spec.id)) {
+                    discoveryMode = false
+                    showTab(RexMeeDestinations.SEARCH)
+                }
             }
         }
         if (spec.builtin) {
@@ -3746,10 +3814,18 @@ class MainActivity : Activity() {
             }
         }
         val ui = SearchWidgets(this, palette)
+        // Recheck even during a running Activity: an upgraded or rolled-back
+        // source must never silently inherit a previously selected identity.
+        if (providerPreferences.resolve(UnifiedPluginCapability("site.search.navigate"))
+                .status == HostProviderSelectionStatus.REVIEW_REQUIRED) {
+            siteSelectionNeedsReview = true
+            activeSearchPluginId = ""
+        }
         val availablePlugins = sitePluginStore.registry().enabled()
             .filter { SitePluginCapability.SEARCH_NAVIGATION in it.capabilities }
         if (availablePlugins.none { it.id == activeSearchPluginId }) {
-            activeSearchPluginId = availablePlugins.firstOrNull()?.id.orEmpty()
+            activeSearchPluginId = if (siteSelectionNeedsReview) "" else
+                availablePlugins.firstOrNull()?.id.orEmpty()
             siteItems = emptyList()
             siteChecked.clear()
         }
@@ -3791,10 +3867,11 @@ class MainActivity : Activity() {
                         siteChecked.clear()
                     }
                     siteQuery = keyword
-                    activeSearchPluginId = spec.id
-                    showTab(RexMeeDestinations.SEARCH)
-                    // Retain input/keyword; only source options close on selection.
-                    floatingSearch.reopenWithoutKeyboard()
+                    if (chooseSearchProvider(spec.id)) {
+                        showTab(RexMeeDestinations.SEARCH)
+                        // Retain input/keyword; only source options close on selection.
+                        floatingSearch.reopenWithoutKeyboard()
+                    }
                 }
             },
             submit = { keyword -> searchNow(keyword) }
