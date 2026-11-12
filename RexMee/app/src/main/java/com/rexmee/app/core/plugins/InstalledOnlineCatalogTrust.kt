@@ -48,14 +48,16 @@ class VerifiedOnlineCatalogCache(private val context: Context) {
 
     private fun key() = InstalledRexMeeCatalogTrust.publicKey(context)
 
-    fun cached(): VerifiedOnlinePluginFeed? = try {
-        val encoded = prefs.getString("feed", null) ?: return null
-        val sig = prefs.getString("signature", null) ?: return null
-        val raw = Base64.getDecoder().decode(encoded)
-        TrustedOnlinePluginFeed.verify(raw, sig, key(),
-            prefs.getLong("sequence", 0L), prefs.getString("digest", null))
-    } catch (_: Exception) {
-        null
+    fun cached(): VerifiedOnlinePluginFeed? {
+        return try {
+            val encoded = prefs.getString("feed", null) ?: return null
+            val sig = prefs.getString("signature", null) ?: return null
+            val raw = Base64.getDecoder().decode(encoded)
+            TrustedOnlinePluginFeed.verify(raw, sig, key(),
+                prefs.getLong("sequence", 0L), prefs.getString("digest", null))
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun refresh(): VerifiedOnlinePluginFeed {
