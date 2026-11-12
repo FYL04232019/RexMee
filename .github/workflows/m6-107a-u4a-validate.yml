@@ -22,5 +22,21 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Generate exact official catalog snapshot from eight release archives
-        run: python3 RexMee/tests/build-u4a-catalog.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+      - name: Verify exact catalog, all historical checks, JVM and Android Release
+        working-directory: RexMee
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/build-u4a-catalog.py --verify
+          awk '$1 == "python3" && $2 ~ /^tests[/]check.*[.]py$/ {print $2}' ../.github/workflows/build.yml |
+            while IFS= read -r test_file; do python3 "$test_file"; done
+          gradle --no-daemon --console=plain :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
