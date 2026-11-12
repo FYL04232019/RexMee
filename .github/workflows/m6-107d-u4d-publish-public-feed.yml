@@ -1,0 +1,176 @@
+name: M6-107D U4d Dedicated Public Plugin Feed
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'plugins/**'
+      - 'RexMee/tests/build-u4c-online-feed.py'
+      - 'RexMee/tools/RexMeePluginFeedSigner.java'
+      - 'RexMee/tests/check-m6-107d-u4d-public-feed.py'
+      - '.github/workflows/m6-107d-u4d-publish-public-feed.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/**'
+      - 'RexMee/tests/build-u4c-online-feed.py'
+      - 'RexMee/tools/RexMeePluginFeedSigner.java'
+      - '.github/workflows/m6-107d-u4d-publish-public-feed.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rexmee-official-feed-publication
+  cancel-in-progress: false
+
+jobs:
+  validate-public-files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify original immutable plugin archives and canonical catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 RexMee/tests/build-u4a-catalog.py --verify
+          python3 RexMee/tests/build-u4c-online-feed.py --out "$RUNNER_TEMP/rexmee-public-feed"
+          python3 RexMee/tests/build-u4c-online-feed.py --verify --out "$RUNNER_TEMP/rexmee-public-feed"
+          sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt
+          javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
+
+  publish-dedicated-public-repository:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate-public-files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      REXMEE_KEYSTORE_BASE64: ${{ secrets.REXMEE_KEYSTORE_BASE64 }}
+      REXMEE_KEYSTORE_PASSWORD: ${{ secrets.REXMEE_KEYSTORE_PASSWORD }}
+      REXMEE_KEY_PASSWORD: ${{ secrets.REXMEE_KEY_PASSWORD }}
+      REXMEE_KEY_ALIAS: ${{ secrets.REXMEE_KEY_ALIAS }}
+      REXMEE_FEED_PUBLISH_TOKEN: ${{ secrets.REXMEE_FEED_PUBLISH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Sign original, byte-verified public files with pinned APK signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 RexMee/tests/build-u4c-online-feed.py --out "$RUNNER_TEMP/rexmee-public-feed"
+          test -n "$REXMEE_KEYSTORE_BASE64"
+          test -n "$REXMEE_KEYSTORE_PASSWORD"
+          test -n "$REXMEE_KEY_PASSWORD"
+          test "$REXMEE_KEY_ALIAS" = "rexmee-release"
+          printf '%s' "$REXMEE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/rexmee-feed-signer.p12"
+          trap 'rm -f "$RUNNER_TEMP/rexmee-feed-signer.p12"' EXIT
+          javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
+          java -cp "$RUNNER_TEMP" RexMeePluginFeedSigner \
+            "$RUNNER_TEMP/rexmee-feed-signer.p12" \
+            "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.json" \
+            "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
+          test -s "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
+      - name: Check explicit permission and exact public repository identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "FYL04232019/RexMee"
+          if [[ -z "$REXMEE_FEED_PUBLISH_TOKEN" ]]; then
+            echo "::error::Missing repository-scoped REXMEE_FEED_PUBLISH_TOKEN; private GITHUB_TOKEN cannot write another repository"
+            exit 1
+          fi
+          curl -fsS --retry 3 --max-time 25 \
+            "https://api.github.com/repos/FYL04232019/RexMee-Plugin-Feed" \
+            | jq -e '.full_name == "FYL04232019/RexMee-Plugin-Feed" and .private == false and .default_branch == "main"' >/dev/null
+      - name: Push only the signed feed and original archives to public distribution repo
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          feed_root="$RUNNER_TEMP/rexmee-public-feed"
+          checkout="$RUNNER_TEMP/rexmee-feed-public-repository"
+          askpass="$RUNNER_TEMP/rexmee-feed-askpass.sh"
+          cat > "$askpass" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' "x-access-token" ;;
+            *Password*) printf '%s\n' "$REXMEE_FEED_PUBLISH_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "$askpass"
+          trap 'rm -f "$askpass"' EXIT
+          export GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0
+          git -c credential.helper= clone --depth 1 --branch main \
+            "https://github.com/FYL04232019/RexMee-Plugin-Feed.git" "$checkout"
+          test "$(git -C "$checkout" remote get-url origin)" = \
+            "https://github.com/FYL04232019/RexMee-Plugin-Feed.git"
+          # Dedicated distribution repo may contain an initial README, but no application source or arbitrary files.
+          while IFS= read -r tracked; do
+            case "$tracked" in
+              README.md|.nojekyll|index.html|feed/catalog-v1.json|feed/catalog-v1.sig|\
+              plugins/sites/*.rxp|plugins/drives/*.rxp|plugins/metadata/*.rxp|plugins/samples/*.rxp) ;;
+              *) echo "::error::Unexpected tracked file in public distribution repo: $tracked"; exit 1 ;;
+            esac
+          done < <(git -C "$checkout" ls-files)
+          if [[ -f "$checkout/feed/catalog-v1.json" ]]; then
+            previous="$(jq -er '.sequence | numbers' "$checkout/feed/catalog-v1.json")"
+            current="$(jq -er '.sequence | numbers' "$feed_root/feed/catalog-v1.json")"
+            test "$current" -ge "$previous" || {
+              echo "::error::Signed public feed sequence rollback"; exit 1;
+            }
+            if [[ "$current" -eq "$previous" ]]; then
+              cmp "$checkout/feed/catalog-v1.json" "$feed_root/feed/catalog-v1.json" || {
+                echo "::error::Signed feed content changed without sequence increment"; exit 1;
+              }
+            fi
+          fi
+          rm -rf "$checkout/feed" "$checkout/plugins"
+          cp -a "$feed_root/feed" "$checkout/feed"
+          cp -a "$feed_root/plugins" "$checkout/plugins"
+          cp "$feed_root/index.html" "$checkout/index.html"
+          git -C "$checkout" add -A
+          if ! git -C "$checkout" diff --cached --quiet; then
+            git -C "$checkout" -c user.name="rexmee-feed-publisher" \
+              -c user.email="49908648+FYL04232019@users.noreply.github.com" \
+              commit -m "Publish RexMee signed plugin feed from ${GITHUB_SHA}"
+            git -C "$checkout" -c credential.helper= push origin main
+          else
+            echo "No public feed byte changes"
+          fi
+      - name: Require real anonymous raw HTTPS content to match signed output
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main"
+          root="$RUNNER_TEMP/rexmee-public-feed"
+          for attempt in $(seq 1 60); do
+            ok=1
+            for item in feed/catalog-v1.json feed/catalog-v1.sig plugins/samples/MediaIntelligence.rxp; do
+              fetched="$RUNNER_TEMP/rexmee-anonymous-$(basename "$item")"
+              status="$(curl --silent --show-error --max-time 20 --output "$fetched" --write-out '%{http_code}' "$base/$item")" || status="000"
+              if [[ "$status" != "200" ]] || ! cmp -s "$fetched" "$root/$item"; then
+                ok=0
+                break
+              fi
+            done
+            if [[ "$ok" = 1 ]]; then
+              echo "PASS: anonymous public HTTPS catalog, detached signature and original .rxp bytes match"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Public raw HTTPS feed bytes not yet available or inconsistent"
+          exit 1
