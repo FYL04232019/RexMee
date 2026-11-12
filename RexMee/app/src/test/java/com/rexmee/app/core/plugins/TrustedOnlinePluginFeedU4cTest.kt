@@ -61,7 +61,7 @@ class TrustedOnlinePluginFeedU4cTest {
             assertEquals(8, feed.catalog.entries.size)
             assertEquals(raw.toList(), feed.signedBytes.toList())
             assertEquals(signature, feed.signatureText)
-            assertEquals("https://fyl04232019.github.io/RexMee/" +
+            assertEquals("https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/" +
                 "plugins/samples/MediaIntelligence.rxp",
                 TrustedOnlinePluginFeed.packageUrl(feed, requireNotNull(
                     feed.catalog.find(PluginFamily.EXTENSION,
@@ -183,11 +183,11 @@ class TrustedOnlinePluginFeedU4cTest {
 
     @Test fun onlineTransportRejectsUntrustedOriginsAndTraversalBeforeNetworking() {
         val invalid = listOf(
-            "http://fyl04232019.github.io/RexMee/feed/catalog-v1.json",
-            "https://evil.example/RexMee/feed/catalog-v1.json",
-            "https://fyl04232019.github.io/RexMee/plugins/sites/../../Evil.rxp",
-            "https://fyl04232019.github.io/RexMee/feed/catalog-v1.json?version=2",
-            "https://fyl04232019.github.io/RexMee/plugins/extensions/Injected.dex"
+            "http://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/feed/catalog-v1.json",
+            "https://evil.example/FYL04232019/RexMee-Plugin-Feed/main/feed/catalog-v1.json",
+            "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/plugins/sites/../../Evil.rxp",
+            "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/feed/catalog-v1.json?version=2",
+            "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/plugins/extensions/Injected.dex"
         )
         invalid.forEach { uri ->
             reject { OnlinePluginFeedHttpsTransport.fetch(uri, 65536) }
