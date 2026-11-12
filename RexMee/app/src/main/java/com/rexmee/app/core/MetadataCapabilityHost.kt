@@ -3,6 +3,7 @@ package com.rexmee.app.core
 import com.rexmee.app.storage.ExtensionPackageStore
 import com.rexmee.app.core.plugins.HostCapabilityDispatcher
 import com.rexmee.app.core.plugins.HostCapabilityRequest
+import com.rexmee.app.core.plugins.HostCapabilityInput
 import com.rexmee.app.core.plugins.HostPermission
 import com.rexmee.app.core.plugins.UnifiedPluginCapability
 
@@ -98,10 +99,11 @@ internal object MetadataCapabilityHost {
         // This host call retains the token in trusted RexMee code: the generic
         // dispatcher receives only an ID/version, never credentials or payload.
         val gate = hostDispatcher
-        val result = if (gate == null) operation(before) else gate.execute(
+        val result = if (gate == null) operation(before) else gate.executeTypedRead(
             HostCapabilityRequest(UnifiedPluginCapability(capability.id, capability.version),
                 providerKey = "extensions:" + before.pluginId,
                 hostPermissions = setOf(HostPermission.METADATA_HOST_READ)),
+            HostCapabilityInput.MetadataRead(capability.id),
             { operation(before) }
         )
         val after = store.metadataSnapshot()

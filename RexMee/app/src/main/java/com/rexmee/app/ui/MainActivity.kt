@@ -74,6 +74,8 @@ import com.rexmee.app.core.plugins.HostProviderPreferences
 import com.rexmee.app.core.plugins.HostProviderPreferenceBackend
 import com.rexmee.app.core.plugins.HostProviderSelectionStatus
 import com.rexmee.app.core.plugins.HostCapabilityRequest
+import com.rexmee.app.core.plugins.HostCapabilityInput
+import com.rexmee.app.core.plugins.HostCapabilityOutput
 import com.rexmee.app.core.plugins.HostPermission
 import com.rexmee.app.core.plugins.UnifiedPluginCapability
 import com.rexmee.app.core.plugins.LegacyPluginCapabilities
@@ -2013,12 +2015,12 @@ class MainActivity : Activity() {
             if (plugin != null) {
                 // WEB_LOGIN grants website opening only; not Quark file APIs,
                 // cookies, credential export or cloud write capabilities.
-                capabilityDispatcher.authorize(HostCapabilityRequest(
+                capabilityDispatcher.authorizeTyped(HostCapabilityRequest(
                     capability = UnifiedPluginCapability("drive.website.login"),
                     providerKey = "drives:" + plugin.id,
                     hostPermissions = setOf(HostPermission.DRIVE_WEB_LOGIN),
                     userInitiated = true
-                ))
+                ), HostCapabilityInput.DriveWebsite(url))
             }
             val uri = java.net.URI(url)
             require(uri.scheme.equals("https", true) &&
@@ -2099,12 +2101,13 @@ class MainActivity : Activity() {
         com.rexmee.app.core.SitePluginTicket {
         val permission = if (action == SitePluginAction.REPLY)
             HostPermission.SITE_REPLY else HostPermission.SITE_BROWSE
-        capabilityDispatcher.authorize(HostCapabilityRequest(
-            capability = LegacyPluginCapabilities.site(action.capability.name),
+        val capability = LegacyPluginCapabilities.site(action.capability.name)
+        capabilityDispatcher.authorizeTyped(HostCapabilityRequest(
+            capability = capability,
             providerKey = "sites:" + id,
             hostPermissions = setOf(permission),
             userInitiated = action == SitePluginAction.REPLY
-        ))
+        ), HostCapabilityInput.Site(id, capability.id))
         return sitePluginRuntime.begin(id, action)
     }
 
@@ -2224,13 +2227,13 @@ class MainActivity : Activity() {
         // Only a deliberate choice of one cloud item admits this read-only
         // capability. The extension never receives Quark cookies or the URL.
         val ticket = try {
-            capabilityDispatcher.begin(HostCapabilityRequest(
+            capabilityDispatcher.beginTyped(HostCapabilityRequest(
                 capability = UnifiedPluginCapability("media.stream.inspect"),
                 providerKey = "extensions:" + pluginId,
                 hostPermissions = setOf(HostPermission.SELECTED_MEDIA_READ),
                 userInitiated = true,
                 timeoutMillis = 180_000L
-            ))
+            ), HostCapabilityInput.SelectedMedia(entry.fid, entry.name))
         } catch (e: Exception) {
             notice("无法运行媒体插件：" + (e.message ?: "能力不可调用"))
             return
@@ -2240,7 +2243,7 @@ class MainActivity : Activity() {
         val userAgent = DriveWebLoginPolicy.desktopBrowserUserAgent(
             WebSettings.getDefaultUserAgent(this))
         if (userAgent == null) {
-            capabilityDispatcher.cancel(ticket)
+            capabilityDispatcher.cancelTyped(ticket)
             notice("无法获取电脑版网盘浏览器标识")
             return
         }
@@ -2256,24 +2259,25 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 if (isFinishing || isDestroyed) {
-                    capabilityDispatcher.cancel(ticket)
+                    capabilityDispatcher.cancelTyped(ticket)
                     return@runOnUiThread
                 }
                 result.fold(
                     onSuccess = { report ->
                         try {
-                            val checked = capabilityDispatcher.complete(ticket, report) {
-                                it.pluginId == pluginId &&
-                                    it.pluginVersion == ticket.version &&
-                                    it.packageHash == ticket.packageEvidence
-                            }
-                            showStreamReport(checked, fromQuark = true)
+                            capabilityDispatcher.completeTyped(ticket,
+                                HostCapabilityOutput.StreamResult(
+                                    report.pluginId, report.pluginVersion, report.packageHash,
+                                    report.facts.fileName, report.facts.tracks.size,
+                                    report.comparisons.size, report.suggestedFilename
+                                ))
+                            showStreamReport(report, fromQuark = true)
                         } catch (e: Exception) {
                             notice("媒体插件结果已失效：" + (e.message ?: "请重试"))
                         }
                     },
                     onFailure = {
-                        capabilityDispatcher.cancel(ticket)
+                        capabilityDispatcher.cancelTyped(ticket)
                         notice("网盘媒体读取失败：" +
                             (it.message ?: it.javaClass.simpleName))
                     }

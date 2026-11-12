@@ -13,6 +13,8 @@ import com.rexmee.app.storage.UnifiedPluginManager
 import com.rexmee.app.core.plugins.PluginFamily
 import com.rexmee.app.core.plugins.HostCapabilityDispatcher
 import com.rexmee.app.core.plugins.HostCapabilityRequest
+import com.rexmee.app.core.plugins.HostCapabilityInput
+import com.rexmee.app.core.plugins.HostCapabilityOutput
 import com.rexmee.app.core.plugins.HostPermission
 import com.rexmee.app.core.plugins.UnifiedPluginCapability
 
@@ -175,12 +177,12 @@ internal class ExtensionPluginManagementPanel(
         fun execute(capability: String) {
             val input = filename.text.toString()
             val ticket = try {
-                dispatcher.begin(HostCapabilityRequest(
+                dispatcher.beginTyped(HostCapabilityRequest(
                     capability = UnifiedPluginCapability(capability),
                     providerKey = "extensions:" + pluginId,
                     hostPermissions = setOf(HostPermission.LOCAL_FILENAME_RULES),
                     userInitiated = true
-                ))
+                ), HostCapabilityInput.Filename(input))
             } catch (e: Exception) {
                 output.text = "执行失败：" + (e.message ?: "能力不可调用")
                 return
@@ -191,21 +193,23 @@ internal class ExtensionPluginManagementPanel(
                     catch (e: Exception) { Result.failure<FilenameAnalysis>(e) }
                 activity.runOnUiThread {
                     if (activity.isFinishing || activity.isDestroyed) {
-                        dispatcher.cancel(ticket)
+                        dispatcher.cancelTyped(ticket)
                         return@runOnUiThread
                     }
                     result.fold(onSuccess = { analysis ->
                         output.text = try {
-                            val checked = dispatcher.complete(ticket, analysis) {
-                                it.pluginId == pluginId &&
-                                    it.pluginVersion == ticket.version && it.capability == capability
-                            }
-                            format(checked)
+                            dispatcher.completeTyped(ticket,
+                                HostCapabilityOutput.FilenameResult(
+                                    analysis.pluginId, analysis.pluginVersion,
+                                    analysis.capability, analysis.originalName,
+                                    analysis.tags.size, analysis.suggestedName
+                                ))
+                            format(analysis)
                         } catch (e: Exception) {
                             "执行失败：" + (e.message ?: "插件结果已失效")
                         }
                     }, onFailure = {
-                        dispatcher.cancel(ticket)
+                        dispatcher.cancelTyped(ticket)
                         output.text = "执行失败：" + (it.message ?: it.javaClass.simpleName)
                     })
                 }
@@ -242,13 +246,13 @@ internal class ExtensionPluginManagementPanel(
                 output.text = "请输入两个 32 位整数"
             } else {
                 val ticket = try {
-                    dispatcher.begin(HostCapabilityRequest(
+                    dispatcher.beginTyped(HostCapabilityRequest(
                         capability = UnifiedPluginCapability("compute.i32.binary"),
                         providerKey = "extensions:" + pluginId,
                         hostPermissions = setOf(HostPermission.ISOLATED_WASM),
                         userInitiated = true,
                         timeoutMillis = 30_000L
-                    ))
+                    ), HostCapabilityInput.I32Binary(first, second))
                 } catch (e: Exception) {
                     output.text = "运行失败：" + (e.message ?: "能力不可调用")
                     return@action
@@ -257,8 +261,8 @@ internal class ExtensionPluginManagementPanel(
                 Thread {
                     val result = try {
                         val snapshot = store.wasmSnapshot(pluginId)
-                        require(snapshot.packageHash == ticket.packageEvidence &&
-                            snapshot.pluginVersion == ticket.version) {
+                        require(snapshot.packageHash == ticket.invocation.packageEvidence &&
+                            snapshot.pluginVersion == ticket.invocation.version) {
                             "插件版本或签名快照已变化"
                         }
                         val answer = ExtensionWasmClient(activity.applicationContext)
@@ -270,18 +274,20 @@ internal class ExtensionPluginManagementPanel(
                     }
                     activity.runOnUiThread {
                         if (activity.isFinishing || activity.isDestroyed) {
-                            dispatcher.cancel(ticket)
+                            dispatcher.cancelTyped(ticket)
                             return@runOnUiThread
                         }
                         output.text = result.fold(onSuccess = { pair ->
                             try {
-                                val checked = dispatcher.complete(ticket, pair) {
-                                    it.first.pluginVersion == ticket.version &&
-                                        it.first.packageHash == ticket.packageEvidence &&
-                                        it.second.isolatedPid > 0 && it.second.isolatedUid > 0
+                                val snapshot = pair.first
+                                val answer = pair.second
+                                require(snapshot.pluginVersion == ticket.invocation.version &&
+                                    snapshot.packageHash == ticket.invocation.packageEvidence) {
+                                    "插件签名或版本已变化"
                                 }
-                                val snapshot = checked.first
-                                val answer = checked.second
+                                dispatcher.completeTyped(ticket, HostCapabilityOutput.I32Result(
+                                    answer.value, answer.isolatedPid, answer.isolatedUid
+                                ))
                                 "插件：" + pluginName + " · v" + snapshot.pluginVersion + "\n" +
                                     "算法结果：" + answer.value + "\n" +
                                     "独立进程 PID：" + answer.isolatedPid + "\n" +
@@ -291,7 +297,7 @@ internal class ExtensionPluginManagementPanel(
                                 "运行失败：" + (e.message ?: "插件结果已失效")
                             }
                         }, onFailure = {
-                            dispatcher.cancel(ticket)
+                            dispatcher.cancelTyped(ticket)
                             "运行失败：" + (it.message ?: it.javaClass.simpleName)
                         })
                     }

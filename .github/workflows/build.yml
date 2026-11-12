@@ -190,6 +190,7 @@ jobs:
           python3 tests/check-m6-105a-u2b-same-version-recovery.py
           python3 tests/check-m6-106a-u3-dispatcher.py
           python3 tests/check-m6-106b-u3b-provider-preferences.py
+          python3 tests/check-m6-106c-u3c-contracts.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -276,7 +277,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-106B U3b provider preferences from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. User-selected source and stream-analysis providers persist across restarts and are pinned to signed package identity, version and publisher. Changed identities require explicit re-selection without silent provider fallback. Existing host adapters and APK certificate, cloud operations and cookies remain unchanged." \
+            --notes "Signed RexMee M6-106C U3c typed host contracts from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. ABI v1 host-only input/output envelopes now validate real site, drive login, TMDB, signed local media, selected stream and isolated Wasm operations. Exact tickets reject forgery, replay, timeout and stale plugin identity. No cloud write permissions, data changes or signer changes." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"

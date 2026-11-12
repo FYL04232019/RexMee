@@ -1,0 +1,222 @@
+package com.rexmee.app.core.plugins
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class HostCapabilityContractsU3cTest {
+    private val sha = "f".repeat(64)
+    private val extension = UnifiedPluginEntry(
+        PluginFamily.EXTENSION, "org.rexmee.stream", "Stream", "1.1.0",
+        enabled = true, publisherFingerprint = "a".repeat(64),
+        capabilities = listOf(
+            UnifiedPluginCapability("media.filename.parse"),
+            UnifiedPluginCapability("media.stream.inspect"),
+            UnifiedPluginCapability("compute.i32.binary")
+        )
+    )
+    private val site = UnifiedPluginEntry(
+        PluginFamily.SITE, "filmy-hub", "Source", "1.0.0",
+        enabled = true, capabilities = listOf(
+            UnifiedPluginCapability("site.search.navigate"),
+            UnifiedPluginCapability("site.thread.reply")
+        )
+    )
+    private val drive = UnifiedPluginEntry(
+        PluginFamily.DRIVE, "quark", "Quark", "1.0.0",
+        enabled = true, capabilities = listOf(UnifiedPluginCapability("drive.website.login"))
+    )
+    private val metadata = UnifiedPluginEntry(
+        PluginFamily.EXTENSION, "org.rexmee.tmdb", "TMDB", "1.0.0",
+        enabled = true, publisherFingerprint = "b".repeat(64),
+        capabilities = listOf(UnifiedPluginCapability("metadata.movie.detail"))
+    )
+
+    private fun gate(clock: () -> Long = System::nanoTime): HostCapabilityDispatcher =
+        HostCapabilityDispatcher({ UnifiedPluginRegistry(listOf(extension, site, drive, metadata)) },
+            verifiedEvidence = { sha }, clock = clock)
+
+    private fun request(id: String, provider: String, permission: HostPermission,
+                        gesture: Boolean = false) =
+        HostCapabilityRequest(UnifiedPluginCapability(id), provider,
+            setOf(permission), userInitiated = gesture, timeoutMillis = 100L)
+
+    private fun rejects(code: HostDispatchError, action: () -> Unit) {
+        try {
+            action()
+            fail("Expected $code")
+        } catch (e: HostDispatchException) {
+            assertEquals(code, e.code)
+        }
+    }
+
+    @Test fun typedInputsAllowOnlyBoundedKnownVersionOneHostRoutes() {
+        val search = UnifiedPluginCapability("site.search.navigate")
+        assertTrue(HostCapabilityContracts.inputValid(search,
+            HostCapabilityInput.Site("filmy-hub", search.id)))
+        assertFalse(HostCapabilityContracts.inputValid(search,
+            HostCapabilityInput.Site("filmy-hub", "site.thread.reply")))
+        assertFalse(HostCapabilityContracts.inputValid(search,
+            HostCapabilityInput.Site("../etc/passwd", search.id)))
+        assertFalse(HostCapabilityContracts.inputValid(
+            UnifiedPluginCapability(search.id, 2),
+            HostCapabilityInput.Site("filmy-hub", search.id)))
+
+        val web = UnifiedPluginCapability("drive.website.login")
+        for (url in listOf("http://drive.quark.cn", "https://user:password@drive.quark.cn",
+            "https://drive.quark.cn:444/", "file:///storage/emulated/0/private")) {
+            assertFalse(HostCapabilityContracts.inputValid(web,
+                HostCapabilityInput.DriveWebsite(url)))
+        }
+        assertTrue(HostCapabilityContracts.inputValid(web,
+            HostCapabilityInput.DriveWebsite("https://pan.quark.cn/list?sort=asc")))
+        val filename = UnifiedPluginCapability("media.filename.parse")
+        for (name in listOf("", "../a.mkv", "folder\\a.mkv", "movie\n.mkv",
+            "a".repeat(1025))) {
+            assertFalse(HostCapabilityContracts.inputValid(filename,
+                HostCapabilityInput.Filename(name)))
+        }
+        assertTrue(HostCapabilityContracts.inputValid(filename,
+            HostCapabilityInput.Filename("Avatar.2009.2160p.mkv")))
+        assertFalse(HostCapabilityContracts.inputValid(
+            UnifiedPluginCapability("cloud.file.write"),
+            HostCapabilityInput.Filename("Avatar.mkv")))
+    }
+
+    @Test fun allSelectedSiteDriveAndMetadataRequestsPassThroughOriginalHostPermissions() {
+        val g = gate()
+        val siteReq = request("site.search.navigate", site.registryKey, HostPermission.SITE_BROWSE)
+        assertEquals(site, g.authorizeTyped(siteReq,
+            HostCapabilityInput.Site(site.legacyId, siteReq.capability.id)))
+        rejects(HostDispatchError.INVALID_OUTPUT) {
+            g.authorizeTyped(siteReq, HostCapabilityInput.Site(site.legacyId, "site.thread.reply"))
+        }
+        rejects(HostDispatchError.PERMISSION_DENIED) {
+            g.authorizeTyped(request("site.thread.reply", site.registryKey, HostPermission.SITE_REPLY),
+                HostCapabilityInput.Site(site.legacyId, "site.thread.reply"))
+        }
+        val driveReq = request("drive.website.login", drive.registryKey,
+            HostPermission.DRIVE_WEB_LOGIN, true)
+        assertEquals(drive, g.authorizeTyped(driveReq,
+            HostCapabilityInput.DriveWebsite("https://pan.quark.cn/")))
+        rejects(HostDispatchError.PERMISSION_DENIED) {
+            g.authorizeTyped(driveReq.copy(userInitiated = false),
+                HostCapabilityInput.DriveWebsite("https://pan.quark.cn/"))
+        }
+        val metaReq = request("metadata.movie.detail", metadata.registryKey,
+            HostPermission.METADATA_HOST_READ)
+        assertEquals(12, g.executeTypedRead(metaReq,
+            HostCapabilityInput.MetadataRead("metadata.movie.detail")) { 12 })
+        rejects(HostDispatchError.INVALID_OUTPUT) {
+            g.executeTypedRead(metaReq, HostCapabilityInput.MetadataRead("metadata.image.download")) {
+                fail("invalid metadata input reached adapter")
+            }
+        }
+    }
+
+    @Test fun signedFilenameContractRequiresSameInputProviderAndValidBoundedOutput() {
+        val g = gate()
+        val r = request("media.filename.parse", extension.registryKey,
+            HostPermission.LOCAL_FILENAME_RULES)
+        val input = HostCapabilityInput.Filename("Avatar.2009.WEB-DL.mkv")
+        val t = g.beginTyped(r, input)
+        rejects(HostDispatchError.INVALID_OUTPUT) {
+            g.completeTyped(t, HostCapabilityOutput.FilenameResult(
+                extension.legacyId, extension.version, r.capability.id,
+                "other.mkv", 1, null))
+        }
+        val again = g.beginTyped(r, input)
+        assertEquals(HostCapabilityOutput.FilenameResult(extension.legacyId, extension.version,
+            r.capability.id, input.name, 1, "Avatar.2009.mkv"),
+            g.completeTyped(again, HostCapabilityOutput.FilenameResult(
+                extension.legacyId, extension.version, r.capability.id,
+                input.name, 1, "Avatar.2009.mkv")))
+        rejects(HostDispatchError.STALE) {
+            g.completeTyped(again, HostCapabilityOutput.FilenameResult(
+                extension.legacyId, extension.version, r.capability.id, input.name, 1, null))
+        }
+    }
+
+    @Test fun selectedStreamAndWasmHaveDifferentContractsAndPermissions() {
+        val g = gate()
+        val streamReq = request("media.stream.inspect", extension.registryKey,
+            HostPermission.SELECTED_MEDIA_READ, true)
+        val media = HostCapabilityInput.SelectedMedia("file_12345", "Movie.2026.mkv")
+        val t = g.beginTyped(streamReq, media)
+        rejects(HostDispatchError.INVALID_OUTPUT) {
+            g.completeTyped(t, HostCapabilityOutput.StreamResult(extension.legacyId,
+                extension.version, sha, "different.mkv", 2, 3, null))
+        }
+        val good = g.beginTyped(streamReq, media)
+        val output = HostCapabilityOutput.StreamResult(extension.legacyId,
+            extension.version, sha, media.name, 2, 3, null)
+        assertEquals(output, g.completeTyped(good, output))
+
+        val wasmReq = request("compute.i32.binary", extension.registryKey,
+            HostPermission.ISOLATED_WASM, true)
+        val wasm = g.beginTyped(wasmReq, HostCapabilityInput.I32Binary(5, 7))
+        rejects(HostDispatchError.INVALID_OUTPUT) {
+            g.completeTyped(wasm, HostCapabilityOutput.I32Result(-2, 0, 99801))
+        }
+        val accepted = g.beginTyped(wasmReq, HostCapabilityInput.I32Binary(5, 7))
+        assertEquals(-2, (g.completeTyped(accepted,
+            HostCapabilityOutput.I32Result(-2, 16896, 99801)) as
+            HostCapabilityOutput.I32Result).value)
+        rejects(HostDispatchError.PERMISSION_DENIED) {
+            g.beginTyped(wasmReq.copy(userInitiated = false),
+                HostCapabilityInput.I32Binary(5, 7))
+        }
+    }
+
+    @Test fun forgingATicketCannotExtendTimeoutConsumeAnotherRequestOrCancelIt() {
+        var now = 1_000_000_000L
+        val g = gate { now }
+        val request = request("media.filename.parse", extension.registryKey,
+            HostPermission.LOCAL_FILENAME_RULES)
+        val genuine = g.begin(request)
+        val fake = genuine.copy(timeoutNanos = Long.MAX_VALUE)
+        rejects(HostDispatchError.STALE) { g.complete(fake, "forged") }
+        g.cancel(fake)
+        assertTrue(g.isCurrent(genuine))
+        val other = genuine.copy(providerKey = site.registryKey)
+        rejects(HostDispatchError.STALE) { g.complete(other, "forged route") }
+        assertEquals("authentic", g.complete(genuine, "authentic"))
+        rejects(HostDispatchError.STALE) { g.complete(genuine, "replay") }
+
+        val typed = g.beginTyped(request, HostCapabilityInput.Filename("Avatar.mkv"))
+        val forged = typed.copy(input = HostCapabilityInput.Filename("Malicious.mkv"))
+        rejects(HostDispatchError.STALE) {
+            g.completeTyped(forged, HostCapabilityOutput.FilenameResult(
+                extension.legacyId, extension.version, request.capability.id,
+                "Malicious.mkv", 0, null))
+        }
+        g.cancelTyped(forged)
+        assertTrue(g.isCurrent(typed.invocation))
+        now += 101_000_000L
+        assertFalse(g.isCurrent(typed.invocation))
+        rejects(HostDispatchError.TIMEOUT) {
+            g.completeTyped(typed, HostCapabilityOutput.FilenameResult(
+                extension.legacyId, extension.version, request.capability.id,
+                "Avatar.mkv", 0, null))
+        }
+    }
+
+    @Test fun routePermissionMatrixNeverIntroducesCloudWriteOrRemoteCode() {
+        for (cap in listOf("cloud.file.write", "cloud.file.delete", "plugin.dex.execute",
+            "cookies.export", "network.raw.request")) {
+            for (family in PluginFamily.values()) {
+                assertNull(HostCapabilityPolicy.permission(family, UnifiedPluginCapability(cap)))
+            }
+        }
+        for (id in listOf("site.thread.reply", "drive.website.login",
+            "media.stream.inspect", "compute.i32.binary")) {
+            val family = when {
+                id.startsWith("site.") -> PluginFamily.SITE
+                id.startsWith("drive.") -> PluginFamily.DRIVE
+                else -> PluginFamily.EXTENSION
+            }
+            val permission = requireNotNull(HostCapabilityPolicy.permission(family,
+                UnifiedPluginCapability(id)))
+            assertTrue(HostCapabilityPolicy.requiresGesture(permission))
+        }
+    }
+}

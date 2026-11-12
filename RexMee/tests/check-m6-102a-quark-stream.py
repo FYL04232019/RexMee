@@ -20,7 +20,7 @@ assert 'QuarkMediaStreamLink.resolve(entry.fid, cookie, userAgent)' in main
 assert 'QuarkMediaStreamLink.verifyRange(url, userAgent)' in main
 assert 'MediaStreamReader.inspectRemote(url, entry.name, userAgent)' in main
 assert 'extensionPackageStore.runStreamCapability(pluginId, facts)' in main
-assert "it.packageHash == ticket.packageEvidence" in main and "capabilityDispatcher.complete(ticket, report)" in main
+assert "report.packageHash" in main and "capabilityDispatcher.completeTyped(ticket," in main
 assert '识别真实媒体参数' in browser and 'onMediaInspect(entry)' in browser
 assert 'onMediaInspect: (QuarkDriveEntry) -> Unit' in browser
 assert 'requestMethod = "POST"' in resolver and 'file/download' in resolver

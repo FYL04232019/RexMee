@@ -106,7 +106,10 @@ class HostCapabilityDispatcher(
 ) {
     private val sequence = AtomicLong()
     private val epochs = mutableMapOf<String, Long>()
-    private val pending = mutableSetOf<Long>()
+    // Exact ticket binding prevents caller-created tickets from extending the
+    // timeout, replacing a provider or prematurely consuming a live result.
+    private val pending = mutableMapOf<Long, HostInvocationTicket>()
+    private val typedInputs = mutableMapOf<Long, HostCapabilityInput>()
     private val hexHash = Regex("[a-f0-9]{64}")
 
     /** An enabled declaration is not sufficient; host support and proof are independent. */
@@ -169,11 +172,43 @@ class HostCapabilityDispatcher(
     @Synchronized fun begin(request: HostCapabilityRequest): HostInvocationTicket {
         val entry = authorize(request)
         val id = sequence.incrementAndGet()
-        pending += id
-        return HostInvocationTicket(id, request.capability, entry.registryKey, entry.version,
+        val ticket = HostInvocationTicket(id, request.capability, entry.registryKey, entry.version,
             entry.publisherFingerprint, verifiedEvidence(entry),
             requireNotNull(HostCapabilityPolicy.permission(entry.family, request.capability)),
             epochs[entry.registryKey] ?: 0L, clock(), request.timeoutMillis * 1_000_000L)
+        pending[id] = ticket
+        return ticket
+    }
+
+    /** Typed, ABI-v1 preflight in addition to the original host permission check. */
+    fun authorizeTyped(request: HostCapabilityRequest, input: HostCapabilityInput):
+        UnifiedPluginEntry {
+        if (!HostCapabilityContracts.inputValid(request.capability, input)) {
+            fail(HostDispatchError.INVALID_OUTPUT, "插件输入不符合宿主能力协议")
+        }
+        return authorize(request)
+    }
+
+    @Synchronized fun beginTyped(request: HostCapabilityRequest,
+                                 input: HostCapabilityInput): HostTypedTicket {
+        if (!HostCapabilityContracts.inputValid(request.capability, input)) {
+            fail(HostDispatchError.INVALID_OUTPUT, "插件输入不符合宿主能力协议")
+        }
+        val ticket = begin(request)
+        typedInputs[ticket.requestId] = input
+        return HostTypedTicket(ticket, input)
+    }
+
+    @Synchronized fun completeTyped(ticket: HostTypedTicket,
+                                    output: HostCapabilityOutput): HostCapabilityOutput {
+        val activeInput = typedInputs[ticket.invocation.requestId]
+        if (activeInput != ticket.input || pending[ticket.invocation.requestId] != ticket.invocation) {
+            fail(HostDispatchError.STALE, "插件请求或输入已变化")
+        }
+        return complete(ticket.invocation, output) {
+            HostCapabilityContracts.outputValid(ticket.invocation.capability,
+                activeInput, it, ticket.invocation)
+        }
     }
 
     /** On disable, upgrade, rollback, delete or context switch invalidate outstanding results. */
@@ -182,11 +217,21 @@ class HostCapabilityDispatcher(
     }
 
     @Synchronized fun cancel(ticket: HostInvocationTicket) {
-        pending.remove(ticket.requestId)
+        if (pending[ticket.requestId] == ticket) {
+            pending.remove(ticket.requestId)
+            typedInputs.remove(ticket.requestId)
+        }
+    }
+
+    @Synchronized fun cancelTyped(ticket: HostTypedTicket) {
+        if (typedInputs[ticket.invocation.requestId] == ticket.input) {
+            cancel(ticket.invocation)
+        }
     }
 
     @Synchronized fun isCurrent(ticket: HostInvocationTicket): Boolean {
-        if (ticket.requestId !in pending) return false
+        if (pending[ticket.requestId] != ticket) return false
+        if (clock() - ticket.startNanos > ticket.timeoutNanos) return false
         val entry = registry().all().find { it.registryKey == ticket.providerKey } ?: return false
         return entry.enabled && ticket.capability in entry.capabilities &&
             HostCapabilityPolicy.permission(entry.family, ticket.capability) == ticket.permission &&
@@ -198,7 +243,10 @@ class HostCapabilityDispatcher(
 
     @Synchronized fun <T> complete(ticket: HostInvocationTicket, output: T,
                                    outputValid: (T) -> Boolean = { true }): T {
-        if (!pending.remove(ticket.requestId)) fail(HostDispatchError.STALE, "插件请求已取消")
+        if (pending[ticket.requestId] != ticket)
+            fail(HostDispatchError.STALE, "插件请求身份不匹配或已取消")
+        pending.remove(ticket.requestId)
+        typedInputs.remove(ticket.requestId)
         // Recheck all identity fields AFTER the adapter's work and BEFORE publishing UI data.
         val entry = registry().all().find { it.registryKey == ticket.providerKey }
         if (entry == null || !entry.enabled || ticket.capability !in entry.capabilities ||
@@ -213,6 +261,23 @@ class HostCapabilityDispatcher(
             fail(HostDispatchError.TIMEOUT, "插件执行超时，本次结果已废止")
         if (!outputValid(output)) fail(HostDispatchError.INVALID_OUTPUT, "插件输出不符合能力协议")
         return output
+    }
+
+    /**
+     * Trusted native/metadata adapters return their established Kotlin model.
+     * The typed receipt proves the requested operation completed against the
+     * same signer and state, NOT that the plugin receives a server response.
+     */
+    fun <T> executeTypedRead(request: HostCapabilityRequest, input: HostCapabilityInput,
+                             adapter: () -> T): T {
+        val typed = beginTyped(request, input)
+        try {
+            val value = adapter()
+            completeTyped(typed, HostCapabilityOutput.Acknowledged(request.capability.id))
+            return value
+        } finally {
+            cancelTyped(typed)
+        }
     }
 
     /** Host may supply an existing adapter implementation; no untrusted plugin code runs here. */
