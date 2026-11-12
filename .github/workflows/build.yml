@@ -196,6 +196,7 @@ jobs:
           python3 tests/check-m6-107a-u4a-catalog.py
           python3 tests/check-m6-107b-u4b-trusted-update.py
           python3 tests/check-m6-107c-u4c-online-feed.py
+          python3 tests/check-m6-107d-u4d-public-feed.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -283,7 +284,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-107C U4c signed online plugin feed client from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Uses a detached SHA-256/RSA-or-EC signature verified against the installed original RexMee APK certificate, signed monotonic sequence and SHA-256-pinned plugin archives; no untrusted JSON or new publisher identity can install. A separate GitHub Pages publishing workflow attempts to deploy an openly readable signed feed from the private source without releasing private code or signer material. Online availability requires successful public Pages deployment and independent anonymous GET evidence; until then, the app explicitly retains its old APK-trusted/offline plugin catalog. Existing .rxp identities, app certificate and user cloud data remain unchanged." \
+            --notes "Signed RexMee M6-107D U4d public feed repository client from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Uses the independent PUBLIC FYL04232019/RexMee-Plugin-Feed raw HTTPS distribution repository (not GitHub Pages); original private RexMee source remains private. Detached signed catalog is validated only against the fixed original RexMee APK signer certificate with monotonic sequence; each plugin must additionally pass its existing package SHA-256, manifest, publisher signature and original install checks. The separate feed publisher job requires explicitly authorized repository-scoped credential and real anonymous HTTPS verification; do not claim online availability before that job succeeds. Existing .rxp identities, RexMee APK certificate, and cloud data remain unchanged." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"

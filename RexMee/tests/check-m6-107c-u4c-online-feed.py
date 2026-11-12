@@ -10,10 +10,10 @@ tests = (root / "RexMee/app/src/test/java/com/rexmee/app/core/plugins/TrustedOnl
 sign = (root / "RexMee/tools/RexMeePluginFeedSigner.java").read_text()
 build = (root / "RexMee/app/build.gradle.kts").read_text()
 workflow = (root / ".github/workflows/build.yml").read_text()
-pages = (root / ".github/workflows/m6-107c-u4c-publish-feed.yml").read_text()
+pages = (root / ".github/workflows/m6-107d-u4d-publish-public-feed.yml").read_text()
 channel = (root / "plugins/feed-channel.json").read_text()
 for term in (
-    'const val BASE_URL = "https://fyl04232019.github.io/RexMee/"',
+    'const val BASE_URL = "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/"',
     'const val CHANNEL = "rexmee-plugin-feed-v1"',
     'const val SIGNER_CERT_SHA256 =',
     'fun signatureAlgorithm(key: PublicKey)',
@@ -70,18 +70,18 @@ for term in (
 ):
     assert term in sign, term
 for term in (
-    'actions/upload-pages-artifact@v3', 'actions/deploy-pages@v4',
+    'REXMEE_FEED_PUBLISH_TOKEN', 'raw.githubusercontent.com',
     'REXMEE_KEYSTORE_BASE64', 'RexMeePluginFeedSigner',
     'python3 RexMee/tests/build-u4c-online-feed.py',
-    'pages: write', 'id-token: write',
+    'push origin main', 'clone --depth 1',
 ):
     assert term in pages, term
 assert '"sequence":1' in channel
-assert 'versionCode = 186' in build
-assert 'versionName = "0.7.49-m6-107c-u4c-signed-online-feed"' in build
+assert int(next(line.split('=', 1)[1].strip() for line in build.splitlines() if line.strip().startswith('versionCode ='))) >= 186
+assert 'versionName = "0.7.' in build
 assert "python3 tests/check-m6-107c-u4c-online-feed.py" in workflow
 assert "python3 tests/check-m6-107a-u4a-catalog.py" in workflow
 assert "python3 tests/check-m6-107b-u4b-trusted-update.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "Enforce APK-only Release inventory" in workflow
-print("PASS U4c: detached signer, strict Pages-only feed, sequence rollback, original plugin installer and APK-only")
+print("PASS U4c: detached signer, strict dedicated-public-feed, sequence rollback, original plugin installer and APK-only")
