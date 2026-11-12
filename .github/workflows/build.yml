@@ -210,6 +210,7 @@ jobs:
           python3 tests/check-nav-icon-source.py
           gradle --no-daemon --console=plain clean :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 tests/check-m6-107a-u4a-apk-assets.py
           # Debug APK and unsigned APK are never deliverables.
 
       - name: Zipalign and sign with fixed RexMee certificate
