@@ -51,12 +51,6 @@ jobs:
     needs: validate-public-files
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      REXMEE_KEYSTORE_BASE64: ${{ secrets.REXMEE_KEYSTORE_BASE64 }}
-      REXMEE_KEYSTORE_PASSWORD: ${{ secrets.REXMEE_KEYSTORE_PASSWORD }}
-      REXMEE_KEY_PASSWORD: ${{ secrets.REXMEE_KEY_PASSWORD }}
-      REXMEE_KEY_ALIAS: ${{ secrets.REXMEE_KEY_ALIAS }}
-      REXMEE_FEED_PUBLISH_TOKEN: ${{ secrets.REXMEE_FEED_PUBLISH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -64,6 +58,11 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Sign original, byte-verified public files with pinned APK signer
+        env:
+          REXMEE_KEYSTORE_BASE64: ${{ secrets.REXMEE_KEYSTORE_BASE64 }}
+          REXMEE_KEYSTORE_PASSWORD: ${{ secrets.REXMEE_KEYSTORE_PASSWORD }}
+          REXMEE_KEY_PASSWORD: ${{ secrets.REXMEE_KEY_PASSWORD }}
+          REXMEE_KEY_ALIAS: ${{ secrets.REXMEE_KEY_ALIAS }}
         shell: bash
         run: |
           set -euo pipefail
@@ -83,6 +82,8 @@ jobs:
           test -s "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
           test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
       - name: Check explicit permission and exact public repository identity
+        env:
+          REXMEE_FEED_PUBLISH_TOKEN: ${{ secrets.REXMEE_FEED_PUBLISH_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -95,6 +96,8 @@ jobs:
             "https://api.github.com/repos/FYL04232019/RexMee-Plugin-Feed" \
             | jq -e '.full_name == "FYL04232019/RexMee-Plugin-Feed" and .private == false and .default_branch == "main"' >/dev/null
       - name: Push only the signed feed and original archives to public distribution repo
+        env:
+          REXMEE_FEED_PUBLISH_TOKEN: ${{ secrets.REXMEE_FEED_PUBLISH_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
