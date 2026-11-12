@@ -75,6 +75,11 @@ import com.rexmee.app.core.plugins.TrustedCatalogInstaller
 import com.rexmee.app.core.plugins.CatalogVersionState
 import com.rexmee.app.core.plugins.TrustedCatalogProposal
 import com.rexmee.app.core.plugins.TrustedCatalogPackageSource
+import com.rexmee.app.core.plugins.TrustedOnlinePluginFeed
+import com.rexmee.app.core.plugins.VerifiedOnlinePluginFeed
+import com.rexmee.app.core.plugins.VerifiedOnlineCatalogCache
+import com.rexmee.app.core.plugins.VerifiedOnlineCatalogInstaller
+import com.rexmee.app.core.plugins.CatalogTransportUnavailable
 import com.rexmee.app.core.plugins.PluginFamily
 import com.rexmee.app.core.plugins.HostCapabilityDispatcher
 import com.rexmee.app.core.plugins.HostProviderPreferences
@@ -145,6 +150,8 @@ class MainActivity : Activity() {
     private val unifiedPluginImportRequestCode = 3505
     private var catalogDownloadInProgress = false
     private var catalogRemoteUnavailableThisSession = false
+    private var onlineCatalogRefreshBusy = false
+    private var verifiedOnlineCatalog: VerifiedOnlinePluginFeed? = null
     private var catalogScreenActive = false
     private val diagnosticExportRequestCode = 3503
     private var versionTapCount = 0
@@ -1614,7 +1621,7 @@ class MainActivity : Activity() {
             RexMeeDialogs.options(this, "插件管理",
                 arrayOf("浏览插件目录", "检查更新", "导入本地 .rxp")) { selected ->
                 when (selected) {
-                    0 -> showTrustedPluginCatalog()
+                    0 -> openTrustedPluginCatalog()
                     1 -> checkTrustedCatalogUpdates()
                     2 -> requestUnifiedPluginImport()
                 }
@@ -1640,29 +1647,62 @@ class MainActivity : Activity() {
             TrustedPluginCatalog.parse(input.readBytes())
         }
 
-    /** Check the trusted APK's known versions; never claim mutable main is verified. */
+    /** Opening the existing directory never blocks the UI on network access. */
+    private fun openTrustedPluginCatalog() {
+        verifiedOnlineCatalog = VerifiedOnlineCatalogCache(this).cached()
+        showTrustedPluginCatalog()
+        checkTrustedCatalogUpdates()
+    }
+
+    /** U4c: obtain and verify a new signed feed, or explicitly report offline state. */
     private fun checkTrustedCatalogUpdates() {
-        try {
-            val catalog = readTrustedPluginCatalog()
-            val summary = catalog.updateSummary(pluginManager().snapshot()) { id ->
-                extensionPackageStore.find(id)?.packageHash
+        if (onlineCatalogRefreshBusy || catalogDownloadInProgress) return
+        if (!catalogScreenActive) showTrustedPluginCatalog()
+        onlineCatalogRefreshBusy = true
+        Thread {
+            val result = runCatching { VerifiedOnlineCatalogCache(this).refresh() }
+            runOnUiThread {
+                onlineCatalogRefreshBusy = false
+                if (isFinishing || isDestroyed || !catalogScreenActive) return@runOnUiThread
+                result.fold(
+                    onSuccess = { feed ->
+                        verifiedOnlineCatalog = feed
+                        showTrustedPluginCatalog()
+                        val summary = feed.catalog.updateSummary(pluginManager().snapshot()) { id ->
+                            extensionPackageStore.find(id)?.packageHash
+                        }
+                        notice(when {
+                            summary.updates.isNotEmpty() &&
+                                summary.identityReviews.isNotEmpty() ->
+                                "可更新 " + summary.updates.size + " 项 · 身份待核对 " +
+                                    summary.identityReviews.size + " 项"
+                            summary.updates.isNotEmpty() ->
+                                "可更新 " + summary.updates.size + " 项"
+                            summary.identityReviews.isNotEmpty() ->
+                                "身份待核对 " + summary.identityReviews.size + " 项"
+                            else -> "在线目录已验证，没有新版本"
+                        })
+                    },
+                    onFailure = {
+                        // Never call a live feed "verified" after a failed signature
+                        // or network lookup. A previously verified cached snapshot
+                        // is still usable, but is not reported as current.
+                        if (verifiedOnlineCatalog == null) {
+                            verifiedOnlineCatalog = VerifiedOnlineCatalogCache(this).cached()
+                        }
+                        showTrustedPluginCatalog()
+                        notice("在线目录暂不可用，已显示已验证的" +
+                            if (verifiedOnlineCatalog == null) "内置目录" else "缓存目录")
+                    }
+                )
             }
-            showTrustedPluginCatalog()
-            val count = summary.updates.size
-            val review = summary.identityReviews.size
-            notice(when {
-                count > 0 && review > 0 -> "目录内可更新 $count 项 · 身份待核对 $review 项"
-                count > 0 -> "目录内可更新 $count 项"
-                review > 0 -> "目录内 $review 项需要身份核对"
-                else -> "当前可信目录内没有更新"
-            })
-        } catch (e: Exception) {
-            notice("插件目录检查失败：" + (e.message ?: "目录不可用"))
-        }
+        }.start()
     }
 
     private fun showTrustedPluginCatalog() {
-        val catalog = try { readTrustedPluginCatalog() } catch (e: Exception) {
+        val catalog = try {
+            verifiedOnlineCatalog?.catalog ?: readTrustedPluginCatalog()
+        } catch (e: Exception) {
             notice("插件目录验证失败：" + (e.message ?: "可信目录不可用"))
             return
         }
@@ -1752,46 +1792,69 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Try the immutable catalog-pinned HTTPS URL, then signed-APK assets if unavailable. */
+    private fun embeddedTrustedCatalogBytes(item: TrustedCatalogEntry): ByteArray {
+        val assetPath = item.path.removePrefix("plugins/")
+        return assets.open(assetPath).use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                require(output.size() + read <= item.size) {
+                    "可信插件包大小不匹配"
+                }
+                output.write(buffer, 0, read)
+            }
+            output.toByteArray()
+        }
+    }
+
+    /** Only signed-feed entries may introduce versions newer than the APK. */
     private fun downloadTrustedCatalogItem(
         catalog: TrustedPluginCatalog,
         item: TrustedCatalogEntry
     ) {
-        if (catalogDownloadInProgress) return
+        if (catalogDownloadInProgress || onlineCatalogRefreshBusy) return
         catalogDownloadInProgress = true
-        val installer = TrustedCatalogInstaller(catalog)
         val manager = pluginManager()
+        val online = verifiedOnlineCatalog?.takeIf { it.catalog === catalog }
         val allowRemote = !catalogRemoteUnavailableThisSession
         Thread {
             val result = runCatching {
-                installer.acquire(item, embeddedBytes = {
-                    // Private GitHub repositories do not support anonymous raw
-                    // archive downloads; this is the signed APK's original copy.
-                    val assetPath = item.path.removePrefix("plugins/")
-                    assets.open(assetPath).use { input ->
-                        val output = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            require(output.size() + read <= item.size) {
-                                "可信插件包大小不匹配"
-                            }
-                            output.write(buffer, 0, read)
-                        }
-                        output.toByteArray()
+                val previewer: (java.io.InputStream) -> UnifiedInstallPreview = { input ->
+                    manager.previewInstall(input)
+                }
+                if (online != null) {
+                    val signedOnlineInstaller = VerifiedOnlineCatalogInstaller(online)
+                    try {
+                        TrustedCatalogAcquisition(
+                            signedOnlineInstaller.downloadAndPreview(item, previewer),
+                            TrustedCatalogPackageSource.PINNED_REMOTE)
+                    } catch (failure: CatalogTransportUnavailable) {
+                        // Offline fallback is allowed only when the signed feed
+                        // describes precisely the SAME package already in the APK.
+                        // New online-only versions cannot silently become old ones.
+                        val embeddedIndex = readTrustedPluginCatalog()
+                        val pinned = embeddedIndex.find(item.family, item.id)
+                        if (pinned != item) throw failure
+                        TrustedCatalogAcquisition(
+                            TrustedCatalogInstaller(embeddedIndex).verifyAndPreview(
+                                pinned, embeddedTrustedCatalogBytes(pinned), previewer),
+                            TrustedCatalogPackageSource.SIGNED_APK)
                     }
-                }, previewer = { input -> manager.previewInstall(input) },
-                    allowRemote = allowRemote)
+                } else {
+                    TrustedCatalogInstaller(catalog).acquire(item, embeddedBytes = {
+                        embeddedTrustedCatalogBytes(item)
+                    }, previewer = previewer, allowRemote = allowRemote)
+                }
             }
             runOnUiThread {
                 catalogDownloadInProgress = false
                 if (!isFinishing && !isDestroyed && catalogScreenActive) {
                     result.fold(
                         onSuccess = { acquired ->
-                            if (allowRemote &&
+                            if (allowRemote && online == null &&
                                 acquired.source == TrustedCatalogPackageSource.SIGNED_APK) {
-                                // Don't repeatedly hit a private repo during this session.
                                 catalogRemoteUnavailableThisSession = true
                             }
                             showTrustedCatalogInstallConfirmation(acquired.proposal)
