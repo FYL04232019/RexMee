@@ -29,8 +29,8 @@ data class VerifiedOnlinePluginFeed(
 object TrustedOnlinePluginFeed {
     const val CHANNEL = "rexmee-plugin-feed-v1"
     const val ORIGIN = "FYL04232019/RexMee"
-    // Public GitHub Pages destination; it is NOT proof that a site is deployed.
-    const val BASE_URL = "https://fyl04232019.github.io/RexMee/"
+    // Dedicated PUBLIC distribution repository; original RexMee source remains PRIVATE.
+    const val BASE_URL = "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/"
     const val FEED_PATH = "feed/catalog-v1.json"
     const val SIGNATURE_PATH = "feed/catalog-v1.sig"
     const val SIGNER_CERT_SHA256 =
@@ -123,7 +123,7 @@ object OnlinePluginFeedHttpsTransport : CatalogPackageTransport {
         require(suffix.matches(relative)) { "在线目录路径无效" }
         val uri = URI(url)
         require(uri.scheme == "https" &&
-            uri.host.equals("fyl04232019.github.io", ignoreCase = true) &&
+            uri.host.equals("raw.githubusercontent.com", ignoreCase = true) &&
             uri.port == -1 && uri.userInfo == null &&
             uri.rawQuery == null && uri.rawFragment == null) {
             "在线目录来源无效"
