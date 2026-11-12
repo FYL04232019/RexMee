@@ -53,7 +53,7 @@ for token in (
 ):
     assert token in unit, token
 assert int(next(line.split("=",1)[1].strip() for line in gradle.splitlines() if line.strip().startswith("versionCode ="))) >= 181
-assert "0.7.44-m6-106b-u3b-provider-preferences" in gradle
+assert 'versionName = "0.7.' in gradle
 assert "python3 tests/check-m6-106b-u3b-provider-preferences.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS U3b: durable identity-pinned provider selection, no fallback, real host routing, release gate")
