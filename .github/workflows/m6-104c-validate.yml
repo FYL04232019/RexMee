@@ -3,14 +3,8 @@ name: M6-104C Unified Plugin UI Validation
 on:
   push:
     branches: ["dev/m6-104c-plugin-card-ui"]
-  pull_request:
-    branches: [main]
-    paths:
-      - 'RexMee/app/src/main/java/com/rexmee/app/ui/**'
-      - 'RexMee/app/build.gradle.kts'
-      - 'RexMee/tests/check-m6-104c-unified-plugin-ui.py'
-      - '.github/workflows/m6-104c-validate.yml'
 
+# PRs are verified once by .github/workflows/pr-full-validation.yml.
 permissions:
   contents: read
 

@@ -3,17 +3,8 @@ name: M6-106A U3 Host Capability Dispatcher validation
 on:
   push:
     branches: ["dev/m6-106a-u3-capability-dispatch"]
-  pull_request:
-    branches: [main]
-    paths:
-      - 'RexMee/app/src/main/java/com/rexmee/app/core/plugins/**'
-      - 'RexMee/app/src/main/java/com/rexmee/app/core/MetadataCapabilityHost.kt'
-      - 'RexMee/app/src/main/java/com/rexmee/app/ui/**'
-      - 'RexMee/app/src/test/java/com/rexmee/app/core/plugins/**'
-      - 'RexMee/tests/check-m6-106a-u3-dispatcher.py'
-      - 'RexMee/app/build.gradle.kts'
-      - '.github/workflows/m6-106a-u3-validate.yml'
 
+# PRs are verified once by .github/workflows/pr-full-validation.yml.
 permissions:
   contents: read
 

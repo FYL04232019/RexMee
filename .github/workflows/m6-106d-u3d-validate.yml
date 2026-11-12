@@ -3,18 +3,8 @@ name: M6-106D U3d Capability Acceptance Matrix validation
 on:
   push:
     branches: ["dev/m6-106d-u3d-capability-acceptance"]
-  pull_request:
-    branches: [main]
-    paths:
-      - 'RexMee/app/src/main/java/com/rexmee/app/core/plugins/**'
-      - 'RexMee/app/src/main/java/com/rexmee/app/core/SitePluginRuntime.kt'
-      - 'RexMee/app/src/main/java/com/rexmee/app/core/DrivePlugins.kt'
-      - 'RexMee/app/src/main/java/com/rexmee/app/ui/**'
-      - 'RexMee/app/src/test/java/com/rexmee/app/core/plugins/**'
-      - 'RexMee/tests/check-m6-106d-u3d-capability-acceptance.py'
-      - 'RexMee/app/build.gradle.kts'
-      - '.github/workflows/m6-106d-u3d-validate.yml'
 
+# PRs are verified once by .github/workflows/pr-full-validation.yml.
 permissions:
   contents: read
 
