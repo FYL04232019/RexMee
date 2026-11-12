@@ -2118,8 +2118,16 @@ class MainActivity : Activity() {
             siteChecked.clear()
             siteDetailId = null
             siteStatus = ""
-            if (!sitePluginStore.registry().isEnabled(id))
-                activeSearchPluginId = sitePluginStore.defaultPluginId()
+            if (!sitePluginStore.registry().isEnabled(id)) {
+                val remembered = providerPreferences.resolve(
+                    UnifiedPluginCapability("site.search.navigate"))
+                if (remembered.status == HostProviderSelectionStatus.REVIEW_REQUIRED) {
+                    activeSearchPluginId = ""
+                    siteSelectionNeedsReview = true
+                } else {
+                    activeSearchPluginId = sitePluginStore.defaultPluginId()
+                }
+            }
         }
     }
 
