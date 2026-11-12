@@ -26,7 +26,7 @@ for s in (
     "private val typedInputs = mutableMapOf<Long, HostCapabilityInput>()",
     "pending[id] = ticket", "pending[ticket.requestId] != ticket",
     "if (pending[ticket.requestId] == ticket)",
-    "typedInputs[ticket.invocation.requestId] != ticket.input",
+    "activeInput != ticket.input",
     "fun authorizeTyped(", "fun beginTyped(", "fun completeTyped(",
     "fun <T> executeTypedRead(", "HostCapabilityContracts.outputValid(",
     "if (clock() - ticket.startNanos > ticket.timeoutNanos) return false",
