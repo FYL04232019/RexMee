@@ -192,6 +192,8 @@ jobs:
           python3 tests/check-m6-106b-u3b-provider-preferences.py
           python3 tests/check-m6-106c-u3c-contracts.py
           python3 tests/check-m6-106d-u3d-capability-acceptance.py
+          python3 tests/build-u4a-catalog.py --verify
+          python3 tests/check-m6-107a-u4a-catalog.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -208,6 +210,7 @@ jobs:
           python3 tests/check-nav-icon-source.py
           gradle --no-daemon --console=plain clean :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 -B tests/check-m6-107a-u4a-apk-assets.py
           # Debug APK and unsigned APK are never deliverables.
 
       - name: Zipalign and sign with fixed RexMee certificate
@@ -278,7 +281,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-106D U3d capability acceptance from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Full 17-route typed permission/gesture acceptance matrix and real signed extension install, upgrade, rollback and disable tests with existing site/drive adapters. Invalidated plugin tickets and typed inputs are retired; no new cloud-write policies or changes to legacy credentials, data or original app signer." \
+            --notes "Signed RexMee M6-107A U4a APK-authenticated plugin catalog from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Because the canonical RexMee repository is private, eight exact official .rxp archives are embedded as passive signed-APK data; the in-app catalog supports offline direct install/update via SHA-256 and the existing P-256/original installer after explicit user approval. Local SAF import and rollback remain intact. This is NOT live online update or a public signed feed. App signing certificate, user credentials, cloud data and plugin identities are unchanged." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"

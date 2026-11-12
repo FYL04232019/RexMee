@@ -68,6 +68,12 @@ import com.rexmee.app.storage.DrivePluginStore
 import com.rexmee.app.storage.ExtensionPackageStore
 import com.rexmee.app.storage.UnifiedPluginManager
 import com.rexmee.app.storage.UnifiedInstallPreview
+import com.rexmee.app.storage.PluginVersionPolicy
+import com.rexmee.app.core.plugins.TrustedPluginCatalog
+import com.rexmee.app.core.plugins.TrustedCatalogEntry
+import com.rexmee.app.core.plugins.TrustedCatalogInstaller
+import com.rexmee.app.core.plugins.CatalogVersionState
+import com.rexmee.app.core.plugins.TrustedCatalogProposal
 import com.rexmee.app.core.plugins.PluginFamily
 import com.rexmee.app.core.plugins.HostCapabilityDispatcher
 import com.rexmee.app.core.plugins.HostProviderPreferences
@@ -136,6 +142,8 @@ class MainActivity : Activity() {
     private val drivePluginImportRequestCode = 3502
     private val extensionPluginImportRequestCode = 3504
     private val unifiedPluginImportRequestCode = 3505
+    private var catalogDownloadInProgress = false
+    private var catalogScreenActive = false
     private val diagnosticExportRequestCode = 3503
     private var versionTapCount = 0
     private var lastVersionTapAt = 0L
@@ -1548,6 +1556,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSourcePluginManagement() {
+        catalogScreenActive = false
         showingSourcePluginManagement = true
         activeTab = RexMeeDestinations.SOURCES
         drawNavigation()
@@ -1598,8 +1607,16 @@ class MainActivity : Activity() {
         val header = ui.row()
         header.addView(ui.subheading("全部插件 · " + entries.size),
             LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(ui.action("导入插件") { requestUnifiedPluginImport() },
-            LinearLayout.LayoutParams(-2, dp(46)))
+        header.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz,
+            "插件管理操作") {
+            RexMeeDialogs.options(this, "插件管理",
+                arrayOf("浏览插件目录", "导入本地 .rxp")) { selected ->
+                when (selected) {
+                    0 -> showTrustedPluginCatalog()
+                    1 -> requestUnifiedPluginImport()
+                }
+            }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         panel.addView(header)
         val families = listOf(
             com.rexmee.app.core.plugins.PluginFamily.SITE to "站点",
@@ -1612,6 +1629,196 @@ class MainActivity : Activity() {
         content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(10); bottomMargin = dp(12)
         })
+    }
+
+    /** APK-authenticated U4a catalog. Listing requires no network or new permission. */
+    private fun readTrustedPluginCatalog(): TrustedPluginCatalog =
+        assets.open(TrustedPluginCatalog.ASSET_PATH).use { input ->
+            TrustedPluginCatalog.parse(input.readBytes())
+        }
+
+    private fun showTrustedPluginCatalog() {
+        val catalog = try { readTrustedPluginCatalog() } catch (e: Exception) {
+            notice("插件目录验证失败：" + (e.message ?: "可信目录不可用"))
+            return
+        }
+        showingSourcePluginManagement = true
+        catalogScreenActive = true
+        activeTab = RexMeeDestinations.SOURCES
+        drawNavigation()
+        setToolbar("插件目录", back = { showSourcePluginManagement() })
+        content.removeAllViews()
+        homeScroll.scrollTo(0, 0)
+        val ui = HubWidgets(this, palette)
+        val available = pluginManager().snapshot()
+        val sections = listOf(
+            "sites" to "站点",
+            "drives" to "网盘",
+            "metadata" to "元数据",
+            "samples" to "示例"
+        )
+        for ((category, name) in sections) {
+            val items = catalog.entries.filter { it.category == category }
+            if (items.isEmpty()) continue
+            content.addView(ui.subheading(name), LinearLayout.LayoutParams(-1, dp(44)))
+            for (item in items) {
+                val installed = available.find(item.family, item.id)
+                val state = catalog.versionState(item, installed?.version)
+                val originalSameVersion = state == CatalogVersionState.SAME_VERSION &&
+                    item.family == PluginFamily.EXTENSION &&
+                    extensionPackageStore.find(item.id)?.packageHash != item.sha256
+                val status = when {
+                    originalSameVersion -> "身份待核对"
+                    state == CatalogVersionState.NOT_INSTALLED -> "未安装"
+                    state == CatalogVersionState.UPDATE_AVAILABLE -> "可更新"
+                    state == CatalogVersionState.LOCAL_NEWER -> "本地更新"
+                    else -> "已安装"
+                }
+                val card = ui.panel().apply {
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = item.name + " · " + status
+                    setOnClickListener {
+                        showTrustedCatalogEntry(catalog, item, installed?.version,
+                            originalSameVersion)
+                    }
+                }
+                val line = ui.row()
+                val label = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(ui.threadLabel(item.name))
+                    addView(ui.caption("v" + item.version).apply {
+                        setPadding(0, dp(3), 0, 0)
+                    })
+                }
+                line.addView(label, LinearLayout.LayoutParams(0, dp(48), 1f))
+                line.addView(ui.pill(status, state == CatalogVersionState.UPDATE_AVAILABLE),
+                    LinearLayout.LayoutParams(-2, -2))
+                card.addView(line)
+                content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(8)
+                })
+            }
+        }
+    }
+
+    private fun showTrustedCatalogEntry(
+        catalog: TrustedPluginCatalog,
+        item: TrustedCatalogEntry,
+        installedVersion: String?,
+        sameVersionDifferentPackage: Boolean
+    ) {
+        val state = catalog.versionState(item, installedVersion)
+        val eligible = state == CatalogVersionState.NOT_INSTALLED ||
+            state == CatalogVersionState.UPDATE_AVAILABLE || sameVersionDifferentPackage
+        val labels = if (eligible) arrayOf(
+            if (installedVersion == null) "安装插件" else "验证并更新",
+            "查看能力"
+        ) else arrayOf("查看能力")
+        RexMeeDialogs.options(this, item.name, labels) { selected ->
+            if (eligible && selected == 0) {
+                downloadTrustedCatalogItem(catalog, item)
+            } else {
+                RexMeeAlertBuilder(this).setTitle(item.name)
+                    .setMessage("v" + item.version + " · " + item.capabilities
+                        .joinToString("、") { it.id })
+                    .setPositiveButton("关闭", null).show()
+            }
+        }
+    }
+
+    /** Prepare the APK-pinned catalog package without GitHub credentials or storage writes. */
+    private fun downloadTrustedCatalogItem(
+        catalog: TrustedPluginCatalog,
+        item: TrustedCatalogEntry
+    ) {
+        if (catalogDownloadInProgress) return
+        catalogDownloadInProgress = true
+        val installer = TrustedCatalogInstaller(catalog)
+        val manager = pluginManager()
+        Thread {
+            val result = runCatching {
+                // The canonical RexMee repository is private: anonymous raw
+                // GitHub URLs cannot be an online install authority. This APK
+                // contains the exact catalog-pinned packages as passive assets.
+                // Offline install uses identical SHA-256 and original store checks.
+                val assetPath = item.path.removePrefix("plugins/")
+                val bytes = assets.open(assetPath).use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        require(output.size() + read <= item.size) {
+                            "可信插件包大小不匹配"
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                    output.toByteArray()
+                }
+                installer.verifyAndPreview(item, bytes) { input ->
+                    manager.previewInstall(input)
+                }
+            }
+            runOnUiThread {
+                catalogDownloadInProgress = false
+                if (!isFinishing && !isDestroyed && catalogScreenActive) {
+                    result.fold(
+                        onSuccess = { showTrustedCatalogInstallConfirmation(it) },
+                        onFailure = { notice("插件下载或验证失败：" +
+                            (it.message ?: "可信包校验失败")) }
+                    )
+                }
+            }
+        }.start()
+    }
+
+    private fun showTrustedCatalogInstallConfirmation(packageOffer: TrustedCatalogProposal) {
+        val proposal = packageOffer.preview
+        val recovery = (proposal as? UnifiedInstallPreview.Extension)?.preview?.publisherChange
+        val added = when (proposal) {
+            is UnifiedInstallPreview.Site ->
+                proposal.preview.newCapabilities.map { it.name }
+            is UnifiedInstallPreview.Drive -> emptyList()
+            is UnifiedInstallPreview.Extension ->
+                proposal.preview.newCapabilities.toList()
+        }
+        val details = buildString {
+            append(packageOffer.item.name).append(" · v").append(proposal.version)
+            if (proposal.previousVersion != null) {
+                append("\n当前版本：v").append(proposal.previousVersion)
+            }
+            if (packageOffer.item.sample) append("\n示例插件")
+            if (added.isNotEmpty()) append("\n新增能力：").append(added.joinToString("、"))
+            if (recovery != null) {
+                append("\n发布者身份已变化，必须明确确认")
+                append("\n原身份：").append(recovery.oldFingerprint.take(16))
+                append("\n新身份：").append(recovery.newFingerprint.take(16))
+            }
+        }
+        RexMeeAlertBuilder(this)
+            .setTitle(if (recovery != null) "确认官方身份迁移"
+                else if (proposal.previousVersion == null) "确认安装插件" else "确认插件更新")
+            .setMessage(details)
+            .setNegativeButton("取消", null)
+            .setPositiveButton(if (recovery != null) "迁移并安装" else "确认") { _, _ ->
+                try {
+                    // U2 repeats preview against its current backing store on commit.
+                    val installed = pluginManager().install(
+                        proposal, approved = true, approvedPublisherChange = recovery != null)
+                    if (installed.family == PluginFamily.SITE) {
+                        val replacedActive = activeSearchPluginId in installed.replacedSiteIds
+                        installed.replacedSiteIds.forEach { onSitePluginChanged(it) }
+                        if (replacedActive) activeSearchPluginId = installed.id
+                        onSitePluginChanged(installed.id)
+                    }
+                    notice("已安装 " + installed.name + " · v" + installed.version)
+                    showTrustedPluginCatalog()
+                } catch (e: Exception) {
+                    notice("插件安装失败：" + (e.message ?: "状态或签名已变化"))
+                }
+            }.show()
     }
 
     /** One SAF entry; classify the selected package by verified manifest content. */

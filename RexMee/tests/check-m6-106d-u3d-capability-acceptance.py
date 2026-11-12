@@ -54,8 +54,9 @@ for token in (
     "adapterExceptionNeverPublishesAResultOrDisablesTheProvider",
 ):
     assert token in matrix, token
-assert 'versionCode = 183' in gradle
-assert 'versionName = "0.7.46-m6-106d-u3d-capability-acceptance"' in gradle
+assert int(next(line.split("=", 1)[1].strip() for line in gradle.splitlines()
+                if line.strip().startswith("versionCode ="))) >= 183
+assert 'versionName = "0.7.' in gradle
 assert "python3 tests/check-m6-106d-u3d-capability-acceptance.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow
 assert "apksigner" in workflow
