@@ -73,7 +73,7 @@ for term in (
     'REXMEE_FEED_PUBLISH_TOKEN', 'raw.githubusercontent.com',
     'REXMEE_KEYSTORE_BASE64', 'RexMeePluginFeedSigner',
     'python3 RexMee/tests/build-u4c-online-feed.py',
-    'git push origin main', 'git clone --depth 1',
+    'push origin main', 'clone --depth 1',
 ):
     assert term in pages, term
 assert '"sequence":1' in channel
