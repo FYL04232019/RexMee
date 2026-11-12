@@ -76,7 +76,7 @@ for token in (
     "TrustedPluginCatalog.parse(input.readBytes())",
     "TrustedCatalogInstaller(catalog)",
     "assets.open(assetPath).use { input ->",
-    "installer.acquire(item, embeddedBytes = {",
+    "TrustedCatalogInstaller(catalog).acquire(item, embeddedBytes = {",
     "catalogDownloadInProgress",
     "setNegativeButton(\"取消\", null)",
     "pluginManager().install(",

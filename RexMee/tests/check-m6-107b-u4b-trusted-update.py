@@ -34,8 +34,8 @@ assert code.index("verifyAndPreview(item, remote, previewer)") < code.index("ver
 for item in (
     '"浏览插件目录", "检查更新", "导入本地 .rxp"',
     "private fun checkTrustedCatalogUpdates()",
-    "catalog.updateSummary(pluginManager().snapshot())",
-    "installer.acquire(item, embeddedBytes = {",
+    "feed.catalog.updateSummary(pluginManager().snapshot())",
+    "TrustedCatalogInstaller(catalog).acquire(item, embeddedBytes = {",
     "catalogRemoteUnavailableThisSession",
     "acquired.source == TrustedCatalogPackageSource.SIGNED_APK",
     "showTrustedCatalogInstallConfirmation(acquired.proposal)",
@@ -50,8 +50,8 @@ for item in (
     "rejectedUnexpectedHttpPolicyDoesNotMasqueradeAsOfflineAvailability",
 ):
     assert item in tests, item
-assert 'versionCode = 185' in gradle
-assert '0.7.48-m6-107b-u4b-trusted-update-check' in gradle
+assert int(next(line.split('=', 1)[1].strip() for line in gradle.splitlines() if line.strip().startswith('versionCode ='))) >= 185
+assert 'versionName = "0.7.' in gradle
 assert "python3 tests/check-m6-107b-u4b-trusted-update.py" in workflow
 assert "python3 tests/build-u4a-catalog.py --verify" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

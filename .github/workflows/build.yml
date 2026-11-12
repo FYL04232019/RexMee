@@ -195,6 +195,7 @@ jobs:
           python3 tests/build-u4a-catalog.py --verify
           python3 tests/check-m6-107a-u4a-catalog.py
           python3 tests/check-m6-107b-u4b-trusted-update.py
+          python3 tests/check-m6-107c-u4c-online-feed.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -282,7 +283,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-107B U4b trusted catalog update checking from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Explicit update check compares only original APK-authenticated catalog versions. Exact-commit SHA-256-pinned HTTPS package acquisition is permitted only on the trusted URL; because canonical GitHub repository is private, unreachable reads fall back to byte-identical signed APK assets. Hash, signature, redirect, manifest or authorization failure never silently falls back or mutates plugin state. THIS IS NOT live new-version discovery. Signed publisher and all original installers, keys, data and cloud business rules are unchanged." \
+            --notes "Signed RexMee M6-107C U4c signed online plugin feed client from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Uses a detached SHA-256/RSA-or-EC signature verified against the installed original RexMee APK certificate, signed monotonic sequence and SHA-256-pinned plugin archives; no untrusted JSON or new publisher identity can install. A separate GitHub Pages publishing workflow attempts to deploy an openly readable signed feed from the private source without releasing private code or signer material. Online availability requires successful public Pages deployment and independent anonymous GET evidence; until then, the app explicitly retains its old APK-trusted/offline plugin catalog. Existing .rxp identities, app certificate and user cloud data remain unchanged." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
