@@ -120,8 +120,7 @@ jobs:
           # Dedicated distribution repo may contain an initial README, but no application source or arbitrary files.
           while IFS= read -r tracked; do
             case "$tracked" in
-              README.md|.nojekyll|index.html|feed/catalog-v1.json|feed/catalog-v1.sig|\
-              plugins/sites/*.rxp|plugins/drives/*.rxp|plugins/metadata/*.rxp|plugins/samples/*.rxp) ;;
+              README.md|.nojekyll|index.html|feed/catalog-v1.json|feed/catalog-v1.sig|plugins/sites/*.rxp|plugins/drives/*.rxp|plugins/metadata/*.rxp|plugins/samples/*.rxp) ;;
               *) echo "::error::Unexpected tracked file in public distribution repo: $tracked"; exit 1 ;;
             esac
           done < <(git -C "$checkout" ls-files)
