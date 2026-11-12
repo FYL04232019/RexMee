@@ -17,7 +17,7 @@ assert 'add("登录 / 授权") { showSourceAuthentication(item.name, item.websit
 assert 'add("前往搜索")' in menu
 assert 'SitePluginAction.SEARCH in sitePluginRuntime.supported(plugin.id)' in menu
 assert 'sitePluginStore.registry().isEnabled(plugin.id)' in menu
-assert 'activeSearchPluginId = plugin.id' in menu
+assert 'chooseSearchProvider(plugin.id)' in menu
 assert 'showTab(RexMeeDestinations.SEARCH)' in menu
 assert 'add("查看来源信息")' in menu
 assert 'plugin.version' in menu and 'plugin.capabilities' in menu
