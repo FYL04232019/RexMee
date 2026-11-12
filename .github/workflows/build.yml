@@ -281,7 +281,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-107A U4a trusted pinned plugin catalog from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Eight exact official-repository plugin archives are listed in an APK-authenticated offline index. In-app online download uses immutable Git commit URLs, SHA-256 and the original installer/signature checks; explicit install/update approval, existing rollback and local import are preserved. This first U4 snapshot is not a live signed-feed updater. No changed application signing identity, credentials or cloud-write behavior." \
+            --notes "Signed RexMee M6-107A U4a APK-authenticated plugin catalog from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Because the canonical RexMee repository is private, eight exact official .rxp archives are embedded as passive signed-APK data; the in-app catalog supports offline direct install/update via SHA-256 and the existing P-256/original installer after explicit user approval. Local SAF import and rollback remain intact. This is NOT live online update or a public signed feed. App signing certificate, user credentials, cloud data and plugin identities are unchanged." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
