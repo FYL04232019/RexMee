@@ -14,6 +14,14 @@ androidComponents {
 android {
     namespace = "com.rexmee.app"
     compileSdk = 35
+    // U4a: include byte-identical immutable distribution archives from the
+    // original repository plugins/ tree; never store a second mutable copy.
+    // These are data-only assets, not installed/enabled until user consent.
+    sourceSets {
+        getByName("main") {
+            assets.srcDir("../../plugins")
+        }
+    }
     defaultConfig {
         applicationId = "com.rexmee.app"
         minSdk = 26
