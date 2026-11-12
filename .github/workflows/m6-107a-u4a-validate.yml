@@ -40,3 +40,4 @@ jobs:
           awk '$1 == "python3" && $2 ~ /^tests[/]check.*[.]py$/ {print $2}' ../.github/workflows/build.yml |
             while IFS= read -r test_file; do python3 "$test_file"; done
           gradle --no-daemon --console=plain :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+          python3 tests/check-m6-107a-u4a-apk-assets.py
