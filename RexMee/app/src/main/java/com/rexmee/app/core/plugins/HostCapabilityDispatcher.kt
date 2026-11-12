@@ -263,6 +263,23 @@ class HostCapabilityDispatcher(
         return output
     }
 
+    /**
+     * Trusted native/metadata adapters return their established Kotlin model.
+     * The typed receipt proves the requested operation completed against the
+     * same signer and state, NOT that the plugin receives a server response.
+     */
+    fun <T> executeTypedRead(request: HostCapabilityRequest, input: HostCapabilityInput,
+                             adapter: () -> T): T {
+        val typed = beginTyped(request, input)
+        try {
+            val value = adapter()
+            completeTyped(typed, HostCapabilityOutput.Acknowledged(request.capability.id))
+            return value
+        } finally {
+            cancelTyped(typed)
+        }
+    }
+
     /** Host may supply an existing adapter implementation; no untrusted plugin code runs here. */
     fun <T> execute(request: HostCapabilityRequest, adapter: () -> T,
                     outputValid: (T) -> Boolean = { true }): T {
