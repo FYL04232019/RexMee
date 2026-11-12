@@ -47,7 +47,7 @@ assert 'actionLabel = "搜索资源"' not in main
 search=main.split('private fun showSearch() {',1)[1].split('private fun configureOrganizeFloatingSearch(',1)[0]
 assert 'choices = availablePlugins.map { spec ->' in search
 assert 'selected = spec.id == activeSearchPluginId' in search
-assert 'activeSearchPluginId = spec.id' in search
+assert 'chooseSearchProvider(spec.id)' in search
 assert 'siteQuery = keyword' in search
 assert 'beginAuthorizedSiteAction(plugin.id, SitePluginAction.SEARCH)' in search
 assert 'openBrowser(url, siteSearch = true)' in search
