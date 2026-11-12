@@ -192,6 +192,8 @@ jobs:
           python3 tests/check-m6-106b-u3b-provider-preferences.py
           python3 tests/check-m6-106c-u3c-contracts.py
           python3 tests/check-m6-106d-u3d-capability-acceptance.py
+          python3 tests/build-u4a-catalog.py --verify
+          python3 tests/check-m6-107a-u4a-catalog.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -278,7 +280,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-106D U3d capability acceptance from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Full 17-route typed permission/gesture acceptance matrix and real signed extension install, upgrade, rollback and disable tests with existing site/drive adapters. Invalidated plugin tickets and typed inputs are retired; no new cloud-write policies or changes to legacy credentials, data or original app signer." \
+            --notes "Signed RexMee M6-107A U4a trusted pinned plugin catalog from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Eight exact official-repository plugin archives are listed in an APK-authenticated offline index. In-app online download uses immutable Git commit URLs, SHA-256 and the original installer/signature checks; explicit install/update approval, existing rollback and local import are preserved. This first U4 snapshot is not a live signed-feed updater. No changed application signing identity, credentials or cloud-write behavior." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
