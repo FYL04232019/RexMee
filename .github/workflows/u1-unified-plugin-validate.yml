@@ -3,16 +3,8 @@ name: U1 Unified Plugin Registry validation
 on:
   push:
     branches: ["dev/plugin-unification-master-plan"]
-  pull_request:
-    branches: [main]
-    paths:
-      - 'RexMee/app/src/main/java/com/rexmee/app/core/plugins/**'
-      - 'RexMee/app/src/main/java/com/rexmee/app/storage/UnifiedPluginCatalog.kt'
-      - 'RexMee/app/src/main/java/com/rexmee/app/ui/MainActivity.kt'
-      - 'RexMee/app/src/test/java/com/rexmee/app/core/plugins/**'
-      - 'RexMee/tests/check-u1-unified-plugin-registry.py'
-      - '.github/workflows/u1-unified-plugin-validate.yml'
 
+# PRs are verified once by .github/workflows/pr-full-validation.yml.
 permissions:
   contents: read
 

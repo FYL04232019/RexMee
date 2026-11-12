@@ -1,0 +1,78 @@
+name: RexMee Unified PR Validation
+
+# One expensive Android validation per pull-request revision.
+# The historical m6-*/u1 jobs remain available on their explicit development branches.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'RexMee/**'
+      - 'plugins/**'
+      - 'tools/**'
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rexmee-unified-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Full regression / JVM / lint / unsigned APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PROJECT_DIR: RexMee
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Guard one full PR runner and permanent release trust boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 RexMee/tests/check-ci-single-pr-runner.py
+          grep -Eq 'applicationId[[:space:]]*=[[:space:]]*"com\.rexmee\.app"' RexMee/app/build.gradle.kts
+          grep -Fq '<string name="app_name">RexMee</string>' RexMee/app/src/main/res/values/strings.xml
+          sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK 35 once
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+
+      - name: Check offline official feed bytes and compile original signer verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 RexMee/tests/build-u4a-catalog.py --verify
+          python3 RexMee/tests/build-u4c-online-feed.py --out "$RUNNER_TEMP/rexmee-pr-online"
+          python3 RexMee/tests/build-u4c-online-feed.py --verify --out "$RUNNER_TEMP/rexmee-pr-online"
+          javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
+
+      - name: All official historical regressions, JVM, lint and unsigned Release once
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Reuse the exact sequence in the protected Release workflow: no duplicated list,
+          # and the APK-assets check stays AFTER assembleRelease, not before it.
+          awk '
+            /^      - name: Test release, lint release, build unsigned release$/ { copying=1; next }
+            copying && /^      - name: / { exit }
+            copying && /^          / { print substr($0, 11) }
+          ' .github/workflows/build.yml > "$RUNNER_TEMP/rexmee-pr-validate.sh"
+          test -s "$RUNNER_TEMP/rexmee-pr-validate.sh"
+          grep -Fq 'gradle --no-daemon --console=plain clean :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease' "$RUNNER_TEMP/rexmee-pr-validate.sh"
+          grep -Fq 'python3 -B tests/check-m6-107a-u4a-apk-assets.py' "$RUNNER_TEMP/rexmee-pr-validate.sh"
+          bash -n "$RUNNER_TEMP/rexmee-pr-validate.sh"
+          bash "$RUNNER_TEMP/rexmee-pr-validate.sh"

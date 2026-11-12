@@ -3,19 +3,8 @@ name: M6-107C U4c Signed Online Feed validation
 on:
   push:
     branches: ["dev/m6-107c-u4c-signed-online-feed"]
-  pull_request:
-    branches: [main]
-    paths:
-      - 'RexMee/app/src/main/java/com/rexmee/app/core/plugins/**'
-      - 'RexMee/app/src/main/java/com/rexmee/app/ui/MainActivity.kt'
-      - 'RexMee/app/src/test/java/com/rexmee/app/core/plugins/**'
-      - 'RexMee/app/build.gradle.kts'
-      - 'RexMee/tools/RexMeePluginFeedSigner.java'
-      - 'RexMee/tests/build-u4c-online-feed.py'
-      - 'RexMee/tests/check-m6-107c-u4c-online-feed.py'
-      - 'plugins/feed-channel.json'
-      - '.github/workflows/m6-107c-u4c-validate.yml'
 
+# PRs are verified once by .github/workflows/pr-full-validation.yml.
 permissions:
   contents: read
 

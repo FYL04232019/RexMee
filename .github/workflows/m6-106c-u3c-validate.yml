@@ -3,17 +3,8 @@ name: M6-106C U3c Typed Host ABI validation
 on:
   push:
     branches: ["dev/m6-106c-u3c-typed-contracts"]
-  pull_request:
-    branches: [main]
-    paths:
-      - 'RexMee/app/src/main/java/com/rexmee/app/core/plugins/**'
-      - 'RexMee/app/src/main/java/com/rexmee/app/core/MetadataCapabilityHost.kt'
-      - 'RexMee/app/src/main/java/com/rexmee/app/ui/**'
-      - 'RexMee/app/src/test/java/com/rexmee/app/core/plugins/**'
-      - 'RexMee/tests/check-m6-106c-u3c-contracts.py'
-      - 'RexMee/app/build.gradle.kts'
-      - '.github/workflows/m6-106c-u3c-validate.yml'
 
+# PRs are verified once by .github/workflows/pr-full-validation.yml.
 permissions:
   contents: read
 
