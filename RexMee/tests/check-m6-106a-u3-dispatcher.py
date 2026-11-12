@@ -23,7 +23,7 @@ for token in (
     assert token in dispatcher, token
 assert '"cloud.file.write"' not in dispatcher
 assert "HostPermission.METADATA_HOST_READ" in metadata
-assert "hostDispatcher" in metadata and "gate.execute(" in metadata
+assert "hostDispatcher" in metadata and "gate.executeTypedRead(" in metadata
 assert "BuiltinTmdbMetadataProvider" in metadata
 for token in (
     "HostCapabilityDispatcher(", "verifiedEvidence = { entry ->",
@@ -32,7 +32,7 @@ for token in (
     "beginAuthorizedSiteAction(", 'capabilityDispatcher.invalidate("sites:" + id)',
     "HostPermission.SITE_REPLY", "HostPermission.SITE_BROWSE",
     "HostPermission.DRIVE_WEB_LOGIN", "HostPermission.SELECTED_MEDIA_READ",
-    "capabilityDispatcher.complete(ticket, report)",
+    "capabilityDispatcher.completeTyped(ticket,",
     "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager(),",
 ):
     assert token in activity, token
@@ -40,8 +40,8 @@ assert activity.count("sitePluginRuntime.begin(") == 1
 for token in (
     "private val dispatcher: HostCapabilityDispatcher",
     "HostPermission.LOCAL_FILENAME_RULES", "HostPermission.ISOLATED_WASM",
-    "dispatcher.begin(", "dispatcher.complete(ticket, analysis)",
-    "dispatcher.complete(ticket, pair)", "dispatcher.cancel(ticket)",
+    "dispatcher.beginTyped(", "dispatcher.completeTyped(ticket,",
+    "dispatcher.cancelTyped(ticket)", "HostCapabilityOutput.I32Result(",
 ):
     assert token in panel, token
 assert "class HostCapabilityDispatcherU3Test" in (
