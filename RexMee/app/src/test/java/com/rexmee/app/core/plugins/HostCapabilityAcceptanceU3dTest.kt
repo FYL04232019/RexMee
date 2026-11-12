@@ -1,0 +1,301 @@
+package com.rexmee.app.core.plugins
+
+import com.rexmee.app.core.DriveLoginGuard
+import com.rexmee.app.core.DrivePluginCapability
+import com.rexmee.app.core.DrivePluginSpec
+import com.rexmee.app.core.DriveSessionStage
+import com.rexmee.app.core.SitePluginAction
+import com.rexmee.app.core.SitePluginCapability
+import com.rexmee.app.core.SitePluginFailure
+import com.rexmee.app.core.SitePluginRegistry
+import com.rexmee.app.core.SitePluginRuntime
+import com.rexmee.app.core.SitePluginSpec
+import com.rexmee.app.core.extensions.ExtensionMediaEngine
+import com.rexmee.app.storage.ExtensionPackageStore
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.nio.file.Files
+
+/** Actual signed archive + legacy adapters + host gate; no network or cloud writes. */
+class HostCapabilityAcceptanceU3dTest {
+    private fun rejects(code: HostDispatchError, task: () -> Unit) {
+        try {
+            task()
+            fail("Expected U3d rejection: " + code)
+        } catch (e: HostDispatchException) {
+            assertEquals(code, e.code)
+        }
+    }
+
+    private fun mediaRegistry(store: ExtensionPackageStore) = UnifiedPluginRegistry(
+        store.all().map { item -> UnifiedPluginEntry(
+            family = PluginFamily.EXTENSION,
+            legacyId = item.manifest.id,
+            name = item.manifest.name,
+            version = item.manifest.version,
+            enabled = item.enabled,
+            publisherFingerprint = item.publisherFingerprint,
+            capabilities = item.manifest.capabilities.map {
+                UnifiedPluginCapability(it.id, it.version)
+            }
+        ) }
+    )
+
+    private fun archive(version: String) =
+        javaClass.getResourceAsStream("/extensions/MediaIntelligence-" + version + ".rxp")!!
+            .use { it.readBytes() }
+
+    private fun receipt(
+        store: ExtensionPackageStore,
+        gate: HostCapabilityDispatcher,
+        id: String,
+        name: String
+    ): HostCapabilityOutput.FilenameResult {
+        val cap = UnifiedPluginCapability(ExtensionMediaEngine.PARSE)
+        val request = HostCapabilityRequest(cap, "extensions:" + id,
+            setOf(HostPermission.LOCAL_FILENAME_RULES))
+        val typed = gate.beginTyped(request, HostCapabilityInput.Filename(name))
+        val actual = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, name)
+        return gate.completeTyped(typed, HostCapabilityOutput.FilenameResult(
+            actual.pluginId, actual.pluginVersion, actual.capability, actual.originalName,
+            actual.tags.size, actual.suggestedName
+        )) as HostCapabilityOutput.FilenameResult
+    }
+
+    @Test fun signedMediaPackageInstallUpgradeRollbackDisableAndReenableInvalidateOldResults() {
+        val folder = Files.createTempDirectory("rexmee-u3d-signed-").toFile()
+        try {
+            val store = ExtensionPackageStore(folder)
+            val installed = store.install(
+                store.preview(ByteArrayInputStream(archive("1.0.0"))), approvePublisher = true)
+            val id = installed.manifest.id
+            assertFalse(installed.enabled)
+            val gate = HostCapabilityDispatcher(
+                registry = { mediaRegistry(store) },
+                verifiedEvidence = { entry -> store.find(entry.legacyId)?.packageHash })
+            val request = HostCapabilityRequest(UnifiedPluginCapability(ExtensionMediaEngine.PARSE),
+                providerKey = "extensions:" + id,
+                hostPermissions = setOf(HostPermission.LOCAL_FILENAME_RULES))
+            val input = HostCapabilityInput.Filename("Avatar.2009.2160p.WEB-DL.H265.mkv")
+            rejects(HostDispatchError.NOT_ENABLED) { gate.beginTyped(request, input) }
+            store.setEnabled(id, true)
+            assertEquals("1.0.0", receipt(store, gate, id, input.name).pluginVersion)
+
+            val beforeUpgrade = gate.beginTyped(request, input)
+            val old = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, input.name)
+            val upgraded = store.install(
+                store.preview(ByteArrayInputStream(archive("1.1.0"))), approvePublisher = false)
+            assertEquals("1.1.0", upgraded.manifest.version)
+            assertEquals("1.0.0", upgraded.rollbackVersion)
+            assertTrue(upgraded.enabled)
+            rejects(HostDispatchError.STALE) {
+                gate.completeTyped(beforeUpgrade, HostCapabilityOutput.FilenameResult(
+                    old.pluginId, old.pluginVersion, old.capability, old.originalName,
+                    old.tags.size, old.suggestedName))
+            }
+            assertEquals("1.1.0", receipt(store, gate, id, input.name).pluginVersion)
+
+            val beforeRollback = gate.beginTyped(request, input)
+            store.rollback(id)
+            assertEquals("1.0.0", store.find(id)?.manifest?.version)
+            rejects(HostDispatchError.STALE) {
+                gate.completeTyped(beforeRollback, HostCapabilityOutput.FilenameResult(
+                    id, "1.1.0", request.capability.id, input.name, 0, null))
+            }
+            val beforeDisable = gate.beginTyped(request, input)
+            store.setEnabled(id, false)
+            rejects(HostDispatchError.STALE) {
+                gate.completeTyped(beforeDisable, HostCapabilityOutput.FilenameResult(
+                    id, "1.0.0", request.capability.id, input.name, 0, null))
+            }
+            rejects(HostDispatchError.NOT_ENABLED) { gate.beginTyped(request, input) }
+
+            store.setEnabled(id, true)
+            val pending = gate.beginTyped(request, input)
+            gate.invalidate("extensions:" + id)
+            assertFalse(gate.isCurrent(pending.invocation))
+            rejects(HostDispatchError.STALE) {
+                gate.completeTyped(pending, HostCapabilityOutput.FilenameResult(
+                    id, "1.0.0", request.capability.id, input.name, 0, null))
+            }
+            assertEquals("1.0.0", receipt(store, gate, id, input.name).pluginVersion)
+            val restarted = ExtensionPackageStore(folder)
+            assertEquals("1.0.0", restarted.find(id)?.manifest?.version)
+            assertEquals("1.1.0", restarted.find(id)?.rollbackVersion)
+            assertTrue(restarted.find(id)?.enabled == true)
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test fun actualSiteRuntimeAndHostAuthorizationRejectOldAndDisabledSources() {
+        val original = SitePluginSpec(
+            id = "filmy-hub", name = "Filmy Hub", version = "1.0.0",
+            baseUrl = "https://filmy.example.org/",
+            searchUrlTemplate = "https://filmy.example.org/search?q={query}",
+            capabilities = setOf(SitePluginCapability.OPEN,
+                SitePluginCapability.SEARCH_NAVIGATION))
+        var active = original
+        var enabled = true
+        val siteRegistry = { SitePluginRegistry(installed = listOf(active),
+            enabledIds = if (enabled) setOf(active.id) else emptySet()) }
+        val runtime = SitePluginRuntime(siteRegistry)
+        val gate = HostCapabilityDispatcher(registry = {
+            UnifiedPluginRegistry(listOf(UnifiedPluginEntry(
+                family = PluginFamily.SITE, legacyId = active.id, name = active.name,
+                version = active.version, enabled = siteRegistry().isEnabled(active.id),
+                capabilities = active.capabilities.map { LegacyPluginCapabilities.site(it.name) }
+            )))
+        })
+        val cap = LegacyPluginCapabilities.site(SitePluginCapability.SEARCH_NAVIGATION.name)
+        val request = HostCapabilityRequest(cap, "sites:" + original.id,
+            setOf(HostPermission.SITE_BROWSE))
+        assertEquals(original.id, gate.authorizeTyped(request,
+            HostCapabilityInput.Site(original.id, cap.id)).legacyId)
+        val ticket = runtime.begin(original.id, SitePluginAction.SEARCH)
+        assertTrue(runtime.isCurrent(ticket))
+        assertTrue(siteRegistry().searchUrl(original.id, "A Movie").contains("A+Movie"))
+        rejects(HostDispatchError.INVALID_OUTPUT) {
+            gate.authorizeTyped(request,
+                HostCapabilityInput.Site(original.id, "site.thread.reply"))
+        }
+        rejects(HostDispatchError.NO_PROVIDER) {
+            gate.authorizeTyped(request.copy(capability = UnifiedPluginCapability(
+                "site.thread.reply")), HostCapabilityInput.Site(original.id, "site.thread.reply"))
+        }
+        active = original.copy(version = "1.1.0")
+        assertFalse(runtime.isCurrent(ticket))
+        assertEquals("插件状态已变化，本次结果已丢弃",
+            runtime.failed(ticket, SitePluginFailure.NETWORK))
+        val next = runtime.begin(original.id, SitePluginAction.SEARCH)
+        runtime.invalidate(original.id)
+        gate.invalidate("sites:" + original.id)
+        assertFalse(runtime.isCurrent(next))
+        enabled = false
+        rejects(HostDispatchError.NOT_ENABLED) {
+            gate.authorizeTyped(request, HostCapabilityInput.Site(original.id, cap.id))
+        }
+        try {
+            runtime.begin(original.id, SitePluginAction.SEARCH)
+            fail("Disabled site executed")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun actualDriveWebLoginNeedsGestureAndNeverGrantsFileAccess() {
+        val drive = DrivePluginSpec(
+            id = "quark", name = "Quark", version = "1.0.0",
+            baseUrl = "https://pan.quark.cn/",
+            capabilities = setOf(DrivePluginCapability.WEB_LOGIN))
+        var enabled = true
+        val gate = HostCapabilityDispatcher(registry = {
+            UnifiedPluginRegistry(listOf(UnifiedPluginEntry(
+                PluginFamily.DRIVE, drive.id, drive.name, drive.version, enabled,
+                capabilities = drive.capabilities.map {
+                    LegacyPluginCapabilities.drive(it.name)
+                })))
+        })
+        val request = HostCapabilityRequest(
+            UnifiedPluginCapability("drive.website.login"), "drives:quark",
+            setOf(HostPermission.DRIVE_WEB_LOGIN), userInitiated = true)
+        val page = HostCapabilityInput.DriveWebsite(drive.baseUrl)
+        assertEquals("quark", gate.authorizeTyped(request, page).legacyId)
+        rejects(HostDispatchError.PERMISSION_DENIED) {
+            gate.authorizeTyped(request.copy(userInitiated = false), page)
+        }
+        rejects(HostDispatchError.PERMISSION_DENIED) {
+            gate.authorizeTyped(request.copy(hostPermissions = setOf(
+                HostPermission.SITE_BROWSE)), page)
+        }
+        assertNull(HostCapabilityPolicy.permission(PluginFamily.DRIVE,
+            UnifiedPluginCapability("drive.file.write")))
+        assertEquals(DriveSessionStage.NOT_STARTED,
+            DriveLoginGuard.restart(DriveLoginGuard.webReported(DriveSessionStage.NOT_STARTED)))
+        enabled = false
+        rejects(HostDispatchError.NOT_ENABLED) {
+            gate.authorizeTyped(request, page)
+        }
+    }
+
+    @Test fun allSeventeenHostRoutesHaveOneFamilyAndCorrectTypedInput() {
+        val matrix = listOf(
+            Triple(PluginFamily.SITE, "site.page.open", HostPermission.SITE_BROWSE),
+            Triple(PluginFamily.SITE, "site.search.navigate", HostPermission.SITE_BROWSE),
+            Triple(PluginFamily.SITE, "site.search.results", HostPermission.SITE_BROWSE),
+            Triple(PluginFamily.SITE, "site.thread.inspect", HostPermission.SITE_BROWSE),
+            Triple(PluginFamily.SITE, "site.share.extract", HostPermission.SITE_BROWSE),
+            Triple(PluginFamily.SITE, "site.thread.reply", HostPermission.SITE_REPLY),
+            Triple(PluginFamily.DRIVE, "drive.website.login", HostPermission.DRIVE_WEB_LOGIN),
+            Triple(PluginFamily.EXTENSION, "metadata.catalog.discover", HostPermission.METADATA_HOST_READ),
+            Triple(PluginFamily.EXTENSION, "metadata.movie.search", HostPermission.METADATA_HOST_READ),
+            Triple(PluginFamily.EXTENSION, "metadata.movie.detail", HostPermission.METADATA_HOST_READ),
+            Triple(PluginFamily.EXTENSION, "metadata.movie.titles", HostPermission.METADATA_HOST_READ),
+            Triple(PluginFamily.EXTENSION, "metadata.movie.images", HostPermission.METADATA_HOST_READ),
+            Triple(PluginFamily.EXTENSION, "metadata.image.download", HostPermission.METADATA_HOST_READ),
+            Triple(PluginFamily.EXTENSION, "media.filename.parse", HostPermission.LOCAL_FILENAME_RULES),
+            Triple(PluginFamily.EXTENSION, "media.naming.suggest", HostPermission.LOCAL_FILENAME_RULES),
+            Triple(PluginFamily.EXTENSION, "media.stream.inspect", HostPermission.SELECTED_MEDIA_READ),
+            Triple(PluginFamily.EXTENSION, "compute.i32.binary", HostPermission.ISOLATED_WASM))
+        assertEquals(17, matrix.size)
+        matrix.forEach { (family, id, permission) ->
+            val cap = UnifiedPluginCapability(id)
+            assertEquals(permission, HostCapabilityPolicy.permission(family, cap))
+            assertNull(HostCapabilityPolicy.permission(family, UnifiedPluginCapability(id, 2)))
+            PluginFamily.values().filter { it != family }.forEach { wrong ->
+                assertNull(HostCapabilityPolicy.permission(wrong, cap))
+            }
+            val input = when (family) {
+                PluginFamily.SITE -> HostCapabilityInput.Site("filmy-hub", id)
+                PluginFamily.DRIVE -> HostCapabilityInput.DriveWebsite("https://pan.quark.cn/")
+                PluginFamily.EXTENSION -> when {
+                    id.startsWith("metadata.") -> HostCapabilityInput.MetadataRead(id)
+                    id == "media.stream.inspect" ->
+                        HostCapabilityInput.SelectedMedia("fid_123", "Movie.2026.mkv")
+                    id == "compute.i32.binary" -> HostCapabilityInput.I32Binary(5, 7)
+                    else -> HostCapabilityInput.Filename("Movie.2026.mkv")
+                }
+            }
+            assertTrue("Missing typed ABI for " + id,
+                HostCapabilityContracts.inputValid(cap, input))
+            assertEquals(permission in setOf(HostPermission.SITE_REPLY,
+                HostPermission.DRIVE_WEB_LOGIN, HostPermission.SELECTED_MEDIA_READ,
+                HostPermission.ISOLATED_WASM),
+                HostCapabilityPolicy.requiresGesture(permission))
+        }
+        for (id in listOf("cloud.file.write", "cloud.file.delete", "cookies.export",
+            "network.raw.request", "plugin.dex.execute")) {
+            PluginFamily.values().forEach { family ->
+                assertNull(HostCapabilityPolicy.permission(family, UnifiedPluginCapability(id)))
+            }
+        }
+    }
+
+    @Test fun adapterExceptionNeverPublishesAResultOrDisablesTheProvider() {
+        val entry = UnifiedPluginEntry(
+            PluginFamily.EXTENSION, "org.rexmee.test", "Test", "1.0.0", true,
+            publisherFingerprint = "a".repeat(64),
+            capabilities = listOf(UnifiedPluginCapability("metadata.movie.detail")))
+        val gate = HostCapabilityDispatcher(
+            { UnifiedPluginRegistry(listOf(entry)) }, { "f".repeat(64) })
+        val request = HostCapabilityRequest(
+            UnifiedPluginCapability("metadata.movie.detail"), entry.registryKey,
+            setOf(HostPermission.METADATA_HOST_READ))
+        try {
+            gate.executeTypedRead(request,
+                HostCapabilityInput.MetadataRead("metadata.movie.detail")) {
+                throw IllegalStateException("Simulated trusted metadata adapter failure")
+            }
+            fail("Adapter failure silently published")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message.orEmpty().contains("Simulated"))
+        }
+        val next = gate.beginTyped(request,
+            HostCapabilityInput.MetadataRead("metadata.movie.detail"))
+        assertTrue(gate.isCurrent(next.invocation))
+        gate.cancelTyped(next)
+        assertFalse(gate.isCurrent(next.invocation))
+        rejects(HostDispatchError.STALE) {
+            gate.completeTyped(next, HostCapabilityOutput.Acknowledged("metadata.movie.detail"))
+        }
+    }
+}
