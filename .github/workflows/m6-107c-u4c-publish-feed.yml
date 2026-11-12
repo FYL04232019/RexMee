@@ -1,0 +1,93 @@
+name: M6-107C U4c Signed Public Plugin Feed
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'plugins/**'
+      - 'RexMee/tests/build-u4c-online-feed.py'
+      - 'RexMee/tools/RexMeePluginFeedSigner.java'
+      - '.github/workflows/m6-107c-u4c-publish-feed.yml'
+      - 'RexMee/app/src/main/java/com/rexmee/app/core/plugins/TrustedOnlinePluginFeed.kt'
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/**'
+      - 'RexMee/tests/build-u4c-online-feed.py'
+      - 'RexMee/tools/RexMeePluginFeedSigner.java'
+      - '.github/workflows/m6-107c-u4c-publish-feed.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-public-files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check public feed manifest and original immutable signed packages
+        run: |
+          set -euo pipefail
+          python3 RexMee/tests/build-u4a-catalog.py --verify
+          python3 RexMee/tests/build-u4c-online-feed.py --out "$RUNNER_TEMP/rexmee-public-feed"
+          python3 RexMee/tests/build-u4c-online-feed.py --verify --out "$RUNNER_TEMP/rexmee-public-feed"
+          sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt
+          javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
+
+  publish-public-pages:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate-public-files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    env:
+      REXMEE_KEYSTORE_BASE64: ${{ secrets.REXMEE_KEYSTORE_BASE64 }}
+      REXMEE_KEYSTORE_PASSWORD: ${{ secrets.REXMEE_KEYSTORE_PASSWORD }}
+      REXMEE_KEY_PASSWORD: ${{ secrets.REXMEE_KEY_PASSWORD }}
+      REXMEE_KEY_ALIAS: ${{ secrets.REXMEE_KEY_ALIAS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Sign public-only feed with fixed protected APK identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 RexMee/tests/build-u4c-online-feed.py --out "$RUNNER_TEMP/rexmee-public-feed"
+          test -n "$REXMEE_KEYSTORE_BASE64"
+          test -n "$REXMEE_KEYSTORE_PASSWORD"
+          test -n "$REXMEE_KEY_PASSWORD"
+          test "$REXMEE_KEY_ALIAS" = "rexmee-release"
+          printf '%s' "$REXMEE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/rexmee-feed-signer.p12"
+          trap 'rm -f "$RUNNER_TEMP/rexmee-feed-signer.p12"' EXIT
+          javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
+          java -cp "$RUNNER_TEMP" RexMeePluginFeedSigner \
+            "$RUNNER_TEMP/rexmee-feed-signer.p12" \
+            "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.json" \
+            "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
+          test -s "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -name '*.rxp' | wc -l)" -eq 8
+          # Only index, detached signature, and verified .rxp archives are public.
+          find "$RUNNER_TEMP/rexmee-public-feed" -type f | sed "s#^$RUNNER_TEMP/rexmee-public-feed/##"
+      - name: Upload only verified public feed to GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/rexmee-public-feed
+      - name: Deploy read-only GitHub Pages project site
+        id: deployment
+        uses: actions/deploy-pages@v4
