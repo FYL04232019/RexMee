@@ -1,0 +1,26 @@
+name: M6-107A U4a Trusted Plugin Catalog validation
+
+on:
+  push:
+    branches: ["dev/m6-107a-u4a-pinned-catalog"]
+  pull_request:
+    branches: [main]
+    paths:
+      - "plugins/**"
+      - "RexMee/app/src/main/assets/plugin_catalog/**"
+      - "RexMee/app/src/main/java/com/rexmee/app/core/plugins/TrustedPluginCatalog.kt"
+      - "RexMee/app/src/main/java/com/rexmee/app/ui/MainActivity.kt"
+      - "RexMee/tests/build-u4a-catalog.py"
+      - ".github/workflows/m6-107a-u4a-validate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate exact official catalog snapshot from eight release archives
+        run: python3 RexMee/tests/build-u4a-catalog.py
