@@ -50,7 +50,7 @@ def fetch_runs(repo: str, token: str, **query: str) -> dict:
 
 def main() -> int:
     repo = os.environ.get("GITHUB_REPOSITORY", "")
-    token = os.environ.get("GH_TOKEN", "")
+    token = os.environ.get("ACTIONS_READ_TOKEN", "")
     sha = os.environ.get("SOURCE_SHA", "")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) or not re.fullmatch(r"[a-f0-9]{40}", sha) or not token:
         print("::warning::CI fan-out telemetry unavailable (repository, head SHA or read-only token missing)")

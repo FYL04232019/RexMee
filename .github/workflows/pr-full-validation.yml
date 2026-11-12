@@ -43,7 +43,7 @@ jobs:
       - name: Audit real Actions fan-out (read-only; no extra runner)
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          ACTIONS_READ_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
