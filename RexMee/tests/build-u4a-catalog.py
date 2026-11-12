@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_ROOT = ROOT / "plugins"
 REPO_INDEX = PLUGIN_ROOT / "catalog-v1.json"
 APP_INDEX = ROOT / "RexMee/app/src/main/assets/plugin_catalog/catalog-v1.json"
+TEST_INDEX = ROOT / "RexMee/app/src/test/resources/plugin_catalog/catalog-v1.json"
 CATEGORIES = ("sites", "drives", "metadata", "samples")
 SITE_CAPABILITIES = {
     "OPEN": "site.page.open",
@@ -110,6 +111,7 @@ def main():
     if args.verify:
         assert REPO_INDEX.read_bytes() == result, "Repo catalog must match exact plugin bytes"
         assert APP_INDEX.read_bytes() == result, "APK-pinned catalog must equal repo snapshot"
+        assert TEST_INDEX.read_bytes() == result, "JVM fixture must equal app/repo catalog"
         print("PASS U4a: 8 pinned plugin archives, hash, identity and app/repo catalog parity")
     else:
         print("U4A_CATALOG_BEGIN")
