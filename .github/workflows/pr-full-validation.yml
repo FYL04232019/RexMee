@@ -9,10 +9,11 @@ on:
       - 'RexMee/**'
       - 'plugins/**'
       - 'tools/**'
-      - '.github/workflows/**'
+      - '.github/**'
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: rexmee-unified-pr-${{ github.event.pull_request.number }}
@@ -32,10 +33,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 RexMee/tests/ci-policy-selftest.py
+          python3 RexMee/tests/ci-policy.py
           python3 RexMee/tests/check-ci-single-pr-runner.py
           grep -Eq 'applicationId[[:space:]]*=[[:space:]]*"com\.rexmee\.app"' RexMee/app/build.gradle.kts
           grep -Fq '<string name="app_name">RexMee</string>' RexMee/app/src/main/res/values/strings.xml
           sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt
+
+      - name: Audit real Actions fan-out (read-only; no extra runner)
+        shell: bash
+        env:
+          ACTIONS_READ_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 RexMee/tests/ci-run-monitor.py
 
       - uses: actions/setup-java@v4
         with:
