@@ -1,0 +1,41 @@
+name: M6-106B U3b Persistent Provider Selection validation
+
+on:
+  push:
+    branches: ["dev/m6-106b-u3b-provider-preferences"]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'RexMee/app/src/main/java/com/rexmee/app/core/plugins/**'
+      - 'RexMee/app/src/main/java/com/rexmee/app/ui/MainActivity.kt'
+      - 'RexMee/app/src/test/java/com/rexmee/app/core/plugins/**'
+      - 'RexMee/tests/check-m6-106b-u3b-provider-preferences.py'
+      - 'RexMee/app/build.gradle.kts'
+      - '.github/workflows/m6-106b-u3b-validate.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+      - name: All historical scripts, U3b JVM, Android lint and release assemble
+        working-directory: RexMee
+        shell: bash
+        run: |
+          set -euo pipefail
+          awk '$1 == "python3" && $2 ~ /^tests[/]check.*[.]py$/ {print $2}' ../.github/workflows/build.yml |
+            while IFS= read -r test_file; do python3 "$test_file"; done
+          gradle --no-daemon --console=plain :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
