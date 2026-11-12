@@ -2118,15 +2118,13 @@ class MainActivity : Activity() {
             siteChecked.clear()
             siteDetailId = null
             siteStatus = ""
-            if (!sitePluginStore.registry().isEnabled(id)) {
-                val remembered = providerPreferences.resolve(
-                    UnifiedPluginCapability("site.search.navigate"))
-                if (remembered.status == HostProviderSelectionStatus.REVIEW_REQUIRED) {
-                    activeSearchPluginId = ""
-                    siteSelectionNeedsReview = true
-                } else {
-                    activeSearchPluginId = sitePluginStore.defaultPluginId()
-                }
+            val remembered = providerPreferences.resolve(
+                UnifiedPluginCapability("site.search.navigate"))
+            if (remembered.status == HostProviderSelectionStatus.REVIEW_REQUIRED) {
+                activeSearchPluginId = ""
+                siteSelectionNeedsReview = true
+            } else if (!sitePluginStore.registry().isEnabled(id)) {
+                activeSearchPluginId = sitePluginStore.defaultPluginId()
             }
         }
     }
@@ -3816,6 +3814,13 @@ class MainActivity : Activity() {
             }
         }
         val ui = SearchWidgets(this, palette)
+        // Recheck even during a running Activity: an upgraded or rolled-back
+        // source must never silently inherit a previously selected identity.
+        if (providerPreferences.resolve(UnifiedPluginCapability("site.search.navigate"))
+                .status == HostProviderSelectionStatus.REVIEW_REQUIRED) {
+            siteSelectionNeedsReview = true
+            activeSearchPluginId = ""
+        }
         val availablePlugins = sitePluginStore.registry().enabled()
             .filter { SitePluginCapability.SEARCH_NAVIGATION in it.capabilities }
         if (availablePlugins.none { it.id == activeSearchPluginId }) {
