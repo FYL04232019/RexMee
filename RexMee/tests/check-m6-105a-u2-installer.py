@@ -34,8 +34,9 @@ assert "totalInflated <= MAX_INFLATED_BYTES" in formats
 
 assert "private val unifiedPluginImportRequestCode = 3505" in main
 assert "startActivityForResult(intent, unifiedPluginImportRequestCode)" in main
-assert '"浏览插件目录", "导入本地 .rxp"' in main
-assert "1 -> requestUnifiedPluginImport()" in main
+assert '"浏览插件目录", "检查更新", "导入本地 .rxp"' in main
+assert "1 -> checkTrustedCatalogUpdates()" in main
+assert "2 -> requestUnifiedPluginImport()" in main
 assert "private fun handleUnifiedPluginImport(data: Intent?)" in main
 assert "pluginManager().previewInstall(it)" in main
 assert "pluginManager().install(proposal, approved = true," in main
