@@ -1728,7 +1728,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Download in a worker; no plugin state is modified until explicit approval. */
+    /** Prepare the APK-pinned catalog package without GitHub credentials or storage writes. */
     private fun downloadTrustedCatalogItem(
         catalog: TrustedPluginCatalog,
         item: TrustedCatalogEntry
@@ -1739,7 +1739,27 @@ class MainActivity : Activity() {
         val manager = pluginManager()
         Thread {
             val result = runCatching {
-                installer.downloadAndPreview(item) { input -> manager.previewInstall(input) }
+                // The canonical RexMee repository is private: anonymous raw
+                // GitHub URLs cannot be an online install authority. This APK
+                // contains the exact catalog-pinned packages as passive assets.
+                // Offline install uses identical SHA-256 and original store checks.
+                val assetPath = item.path.removePrefix("plugins/")
+                val bytes = assets.open(assetPath).use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        require(output.size() + read <= item.size) {
+                            "可信插件包大小不匹配"
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                    output.toByteArray()
+                }
+                installer.verifyAndPreview(item, bytes) { input ->
+                    manager.previewInstall(input)
+                }
             }
             runOnUiThread {
                 catalogDownloadInProgress = false
