@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""U4d source gate: dedicated PUBLIC raw feed, signer, least-scope publisher, no private Pages."""
+from pathlib import Path
+root = Path(__file__).resolve().parents[2]
+core = (root / "RexMee/app/src/main/java/com/rexmee/app/core/plugins/TrustedOnlinePluginFeed.kt").read_text()
+tests = (root / "RexMee/app/src/test/java/com/rexmee/app/core/plugins/TrustedOnlinePluginFeedU4cTest.kt").read_text()
+flow = (root / ".github/workflows/m6-107d-u4d-publish-public-feed.yml").read_text()
+main = (root / ".github/workflows/build.yml").read_text()
+gradle = (root / "RexMee/app/build.gradle.kts").read_text()
+origin = "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/"
+assert f'const val BASE_URL = "{origin}"' in core
+assert 'uri.host.equals("raw.githubusercontent.com", ignoreCase = true)' in core
+assert 'connection.instanceFollowRedirects = false' in core
+assert 'SIGNER_CERT_SHA256' in core
+assert 'Signature.getInstance(signatureAlgorithm(apkSignerKey))' in core
+assert 'require(digest == knownDigest)' in core
+assert 'require(sequence >= minimumSequence)' in core
+assert 'VerifiedOnlineCatalogInstaller' in core and 'verifyAndPreview' in core
+assert 'https://fyl04232019.github.io/RexMee/' not in core
+assert origin in tests
+for forbidden in ('actions/deploy-pages@', 'actions/upload-pages-artifact@',
+                  'pages: write', 'id-token: write'):
+    assert forbidden not in flow, forbidden
+for required in (
+    'FYL04232019/RexMee-Plugin-Feed',
+    'https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main',
+    'REXMEE_FEED_PUBLISH_TOKEN',
+    'REXMEE_KEYSTORE_BASE64',
+    'RexMeePluginFeedSigner',
+    'python3 RexMee/tests/build-u4a-catalog.py --verify',
+    'python3 RexMee/tests/build-u4c-online-feed.py',
+    'PUBLISHED-ORIGINAL-SHA256SUMS.txt',
+    'validate-public-files',
+    'publish-dedicated-public-repository',
+    "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'",
+    'git clone --depth 1', 'git -C "$checkout" -c credential.helper= push origin main',
+    'checkout/feed/catalog-v1.json', 'sequence rollback',
+    'sequence increment', 'cmp -s "$fetched" "$root/$item"',
+    'and .private == false and .default_branch == "main"',
+):
+    assert required in flow, required
+assert 'versionCode = 187' in gradle
+assert 'versionName = "0.7.50-m6-107d-u4d-public-feed-repo"' in gradle
+assert 'python3 tests/check-m6-107c-u4c-online-feed.py' in main
+assert 'python3 tests/check-m6-107d-u4d-public-feed.py' in main
+assert 'REXMEE_CERT_SHA256' in main and 'apksigner' in main
+assert 'Enforce APK-only Release inventory' in main
+print("PASS U4d: distinct public raw host, fixed signer, explicit scoped publisher, private APK-only Release")
