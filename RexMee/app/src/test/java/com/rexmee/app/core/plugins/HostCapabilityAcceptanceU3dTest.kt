@@ -270,6 +270,59 @@ class HostCapabilityAcceptanceU3dTest {
         }
     }
 
+    @Test fun everyHostRouteNeedsTheMatchingPermissionAndInteractiveOperationsNeedGesture() {
+        val siteCaps = listOf("site.page.open", "site.search.navigate",
+            "site.search.results", "site.thread.inspect", "site.share.extract",
+            "site.thread.reply")
+        val extCaps = listOf("metadata.catalog.discover", "metadata.movie.search",
+            "metadata.movie.detail", "metadata.movie.titles",
+            "metadata.movie.images", "metadata.image.download",
+            "media.filename.parse", "media.naming.suggest",
+            "media.stream.inspect", "compute.i32.binary")
+        val site = UnifiedPluginEntry(PluginFamily.SITE, "filmy-hub", "Source",
+            "1.0.0", true, capabilities = siteCaps.map { UnifiedPluginCapability(it) })
+        val drive = UnifiedPluginEntry(PluginFamily.DRIVE, "quark", "Quark",
+            "1.0.0", true,
+            capabilities = listOf(UnifiedPluginCapability("drive.website.login")))
+        val ext = UnifiedPluginEntry(PluginFamily.EXTENSION,
+            "org.rexmee.matrix", "Matrix", "1.0.0", true,
+            publisherFingerprint = "a".repeat(64),
+            capabilities = extCaps.map { UnifiedPluginCapability(it) })
+        val gate = HostCapabilityDispatcher(
+            { UnifiedPluginRegistry(listOf(site, drive, ext)) },
+            { "f".repeat(64) })
+        (siteCaps + listOf("drive.website.login") + extCaps).forEach { id ->
+            val cap = UnifiedPluginCapability(id)
+            val target = when {
+                id.startsWith("site.") -> site
+                id.startsWith("drive.") -> drive
+                else -> ext
+            }
+            val permission = requireNotNull(HostCapabilityPolicy.permission(target.family, cap))
+            val input = when (target.family) {
+                PluginFamily.SITE -> HostCapabilityInput.Site(site.legacyId, id)
+                PluginFamily.DRIVE -> HostCapabilityInput.DriveWebsite("https://pan.quark.cn/")
+                PluginFamily.EXTENSION -> when {
+                    id.startsWith("metadata.") -> HostCapabilityInput.MetadataRead(id)
+                    id == "media.stream.inspect" ->
+                        HostCapabilityInput.SelectedMedia("fid_123", "Movie.2026.mkv")
+                    id == "compute.i32.binary" -> HostCapabilityInput.I32Binary(5, 7)
+                    else -> HostCapabilityInput.Filename("Movie.2026.mkv")
+                }
+            }
+            val request = HostCapabilityRequest(cap, target.registryKey)
+            rejects(HostDispatchError.PERMISSION_DENIED) { gate.authorizeTyped(request, input) }
+            if (HostCapabilityPolicy.requiresGesture(permission)) {
+                rejects(HostDispatchError.PERMISSION_DENIED) {
+                    gate.authorizeTyped(request.copy(hostPermissions = setOf(permission)), input)
+                }
+            }
+            assertEquals(target.registryKey,
+                gate.authorizeTyped(request.copy(hostPermissions = setOf(permission),
+                    userInitiated = true), input).registryKey)
+        }
+    }
+
     @Test fun adapterExceptionNeverPublishesAResultOrDisablesTheProvider() {
         val entry = UnifiedPluginEntry(
             PluginFamily.EXTENSION, "org.rexmee.test", "Test", "1.0.0", true,
