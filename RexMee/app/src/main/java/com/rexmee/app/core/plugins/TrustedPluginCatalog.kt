@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
@@ -35,6 +36,23 @@ data class TrustedCatalogEntry(
 }
 
 enum class CatalogVersionState { NOT_INSTALLED, UPDATE_AVAILABLE, SAME_VERSION, LOCAL_NEWER }
+
+/** Only an APK-authenticated catalog can report these updates; not live branch discovery. */
+data class TrustedCatalogUpdateSummary(
+    val updates: List<TrustedCatalogEntry>,
+    val identityReviews: List<TrustedCatalogEntry>,
+    val localNewer: List<TrustedCatalogEntry>
+)
+
+enum class TrustedCatalogPackageSource { PINNED_REMOTE, SIGNED_APK }
+data class TrustedCatalogAcquisition(
+    val proposal: TrustedCatalogProposal,
+    val source: TrustedCatalogPackageSource
+)
+
+/** Absence of the private source or an I/O failure; never a verification bypass. */
+class CatalogTransportUnavailable(message: String, cause: Throwable? = null) :
+    IOException(message, cause)
 
 class TrustedPluginCatalog private constructor(val entries: List<TrustedCatalogEntry>) {
     companion object {
@@ -154,6 +172,35 @@ class TrustedPluginCatalog private constructor(val entries: List<TrustedCatalogE
         }
     }
 
+    /**
+     * Updates refer only to this signed APK's pinned snapshot, NOT arbitrary
+     * online versions. A same-version extension with different bytes must
+     * require explicit identity review, never silently overwrite.
+     */
+    fun updateSummary(
+        installed: UnifiedPluginRegistry,
+        extensionPackageHash: (String) -> String?
+    ): TrustedCatalogUpdateSummary {
+        val updates = mutableListOf<TrustedCatalogEntry>()
+        val reviews = mutableListOf<TrustedCatalogEntry>()
+        val newer = mutableListOf<TrustedCatalogEntry>()
+        entries.forEach { item ->
+            val active = installed.find(item.family, item.id) ?: return@forEach
+            when (versionState(item, active.version)) {
+                CatalogVersionState.UPDATE_AVAILABLE -> updates += item
+                CatalogVersionState.LOCAL_NEWER -> newer += item
+                CatalogVersionState.SAME_VERSION -> {
+                    if (item.family == PluginFamily.EXTENSION &&
+                        extensionPackageHash(item.id) != item.sha256) {
+                        reviews += item
+                    }
+                }
+                CatalogVersionState.NOT_INSTALLED -> Unit
+            }
+        }
+        return TrustedCatalogUpdateSummary(updates, reviews, newer)
+    }
+
     fun downloadUrl(item: TrustedCatalogEntry): String {
         require(find(item.family, item.id) == item) { "只能下载已固定的可信目录包" }
         return "https://raw.githubusercontent.com/FYL04232019/RexMee/$SNAPSHOT_COMMIT/" +
@@ -180,8 +227,15 @@ object PinnedGithubCatalogTransport : CatalogPackageTransport {
         connection.requestMethod = "GET"
         connection.useCaches = false
         try {
-            require(connection.responseCode == HttpURLConnection.HTTP_OK) {
-                "插件下载失败，HTTP " + connection.responseCode
+            val status = connection.responseCode
+            if (status == HttpURLConnection.HTTP_UNAUTHORIZED ||
+                status == HttpURLConnection.HTTP_FORBIDDEN ||
+                status == HttpURLConnection.HTTP_NOT_FOUND ||
+                status == 429 || status in 500..599) {
+                throw CatalogTransportUnavailable("官方插件仓库当前不可公开读取")
+            }
+            require(status == HttpURLConnection.HTTP_OK) {
+                "目录来源返回了不受支持的响应"
             }
             require(connection.contentLengthLong in -1L..maxBytes.toLong()) {
                 "下载包超过目录大小"
@@ -197,6 +251,10 @@ object PinnedGithubCatalogTransport : CatalogPackageTransport {
                 }
             }
             return out.toByteArray()
+        } catch (e: CatalogTransportUnavailable) {
+            throw e
+        } catch (e: IOException) {
+            throw CatalogTransportUnavailable("插件仓库暂不可用", e)
         } finally { connection.disconnect() }
     }
 }
@@ -250,6 +308,36 @@ class TrustedCatalogInstaller(
             }
         }
         return TrustedCatalogProposal(item, sha, proposal)
+    }
+
+    /**
+     * Use an immutable SHA-256-pinned HTTPS archive when anonymously
+     * accessible. GitHub private repositories return 404: in that case use
+     * byte-identical APK data. NEVER fall back after a hash, signature,
+     * permission or manifest mismatch: these are verification failures.
+     */
+    fun acquire(
+        item: TrustedCatalogEntry,
+        embeddedBytes: () -> ByteArray,
+        previewer: (InputStream) -> UnifiedInstallPreview,
+        allowRemote: Boolean = true
+    ): TrustedCatalogAcquisition {
+        val url = catalog.downloadUrl(item)
+        if (allowRemote) {
+            val remote: ByteArray? = try {
+                transport.fetch(url, item.size)
+            } catch (_: CatalogTransportUnavailable) {
+                null
+            }
+            if (remote != null) {
+                return TrustedCatalogAcquisition(
+                    verifyAndPreview(item, remote, previewer),
+                    TrustedCatalogPackageSource.PINNED_REMOTE)
+            }
+        }
+        return TrustedCatalogAcquisition(
+            verifyAndPreview(item, embeddedBytes(), previewer),
+            TrustedCatalogPackageSource.SIGNED_APK)
     }
 
     fun downloadAndPreview(
