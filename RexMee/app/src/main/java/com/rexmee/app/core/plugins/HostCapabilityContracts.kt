@@ -51,7 +51,7 @@ data class HostTypedTicket(
 )
 
 object HostCapabilityContracts {
-    private val fileIdPattern = Regex("[A-Za-z0-9_-]{1,256}")
+    private val fileIdPattern = Regex("[A-Za-z0-9_-]{1,128}")
     private val hashPattern = Regex("[a-f0-9]{64}")
 
     private fun safeFileName(name: String): Boolean =
@@ -60,12 +60,10 @@ object HostCapabilityContracts {
                 it.isISOControl()
         }
 
-    private fun validHttpsRoot(url: String): Boolean = try {
+    private fun validHttpsWebsite(url: String): Boolean = try {
         val uri = URI(url)
         uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
-            uri.host!!.contains('.') && uri.port == -1 && uri.userInfo == null &&
-            (uri.path.isNullOrEmpty() || uri.path == "/") &&
-            uri.query == null && uri.fragment == null
+            uri.host!!.contains('.') && uri.port == -1 && uri.userInfo == null
     } catch (_: Exception) { false }
 
     fun inputValid(capability: UnifiedPluginCapability, input: HostCapabilityInput): Boolean {
@@ -77,7 +75,7 @@ object HostCapabilityContracts {
                     input.siteId.matches(Regex("[a-z][a-z0-9-]{2,47}")) &&
                     input.operationId == capability.id
             "drive.website.login" ->
-                input is HostCapabilityInput.DriveWebsite && validHttpsRoot(input.officialUrl)
+                input is HostCapabilityInput.DriveWebsite && validHttpsWebsite(input.officialUrl)
             "metadata.catalog.discover", "metadata.movie.search", "metadata.movie.detail",
             "metadata.movie.titles", "metadata.movie.images", "metadata.image.download" ->
                 input is HostCapabilityInput.MetadataRead && input.operationId == capability.id
