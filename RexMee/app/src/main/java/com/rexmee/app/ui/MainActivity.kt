@@ -1815,7 +1815,7 @@ class MainActivity : Activity() {
         catalog: TrustedPluginCatalog,
         item: TrustedCatalogEntry
     ) {
-        if (catalogDownloadInProgress || onlineCatalogRefreshBusy) return
+        if (catalogDownloadInProgress) return
         catalogDownloadInProgress = true
         val manager = pluginManager()
         val online = verifiedOnlineCatalog?.takeIf { it.catalog === catalog }
