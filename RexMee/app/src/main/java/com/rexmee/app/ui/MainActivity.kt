@@ -74,6 +74,7 @@ import com.rexmee.app.core.plugins.TrustedCatalogEntry
 import com.rexmee.app.core.plugins.TrustedCatalogInstaller
 import com.rexmee.app.core.plugins.CatalogVersionState
 import com.rexmee.app.core.plugins.TrustedCatalogProposal
+import com.rexmee.app.core.plugins.TrustedCatalogPackageSource
 import com.rexmee.app.core.plugins.PluginFamily
 import com.rexmee.app.core.plugins.HostCapabilityDispatcher
 import com.rexmee.app.core.plugins.HostProviderPreferences
@@ -143,6 +144,7 @@ class MainActivity : Activity() {
     private val extensionPluginImportRequestCode = 3504
     private val unifiedPluginImportRequestCode = 3505
     private var catalogDownloadInProgress = false
+    private var catalogRemoteUnavailableThisSession = false
     private var catalogScreenActive = false
     private val diagnosticExportRequestCode = 3503
     private var versionTapCount = 0
@@ -1610,10 +1612,11 @@ class MainActivity : Activity() {
         header.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz,
             "插件管理操作") {
             RexMeeDialogs.options(this, "插件管理",
-                arrayOf("浏览插件目录", "导入本地 .rxp")) { selected ->
+                arrayOf("浏览插件目录", "检查更新", "导入本地 .rxp")) { selected ->
                 when (selected) {
                     0 -> showTrustedPluginCatalog()
-                    1 -> requestUnifiedPluginImport()
+                    1 -> checkTrustedCatalogUpdates()
+                    2 -> requestUnifiedPluginImport()
                 }
             }
         }, LinearLayout.LayoutParams(dp(48), dp(48)))
@@ -1636,6 +1639,27 @@ class MainActivity : Activity() {
         assets.open(TrustedPluginCatalog.ASSET_PATH).use { input ->
             TrustedPluginCatalog.parse(input.readBytes())
         }
+
+    /** Check the trusted APK's known versions; never claim mutable main is verified. */
+    private fun checkTrustedCatalogUpdates() {
+        try {
+            val catalog = readTrustedPluginCatalog()
+            val summary = catalog.updateSummary(pluginManager().snapshot()) { id ->
+                extensionPackageStore.find(id)?.packageHash
+            }
+            showTrustedPluginCatalog()
+            val count = summary.updates.size
+            val review = summary.identityReviews.size
+            notice(when {
+                count > 0 && review > 0 -> "目录内可更新 $count 项 · 身份待核对 $review 项"
+                count > 0 -> "目录内可更新 $count 项"
+                review > 0 -> "目录内 $review 项需要身份核对"
+                else -> "当前可信目录内没有更新"
+            })
+        } catch (e: Exception) {
+            notice("插件目录检查失败：" + (e.message ?: "目录不可用"))
+        }
+    }
 
     private fun showTrustedPluginCatalog() {
         val catalog = try { readTrustedPluginCatalog() } catch (e: Exception) {
@@ -1728,7 +1752,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Prepare the APK-pinned catalog package without GitHub credentials or storage writes. */
+    /** Try the immutable catalog-pinned HTTPS URL, then signed-APK assets if unavailable. */
     private fun downloadTrustedCatalogItem(
         catalog: TrustedPluginCatalog,
         item: TrustedCatalogEntry
@@ -1737,35 +1761,41 @@ class MainActivity : Activity() {
         catalogDownloadInProgress = true
         val installer = TrustedCatalogInstaller(catalog)
         val manager = pluginManager()
+        val allowRemote = !catalogRemoteUnavailableThisSession
         Thread {
             val result = runCatching {
-                // The canonical RexMee repository is private: anonymous raw
-                // GitHub URLs cannot be an online install authority. This APK
-                // contains the exact catalog-pinned packages as passive assets.
-                // Offline install uses identical SHA-256 and original store checks.
-                val assetPath = item.path.removePrefix("plugins/")
-                val bytes = assets.open(assetPath).use { input ->
-                    val output = java.io.ByteArrayOutputStream()
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        require(output.size() + read <= item.size) {
-                            "可信插件包大小不匹配"
+                installer.acquire(item, embeddedBytes = {
+                    // Private GitHub repositories do not support anonymous raw
+                    // archive downloads; this is the signed APK's original copy.
+                    val assetPath = item.path.removePrefix("plugins/")
+                    assets.open(assetPath).use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            require(output.size() + read <= item.size) {
+                                "可信插件包大小不匹配"
+                            }
+                            output.write(buffer, 0, read)
                         }
-                        output.write(buffer, 0, read)
+                        output.toByteArray()
                     }
-                    output.toByteArray()
-                }
-                installer.verifyAndPreview(item, bytes) { input ->
-                    manager.previewInstall(input)
-                }
+                }, previewer = { input -> manager.previewInstall(input) },
+                    allowRemote = allowRemote)
             }
             runOnUiThread {
                 catalogDownloadInProgress = false
                 if (!isFinishing && !isDestroyed && catalogScreenActive) {
                     result.fold(
-                        onSuccess = { showTrustedCatalogInstallConfirmation(it) },
+                        onSuccess = { acquired ->
+                            if (allowRemote &&
+                                acquired.source == TrustedCatalogPackageSource.SIGNED_APK) {
+                                // Don't repeatedly hit a private repo during this session.
+                                catalogRemoteUnavailableThisSession = true
+                            }
+                            showTrustedCatalogInstallConfirmation(acquired.proposal)
+                        },
                         onFailure = { notice("插件下载或验证失败：" +
                             (it.message ?: "可信包校验失败")) }
                     )
