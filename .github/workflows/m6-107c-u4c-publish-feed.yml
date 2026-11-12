@@ -91,3 +91,20 @@ jobs:
       - name: Deploy read-only GitHub Pages project site
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify actual public anonymous HTTPS and exact signed feed bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          site="https://fyl04232019.github.io/RexMee"
+          localroot="$RUNNER_TEMP/rexmee-public-feed"
+          for item in feed/catalog-v1.json feed/catalog-v1.sig plugins/samples/MediaIntelligence.rxp; do
+            actual="$RUNNER_TEMP/public-$(basename "$item")"
+            status="$(curl --silent --show-error --retry 4 --retry-delay 3 \
+              --max-time 30 --output "$actual" --write-out '%{http_code}' \
+              "$site/$item")"
+            test "$status" = "200" || { echo "::error::Public feed unreadable ($status): $item"; exit 1; }
+            cmp "$actual" "$localroot/$item" || {
+              echo "::error::Public bytes do not match the signed feed: $item"; exit 1;
+            }
+          done
+          echo "PASS: real public anonymous HTTPS feed, signature and plugin bytes"
