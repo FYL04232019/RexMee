@@ -24,6 +24,11 @@ with ZipFile(apk) as package:
         assert sha256(actual).hexdigest() == entry["sha256"], path
         assert actual == (root / entry["path"]).read_bytes(), path
     published = {name for name in all_files
-                 if name.startswith("assets/") and name.endswith(".rxp")}
+                 if any(name.startswith("assets/" + category + "/")
+                        for category in ("sites", "drives", "metadata", "samples"))
+                 and name.endswith(".rxp")}
     assert len(published) == len(catalog["entries"]), published
+    # Original built-in drive_plugins/quark.rxp and extensions/TMDB.rxp remain untouched.
+    assert "assets/drive_plugins/quark.rxp" in all_files
+    assert "assets/extensions/TMDB.rxp" in all_files
 print("PASS U4a APK: trusted index and all eight original byte-identical .rxp packages present")
