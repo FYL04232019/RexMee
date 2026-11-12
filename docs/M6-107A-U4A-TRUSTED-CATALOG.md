@@ -1,40 +1,37 @@
-# RexMee 0.7.47 / M6-107A — U4a 受信插件目录（APK 固定快照）
+# RexMee M6-107A / U4a — 签名 APK 内的可信插件目录
 
-> 状态：U4 第一阶段候选，CI、原证书 APK Release 和用户实机验收未完成，不得标为 PASS 或 U4 整体 DONE。
->
-> 已验收基线：0.7.46 / versionCode 183，U3 用户确认通过。
+> 目标版本：RexMee 0.7.47 / versionCode 184。当前已验收基线：0.7.46。CI、原签名 Release、实机验收完成前不得标记 PASS。U4 尚未整体完成。
 
-## 目标与范围
+## 现实分发边界
 
-在不改变既有 .rxp、已安装插件 ID、原 App 签名和云端业务规则的前提下，让用户直接在 App 中浏览仓库官方目录并验证、安装或更新。仍保留本地导入与原 Store 的启停、回退、卸载，不把任何插件放进 APK Release 附件。正式发布位置始终是 plugins/sites、plugins/drives、plugins/metadata、plugins/samples，固定 PascalCase.rxp 文件名。
+RexMee 原 GitHub 仓库 FYL04232019/RexMee 目前为 **private**，没有公开 Pages。普通 Android App 不具备 GitHub 私有仓库读取凭据。即使使用 HTTPS 和不可变 Git 提交，直接向 raw.githubusercontent.com 下载私有 .rxp 也会被拒绝。因此 **U4a 不能声称已经完成匿名在线下载或动态在线更新**；不应要求用户输入 GitHub Token。
 
-## 认证的仓库快照
+本轮可交付的是 **从已签名 APK 内直接安装仓库官方插件快照，完全支持离线运行**。后续 U4b 要建立具有独立签名与公开可达分发源的在线目录，才可对设备提供新插件版本的远程发现与下载。不能为方便而把私有仓库伪装成公网下载源，更不能把凭据放在 App 内。
 
-- 新增 plugins/catalog-v1.json；它由实际 8 个仓库发布 .rxp 的原始字节生成，记录 category、原 ID、原名称、三段版本、Host API、声明能力与权限、文件相对路径、确切文件大小、SHA-256，以及扩展类发布者公钥指纹。
-- 目录字节原封不动打包入 RexMee 原签名 APK 的 assets/plugin_catalog/catalog-v1.json。JVM 测试另有完全一致的 resources 快照。CI 不接受索引与仓库实际发布文件或 APK 内索引不一致。
-- 八项分别为 FilmyHub、HMXZ、Quark、TMDB、MediaIntelligence、MediaIntelligenceDemo、StreamIntelligence、WasmDemo。四个 samples 显示为示例，不冒充生产发布者。
-- 当前下载来源固定至本次受信快照内容所属的不可变 GitHub commit：2c2b04e094ea0384e72906d95bd5ff6c3e277b5c，官方地址仅在 raw.githubusercontent.com/FYL04232019/RexMee 之下，由合法相对路径组成，不从插件清单读取任意网络下载 URL。
+## 唯一官方目录
 
-## 校验与原子安装
+- 保留 plugins/sites、plugins/drives、plugins/metadata、plugins/samples 原分类、稳定 PascalCase.rxp 命名和所有原插件 ID。
+- plugins/catalog-v1.json 由仓库八个发布 .rxp **真实字节**生成，含分类、原 ID/name/version、Host API、能力、声明权限、文件大小与 SHA-256、原发行者公钥指纹；无自行编造的版本。
+- 仓库 index、APK 内置 app/src/main/assets/plugin_catalog/catalog-v1.json、JVM fixture 三份字节完全相同。原 .rxp 通过 Android Gradle assets sourceSets **直接引用仓库 plugins/ 源目录**而被动包含于 APK，无第二套可变存储或独立插件发布附件。发布 GitHub Release 仍严格 APK、SHA-256 与签名报告三项。
+- 样例插件保留 samples 身份，不自动启用，不伪装为生产系统能力。
 
-- TrustedPluginCatalog 只从由 App 原证书保护的 APK 内置 index 读取信任声明，拒绝任意 origin、类别错配、非法路径、旧/未知 Host API、重复身份、未知能力、非法发布者指纹和额外写权限。
-- TrustedCatalogInstaller 通过 HTTPS 下载，禁用重定向，限制包大小与读写超时。下载回来的包先进行完整 SHA-256、字节长度校验，再进入原 UnifiedPluginManager.previewInstall 原类型解析器。原 ExtensionPackageInspector 仍验证 P-256 ECDSA 签名及绑定公钥，不由目录声明替代。
-- 再核对原 name/id/version/family/capabilities 与目录逐项匹配。预览不会修改安装状态。仅用户确认后调用原 UnifiedPluginManager.install；原 Store 再次检查提案和当前 state，执行保留旧包的安全升级/回退。
-- 扩展发布者指纹变化仍需原 Store 允许且用户明确批准；界面显示两枚发布者指纹前缀。不会因在官方仓库出现包就自动授权未知身份。
-- 离线、404、GitHub 重定向、下载被篡改、超时、假签名、旧版或权限冲突，均不能覆盖正常工作的旧插件。Cookie、TMDB Token、云盘文件与原用户配置不参与此流程。
+## App 目录与受控安装
 
-## 原生 UI
+- 插件管理中原外露“导入插件”改为一个省略号菜单：「浏览插件目录」「导入本地 .rxp」。目录按站点、网盘、元数据、示例显示真实名称、版本和安装/可更新/身份待核对状态；无新外露按钮或大段说明。
+- 用户选择要安装或更新的条目后，App 在工作线程读取签名 APK 内的**原始插件字节**（assets/sites、assets/drives、assets/metadata、assets/samples），严格检查与 APK 签名保护的目录条目相符：路径、文件大小、SHA-256、类型、ID、版本、能力、扩展 P-256 发布者身份和原签名。
+- 然后继续调用原 UnifiedPluginManager.previewInstall / install 和每类型 SitePluginStore、DrivePluginStore、ExtensionPackageStore 的当前校验与原子切换，只有用户明确确认才安装/更新。publisher recovery 仍需要另一层明确身份迁移确认；未知身份不因目录列表存在而自动信任。
+- 原已启用状态、回退包、配置、登录 Cookie、夸克电脑版网页、TMDB Token、媒体数据、Wasm 沙箱、所有云端文件规则不变。目录预览、离线或被篡改的包不能覆盖现有插件。原本地 SAF 导入没有删减。
 
-插件管理页现有全局操作收为一个 48dp 的省略号菜单：「浏览插件目录」「导入本地 .rxp」。目录按站点/网盘/元数据/示例分类展示插件名、版本、状态；点卡片可查看能力及验证安装或更新。下载在工作线程，验证之后再次弹窗确认。无需外露多个按钮或新增大段说明。
+## 网络下载的有意边界
 
-## U4a 局限与下一阶段 U4b
+TrustedPluginCatalog 含固定来源、合法路径和不可变仓库提交的纯数据 URL 验证；TrustedCatalogInstaller 对下载字节的校验 API 与原 Store 一样严格。但 **0.7.47 的实际 UI 不调用私有仓库的匿名网络下载**，只用 APK 内置快照。此处不能记为动态在线更新 PASS。U4b 的公网/可信索引应由官方签名发布、带版本序列/防回滚与撤销信息，且用户不需要保存任何密钥。
 
-**本版不是可变的远端签名目录订阅器**。APK 自带的是已批准的快照，因此能可信下载已列八项、查是否比本地版本更新；以后主线新发布的目录和新包不会在本 APK 中自动成为可信文件。
+## 回归与实机验收
 
-下一阶段 U4b 需建设可更新的远程受信索引：独立发行者数字签名、不可回滚序列/有效期/吊销、固定来源、对签名失败的保守处理，并在满足用户明确批准时复用安装器。密钥由发布方受控管理，不由最终用户保存。仅 HTTPS 或 GitHub 用户名不足以作为签名根；不能偷换此约束。
+- build-u4a-catalog.py --verify 重算八个官方文件的 manifest、完整 SHA-256，验证三份目录字节一致。
+- Kotlin JVM：目录权限/身份/路径/来源篡改、错版/错包拒绝、真实签名 MediaIntelligence 1.0.0→1.1.0 的原 Store 安装升级/回退、网络错误/哈希不符不修改旧插件。
+- **APK 成品校验**：检查完整构建的 app-release-unsigned.apk 中实际存在八个来自仓库的字节完全一致 .rxp 和正确目录资产；不只依靠静态字符串。
+- 原有所有 Python 回归、JVM、Lint、Release assemble、原证书签名/apksigner 身份校验、SHA-256 和 APK-only 交付继续。
+- 实机：在已验收 0.7.46 上直接覆盖安装；检查插件管理的单一菜单、本地导入保留、目录八项准确分类/版本；未安装插件可直接安装，已有旧版本可经确认更新，同版不重复安装，停用/回退不影响 Cookie/Token/其他插件。离线仍能用目录及安装。复测来源搜索/回复、Quark 电脑版、TMDB、媒体、Wasm。
 
-## 测试/实机门槛
-
-CI 检验三个快照逐字节一致，8 包内容哈希与 manifest，JVM 检验目录恶意变形、路径、能力、权限、签名指纹与 SHA 错配；使用真实 P-256 签名 MediaIntelligence 1.0.0 → 1.1.0 完成原 Store 安装升级/回退并验证启用状态；断网、篡改不修改旧包。全历史 Python、JVM、Lint、Release assemble，原证书 apksigner、SHA256、APK-only Release。
-
-实机在已验收 0.7.46 上直接覆盖，不卸载/清数据；检查插件管理单一省略号菜单、在线目录八项及示例归类、按审批安装/更新、同版本不重复、断网仍可浏览快照且不影响旧插件、原本地导入和回退；复核来源搜索、夸克电脑版、TMDB、媒体及 Wasm 原业务。用户确认之前不标记实机 PASS 或 U4 DONE。
+**U4a 成功只是目录快照与离线直装通过；不代表完成 U4 的动态在线更新与完整来源签名治理，更不是整个插件统一专项 DONE。**
