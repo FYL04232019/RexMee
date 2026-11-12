@@ -75,7 +75,8 @@ for token in (
     "private fun showTrustedPluginCatalog()",
     "TrustedPluginCatalog.parse(input.readBytes())",
     "TrustedCatalogInstaller(catalog)",
-    "downloadAndPreview(item) { input -> manager.previewInstall(input) }",
+    "assets.open(assetPath).use { input ->",
+    "installer.verifyAndPreview(item, bytes) { input ->",
     "catalogDownloadInProgress",
     "setNegativeButton(\"取消\", null)",
     "pluginManager().install(",
@@ -91,6 +92,7 @@ for method in (
     "offlineAndUnexpectedPackageFailureCannotChangeActiveSignedPlugin",
 ):
     assert method in tests, method
+assert 'assets.srcDir("../../plugins")' in version
 assert "versionCode = 184" in version
 assert '0.7.47-m6-107a-u4a-pinned-catalog' in version
 assert "python3 tests/build-u4a-catalog.py --verify" in workflow
