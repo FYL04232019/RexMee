@@ -26,8 +26,9 @@ for token in ["showUnifiedPluginOverview(ui)", "showSitePluginManager(ui)",
               "pluginManager().install(proposal, approved = true,"]:
     assert token in manager, token
 assert manager.count('header.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz,') == 1
-assert '"浏览插件目录", "导入本地 .rxp"' in manager
-assert '1 -> requestUnifiedPluginImport()' in manager
+assert '"浏览插件目录", "检查更新", "导入本地 .rxp"' in manager
+assert '1 -> checkTrustedCatalogUpdates()' in manager
+assert '2 -> requestUnifiedPluginImport()' in manager
 assert "兼容索引实时读取原有插件" not in manager
 assert 'panel.addView(ui.caption(plugin.name + " · v"' not in manager
 drive = main.split("private fun showDrivePluginManager(ui: HubWidgets)", 1)[1].split(
