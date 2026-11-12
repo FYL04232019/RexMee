@@ -214,6 +214,15 @@ class HostCapabilityDispatcher(
     /** On disable, upgrade, rollback, delete or context switch invalidate outstanding results. */
     @Synchronized fun invalidate(providerKey: String) {
         epochs[providerKey] = (epochs[providerKey] ?: 0L) + 1L
+        // A no-longer-current provider must not retain old in-flight tickets
+        // or typed inputs until an abandoned WebView/worker eventually replies.
+        // Completion/cancellation of the old ticket now returns STALE.
+        val obsolete = pending.values.filter { it.providerKey == providerKey }
+            .map { it.requestId }
+        obsolete.forEach { id ->
+            pending.remove(id)
+            typedInputs.remove(id)
+        }
     }
 
     @Synchronized fun cancel(ticket: HostInvocationTicket) {
