@@ -148,10 +148,12 @@ jobs:
             git -C "$checkout" -c user.name="rexmee-feed-publisher" \
               -c user.email="49908648+FYL04232019@users.noreply.github.com" \
               commit -m "Publish RexMee signed plugin feed from ${GITHUB_SHA}"
-            git -C "$checkout" -c credential.helper= push origin main
           else
             echo "No public feed byte changes"
           fi
+          # Validate the write credential even when publication is byte-identical.
+          git -C "$checkout" -c credential.helper= push origin main
+          echo "PASS: authenticated public repository push"
       - name: Require real anonymous raw HTTPS content to match signed output
         shell: bash
         run: |
