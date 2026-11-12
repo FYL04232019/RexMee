@@ -33,7 +33,7 @@ for required in (
     'validate-public-files',
     'publish-dedicated-public-repository',
     "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'",
-    'git clone --depth 1', 'git -C "$checkout" -c credential.helper= push origin main',
+    'clone --depth 1', 'git -C "$checkout" -c credential.helper= push origin main',
     'checkout/feed/catalog-v1.json', 'sequence rollback',
     'sequence increment', 'cmp -s "$fetched" "$root/$item"',
     'and .private == false and .default_branch == "main"',
