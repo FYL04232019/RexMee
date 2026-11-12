@@ -24,7 +24,7 @@ assert 'discoveryMode = false' in main
 assert 'private fun showResourceDetail(' in main
 assert 'siteItems.forEach { item ->' in main
 assert 'openBrowser(url, siteSearch = true)' in main
-assert 'activeSearchPluginId = plugin.id' in main
+assert 'chooseSearchProvider(plugin.id)' in main
 assert 'CredentialVault()' in store
 assert 'vault.encrypt(value)' in store and 'vault.decrypt(encrypted)' in store
 assert 'rexmee.discovery.v1' in store
