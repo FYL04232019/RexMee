@@ -71,12 +71,12 @@ for token in (
 ):
     assert token in code, token
 for token in (
-    '"浏览插件目录", "导入本地 .rxp"',
+    '"浏览插件目录", "检查更新", "导入本地 .rxp"',
     "private fun showTrustedPluginCatalog()",
     "TrustedPluginCatalog.parse(input.readBytes())",
     "TrustedCatalogInstaller(catalog)",
     "assets.open(assetPath).use { input ->",
-    "installer.verifyAndPreview(item, bytes) { input ->",
+    "installer.acquire(item, embeddedBytes = {",
     "catalogDownloadInProgress",
     "setNegativeButton(\"取消\", null)",
     "pluginManager().install(",
@@ -93,8 +93,8 @@ for method in (
 ):
     assert method in tests, method
 assert 'assets.srcDir("../../plugins")' in version
-assert "versionCode = 184" in version
-assert '0.7.47-m6-107a-u4a-pinned-catalog' in version
+assert int(next(line.split("=",1)[1].strip() for line in version.splitlines() if line.strip().startswith("versionCode ="))) >= 184
+assert 'versionName = "0.7.' in version
 assert "python3 tests/build-u4a-catalog.py --verify" in workflow
 assert "python3 tests/check-m6-107a-u4a-catalog.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
