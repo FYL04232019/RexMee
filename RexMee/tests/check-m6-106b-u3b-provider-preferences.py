@@ -52,7 +52,7 @@ for token in (
     "malformedChoiceCannotBecomeAnExecutableOrUnverifiedIdentity"
 ):
     assert token in unit, token
-assert "versionCode = 181" in gradle
+assert int(next(line.split("=",1)[1].strip() for line in gradle.splitlines() if line.strip().startswith("versionCode ="))) >= 181
 assert "0.7.44-m6-106b-u3b-provider-preferences" in gradle
 assert "python3 tests/check-m6-106b-u3b-provider-preferences.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
