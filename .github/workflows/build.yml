@@ -194,6 +194,7 @@ jobs:
           python3 tests/check-m6-106d-u3d-capability-acceptance.py
           python3 tests/build-u4a-catalog.py --verify
           python3 tests/check-m6-107a-u4a-catalog.py
+          python3 tests/check-m6-107b-u4b-trusted-update.py
           python3 tests/check-quark-move-probe.py
           python3 tests/check-library-publish.py
           python3 tests/check-media-return.py
@@ -281,7 +282,7 @@ jobs:
             dist/*SHA256SUMS.txt \
             dist/*SIGNATURE.txt \
             --title "RexMee ${VERSION_NAME}" \
-            --notes "Signed RexMee M6-107A U4a APK-authenticated plugin catalog from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Because the canonical RexMee repository is private, eight exact official .rxp archives are embedded as passive signed-APK data; the in-app catalog supports offline direct install/update via SHA-256 and the existing P-256/original installer after explicit user approval. Local SAF import and rollback remain intact. This is NOT live online update or a public signed feed. App signing certificate, user credentials, cloud data and plugin identities are unchanged." \
+            --notes "Signed RexMee M6-107B U4b trusted catalog update checking from ${GITHUB_SHA}. NOT YET DEVICE-ACCEPTED. Explicit update check compares only original APK-authenticated catalog versions. Exact-commit SHA-256-pinned HTTPS package acquisition is permitted only on the trusted URL; because canonical GitHub repository is private, unreachable reads fall back to byte-identical signed APK assets. Hash, signature, redirect, manifest or authorization failure never silently falls back or mutates plugin state. THIS IS NOT live new-version discovery. Signed publisher and all original installers, keys, data and cloud business rules are unchanged." \
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
