@@ -23,7 +23,7 @@ assert "Instance.builder(parsed).build()" in service
 assert "Process.killProcess(Process.myPid())" in service
 assert 'Manifest.permission.INTERNET' in service
 assert 'cloud' not in client.lower() or 'never sends cloud data' in client.lower()
-assert "snapshot.packageHash == ticket.packageEvidence" in ui and "dispatcher.complete(ticket, pair)" in ui
+assert "snapshot.packageHash == ticket.invocation.packageEvidence" in ui and "dispatcher.completeTyped(ticket," in ui
 assert "runMediaCapability" in store
 assert "ExtensionWasmClient" in ui
 assert (r / "app/src/main/java/com/rexmee/app/core/SitePluginRuntime.kt").is_file()
