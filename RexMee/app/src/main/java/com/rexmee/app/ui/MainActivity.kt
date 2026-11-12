@@ -74,6 +74,7 @@ import com.rexmee.app.core.plugins.TrustedCatalogEntry
 import com.rexmee.app.core.plugins.TrustedCatalogInstaller
 import com.rexmee.app.core.plugins.CatalogVersionState
 import com.rexmee.app.core.plugins.TrustedCatalogProposal
+import com.rexmee.app.core.plugins.TrustedCatalogAcquisition
 import com.rexmee.app.core.plugins.TrustedCatalogPackageSource
 import com.rexmee.app.core.plugins.TrustedOnlinePluginFeed
 import com.rexmee.app.core.plugins.VerifiedOnlinePluginFeed
