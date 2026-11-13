@@ -60,7 +60,7 @@ internal data class MetadataPluginSnapshot(
 
 class ExtensionPackageStore(
     private val root: File,
-    private val trustedRecoveryPackageHashes: Set<String> = OfficialPluginPublisherRecovery.packageSha256
+    private val trustedRecoveryAnchors: Set<TrustedPublisherRecoveryAnchor> = OfficialPluginPublisherRecovery.anchors
 ) {
     private val idPattern = Regex("[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,7}")
     private val hashPattern = Regex("[a-f0-9]{64}")
@@ -175,19 +175,19 @@ class ExtensionPackageStore(
         if (old != null) {
             val nextFingerprint = requireNotNull(inspected.publisherFingerprint)
             if (old.publisherFingerprint != nextFingerprint) {
-                require(inspected.packageSha256 in trustedRecoveryPackageHashes) {
+                require(trustedRecoveryAnchors.any { it.matches(inspected) }) {
                     "插件发布者已变化，且新文件不在可信官方恢复清单中"
                 }
                 publisherChange = ExtensionPublisherChange(old.publisherFingerprint, nextFingerprint)
             }
             val versionCompare = compareVersion(inspected.manifest.version, old.manifest.version)
-            // Only an exact app-pinned, signed official archive may recover an
+            // Only an exact app-pinned, ID/version/signer/hash-matched archive may recover an
             // existing different publisher at the *same* manifest version.
             // Same-publisher same-version changes remain rejected.
             val samePackage = versionCompare == 0 &&
                 inspected.packageSha256 == old.packageHash
             val sameVersionPublisherRecovery = versionCompare == 0 &&
-                publisherChange != null && inspected.packageSha256 in trustedRecoveryPackageHashes
+                publisherChange != null && trustedRecoveryAnchors.any { it.matches(inspected) }
             require(versionCompare > 0 || samePackage || sameVersionPublisherRecovery) {
                 "版本必须递增；旧版本请使用回退"
             }
@@ -221,14 +221,14 @@ class ExtensionPackageStore(
                 ExtensionPublisherChange(old.publisherFingerprint, signer) else null
             require(preview.publisherChange == change) { "发布者迁移状态已变化，请重新预览" }
             if (change != null) {
-                require(approvePublisherChange && inspected.packageSha256 in trustedRecoveryPackageHashes) {
+                require(approvePublisherChange && trustedRecoveryAnchors.any { it.matches(inspected) }) {
                     "发布者迁移需要可信官方文件及独立确认"
                 }
             }
             val compare = compareVersion(inspected.manifest.version, old.manifest.version)
             val samePackage = compare == 0 && inspected.packageSha256 == old.packageHash
             val sameVersionPublisherRecovery = compare == 0 && change != null &&
-                approvePublisherChange && inspected.packageSha256 in trustedRecoveryPackageHashes
+                approvePublisherChange && trustedRecoveryAnchors.any { it.matches(inspected) }
             require(compare > 0 || samePackage || sameVersionPublisherRecovery) {
                 "插件版本不允许倒退或无授权同版本替换"
             }

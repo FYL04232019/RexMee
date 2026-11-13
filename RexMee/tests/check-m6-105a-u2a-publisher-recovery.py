@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""U2a: pin current official archives and keep publisher recovery an explicit exception."""
+"""U2a/U5a: exact signed official publisher recovery identity and rollback guard."""
 from hashlib import sha256
 from pathlib import Path
+import json
 import re
 
 root = Path(__file__).resolve().parents[2]
@@ -11,22 +12,38 @@ manager = (root / "RexMee/app/src/main/java/com/rexmee/app/storage/UnifiedPlugin
 ui = (root / "RexMee/app/src/main/java/com/rexmee/app/ui/MainActivity.kt").read_text()
 tests = (root / "RexMee/app/src/test/java/com/rexmee/app/core/extensions/ExtensionPlatformM6101BTest.kt").read_text()
 
-paths = [
+paths = {
     "plugins/metadata/TMDB.rxp",
     "plugins/samples/MediaIntelligence.rxp",
     "plugins/samples/MediaIntelligenceDemo.rxp",
     "plugins/samples/StreamIntelligence.rxp",
     "plugins/samples/WasmDemo.rxp",
-]
-expected = {sha256((root / path).read_bytes()).hexdigest() for path in paths}
-actual = set(re.findall(r'"([a-f0-9]{64})"', kotlin))
+}
+catalog = json.loads((root / "plugins/catalog-v1.json").read_text())
+expected = {
+    (entry["id"], entry["version"], entry["publisherFingerprint"],
+     sha256((root / entry["path"]).read_bytes()).hexdigest())
+    for entry in catalog["entries"] if entry["path"] in paths
+}
+assert len(expected) == len(paths)
+assert all(publisher is not None and len(publisher) == 64
+           for _, _, publisher, _ in expected)
+actual = set(re.findall(
+    r'TrustedPublisherRecoveryAnchor\(\s*"([^"]+)",\s*"([0-9.]+)",'
+    r'\s*"([a-f0-9]{64})",\s*"([a-f0-9]{64})"\s*\)', kotlin))
 assert actual == expected, (actual - expected, expected - actual)
+assert "inspected.publisherSignatureVerified" in kotlin
+for token in ("inspected.manifest.id == id",
+              "inspected.manifest.version == version",
+              "inspected.publisherFingerprint == publisherFingerprint",
+              "inspected.packageSha256 == packageSha256"):
+    assert token in kotlin, token
 
-# Full package hash is checked independently of the verified package signature;
-# neither comes from user-editable manifest metadata.
+# The signed, immutable recovery anchor must match before publisher rebinding.
+# Ordinary installation approval is NOT publisher-change approval.
 for token in [
-    "inspected.packageSha256 in trustedRecoveryPackageHashes",
-    "require(approvePublisherChange && inspected.packageSha256 in trustedRecoveryPackageHashes)",
+    "trustedRecoveryAnchors.any { it.matches(inspected) }",
+    "require(approvePublisherChange && trustedRecoveryAnchors.any { it.matches(inspected) })",
     "preview.publisherChange == change",
     "previousFingerprint",
     "verified(id, previous, priorFingerprint)",
@@ -36,5 +53,10 @@ for token in [
 assert "approvedPublisherChange: Boolean = false" in manager
 assert "approvedPublisherChange = publisherRecovery != null" in ui
 assert '"迁移并升级"' in ui
-assert "officialPublisherRecoveryNeedsExactPinnedBytesAndSeparateApproval" in tests
-print("PASS U2a: official archive hashes, separate publisher consent, legacy state and rollback guards")
+for case in ("officialPublisherRecoveryNeedsExactPinnedBytesAndSeparateApproval",
+             'approvedAnchor.copy(id = "org.rexmee.other-plugin")',
+             'approvedAnchor.copy(version = "1.2.0")',
+             'approvedAnchor.copy(publisherFingerprint = "0".repeat(64))',
+             'approvedAnchor.copy(packageSha256 = "0".repeat(64))'):
+    assert case in tests, case
+print("PASS U2a/U5a: official publisher identity tuples, separate consent and rollback guards")
