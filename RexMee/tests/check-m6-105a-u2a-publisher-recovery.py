@@ -43,7 +43,8 @@ for token in ("inspected.manifest.id == id",
 # Ordinary installation approval is NOT publisher-change approval.
 for token in [
     "trustedRecoveryAnchors.any { it.matches(inspected) }",
-    "require(approvePublisherChange && trustedRecoveryAnchors.any { it.matches(inspected) })",
+    "require(approvePublisherChange && authorizedPublisherTransition(inspected, old.publisherFingerprint))",
+    "return crossSigned || trustedRecoveryAnchors.any { it.matches(inspected) }",
     "preview.publisherChange == change",
     "previousFingerprint",
     "verified(id, previous, priorFingerprint)",
