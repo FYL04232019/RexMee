@@ -20,12 +20,14 @@ with ZipFile(archive) as pkg:
     assert manifest["id"] == "org.rexmee.wasm-demo"
     assert manifest["version"] == "1.1.0"
     assert manifest["publisherKeyId"] == sha256(pkg.read("signatures/publisher.spki")).hexdigest()
+    assert '"org.rexmee.wasm-demo", "1.1.0"' in pinned
+    assert manifest["publisherKeyId"] in pinned
     for member, expected in json.loads(pkg.read("checksums.json")).items():
         assert sha256(pkg.read(member)).hexdigest() == expected
 for token in [
     "sameVersionPublisherRecovery",
-    "publisherChange != null && inspected.packageSha256 in trustedRecoveryPackageHashes",
-    "approvePublisherChange && inspected.packageSha256 in trustedRecoveryPackageHashes",
+    "publisherChange != null && trustedRecoveryAnchors.any { it.matches(inspected) }",
+    "approvePublisherChange && trustedRecoveryAnchors.any { it.matches(inspected) }",
     "if (samePackage) return old",
     "previousFingerprint",
     "verified(id, previous, priorFingerprint)"
