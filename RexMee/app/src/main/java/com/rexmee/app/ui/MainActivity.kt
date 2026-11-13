@@ -1886,13 +1886,21 @@ class MainActivity : Activity() {
             if (packageOffer.item.sample) append("\n示例插件")
             if (added.isNotEmpty()) append("\n新增能力：").append(added.joinToString("、"))
             if (recovery != null) {
+                val crossSigned = (proposal as? UnifiedInstallPreview.Extension)
+                    ?.preview?.inspected?.publisherRotation != null
                 append("\n发布者身份已变化，必须明确确认")
+                append(if (crossSigned) "\n已验证旧发布者交叉签名轮换授权"
+                    else "\n已验证 APK 固定的官方历史恢复包")
                 append("\n原身份：").append(recovery.oldFingerprint.take(16))
                 append("\n新身份：").append(recovery.newFingerprint.take(16))
             }
         }
         RexMeeAlertBuilder(this)
-            .setTitle(if (recovery != null) "确认官方身份迁移"
+            .setTitle(if (recovery != null &&
+                (proposal as? UnifiedInstallPreview.Extension)
+                    ?.preview?.inspected?.publisherRotation != null)
+                "确认已交叉签名的发布者轮换"
+                else if (recovery != null) "确认官方身份迁移"
                 else if (proposal.previousVersion == null) "确认安装插件" else "确认插件更新")
             .setMessage(details)
             .setNegativeButton("取消", null)
@@ -1967,7 +1975,10 @@ class MainActivity : Activity() {
                         }
                         if (publisherRecovery != null) {
                             append("\n\n发布者身份与已安装版本不同。")
-                            append("\n此文件已通过 RexMee 内置官方发布包校验。")
+                            val crossSigned =
+                                proposal.preview.inspected.publisherRotation != null
+                            append(if (crossSigned) "\n旧发布者已签署有效轮换授权。"
+                                else "\n此文件已通过 RexMee 内置官方发布包校验。")
                             append("\n确认后原有启用状态不变，旧版可回退。")
                             append("\n旧身份：").append(publisherRecovery.oldFingerprint.take(16))
                             append("\n新身份：").append(publisherRecovery.newFingerprint.take(16))
@@ -1981,6 +1992,10 @@ class MainActivity : Activity() {
             RexMeeAlertBuilder(this)
                 .setTitle(when {
                     sameVersionRecovery -> "确认同版本官方身份恢复"
+                    publisherRecovery != null &&
+                        (proposal as? UnifiedInstallPreview.Extension)
+                            ?.preview?.inspected?.publisherRotation != null ->
+                        "确认已交叉签名的发布者轮换"
                     publisherRecovery != null -> "确认官方插件身份迁移"
                     proposal.previousVersion == null -> "确认安装插件"
                     else -> "确认插件升级"
