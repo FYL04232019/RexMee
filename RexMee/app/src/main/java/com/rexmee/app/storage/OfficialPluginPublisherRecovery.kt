@@ -7,7 +7,7 @@ import com.rexmee.app.core.extensions.InspectedExtensionPackage
  * Both the plugin identity and original publisher signature are verified by
  * ExtensionPackageInspector; neither a filename nor a remote index is authority.
  */
-internal data class TrustedPublisherRecoveryAnchor(
+data class TrustedPublisherRecoveryAnchor(
     val id: String,
     val version: String,
     val publisherFingerprint: String,
