@@ -27,7 +27,8 @@ data class InspectedExtensionPackage(
     val packageSha256: String,
     val entryNames: Set<String>,
     val publisherSignatureVerified: Boolean = false,
-    val publisherFingerprint: String? = null
+    val publisherFingerprint: String? = null,
+    val publisherRotation: VerifiedPublisherRotation? = null
 )
 
 object ExtensionPackageInspector {
@@ -39,7 +40,7 @@ object ExtensionPackageInspector {
     private const val KEY_PATH = "signatures/publisher.spki"
     private val allowedPath = Regex(
         "manifest\\.json|checksums\\.json|" +
-            "signatures/(?:package\\.ecdsa|publisher\\.spki)|" +
+            "signatures/(?:package\\.ecdsa|publisher\\.spki|rotation\\.json|rotation\\.ecdsa|previous\\.spki)|" +
             "rules/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\\.json|modules/main\\.wasm"
     )
     private val shaPattern = Regex("[a-f0-9]{64}")
@@ -90,8 +91,12 @@ object ExtensionPackageInspector {
                     byteArrayOf(0, 97, 115, 109, 1, 0, 0, 0))) {
                 "Wasm 模块头部或长度无效"
             }
-            require(files.keys == setOf("manifest.json", manifest.modulePath, "checksums.json",
-                SIGNATURE_PATH, KEY_PATH)) { "Wasm 插件包含未经允许的归档条目" }
+            val wasmEntries = setOf("manifest.json", manifest.modulePath, "checksums.json",
+                SIGNATURE_PATH, KEY_PATH)
+            require(files.keys == wasmEntries ||
+                files.keys == wasmEntries + PublisherRotationProof.ENTRIES) {
+                "Wasm 插件包含未经允许的归档条目"
+            }
         }
 
         val checksumBytes = files["checksums.json"]
@@ -110,7 +115,7 @@ object ExtensionPackageInspector {
                 "插件签名材料大小异常"
             }
             val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(keyBytes))
-            require(key is ECPublicKey && key.params.curve.field.fieldSize == 256) {
+            require(PublisherRotationProof.isP256(key)) {
                 "仅支持 P-256 签名公钥"
             }
             fingerprint = sha256(keyBytes)
@@ -121,8 +126,24 @@ object ExtensionPackageInspector {
             require(verifier.verify(signatureBytes)) { "插件签名校验失败" }
             verified = true
         }
+        val presentedProofFiles = files.keys.intersect(PublisherRotationProof.ENTRIES)
+        require(presentedProofFiles.isEmpty() ||
+            presentedProofFiles == PublisherRotationProof.ENTRIES) {
+            "发布者轮换证明文件不完整"
+        }
+        val rotation = if (presentedProofFiles.isNotEmpty()) {
+            require(verified && fingerprint != null && checksumBytes != null) {
+                "未签名插件不能提交发布者轮换证明"
+            }
+            PublisherRotationProof.verify(
+                files.getValue(PublisherRotationProof.STATEMENT_PATH),
+                files.getValue(PublisherRotationProof.SIGNATURE_PATH),
+                files.getValue(PublisherRotationProof.PREVIOUS_KEY_PATH),
+                files.getValue("manifest.json"), manifest, fingerprint
+            )
+        } else null
         return InspectedExtensionPackage(manifest, sha256(archive), files.keys.toSet(),
-            verified, fingerprint)
+            verified, fingerprint, rotation)
     }
 
     /**
