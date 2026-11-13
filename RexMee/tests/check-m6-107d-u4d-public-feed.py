@@ -39,8 +39,13 @@ for required in (
     'and .private == false and .default_branch == "main"',
 ):
     assert required in flow, required
-assert 'versionCode = 187' in gradle
-assert 'versionName = "0.7.50-m6-107d-u4d-public-feed-repo"' in gradle
+# U4d is a historical regression: later milestone versions must not be blocked.
+version_code = int(next(line.split("=", 1)[1].strip() for line in gradle.splitlines()
+    if line.strip().startswith("versionCode =")))
+version_name = next(line.split('"', 2)[1] for line in gradle.splitlines()
+    if line.strip().startswith("versionName ="))
+assert version_code >= 187
+assert tuple(map(int, version_name.split("-", 1)[0].split("."))) >= (0, 7, 50)
 assert 'python3 tests/check-m6-107c-u4c-online-feed.py' in main
 assert 'python3 tests/check-m6-107d-u4d-public-feed.py' in main
 assert 'REXMEE_CERT_SHA256' in main and 'apksigner' in main

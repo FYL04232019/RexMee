@@ -2,6 +2,7 @@ package com.rexmee.app.core.extensions
 
 import com.rexmee.app.storage.ExtensionPackageStore
 import com.rexmee.app.storage.ExtensionPublisherChange
+import com.rexmee.app.storage.TrustedPublisherRecoveryAnchor
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -197,18 +198,36 @@ class ExtensionPlatformM6101BTest {
         val firstBytes = pack(version = "1.0.0")
         val nextBytes = pack(key = newPublisher, version = "1.1.0")
         val nextHash = ExtensionPackageInspector.sha256(nextBytes)
-        val storage = ExtensionPackageStore(folder, setOf(nextHash))
+        val incomingFingerprint = ExtensionPackageInspector.sha256(newPublisher.public.encoded)
+        val approvedAnchor = TrustedPublisherRecoveryAnchor(
+            pluginId, "1.1.0", incomingFingerprint, nextHash
+        )
+        val inspectedNext = ExtensionPackageInspector.inspect(ByteArrayInputStream(nextBytes))
+        assertTrue(approvedAnchor.matches(inspectedNext))
+        assertFalse(approvedAnchor.copy(id = "org.rexmee.other-plugin").matches(inspectedNext))
+        assertFalse(approvedAnchor.copy(version = "1.2.0").matches(inspectedNext))
+        assertFalse(approvedAnchor.copy(publisherFingerprint = "0".repeat(64)).matches(inspectedNext))
+        assertFalse(approvedAnchor.copy(packageSha256 = "0".repeat(64)).matches(inspectedNext))
+        val storage = ExtensionPackageStore(folder, setOf(approvedAnchor))
         storage.install(preview(storage, firstBytes), approvePublisher = true)
         storage.setEnabled(pluginId, true)
         val originalFingerprint = requireNotNull(storage.find(pluginId)).publisherFingerprint
-        val incomingFingerprint = ExtensionPackageInspector.sha256(newPublisher.public.encoded)
+        // A wrong, otherwise well-formed recovery record cannot authorize a signer rebind.
+        val badAnchorStore = ExtensionPackageStore(File(folder, "wrong-anchor"),
+            setOf(approvedAnchor.copy(publisherFingerprint = "0".repeat(64))))
+        badAnchorStore.install(preview(badAnchorStore, firstBytes), approvePublisher = true)
+        failWith<IllegalArgumentException> { preview(badAnchorStore, nextBytes) }
 
         val unpinned = pack(key = newPublisher, version = "1.2.0")
         failWith<IllegalArgumentException> { preview(storage, unpinned) }
         val sameVersion = pack(key = newPublisher, version = "1.0.0")
         val sameVersionFolder = File(folder, "same-version-recovery")
+        val sameVersionAnchor = TrustedPublisherRecoveryAnchor(
+            pluginId, "1.0.0", incomingFingerprint,
+            ExtensionPackageInspector.sha256(sameVersion)
+        )
         val pinnedSameVersion = ExtensionPackageStore(sameVersionFolder,
-            setOf(ExtensionPackageInspector.sha256(sameVersion)))
+            setOf(sameVersionAnchor))
         pinnedSameVersion.install(preview(pinnedSameVersion, firstBytes), approvePublisher = true)
         pinnedSameVersion.setEnabled(pluginId, true)
         val sameProposal = preview(pinnedSameVersion, sameVersion)
@@ -226,7 +245,7 @@ class ExtensionPlatformM6101BTest {
         assertEquals(incomingFingerprint, migratedSameVersion.publisherFingerprint)
         assertTrue(migratedSameVersion.enabled)
         val sameVersionRestart = ExtensionPackageStore(sameVersionFolder,
-            setOf(ExtensionPackageInspector.sha256(sameVersion)))
+            setOf(sameVersionAnchor))
         assertEquals(originalFingerprint, sameVersionRestart.rollback(pluginId).publisherFingerprint)
         assertEquals("1.0.0", sameVersionRestart.find(pluginId)?.rollbackVersion)
         assertEquals(incomingFingerprint, sameVersionRestart.rollback(pluginId).publisherFingerprint)
@@ -258,7 +277,7 @@ class ExtensionPlatformM6101BTest {
         assertEquals("1.0.0", upgraded.rollbackVersion)
         assertTrue(upgraded.enabled)
 
-        val restarted = ExtensionPackageStore(folder, setOf(nextHash))
+        val restarted = ExtensionPackageStore(folder, setOf(approvedAnchor))
         val back = restarted.rollback(pluginId)
         assertEquals("1.0.0", back.manifest.version)
         assertEquals(originalFingerprint, back.publisherFingerprint)
