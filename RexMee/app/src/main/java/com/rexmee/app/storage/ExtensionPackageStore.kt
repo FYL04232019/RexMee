@@ -163,6 +163,24 @@ class ExtensionPackageStore(
     @Synchronized fun find(id: String): InstalledExtension? =
         readState(id)?.let { installed(id, it) }
 
+    /**
+     * Normal transition: old installed publisher cryptographically signs the
+     * incoming key. Historical exact-archive recovery remains a separate U5a
+     * exception for private keys that no longer exist.
+     */
+    private fun authorizedPublisherTransition(
+        inspected: InspectedExtensionPackage,
+        installedFingerprint: String
+    ): Boolean {
+        val proof = inspected.publisherRotation
+        val crossSigned = proof != null &&
+            proof.previousPublisherFingerprint == installedFingerprint &&
+            proof.nextPublisherFingerprint == inspected.publisherFingerprint &&
+            proof.pluginId == inspected.manifest.id &&
+            proof.targetVersion == inspected.manifest.version
+        return crossSigned || trustedRecoveryAnchors.any { it.matches(inspected) }
+    }
+
     /** Explicitly called from SAF. No storage mutations during preview. */
     @Synchronized fun preview(input: InputStream): ExtensionInstallPreview {
         val data = readBounded(input)
@@ -175,8 +193,8 @@ class ExtensionPackageStore(
         if (old != null) {
             val nextFingerprint = requireNotNull(inspected.publisherFingerprint)
             if (old.publisherFingerprint != nextFingerprint) {
-                require(trustedRecoveryAnchors.any { it.matches(inspected) }) {
-                    "插件发布者已变化，且新文件不在可信官方恢复清单中"
+                require(authorizedPublisherTransition(inspected, old.publisherFingerprint)) {
+                    "发布者变更缺少旧发布者签名授权或可信官方恢复证明"
                 }
                 publisherChange = ExtensionPublisherChange(old.publisherFingerprint, nextFingerprint)
             }
@@ -221,8 +239,8 @@ class ExtensionPackageStore(
                 ExtensionPublisherChange(old.publisherFingerprint, signer) else null
             require(preview.publisherChange == change) { "发布者迁移状态已变化，请重新预览" }
             if (change != null) {
-                require(approvePublisherChange && trustedRecoveryAnchors.any { it.matches(inspected) }) {
-                    "发布者迁移需要可信官方文件及独立确认"
+                require(approvePublisherChange && authorizedPublisherTransition(inspected, old.publisherFingerprint)) {
+                    "发布者迁移需要交叉签名或官方恢复证明及独立确认"
                 }
             }
             val compare = compareVersion(inspected.manifest.version, old.manifest.version)
