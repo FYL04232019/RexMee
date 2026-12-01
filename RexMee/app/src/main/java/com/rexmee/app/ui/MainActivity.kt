@@ -66,6 +66,7 @@ import com.rexmee.app.core.SiteShareUrlDecoder
 import com.rexmee.app.storage.SitePluginStore
 import com.rexmee.app.storage.DrivePluginStore
 import com.rexmee.app.storage.ExtensionPackageStore
+import com.rexmee.app.storage.ExtensionInstallOrigin
 import com.rexmee.app.storage.UnifiedPluginManager
 import com.rexmee.app.storage.UnifiedInstallPreview
 import com.rexmee.app.storage.PluginVersionPolicy
@@ -345,7 +346,7 @@ class MainActivity : Activity() {
             if (extensionPackageStore.find(
                     com.rexmee.app.core.extensions.MetadataPluginPolicy.PLUGIN_ID) == null) {
                 val preview = assets.open("extensions/TMDB.rxp").use {
-                    extensionPackageStore.preview(it)
+                    extensionPackageStore.preview(it, ExtensionInstallOrigin.BUNDLED_APK)
                 }
                 require(preview.inspected.manifest.id ==
                     com.rexmee.app.core.extensions.MetadataPluginPolicy.PLUGIN_ID &&
@@ -1823,7 +1824,7 @@ class MainActivity : Activity() {
         Thread {
             val result = runCatching {
                 val previewer: (java.io.InputStream) -> UnifiedInstallPreview = { input ->
-                    manager.previewInstall(input)
+                    manager.previewInstall(input, ExtensionInstallOrigin.OFFICIAL_CATALOG)
                 }
                 if (online != null) {
                     val signedOnlineInstaller = VerifiedOnlineCatalogInstaller(online)
@@ -1871,6 +1872,7 @@ class MainActivity : Activity() {
     private fun showTrustedCatalogInstallConfirmation(packageOffer: TrustedCatalogProposal) {
         val proposal = packageOffer.preview
         val recovery = (proposal as? UnifiedInstallPreview.Extension)?.preview?.publisherChange
+        val sourceChange = (proposal as? UnifiedInstallPreview.Extension)?.preview?.sourceChange
         val added = when (proposal) {
             is UnifiedInstallPreview.Site ->
                 proposal.preview.newCapabilities.map { it.name }
@@ -1884,6 +1886,16 @@ class MainActivity : Activity() {
                 append("\n当前版本：v").append(proposal.previousVersion)
             }
             if (packageOffer.item.sample) append("\n示例插件")
+            if (proposal is UnifiedInstallPreview.Extension) {
+                append("\n来源：").append(proposal.preview.installOrigin.displayName)
+                append("\n发布者公钥指纹：\n")
+                    .append(proposal.preview.inspected.publisherFingerprint.orEmpty())
+                if (sourceChange != null) {
+                    append("\n来源变更：").append(sourceChange.oldOrigin.displayName)
+                        .append(" → ").append(sourceChange.newOrigin.displayName)
+                    append("\n来源变化需要明确确认，不自动更改发布者信任。")
+                }
+            }
             if (added.isNotEmpty()) append("\n新增能力：").append(added.joinToString("、"))
             if (recovery != null) {
                 val crossSigned = (proposal as? UnifiedInstallPreview.Extension)
@@ -1901,14 +1913,20 @@ class MainActivity : Activity() {
                     ?.preview?.inspected?.publisherRotation != null)
                 "确认已交叉签名的发布者轮换"
                 else if (recovery != null) "确认官方身份迁移"
+                else if (sourceChange != null) "确认安装来源变更"
                 else if (proposal.previousVersion == null) "确认安装插件" else "确认插件更新")
             .setMessage(details)
             .setNegativeButton("取消", null)
-            .setPositiveButton(if (recovery != null) "迁移并安装" else "确认") { _, _ ->
+            .setPositiveButton(when {
+                recovery != null -> "迁移并安装"
+                sourceChange != null -> "确认来源并安装"
+                else -> "确认"
+            }) { _, _ ->
                 try {
                     // U2 repeats preview against its current backing store on commit.
                     val installed = pluginManager().install(
-                        proposal, approved = true, approvedPublisherChange = recovery != null)
+                        proposal, approved = true, approvedPublisherChange = recovery != null,
+                        approvedSourceChange = sourceChange != null)
                     if (installed.family == PluginFamily.SITE) {
                         val replacedActive = activeSearchPluginId in installed.replacedSiteIds
                         installed.replacedSiteIds.forEach { onSitePluginChanged(it) }
@@ -1940,6 +1958,8 @@ class MainActivity : Activity() {
             } ?: throw IllegalArgumentException("无法读取插件文件")
             val publisherRecovery = (proposal as? UnifiedInstallPreview.Extension)
                 ?.preview?.publisherChange
+            val sourceChange = (proposal as? UnifiedInstallPreview.Extension)
+                ?.preview?.sourceChange
             val sameVersionRecovery = publisherRecovery != null &&
                 proposal.previousVersion == proposal.version
             val familyName = when (proposal.family) {
@@ -1967,6 +1987,12 @@ class MainActivity : Activity() {
                     is UnifiedInstallPreview.Drive ->
                         append("\n网站：").append(proposal.spec.baseUrl)
                     is UnifiedInstallPreview.Extension -> {
+                        append("\n来源：").append(proposal.preview.installOrigin.displayName)
+                        if (sourceChange != null) {
+                            append("\n来源变更：").append(sourceChange.oldOrigin.displayName)
+                                .append(" → ").append(sourceChange.newOrigin.displayName)
+                            append("\n来源变化须主动确认，不代表新发布者已得到信任。")
+                        }
                         append("\n能力：").append(proposal.preview.inspected.manifest.capabilities
                             .joinToString("、") { it.id })
                         if (proposal.preview.newCapabilities.isNotEmpty()) {
@@ -1997,6 +2023,7 @@ class MainActivity : Activity() {
                             ?.preview?.inspected?.publisherRotation != null ->
                         "确认已交叉签名的发布者轮换"
                     publisherRecovery != null -> "确认官方插件身份迁移"
+                    sourceChange != null -> "确认安装来源变更"
                     proposal.previousVersion == null -> "确认安装插件"
                     else -> "确认插件升级"
                 })
@@ -2005,11 +2032,13 @@ class MainActivity : Activity() {
                 .setPositiveButton(when {
                     sameVersionRecovery -> "恢复官方身份"
                     publisherRecovery != null -> "迁移并升级"
+                    sourceChange != null -> "确认来源并升级"
                     else -> "确认"
                 }) { _, _ ->
                     try {
                         val installed = pluginManager().install(proposal, approved = true,
-                            approvedPublisherChange = publisherRecovery != null)
+                            approvedPublisherChange = publisherRecovery != null,
+                            approvedSourceChange = sourceChange != null)
                         if (installed.family == PluginFamily.SITE) {
                             val switchFromLegacy = activeSearchPluginId in installed.replacedSiteIds
                             installed.replacedSiteIds.forEach { onSitePluginChanged(it) }
@@ -2460,6 +2489,8 @@ class MainActivity : Activity() {
                 extensionPackageStore.preview(it)
             } ?: throw IllegalArgumentException("无法读取扩展插件")
             val m = preview.inspected.manifest
+            val sourceChange = preview.sourceChange
+            val publisherChange = preview.publisherChange
             val fingerprint = preview.inspected.publisherFingerprint.orEmpty()
             val message = buildString {
                 append("插件：").append(m.name).append(" · v").append(m.version).append("\n")
@@ -2470,18 +2501,36 @@ class MainActivity : Activity() {
                 append("能力：").append(m.capabilities.joinToString("、") { it.id }).append("\n")
                 if (preview.newCapabilities.isNotEmpty() && preview.previousVersion != null)
                     append("新增能力：").append(preview.newCapabilities.joinToString("、")).append("\n")
+                append("来源：").append(preview.installOrigin.displayName).append("\n")
+                if (sourceChange != null) append("来源变更：")
+                    .append(sourceChange.oldOrigin.displayName).append(" → ")
+                    .append(sourceChange.newOrigin.displayName).append("\n")
+                if (publisherChange != null) append("发行者变更：")
+                    .append(publisherChange.oldFingerprint).append(" → ")
+                    .append(publisherChange.newFingerprint).append("\n")
                 append("SHA-256 发布者公钥指纹：\n").append(fingerprint).append("\n\n")
                 append("包的数字签名已校验，但不能自动证明发布者的现实身份。")
                 append(" 可在扩展插件列表使用其已实现的能力。真实媒体参数仅在主动选择文件后读取；插件不会取得媒体字节或网盘账号，也不会修改云端文件。")
                 append(" 首次安装默认停用。")
             }
             RexMeeAlertBuilder(this)
-                .setTitle(if (preview.previousVersion == null) "确认安装扩展插件" else "确认扩展插件升级")
+                .setTitle(when {
+                    publisherChange != null -> "确认发布者迁移"
+                    sourceChange != null -> "确认安装来源变更"
+                    preview.previousVersion == null -> "确认安装扩展插件"
+                    else -> "确认扩展插件升级"
+                })
                 .setMessage(message)
                 .setNegativeButton("取消", null)
-                .setPositiveButton("确认导入") { _, _ ->
+                .setPositiveButton(when {
+                    publisherChange != null -> "确认迁移并导入"
+                    sourceChange != null -> "确认来源并导入"
+                    else -> "确认导入"
+                }) { _, _ ->
                     try {
-                        val installed = extensionPackageStore.install(preview, approvePublisher = true)
+                        val installed = extensionPackageStore.install(preview, approvePublisher = true,
+                            approvePublisherChange = publisherChange != null,
+                            approveSourceChange = sourceChange != null)
                         showSourcePluginManagement()
                         notice("已保存 " + installed.manifest.name + " · v" +
                             installed.manifest.version + "。可在扩展插件列表启用并运行对应能力。")

@@ -17,7 +17,10 @@ workflow = (root.parent / ".github/workflows/build.yml").read_text()
 
 assert "class UnifiedPluginManager(" in manager
 assert "sealed class UnifiedInstallPreview" in manager
-assert "fun previewInstall(input: InputStream)" in manager
+assert "fun previewInstall(" in manager
+preview_signature = manager.split("fun previewInstall(", 1)[1].split("): UnifiedInstallPreview", 1)[0]
+assert "input: InputStream" in preview_signature
+assert "extensionOrigin: ExtensionInstallOrigin" in manager
 assert "PluginPackageFormat.detect(ByteArrayInputStream(bytes))" in manager
 for token in ["sites.preview(", "drives.preview(", "extensions.preview(",
               "sites.install(", "drives.install(", "extensions.install(",

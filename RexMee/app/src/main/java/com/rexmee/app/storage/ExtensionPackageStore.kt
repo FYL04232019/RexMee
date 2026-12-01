@@ -26,7 +26,9 @@ data class ExtensionInstallPreview(
     val inspected: InspectedExtensionPackage,
     val previousVersion: String?,
     val newCapabilities: Set<String>,
-    val publisherChange: ExtensionPublisherChange? = null
+    val publisherChange: ExtensionPublisherChange? = null,
+    val installOrigin: ExtensionInstallOrigin = ExtensionInstallOrigin.LOCAL_IMPORT,
+    val sourceChange: ExtensionSourceChange? = null
 )
 
 /** Visible, independently authenticated publisher transition; never a normal upgrade. */
@@ -35,12 +37,27 @@ data class ExtensionPublisherChange(
     val newFingerprint: String
 )
 
+/** U5c provenance, not a claim that a locally selected file has an official publisher. */
+enum class ExtensionInstallOrigin(val displayName: String) {
+    LEGACY_UNKNOWN("历史来源未记录"),
+    LOCAL_IMPORT("本地导入（发布者现实身份未核实）"),
+    OFFICIAL_CATALOG("RexMee 已验证官方目录"),
+    BUNDLED_APK("RexMee APK 内置")
+}
+
+data class ExtensionSourceChange(
+    val oldOrigin: ExtensionInstallOrigin,
+    val newOrigin: ExtensionInstallOrigin
+)
+
 data class InstalledExtension(
     val manifest: ExtensionManifest,
     val enabled: Boolean,
     val publisherFingerprint: String,
     val rollbackVersion: String?,
-    val packageHash: String
+    val packageHash: String,
+    val publisherTrusted: Boolean = true,
+    val installOrigin: ExtensionInstallOrigin = ExtensionInstallOrigin.LEGACY_UNKNOWN
 )
 
 data class VerifiedWasmSnapshot(
@@ -70,7 +87,12 @@ class ExtensionPackageStore(
         val previous: String?,
         val fingerprint: String,
         val enabled: Boolean,
-        val previousFingerprint: String? = null
+        val previousFingerprint: String? = null,
+        val origin: ExtensionInstallOrigin = ExtensionInstallOrigin.LEGACY_UNKNOWN,
+        val publisherTrusted: Boolean = true,
+        val previousOrigin: ExtensionInstallOrigin? = null,
+        // Set on explicit reauthorization; prevents silently re-trusting an older signer.
+        val trustPin: String? = null
     )
 
     private fun directory(id: String): File {
@@ -90,7 +112,10 @@ class ExtensionPackageStore(
         val obj = JSONObject(file.readText(Charsets.UTF_8))
         val fields = obj.keys().asSequence().toSet()
         val legacyFields = setOf("active", "previous", "fingerprint", "enabled")
-        require(fields == legacyFields || fields == legacyFields + "previousFingerprint") {
+        val oldFields = legacyFields + "previousFingerprint"
+        val currentFields = oldFields + setOf("origin", "publisherTrusted", "previousOrigin",
+            "trustPin")
+        require(fields == legacyFields || fields == oldFields || fields == currentFields) {
             "插件状态文件损坏"
         }
         val active = obj.getString("active")
@@ -101,16 +126,41 @@ class ExtensionPackageStore(
         require(hashPattern.matches(active) && (previous == null || hashPattern.matches(previous)) &&
             hashPattern.matches(fingerprint) && (previousFingerprint == null ||
             (previous != null && hashPattern.matches(previousFingerprint)))) { "插件状态校验失败" }
-        return State(active, previous, fingerprint, obj.getBoolean("enabled"), previousFingerprint)
+        val origin = if (fields == currentFields)
+            ExtensionInstallOrigin.valueOf(obj.getString("origin"))
+        else ExtensionInstallOrigin.LEGACY_UNKNOWN
+        val trusted = if (fields == currentFields) obj.getBoolean("publisherTrusted") else true
+        val previousOrigin = if (fields == currentFields && !obj.isNull("previousOrigin"))
+            ExtensionInstallOrigin.valueOf(obj.getString("previousOrigin"))
+        else if (fields != currentFields && previous != null) ExtensionInstallOrigin.LEGACY_UNKNOWN
+        else null
+        val trustPin = if (fields == currentFields && !obj.isNull("trustPin"))
+            obj.getString("trustPin") else null
+        require((trusted || !obj.getBoolean("enabled")) &&
+            (trustPin == null || (hashPattern.matches(trustPin) &&
+                (!trusted || trustPin == fingerprint))) &&
+            (previous != null || previousOrigin == null) &&
+            (fields != currentFields || (previous == null) == (previousOrigin == null))) {
+            "插件信任状态校验失败"
+        }
+        return State(active, previous, fingerprint, obj.getBoolean("enabled"),
+            previousFingerprint, origin, trusted, previousOrigin, trustPin)
     }
 
     private fun writeState(id: String, value: State) {
+        // When an old U5b state has rollback bytes but no provenance, retain UNKNOWN
+        // rather than writing a new-format state with a missing previous origin.
+        val priorOrigin = value.previousOrigin ?: value.previous?.let {
+            ExtensionInstallOrigin.LEGACY_UNKNOWN
+        }
         val obj = JSONObject().put("active", value.active)
             .put("previous", value.previous ?: JSONObject.NULL)
             .put("fingerprint", value.fingerprint).put("enabled", value.enabled)
-        if (value.previousFingerprint != null) {
-            obj.put("previousFingerprint", value.previousFingerprint)
-        }
+        obj.put("previousFingerprint", value.previousFingerprint ?: JSONObject.NULL)
+            .put("origin", value.origin.name)
+            .put("publisherTrusted", value.publisherTrusted)
+            .put("previousOrigin", priorOrigin?.name ?: JSONObject.NULL)
+            .put("trustPin", value.trustPin ?: JSONObject.NULL)
         val file = stateFile(id)
         require(directory(id).isDirectory || directory(id).mkdirs()) {
             "无法建立扩展插件目录"
@@ -149,8 +199,8 @@ class ExtensionPackageStore(
             try { verified(id, it, state.previousFingerprint ?: state.fingerprint).manifest.version }
             catch (_: Exception) { null }
         }
-        return InstalledExtension(current.manifest, state.enabled, state.fingerprint,
-            previousVersion, state.active)
+        return InstalledExtension(current.manifest, state.enabled && state.publisherTrusted,
+            state.fingerprint, previousVersion, state.active, state.publisherTrusted, state.origin)
     }
 
     @Synchronized fun all(): List<InstalledExtension> =
@@ -182,7 +232,10 @@ class ExtensionPackageStore(
     }
 
     /** Explicitly called from SAF. No storage mutations during preview. */
-    @Synchronized fun preview(input: InputStream): ExtensionInstallPreview {
+    @Synchronized fun preview(
+        input: InputStream,
+        origin: ExtensionInstallOrigin = ExtensionInstallOrigin.LOCAL_IMPORT
+    ): ExtensionInstallPreview {
         val data = readBounded(input)
         val inspected = ExtensionPackageInspector.inspect(ByteArrayInputStream(data))
         require(inspected.publisherSignatureVerified) {
@@ -211,15 +264,21 @@ class ExtensionPackageStore(
             }
         }
         val oldCapabilities = old?.manifest?.capabilities?.map { it.id }?.toSet().orEmpty()
+        val sourceChange = old?.installOrigin?.takeIf {
+            it != origin && old.packageHash != inspected.packageSha256
+        }?.let {
+            ExtensionSourceChange(it, origin)
+        }
         return ExtensionInstallPreview(data, inspected, old?.manifest?.version,
             inspected.manifest.capabilities.map { it.id }.toSet() - oldCapabilities,
-            publisherChange)
+            publisherChange, origin, sourceChange)
     }
 
     @Synchronized fun install(
         preview: ExtensionInstallPreview,
         approvePublisher: Boolean,
-        approvePublisherChange: Boolean = false
+        approvePublisherChange: Boolean = false,
+        approveSourceChange: Boolean = false
     ): InstalledExtension {
         val inspected = ExtensionPackageInspector.inspect(ByteArrayInputStream(preview.archiveBytes))
         require(inspected == preview.inspected && inspected.publisherSignatureVerified) {
@@ -231,13 +290,23 @@ class ExtensionPackageStore(
         require(old?.manifest?.version == preview.previousVersion) { "插件状态已变化，请重新预览" }
         val signer = requireNotNull(inspected.publisherFingerprint)
         if (old == null) {
-            require(approvePublisher && preview.publisherChange == null) {
+            require(approvePublisher && preview.publisherChange == null &&
+                preview.sourceChange == null) {
                 "首次安装必须确认发布者指纹"
             }
         } else {
             val change = if (old.publisherFingerprint != signer)
                 ExtensionPublisherChange(old.publisherFingerprint, signer) else null
             require(preview.publisherChange == change) { "发布者迁移状态已变化，请重新预览" }
+            val sourceChange = old.installOrigin.takeIf {
+                it != preview.installOrigin && old.packageHash != inspected.packageSha256
+            }?.let {
+                ExtensionSourceChange(it, preview.installOrigin)
+            }
+            require(preview.sourceChange == sourceChange) { "安装来源已变化，请重新预览" }
+            require(sourceChange == null || approveSourceChange) {
+                "安装来源变更必须独立确认"
+            }
             if (change != null) {
                 require(approvePublisherChange && authorizedPublisherTransition(inspected, old.publisherFingerprint)) {
                     "发布者迁移需要交叉签名或官方恢复证明及独立确认"
@@ -270,8 +339,13 @@ class ExtensionPackageStore(
         }
         verified(id, inspected.packageSha256, signer)
         val next = State(inspected.packageSha256, priorState?.active, signer,
-            priorState?.enabled ?: false,
-            if (preview.publisherChange != null) old?.publisherFingerprint else null)
+            (priorState?.enabled ?: false) && (priorState?.publisherTrusted ?: true),
+            if (preview.publisherChange != null) old?.publisherFingerprint else null,
+            preview.installOrigin, priorState?.publisherTrusted ?: true,
+            priorState?.origin,
+            if (priorState?.publisherTrusted == true &&
+                preview.publisherChange != null && priorState.trustPin != null) signer
+            else priorState?.trustPin)
         writeState(id, next)
         pruneUnreferenced(id, next)
         return requireNotNull(find(id))
@@ -291,6 +365,7 @@ class ExtensionPackageStore(
     @Synchronized fun setEnabled(id: String, enabled: Boolean): InstalledExtension {
         val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
         installed(id, state) // verify before changing state
+        require(!enabled || state.publisherTrusted) { "发布者信任已撤销，请先重新授权" }
         writeState(id, state.copy(enabled = enabled))
         return requireNotNull(find(id))
     }
@@ -301,9 +376,42 @@ class ExtensionPackageStore(
         verified(id, state.active, state.fingerprint)
         val priorFingerprint = state.previousFingerprint ?: state.fingerprint
         verified(id, previous, priorFingerprint)
+        val remainsTrusted = state.publisherTrusted &&
+            (state.trustPin == null || state.trustPin == priorFingerprint)
         writeState(id, state.copy(active = previous, previous = state.active,
-            fingerprint = priorFingerprint,
-            previousFingerprint = state.fingerprint.takeIf { it != priorFingerprint }))
+            fingerprint = priorFingerprint, enabled = state.enabled && remainsTrusted,
+            publisherTrusted = remainsTrusted,
+            previousFingerprint = state.fingerprint.takeIf { it != priorFingerprint },
+            origin = state.previousOrigin ?: state.origin, previousOrigin = state.origin))
+        return requireNotNull(find(id))
+    }
+
+    /** Revocation is scoped to one plugin, retains both signed archives and all host data. */
+    @Synchronized fun revokePublisherTrust(
+        id: String, expectedFingerprint: String, expectedPackageHash: String
+    ): InstalledExtension {
+        val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
+        require(state.fingerprint == expectedFingerprint && state.active == expectedPackageHash) {
+            "插件发布者或版本已变化，请重新确认"
+        }
+        installed(id, state) // Signature and immutable archive must remain valid.
+        writeState(id, state.copy(enabled = false, publisherTrusted = false))
+        return requireNotNull(find(id))
+    }
+
+    /** Reauthorize ONLY the current verified package/signer after explicit consent. */
+    @Synchronized fun reauthorizePublisher(
+        id: String, expectedFingerprint: String, expectedPackageHash: String,
+        approved: Boolean
+    ): InstalledExtension {
+        require(approved) { "重新信任发布者必须明确确认" }
+        val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
+        require(state.fingerprint == expectedFingerprint && state.active == expectedPackageHash) {
+            "插件发布者或版本已变化，请重新确认"
+        }
+        installed(id, state)
+        writeState(id, state.copy(enabled = false, publisherTrusted = true,
+            trustPin = state.fingerprint))
         return requireNotNull(find(id))
     }
 
@@ -323,7 +431,7 @@ class ExtensionPackageStore(
      */
     @Synchronized fun wasmSnapshot(id: String): VerifiedWasmSnapshot {
         val state = readState(id) ?: throw IllegalArgumentException("Wasm 插件不存在")
-        require(state.enabled) { "请先启用 Wasm 插件" }
+        require(state.enabled && state.publisherTrusted) { "请先启用已授权的 Wasm 插件" }
         val file = objectFile(id, state.active)
         require(file.isFile && file.length() in 1..ExtensionPackageInspector.MAX_PACKAGE_BYTES.toLong()) {
             "Wasm 插件文件缺失"
@@ -351,7 +459,7 @@ class ExtensionPackageStore(
         id: String, capability: String, filename: String
     ): FilenameAnalysis {
         val state = readState(id) ?: throw IllegalArgumentException("扩展插件不存在")
-        require(state.enabled) { "请先启用扩展插件" }
+        require(state.enabled && state.publisherTrusted) { "请先启用已授权的扩展插件" }
         require(capability == ExtensionMediaEngine.PARSE ||
             capability == ExtensionMediaEngine.SUGGEST) { "扩展能力不支持执行" }
         val path = objectFile(id, state.active)
@@ -380,7 +488,7 @@ class ExtensionPackageStore(
      */
     @Synchronized fun runStreamCapability(id: String, facts: MediaStreamFacts): MediaStreamReport {
         val state = readState(id) ?: throw IllegalArgumentException("媒体扩展插件不存在")
-        require(state.enabled) { "请先启用媒体扩展插件" }
+        require(state.enabled && state.publisherTrusted) { "请先启用已授权的媒体扩展插件" }
         val file = objectFile(id, state.active)
         require(file.isFile && file.length() in 1..ExtensionPackageInspector.MAX_PACKAGE_BYTES.toLong()) {
             "媒体扩展插件文件缺失"
@@ -414,7 +522,9 @@ class ExtensionPackageStore(
     @Synchronized internal fun metadataSnapshot(): MetadataPluginSnapshot {
         val id = MetadataPluginPolicy.PLUGIN_ID
         val state = readState(id) ?: throw IllegalStateException("请先安装 TMDB 插件")
-        require(state.enabled) { "TMDB 插件已停用，请在插件管理中启用" }
+        require(state.enabled && state.publisherTrusted) {
+                "TMDB 插件已停用或发布者信任已撤销"
+            }
         // Verify size, signature, publisher and hash before reading rule bytes.
         val inspected = verified(id, state.active, state.fingerprint)
         val archive = objectFile(id, state.active).readBytes()

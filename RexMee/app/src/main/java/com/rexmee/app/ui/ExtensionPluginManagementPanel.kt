@@ -77,12 +77,59 @@ internal class ExtensionPluginManagementPanel(
                         showWasmTool(ui, manifest.id, manifest.name)
                     }
                 }
-                add(if (item.enabled) "停用插件" else "启用插件") {
-                    try {
-                        lifecycle.setEnabled(PluginFamily.EXTENSION, manifest.id, !item.enabled)
-                        refresh()
-                    } catch (e: Exception) {
-                        showError(e.message ?: "插件状态保存失败")
+                add("发布者信息") {
+                    RexMeeAlertBuilder(activity).setTitle("插件发布者")
+                        .setMessage(buildString {
+                            append("插件：").append(manifest.name)
+                            append("\n来源：").append(item.installOrigin.displayName)
+                            append("\n状态：").append(if (item.publisherTrusted) "已授权" else "信任已撤销")
+                            append("\n公钥 SHA-256：\n").append(item.publisherFingerprint)
+                            append("\n\n签名证明文件未被篡改，但本地导入不等于现实身份认证。")
+                        })
+                        .setPositiveButton("关闭", null).show()
+                }
+                if (item.publisherTrusted) {
+                    add(if (item.enabled) "停用插件" else "启用插件") {
+                        try {
+                            lifecycle.setEnabled(PluginFamily.EXTENSION, manifest.id, !item.enabled)
+                            refresh()
+                        } catch (e: Exception) {
+                            showError(e.message ?: "插件状态保存失败")
+                        }
+                    }
+                    add("撤销发布者信任") {
+                        RexMeeAlertBuilder(activity).setTitle("撤销发布者信任")
+                            .setMessage("停用 " + manifest.name +
+                                " 并阻止其能力运行？保留当前和回退插件包、发布者记录与 RexMee 业务数据。" +
+                                "\n\n发布者指纹：\n" + item.publisherFingerprint)
+                            .setNegativeButton("取消", null)
+                            .setPositiveButton("撤销信任") { _, _ ->
+                                try {
+                                    store.revokePublisherTrust(manifest.id,
+                                        item.publisherFingerprint, item.packageHash)
+                                    refresh()
+                                } catch (e: Exception) {
+                                    showError(e.message ?: "撤销信任失败")
+                                }
+                            }.show()
+                    }
+                } else {
+                    add("重新授权发布者") {
+                        RexMeeAlertBuilder(activity).setTitle("重新授权发布者")
+                            .setMessage("仅为此插件重新信任当前已验签的发布者。" +
+                                "\n来源：" + item.installOrigin.displayName +
+                                "\n发布者 SHA-256：\n" + item.publisherFingerprint +
+                                "\n\n授权后插件仍保持停用，需要自行启用。")
+                            .setNegativeButton("取消", null)
+                            .setPositiveButton("确认授权") { _, _ ->
+                                try {
+                                    store.reauthorizePublisher(manifest.id,
+                                        item.publisherFingerprint, item.packageHash, approved = true)
+                                    refresh()
+                                } catch (e: Exception) {
+                                    showError(e.message ?: "发布者重新授权失败")
+                                }
+                            }.show()
                     }
                 }
                 add("卸载插件") {
