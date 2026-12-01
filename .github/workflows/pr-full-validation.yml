@@ -5,6 +5,7 @@ name: RexMee Unified PR Validation
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'RexMee/**'
       - 'plugins/**'
@@ -21,6 +22,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event.pull_request.draft == false
     name: Full regression / JVM / lint / unsigned APK
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -45,6 +47,8 @@ jobs:
         env:
           ACTIONS_READ_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+          SOURCE_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
         run: |
           set -euo pipefail
           python3 RexMee/tests/ci-run-monitor.py
@@ -53,6 +57,43 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Check offline official feed bytes and compile original signer verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 RexMee/tests/build-u4a-catalog.py --verify
+          python3 RexMee/tests/build-u4c-online-feed.py --out "$RUNNER_TEMP/rexmee-pr-online"
+          python3 RexMee/tests/build-u4c-online-feed.py --verify --out "$RUNNER_TEMP/rexmee-pr-online"
+          javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
+
+      - name: Run canonical Python regressions before Gradle and Android setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Extract the exact protected Release sequence and split at its single Gradle command.
+          awk '
+            /^      - name: Test release, lint release, build unsigned release$/ { copying=1; next }
+            copying && /^      - name: / { exit }
+            copying && /^          / { print substr($0, 11) }
+          ' .github/workflows/build.yml > "$RUNNER_TEMP/rexmee-pr-validate.sh"
+          canonical="$RUNNER_TEMP/rexmee-pr-validate.sh"
+          early="$RUNNER_TEMP/rexmee-pr-python.sh"
+          late="$RUNNER_TEMP/rexmee-pr-android-body.sh"
+          marker='gradle --no-daemon --console=plain clean :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease'
+          test "$(grep -Fxc "$marker" "$canonical")" -eq 1
+          awk -v marker="$marker" -v early="$early" -v late="$late" '
+            $0 == marker { android=1 }
+            android { print > late; next }
+            { print > early }
+          ' "$canonical"
+          test -s "$early" && test -s "$late"
+          cat "$early" "$late" | cmp - "$canonical"
+          grep -Fxq 'python3 -B tests/check-m6-107a-u4a-apk-assets.py' "$late"
+          grep -Fxq 'cd "$PROJECT_DIR"' "$early"
+          bash -n "$early"
+          bash -n "$late"
+          bash "$early"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14'
@@ -63,28 +104,9 @@ jobs:
           set -euo pipefail
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
 
-      - name: Check offline official feed bytes and compile original signer verifier
+      - name: JVM, lint, unsigned Release and APK assets once
         shell: bash
         run: |
           set -euo pipefail
-          python3 RexMee/tests/build-u4a-catalog.py --verify
-          python3 RexMee/tests/build-u4c-online-feed.py --out "$RUNNER_TEMP/rexmee-pr-online"
-          python3 RexMee/tests/build-u4c-online-feed.py --verify --out "$RUNNER_TEMP/rexmee-pr-online"
-          javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
-
-      - name: All official historical regressions, JVM, lint and unsigned Release once
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Reuse the exact sequence in the protected Release workflow: no duplicated list,
-          # and the APK-assets check stays AFTER assembleRelease, not before it.
-          awk '
-            /^      - name: Test release, lint release, build unsigned release$/ { copying=1; next }
-            copying && /^      - name: / { exit }
-            copying && /^          / { print substr($0, 11) }
-          ' .github/workflows/build.yml > "$RUNNER_TEMP/rexmee-pr-validate.sh"
-          test -s "$RUNNER_TEMP/rexmee-pr-validate.sh"
-          grep -Fq 'gradle --no-daemon --console=plain clean :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease' "$RUNNER_TEMP/rexmee-pr-validate.sh"
-          grep -Fq 'python3 -B tests/check-m6-107a-u4a-apk-assets.py' "$RUNNER_TEMP/rexmee-pr-validate.sh"
-          bash -n "$RUNNER_TEMP/rexmee-pr-validate.sh"
-          bash "$RUNNER_TEMP/rexmee-pr-validate.sh"
+          cd "$PROJECT_DIR"
+          bash -euo pipefail "$RUNNER_TEMP/rexmee-pr-android-body.sh"

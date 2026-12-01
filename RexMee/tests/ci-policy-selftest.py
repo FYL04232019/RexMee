@@ -81,6 +81,15 @@ def main() -> None:
         validator.write_text(original.replace(".github/**", "docs/**", 1))
         should_fail(repo, "CI path-change blind spot")
         validator.write_text(original)
+        validator.write_text(original.replace("    if: github.event.pull_request.draft == false\n", "", 1))
+        should_fail(repo, "draft runner gate removed")
+        validator.write_text(original.replace("ready_for_review, converted_to_draft", "edited", 1))
+        should_fail(repo, "ready/draft transition triggers removed")
+        validator.write_text(original.replace('cat "$early" "$late" | cmp - "$canonical"', "true", 1))
+        should_fail(repo, "canonical coverage split guard removed")
+        validator.write_text(original.replace("Run canonical Python regressions before Gradle and Android setup", "late regressions", 1))
+        should_fail(repo, "early regression gate removed")
+        validator.write_text(original)
         assert not policy.validate(repo), "Mutations must not change clean fixture"
 
     valid = [
@@ -90,6 +99,38 @@ def main() -> None:
     assert monitor.review_fanout(valid) == ([], [])
     assert monitor.review_fanout(valid + [{"event": "pull_request", "name": "new Android full job"}])[0]
     print("PASS: read-only fan-out classifier detects added PR workflow")
+    history = [
+        {"name": monitor.CANONICAL, "conclusion": "failure", "run_attempt": 1},
+        {"name": monitor.CANONICAL, "conclusion": "success", "run_attempt": 2},
+        {"name": monitor.CANONICAL, "conclusion": "cancelled"},
+        {"name": monitor.CANONICAL, "conclusion": "skipped"},
+        {"name": monitor.CANONICAL, "conclusion": None},
+        {"name": monitor.LIGHTWEIGHT_FEED, "conclusion": "success"},
+    ]
+    summary = monitor.history_summary(history, False)
+    assert "6 workflow records (partial API result)" in summary
+    assert "Canonical PR records: 5; attempts: 6" in summary
+    assert "success: 1; failure: 1; cancelled: 1; skipped: 1; other/in-progress: 1" in summary
+    assert "not runner jobs or billed minutes" in summary
+    # Simulate two pages; no GitHub API or network.
+    old_fetch = monitor.fetch_runs
+    try:
+        pages = []
+        def fake_fetch(repo, token, **query):
+            page = int(query["page"])
+            pages.append(page)
+            assert query["branch"] == "ci/test-version"
+            assert query["event"] == "pull_request"
+            assert query["created"] == ">=2026-12-01T00:00:00Z"
+            return {"total_count": 101, "workflow_runs": [
+                {"id": i} for i in (range(1, 101) if page == 1 else [101])
+            ]}
+        monitor.fetch_runs = fake_fetch
+        found, complete = monitor.branch_history("owner/repo", "test", "ci/test-version", "2026-12-01T00:00:00Z")
+        assert complete and len(found) == 101 and pages == [1, 2]
+    finally:
+        monitor.fetch_runs = old_fetch
+    print("PASS: version-wide branch history pagination and status accounting")
     print("PASS: CI policy self-tests completed without starting any Android runner")
 
 

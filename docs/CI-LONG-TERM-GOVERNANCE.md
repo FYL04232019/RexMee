@@ -30,7 +30,7 @@ A CI-changing PR must explicitly state why an existing workflow cannot be reused
 
 For each normal future RexMee release, record:
 
-- Actual GitHub workflow runs and expensive jobs for the PR head SHA (normally one full Android run; the lightweight feed validation may run separately when its paths change).
+- All runs for the entire version cycle: unique development branch, PR number, every PR revision, every rerun/attempt, cancelled/failed/skipped jobs, final main merge SHA and signed Release run. Never substitute final head SHA counts for version-wide consumption. Record each job start/end, status, runner type, estimated rounded minutes and source links; zero-runner skips consume no job minutes. Distinguish workflow elapsed time (including queue) from job duration, and estimates from Billing actuals. The lightweight feed validation/publisher may run separately when inputs change and must be included when attributable.
 - Full Python regressions, Kotlin/JVM, Lint, unsigned Release, original certificate signing and APK-only inventory checks pass.
 - Independent plugin feed signature/sequence and anonymous HTTPS validation when feed inputs change.
 - Compare monthly runner minutes from GitHub Billing and Actions: reductions are measured, never inferred by counting workflow names alone.
@@ -48,3 +48,15 @@ python3 RexMee/tests/check-ci-single-pr-runner.py
 ```
 
 The first two commands need no Android SDK, signing key, GitHub credentials or internet access. The monitor runs automatically within PR Actions, with least-privilege `actions: read` token.
+
+## December 2026 supplement — version-cycle consumption
+
+Observed 0.7.53 / PR #52: 15 development commits; eight canonical PR records (#9–16), of which three failed on the same installer Python regression, four were cancelled (one before allocation), one succeeded. Signed Release #376 succeeded. Estimated PR runner consumption: 12 minutes; Release approximately 5 minutes from workflow elapsed time, not a Billing measurement. This exposed repeated revisions, not duplicate canonical workflows per SHA.
+
+### Required development sequence
+
+1. Use one unique non-legacy branch per version. Finish a coherent change set and run available offline checks before opening a ready PR. If an open PR must receive iterative work, convert it to draft first; use ready-for-review only when the candidate is complete. Draft job condition prevents allocating the canonical runner; skipped workflow records may still appear. Conversion to draft also cancels obsolete PR work through the existing concurrency group. Do not merge a draft or an unvalidated latest head.
+2. The existing canonical PR job runs policy/self-tests, read-only telemetry, JDK/official feed verification, then the complete pre-Gradle Python prefix extracted from the unchanged Release workflow. The split is checked for an exact reconstruction and a single Gradle marker. Only after that prefix passes are Gradle and Android SDK configured; execute the remaining Gradle/JVM/Lint/assemble and APK asset checks exactly once. No new workflow, signing credential or runner is introduced. The main signed Release workflow and independent public feed publisher stay unchanged.
+3. The read-only monitor also queries the dedicated PR branch from its creation time across revisions, paginated with a bounded API result. It reports success/failure/cancelled/skipped/other and attempts, warns on additional canonical records, and explicitly labels incomplete telemetry. This in-run summary is provisional; it cannot include the future Release or final job duration. Do not treat workflow records as billed minutes.
+4. Before merge verify the **latest** ready head's single canonical job passed all stages. If fixes are required, return to draft, consolidate fixes, run available offline checks, and mark ready again. Normal target: one successful canonical PR job and one signed main Release job per functional version, not a hard cap that suppresses necessary regressions or failures.
+5. After Release, include a version-cycle cost table in the delivery report: run ID/attempt, result, runner duration, estimated billable minutes, and totals for success/failure/cancelled/skipped; note unknowns and reconcile actual monthly Billing separately. This remains a required delivery review, not an additional Actions workflow. A CI-only governance change does not advance App version; the unchanged main push Release trigger still builds if such a PR is merged.

@@ -29,7 +29,7 @@ def review_fanout(runs: list[dict]) -> tuple[list[str], list[str]]:
     unexpected = sorted({str(x.get("name")) for x in pr_runs if x.get("name") not in ALLOWED_PR})
     if unexpected:
         failures.append("Unexpected PR workflow fan-out: " + ", ".join(unexpected))
-    if sum(x.get("name") == CANONICAL for x in pr_runs) > 1:
+    if sum(x.get("name") == CANONICAL and x.get("conclusion") != "skipped" for x in pr_runs) > 1:
         warnings.append("The same commit launched multiple canonical PR runs; check retries or duplicate events")
     if len(pr_runs) > 3:
         warnings.append(f"{len(pr_runs)} PR workflow runs on one commit (expected <=2 normally)")
@@ -46,6 +46,38 @@ def fetch_runs(repo: str, token: str, **query: str) -> dict:
     })
     with urlopen(request, timeout=12) as response:
         return json.load(response)
+
+
+def branch_history(repo: str, token: str, branch: str, created: str) -> tuple[list[dict], bool]:
+    """Read PR runs across revisions of a dedicated version branch, not only its head."""
+    by_id: dict[int, dict] = {}
+    for page in range(1, 11):
+        result = fetch_runs(repo, token, branch=branch, event="pull_request",
+                            created=f">={created}", page=str(page))
+        rows = result.get("workflow_runs", [])
+        for row in rows:
+            by_id[row["id"]] = row
+        if len(rows) < 100 or len(by_id) >= int(result.get("total_count", 0)):
+            return list(by_id.values()), len(by_id) >= int(result.get("total_count", 0))
+    return list(by_id.values()), False
+
+
+def history_summary(runs: list[dict], complete: bool) -> str:
+    canonical = [r for r in runs if r.get("name") == CANONICAL]
+    statuses = {k: sum(r.get("conclusion") == k for r in canonical)
+                for k in ("success", "failure", "cancelled", "skipped")}
+    other = len(canonical) - sum(statuses.values())
+    attempts = sum(int(r.get("run_attempt", 1)) for r in canonical)
+    return (
+        f"- PR branch history: {len(runs)} workflow records"
+        f" ({'complete API result' if complete else 'partial API result'})\n"
+        f"- Canonical PR records: {len(canonical)}; attempts: {attempts}; "
+        f"success: {statuses['success']}; failure: {statuses['failure']}; "
+        f"cancelled: {statuses['cancelled']}; skipped: {statuses['skipped']}; "
+        f"other/in-progress: {other}\n"
+        "- Workflow records and attempts are not runner jobs or billed minutes; "
+        "the current run and future main release are not yet final.\n"
+    )
 
 
 def main() -> int:
@@ -78,6 +110,23 @@ def main() -> int:
         f"- Unexpected PR workflow names: {len(failures)}\n"
         "- Billing safety: keep the $0 overage budget and stop-usage setting enabled\n"
     )
+    branch = os.environ.get("SOURCE_BRANCH", "")
+    created = os.environ.get("PR_CREATED_AT", "")
+    if branch and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", created):
+        try:
+            history, complete = branch_history(repo, token, branch, created)
+            summary += history_summary(history, complete)
+            if not complete:
+                warnings.append("PR branch history is incomplete; inspect full Actions history before release")
+            active_records = [r for r in history if r.get("name") == CANONICAL
+                              and r.get("conclusion") != "skipped"]
+            if len(active_records) > 1:
+                warnings.append("Multiple canonical PR records in this version branch; inspect jobs, retries and cost")
+        except (HTTPError, URLError, TimeoutError, ValueError, OSError, KeyError, TypeError) as exc:
+            warnings.append(f"Version branch telemetry unavailable ({type(exc).__name__})")
+            summary += "- PR branch history unavailable; inspect Actions before release.\n"
+    else:
+        summary += "- PR branch history unavailable (missing branch or creation time).\n"
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         Path(path).open("a", encoding="utf-8").write(summary)
