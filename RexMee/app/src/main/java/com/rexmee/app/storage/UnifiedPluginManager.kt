@@ -58,7 +58,10 @@ class UnifiedPluginManager(
 ) {
     fun snapshot() = UnifiedPluginCatalog(sites, drives, extensions).snapshot()
 
-    fun previewInstall(input: InputStream): UnifiedInstallPreview {
+    fun previewInstall(
+        input: InputStream,
+        extensionOrigin: ExtensionInstallOrigin = ExtensionInstallOrigin.LOCAL_IMPORT
+    ): UnifiedInstallPreview {
         val bytes = readBounded(input)
         val kind = PluginPackageFormat.detect(ByteArrayInputStream(bytes))
         return when (kind) {
@@ -79,7 +82,7 @@ class UnifiedPluginManager(
                 UnifiedInstallPreview.Drive(spec, checked, previous?.version)
             }
             PluginPackageFamily.SIGNED_EXTENSION ->
-                UnifiedInstallPreview.Extension(extensions.preview(ByteArrayInputStream(bytes)))
+                UnifiedInstallPreview.Extension(extensions.preview(ByteArrayInputStream(bytes), extensionOrigin))
         }
     }
 
@@ -90,7 +93,8 @@ class UnifiedPluginManager(
     fun install(
         preview: UnifiedInstallPreview,
         approved: Boolean,
-        approvedPublisherChange: Boolean = false
+        approvedPublisherChange: Boolean = false,
+        approvedSourceChange: Boolean = false
     ): UnifiedInstallResult {
         require(approved) { "安装或升级需要确认" }
         return when (preview) {
@@ -121,7 +125,8 @@ class UnifiedPluginManager(
             }
             is UnifiedInstallPreview.Extension -> {
                 val installed = extensions.install(preview.preview, approvePublisher = true,
-                    approvePublisherChange = approvedPublisherChange)
+                    approvePublisherChange = approvedPublisherChange,
+                    approveSourceChange = approvedSourceChange)
                 UnifiedInstallResult(PluginFamily.EXTENSION, installed.manifest.id,
                     installed.manifest.name, installed.manifest.version)
             }
