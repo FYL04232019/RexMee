@@ -236,6 +236,7 @@ class PublisherTrustU5cTest {
         state.remove("origin")
         state.remove("previousOrigin")
         state.remove("publisherTrusted")
+        state.remove("trustPin")
         file.writeText(state.toString())
         val legacy = ExtensionPackageStore(root)
         assertEquals(ExtensionInstallOrigin.LEGACY_UNKNOWN,
@@ -253,6 +254,32 @@ class PublisherTrustU5cTest {
         assertEquals(ExtensionInstallOrigin.LEGACY_UNKNOWN,
             ExtensionPackageStore(root).rollback(pluginId).installOrigin)
         assertEquals(installed.publisherFingerprint, upgraded.publisherFingerprint)
+    }
+
+    @Test fun oldStateWithRetainedRollbackMigratesWithoutLosingHistory() {
+        val store = ExtensionPackageStore(root)
+        store.install(store.preview(ByteArrayInputStream(pack())), approvePublisher = true)
+        store.install(store.preview(ByteArrayInputStream(pack(version = "1.1.0"))),
+            approvePublisher = false)
+        val file = File(root, "$pluginId/state.json")
+        val state = JSONObject(file.readText())
+        for (field in listOf("origin", "publisherTrusted", "previousOrigin", "trustPin"))
+            state.remove(field)
+        file.writeText(state.toString())
+        val oldStore = ExtensionPackageStore(root)
+        assertEquals(ExtensionInstallOrigin.LEGACY_UNKNOWN,
+            oldStore.find(pluginId)!!.installOrigin)
+        assertEquals("1.0.0", oldStore.find(pluginId)!!.rollbackVersion)
+        oldStore.setEnabled(pluginId, true) // Creates new-format JSON safely.
+        val restarted = ExtensionPackageStore(root)
+        assertEquals("1.0.0", restarted.find(pluginId)!!.rollbackVersion)
+        val v11 = restarted.find(pluginId)!!
+        restarted.revokePublisherTrust(pluginId, v11.publisherFingerprint, v11.packageHash)
+        val rolled = ExtensionPackageStore(root).rollback(pluginId)
+        assertEquals("1.0.0", rolled.manifest.version)
+        assertEquals(ExtensionInstallOrigin.LEGACY_UNKNOWN, rolled.installOrigin)
+        assertFalse(rolled.publisherTrusted)
+        assertFalse(rolled.enabled)
     }
 
     @Test fun revokedTrustSurvivesPublisherRotationAndRollback() {
