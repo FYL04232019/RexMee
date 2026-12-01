@@ -82,14 +82,15 @@ class PublisherTrustU5cTest {
         version: String = "1.0.0",
         rotationFrom: KeyPair? = null,
         signingOldProofWith: KeyPair? = null,
-        claimedId: String = pluginId,
+        packageId: String = pluginId,
+        claimedId: String = packageId,
         claimedVersion: String = version,
         claimedNextFingerprint: String = sha(publisher.public.encoded)
     ): ByteArray {
         val manifest = JSONObject()
             .put("packageType", "rexmee.extension")
             .put("formatVersion", 1)
-            .put("id", pluginId)
+            .put("id", packageId)
             .put("name", "Rotation Test")
             .put("version", version)
             .put("hostApi", JSONObject().put("min", 1).put("max", 1))
@@ -197,10 +198,16 @@ class PublisherTrustU5cTest {
 
     @Test fun officialCatalogAndLocalImportRequireSeparateSourceChangeConsent() {
         val store = ExtensionPackageStore(root)
-        val official = store.preview(ByteArrayInputStream(pack()),
+        val originalBytes = pack()
+        val official = store.preview(ByteArrayInputStream(originalBytes),
             ExtensionInstallOrigin.OFFICIAL_CATALOG)
         val saved = store.install(official, approvePublisher = true)
         assertEquals(ExtensionInstallOrigin.OFFICIAL_CATALOG, saved.installOrigin)
+        val sameArchiveFromLocal = store.preview(ByteArrayInputStream(originalBytes),
+            ExtensionInstallOrigin.LOCAL_IMPORT)
+        assertNull(sameArchiveFromLocal.sourceChange) // Reimport is not a provenance rewrite.
+        assertEquals(ExtensionInstallOrigin.OFFICIAL_CATALOG,
+            store.install(sameArchiveFromLocal, approvePublisher = false).installOrigin)
 
         val local = store.preview(ByteArrayInputStream(pack(version = "1.1.0")),
             ExtensionInstallOrigin.LOCAL_IMPORT)
@@ -265,10 +272,38 @@ class PublisherTrustU5cTest {
         assertFalse(accepted.publisherTrusted)
         assertFalse(accepted.enabled)
         assertEquals(sha(next.public.encoded), accepted.publisherFingerprint)
-        val rolledBack = ExtensionPackageStore(root).rollback(pluginId)
+        val restarted = ExtensionPackageStore(root)
+        val rolledBack = restarted.rollback(pluginId)
         assertFalse(rolledBack.publisherTrusted)
         assertFalse(rolledBack.enabled)
         assertEquals(first.publisherFingerprint, rolledBack.publisherFingerprint)
+        val backToNew = restarted.rollback(pluginId)
+        assertFalse(backToNew.publisherTrusted)
+        val reauthorizedNew = restarted.reauthorizePublisher(pluginId,
+            backToNew.publisherFingerprint, backToNew.packageHash, approved = true)
+        assertTrue(reauthorizedNew.publisherTrusted)
+        assertFalse(reauthorizedNew.enabled)
+        val olderSigner = restarted.rollback(pluginId)
+        assertEquals(first.publisherFingerprint, olderSigner.publisherFingerprint)
+        assertFalse(olderSigner.publisherTrusted) // Consent for new signer isn't consent for old.
+        fails<IllegalArgumentException> { restarted.setEnabled(pluginId, true) }
+    }
+
+    @Test fun revokingOnePluginDoesNotRevokeOtherPluginWithSameSigner() {
+        val store = ExtensionPackageStore(root)
+        val a = store.install(store.preview(ByteArrayInputStream(pack())),
+            approvePublisher = true)
+        val secondId = "org.rexmee.second-test"
+        val b = store.install(store.preview(ByteArrayInputStream(
+            pack(packageId = secondId))), approvePublisher = true)
+        assertEquals(a.publisherFingerprint, b.publisherFingerprint)
+        store.setEnabled(pluginId, true)
+        store.setEnabled(secondId, true)
+        store.revokePublisherTrust(pluginId, a.publisherFingerprint, a.packageHash)
+        assertFalse(store.find(pluginId)!!.publisherTrusted)
+        assertTrue(store.find(secondId)!!.publisherTrusted)
+        assertTrue(store.find(secondId)!!.enabled)
+        assertEquals(1, store.capabilityIndex().providersFor("media.filename.parse", 1).size)
     }
 
     @Test fun invalidPersistedTrustStatusFailsClosed() {
