@@ -131,7 +131,9 @@ class ExtensionPackageStore(
         else ExtensionInstallOrigin.LEGACY_UNKNOWN
         val trusted = if (fields == currentFields) obj.getBoolean("publisherTrusted") else true
         val previousOrigin = if (fields == currentFields && !obj.isNull("previousOrigin"))
-            ExtensionInstallOrigin.valueOf(obj.getString("previousOrigin")) else null
+            ExtensionInstallOrigin.valueOf(obj.getString("previousOrigin"))
+        else if (fields != currentFields && previous != null) ExtensionInstallOrigin.LEGACY_UNKNOWN
+        else null
         val trustPin = if (fields == currentFields && !obj.isNull("trustPin"))
             obj.getString("trustPin") else null
         require((trusted || !obj.getBoolean("enabled")) &&
@@ -146,13 +148,18 @@ class ExtensionPackageStore(
     }
 
     private fun writeState(id: String, value: State) {
+        // When an old U5b state has rollback bytes but no provenance, retain UNKNOWN
+        // rather than writing a new-format state with a missing previous origin.
+        val priorOrigin = value.previousOrigin ?: value.previous?.let {
+            ExtensionInstallOrigin.LEGACY_UNKNOWN
+        }
         val obj = JSONObject().put("active", value.active)
             .put("previous", value.previous ?: JSONObject.NULL)
             .put("fingerprint", value.fingerprint).put("enabled", value.enabled)
         obj.put("previousFingerprint", value.previousFingerprint ?: JSONObject.NULL)
             .put("origin", value.origin.name)
             .put("publisherTrusted", value.publisherTrusted)
-            .put("previousOrigin", value.previousOrigin?.name ?: JSONObject.NULL)
+            .put("previousOrigin", priorOrigin?.name ?: JSONObject.NULL)
             .put("trustPin", value.trustPin ?: JSONObject.NULL)
         val file = stateFile(id)
         require(directory(id).isDirectory || directory(id).mkdirs()) {
