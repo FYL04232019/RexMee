@@ -90,7 +90,9 @@ class ExtensionPackageStore(
         val previousFingerprint: String? = null,
         val origin: ExtensionInstallOrigin = ExtensionInstallOrigin.LEGACY_UNKNOWN,
         val publisherTrusted: Boolean = true,
-        val previousOrigin: ExtensionInstallOrigin? = null
+        val previousOrigin: ExtensionInstallOrigin? = null,
+        // Set on explicit reauthorization; prevents silently re-trusting an older signer.
+        val trustPin: String? = null
     )
 
     private fun directory(id: String): File {
@@ -111,7 +113,8 @@ class ExtensionPackageStore(
         val fields = obj.keys().asSequence().toSet()
         val legacyFields = setOf("active", "previous", "fingerprint", "enabled")
         val oldFields = legacyFields + "previousFingerprint"
-        val currentFields = oldFields + setOf("origin", "publisherTrusted", "previousOrigin")
+        val currentFields = oldFields + setOf("origin", "publisherTrusted", "previousOrigin",
+            "trustPin")
         require(fields == legacyFields || fields == oldFields || fields == currentFields) {
             "插件状态文件损坏"
         }
@@ -129,13 +132,17 @@ class ExtensionPackageStore(
         val trusted = if (fields == currentFields) obj.getBoolean("publisherTrusted") else true
         val previousOrigin = if (fields == currentFields && !obj.isNull("previousOrigin"))
             ExtensionInstallOrigin.valueOf(obj.getString("previousOrigin")) else null
+        val trustPin = if (fields == currentFields && !obj.isNull("trustPin"))
+            obj.getString("trustPin") else null
         require((trusted || !obj.getBoolean("enabled")) &&
+            (trustPin == null || (hashPattern.matches(trustPin) &&
+                (!trusted || trustPin == fingerprint))) &&
             (previous != null || previousOrigin == null) &&
             (fields != currentFields || (previous == null) == (previousOrigin == null))) {
             "插件信任状态校验失败"
         }
         return State(active, previous, fingerprint, obj.getBoolean("enabled"),
-            previousFingerprint, origin, trusted, previousOrigin)
+            previousFingerprint, origin, trusted, previousOrigin, trustPin)
     }
 
     private fun writeState(id: String, value: State) {
@@ -146,6 +153,7 @@ class ExtensionPackageStore(
             .put("origin", value.origin.name)
             .put("publisherTrusted", value.publisherTrusted)
             .put("previousOrigin", value.previousOrigin?.name ?: JSONObject.NULL)
+            .put("trustPin", value.trustPin ?: JSONObject.NULL)
         val file = stateFile(id)
         require(directory(id).isDirectory || directory(id).mkdirs()) {
             "无法建立扩展插件目录"
@@ -249,7 +257,9 @@ class ExtensionPackageStore(
             }
         }
         val oldCapabilities = old?.manifest?.capabilities?.map { it.id }?.toSet().orEmpty()
-        val sourceChange = old?.installOrigin?.takeIf { it != origin }?.let {
+        val sourceChange = old?.installOrigin?.takeIf {
+            it != origin && old.packageHash != inspected.packageSha256
+        }?.let {
             ExtensionSourceChange(it, origin)
         }
         return ExtensionInstallPreview(data, inspected, old?.manifest?.version,
@@ -281,7 +291,9 @@ class ExtensionPackageStore(
             val change = if (old.publisherFingerprint != signer)
                 ExtensionPublisherChange(old.publisherFingerprint, signer) else null
             require(preview.publisherChange == change) { "发布者迁移状态已变化，请重新预览" }
-            val sourceChange = old.installOrigin.takeIf { it != preview.installOrigin }?.let {
+            val sourceChange = old.installOrigin.takeIf {
+                it != preview.installOrigin && old.packageHash != inspected.packageSha256
+            }?.let {
                 ExtensionSourceChange(it, preview.installOrigin)
             }
             require(preview.sourceChange == sourceChange) { "安装来源已变化，请重新预览" }
@@ -323,7 +335,10 @@ class ExtensionPackageStore(
             (priorState?.enabled ?: false) && (priorState?.publisherTrusted ?: true),
             if (preview.publisherChange != null) old?.publisherFingerprint else null,
             preview.installOrigin, priorState?.publisherTrusted ?: true,
-            priorState?.origin)
+            priorState?.origin,
+            if (priorState?.publisherTrusted == true &&
+                preview.publisherChange != null && priorState.trustPin != null) signer
+            else priorState?.trustPin)
         writeState(id, next)
         pruneUnreferenced(id, next)
         return requireNotNull(find(id))
@@ -354,8 +369,11 @@ class ExtensionPackageStore(
         verified(id, state.active, state.fingerprint)
         val priorFingerprint = state.previousFingerprint ?: state.fingerprint
         verified(id, previous, priorFingerprint)
+        val remainsTrusted = state.publisherTrusted &&
+            (state.trustPin == null || state.trustPin == priorFingerprint)
         writeState(id, state.copy(active = previous, previous = state.active,
-            fingerprint = priorFingerprint,
+            fingerprint = priorFingerprint, enabled = state.enabled && remainsTrusted,
+            publisherTrusted = remainsTrusted,
             previousFingerprint = state.fingerprint.takeIf { it != priorFingerprint },
             origin = state.previousOrigin ?: state.origin, previousOrigin = state.origin))
         return requireNotNull(find(id))
@@ -385,7 +403,8 @@ class ExtensionPackageStore(
             "插件发布者或版本已变化，请重新确认"
         }
         installed(id, state)
-        writeState(id, state.copy(enabled = false, publisherTrusted = true))
+        writeState(id, state.copy(enabled = false, publisherTrusted = true,
+            trustPin = state.fingerprint))
         return requireNotNull(find(id))
     }
 
