@@ -175,6 +175,23 @@ def validate(root: Path) -> list[str]:
                 errors.append("PR concurrency must cancel obsolete revisions")
             if "REXMEE_KEYSTORE_" in text or "secrets." in text:
                 errors.append("PR validator must not access Release signing secrets")
+            if "    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]" not in text:
+                errors.append("PR validator must explicitly handle ready/draft transitions")
+            if "    if: github.event.pull_request.draft == false" not in text:
+                errors.append("Draft PRs must not allocate an Android runner")
+            early = text.find("      - name: Run canonical Python regressions before Gradle and Android setup")
+            setup = text.find("      - uses: gradle/actions/setup-gradle@")
+            android = text.find("      - uses: android-actions/setup-android@")
+            late = text.find("      - name: JVM, lint, unsigned Release and APK assets once")
+            if not 0 <= early < setup < android < late:
+                errors.append("Canonical Python regressions must run before Gradle/Android and APK checks after")
+            for needle in (
+                'cat "$early" "$late" | cmp - "$canonical"',
+                'bash "$early"',
+                'bash -euo pipefail "$RUNNER_TEMP/rexmee-pr-android-body.sh"',
+            ):
+                if needle not in text:
+                    errors.append(f"Canonical split lost coverage guard: {needle}")
             if "tests/ci-policy.py" not in text or "tests/ci-run-monitor.py" not in text:
                 errors.append("PR validator must run governance and read-only fan-out monitor")
         elif name == RELEASE_WORKFLOW:
