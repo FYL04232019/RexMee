@@ -78,6 +78,19 @@ check-visible-shares-source.py
 PR_WORKFLOW = "pr-full-validation.yml"
 PUBLISH_WORKFLOW = "m6-107d-u4d-publish-public-feed.yml"
 RELEASE_WORKFLOW = "build.yml"
+# Explicitly reviewed non-APK paths; never exclude plugins/** or build.yml.
+RELEASE_IGNORE = (
+    "docs/**",
+    ".github/workflows/pr-full-validation.yml",
+    ".github/workflows/*-validate.yml",
+    ".github/workflows/m6-107d-u4d-publish-public-feed.yml",
+    "RexMee/tests/ci-policy.py",
+    "RexMee/tests/ci-policy-selftest.py",
+    "RexMee/tests/ci-run-monitor.py",
+    "RexMee/tests/check-*.py",
+    "RexMee/app/src/test/**",
+    "RexMee/app/src/androidTest/**",
+)
 ALLOWED_EVENTS = frozenset(("pull_request", "push", "workflow_dispatch"))
 
 
@@ -195,6 +208,20 @@ def validate(root: Path) -> list[str]:
             if "tests/ci-policy.py" not in text or "tests/ci-run-monitor.py" not in text:
                 errors.append("PR validator must run governance and read-only fan-out monitor")
         elif name == RELEASE_WORKFLOW:
+            # Match the entire push mapping (except comments/blank lines).
+            # Reject extra filters, missing paths, or broadened exclusions.
+            push_lines = [line.rstrip() for line in event_body(block, "push").splitlines()
+                          if line.strip() and not line.lstrip().startswith("#")]
+            expected_push = ["    branches: [main]", "    paths-ignore:"] + [
+                f"      - '{pattern}'" for pattern in RELEASE_IGNORE
+            ]
+            if push_lines != expected_push:
+                errors.append("Release push must retain exact reviewed non-APK exclusions")
+            dispatch = event_body(block, "workflow_dispatch")
+            if any(line.strip() and not line.lstrip().startswith("#") for line in dispatch.splitlines()):
+                errors.append("Manual Release dispatch must remain available without path filters")
+            if "    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)" not in text:
+                errors.append("Manual and automatic Release must remain restricted to default branch")
             for needle in (
                 "REXMEE_CERT_SHA256", "Zipalign and sign with fixed RexMee certificate",
                 "apksigner", "Enforce APK-only Release inventory", "Publish dev-latest private prerelease",
