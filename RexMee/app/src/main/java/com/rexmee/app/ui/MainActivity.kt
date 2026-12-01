@@ -1913,10 +1913,15 @@ class MainActivity : Activity() {
                     ?.preview?.inspected?.publisherRotation != null)
                 "确认已交叉签名的发布者轮换"
                 else if (recovery != null) "确认官方身份迁移"
+                else if (sourceChange != null) "确认安装来源变更"
                 else if (proposal.previousVersion == null) "确认安装插件" else "确认插件更新")
             .setMessage(details)
             .setNegativeButton("取消", null)
-            .setPositiveButton(if (recovery != null) "迁移并安装" else "确认") { _, _ ->
+            .setPositiveButton(when {
+                recovery != null -> "迁移并安装"
+                sourceChange != null -> "确认来源并安装"
+                else -> "确认"
+            }) { _, _ ->
                 try {
                     // U2 repeats preview against its current backing store on commit.
                     val installed = pluginManager().install(
@@ -2018,6 +2023,7 @@ class MainActivity : Activity() {
                             ?.preview?.inspected?.publisherRotation != null ->
                         "确认已交叉签名的发布者轮换"
                     publisherRecovery != null -> "确认官方插件身份迁移"
+                    sourceChange != null -> "确认安装来源变更"
                     proposal.previousVersion == null -> "确认安装插件"
                     else -> "确认插件升级"
                 })
@@ -2026,6 +2032,7 @@ class MainActivity : Activity() {
                 .setPositiveButton(when {
                     sameVersionRecovery -> "恢复官方身份"
                     publisherRecovery != null -> "迁移并升级"
+                    sourceChange != null -> "确认来源并升级"
                     else -> "确认"
                 }) { _, _ ->
                     try {
@@ -2507,10 +2514,19 @@ class MainActivity : Activity() {
                 append(" 首次安装默认停用。")
             }
             RexMeeAlertBuilder(this)
-                .setTitle(if (preview.previousVersion == null) "确认安装扩展插件" else "确认扩展插件升级")
+                .setTitle(when {
+                    publisherChange != null -> "确认发布者迁移"
+                    sourceChange != null -> "确认安装来源变更"
+                    preview.previousVersion == null -> "确认安装扩展插件"
+                    else -> "确认扩展插件升级"
+                })
                 .setMessage(message)
                 .setNegativeButton("取消", null)
-                .setPositiveButton("确认导入") { _, _ ->
+                .setPositiveButton(when {
+                    publisherChange != null -> "确认迁移并导入"
+                    sourceChange != null -> "确认来源并导入"
+                    else -> "确认导入"
+                }) { _, _ ->
                     try {
                         val installed = extensionPackageStore.install(preview, approvePublisher = true,
                             approvePublisherChange = publisherChange != null,
