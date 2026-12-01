@@ -496,7 +496,9 @@ class ExtensionPackageStore(
     @Synchronized internal fun metadataSnapshot(): MetadataPluginSnapshot {
         val id = MetadataPluginPolicy.PLUGIN_ID
         val state = readState(id) ?: throw IllegalStateException("请先安装 TMDB 插件")
-        require(state.enabled) { "TMDB 插件已停用，请在插件管理中启用" }
+        require(state.enabled && state.publisherTrusted) {
+                "TMDB 插件已停用或发布者信任已撤销"
+            }
         // Verify size, signature, publisher and hash before reading rule bytes.
         val inspected = verified(id, state.active, state.fingerprint)
         val archive = objectFile(id, state.active).readBytes()
