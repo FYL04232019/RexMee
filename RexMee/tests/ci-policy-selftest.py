@@ -81,6 +81,15 @@ def main() -> None:
         validator.write_text(original.replace(".github/**", "docs/**", 1))
         should_fail(repo, "CI path-change blind spot")
         validator.write_text(original)
+        validator.write_text(original.replace("    if: github.event.pull_request.draft == false\n", "", 1))
+        should_fail(repo, "draft runner gate removed")
+        validator.write_text(original.replace("ready_for_review, converted_to_draft", "edited", 1))
+        should_fail(repo, "ready/draft transition triggers removed")
+        validator.write_text(original.replace('cat "$early" "$late" | cmp - "$canonical"', "true", 1))
+        should_fail(repo, "canonical coverage split guard removed")
+        validator.write_text(original.replace("Run canonical Python regressions before Gradle and Android setup", "late regressions", 1))
+        should_fail(repo, "early regression gate removed")
+        validator.write_text(original)
         assert not policy.validate(repo), "Mutations must not change clean fixture"
 
     valid = [
