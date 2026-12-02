@@ -20,6 +20,8 @@ import com.rexmee.app.core.MediaNaming
 import com.rexmee.app.core.MediaOrganizePlan
 import com.rexmee.app.core.MediaDirectoryRules
 import com.rexmee.app.core.QuarkMovieOrganizer
+import com.rexmee.app.core.QuarkDualLibraryScanner
+import com.rexmee.app.core.MediaScrapeNaming
 import com.rexmee.app.core.QuarkMediaMaintainer
 import com.rexmee.app.core.MovieOrganizePreparation
 import com.rexmee.app.core.PublishMediaType
@@ -161,13 +163,12 @@ internal class LibraryPublishPanel(
             "文件受保全、受限或记录异常拦截；禁止上架，但可检查 TMDB 元数据。"
         else if (snapshot.jointlyScanned)
             "已选择来源。请核对分类和现有 Media 目录。"
-        else "已选择 Library 文件，可进行 TMDB 匹配；上架前需「扫描全部」。"
+        else "已选择 Library 文件。确认分类后按目录选择 Media 目标。 "
         refresh()
     }
 
     private fun chooseCategory() {
-        if (disposed || busy || source == null ||
-            scanned?.jointlyScanned != true || scanned?.media?.complete != true) return
+        if (disposed || busy || source == null) return
         val labels = arrayOf("电影 · Movies", "剧集 · TV Shows")
         RexMeeDialogs.options(activity, "确认真实作品类型", labels) { i ->
             category = if (i == 0) PublishMediaType.MOVIE else PublishMediaType.SERIES
@@ -180,73 +181,62 @@ internal class LibraryPublishPanel(
 
     private fun chooseTarget() {
         if (disposed || busy) return
-        val snapshot = scanned ?: return
+        val file = source ?: return
         val kind = category ?: return
-        if (source == null || !snapshot.jointlyScanned ||
-            !snapshot.media.complete || !snapshot.library.complete) return
-        val valid = snapshot.media.entries
-            .filter { item ->
-                item.folder && (
-                    (kind == PublishMediaType.MOVIE &&
-                        QuarkMovieOrganizer.categoryParent(item)) ||
+        val (cookie, ua) = session()
+        ScopedOrganizeDestinationPicker(activity, "Media", cookie, ua,
+            valid = { !disposed && source == file && category == kind &&
+                !activity.isFinishing && !activity.isDestroyed },
+            busy = { setWriteBusy(it); refresh() },
+            allowed = { item ->
+                (kind == PublishMediaType.MOVIE && QuarkMovieOrganizer.categoryParent(item)) ||
                     QuarkLibraryPublisher.targetForNewPublication(kind, item.path)
-                )
+            },
+            onError = { status.text = it; refresh() },
+            selected = { candidate -> loadTargetScope(file, candidate, kind) }
+        ).open()
+    }
+
+    private fun loadTargetScope(file: ScannedCloudItem, candidate: ScannedCloudItem,
+                                kind: PublishMediaType) {
+        if (disposed || busy || source != file || category != kind) return
+        val ticket = ++generation
+        setWriteBusy(true)
+        val (cookie, ua) = session()
+        val optional = if (kind == PublishMediaType.MOVIE &&
+            QuarkMovieOrganizer.categoryParent(candidate)) {
+            val binding = LibraryMovieBindingStore(activity.applicationContext).read(file)
+            val title = binding?.let { MediaOrganizePlan.englishTitle(it, file) }
+            val path = if (binding != null && title != null) runCatching {
+                candidate.path + "/" + MediaScrapeNaming.propose(file.name, title,
+                    binding.year.toInt(), binding.id).folder
+            }.getOrNull() else null
+            setOfNotNull(path)
+        } else emptySet()
+        Thread {
+            val result = runCatching {
+                QuarkDualLibraryScanner.scanOperation(file, candidate, optional, cookie, ua)
             }
-            .sortedBy { it.path.lowercase(java.util.Locale.ROOT) }
-        if (valid.isEmpty()) {
-            status.text = "未找到行业标准目标目录；请先使用 Media 正式整理创建目录，再重新扫描。"
-            return
-        }
-        val container = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
-        val query = EditText(activity).apply {
-            hint = "按英文目录名称或路径筛选"
-            textSize = 14f
-            isSingleLine = true
-        }
-        val list = ListView(activity)
-        val labels = ArrayList<String>()
-        val shown = ArrayList<ScannedCloudItem>()
-        val adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1, labels)
-        list.adapter = adapter
-        fun filter(value: String) {
-            shown.clear()
-            labels.clear()
-            for (entry in valid) {
-                if (value.isBlank() || entry.path.contains(value, ignoreCase = true)) {
-                    shown.add(entry)
-                    labels.add(entry.path)
-                    if (shown.size >= 80) break
-                }
+            activity.runOnUiThread {
+                if (disposed || generation != ticket || activity.isFinishing ||
+                    activity.isDestroyed) return@runOnUiThread
+                setWriteBusy(false)
+                result.fold(onSuccess = { fresh ->
+                    if (!fresh.coversOperation(file, candidate) ||
+                        fresh.library.entries.none { it == file } ||
+                        fresh.media.entries.none { it == candidate }) {
+                        status.text = "来源或目标目录读取失败或已变化：" +
+                            fresh.library.message + "；" + fresh.media.message
+                    } else {
+                        scanned = fresh
+                        target = candidate
+                        approved.isChecked = false
+                        status.text = "已核对来源及目标目录。"
+                    }
+                }, onFailure = { status.text = it.message ?: "目录读取失败" })
+                refresh()
             }
-            adapter.notifyDataSetChanged()
-        }
-        query.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                filter(s?.toString().orEmpty())
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-        container.addView(query, LinearLayout.LayoutParams(-1, dp(52)))
-        container.addView(list, LinearLayout.LayoutParams(-1, dp(360)))
-        val dialog = RexMeeAlertBuilder(activity)
-            .setTitle("选择实际存在的 Media 目录")
-            .setView(container)
-            .setNegativeButton("取消", null)
-            .create()
-        list.setOnItemClickListener { _, _, index, _ ->
-            val candidate = shown.getOrNull(index) ?: return@setOnItemClickListener
-            target = candidate
-            approved.isChecked = false
-            status.text = "目标已选择。执行前还将重新验证整条云端目录链。"
-            refresh()
-            dialog.dismiss()
-        }
-        filter("")
-        dialog.show()
+        }.start()
     }
 
     private fun session(): Pair<String?, String?> {
@@ -340,7 +330,7 @@ internal class LibraryPublishPanel(
                 "\n是否需要 Rename：" + (if (moviePlan.namingRequired) "是" else "否") +
                 " · 是否需要 Create Folder：" + (if (moviePlan.needsNewFolder) "是" else "否") +
                 "\n" + moviePlan.note +
-                "\n单次操作必须二次确认，完成后重新扫描全部；上架仍是独立的人工 Move。"
+                "\n单次操作必须二次确认，完成后刷新当前目录；上架仍是独立的人工 Move。"
         }
         val prep = currentOrganize()
         val pending = QuarkMovieOrganizer.hasPending(activity.applicationContext)
@@ -352,8 +342,8 @@ internal class LibraryPublishPanel(
             !QuarkOrganizeProbe.hasPending(activity.applicationContext) &&
             !QuarkMediaMaintainer.hasPending(activity.applicationContext)
         organizeRecovery.isEnabled = !disposed && !busy && pending
-        typeButton.isEnabled = !disposed && !busy && s != null && scanned?.jointlyScanned == true
-        targetButton.isEnabled = !disposed && !busy && s != null && kind != null && scanned?.jointlyScanned == true
+        typeButton.isEnabled = !disposed && !busy && s != null
+        targetButton.isEnabled = !disposed && !busy && s != null && kind != null
         publishButton.isEnabled = !disposed && !busy && approved.isChecked &&
             currentDraft()?.let {
                 QuarkMovieOrganizer.readyForPublication(activity.applicationContext, it)
@@ -391,7 +381,7 @@ internal class LibraryPublishPanel(
             .setMessage(detail +
                 "\n\n每次只执行一个写操作。不会复制、删除或自动上架。" +
                 "\n所有操作都要重新读取网盘；结果不明时不重试。" +
-                "\n完成后须再次「扫描全部」。")
+                "\n完成后须刷新当前目录。")
             .setNegativeButton("取消", null)
             .setPositiveButton("确认执行当前一步") { _, _ ->
                 submitOrganize(scan, file, mediaParent)
@@ -405,7 +395,7 @@ internal class LibraryPublishPanel(
         val ticket = ++generation
         setWriteBusy(true)
         refresh()
-        status.text = "正在重新核实双库，准备单次正式整理写入…"
+        status.text = "正在重新核实相关目录，准备单次正式整理写入…"
         val (cookie, ua) = session()
         Thread {
             val result = QuarkMovieOrganizer.execute(activity.applicationContext,
@@ -421,7 +411,7 @@ internal class LibraryPublishPanel(
                 category = null
                 approved.isChecked = false
                 status.text = result.message + if (result.verified)
-                    "；重新扫描全部，再选择资源和目标目录。" else
+                    "；刷新当前目录，再选择资源和目标目录。" else
                     "；如存在未决防重锁，请使用下方只读核实。"
                 refresh()
             }
@@ -450,7 +440,7 @@ internal class LibraryPublishPanel(
                 category = null
                 approved.isChecked = false
                 status.text = result.message + if (result.verified)
-                    "；防重锁已解除，请重新扫描全部。" else
+                    "；防重锁已解除，请刷新当前目录。" else
                     "；保留锁定，禁止重复提交。"
                 refresh()
             }
