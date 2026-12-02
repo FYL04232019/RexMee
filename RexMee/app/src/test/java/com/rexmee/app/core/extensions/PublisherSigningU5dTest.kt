@@ -50,25 +50,30 @@ class PublisherSigningU5dTest {
 
     private fun source(
         name: String, version: String = "1.0.0", publisher: String = fingerprint(key),
-        extra: String? = null
+        extra: String? = null, wasm: Boolean = false, cloudWrite: Boolean = false
     ): File {
         val manifest = JSONObject()
             .put("packageType", "rexmee.extension").put("formatVersion", 1)
             .put("id", id).put("name", "Publisher Test").put("version", version)
             .put("hostApi", JSONObject().put("min", 1).put("max", 1))
             .put("publisherKeyId", publisher)
-            .put("runtime", JSONObject().put("type", "declarative").put("rulesPath", "rules/main.json"))
-            .put("capabilities", JSONArray().put(JSONObject().put("id", "media.filename.parse")
-                .put("version", 1).put("entry", "parseFilename")))
+            .put("runtime", if (wasm) JSONObject().put("type", "wasm").put("modulePath", "modules/main.wasm")
+                else JSONObject().put("type", "declarative").put("rulesPath", "rules/main.json"))
+            .put("capabilities", JSONArray().put(JSONObject().put("id", if (wasm) "compute.i32.binary" else "media.filename.parse")
+                .put("version", 1).put("entry", if (wasm) "add" else "parseFilename")))
             .put("permissions", JSONObject().put("networkDomains", JSONArray())
-                .put("mediaBytes", false).put("cloudWrite", false))
+                .put("mediaBytes", false).put("cloudWrite", cloudWrite))
         return File(root, name).apply {
             ZipOutputStream(outputStream()).use { zip ->
                 fun add(path: String, bytes: ByteArray) {
                     zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
                 }
                 add("manifest.json", manifest.toString().toByteArray(Charsets.UTF_8))
-                add("rules/main.json", "{\"tag\":\"WEB-DL\"}".toByteArray(Charsets.UTF_8))
+                if (wasm) {
+                    val module = "0061736d0100000001070160027f7f017f030201000707010361646400000a09010700200020016a0b"
+                        .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+                    add("modules/main.wasm", module)
+                } else add("rules/main.json", "{\"tag\":\"WEB-DL\"}".toByteArray(Charsets.UTF_8))
                 if (extra != null) add(extra, byteArrayOf(1, 2, 3))
             }
         }
@@ -128,11 +133,22 @@ class PublisherSigningU5dTest {
         rejected(runSign(source("signed-input.zip", extra = "signatures/package.ecdsa"), output))
         rejected(runSign(source("traversal.zip", extra = "../key.pem"), output))
         rejected(runSign(source("extra.zip", extra = "classes.dex"), output))
+        rejected(runSign(source("permission.zip", cloudWrite = true), output))
         val result = runSign(input, output)
         assertEquals(result.second, 0, result.first)
         val original = output.readBytes()
         assertNotEquals(0, runSign(input, output).first)
         assertArrayEquals(original, output.readBytes())
+    }
+
+    @Test fun wasmPackageVerifiesUsingTheSamePublisherContract() {
+        val output = File(root, "WasmPublisherTest.rxp")
+        val result = runSign(source("wasm.zip", wasm = true), output)
+        assertEquals(result.second, 0, result.first)
+        val inspected = output.inputStream().use { ExtensionPackageInspector.inspect(it) }
+        assertTrue(inspected.publisherSignatureVerified)
+        assertEquals("wasm", inspected.manifest.runtimeType)
+        assertTrue(ExtensionPackageInspector.wasmBytes(output.readBytes(), inspected).size > 8)
     }
 
     @Test fun alteredSignedPayloadIsRejectedByProductionInspector() {
