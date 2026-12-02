@@ -64,7 +64,7 @@ for src in (scanner,wb):
 assert 'fun selectSource(file: ScannedCloudItem)' in maint
 assert 'if (!embedded)' in maint
 assert 'fun canReturn(file: ScannedCloudItem)' in ret
-assert 'snap?.jointlyScanned != true' in ret
+assert 'fresh.coversOperation(file, candidate)' in ret
 assert 'if (!embedded) view.addView(list)' in ret
 for src in (maint,pub,ret):
     assert 'onCloudMutation()' in src
