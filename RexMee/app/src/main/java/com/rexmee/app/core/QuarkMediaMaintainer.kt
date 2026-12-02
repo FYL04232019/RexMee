@@ -80,12 +80,24 @@ object QuarkMediaMaintainer {
             QuarkScrapeAssetUploader.hasPending(ctx) ||
         QuarkSidecarReplacement.hasPending(ctx)
 
-    private fun mediaArea(cookie: String?, ua: String?): ScannedArea {
-        val scanned = QuarkDualLibraryScanner.scanSelected(
-            ScanScope.MEDIA, cookie, ua, { false }, {})
-        need(scanned.media.complete && scanned.media.rootFid != null,
-            "Media 云端扫描不完整：" + scanned.media.message)
-        return scanned.media
+    /** Only source parents and the exact canonical destination chain are read. */
+    internal fun movieArea(source: ScannedCloudItem, title: String, year: Int,
+                           cookie: String?, ua: String?, cancelled: () -> Boolean = { false },
+                           companion: ScannedCloudItem? = null): ScannedArea {
+        val bindingFolder = MediaScrapeNaming.safeTitle(title) + " (" + year + ")"
+        return QuarkDualLibraryScanner.scanPaths("Media",
+            setOf(MediaDirectoryRules.parentPath(source.path)) +
+                listOfNotNull(companion?.let { MediaDirectoryRules.parentPath(it.path) }),
+            setOf(MediaDirectoryRules.MOVIES + "/" + bindingFolder),
+            cookie, ua, cancelled)
+    }
+
+    private fun mediaArea(required: Set<String>, optional: Set<String>,
+                          cookie: String?, ua: String?): ScannedArea {
+        val scanned = QuarkDualLibraryScanner.scanPaths("Media", required, optional, cookie, ua)
+        need(scanned.complete && scanned.rootFid != null,
+            "Media 局部读取失败：" + scanned.message)
+        return scanned
     }
 
     private fun common(area: ScannedArea) {
@@ -396,7 +408,14 @@ object QuarkMediaMaintainer {
             val action = record.getString("operation")
             need(action in setOf("mkdir_root", "mkdir_work", "move", "rename"),
                 "防重记录中存在未知操作")
-            val area = mediaArea(cookie, agent)
+            val oldPath = record.optString("oldPath")
+            val required = setOf("/Media") +
+                listOfNotNull(oldPath.takeIf { it.isNotBlank() }
+                    ?.let { MediaDirectoryRules.parentPath(it) })
+            val target = record.getString("to")
+            val destination = if (action.startsWith("mkdir")) target
+                else MediaDirectoryRules.parentPath(target)
+            val area = mediaArea(required + destination, emptySet(), cookie, agent)
             common(area)
             need(area.rootFid == record.getString("mediaRoot"),
                 "Media 根目录 FID 已变化")
@@ -500,10 +519,16 @@ object QuarkMediaMaintainer {
         val data: JSONObject
         try {
             session(cookie, agent)
-            val freshArea = mediaArea(cookie, agent)
-            need(area.rootFid == freshArea.rootFid &&
-                area.complete && area.entries == freshArea.entries,
-                "云端 Media 已变化，请重新扫描后重新确认")
+            val sourceParents = listOfNotNull(source, companionOwner)
+                .map { MediaDirectoryRules.parentPath(it.path) }.toSet()
+            val targetPath = if (source == null) step.to
+                else MediaDirectoryRules.MOVIES + "/" + step.movieFolder
+            val freshArea = mediaArea(sourceParents + "/Media", setOf(targetPath), cookie, agent)
+            need(area.rootFid == freshArea.rootFid && area.complete,
+                "Media 根目录已变化，请重新核对")
+            // A change in an unrelated directory does not invalidate this operation.
+            // The existing prepare/rootStep/prepareCompanion rules revalidate the
+            // exact selected object, destination IDs, collisions and confirmed step.
             val operation = step.operation ?: throw MediaMaintainBlocked("整理已完成，无需云端写入")
             val checkStep = if (source == null) {
                 val type = if (step.to == MediaDirectoryRules.MOVIES)
