@@ -361,8 +361,35 @@ internal class LibraryMediaScanPanel(
         val fid = if (path == "/$areaName") prior?.rootFid
             else prior?.entries?.singleOrNull { it.folder && it.path == path }?.fid
         if (fid == null) {
-            start(if (areaName == "Library") ScanScope.LIBRARY else ScanScope.MEDIA,
-                folderRead = true)
+            val ticket = ++generation
+            cloudLoading = true
+            onBusyChanged(true)
+            val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+            val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+            Thread {
+                val (listing, morePages) = QuarkDualLibraryScanner.browseFirstPage(
+                    areaName, path, prior, cookie, ua)
+                activity.runOnUiThread {
+                    if (disposed || ticket != generation || activity.isFinishing || activity.isDestroyed)
+                        return@runOnUiThread
+                    cloudLoading = false
+                    onBusyChanged(false)
+                    if (!listing.complete) {
+                        status.text = listing.message
+                        status.visibility = View.VISIBLE
+                        return@runOnUiThread
+                    }
+                    val pair = result
+                    result = DualScanResult(
+                        if (areaName == "Library") listing else pair?.library ?: notScanned("Library"),
+                        if (areaName == "Media") listing else pair?.media ?: notScanned("Media"))
+                    cloudFolder = path
+                    cloudPage = 2
+                    cloudMore = morePages
+                    status.visibility = View.GONE
+                    displayRows()
+                }
+            }.start()
             return
         }
         val page = if (reset || cloudFolder != path) 1 else cloudPage
