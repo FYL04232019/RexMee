@@ -107,7 +107,8 @@ object QuarkDualLibraryScanner {
     internal fun scanPaths(
         area: String, required: Set<String>, optional: Set<String>,
         cookie: String?, ua: String?, cancelled: () -> Boolean = { false },
-        reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder
+        reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder,
+        descend: Set<String> = emptySet()
     ): ScannedArea {
         require(area == "Media" || area == "Library")
         val rootPath = "/$area"
@@ -142,8 +143,8 @@ object QuarkDualLibraryScanner {
             val root = roots.single().fid
             rootId = root
             list(root, rootPath)
-            for (target in (required + optional).sorted()) {
-                val mandatory = target in required
+            for (target in (required + optional + descend).sorted()) {
+                val mandatory = target in required || target in descend
                 if (target != rootPath && !target.startsWith("$rootPath/"))
                     throw Halt("路径不属于 " + area)
                 val parts = target.removePrefix(rootPath).removePrefix("/").let {
@@ -166,12 +167,72 @@ object QuarkDualLibraryScanner {
                     list(id, path)
                 }
             }
+            // Explicitly selected folders may be expanded, but never their siblings.
+            val pending = ArrayDeque<Folder>()
+            for (target in descend.sorted()) {
+                val entry = listings[target] ?: throw Halt("未读取选中目录：" + target)
+                pending.add(Folder(entry.first, target, target.count { it == '/' } - 1))
+            }
+            val expanded = hashSetOf<String>()
+            while (pending.isNotEmpty()) {
+                if (cancelled()) throw Halt("扫描已取消")
+                val folder = pending.removeFirst()
+                if (!expanded.add(folder.path)) continue
+                if (expanded.size > MAX_FOLDERS || folder.depth > MAX_DEPTH)
+                    throw Halt("选中目录递归读取超限")
+                for (child in list(folder.id, folder.path)) {
+                    if (child.isDirectory)
+                        pending.add(Folder(child.fid, folder.path + "/" + child.name, folder.depth + 1))
+                }
+            }
             ScannedArea(area, root, items.values.toList(), true,
                 "局部读取 ${listings.size - 1} 个目录", recursive = false,
                 listedPaths = listings.keys.filter { it != "/" }.toSet())
         } catch (e: Halt) {
             ScannedArea(area, rootId, items.values.toList(), false, e.reason,
                 recursive = false, listedPaths = listings.keys.filter { it != "/" }.toSet())
+        }
+    }
+
+    /** Browser navigation: use the already-known folder FID, not a recursive scan.
+     * This is a browsing cache only. Operation engines independently revalidate.
+     */
+    internal fun browseFolder(
+        area: String, path: String, prior: ScannedArea?, cookie: String?, ua: String?,
+        cancelled: () -> Boolean,
+        reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder
+    ): ScannedArea {
+        val rootPath = "/$area"
+        if (prior?.rootFid == null || prior.name != area || path == rootPath)
+            return scanPaths(area, setOf(path), emptySet(), cookie, ua, cancelled, reader)
+        val folder = prior.entries.singleOrNull { it.folder && it.path == path }
+            ?: return scanPaths(area, setOf(path), emptySet(), cookie, ua, cancelled, reader)
+        return try {
+            val children = readFolder(folder.fid, cookie, ua, cancelled, Budget(), MAX_ITEMS,
+                path = path, reader = reader)
+            val rows = children.map {
+                ScannedCloudItem(area, it.fid, folder.fid, path + "/" + it.name,
+                    it.name, it.isDirectory, it.sizeBytes)
+            }
+            if (rows.any { it.fid == prior.rootFid || it.fid == folder.fid ||
+                    it.name.isBlank() || '/' in it.name || it.path.length > MAX_PATH })
+                throw Halt("目录数据异常：" + path)
+            // Refresh invalidates this subtree, not other cached directories.
+            val old = prior.entries.filterNot { it.path.startsWith(path + "/") }
+            val combined = old + rows
+            if (combined.map { it.fid }.distinct().size != combined.size ||
+                combined.size > MAX_ITEMS) throw Halt("目录缓存已变化，请刷新根目录")
+            ScannedArea(area, prior.rootFid, combined, true, "当前目录已读取",
+                recursive = false, listedPaths = prior.listedPaths
+                    .filterNot { it.startsWith(path + "/") }.toSet() + path)
+        } catch (e: Halt) {
+            // Never authorize an incomplete listing from stale cache.
+            ScannedArea(area, prior.rootFid,
+                prior.entries.filterNot { it.path.startsWith(path + "/") },
+                false, e.reason, recursive = false,
+                listedPaths = prior.listedPaths.filterNot {
+                    it == path || it.startsWith(path + "/")
+                }.toSet())
         }
     }
 
