@@ -93,6 +93,24 @@ class ScopedOrganizeReadTest {
         assertEquals(setOf("v1", "v2"), result.entries.filterNot { it.folder }.map { it.fid }.toSet())
     }
 
+    @Test fun pairedTaskScopeCannotBeSubstitutedWithOrdinaryBrowseCache() {
+        val source = ScannedCloudItem("Library", "video", "inbox",
+            "/Library/Inbox/Film.mkv", "Film.mkv", false, 42L)
+        val target = ScannedCloudItem("Media", "work", "movies",
+            "/Media/Movies/Film", "Film", true, null)
+        val library = ScannedArea("Library", "lib", listOf(source), true, "",
+            recursive = false, listedPaths = setOf("/Library/Inbox"))
+        val media = ScannedArea("Media", "media", listOf(target), true, "",
+            recursive = false, listedPaths = setOf("/Media/Movies/Film"))
+        assertFalse(DualScanResult(library, media).coversOperation(source, target))
+        assertTrue(DualScanResult(library, media, operationScoped = true)
+            .coversOperation(source, target))
+        assertFalse(DualScanResult(library, media.copy(listedPaths = emptySet()),
+            operationScoped = true).coversOperation(source, target))
+        assertFalse(DualScanResult(library, media.copy(complete = false),
+            operationScoped = true).coversOperation(source, target))
+    }
+
     @Test fun actualUnreadableDirectoryIsReportedWithoutClaimingComplete() {
         val reader: (String, Int, String?, String?) -> QuarkDrivePage = { fid, _, _, _ ->
             when (fid) {
