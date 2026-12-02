@@ -28,6 +28,4 @@ assert 'LibraryMediaScanPanel(activity, ui, colors,' in (r/'app/src/main/java/co
 assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 assert 'scanner.dispose()' in (r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
 assert 'python3 tests/check-dual-library-scan.py' in wf
-import runpy
-runpy.run_path(str(r / 'tests/check-organize-native-pagination.py'))
 print('PASS: bounded readonly scan, lifecycle isolation and preview-only standardization')
