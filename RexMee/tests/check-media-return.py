@@ -10,7 +10,7 @@ main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 workflow=(r.parent/'.github/workflows/build.yml').read_text()
 build=(r/'app/build.gradle.kts').read_text()
 spec=(r.parent/'docs/architecture/LIBRARY_MEDIA_LIFECYCLE.md').read_text()
-for s in ['"MEDIA_PUBLISHED_VERIFIED"', 'publishedItems(ctx)', 'snapshot.library.complete && snapshot.media.complete',
+for s in ['"MEDIA_PUBLISHED_VERIFIED"', 'publishedItems(ctx)', 'snapshot.coversOperation(source, target)',
           'record.mediaFolderPath', 'it == source', 'source.name == record.name',
           'record.sizeBytes == null || source.size == record.sizeBytes',
           'target.path == "/Library"', 'source.path',
