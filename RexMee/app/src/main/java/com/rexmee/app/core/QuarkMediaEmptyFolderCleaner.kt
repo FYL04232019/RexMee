@@ -48,7 +48,7 @@ internal object QuarkMediaEmptyFolderCleaner {
      * contain only other empty folders are also candidates. All file types count.
      */
     fun review(area: ScannedArea): EmptyFolderReview {
-        need(area.name == "Media" && area.complete &&
+        need(area.name == "Media" && area.complete && area.recursive &&
             area.rootFid != null && QuarkDriveBrowser.validFolderId(area.rootFid),
             "Media 未完成完整扫描，不能判断空目录")
         val root = area.rootFid
