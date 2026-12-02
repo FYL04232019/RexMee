@@ -207,6 +207,44 @@ object QuarkDualLibraryScanner {
         }
     }
 
+    /** First page for browsing; unlike a scan, this never walks later pages or descendants. */
+    internal fun browseFirstPage(
+        area: String, path: String, prior: ScannedArea?, cookie: String?, ua: String?,
+        reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder
+    ): Pair<ScannedArea, Boolean> {
+        val rootPath = "/$area"
+        val roots = if (prior?.rootFid == null || prior.name != area) {
+            val response = reader("0", 1, cookie, ua)
+            if (response.status != QuarkWebReadStatus.VERIFIED_READ || response.hasMore)
+                return ScannedArea(area, null, emptyList(), false,
+                    "根目录首分页无法确定唯一目标目录", recursive = false) to false
+            response.entries.filter { it.isDirectory && it.name == area }
+        } else emptyList()
+        val root = prior?.rootFid ?: roots.singleOrNull()?.fid
+            ?: return ScannedArea(area, null, emptyList(), false,
+                "未找到唯一目录：" + rootPath, recursive = false) to false
+        val fid = if (path == rootPath) root
+            else prior?.entries?.singleOrNull { it.folder && it.path == path }?.fid
+                ?: return ScannedArea(area, root, prior?.entries.orEmpty(), false,
+                    "未找到目录：" + path, recursive = false) to false
+        val response = reader(fid, 1, cookie, ua)
+        if (response.status != QuarkWebReadStatus.VERIFIED_READ)
+            return ScannedArea(area, root, prior?.entries.orEmpty(), false,
+                "目录第一页读取失败：" + path + " · " + response.status,
+                recursive = false) to false
+        val kept = prior?.entries.orEmpty().filterNot { it.path.startsWith(path + "/") }
+        val rows = response.entries.map {
+            ScannedCloudItem(area, it.fid, fid, path + "/" + it.name,
+                it.name, it.isDirectory, it.sizeBytes)
+        }
+        val completePaths = prior?.listedPaths.orEmpty().filterNot {
+            it == path || it.startsWith(path + "/")
+        }.toSet() + if (response.hasMore) emptySet() else setOf(path)
+        return ScannedArea(area, root, (kept + rows).distinctBy { it.fid },
+            true, "首分页已读取", recursive = false,
+            listedPaths = completePaths) to response.hasMore
+    }
+
     /** Browser navigation: use the already-known folder FID, not a recursive scan.
      * This is a browsing cache only. Operation engines independently revalidate.
      */
