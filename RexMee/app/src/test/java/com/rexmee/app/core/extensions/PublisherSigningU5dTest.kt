@@ -1,0 +1,162 @@
+package com.rexmee.app.core.extensions
+
+import com.rexmee.app.storage.ExtensionPackageStore
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.nio.file.Files
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/** Exercise the actual publisher tool, then the production Android verifier and store. */
+class PublisherSigningU5dTest {
+    private lateinit var root: File
+    private lateinit var key: KeyPair
+    private lateinit var keyFile: File
+    private val signer by lazy {
+        generateSequence(File(System.getProperty("user.dir")).canonicalFile) { it.parentFile }
+            .map { File(it, "RexMee/tools/sign-extension-package.py") }
+            .first { it.isFile }
+    }
+    private val id = "org.rexmee.publisher-test"
+
+    private fun pair(curve: String = "secp256r1"): KeyPair =
+        KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec(curve)) }.generateKeyPair()
+
+    private fun keyFile(pair: KeyPair, name: String): File = File(root, name).apply {
+        val encoded = Base64.getMimeEncoder(64, byteArrayOf(10)).encodeToString(pair.private.encoded)
+        writeText("-----BEGIN PRIVATE KEY-----\n" + encoded + "\n-----END PRIVATE KEY-----\n")
+    }
+
+    private fun fingerprint(pair: KeyPair) = ExtensionPackageInspector.sha256(pair.public.encoded)
+
+    @Before fun prepare() {
+        root = Files.createTempDirectory("rexmee-publisher-u5d").toFile()
+        key = pair()
+        keyFile = keyFile(key, "test-key.pem")
+    }
+
+    @After fun cleanup() { root.deleteRecursively() }
+
+    private fun source(
+        name: String, version: String = "1.0.0", publisher: String = fingerprint(key),
+        extra: String? = null
+    ): File {
+        val manifest = JSONObject()
+            .put("packageType", "rexmee.extension").put("formatVersion", 1)
+            .put("id", id).put("name", "Publisher Test").put("version", version)
+            .put("hostApi", JSONObject().put("min", 1).put("max", 1))
+            .put("publisherKeyId", publisher)
+            .put("runtime", JSONObject().put("type", "declarative").put("rulesPath", "rules/main.json"))
+            .put("capabilities", JSONArray().put(JSONObject().put("id", "media.filename.parse")
+                .put("version", 1).put("entry", "parseFilename")))
+            .put("permissions", JSONObject().put("networkDomains", JSONArray())
+                .put("mediaBytes", false).put("cloudWrite", false))
+        return File(root, name).apply {
+            ZipOutputStream(outputStream()).use { zip ->
+                fun add(path: String, bytes: ByteArray) {
+                    zip.putNextEntry(ZipEntry(path)); zip.write(bytes); zip.closeEntry()
+                }
+                add("manifest.json", manifest.toString().toByteArray(Charsets.UTF_8))
+                add("rules/main.json", "{\"tag\":\"WEB-DL\"}".toByteArray(Charsets.UTF_8))
+                if (extra != null) add(extra, byteArrayOf(1, 2, 3))
+            }
+        }
+    }
+
+    private fun runSign(input: File, output: File, signingKey: File = keyFile,
+                        expected: String = fingerprint(key)): Pair<Int, String> {
+        val builder = ProcessBuilder("python3", signer.absolutePath, "--input", input.absolutePath,
+            "--key", signingKey.absolutePath, "--expected-publisher", expected,
+            "--output", output.absolutePath).redirectErrorStream(true)
+        builder.environment().remove("REXMEE_PLUGIN_KEY_PASSPHRASE")
+        val process = builder.start()
+        val report = process.inputStream.bufferedReader().use { it.readText() }
+        return process.waitFor() to report
+    }
+
+    @Test fun realPublisherPackageInteroperatesWithHostAndSameKeyUpgrade() {
+        val firstInput = source("unsigned.zip")
+        val first = File(root, "PublisherTest.rxp")
+        val result = runSign(firstInput, first)
+        assertEquals(result.second, 0, result.first)
+        val inspected = first.inputStream().use { ExtensionPackageInspector.inspect(it) }
+        assertTrue(inspected.publisherSignatureVerified)
+        assertEquals(fingerprint(key), inspected.publisherFingerprint)
+        assertEquals(id, inspected.manifest.id)
+        assertEquals(inspected.packageSha256, JSONObject(result.second).getString("packageSha256"))
+        assertEquals(setOf("manifest.json", "rules/main.json", "checksums.json",
+            "signatures/publisher.spki", "signatures/package.ecdsa"), inspected.entryNames)
+        assertEquals("{\"tag\":\"WEB-DL\"}", ExtensionPackageInspector.ruleJson(first.readBytes(), inspected))
+        val store = ExtensionPackageStore(File(root, "store"))
+        val installed = store.install(first.inputStream().use { store.preview(it) }, approvePublisher = true)
+        assertFalse(installed.enabled)
+        store.setEnabled(id, true)
+
+        val secondDir = File(root, "next").apply { mkdir() }
+        val second = File(secondDir, "PublisherTest.rxp")
+        val updated = runSign(source("unsigned-next.zip", version = "1.1.0"), second)
+        assertEquals(updated.second, 0, updated.first)
+        val active = store.install(second.inputStream().use { store.preview(it) }, approvePublisher = false)
+        assertEquals("1.1.0", active.manifest.version)
+        assertTrue(active.enabled)
+        assertEquals("1.0.0", store.rollback(id).manifest.version)
+    }
+
+    @Test fun rejectsWrongIdentityWrongCurvePreSignedPayloadAndExistingOutput() {
+        val input = source("unsigned.zip")
+        val output = File(root, "PublisherTest.rxp")
+        fun rejected(result: Pair<Int, String>) {
+            assertNotEquals(result.second, 0, result.first)
+            assertFalse(output.exists())
+        }
+        rejected(runSign(input, output, keyFile(pair(), "different.pem")))
+        rejected(runSign(input, output, expected = "0".repeat(64)))
+        val wrongCurve = pair("secp384r1")
+        rejected(runSign(source("wrong-curve.zip", publisher = fingerprint(wrongCurve)), output,
+            keyFile(wrongCurve, "wrong-curve.pem"), fingerprint(wrongCurve)))
+        rejected(runSign(source("signed-input.zip", extra = "signatures/package.ecdsa"), output))
+        rejected(runSign(source("traversal.zip", extra = "../key.pem"), output))
+        rejected(runSign(source("extra.zip", extra = "classes.dex"), output))
+        val result = runSign(input, output)
+        assertEquals(result.second, 0, result.first)
+        val original = output.readBytes()
+        assertNotEquals(0, runSign(input, output).first)
+        assertArrayEquals(original, output.readBytes())
+    }
+
+    @Test fun alteredSignedPayloadIsRejectedByProductionInspector() {
+        val output = File(root, "PublisherTest.rxp")
+        val result = runSign(source("unsigned.zip"), output)
+        assertEquals(result.second, 0, result.first)
+        val tampered = File(root, "tampered.zip")
+        ZipOutputStream(tampered.outputStream()).use { target ->
+            ZipInputStream(output.inputStream()).use { original ->
+                while (true) {
+                    val entry = original.nextEntry ?: break
+                    val bytes = original.readBytes()
+                    target.putNextEntry(ZipEntry(entry.name))
+                    target.write(if (entry.name == "rules/main.json") "{}".toByteArray() else bytes)
+                    target.closeEntry()
+                    original.closeEntry()
+                }
+            }
+        }
+        try {
+            ExtensionPackageInspector.inspect(ByteArrayInputStream(tampered.readBytes()))
+            fail("Altered payload was accepted")
+        } catch (_: IllegalArgumentException) {
+            // Exact signed hash inventory must reject it.
+        }
+    }
+}
