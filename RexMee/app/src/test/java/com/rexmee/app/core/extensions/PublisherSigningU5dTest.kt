@@ -175,4 +175,86 @@ class PublisherSigningU5dTest {
             // Exact signed hash inventory must reject it.
         }
     }
+
+    @Test fun stagesOfficialSamePublisherUpdateAgainstReviewedCatalog() {
+        val checkout = File(root, "checkout")
+        val pluginDir = File(checkout, "plugins/metadata").apply { mkdirs() }
+        val published = File(pluginDir, "PublisherTest.rxp")
+        val first = runSign(source("first.zip"), published)
+        assertEquals(first.second, 0, first.first)
+        val original = published.readBytes()
+        val inspected = published.inputStream().use { ExtensionPackageInspector.inspect(it) }
+        val catalog = File(checkout, "plugins/catalog-v1.json")
+        val entry = JSONObject().put("id", id).put("family", "extension")
+            .put("category", "metadata").put("path", "plugins/metadata/PublisherTest.rxp")
+            .put("name", "Publisher Test").put("version", "1.0.0")
+            .put("size", original.size).put("sha256", inspected.packageSha256)
+            .put("publisherFingerprint", fingerprint(key))
+            .put("hostApi", JSONObject().put("min", 1).put("max", 1))
+            .put("capabilities", JSONArray().put(JSONObject().put("id", "media.filename.parse").put("apiVersion", 1)))
+            .put("declaredPermissions", JSONObject().put("networkDomains", JSONArray())
+                .put("mediaBytes", false).put("cloudWrite", false))
+        val catalogBody = JSONObject().put("schemaVersion", 1).put("origin", "FYL04232019/RexMee")
+            .put("entries", JSONArray().put(entry))
+        catalog.writeText(catalogBody.toString())
+        val catalogOriginal = catalog.readBytes()
+        val staging = File(root, "staging").apply { mkdir() }
+        val output = File(staging, published.name)
+        fun runStage(input: File, directory: File = staging, signingKey: File = keyFile,
+                     pluginId: String = id): Pair<Int, String> {
+            val tool = File(signer.parentFile, "stage-extension-update.py")
+            val builder = ProcessBuilder("python3", tool.absolutePath,
+                "--catalog", catalog.absolutePath, "--plugin-id", pluginId,
+                "--input", input.absolutePath, "--key", signingKey.absolutePath,
+                "--output-dir", directory.absolutePath).redirectErrorStream(true)
+            builder.environment().remove("REXMEE_PLUGIN_KEY_PASSPHRASE")
+            val process = builder.start()
+            val report = process.inputStream.bufferedReader().use { it.readText() }
+            return process.waitFor() to report
+        }
+        fun rejected(result: Pair<Int, String>) {
+            assertNotEquals(result.second, 0, result.first)
+            assertFalse(output.exists())
+        }
+        val next = source("next.zip", version = "1.1.0")
+        rejected(runStage(source("same.zip")))
+        rejected(runStage(source("older.zip", version = "0.9.9")))
+        rejected(runStage(source("other-publisher.zip", version = "1.1.0", publisher = fingerprint(pair()))))
+        rejected(runStage(next, signingKey = keyFile(pair(), "stage-other.pem")))
+        rejected(runStage(next, directory = pluginDir))
+        rejected(runStage(next, pluginId = "org.rexmee.missing"))
+        published.writeBytes(original + byteArrayOf(0))
+        rejected(runStage(next))
+        published.writeBytes(original)
+        entry.put("version", "0.9.9")
+        catalog.writeText(catalogBody.toString())
+        rejected(runStage(next))
+        catalog.writeBytes(catalogOriginal)
+
+        val result = runStage(next)
+        assertEquals(result.second, 0, result.first)
+        val report = JSONObject(result.second)
+        assertEquals("STAGED_NOT_PUBLISHED", report.getString("status"))
+        assertEquals("plugins/metadata/PublisherTest.rxp", report.getString("targetPath"))
+        assertEquals("1.0.0", report.getString("previousVersion"))
+        assertEquals(inspected.packageSha256, report.getString("previousPackageSha256"))
+        assertEquals(ExtensionPackageInspector.sha256(catalogOriginal), report.getString("catalogSha256"))
+        assertFalse(report.getBoolean("capabilitiesChanged"))
+        val staged = output.inputStream().use { ExtensionPackageInspector.inspect(it) }
+        assertTrue(staged.publisherSignatureVerified)
+        assertEquals("1.1.0", staged.manifest.version)
+        assertEquals(inspected.publisherFingerprint, staged.publisherFingerprint)
+        assertEquals(staged.packageSha256, report.getString("packageSha256"))
+        val store = ExtensionPackageStore(File(root, "staged-store"))
+        store.install(published.inputStream().use { store.preview(it) }, approvePublisher = true)
+        store.setEnabled(id, true)
+        assertTrue(store.install(output.inputStream().use { store.preview(it) }, approvePublisher = false).enabled)
+        assertEquals("1.0.0", store.rollback(id).manifest.version)
+        val stagedBytes = output.readBytes()
+        assertNotEquals(0, runStage(next).first)
+        assertArrayEquals(stagedBytes, output.readBytes())
+        assertArrayEquals(original, published.readBytes())
+        assertArrayEquals(catalogOriginal, catalog.readBytes())
+    }
+
 }
