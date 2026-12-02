@@ -81,10 +81,10 @@ object QuarkMediaMaintainer {
         QuarkSidecarReplacement.hasPending(ctx)
 
     /** Only source parents and the exact canonical destination chain are read. */
-    internal fun movieArea(source: ScannedCloudItem, title: String, year: Int,
+    internal fun movieArea(source: ScannedCloudItem, title: String, year: Int, tmdbId: Int,
                            cookie: String?, ua: String?, cancelled: () -> Boolean = { false },
                            companion: ScannedCloudItem? = null): ScannedArea {
-        val bindingFolder = MediaScrapeNaming.safeTitle(title) + " (" + year + ")"
+        val bindingFolder = MediaScrapeNaming.propose(source.name, title, year, tmdbId).folder
         return QuarkDualLibraryScanner.scanPaths("Media",
             setOf(MediaDirectoryRules.parentPath(source.path)) +
                 listOfNotNull(companion?.let { MediaDirectoryRules.parentPath(it.path) }),
@@ -413,8 +413,7 @@ object QuarkMediaMaintainer {
                 listOfNotNull(oldPath.takeIf { it.isNotBlank() }
                     ?.let { MediaDirectoryRules.parentPath(it) })
             val target = record.getString("to")
-            val destination = if (action.startsWith("mkdir")) target
-                else MediaDirectoryRules.parentPath(target)
+            val destination = MediaDirectoryRules.parentPath(target)
             val area = mediaArea(required + destination, emptySet(), cookie, agent)
             common(area)
             need(area.rootFid == record.getString("mediaRoot"),
