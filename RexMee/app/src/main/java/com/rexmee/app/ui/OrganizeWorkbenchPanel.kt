@@ -366,8 +366,9 @@ internal class OrganizeWorkbenchPanel(
         selected = null
         operation = Operation.NONE
         val cached = if (area == "Library") scanResult?.library else scanResult?.media
-        val needsRead = cached?.complete != true ||
-            (!cached.recursive && "/$area" !in cached.listedPaths)
+        val needsRead = cached == null || (!cached.recursive &&
+            "/$area" !in cached.browsedPaths && "/$area" !in cached.listedPaths) ||
+            (cached.recursive && !cached.complete)
         scanner.setActiveArea(area)
         status.text = ""
         showActivePanel()
@@ -390,8 +391,7 @@ internal class OrganizeWorkbenchPanel(
         val picked = scanner.selectedItems()
         if (picked.isEmpty() || picked.any { it.area != activeArea }) return emptyList()
         val area = if (activeArea == "Library") scanResult?.library else scanResult?.media
-        if (area?.complete != true || picked.any { file ->
-                area.entries.count { it == file } != 1 }) return emptyList()
+        if (area == null || picked.any { file -> !area.readable(file) }) return emptyList()
         val choices = mutableListOf<SelectionAction>()
         fun add(label: String, icon: Int, run: () -> Unit) {
             choices.add(SelectionAction(label, icon, run))
@@ -535,12 +535,12 @@ internal class OrganizeWorkbenchPanel(
         care.acceptScan(newResult)
         // Preserve selection only if FID, path, name and size still match a complete scan.
         val area = if (activeArea == "Library") newResult.library else newResult.media
-        selected = if (old != null && area.complete && old.area == activeArea)
+        selected = if (old != null && area.readable(old) && old.area == activeArea)
             area.entries.singleOrNull { !it.folder && it.fid == old.fid &&
                 it.path == old.path && it.name == old.name && it.size == old.size }
         else null
         operation = Operation.NONE
-        status.text = if (area.complete) "" else "扫描未完成"
+        status.text = if (area.complete || area.browsedPaths.isNotEmpty()) "" else area.message
         if (selected != null) {
             showSelectedActions()
             if (chosenOperation != Operation.RECOVERY && chosenOperation != Operation.ROOTS)
@@ -551,10 +551,8 @@ internal class OrganizeWorkbenchPanel(
     private fun selectFile(file: ScannedCloudItem) {
         if (!guardIdle()) return
         val area = if (file.area == "Library") scanResult?.library else scanResult?.media
-        if (file.folder || area?.complete != true || file.area != activeArea ||
-            area.entries.count { it.fid == file.fid && it.path == file.path &&
-                it.name == file.name && it.size == file.size && !it.folder } != 1) {
-            status.text = "文件不在当前完整扫描结果中，请重新扫描。"
+        if (file.folder || area?.readable(file) != true || file.area != activeArea) {
+            status.text = "文件不在当前已读取的目录中，请刷新。"
             return
         }
         // Item detail is a different screen; exit the selector before opening.
