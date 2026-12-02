@@ -365,15 +365,16 @@ internal class OrganizeWorkbenchPanel(
         atHome = false
         selected = null
         operation = Operation.NONE
-        val needsRead = (if (area == "Library") scanResult?.library else scanResult?.media)
-            ?.complete != true
+        val cached = if (area == "Library") scanResult?.library else scanResult?.media
+        val needsRead = cached?.complete != true ||
+            (!cached.recursive && "/$area" !in cached.listedPaths)
         scanner.setActiveArea(area)
         status.text = ""
         showActivePanel()
         onPageChanged(area)
         if (autoRead && needsRead) view.post {
             if (!disposed && !atHome && activeArea == area && !scanner.isRunning())
-                scanCurrent()
+                scanner.openCurrentFolder()
         }
     }
 
@@ -589,7 +590,7 @@ internal class OrganizeWorkbenchPanel(
                 option("自动整理电影（全库预览）") { previewAutoMovies() }
                 option("清理空目录") { previewEmptyFolders() }
             }
-            option("刷新当前库（只读）") { scanCurrent() }
+            option("刷新当前目录") { scanCurrent() }
             option("扫描全部（跨库操作前）") { scanBoth() }
         } else {
             option("详情") { showResourceInfo(file) }
@@ -792,21 +793,27 @@ internal class OrganizeWorkbenchPanel(
      */
     private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null) {
         if (!guardIdle() || atHome || activeArea != "Media") return
-        val media = scanResult?.media
-        if (media?.complete != true) {
-            RexMeeAlertBuilder(activity).setTitle("自动整理")
-                .setMessage("请先完整刷新 Media，不能根据旧目录或局部扫描自动移动资源。")
-                .setPositiveButton("确定", null).show()
-            return
-        }
+        // The explicit task owns its scan; ordinary browsing never requires a full inventory.
         val token = try { DiscoverySettingsStore(activity.applicationContext).token() }
             catch (_: Exception) { null }
         batchCancel = false
         batchBusy = true
         showBatchProgress(BatchPhase.PREVIEW)
         val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
+            var reviewedArea: com.rexmee.app.core.ScannedArea? = null
             val preview = try {
+                val media = if (selectedTargets == null)
+                    QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA, cookie, agent,
+                        { batchCancel || disposed }, {}).media
+                else QuarkDualLibraryScanner.scanPaths("Media",
+                    selectedTargets.map { MediaDirectoryRules.parentPath(it.path) }.toSet(),
+                    emptySet(), cookie, agent, { batchCancel || disposed },
+                    descend = selectedTargets.filter { it.folder }.map { it.path }.toSet())
+                check(media.complete) { media.message }
+                reviewedArea = media
                 MediaAutoOrganize.preview(ctx, media, token,
                     { batchCancel || disposed },
                     { message ->
@@ -836,7 +843,8 @@ internal class OrganizeWorkbenchPanel(
                         .setPositiveButton("确定", null).show()
                     return@runOnUiThread
                 }
-                showAutoPosterConfirmation(preview, selectedTargets != null, token)
+                showAutoPosterConfirmation(preview, selectedTargets != null, token,
+                    reviewedArea ?: return@runOnUiThread)
 
             }
         }.start()
@@ -848,7 +856,8 @@ internal class OrganizeWorkbenchPanel(
      */
     private fun showAutoPosterConfirmation(preview: MediaAutoPreview,
                                            selectedOnly: Boolean,
-                                           token: String?) {
+                                           token: String?,
+                                           mediaSnapshot: com.rexmee.app.core.ScannedArea) {
         if (disposed || atHome || activeArea != "Media") return
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -867,10 +876,8 @@ internal class OrganizeWorkbenchPanel(
         var dialogActive = true
         val titleChoices = mutableMapOf<String, MovieTitleChoice>()
         val companionSelections = mutableMapOf<String, MutableSet<String>>()
-        val mediaSnapshot = scanResult?.media
         fun addCompanionChoices(owner: ScannedCloudItem) {
-            val candidates = mediaSnapshot?.let { MediaSidecarPlanner.candidates(it, owner) }
-                ?: emptyList()
+            val candidates = MediaSidecarPlanner.candidates(mediaSnapshot, owner)
             if (candidates.isEmpty()) return
             body.addView(ui.subheading("配套文件 · " + owner.name))
             val picked = mutableSetOf<String>()
@@ -995,9 +1002,7 @@ internal class OrganizeWorkbenchPanel(
                                 Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
-                        val candidates = mediaSnapshot?.let {
-                            MediaSidecarPlanner.candidates(it, item.source)
-                        }.orEmpty()
+                        val candidates = MediaSidecarPlanner.candidates(mediaSnapshot, item.source)
                         val chosen = companionSelections[item.source.fid].orEmpty()
                         val associations = candidates.filter {
                             it.selectable && it.source.fid in chosen
@@ -1677,7 +1682,7 @@ internal class OrganizeWorkbenchPanel(
         scanResult = null
         scanner.invalidateSnapshot()
         selected = null
-        status.text = "正在核对云端操作结果。完成后请重新扫描，旧位置已失效。"
+        status.text = "正在核对云端操作结果。旧位置已失效，刷新当前目录即可。"
         // Leave the active operation pane visible so its success / pending feedback
         // and GET-only recovery button remain reachable after the worker completes.
         showActivePanel()
