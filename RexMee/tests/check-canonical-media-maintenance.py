@@ -28,14 +28,14 @@ assert 'targetMatches(type: PublishMediaType, path: String)' in publisher
 for token in ['fun rootStep(', 'fun prepare(', 'fun executeMovie(', 'fun executeRoot(',
               'fun reconcile(', 'fun verify(', 'fun postOnce(', 'requestMethod = "POST"',
               '"mkdir_root"', '"mkdir_work"', '"move"', '"rename"',
-              'QuarkDualLibraryScanner.scanSelected(', 'ScanScope.MEDIA',
+              'QuarkDualLibraryScanner.scanPaths(', 'sourceParents',
               'putString(PENDING, r.toString()).commit()', 'QuarkMoveGate.monitor',
               'migratePublication(ctx, record', 'pubPrefs(ctx).edit().putString',
               'MediaDirectoryRules.MOVIES', 'MediaDirectoryRules.SHOWS',
               'data = JSONObject().put("action_type", 1)',
               '.put("filelist", JSONArray().put(fileForMove.fid))',
               'data = JSONObject().put("fid", fileForRename.fid)',
-              'QuarkDriveBrowser.validFolderId', 'area.entries == freshArea.entries',
+              'QuarkDriveBrowser.validFolderId', 'area.rootFid == freshArea.rootFid',
               'return verify(ctx, json, cookie, agent)']:
     assert token in engine,token
 assert engine.count('postOnce(url, data, cookie, agent)')==1

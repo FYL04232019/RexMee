@@ -30,7 +30,7 @@ object MediaInventoryAuditor {
     private val extras = setOf("trailer", "sample", "featurette", "behindthescenes")
 
     fun audit(area: ScannedArea): MediaInventoryReport {
-        if (!area.complete || area.name != "Media" || area.rootFid == null) {
+        if (!area.complete || !area.recursive || area.name != "Media" || area.rootFid == null) {
             return MediaInventoryReport(false, "Media 扫描不完整，不能输出可信审计结论；" +
                 area.message, emptyList(), emptyList(), 0, 0, 0, 0, emptyList(), 0)
         }

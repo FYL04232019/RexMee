@@ -47,8 +47,15 @@ object QuarkMovieOrganizer {
 
     fun prepare(ctx: Context, snapshot: DualScanResult, source: ScannedCloudItem,
                 mediaParent: ScannedCloudItem): MovieOrganizePreparation {
-        check(snapshot.jointlyScanned && snapshot.library.complete && snapshot.media.complete,
-            "仅接受同一次完整扫描的双库结果")
+        check(snapshot.coversOperation(source, mediaParent),
+            "需要本次来源与目标目录的真实读取结果")
+        return prepareVerified(ctx, snapshot, source, mediaParent)
+    }
+
+    private fun prepareVerified(ctx: Context, snapshot: DualScanResult, source: ScannedCloudItem,
+                                mediaParent: ScannedCloudItem): MovieOrganizePreparation {
+        check(snapshot.library.complete && snapshot.media.complete,
+            "涉及目录读取不完整")
         check(snapshot.library.entries.count { it == source } == 1 &&
             snapshot.media.entries.count { it == mediaParent } == 1 &&
             source.area == "Library" && !source.folder && categoryParent(mediaParent) &&
@@ -90,11 +97,15 @@ object QuarkMovieOrganizer {
             })
     }
 
-    private fun fresh(cookie: String?, ua: String?): DualScanResult {
-        val scan = QuarkDualLibraryScanner.scan(cookie, ua, { false }, {})
-        check(scan.jointlyScanned && scan.library.complete && scan.media.complete,
-            "真实云端双库未完整回读，拒绝推测")
-        return scan
+    private fun fresh(source: ScannedCloudItem, mediaParentPath: String, workPath: String,
+                      cookie: String?, ua: String?): DualScanResult {
+        val library = QuarkDualLibraryScanner.scanPaths("Library",
+            setOf(MediaDirectoryRules.parentPath(source.path)), emptySet(), cookie, ua)
+        check(library.complete, library.message)
+        val media = QuarkDualLibraryScanner.scanPaths("Media", setOf(mediaParentPath),
+            setOf(workPath), cookie, ua)
+        check(media.complete, media.message)
+        return DualScanResult(library, media, false)
     }
 
     private fun matchingSource(snapshot: DualScanResult, source: ScannedCloudItem): Boolean =
@@ -175,7 +186,8 @@ object QuarkMovieOrganizer {
             val type = j.getString("type")
             check(type == "mkdir" || type == "rename", "未知操作记录类型")
             val source = sourceOf(j)
-            val actual = fresh(cookie, ua)
+            val category = j.getString("mediaParentPath")
+            val actual = fresh(source, category, category + "/" + j.getString("movieFolder"), cookie, ua)
             check(actual.library.rootFid == j.getString("libraryRoot") &&
                 actual.media.rootFid == j.getString("mediaRoot"),
                 "云端双库根目录已变化")
@@ -268,13 +280,13 @@ object QuarkMovieOrganizer {
             val initial = prepare(ctx, selected, source, mediaParent)
             operation = initial.operation
                 ?: return MovieOrganizeOutcome(false, "文件和目录已经整理就绪；请单独人工上架")
-            val actual = fresh(cookie, ua)
+            val actual = fresh(source, mediaParent.path, initial.plan.suggestedFolder, cookie, ua)
             check(matchingSource(actual, source) &&
                 actual.media.entries.count { it == mediaParent } == 1 &&
                 actual.library.rootFid == selected.library.rootFid &&
                 actual.media.rootFid == selected.media.rootFid,
                 "实时双库与界面选中内容不一致")
-            val checked = prepare(ctx, actual, source, mediaParent)
+            val checked = prepareVerified(ctx, actual, source, mediaParent)
             check(checked.operation == operation &&
                 checked.plan == initial.plan,
                 "真实云端整理计划与界面快照发生变化，请重新扫描")

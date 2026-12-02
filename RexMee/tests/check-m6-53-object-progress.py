@@ -17,7 +17,7 @@ for part in (
     'verifiedWrites++',
     'if (!outcome.verified) return',
     'emit(complete = true)',
-    'QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,',
+    'QuarkMediaMaintainer.movieArea(',
 ): assert part in core, part
 assert core.index('verifiedWrites++') > core.index('if (!outcome.verified) return')
 assert 'completedThisFile = true' in core

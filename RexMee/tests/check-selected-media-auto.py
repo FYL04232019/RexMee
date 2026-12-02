@@ -21,7 +21,7 @@ for token in [
 for token in [
     'onAutoSelected = { picked -> previewAutoMovies(picked) }',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
-    'showAutoPosterConfirmation(preview, selectedTargets != null, token)',
+    'showAutoPosterConfirmation(preview, selectedTargets != null, token,',
     'option("自动整理电影（全库预览）") { previewAutoMovies() }',
     'scanner.autoOrganizeSelected()',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")',

@@ -17,8 +17,17 @@ data class ScannedArea(
     val rootFid: String?,
     val entries: List<ScannedCloudItem>,
     val complete: Boolean,
-    val message: String
+    val message: String,
+    val recursive: Boolean = true,
+    val listedPaths: Set<String> = emptySet(),
+    // A successful first page is readable without claiming all pages were read.
+    val browsedPaths: Set<String> = emptySet()
 ) {
+    fun readable(item: ScannedCloudItem): Boolean = item.area == name &&
+        entries.count { it.fid == item.fid } == 1 && item in entries &&
+        ((complete && recursive) || MediaDirectoryRules.parentPath(item.path) in listedPaths ||
+            MediaDirectoryRules.parentPath(item.path) in browsedPaths)
+
     val folders: Int get() = entries.count { it.folder }
     val files: Int get() = entries.count { !it.folder }
 }
@@ -26,8 +35,21 @@ data class ScannedArea(
 data class DualScanResult(
     val library: ScannedArea,
     val media: ScannedArea,
-    val jointlyScanned: Boolean = false
-)
+    val jointlyScanned: Boolean = false,
+    // Fresh task-specific reads, never set on browsing caches or stitched snapshots.
+    val operationScoped: Boolean = false
+) {
+    fun coversOperation(source: ScannedCloudItem, target: ScannedCloudItem): Boolean {
+        if (jointlyScanned && library.complete && media.complete &&
+            library.recursive && media.recursive) return true
+        if (!operationScoped || !library.complete || !media.complete ||
+            source.area == target.area) return false
+        val from = if (source.area == "Library") library else media
+        val to = if (target.area == "Library") library else media
+        return MediaDirectoryRules.parentPath(source.path) in from.listedPaths &&
+            target.path in to.listedPaths
+    }
+}
 enum class ScanScope { LIBRARY, MEDIA, BOTH }
 data class ScanSuggestion(
     val original: String, val suggested: String?,
@@ -36,7 +58,7 @@ data class ScanSuggestion(
 
 /**
  * Explicit read-only directory scanner. Bounded and fail-closed, including pagination
- * and repeated file IDs; no write endpoint or implicit retry.
+ * and repeated file IDs; no write endpoint. Only transient failed GET pages retry.
  */
 object QuarkDualLibraryScanner {
     private const val MAX_ITEMS = 20_000
@@ -61,17 +83,26 @@ object QuarkDualLibraryScanner {
 
     private fun readFolder(fid: String, cookie: String?, ua: String?,
                            cancelled: () -> Boolean, budget: Budget,
-                           limit: Int): List<QuarkDriveEntry> {
+                           limit: Int, path: String = fid,
+                           reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder): List<QuarkDriveEntry> {
         val entries = ArrayList<QuarkDriveEntry>()
         val seen = HashSet<String>()
         var page = 1
         while (true) {
             if (cancelled()) throw Halt("扫描已取消")
             if (budget.calls >= MAX_REQUESTS) throw Halt("达到分页请求上限，结果不完整")
+            var response = reader(fid, page, cookie, ua)
             budget.calls++
-            val response = QuarkDriveBrowser.listFolder(fid, page, cookie, ua)
+            // Retry only a failed GET for this page, not the directory or a write.
+            for (attempt in 1..2) {
+                if (response.status != QuarkWebReadStatus.NETWORK_FAILURE) break
+                if (cancelled()) throw Halt("扫描已取消")
+                if (budget.calls >= MAX_REQUESTS) throw Halt("达到分页请求上限，结果不完整")
+                budget.calls++
+                response = reader(fid, page, cookie, ua)
+            }
             if (response.status != QuarkWebReadStatus.VERIFIED_READ)
-                throw Halt(error(response.status))
+                throw Halt(error(response.status) + " · " + path + " · 第 " + page + " 页")
             for (item in response.entries) {
                 if (!seen.add(item.fid)) throw Halt("分页出现重复文件 ID，结果不可靠")
                 if (entries.size >= limit) throw Halt("达到项目数量上限，结果不完整")
@@ -85,6 +116,117 @@ object QuarkDualLibraryScanner {
             if (page >= 1000) throw Halt("达到单目录分页上限，结果不完整")
             page++
         }
+    }
+
+    /**
+     * Read only requested directory chains and their immediate children.
+     * Missing optional targets are valid when their parent listing proves absence.
+     * No unrelated descendant is opened, even if it appears in the returned listing.
+     * A scoped result MUST NOT be passed off as a full inventory/joint scan.
+     */
+    internal fun scanPaths(
+        area: String, required: Set<String>, optional: Set<String>,
+        cookie: String?, ua: String?, cancelled: () -> Boolean = { false },
+        reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder,
+        descend: Set<String> = emptySet()
+    ): ScannedArea {
+        require(area == "Media" || area == "Library")
+        val rootPath = "/$area"
+        val budget = Budget()
+        val listings = linkedMapOf<String, Pair<String, List<QuarkDriveEntry>>>()
+        val items = linkedMapOf<String, ScannedCloudItem>()
+        var rootId: String? = null
+        fun list(id: String, path: String): List<QuarkDriveEntry> {
+            listings[path]?.let {
+                if (it.first != id) throw Halt("目录身份变化：" + path)
+                return it.second
+            }
+            val children = readFolder(id, cookie, ua, cancelled, budget, MAX_ITEMS,
+                path = path, reader = reader)
+            if (path != "/") for (row in children) {
+                val child = ScannedCloudItem(area, row.fid, id, "$path/${row.name}",
+                    row.name, row.isDirectory, row.sizeBytes)
+                if (child.fid == rootId || child.path.length > MAX_PATH ||
+                    row.name.isBlank() || '/' in row.name ||
+                    items[child.fid]?.let { it != child } == true)
+                    throw Halt("目录身份或路径异常：" + path)
+                items[child.fid] = child
+                if (items.size > MAX_ITEMS) throw Halt("局部读取项目数量超限")
+            }
+            listings[path] = id to children
+            return children
+        }
+        return try {
+            val roots = list("0", "/").filter { it.name == area }
+            if (roots.size != 1 || !roots.single().isDirectory)
+                throw Halt("未找到唯一目录：" + rootPath)
+            val root = roots.single().fid
+            rootId = root
+            list(root, rootPath)
+            for (target in (required + optional + descend).sorted()) {
+                val mandatory = target in required || target in descend
+                if (target != rootPath && !target.startsWith("$rootPath/"))
+                    throw Halt("路径不属于 " + area)
+                val parts = target.removePrefix(rootPath).removePrefix("/").let {
+                    if (it.isEmpty()) emptyList() else it.split('/')
+                }
+                if (parts.size > MAX_DEPTH || parts.any { it.isBlank() || it == "." || it == ".." })
+                    throw Halt("目录路径异常：" + target)
+                var path = rootPath
+                var id = root
+                for (part in parts) {
+                    val matches = list(id, path).filter { it.name == part }
+                    if (matches.isEmpty()) {
+                        if (mandatory) throw Halt("目录不存在：" + target)
+                        break
+                    }
+                    if (matches.size != 1 || !matches.single().isDirectory)
+                        throw Halt("目录身份不唯一：" + path + "/" + part)
+                    id = matches.single().fid
+                    path += "/" + part
+                    list(id, path)
+                }
+            }
+            // Explicitly selected folders may be expanded, but never their siblings.
+            val pending = ArrayDeque<Folder>()
+            for (target in descend.sorted()) {
+                val entry = listings[target] ?: throw Halt("未读取选中目录：" + target)
+                pending.add(Folder(entry.first, target, target.count { it == '/' } - 1))
+            }
+            val expanded = hashSetOf<String>()
+            while (pending.isNotEmpty()) {
+                if (cancelled()) throw Halt("扫描已取消")
+                val folder = pending.removeFirst()
+                if (!expanded.add(folder.path)) continue
+                if (expanded.size > MAX_FOLDERS || folder.depth > MAX_DEPTH)
+                    throw Halt("选中目录递归读取超限")
+                for (child in list(folder.id, folder.path)) {
+                    if (child.isDirectory)
+                        pending.add(Folder(child.fid, folder.path + "/" + child.name, folder.depth + 1))
+                }
+            }
+            ScannedArea(area, root, items.values.toList(), true,
+                "局部读取 ${listings.size - 1} 个目录", recursive = false,
+                listedPaths = listings.keys.filter { it != "/" }.toSet())
+        } catch (e: Halt) {
+            ScannedArea(area, rootId, items.values.toList(), false, e.reason,
+                recursive = false, listedPaths = listings.keys.filter { it != "/" }.toSet())
+        }
+    }
+
+    /** Read source and chosen destination for one cross-library task, not whole libraries. */
+    internal fun scanOperation(
+        source: ScannedCloudItem, target: ScannedCloudItem, optionalTarget: Set<String>,
+        cookie: String?, ua: String?, cancelled: () -> Boolean = { false }
+    ): DualScanResult {
+        require(source.area in setOf("Library", "Media") &&
+            target.area in setOf("Library", "Media") && source.area != target.area)
+        val from = scanPaths(source.area, setOf(MediaDirectoryRules.parentPath(source.path)),
+            emptySet(), cookie, ua, cancelled)
+        val to = scanPaths(target.area, setOf(target.path), optionalTarget, cookie, ua, cancelled)
+        return if (source.area == "Library") DualScanResult(from, to,
+            operationScoped = from.complete && to.complete)
+        else DualScanResult(to, from, operationScoped = from.complete && to.complete)
     }
 
     private fun missing(name: String, message: String) =
@@ -109,7 +251,7 @@ object QuarkDualLibraryScanner {
                 if (folderCount == 1 || folderCount % 8 == 0)
                     progress("正在扫描 " + folder.path + " · 第 " + folderCount + " 个目录")
                 val children = readFolder(folder.id, cookie, ua, cancelled, budget,
-                    MAX_ITEMS - all.size)
+                    MAX_ITEMS - all.size, path = folder.path)
                 for (item in children) {
                     if (!seen.add(item.fid)) throw Halt("跨目录出现重复文件 ID，结果不可靠")
                     if (all.size >= MAX_ITEMS) throw Halt("项目数量超过扫描上限，结果不完整")

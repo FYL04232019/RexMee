@@ -42,7 +42,7 @@ assert 'onBusyChanged(readOwners.isNotEmpty())' in workbench
 assert 'onBusyChanged(true)' in scanner and 'onBusyChanged(false)' in scanner
 assert 'status.visibility = View.GONE' in scanner
 assert 'browserEmpty.visibility = View.GONE' in scanner
-assert 'status.text = if (complete) "" else "扫描未完成"' in scanner
+assert 'status.text = if (folderRead) current.message else if (complete) "" else "扫描未完成"' in scanner
 assert '"正在扫描 Media（只读）…"' not in scanner
 assert '"暂无可显示的资源。点击右上角刷新读取。"' not in scanner
 

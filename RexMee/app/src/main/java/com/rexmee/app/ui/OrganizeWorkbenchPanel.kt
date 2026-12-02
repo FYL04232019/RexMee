@@ -365,15 +365,17 @@ internal class OrganizeWorkbenchPanel(
         atHome = false
         selected = null
         operation = Operation.NONE
-        val needsRead = (if (area == "Library") scanResult?.library else scanResult?.media)
-            ?.complete != true
+        val cached = if (area == "Library") scanResult?.library else scanResult?.media
+        val needsRead = cached == null || (!cached.recursive &&
+            "/$area" !in cached.browsedPaths && "/$area" !in cached.listedPaths) ||
+            (cached.recursive && !cached.complete)
         scanner.setActiveArea(area)
         status.text = ""
         showActivePanel()
         onPageChanged(area)
         if (autoRead && needsRead) view.post {
             if (!disposed && !atHome && activeArea == area && !scanner.isRunning())
-                scanCurrent()
+                scanner.openCurrentFolder()
         }
     }
 
@@ -389,8 +391,7 @@ internal class OrganizeWorkbenchPanel(
         val picked = scanner.selectedItems()
         if (picked.isEmpty() || picked.any { it.area != activeArea }) return emptyList()
         val area = if (activeArea == "Library") scanResult?.library else scanResult?.media
-        if (area?.complete != true || picked.any { file ->
-                area.entries.count { it == file } != 1 }) return emptyList()
+        if (area == null || picked.any { file -> !area.readable(file) }) return emptyList()
         val choices = mutableListOf<SelectionAction>()
         fun add(label: String, icon: Int, run: () -> Unit) {
             choices.add(SelectionAction(label, icon, run))
@@ -534,12 +535,12 @@ internal class OrganizeWorkbenchPanel(
         care.acceptScan(newResult)
         // Preserve selection only if FID, path, name and size still match a complete scan.
         val area = if (activeArea == "Library") newResult.library else newResult.media
-        selected = if (old != null && area.complete && old.area == activeArea)
+        selected = if (old != null && area.readable(old) && old.area == activeArea)
             area.entries.singleOrNull { !it.folder && it.fid == old.fid &&
                 it.path == old.path && it.name == old.name && it.size == old.size }
         else null
         operation = Operation.NONE
-        status.text = if (area.complete) "" else "扫描未完成"
+        status.text = if (area.complete || area.browsedPaths.isNotEmpty()) "" else area.message
         if (selected != null) {
             showSelectedActions()
             if (chosenOperation != Operation.RECOVERY && chosenOperation != Operation.ROOTS)
@@ -550,10 +551,8 @@ internal class OrganizeWorkbenchPanel(
     private fun selectFile(file: ScannedCloudItem) {
         if (!guardIdle()) return
         val area = if (file.area == "Library") scanResult?.library else scanResult?.media
-        if (file.folder || area?.complete != true || file.area != activeArea ||
-            area.entries.count { it.fid == file.fid && it.path == file.path &&
-                it.name == file.name && it.size == file.size && !it.folder } != 1) {
-            status.text = "文件不在当前完整扫描结果中，请重新扫描。"
+        if (file.folder || area?.readable(file) != true || file.area != activeArea) {
+            status.text = "文件不在当前已读取的目录中，请刷新。"
             return
         }
         // Item detail is a different screen; exit the selector before opening.
@@ -570,6 +569,7 @@ internal class OrganizeWorkbenchPanel(
         selected = null
         operation = Operation.NONE
         showActivePanel()
+        scanner.openCurrentFolder()
     }
 
     private fun showSelectedActions() {
@@ -589,8 +589,8 @@ internal class OrganizeWorkbenchPanel(
                 option("自动整理电影（全库预览）") { previewAutoMovies() }
                 option("清理空目录") { previewEmptyFolders() }
             }
-            option("刷新当前库（只读）") { scanCurrent() }
-            option("扫描全部（跨库操作前）") { scanBoth() }
+            option("刷新当前目录") { scanCurrent() }
+            option("扫描全部（只读）") { scanBoth() }
         } else {
             option("详情") { showResourceInfo(file) }
             if (MediaDirectoryRules.video(file.name))
@@ -792,21 +792,27 @@ internal class OrganizeWorkbenchPanel(
      */
     private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null) {
         if (!guardIdle() || atHome || activeArea != "Media") return
-        val media = scanResult?.media
-        if (media?.complete != true) {
-            RexMeeAlertBuilder(activity).setTitle("自动整理")
-                .setMessage("请先完整刷新 Media，不能根据旧目录或局部扫描自动移动资源。")
-                .setPositiveButton("确定", null).show()
-            return
-        }
+        // The explicit task owns its scan; ordinary browsing never requires a full inventory.
         val token = try { DiscoverySettingsStore(activity.applicationContext).token() }
             catch (_: Exception) { null }
         batchCancel = false
         batchBusy = true
         showBatchProgress(BatchPhase.PREVIEW)
         val ctx = activity.applicationContext
+        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
+            var reviewedArea: com.rexmee.app.core.ScannedArea? = null
             val preview = try {
+                val media = if (selectedTargets == null)
+                    QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA, cookie, agent,
+                        { batchCancel || disposed }, {}).media
+                else QuarkDualLibraryScanner.scanPaths("Media",
+                    selectedTargets.map { MediaDirectoryRules.parentPath(it.path) }.toSet(),
+                    emptySet(), cookie, agent, { batchCancel || disposed },
+                    descend = selectedTargets.filter { it.folder }.map { it.path }.toSet())
+                check(media.complete) { media.message }
+                reviewedArea = media
                 MediaAutoOrganize.preview(ctx, media, token,
                     { batchCancel || disposed },
                     { message ->
@@ -836,7 +842,8 @@ internal class OrganizeWorkbenchPanel(
                         .setPositiveButton("确定", null).show()
                     return@runOnUiThread
                 }
-                showAutoPosterConfirmation(preview, selectedTargets != null, token)
+                showAutoPosterConfirmation(preview, selectedTargets != null, token,
+                    reviewedArea ?: return@runOnUiThread)
 
             }
         }.start()
@@ -848,7 +855,8 @@ internal class OrganizeWorkbenchPanel(
      */
     private fun showAutoPosterConfirmation(preview: MediaAutoPreview,
                                            selectedOnly: Boolean,
-                                           token: String?) {
+                                           token: String?,
+                                           mediaSnapshot: com.rexmee.app.core.ScannedArea) {
         if (disposed || atHome || activeArea != "Media") return
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -867,10 +875,8 @@ internal class OrganizeWorkbenchPanel(
         var dialogActive = true
         val titleChoices = mutableMapOf<String, MovieTitleChoice>()
         val companionSelections = mutableMapOf<String, MutableSet<String>>()
-        val mediaSnapshot = scanResult?.media
         fun addCompanionChoices(owner: ScannedCloudItem) {
-            val candidates = mediaSnapshot?.let { MediaSidecarPlanner.candidates(it, owner) }
-                ?: emptyList()
+            val candidates = MediaSidecarPlanner.candidates(mediaSnapshot, owner)
             if (candidates.isEmpty()) return
             body.addView(ui.subheading("配套文件 · " + owner.name))
             val picked = mutableSetOf<String>()
@@ -995,9 +1001,7 @@ internal class OrganizeWorkbenchPanel(
                                 Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
-                        val candidates = mediaSnapshot?.let {
-                            MediaSidecarPlanner.candidates(it, item.source)
-                        }.orEmpty()
+                        val candidates = MediaSidecarPlanner.candidates(mediaSnapshot, item.source)
                         val chosen = companionSelections[item.source.fid].orEmpty()
                         val associations = candidates.filter {
                             it.selectable && it.source.fid in chosen
@@ -1179,7 +1183,16 @@ internal class OrganizeWorkbenchPanel(
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.PREVIEW)
+        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
+            val targetPaths = preview.items.mapNotNull { item ->
+                runCatching { MediaDirectoryRules.MOVIES + "/" +
+                    MediaScrapeNaming.propose(item.source.name, item.title, item.year, item.tmdbId).folder
+                }.getOrNull()
+            }.toSet()
+            val targetInventory = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media"),
+                targetPaths, cookie, agent, { batchCancel || disposed })
             val enriched = preview.items.map { item ->
                 if (batchCancel || disposed || token.isNullOrBlank()) item
                 else {
@@ -1199,7 +1212,7 @@ internal class OrganizeWorkbenchPanel(
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), dp(6), dp(12), dp(8))
                 }
-                val snapshot = scanResult?.media
+                val snapshot = targetInventory.takeIf { it.complete }
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
                 val loadingArtworks = mutableSetOf<String>()
                 var reviewOpen = true
@@ -1232,7 +1245,8 @@ internal class OrganizeWorkbenchPanel(
                     val hasPoster = known.any { it.startsWith("poster.", true) }
                     val hasFanart = known.any { it.startsWith("fanart.", true) }
                     val hasNfo = known.any { it.equals("movie.nfo", true) }
-                    body.addView(ui.caption(
+                    if (snapshot == null) body.addView(ui.caption("目标资料将在执行时重新读取；当前未核实。"))
+                    else body.addView(ui.caption(
                         "封面：" + (if (hasPoster) "保留已有" else if (item.scrape?.posterUrl != null)
                             "从 TMDB 补全" else "无可用来源") +
                         " · 背景图：" + (if (hasFanart) "保留已有"
@@ -1383,7 +1397,10 @@ internal class OrganizeWorkbenchPanel(
                         MediaResultFormatter.hasIssue(details) -> "整理完成 · 部分待补全"
                         else -> "整理完成"
                     })
-                    .setMessage(report).setPositiveButton("确定", null).show()
+                    .setMessage(report).setPositiveButton("确定") { _, _ ->
+                        if (!disposed && !atHome && operation == Operation.NONE)
+                            scanner.openCurrentFolder()
+                    }.show()
             }
         }.start()
     }
@@ -1424,10 +1441,10 @@ internal class OrganizeWorkbenchPanel(
             else -> {}
         }
         status.text = when (next) {
-            Operation.PUBLISH -> "上架：核对 TMDB、目标及权限。实际移动前需要扫描全部。"
+            Operation.PUBLISH -> "上架：选择目标目录，核对来源和目标。"
             Operation.CARE -> "保全／限制：修改前将重新核实真实资源。"
             Operation.ORGANIZE -> "整理：先确认 TMDB，再按顺序执行单文件操作。"
-            Operation.RETURN -> "下架：仅限 RexMee 已核实上架的资源；需扫描全部。"
+            Operation.RETURN -> "下架：选择回库目录，核对来源和目标。"
             else -> status.text.toString()
         }
         showActivePanel()
@@ -1677,7 +1694,7 @@ internal class OrganizeWorkbenchPanel(
         scanResult = null
         scanner.invalidateSnapshot()
         selected = null
-        status.text = "正在核对云端操作结果。完成后请重新扫描，旧位置已失效。"
+        status.text = "正在核对云端操作结果。旧位置已失效，刷新当前目录即可。"
         // Leave the active operation pane visible so its success / pending feedback
         // and GET-only recovery button remain reachable after the worker completes.
         showActivePanel()

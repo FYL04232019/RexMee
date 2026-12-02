@@ -39,7 +39,7 @@ for fragment in (
     'onFolderChanged(if (root) rootTitle else stack.last().title, root)',
     'entries.forEach(::addEntry)',
     '.forEach(::addEntry)',
-    'QuarkDriveBrowser.listFolder(fid, page, cookie, ua)',
+    'QuarkPagedListing.read(fid, page, cookie, ua, query)',
     'if (nextPage > 1 && !hasMore) return',
     'fun refreshCurrentFolder(): Boolean {',
     'status.visibility = View.VISIBLE',

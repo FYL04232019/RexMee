@@ -87,8 +87,9 @@ internal object MediaAutoOrganize {
         progress: (String) -> Unit,
         selectedResources: List<ScannedCloudItem>? = null
     ): MediaAutoPreview {
-        require(media.name == "Media" && media.complete && media.rootFid != null) {
-            "必须先完成 Media 全量只读扫描"
+        require(media.name == "Media" && media.complete && media.rootFid != null &&
+            (selectedResources != null || media.recursive)) {
+            "必须完整读取本次整理范围"
         }
         val bindings = MediaMovieBindingStore(ctx)
         // Null preserves the existing M6-34 all-Media preview unchanged.
@@ -185,7 +186,7 @@ internal object MediaAutoOrganize {
 
     /**
      * Requires prior explicit batch approval. Every step is prepared against a
-     * new complete GET scan; executeMovie itself performs another fresh GET and
+     * fresh operation-scoped GET; executeMovie itself revalidates the involved directories and
      * verifies the single write before we may continue.
      */
     fun run(
@@ -233,11 +234,11 @@ internal object MediaAutoOrganize {
                     progress("自动整理 " + (index + 1) + "/" + preview.items.size +
                         " · 第 " + (stepNo + 1) + " 步：" + item.source.name)
                     emit()
-                    val area = QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,
-                        cookie, agent, cancelled, {}).media
+                    val area = QuarkMediaMaintainer.movieArea(item.source, item.title, item.year,
+                        item.tmdbId, cookie, agent, cancelled)
                     if (!area.complete || area.rootFid == null)
                         return reported(finished, unchanged, writes, true,
-                            "Media 云端扫描不完整，自动整理已停止")
+                            "电影涉及目录读取失败：" + area.message)
                     val file = area.entries.singleOrNull {
                         !it.folder && it.fid == item.source.fid &&
                             it.size == item.source.size && it.area == "Media"
@@ -334,11 +335,11 @@ internal object MediaAutoOrganize {
                     for (partStep in 0..2) {
                         if (cancelled()) return reported(finished,
                             unchanged, writes, true, "整组整理已暂停，已完成操作可重新核对")
-                        val area = QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,
-                            cookie, agent, cancelled, {}).media
+                        val area = QuarkMediaMaintainer.movieArea(item.source, item.title, item.year,
+                            item.tmdbId, cookie, agent, cancelled, companion.source)
                         if (!area.complete || area.rootFid == null)
                             return reported(finished, unchanged, writes, true,
-                                "Media 未完整扫描，配套文件保持原状")
+                                "配套文件涉及目录读取失败：" + area.message)
                         val owner = area.entries.singleOrNull {
                             it.fid == item.source.fid && it.size == item.source.size && !it.folder
                         } ?: return reported(finished, unchanged, writes, true,

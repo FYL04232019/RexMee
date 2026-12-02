@@ -10,7 +10,7 @@ main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 workflow=(r.parent/'.github/workflows/build.yml').read_text()
 build=(r/'app/build.gradle.kts').read_text()
 spec=(r.parent/'docs/architecture/LIBRARY_MEDIA_LIFECYCLE.md').read_text()
-for s in ['"MEDIA_PUBLISHED_VERIFIED"', 'publishedItems(ctx)', 'snapshot.library.complete && snapshot.media.complete',
+for s in ['"MEDIA_PUBLISHED_VERIFIED"', 'publishedItems(ctx)', 'snapshot.coversOperation(source, target)',
           'record.mediaFolderPath', 'it == source', 'source.name == record.name',
           'record.sizeBytes == null || source.size == record.sizeBytes',
           'target.path == "/Library"', 'source.path',
@@ -30,9 +30,13 @@ for bad in ['/file/delete', '/file/rename', '/file/copy', 'requestMethod = "DELE
     assert bad not in core, bad
 for s in ['QuarkMediaReturner.publishedItems(', 'QuarkMediaReturner.plan(',
           'QuarkMediaReturner.execute(', 'QuarkMediaReturner.reconcile(',
-          'setPositiveButton("确认下架并回库")', 'val root = ScannedCloudItem("Library"',
+          'setPositiveButton("确认下架并回库")', 'ScopedOrganizeDestinationPicker(activity, "Library"',
+          'fresh.library.rootFid == candidate.fid', 'fresh.coversOperation(file, candidate)',
           'QuarkMediaReturner.hasPending(']:
     assert s in panel, s
+picker=(r/'app/src/main/java/com/rexmee/app/ui/ScopedOrganizeDestinationPicker.kt').read_text()
+assert 'ScannedCloudItem(area, root, "0", rootPath, area, true, null)' in picker
+assert 'QuarkOrganizePager(area)' in picker
 workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
 assert 'MediaReturnPanel(activity, ui, colors,' in workbench
 assert 'returner.acceptScan(newResult)' in workbench and 'returner.selectSource(it)' in workbench

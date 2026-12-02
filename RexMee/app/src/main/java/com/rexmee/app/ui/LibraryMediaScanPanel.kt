@@ -27,6 +27,7 @@ import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.MediaScanPlanner
 import com.rexmee.app.core.MediaInventoryAuditor
 import com.rexmee.app.core.QuarkDualLibraryScanner
+import com.rexmee.app.core.QuarkOrganizePager
 import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.core.ScanSuggestion
 import com.rexmee.app.core.ScannedArea
@@ -67,13 +68,22 @@ internal class LibraryMediaScanPanel(
     private lateinit var mediaSection: LinearLayout
     private lateinit var reviewSection: LinearLayout
     private var browsingFolder = "/Library"
+    private val pagers = mapOf("Library" to QuarkOrganizePager("Library"),
+        "Media" to QuarkOrganizePager("Media"))
+    private fun pager() = pagers.getValue(activeArea)
+    private fun currentArea() = if (activeArea == "Library") result?.library else result?.media
+    private fun currentScope() = if (activeArea == "Library") ScanScope.LIBRARY else ScanScope.MEDIA
     private var selecting = false
     // Persist selection across folder navigation, never across a cloud rescan.
     private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()
     private val browserRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val browserPath = ui.caption("/Library")
     private val browserEmpty = ui.caption("").apply { visibility = View.GONE }
-    private val browserMore = ui.action("加载更多") { more(activeArea) }
+    private val browserMore = ui.action("加载更多") {
+        if (!scanning && searchField.text.isNullOrBlank() && currentArea()?.recursive != true &&
+            pager().more(browsingFolder)) start(currentScope(), folderRead = true)
+        else more(activeArea)
+    }
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val status = ui.caption("").apply { visibility = View.GONE }
     private val libraryButton = ui.action("扫描 Library") { start(ScanScope.LIBRARY) }
@@ -164,12 +174,17 @@ internal class LibraryMediaScanPanel(
     }
 
     /** The right-side circle, not long-press or a Select button, starts selection. */
-    private fun completeCurrentArea(): Boolean =
-        if (activeArea == "Library") result?.library?.complete == true
-        else result?.media?.complete == true
+    private fun readableCurrentArea(): Boolean = currentArea()?.let {
+        (it.complete && it.recursive) || browsingFolder in it.browsedPaths ||
+            browsingFolder in it.listedPaths
+    } == true
+
+    private fun completeCurrentFolder(): Boolean = currentArea()?.let {
+        (it.complete && it.recursive) || browsingFolder in it.listedPaths
+    } == true
 
     fun startSelection(): Boolean {
-        if (!workbenchMode || disposed || scanning || !canSelect() || !completeCurrentArea()) return false
+        if (!workbenchMode || disposed || scanning || !canSelect() || !readableCurrentArea()) return false
         selecting = true
         updateSelectionBar()
         displayRows()
@@ -186,17 +201,18 @@ internal class LibraryMediaScanPanel(
     }
 
     fun selectedItems(): List<ScannedCloudItem> =
-        if (selecting && completeCurrentArea()) selectedResources.values.toList()
+        if (selecting && readableCurrentArea()) selectedResources.values.toList()
         else emptyList()
 
     private fun toggleSelected(item: ScannedCloudItem) {
-        if (!workbenchMode || disposed || scanning || !canSelect() || !completeCurrentArea()) {
-            Toast.makeText(activity, "请先完成当前库的只读扫描", Toast.LENGTH_SHORT).show()
+        if (!workbenchMode || disposed || scanning || !canSelect() || !readableCurrentArea()) {
+            Toast.makeText(activity, "当前目录尚未读取", Toast.LENGTH_SHORT).show()
             return
         }
         val entries = if (activeArea == "Library") result?.library?.entries
             else result?.media?.entries
-        if (item.area != activeArea || entries?.count { it == item } != 1) return
+        if (item.area != activeArea || entries?.count { it == item } != 1 ||
+            currentArea()?.readable(item) != true) return
         if (selectedResources.containsKey(item.fid))
             selectedResources.remove(item.fid)
         else selectedResources[item.fid] = item
@@ -213,17 +229,21 @@ internal class LibraryMediaScanPanel(
         val entries = if (activeArea == "Library") result?.library?.entries.orEmpty()
             else result?.media?.entries.orEmpty()
         val current = filtered(entries)
-        val allCurrent = current.isNotEmpty() &&
+        val allCurrent = completeCurrentFolder() && current.isNotEmpty() &&
             current.all { selectedResources.containsKey(it.fid) }
         onSelectionChanged(selecting, selectedResources.size, allCurrent, activeArea)
     }
 
     /** Select all means this folder or explicit search, never unrelated Media files. */
     fun toggleSelectAllCurrent() {
-        if (disposed || scanning || !selecting || !canSelect() || !completeCurrentArea()) return
+        if (disposed || scanning || !selecting || !canSelect() || !readableCurrentArea()) return
         val entries = if (activeArea == "Library") result?.library?.entries.orEmpty()
             else result?.media?.entries.orEmpty()
         val current = filtered(entries)
+        if (searchField.text.isNullOrBlank() && !completeCurrentFolder()) {
+            start(currentScope(), folderRead = true, selectAllAfter = true)
+            return
+        }
         if (current.isEmpty()) return
         val all = current.all { selectedResources.containsKey(it.fid) }
         for (item in current) {
@@ -238,7 +258,7 @@ internal class LibraryMediaScanPanel(
     /** The existing Media batch engine receives ONLY explicitly selected FIDs. */
     fun autoOrganizeSelected() {
         if (disposed || scanning || !selecting || activeArea != "Media" ||
-            result?.media?.complete != true || selectedResources.isEmpty()) return
+            selectedResources.isEmpty() || selectedResources.values.any { currentArea()?.readable(it) != true }) return
         onAutoSelected(selectedResources.values.toList())
     }
 
@@ -247,7 +267,7 @@ internal class LibraryMediaScanPanel(
     /** Normal tap opens folders; while selecting use breadcrumb to navigate. */
     private fun showFolderNavigator() {
         if (!workbenchMode || disposed || scanning || !selecting ||
-            !completeCurrentArea()) return
+            !readableCurrentArea()) return
         val root = "/$activeArea"
         val entries = if (activeArea == "Library") result?.library?.entries.orEmpty()
             else result?.media?.entries.orEmpty()
@@ -267,7 +287,7 @@ internal class LibraryMediaScanPanel(
             if (disposed || scanning || !selecting) return@options
             browsingFolder = choices[index].second
             searchField.setText("")
-            displayRows()
+            loadBrowsingFolder()
         }
     }
 
@@ -291,7 +311,7 @@ internal class LibraryMediaScanPanel(
         if (browsingFolder == root) return
         browsingFolder = browsingFolder.substringBeforeLast('/', root)
             .takeIf { it.startsWith(root) && it.isNotBlank() } ?: root
-        displayRows()
+        loadBrowsingFolder()
     }
 
     private fun updateEmptyState(count: Int, complete: Boolean) {
@@ -317,19 +337,38 @@ internal class LibraryMediaScanPanel(
     fun filterFromFloating(query: String) {
         if (disposed || scanning || !workbenchMode || selecting) return
         searchField.setText(query)
-        displayRows()
+        val area = if (activeArea == "Library") result?.library else result?.media
+        // An explicit search retains its all-directory semantics; browsing does not.
+        if (query.isNotBlank() && area?.recursive != true) {
+            start(if (activeArea == "Library") ScanScope.LIBRARY else ScanScope.MEDIA)
+        } else displayRows()
+    }
+
+    private fun loadBrowsingFolder(force: Boolean = false) {
+        if (disposed || scanning || !workbenchMode) return
+        val area = currentArea()
+        if (!force && ((area?.complete == true && area.recursive) ||
+                pager().cached(browsingFolder))) {
+            displayRows()
+            return
+        }
+        start(currentScope(), folderRead = true, refreshFolder = force)
     }
 
     fun scanActiveArea() {
         if (!workbenchMode) return
-        start(if (activeArea == "Library") ScanScope.LIBRARY else ScanScope.MEDIA)
+        if (searchField.text.toString().isNotBlank()) start(currentScope())
+        else loadBrowsingFolder(force = true)
     }
+
+    fun openCurrentFolder() = loadBrowsingFolder()
 
     fun scanBothAreas() { start(ScanScope.BOTH) }
 
     fun invalidateSnapshot() {
         if (disposed || scanning) return
         result = null
+        pagers.values.forEach { it.clear() }
         previews = emptyList()
         selectedResources.clear()
         selecting = false
@@ -375,7 +414,7 @@ internal class LibraryMediaScanPanel(
         lastMediaAt = null
         displaySnapshot(snapshot)
         status.text = "已恢复本次会话只读扫描结果；真实上架／下架前仍需重新核实。"
-        if (workbenchMode) status.visibility = if ((if (activeArea == "Library") snapshot.library else snapshot.media).complete) View.GONE else View.VISIBLE
+        if (workbenchMode) status.visibility = if (readableCurrentArea()) View.GONE else View.VISIBLE
     }
 
     private fun displaySnapshot(snapshot: DualScanResult) {
@@ -405,14 +444,14 @@ internal class LibraryMediaScanPanel(
         onBusyChanged(false)
     }
 
-    private fun start(scope: ScanScope) {
+    private fun start(scope: ScanScope, folderRead: Boolean = false,
+                      refreshFolder: Boolean = false, selectAllAfter: Boolean = false) {
         if (disposed || scanning || activity.isFinishing || activity.isDestroyed) return
         val ticket = ++generation
         scanning = true
         onBusyChanged(true)
-        // No stale checkboxes can authorize a new cloud snapshot.
-        selectedResources.clear()
-        selecting = false
+        // Preserve only unchanged selections during ordinary folder navigation.
+        if (!folderRead) { selectedResources.clear(); selecting = false }
         updateSelectionBar()
         libraryButton.isEnabled = false
         mediaButton.isEnabled = false
@@ -424,8 +463,16 @@ internal class LibraryMediaScanPanel(
             QuarkWebSessionReader.COOKIE_ORIGIN)
         val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
             WebSettings.getDefaultUserAgent(activity))
+        val requestedPath = browsingFolder
+        val requestedArea = activeArea
         Thread {
-            val scanned = QuarkDualLibraryScanner.scanSelected(scope, cookie, ua,
+            val scanned = if (folderRead) {
+                val listing = pagers.getValue(requestedArea).load(requestedPath,
+                    cookie, ua, { disposed || ticket != generation },
+                    refresh = refreshFolder, all = selectAllAfter)
+                DualScanResult(if (requestedArea == "Library") listing else notScanned("Library"),
+                    if (requestedArea == "Media") listing else notScanned("Media"), false)
+            } else QuarkDualLibraryScanner.scanSelected(scope, cookie, ua,
                 { disposed || ticket != generation },
                 { _ -> /* Scanning stays silent. */ })
             activity.runOnUiThread {
@@ -449,13 +496,23 @@ internal class LibraryMediaScanPanel(
                 if (scope != ScanScope.MEDIA) lastLibraryAt = stamp
                 if (scope != ScanScope.LIBRARY) lastMediaAt = stamp
                 result = snapshot
+                val current = if (requestedArea == "Library") snapshot.library else snapshot.media
+                if (!folderRead) {
+                    if (scope != ScanScope.MEDIA) pagers.getValue("Library").clear()
+                    if (scope != ScanScope.LIBRARY) pagers.getValue("Media").clear()
+                }
+                selectedResources.entries.removeAll { (_, item) -> !current.readable(item) }
+                if (selectAllAfter && current.complete && requestedPath in current.listedPaths)
+                    for (item in filtered(current.entries)) if (current.readable(item))
+                        selectedResources[item.fid] = item
+                selecting = selectedResources.isNotEmpty()
                 onScan(snapshot)
                 if (scope != ScanScope.LIBRARY) onMediaAreaScanned(scanned.media)
                 displaySnapshot(snapshot)
                 val complete = (scope == ScanScope.LIBRARY && scanned.library.complete) ||
                     (scope == ScanScope.MEDIA && scanned.media.complete) || snapshot.jointlyScanned
-                status.text = if (complete) "" else "扫描未完成"
-                status.visibility = if (complete) View.GONE else View.VISIBLE
+                status.text = if (folderRead) current.message else if (complete) "" else "扫描未完成"
+                status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
                 onBusyChanged(false)
             }
         }.start()
@@ -468,7 +525,7 @@ internal class LibraryMediaScanPanel(
         val at = time?.let {
             SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(it))
         } ?: "会话快照"
-        return (if (area.complete) "完整" else "不完整") +
+        return (if (area.complete && area.recursive) "完整" else if (area.complete) "局部" else "不完整") +
             " · 扫描于 " + at + "（会话快照） · " + area.folders +
             " 文件夹 · " + area.files + " 文件 · " + area.message
     }
@@ -478,22 +535,26 @@ internal class LibraryMediaScanPanel(
         when (which) {
             "Library" -> {
                 val entries = filtered(current.library.entries)
-                val end = minOf(shownLibrary + pageSize, entries.size)
+                val end = if (workbenchMode && !current.library.recursive && searchField.text.isNullOrBlank())
+                    entries.size else minOf(shownLibrary + pageSize, entries.size)
                 for (i in shownLibrary until end)
                     addItem(if (workbenchMode) browserRows else libRows, entries[i])
                 shownLibrary = end
                 if (workbenchMode) browserMore.visibility =
-                    if (activeArea == "Library" && end < entries.size) View.VISIBLE else View.GONE
+                    if (activeArea == "Library" && (end < entries.size ||
+                        (!current.library.recursive && pager().more(browsingFolder)))) View.VISIBLE else View.GONE
                 else moreLib.visibility = if (end < entries.size) View.VISIBLE else View.GONE
             }
             "Media" -> {
                 val entries = filtered(current.media.entries)
-                val end = minOf(shownMedia + pageSize, entries.size)
+                val end = if (workbenchMode && !current.media.recursive && searchField.text.isNullOrBlank())
+                    entries.size else minOf(shownMedia + pageSize, entries.size)
                 for (i in shownMedia until end)
                     addItem(if (workbenchMode) browserRows else medRows, entries[i])
                 shownMedia = end
                 if (workbenchMode) browserMore.visibility =
-                    if (activeArea == "Media" && end < entries.size) View.VISIBLE else View.GONE
+                    if (activeArea == "Media" && (end < entries.size ||
+                        (!current.media.recursive && pager().more(browsingFolder)))) View.VISIBLE else View.GONE
                 else moreMed.visibility = if (end < entries.size) View.VISIBLE else View.GONE
             }
             "Preview" -> {
@@ -591,12 +652,12 @@ internal class LibraryMediaScanPanel(
                 if (scanning || disposed) return@setOnClickListener
                 browsingFolder = item.path
                 searchField.setText("")
-                displayRows()
+                loadBrowsingFolder()
             }
-        } else if (item.area == "Library" && result?.library?.complete == true) {
+        } else if (item.area == "Library" && result?.library?.readable(item) == true) {
             row.isClickable = true
             row.setOnClickListener { if (!scanning) onLibraryFileTap(item) }
-        } else if (item.area == "Media" && result?.media?.complete == true) {
+        } else if (item.area == "Media" && result?.media?.readable(item) == true) {
             row.isClickable = true
             row.setOnClickListener { if (!scanning) onMediaFileTap(item) }
         }

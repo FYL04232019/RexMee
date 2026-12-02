@@ -31,7 +31,7 @@ for x in [
     assert x in main,x
 for x in [
     'private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit',
-    'fun toggleSelectAllCurrent()', 'private fun completeCurrentArea(): Boolean',
+    'fun toggleSelectAllCurrent()', 'private fun readableCurrentArea(): Boolean', 'private fun completeCurrentFolder(): Boolean',
     'current.all { selectedResources.containsKey(it.fid) }',
     'selectedResources.remove(item.fid)', 'selectedResources[item.fid] = item',
     'onSelectionChanged(selecting, selectedResources.size, allCurrent, activeArea)',

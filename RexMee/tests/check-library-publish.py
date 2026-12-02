@@ -9,7 +9,7 @@ main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 probe=(r/'app/src/main/java/com/rexmee/app/core/QuarkMoveProbe.kt').read_text()
 build=(r/'app/build.gradle.kts').read_text()
 workflow=(r.parent/'.github/workflows/build.yml').read_text()
-for s in ['snapshot.library.complete && snapshot.media.complete',
+for s in ['snapshot.coversOperation(source, target)',
           'source.area == "Library" && !source.folder',
           'target.area == "Media" && target.folder',
           'source.path == pathOf(from)', 'target.path == pathOf(to)',

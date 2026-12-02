@@ -8,7 +8,9 @@ auto=(r/"app/src/main/java/com/rexmee/app/core/MediaAutoOrganize.kt").read_text(
 build=(r/"app/build.gradle.kts").read_text()
 workflow=(r.parent/".github/workflows/build.yml").read_text()
 for token in [
-    'private fun completeCurrentArea(): Boolean',
+    'private fun readableCurrentArea(): Boolean',
+    'private fun completeCurrentFolder(): Boolean',
+    'currentArea()?.readable(item) != true',
     'private fun toggleSelected(item: ScannedCloudItem)',
     'selectedResources[item.fid] = item',
     'selecting = selectedResources.isNotEmpty()',
