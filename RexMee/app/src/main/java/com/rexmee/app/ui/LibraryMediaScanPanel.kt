@@ -78,9 +78,12 @@ internal class LibraryMediaScanPanel(
     private val browserPath = ui.caption("/Library")
     private val browserEmpty = ui.caption("").apply { visibility = View.GONE }
     private val browserMore = ui.action("加载更多") {
-        if (cloudFolder == browsingFolder && cloudMore && searchField.text.isNullOrBlank())
+        val area = if (activeArea == "Library") result?.library else result?.media
+        val count = filtered(area?.entries.orEmpty()).size
+        val shown = if (activeArea == "Library") shownLibrary else shownMedia
+        if (shown < count) more(activeArea)
+        else if (cloudFolder == browsingFolder && cloudMore && searchField.text.isNullOrBlank())
             loadCloudPage()
-        else more(activeArea)
     }
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val status = ui.caption("").apply { visibility = View.GONE }
@@ -477,7 +480,7 @@ internal class LibraryMediaScanPanel(
             (if (searchField.text.toString().isNotBlank()) " · 搜索全部目录" else "")
         more(activeArea)
         if (cloudFolder == browsingFolder && searchField.text.isNullOrBlank())
-            browserMore.visibility = if (cloudMore) View.VISIBLE else View.GONE
+            browserMore.visibility = if (cloudMore || shownLibrary < filtered(result?.library?.entries.orEmpty()).size && activeArea == "Library" || shownMedia < filtered(result?.media?.entries.orEmpty()).size && activeArea == "Media") View.VISIBLE else View.GONE
         updateEmptyState(filtered(area?.entries.orEmpty()).size, area?.complete == true)
         // Refresh the top select-all state when the breadcrumb changes folders.
         updateSelectionBar()
