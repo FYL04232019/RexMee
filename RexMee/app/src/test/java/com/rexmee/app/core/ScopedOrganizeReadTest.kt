@@ -1,0 +1,112 @@
+package com.rexmee.app.core
+
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Fake read transport records actual requests; unrelated folders must never be opened. */
+class ScopedOrganizeReadTest {
+    private fun folder(id: String, name: String) =
+        QuarkDriveEntry(id, name, true, null, null)
+    private fun file(id: String, name: String) =
+        QuarkDriveEntry(id, name, false, 42L, null)
+    private fun ok(vararg entries: QuarkDriveEntry) =
+        QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ, entries.toList(), entries.size)
+
+    @Test fun openAreaThenKnownFidDirectoryDoesNotTraverseSiblings() {
+        val calls = mutableListOf<Pair<String, Int>>()
+        val reader: (String, Int, String?, String?) -> QuarkDrivePage = { fid, page, _, _ ->
+            calls.add(fid to page)
+            when (fid) {
+                "0" -> ok(folder("library", "Library"), folder("media", "Media"))
+                "media" -> ok(folder("movies", "Movies"), folder("unrelated", "Other"))
+                "movies" -> ok(folder("work", "Film"))
+                "work" -> ok(file("video", "Film.mkv"))
+                else -> error("Unexpected GET " + fid)
+            }
+        }
+        val root = QuarkDualLibraryScanner.browseFolder("Media", "/Media",
+            null, null, null, { false }, reader)
+        assertTrue(root.message, root.complete)
+        assertFalse(root.recursive)
+        assertEquals(setOf("/Media"), root.listedPaths)
+        assertEquals(listOf("0" to 1, "media" to 1), calls)
+        calls.clear()
+        val movies = QuarkDualLibraryScanner.browseFolder("Media", "/Media/Movies",
+            root, null, null, { false }, reader)
+        assertTrue(movies.message, movies.complete)
+        assertEquals(listOf("movies" to 1), calls)
+        assertTrue(movies.listedPaths.contains("/Media"))
+        calls.clear()
+        val work = QuarkDualLibraryScanner.browseFolder("Media", "/Media/Movies/Film",
+            movies, null, null, { false }, reader)
+        assertTrue(work.message, work.complete)
+        assertEquals(listOf("work" to 1), calls)
+        assertEquals("/Media/Movies/Film/Film.mkv",
+            work.entries.single { it.fid == "video" }.path)
+        assertFalse(MediaInventoryAuditor.audit(work).complete)
+    }
+
+    @Test fun selectedSourceAndOptionalDestinationDoNotOpenUnrelatedFolders() {
+        val calls = mutableListOf<String>()
+        val reader: (String, Int, String?, String?) -> QuarkDrivePage = { fid, _, _, _ ->
+            calls.add(fid)
+            when (fid) {
+                "0" -> ok(folder("media", "Media"), folder("library", "Library"))
+                "media" -> ok(folder("source", "Inbox"), folder("movies", "Movies"),
+                    folder("broken", "Unrelated"))
+                "source" -> ok(file("video", "Film.mkv"), file("subtitle", "Film.srt"))
+                "movies" -> ok(folder("existing", "Other Film"))
+                else -> error("Unexpected GET " + fid)
+            }
+        }
+        val result = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media/Inbox"),
+            setOf("/Media/Movies/Film (2008) {tmdb-123}"), null, null, reader = reader)
+        assertTrue(result.message, result.complete)
+        assertFalse(result.recursive)
+        assertEquals(setOf("0", "media", "source", "movies"), calls.toSet())
+        assertEquals(calls.size, calls.distinct().size)
+        assertTrue(result.entries.any { it.fid == "video" })
+        assertTrue(result.entries.any { it.fid == "subtitle" })
+    }
+
+    @Test fun onlySelectedSubtreeIsRecursedAndNetworkFailureRetriesSamePage() {
+        val calls = mutableListOf<Pair<String, Int>>()
+        var retries = 0
+        val reader: (String, Int, String?, String?) -> QuarkDrivePage = { fid, page, _, _ ->
+            calls.add(fid to page)
+            when (fid) {
+                "0" -> ok(folder("media", "Media"))
+                "media" -> ok(folder("selected", "Selected"), folder("unrelated", "Other"))
+                "selected" -> if (page == 1)
+                    QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ,
+                        listOf(file("v1", "One.mkv")), 2, true)
+                else if (retries++ == 0) QuarkDrivePage(QuarkWebReadStatus.NETWORK_FAILURE)
+                else ok(file("v2", "Two.mkv")).copy(total = 2)
+                else -> error("Unexpected GET " + fid)
+            }
+        }
+        val result = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media"), emptySet(),
+            null, null, reader = reader, descend = setOf("/Media/Selected"))
+        assertTrue(result.message, result.complete)
+        assertEquals(listOf("0" to 1, "media" to 1,
+            "selected" to 1, "selected" to 2, "selected" to 2), calls)
+        assertEquals(setOf("v1", "v2"), result.entries.filterNot { it.folder }.map { it.fid }.toSet())
+    }
+
+    @Test fun actualUnreadableDirectoryIsReportedWithoutClaimingComplete() {
+        val reader: (String, Int, String?, String?) -> QuarkDrivePage = { fid, _, _, _ ->
+            when (fid) {
+                "0" -> ok(folder("media", "Media"))
+                "media" -> ok(folder("broken", "Broken"))
+                "broken" -> QuarkDrivePage(QuarkWebReadStatus.NETWORK_FAILURE)
+                else -> error("Unexpected GET " + fid)
+            }
+        }
+        val result = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media/Broken"),
+            emptySet(), null, null, reader = reader)
+        assertFalse(result.complete)
+        assertTrue(result.message.contains("/Media/Broken"))
+        assertTrue(result.message.contains("第 1 页"))
+        assertFalse(result.listedPaths.contains("/Media/Broken"))
+    }
+}
