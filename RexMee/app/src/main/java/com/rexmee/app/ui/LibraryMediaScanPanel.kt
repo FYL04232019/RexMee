@@ -67,13 +67,21 @@ internal class LibraryMediaScanPanel(
     private lateinit var mediaSection: LinearLayout
     private lateinit var reviewSection: LinearLayout
     private var browsingFolder = "/Library"
+    private var cloudPage = 1
+    private var cloudMore = false
+    private var cloudFolder = ""
+    private var cloudLoading = false
     private var selecting = false
     // Persist selection across folder navigation, never across a cloud rescan.
     private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()
     private val browserRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val browserPath = ui.caption("/Library")
     private val browserEmpty = ui.caption("").apply { visibility = View.GONE }
-    private val browserMore = ui.action("加载更多") { more(activeArea) }
+    private val browserMore = ui.action("加载更多") {
+        if (cloudFolder == browsingFolder && cloudMore && searchField.text.isNullOrBlank())
+            loadCloudPage()
+        else more(activeArea)
+    }
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val status = ui.caption("").apply { visibility = View.GONE }
     private val libraryButton = ui.action("扫描 Library") { start(ScanScope.LIBRARY) }
@@ -332,8 +340,8 @@ internal class LibraryMediaScanPanel(
             displayRows()
             return
         }
-        start(if (activeArea == "Library") ScanScope.LIBRARY else ScanScope.MEDIA,
-            folderRead = true)
+        if (force) cloudFolder = ""
+        loadCloudPage(reset = true)
     }
 
     fun scanActiveArea() {
@@ -345,11 +353,73 @@ internal class LibraryMediaScanPanel(
 
     fun openCurrentFolder() = loadBrowsingFolder()
 
+    private fun loadCloudPage(reset: Boolean = false) {
+        if (disposed || scanning || cloudLoading || activity.isFinishing || activity.isDestroyed) return
+        val areaName = activeArea
+        val path = browsingFolder
+        val prior = if (areaName == "Library") result?.library else result?.media
+        val fid = if (path == "/$areaName") prior?.rootFid
+            else prior?.entries?.singleOrNull { it.folder && it.path == path }?.fid
+        if (fid == null) {
+            start(if (areaName == "Library") ScanScope.LIBRARY else ScanScope.MEDIA,
+                folderRead = true)
+            return
+        }
+        val page = if (reset || cloudFolder != path) 1 else cloudPage
+        if (page > 1 && !cloudMore) return
+        val ticket = ++generation
+        cloudLoading = true
+        onBusyChanged(true)
+        browserMore.visibility = View.GONE
+        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+        val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val response = QuarkDriveBrowser.listFolder(fid, page, cookie, ua)
+            activity.runOnUiThread {
+                if (disposed || ticket != generation || activity.isFinishing || activity.isDestroyed)
+                    return@runOnUiThread
+                cloudLoading = false
+                onBusyChanged(false)
+                if (response.status != QuarkWebReadStatus.VERIFIED_READ) {
+                    status.text = "第 " + page + " 页读取失败：" + response.status
+                    status.visibility = View.VISIBLE
+                    cloudMore = true
+                    browserMore.visibility = View.VISIBLE
+                    return@runOnUiThread
+                }
+                val retained = if (page == 1) prior?.entries.orEmpty().filterNot {
+                    it.path.startsWith(path + "/")
+                } else prior?.entries.orEmpty()
+                val rows = response.entries.map {
+                    ScannedCloudItem(areaName, it.fid, fid, path + "/" + it.name,
+                        it.name, it.isDirectory, it.sizeBytes)
+                }
+                val updated = ScannedArea(areaName, prior?.rootFid,
+                    (retained + rows).distinctBy { it.fid }, true, "当前目录分页",
+                    recursive = false, listedPaths = prior?.listedPaths.orEmpty()
+                        .filterNot { page == 1 && (it == path || it.startsWith(path + "/")) }
+                        .toSet() + if (response.hasMore) emptySet() else setOf(path))
+                val previousPair = result
+                result = DualScanResult(
+                    if (areaName == "Library") updated else previousPair?.library ?: notScanned("Library"),
+                    if (areaName == "Media") updated else previousPair?.media ?: notScanned("Media"))
+                cloudFolder = path
+                cloudPage = page + 1
+                cloudMore = response.hasMore
+                status.visibility = View.GONE
+                displayRows()
+            }
+        }.start()
+    }
+
     fun scanBothAreas() { start(ScanScope.BOTH) }
 
     fun invalidateSnapshot() {
         if (disposed || scanning) return
         result = null
+        cloudFolder = ""
+        cloudMore = false
+        cloudPage = 1
         previews = emptyList()
         selectedResources.clear()
         selecting = false
@@ -379,6 +449,8 @@ internal class LibraryMediaScanPanel(
         browserPath.text = browsingFolder +
             (if (searchField.text.toString().isNotBlank()) " · 搜索全部目录" else "")
         more(activeArea)
+        if (cloudFolder == browsingFolder && searchField.text.isNullOrBlank())
+            browserMore.visibility = if (cloudMore) View.VISIBLE else View.GONE
         updateEmptyState(filtered(area?.entries.orEmpty()).size, area?.complete == true)
         // Refresh the top select-all state when the breadcrumb changes folders.
         updateSelectionBar()
