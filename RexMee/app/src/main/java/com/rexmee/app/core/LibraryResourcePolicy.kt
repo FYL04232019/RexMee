@@ -131,8 +131,8 @@ object LibraryResourcePolicy {
     }
 
     /**
-     * Requires a verified, complete Library snapshot and a fresh full live
-     * scan from the logged-in Quark account before changing local state.
+     * Requires a selected Library file and a fresh read of its actual parent
+     * from the logged-in Quark account before changing local state.
      * Must be called from a worker thread. No cloud mutation occurs.
      */
     fun change(ctx: Context, snapshot: DualScanResult, file: ScannedCloudItem,
@@ -149,9 +149,10 @@ object LibraryResourcePolicy {
                 clean.none { it.isISOControl() }, "请输入不超过 200 字的状态变更原因")
             deny(!cookie.isNullOrBlank() && !ua.isNullOrBlank(),
                 "网盘未登录，禁止仅凭旧扫描修改状态")
-            val fresh = QuarkDualLibraryScanner.scan(cookie, ua, { false }, {})
-            deny(fresh.library.complete && fresh.media.complete &&
-                fresh.library.entries.count {
+            val fresh = QuarkDualLibraryScanner.scanPaths("Library",
+                setOf(MediaDirectoryRules.parentPath(file.path)), emptySet(), cookie, ua)
+            deny(fresh.complete && fresh.rootFid == snapshot.library.rootFid &&
+                fresh.entries.count {
                     it.fid == file.fid && it.name == file.name &&
                         it.size == file.size && it.parentFid == file.parentFid &&
                         it.path == file.path && !it.folder
