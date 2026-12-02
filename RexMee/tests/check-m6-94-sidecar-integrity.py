@@ -16,7 +16,7 @@ assert 'it.name.equals(name, ignoreCase = true)' in up
 assert 'if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx) ||' in up
 assert '(!staged && QuarkSidecarReplacement.hasPending(ctx)))' in up
 assert 'QuarkSidecarReplacement.matchesStagedIntent(' in up
-assert 'if (fresh.rootFid != area.rootFid || fresh.entries != area.entries)' in up
+assert 'if (fresh.rootFid != area.rootFid || fresh.entries.count { it == folder } != 1 ||' in up
 assert '"补全完成 · 部分待补全"' in panel
 assert "MediaResultFormatter.compact(" in panel
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
