@@ -21,7 +21,7 @@ for s in [
     'fun prepare(', 'fun execute(', 'fun reconcile(', 'fun readyForPublication(',
     'snapshot.jointlyScanned && snapshot.library.complete && snapshot.media.complete',
     'LibraryResourcePolicy.requireRenameSafe(ctx, source)',
-    'QuarkDualLibraryScanner.scan(cookie, ua', 'actual.media.rootFid',
+    'QuarkDualLibraryScanner.scanPaths(', 'actual.media.rootFid',
     'QuarkMoveGate.monitor', 'putString(PENDING, record.toString()).commit()',
     'sendOnce', # deliberately not in production, exact one POST in post()
 ]:
