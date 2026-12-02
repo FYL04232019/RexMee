@@ -6,6 +6,7 @@ No GitHub API, Android SDK, credential, network access or additional runner.
 from __future__ import annotations
 
 import importlib.util
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -76,6 +77,20 @@ def main() -> None:
         should_fail(repo, "signed release inventory removed")
         release.write_text(original)
 
+        release.write_text(original.replace("      - 'docs/**'\n", "", 1))
+        should_fail(repo, "Release non-APK exclusions removed")
+        release.write_text(original.replace("      - 'docs/**'", "      - 'RexMee/**'", 1))
+        should_fail(repo, "Release ignores Android project")
+        release.write_text(original.replace("      - 'docs/**'", "      - 'plugins/**'", 1))
+        should_fail(repo, "Release ignores embedded plugins")
+        release.write_text(original.replace("      - 'docs/**'", "      - '.github/**'", 1))
+        should_fail(repo, "Release ignores its own packaging and signing workflow")
+        release.write_text(original.replace("  workflow_dispatch:\n", "", 1))
+        should_fail(repo, "manual Release dispatch removed")
+        release.write_text(original.replace("    paths-ignore:", "    paths:", 1))
+        should_fail(repo, "Release exclusion changed to inclusion")
+        release.write_text(original)
+
         validator = flows / policy.PR_WORKFLOW
         original = validator.read_text()
         validator.write_text(original.replace(".github/**", "docs/**", 1))
@@ -91,6 +106,45 @@ def main() -> None:
         should_fail(repo, "early regression gate removed")
         validator.write_text(original)
         assert not policy.validate(repo), "Mutations must not change clean fixture"
+
+    # Model the restricted GitHub glob subset used by RELEASE_IGNORE.
+    # '*' cannot cross '/', while '**' can. The policy above checks the actual YAML.
+    def ignored(path: str) -> bool:
+        for pattern in policy.RELEASE_IGNORE:
+            expression = re.escape(pattern).replace(r"\*\*", ".*").replace(r"\*", "[^/]*")
+            if re.fullmatch(expression, path):
+                return True
+        return False
+
+    def automatic_release(paths: list[str]) -> bool:
+        return any(not ignored(path) for path in paths)
+
+    non_apk = [
+        "docs/CI-LONG-TERM-GOVERNANCE.md", "docs/subdir/notes.md",
+        ".github/workflows/pr-full-validation.yml",
+        ".github/workflows/m6-106a-u3-validate.yml",
+        ".github/workflows/m6-107d-u4d-publish-public-feed.yml",
+        "RexMee/tests/ci-policy.py", "RexMee/tests/ci-policy-selftest.py",
+        "RexMee/tests/ci-run-monitor.py", "RexMee/tests/check-new-stage.py",
+        "RexMee/app/src/test/java/Test.kt", "RexMee/app/src/androidTest/java/Test.kt",
+    ]
+    apk_or_unknown = [
+        ".github/workflows/build.yml", ".github/actions/build/action.yml",
+        "RexMee/app/src/main/java/App.kt", "RexMee/app/src/main/AndroidManifest.xml",
+        "RexMee/app/src/main/assets/README.md", "RexMee/app/src/main/res/values/strings.xml",
+        "RexMee/app/build.gradle.kts", "RexMee/build.gradle.kts",
+        "RexMee/settings.gradle.kts", "RexMee/gradle.properties",
+        "RexMee/gradle/libs.versions.toml", "plugins/catalog-v1.json",
+        "plugins/sites/example.rxp", "plugins/README.md",
+        "RexMee/tests/build-u4a-catalog.py", "RexMee/tests/fixtures/plugin.rxp",
+        "RexMee/tools/RexMeePluginFeedSigner.java", "tools/new-build-input.sh",
+        "unclassified/new-input.dat",
+    ]
+    assert not automatic_release(non_apk)
+    for path in apk_or_unknown:
+        assert automatic_release([path]), path
+        assert automatic_release(non_apk + [path]), path
+    print("PASS: Release path exclusions, mixed changes, unknown inputs and embedded plugin coverage")
 
     valid = [
         {"event": "pull_request", "name": monitor.CANONICAL},

@@ -4,6 +4,18 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Only proven non-APK inputs are excluded. Unknown files still build.
+    paths-ignore:
+      - 'docs/**'
+      - '.github/workflows/pr-full-validation.yml'
+      - '.github/workflows/*-validate.yml'
+      - '.github/workflows/m6-107d-u4d-publish-public-feed.yml'
+      - 'RexMee/tests/ci-policy.py'
+      - 'RexMee/tests/ci-policy-selftest.py'
+      - 'RexMee/tests/ci-run-monitor.py'
+      - 'RexMee/tests/check-*.py'
+      - 'RexMee/app/src/test/**'
+      - 'RexMee/app/src/androidTest/**'
 
 permissions:
   contents: write
