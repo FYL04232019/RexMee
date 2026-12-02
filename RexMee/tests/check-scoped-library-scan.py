@@ -42,8 +42,8 @@ assert "QuarkDualLibraryScanner.scanOperation(file, candidate" in pubui
 assert "operationScoped: Boolean = false" in scanner
 assert "if (!operationScoped" in scanner
 assert "movieMatch.selectSource(item)" in pubui
-assert "if (!current.library.complete ||" in care
-assert "deny(snapshot.library.complete &&" in policy
+assert "if (!current.library.readable(file) ||" in care
+assert "deny(snapshot.library.readable(file)," in policy
 assert "val fresh = QuarkDualLibraryScanner.scanPaths(\"Library\"," in policy
 assert "deny(fresh.complete && fresh.rootFid == snapshot.library.rootFid" in policy
 import re
