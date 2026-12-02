@@ -19,8 +19,15 @@ data class ScannedArea(
     val complete: Boolean,
     val message: String,
     val recursive: Boolean = true,
-    val listedPaths: Set<String> = emptySet()
+    val listedPaths: Set<String> = emptySet(),
+    // A successful first page is readable without claiming all pages were read.
+    val browsedPaths: Set<String> = emptySet()
 ) {
+    fun readable(item: ScannedCloudItem): Boolean = item.area == name &&
+        entries.count { it.fid == item.fid } == 1 && item in entries &&
+        ((complete && recursive) || MediaDirectoryRules.parentPath(item.path) in listedPaths ||
+            MediaDirectoryRules.parentPath(item.path) in browsedPaths)
+
     val folders: Int get() = entries.count { it.folder }
     val files: Int get() = entries.count { !it.folder }
 }
