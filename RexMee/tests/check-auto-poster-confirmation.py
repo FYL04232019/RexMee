@@ -27,7 +27,7 @@ for token in ['private fun showCandidates(', 'posterRows.addRow(',
     assert token in manual, token
 for token in [
     'candidatePosterRows.addRow(body, movie, item.year,',
-    'showAutoPosterConfirmation(preview, selectedTargets != null, token)',
+    'showAutoPosterConfirmation(preview, selectedTargets != null, token,',
     'setTitle("预览审核")',
     'sourcePath = item.source.path', 'posterToken = token',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")',
