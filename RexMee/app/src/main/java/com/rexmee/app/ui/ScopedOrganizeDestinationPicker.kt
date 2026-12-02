@@ -2,7 +2,7 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import com.rexmee.app.core.MediaDirectoryRules
-import com.rexmee.app.core.QuarkDualLibraryScanner
+import com.rexmee.app.core.QuarkOrganizePager
 import com.rexmee.app.core.ScannedArea
 import com.rexmee.app.core.ScannedCloudItem
 
@@ -18,30 +18,28 @@ internal class ScopedOrganizeDestinationPicker(
     private val onError: (String) -> Unit,
     private val selected: (ScannedCloudItem) -> Unit
 ) {
-    private var cache: ScannedArea? = null
+    private val pager = QuarkOrganizePager(area)
     private val rootPath = "/$area"
 
     fun open() = browse(rootPath)
 
-    private fun browse(path: String) {
+    private fun browse(path: String, nextPage: Boolean = false) {
         if (!valid()) return
-        val existing = cache
-        if (existing?.complete == true && path in existing.listedPaths) {
-            display(path, existing)
+        if (!nextPage && pager.cached(path)) {
+            display(path, pager.snapshot(path))
             return
         }
         busy(true)
         Thread {
             val result = runCatching {
-                QuarkDualLibraryScanner.browseFolder(area, path, existing,
-                    cookie, agent, { Thread.currentThread().isInterrupted })
+                pager.load(path, cookie, agent, { Thread.currentThread().isInterrupted })
             }
             activity.runOnUiThread {
                 if (!valid()) return@runOnUiThread
                 busy(false)
                 result.fold(onSuccess = {
-                    if (!it.complete) onError(it.message)
-                    else { cache = it; display(path, it) }
+                    if (it.message.isNotEmpty()) onError(it.message)
+                    if (pager.cached(path)) display(path, it)
                 }, onFailure = { onError(it.message ?: "目录读取失败") })
             }
         }.start()
@@ -67,6 +65,7 @@ internal class ScopedOrganizeDestinationPicker(
             .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }) {
             option(folder.name + " ›") { browse(folder.path) }
         }
+        if (pager.more(path)) option("加载更多") { browse(path, nextPage = true) }
         if (labels.isEmpty()) {
             onError("当前目录没有可选目标")
             return
