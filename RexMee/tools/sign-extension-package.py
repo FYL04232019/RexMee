@@ -82,17 +82,46 @@ def read_payload(source):
     require(isinstance(manifest.get("version"), str) and
             re.fullmatch(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}", manifest["version"]),
             "Invalid plugin version")
+    require(set(manifest) == {"packageType", "formatVersion", "id", "name", "version",
+                              "hostApi", "publisherKeyId", "runtime", "capabilities", "permissions"},
+            "Unexpected manifest fields")
+    name = manifest["name"]
+    require(isinstance(name, str) and name.strip() and
+            len(name.encode("utf-16-le")) <= 120 and
+            not any(ord(c) <= 31 or 127 <= ord(c) <= 159 for c in name),
+            "Invalid plugin name")
+    host = manifest["hostApi"]
+    require(isinstance(host, dict) and set(host) == {"min", "max"} and
+            type(host["min"]) is int and type(host["max"]) is int and
+            1 <= host["min"] <= 1 <= host["max"] <= 10000, "Host API 1 incompatible")
+    caps = manifest["capabilities"]
+    require(isinstance(caps, list) and 1 <= len(caps) <= 32, "Invalid capabilities")
+    ids = set()
+    for cap in caps:
+        require(isinstance(cap, dict) and set(cap) == {"id", "version", "entry"} and
+                isinstance(cap["id"], str) and len(cap["id"]) <= 96 and
+                re.fullmatch(r"[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){2,7}", cap["id"]) and
+                type(cap["version"]) is int and 1 <= cap["version"] <= 1000 and
+                isinstance(cap["entry"], str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", cap["entry"])
+                and cap["id"] not in ids, "Invalid capability contract")
+        ids.add(cap["id"])
+    permissions = manifest["permissions"]
+    require(isinstance(permissions, dict) and set(permissions) == {"networkDomains", "mediaBytes", "cloudWrite"}
+            and permissions["networkDomains"] == [] and permissions["mediaBytes"] is False
+            and permissions["cloudWrite"] is False, "Unsupported permissions")
     runtime = manifest.get("runtime")
     require(isinstance(runtime, dict), "Invalid runtime")
     if runtime.get("type") == "declarative":
-        require(runtime.get("rulesPath") in files and RULE.fullmatch(runtime["rulesPath"])
+        require(set(runtime) == {"type", "rulesPath"} and isinstance(runtime.get("rulesPath"), str)
+                and runtime["rulesPath"] in files and RULE.fullmatch(runtime["rulesPath"])
                 and "modules/main.wasm" not in files, "Invalid declarative payload")
         for name, data in files.items():
             if RULE.fullmatch(name):
                 require(isinstance(strict_json(data), dict), "Invalid rule JSON")
     elif runtime.get("type") == "wasm":
         module = files.get("modules/main.wasm", b"")
-        require(runtime.get("modulePath") == "modules/main.wasm"
+        require(set(runtime) == {"type", "modulePath"} and runtime.get("modulePath") == "modules/main.wasm"
+                and caps == [{"id": "compute.i32.binary", "version": 1, "entry": "add"}]
                 and set(files) == {"manifest.json", "modules/main.wasm"}
                 and 8 <= len(module) <= 8192 and module[:8] == b"\x00asm\x01\x00\x00\x00",
                 "Invalid Wasm payload")
@@ -168,8 +197,7 @@ def main():
         report = sign_package(args.input, args.key, args.expected_publisher, args.output)
     except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile,
             RuntimeError, subprocess.SubprocessError) as exc:
-        # ValueError diagnostics are our fixed messages, or parser diagnostics;
-        # do not echo input/secret material, filenames or underlying stderr.
+        # Do not echo input/secret material, filenames or underlying stderr.
         print("ERROR: signing rejected (" + type(exc).__name__ + ")", file=__import__("sys").stderr)
         return 1
     print(json.dumps(report, sort_keys=True))
