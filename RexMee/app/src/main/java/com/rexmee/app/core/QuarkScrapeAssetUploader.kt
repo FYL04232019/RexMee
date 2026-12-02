@@ -203,10 +203,10 @@ internal object QuarkScrapeAssetUploader {
         return OssSignature(auth, now)
     }
 
-    private fun snapshot(cookie: String?, agent: String?): ScannedArea {
-        val media = QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,
-            cookie, agent, { false }, {}).media
-        check(media.complete && !media.rootFid.isNullOrBlank()) { "Media GET 不完整" }
+    private fun snapshot(folderPath: String, cookie: String?, agent: String?): ScannedArea {
+        val media = QuarkDualLibraryScanner.scanPaths("Media", setOf(folderPath),
+            emptySet(), cookie, agent)
+        check(media.complete && !media.rootFid.isNullOrBlank()) { media.message }
         return media
     }
     /** GET-only pending upload reconciliation; no repeat POST or blind unlock. */
@@ -215,7 +215,7 @@ internal object QuarkScrapeAssetUploader {
         val stage = record.optString("stage").ifBlank { "旧版记录（阶段未知）" }
         val path = record.optString("path")
         return try {
-            val media = snapshot(cookie, agent)
+            val media = snapshot(MediaDirectoryRules.parentPath(record.getString("path")), cookie, agent)
             check(media.rootFid == record.getString("root")) {
                 "Media 根目录身份发生变化"
             }
@@ -313,7 +313,7 @@ internal object QuarkScrapeAssetUploader {
 
     private fun legacyMissingInCompleteGet(record: JSONObject,
                                            cookie: String?, agent: String?): String {
-        val media = snapshot(cookie, agent) // requires complete, authoritative full GET
+        val media = snapshot(MediaDirectoryRules.parentPath(record.getString("path")), cookie, agent) // complete target-directory GET
         check(media.rootFid == record.getString("root")) {
             "Media 根目录已变化，不允许解除旧记录"
         }
@@ -465,10 +465,12 @@ internal object QuarkScrapeAssetUploader {
             area.entries.any { it.parentFid == folder.fid &&
                 it.name.equals(name, ignoreCase = true) })
             return ScrapeUploadResult(false, "目标作品目录不存在或已有同名资料")
-        val fresh = try { snapshot(cookie, agent) } catch (e: Exception) {
+        val fresh = try { snapshot(folder.path, cookie, agent) } catch (e: Exception) {
             return ScrapeUploadResult(false, "Media 无法完整核对：" + e.message)
         }
-        if (fresh.rootFid != area.rootFid || fresh.entries != area.entries)
+        if (fresh.rootFid != area.rootFid || fresh.entries.count { it == folder } != 1 ||
+            fresh.entries.filter { it.parentFid == folder.fid }.toSet() !=
+                area.entries.filter { it.parentFid == folder.fid }.toSet())
             return ScrapeUploadResult(false, "网盘状态已变化，请重新扫描")
         val record = JSONObject().put("root", area.rootFid)
             .put("parent", folder.fid).put("name", name)
