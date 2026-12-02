@@ -87,8 +87,9 @@ internal object MediaAutoOrganize {
         progress: (String) -> Unit,
         selectedResources: List<ScannedCloudItem>? = null
     ): MediaAutoPreview {
-        require(media.name == "Media" && media.complete && media.rootFid != null) {
-            "必须先完成 Media 全量只读扫描"
+        require(media.name == "Media" && media.complete && media.rootFid != null &&
+            (selectedResources != null || media.recursive)) {
+            "必须完整读取本次整理范围"
         }
         val bindings = MediaMovieBindingStore(ctx)
         // Null preserves the existing M6-34 all-Media preview unchanged.
@@ -185,7 +186,7 @@ internal object MediaAutoOrganize {
 
     /**
      * Requires prior explicit batch approval. Every step is prepared against a
-     * new complete GET scan; executeMovie itself performs another fresh GET and
+     * fresh operation-scoped GET; executeMovie itself revalidates the involved directories and
      * verifies the single write before we may continue.
      */
     fun run(
