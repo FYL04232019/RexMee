@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkCloudSearch
 import com.rexmee.app.core.QuarkDriveBrowser
+import com.rexmee.app.core.QuarkPagedListing
 import com.rexmee.app.core.QuarkDriveEntry
 import com.rexmee.app.core.QuarkMediaStreamLink
 import com.rexmee.app.core.QuarkWebReadStatus
@@ -43,13 +44,13 @@ internal class QuarkNativeBrowserPanel(
 ) {
     private data class Folder(val fid: String, val title: String)
     private val stack = mutableListOf(Folder("0", "根目录"))
-    private val entries = mutableListOf<QuarkDriveEntry>()
+    private val listing = QuarkPagedListing()
+    private val entries get() = listing.entries
     private var generation = 0
     private var disposed = false
     private var loading = false
-    private var nextPage = 1
-    private var hasMore = false
-    private var total: Int? = null
+    private val nextPage get() = listing.nextPage
+    private val hasMore get() = listing.hasMore
     private val dates = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
     private var searchExpanded = false
     private var activeQuery: String? = null
@@ -347,10 +348,7 @@ internal class QuarkNativeBrowserPanel(
     private fun reload() {
         generation++
         loading = false
-        entries.clear()
-        nextPage = 1
-        total = null
-        hasMore = false
+        listing.reset()
         items.removeAllViews()
         status.text = ""
         status.visibility = View.GONE
@@ -381,22 +379,15 @@ internal class QuarkNativeBrowserPanel(
         status.visibility = View.GONE
         updateControls()
         Thread {
-            val result = if (query == null) QuarkDriveBrowser.listFolder(fid, page, cookie, ua)
-                else QuarkCloudSearch.search(query, page, cookie, ua)
+            val result = QuarkPagedListing.read(fid, page, cookie, ua, query)
             activity.runOnUiThread {
                 if (disposed || ticket != generation || activity.isFinishing || activity.isDestroyed) {
                     return@runOnUiThread
                 }
                 loading = false
                 if (result.status == QuarkWebReadStatus.VERIFIED_READ) {
-                    val known = entries.mapTo(HashSet<String>()) { it.fid }
-                    for (entry in result.entries) {
-                        if (known.add(entry.fid)) entries.add(entry)
-                    }
+                    listing.accept(page, result)
                     renderEntries()
-                    total = result.total ?: total
-                    nextPage = page + 1
-                    hasMore = result.hasMore
                     // No success or empty-folder explanatory copy.
                     status.visibility = View.GONE
                 } else {
@@ -417,7 +408,6 @@ internal class QuarkNativeBrowserPanel(
                             "网络请求失败，请点击刷新。"
                         QuarkWebReadStatus.VERIFIED_READ -> "读取完成"
                     }
-                    hasMore = page > 1
                     status.visibility = View.VISIBLE
                 }
                 updateControls()
