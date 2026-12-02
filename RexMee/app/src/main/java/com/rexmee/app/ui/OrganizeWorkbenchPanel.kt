@@ -571,6 +571,7 @@ internal class OrganizeWorkbenchPanel(
         selected = null
         operation = Operation.NONE
         showActivePanel()
+        scanner.openCurrentFolder()
     }
 
     private fun showSelectedActions() {
@@ -591,7 +592,7 @@ internal class OrganizeWorkbenchPanel(
                 option("清理空目录") { previewEmptyFolders() }
             }
             option("刷新当前目录") { scanCurrent() }
-            option("扫描全部（跨库操作前）") { scanBoth() }
+            option("扫描全部（只读）") { scanBoth() }
         } else {
             option("详情") { showResourceInfo(file) }
             if (MediaDirectoryRules.video(file.name))
@@ -1388,7 +1389,10 @@ internal class OrganizeWorkbenchPanel(
                         MediaResultFormatter.hasIssue(details) -> "整理完成 · 部分待补全"
                         else -> "整理完成"
                     })
-                    .setMessage(report).setPositiveButton("确定", null).show()
+                    .setMessage(report).setPositiveButton("确定") { _, _ ->
+                        if (!disposed && !atHome && operation == Operation.NONE)
+                            scanner.openCurrentFolder()
+                    }.show()
             }
         }.start()
     }
@@ -1429,10 +1433,10 @@ internal class OrganizeWorkbenchPanel(
             else -> {}
         }
         status.text = when (next) {
-            Operation.PUBLISH -> "上架：核对 TMDB、目标及权限。实际移动前需要扫描全部。"
+            Operation.PUBLISH -> "上架：选择目标目录，核对来源和目标。"
             Operation.CARE -> "保全／限制：修改前将重新核实真实资源。"
             Operation.ORGANIZE -> "整理：先确认 TMDB，再按顺序执行单文件操作。"
-            Operation.RETURN -> "下架：仅限 RexMee 已核实上架的资源；需扫描全部。"
+            Operation.RETURN -> "下架：选择回库目录，核对来源和目标。"
             else -> status.text.toString()
         }
         showActivePanel()
