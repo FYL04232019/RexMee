@@ -148,10 +148,8 @@ internal class LibraryPublishPanel(
     fun selectSource(item: ScannedCloudItem) {
         if (disposed || busy) return
         val snapshot = scanned ?: return
-        if (!snapshot.library.complete ||
-            item.folder || item.area != "Library" ||
-            item !in snapshot.library.entries) {
-            status.text = "来源不属于已完整读取的 Library 文件，请重新扫描。"
+        if (!snapshot.library.readable(item) || item.folder || item.area != "Library") {
+            status.text = "来源不属于已读取的 Library 文件，请刷新。"
             return
         }
         source = item
