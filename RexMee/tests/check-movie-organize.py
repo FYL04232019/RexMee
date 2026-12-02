@@ -19,7 +19,7 @@ build = (root/'app/build.gradle.kts').read_text()
 wf = (root.parent/'.github/workflows/build.yml').read_text()
 for s in [
     'fun prepare(', 'fun execute(', 'fun reconcile(', 'fun readyForPublication(',
-    'snapshot.jointlyScanned && snapshot.library.complete && snapshot.media.complete',
+    'snapshot.coversOperation(source, mediaParent)',
     'LibraryResourcePolicy.requireRenameSafe(ctx, source)',
     'QuarkDualLibraryScanner.scanPaths(', 'actual.media.rootFid',
     'QuarkMoveGate.monitor', 'putString(PENDING, record.toString()).commit()',
