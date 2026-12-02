@@ -31,8 +31,11 @@ internal object MediaScrapeExecution {
 
         val workPath = MediaDirectoryRules.MOVIES + "/" +
             MediaScrapeNaming.propose(item.source.name, item.title, item.year, item.tmdbId).folder
-        fun snapshot(): ScannedArea = QuarkDualLibraryScanner.scanPaths(
-            "Media", setOf(workPath), emptySet(), cookie, agent, cancelled)
+        fun snapshot(): ScannedArea {
+            progress("核验云端目录：" + workPath)
+            return QuarkDualLibraryScanner.scanPaths(
+                "Media", setOf(workPath), emptySet(), cookie, agent, cancelled)
+        }
 
         fun fail(reason: String): MediaScrapeOutcome {
             RexMeeDiagnostics.record("scrape", "stopped",
