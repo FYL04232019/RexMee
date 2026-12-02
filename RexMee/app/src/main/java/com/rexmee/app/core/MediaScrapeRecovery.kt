@@ -24,7 +24,7 @@ internal object MediaScrapeRecovery {
     private fun currentMovie(area: ScannedArea,
                              chosen: ScannedCloudItem): Pair<ScannedCloudItem, ScannedCloudItem> {
         require(area.complete && area.name == "Media" && !area.rootFid.isNullOrBlank()) {
-            "Media 全量 GET 不完整"
+            "作品目录 GET 不完整：" + area.message
         }
         val movie = area.entries.singleOrNull {
             !it.folder && it == chosen && MediaDirectoryRules.video(it.name)
@@ -44,8 +44,8 @@ internal object MediaScrapeRecovery {
     fun preview(ctx: Context, chosen: ScannedCloudItem, cookie: String?,
                 agent: String?, tmdbToken: String?): ScrapeResumePreview {
         require(!tmdbToken.isNullOrBlank()) { "请先在设置中配置 TMDB 凭据" }
-        val area = QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,
-            cookie, agent, { false }, {}).media
+        val area = QuarkDualLibraryScanner.scanPaths("Media",
+            setOf(MediaDirectoryRules.parentPath(chosen.path)), emptySet(), cookie, agent)
         val (movie, folder) = currentMovie(area, chosen)
         val identity = canonical.matchEntire(folder.name)
             ?: throw IllegalStateException("作品目录没有可核实的 TMDB 身份标签")
@@ -94,8 +94,8 @@ internal object MediaScrapeRecovery {
         if (QuarkScrapeAssetUploader.hasPending(ctx) ||
             QuarkMediaMaintainer.hasPending(ctx))
             return MediaScrapeOutcome(stoppedReason = "存在未决网盘操作，禁止补全")
-        val area = QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,
-            cookie, agent, cancelled, {}).media
+        val area = QuarkDualLibraryScanner.scanPaths("Media",
+            setOf(approved.folderPath), emptySet(), cookie, agent, cancelled)
         val (movie, folder) = try { currentMovie(area, approved.item.source) }
             catch (e: Exception) {
                 return MediaScrapeOutcome(stoppedReason =
