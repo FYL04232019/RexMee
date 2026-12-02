@@ -47,8 +47,8 @@ object QuarkMovieOrganizer {
 
     fun prepare(ctx: Context, snapshot: DualScanResult, source: ScannedCloudItem,
                 mediaParent: ScannedCloudItem): MovieOrganizePreparation {
-        check(snapshot.jointlyScanned && snapshot.library.complete && snapshot.media.complete,
-            "仅接受同一次完整扫描的双库结果")
+        check(snapshot.coversOperation(source, mediaParent),
+            "需要本次来源与目标目录的真实读取结果")
         return prepareVerified(ctx, snapshot, source, mediaParent)
     }
 
