@@ -42,8 +42,8 @@ assert "scanned?.jointlyScanned == true" in pubui
 assert "movieMatch.selectSource(item)" in pubui
 assert "if (!current.library.complete ||" in care
 assert "deny(snapshot.library.complete &&" in policy
-assert "val fresh = QuarkDualLibraryScanner.scan(cookie, ua, { false }, {})" in policy
-assert "deny(fresh.library.complete && fresh.media.complete" in policy
+assert "val fresh = QuarkDualLibraryScanner.scanPaths(\"Library\"," in policy
+assert "deny(fresh.complete && fresh.rootFid == snapshot.library.rootFid" in policy
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert version_match and int(version_match.group(1)) >= 84
