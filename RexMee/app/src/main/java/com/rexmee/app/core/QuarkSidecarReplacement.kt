@@ -53,10 +53,10 @@ internal object QuarkSidecarReplacement {
         }
     }
 
-    private fun snapshot(cookie: String?, agent: String?): ScannedArea {
-        val area = QuarkDualLibraryScanner.scanSelected(
-            ScanScope.MEDIA, cookie, agent, { false }, {}).media
-        check(area.complete && area.rootFid != null) { "Media GET 不完整" }
+    private fun snapshot(record: JSONObject, cookie: String?, agent: String?): ScannedArea {
+        val area = QuarkDualLibraryScanner.scanPaths("Media",
+            setOf(record.getString("folder")), emptySet(), cookie, agent)
+        check(area.complete && area.rootFid != null) { area.message }
         return area
     }
 
@@ -163,11 +163,11 @@ internal object QuarkSidecarReplacement {
         }
     }
 
-    private fun waitFor(cookie: String?, agent: String?,
+    private fun waitFor(record: JSONObject, cookie: String?, agent: String?,
                         expected: (ScannedArea) -> Boolean): Boolean {
         repeat(6) { attempt ->
             try {
-                if (expected(snapshot(cookie, agent))) return true
+                if (expected(snapshot(record, cookie, agent))) return true
             } catch (_: Exception) { }
             if (attempt < 5) try { Thread.sleep(800) }
             catch (_: InterruptedException) {
@@ -259,7 +259,7 @@ internal object QuarkSidecarReplacement {
                 prepared.first, prepared.second, cookie, agent, staged = true)
             if (!upload.verified) return ScrapeUploadResult(false,
                 "候选图片上传尚未核实，保留洗版记录：" + upload.message)
-            val fresh = snapshot(cookie, agent)
+            val fresh = snapshot(record, cookie, agent)
             checkArea(fresh, record)
             val staged = stageFile(fresh, record)
                 ?: return ScrapeUploadResult(false, "新图片已上传但暂未找到对应 FID，保留恢复记录")
@@ -277,7 +277,7 @@ internal object QuarkSidecarReplacement {
                        agent: String?, cancelled: () -> Boolean): ScrapeUploadResult {
         try {
             if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，保留恢复记录")
-            var area = snapshot(cookie, agent)
+            var area = snapshot(record, cookie, agent)
             checkArea(area, record)
             val stage = record.getString("stage")
             if (stage == "staged") {
@@ -290,13 +290,13 @@ internal object QuarkSidecarReplacement {
                 awaitTask(id, cookie, agent)
             }
             if (record.getString("stage") == "deleting_old") {
-                val absent = waitFor(cookie, agent) { updated ->
+                val absent = waitFor(record, cookie, agent) { updated ->
                     updated.rootFid == record.getString("root") &&
                         updated.entries.none { it.fid == record.getString("oldFid") }
                 }
                 if (!absent) return ScrapeUploadResult(false,
                     "原图删除结果尚未核实，保留恢复记录；不重复 DELETE")
-                area = snapshot(cookie, agent)
+                area = snapshot(record, cookie, agent)
                 checkArea(area, record)
                 check(find(area, record, staged = true) != null) { "新图片身份变化" }
                 check(area.entries.none { !it.folder &&
@@ -312,7 +312,7 @@ internal object QuarkSidecarReplacement {
                 awaitTask(id, cookie, agent)
             }
             if (record.getString("stage") == "renaming_new") {
-                val done = waitFor(cookie, agent) { updated ->
+                val done = waitFor(record, cookie, agent) { updated ->
                     updated.rootFid == record.getString("root") &&
                         updated.entries.none { it.fid == record.getString("oldFid") } &&
                         updated.entries.count { !it.folder &&
@@ -349,7 +349,7 @@ internal object QuarkSidecarReplacement {
             ?: return ScrapeUploadResult(false, "没有未决洗版")
         return try {
             val record = JSONObject(raw)
-            val area = snapshot(cookie, agent)
+            val area = snapshot(record, cookie, agent)
             checkArea(area, record)
             val stage = record.getString("stage")
             if (stage == "renaming_new" &&
@@ -386,7 +386,7 @@ internal object QuarkSidecarReplacement {
             val record = JSONObject(raw)
             if (QuarkScrapeAssetUploader.hasPending(ctx))
                 return ScrapeUploadResult(false, "先核实未决的候选图片上传")
-            val area = snapshot(cookie, agent)
+            val area = snapshot(record, cookie, agent)
             checkArea(area, record)
             when (record.getString("stage")) {
                 "uploading" -> {
@@ -423,7 +423,7 @@ internal object QuarkSidecarReplacement {
                 "已有实际云端洗版步骤，不可直接放弃"
             }
             repeat(2) {
-                val area = snapshot(cookie, agent)
+                val area = snapshot(record, cookie, agent)
                 checkArea(area, record)
                 check(find(area, record, false) != null) { "原图不完整" }
                 check(stageFile(area, record) == null) { "发现暂存新图，不可直接放弃" }
