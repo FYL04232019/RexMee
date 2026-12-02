@@ -1185,7 +1185,16 @@ internal class OrganizeWorkbenchPanel(
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.PREVIEW)
+        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
+            val targetPaths = preview.items.mapNotNull { item ->
+                runCatching { MediaDirectoryRules.MOVIES + "/" +
+                    MediaScrapeNaming.propose(item.source.name, item.title, item.year, item.tmdbId).folder
+                }.getOrNull()
+            }.toSet()
+            val targetInventory = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media"),
+                targetPaths, cookie, agent, { batchCancel || disposed })
             val enriched = preview.items.map { item ->
                 if (batchCancel || disposed || token.isNullOrBlank()) item
                 else {
@@ -1205,7 +1214,7 @@ internal class OrganizeWorkbenchPanel(
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(12), dp(6), dp(12), dp(8))
                 }
-                val snapshot = scanResult?.media
+                val snapshot = targetInventory.takeIf { it.complete }
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
                 val loadingArtworks = mutableSetOf<String>()
                 var reviewOpen = true
@@ -1238,7 +1247,8 @@ internal class OrganizeWorkbenchPanel(
                     val hasPoster = known.any { it.startsWith("poster.", true) }
                     val hasFanart = known.any { it.startsWith("fanart.", true) }
                     val hasNfo = known.any { it.equals("movie.nfo", true) }
-                    body.addView(ui.caption(
+                    if (snapshot == null) body.addView(ui.caption("目标资料将在执行时重新读取；当前未核实。"))
+                    else body.addView(ui.caption(
                         "封面：" + (if (hasPoster) "保留已有" else if (item.scrape?.posterUrl != null)
                             "从 TMDB 补全" else "无可用来源") +
                         " · 背景图：" + (if (hasFanart) "保留已有"
