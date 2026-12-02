@@ -138,7 +138,7 @@ internal class MediaReturnPanel(
     fun selectSource(file: ScannedCloudItem): Boolean {
         if (disposed || busy || !canReturn(file)) return false
         val snap = snapshot
-        if (snap?.media?.complete != true) {
+        if (snap?.media?.readable(file) != true) {
             status.text = "请读取所选 Media 文件所在目录。"
             refresh()
             return false
