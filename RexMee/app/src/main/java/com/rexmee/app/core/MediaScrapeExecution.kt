@@ -29,9 +29,10 @@ internal object MediaScrapeExecution {
             missing = listOf(item.source.name + "：TMDB 详情未能取得，资料待补全"),
             assetResults = listOf("封面、背景图、电影信息：未检查（未能取得 TMDB 资料）"))
 
-        fun snapshot(): ScannedArea = QuarkDualLibraryScanner.scanSelected(
-            ScanScope.MEDIA, cookie, agent, cancelled,
-            { message -> progress("核验云端目录：" + message) }).media
+        val workPath = MediaDirectoryRules.MOVIES + "/" +
+            MediaScrapeNaming.propose(item.source.name, item.title, item.year, item.tmdbId).folder
+        fun snapshot(): ScannedArea = QuarkDualLibraryScanner.scanPaths(
+            "Media", setOf(workPath), emptySet(), cookie, agent, cancelled)
 
         fun fail(reason: String): MediaScrapeOutcome {
             RexMeeDiagnostics.record("scrape", "stopped",
@@ -54,7 +55,7 @@ internal object MediaScrapeExecution {
             if (cancelled()) return fail("刮削已取消；已核实的文件保持原状")
             progress("核验 " + base + " 图片：" + item.source.name)
             val media = snapshot()
-            if (!media.complete) return fail("刮削前 Media 扫描不完整")
+            if (!media.complete) return fail("刮削作品目录读取失败：" + media.message)
             val owner = media.entries.singleOrNull {
                 !it.folder && it.fid == item.source.fid && it.size == item.source.size
             } ?: return fail("刮削时正片文件身份发生变化")
@@ -118,7 +119,7 @@ internal object MediaScrapeExecution {
         if (cancelled()) return fail("刮削已取消，NFO 尚未生成")
         progress("核验 movie.nfo：" + item.source.name)
         val media = snapshot()
-        if (!media.complete) return fail("NFO 前 Media 扫描不完整")
+        if (!media.complete) return fail("NFO 作品目录读取失败：" + media.message)
         val owner = media.entries.singleOrNull {
             !it.folder && it.fid == item.source.fid && it.size == item.source.size
         } ?: return fail("生成 NFO 前正片身份变化")
