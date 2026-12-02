@@ -16,7 +16,7 @@ for token in [
     'MediaAutoMovieQuery.rank(byId.values, hints)',
     'reviews.add(MediaAutoReview(file, hints,',
     'MediaNaming.episodeIdentity(file.name) == null',
-    'QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA,',
+    'QuarkMediaMaintainer.movieArea(',
     'file != item.source',
     'QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year)',
     'QuarkMediaMaintainer.executeMovie(ctx, area, file,',
