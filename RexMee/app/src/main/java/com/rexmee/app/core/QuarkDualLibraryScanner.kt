@@ -28,8 +28,21 @@ data class ScannedArea(
 data class DualScanResult(
     val library: ScannedArea,
     val media: ScannedArea,
-    val jointlyScanned: Boolean = false
-)
+    val jointlyScanned: Boolean = false,
+    // Fresh task-specific reads, never set on browsing caches or stitched snapshots.
+    val operationScoped: Boolean = false
+) {
+    fun coversOperation(source: ScannedCloudItem, target: ScannedCloudItem): Boolean {
+        if (jointlyScanned && library.complete && media.complete &&
+            library.recursive && media.recursive) return true
+        if (!operationScoped || !library.complete || !media.complete ||
+            source.area == target.area) return false
+        val from = if (source.area == "Library") library else media
+        val to = if (target.area == "Library") library else media
+        return MediaDirectoryRules.parentPath(source.path) in from.listedPaths &&
+            target.path in to.listedPaths
+    }
+}
 enum class ScanScope { LIBRARY, MEDIA, BOTH }
 data class ScanSuggestion(
     val original: String, val suggested: String?,
@@ -234,6 +247,21 @@ object QuarkDualLibraryScanner {
                     it == path || it.startsWith(path + "/")
                 }.toSet())
         }
+    }
+
+    /** Read source and chosen destination for one cross-library task, not whole libraries. */
+    internal fun scanOperation(
+        source: ScannedCloudItem, target: ScannedCloudItem, optionalTarget: Set<String>,
+        cookie: String?, ua: String?, cancelled: () -> Boolean = { false }
+    ): DualScanResult {
+        require(source.area in setOf("Library", "Media") &&
+            target.area in setOf("Library", "Media") && source.area != target.area)
+        val from = scanPaths(source.area, setOf(MediaDirectoryRules.parentPath(source.path)),
+            emptySet(), cookie, ua, cancelled)
+        val to = scanPaths(target.area, setOf(target.path), optionalTarget, cookie, ua, cancelled)
+        return if (source.area == "Library") DualScanResult(from, to,
+            operationScoped = from.complete && to.complete)
+        else DualScanResult(to, from, operationScoped = from.complete && to.complete)
     }
 
     private fun missing(name: String, message: String) =
