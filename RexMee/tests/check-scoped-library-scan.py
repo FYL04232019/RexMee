@@ -35,10 +35,12 @@ for needle in [
     "onScan(snapshot)", "onLibraryFileTap(item)",
 ]:
     assert needle in panel, needle
-assert "snapshot.jointlyScanned && snapshot.library.complete && snapshot.media.complete" in pub
-assert "snapshot.jointlyScanned && snapshot.library.complete && snapshot.media.complete" in ret
-assert "if (!scanned.jointlyScanned" in retui
-assert "scanned?.jointlyScanned == true" in pubui
+assert "snapshot.coversOperation(source, target)" in pub
+assert "snapshot.coversOperation(source, target)" in ret
+assert "QuarkDualLibraryScanner.scanOperation(file, candidate" in retui
+assert "QuarkDualLibraryScanner.scanOperation(file, candidate" in pubui
+assert "operationScoped: Boolean = false" in scanner
+assert "if (!operationScoped" in scanner
 assert "movieMatch.selectSource(item)" in pubui
 assert "if (!current.library.complete ||" in care
 assert "deny(snapshot.library.complete &&" in policy
