@@ -15,6 +15,7 @@ import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.PublishedResource
 import com.rexmee.app.core.QuarkLibraryPublisher
+import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.QuarkMediaReturner
 import com.rexmee.app.core.QuarkMoveProbe
 import com.rexmee.app.core.QuarkWebSessionReader
@@ -100,7 +101,7 @@ internal class MediaReturnPanel(
         list.removeAllViews()
         if (!scanned.jointlyScanned || !scanned.media.complete ||
             !scanned.library.complete) {
-            status.text = "请点击上方「扫描全部」取得同次双库扫描。"
+            status.text = "请选择当前 Media 文件，再选择回库目录。"
             refresh()
             return
         }
@@ -137,8 +138,8 @@ internal class MediaReturnPanel(
     fun selectSource(file: ScannedCloudItem): Boolean {
         if (disposed || busy || !canReturn(file)) return false
         val snap = snapshot
-        if (snap?.jointlyScanned != true || !snap.media.complete || !snap.library.complete) {
-            status.text = "下架前必须点击「扫描全部」取得同次双库结果；不会使用旧缓存授权移动。"
+        if (snap?.media?.complete != true) {
+            status.text = "请读取所选 Media 文件所在目录。"
             refresh()
             return false
         }
@@ -166,60 +167,47 @@ internal class MediaReturnPanel(
 
     private fun chooseTarget() {
         if (disposed || busy || selected == null) return
-        val snap = snapshot ?: return
-        if (!snap.library.complete || !snap.media.complete) return
-        val rootId = snap.library.rootFid ?: return
-        val root = ScannedCloudItem("Library", rootId, "0", "/Library", "Library", true, null)
-        val options = listOf(root) + snap.library.entries
-            .filter { it.folder && it.path.split('/').none { name ->
-                name == QuarkMoveProbe.FOLDER
-            }}.sortedBy { it.path.lowercase(java.util.Locale.ROOT) }
-        val wrapper = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
-        val filter = EditText(activity).apply {
-            hint = "搜索 Library 目录"
-            textSize = 14f
-            isSingleLine = true
-        }
-        val names = ArrayList<String>()
-        val matches = ArrayList<ScannedCloudItem>()
-        val adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1, names)
-        val entries = ListView(activity).apply { this.adapter = adapter }
-        fun update(query: String) {
-            names.clear()
-            matches.clear()
-            for (candidate in options) {
-                if (query.isBlank() || candidate.path.contains(query, ignoreCase = true)) {
-                    matches.add(candidate)
-                    names.add(candidate.path)
-                    if (matches.size >= 90) break
-                }
+        val file = source ?: return
+        val (cookie, ua) = session()
+        ScopedOrganizeDestinationPicker(activity, "Library", cookie, ua,
+            valid = { !disposed && source == file && !activity.isFinishing && !activity.isDestroyed },
+            busy = { setWriteBusy(it); refresh() },
+            allowed = { item -> item.path.split('/').none { it == QuarkMoveProbe.FOLDER } },
+            onError = { status.text = it; refresh() },
+            selected = { candidate -> loadTargetScope(file, candidate) }
+        ).open()
+    }
+
+    private fun loadTargetScope(file: ScannedCloudItem, candidate: ScannedCloudItem) {
+        if (disposed || busy || source != file) return
+        val ticket = ++generation
+        setWriteBusy(true)
+        val (cookie, ua) = session()
+        Thread {
+            val result = runCatching {
+                QuarkDualLibraryScanner.scanOperation(file, candidate, emptySet(), cookie, ua)
             }
-            adapter.notifyDataSetChanged()
-        }
-        filter.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                update(s?.toString().orEmpty())
+            activity.runOnUiThread {
+                if (disposed || generation != ticket || activity.isFinishing ||
+                    activity.isDestroyed) return@runOnUiThread
+                setWriteBusy(false)
+                result.fold(onSuccess = { fresh ->
+                    val targetMatches = if (candidate.path == "/Library")
+                        fresh.library.rootFid == candidate.fid
+                    else fresh.library.entries.any { it == candidate }
+                    if (!fresh.coversOperation(file, candidate) ||
+                        fresh.media.entries.none { it == file } || !targetMatches) {
+                        status.text = "来源或回库目录读取失败或已变化：" +
+                            fresh.media.message + "；" + fresh.library.message
+                    } else {
+                        snapshot = fresh
+                        target = candidate
+                        status.text = "已核对来源及回库目录。"
+                    }
+                }, onFailure = { status.text = it.message ?: "目录读取失败" })
+                refresh()
             }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-        wrapper.addView(filter, LinearLayout.LayoutParams(-1, dp(50)))
-        wrapper.addView(entries, LinearLayout.LayoutParams(-1, dp(370)))
-        val dialog = RexMeeAlertBuilder(activity)
-            .setTitle("选择真实 Library 回库目录")
-            .setView(wrapper)
-            .setNegativeButton("取消", null).create()
-        entries.setOnItemClickListener { _, _, index, _ ->
-            target = matches.getOrNull(index)
-            status.text = "已选择回库目录；云端操作前还会重新验证目录 ID 和目标冲突。"
-            refresh()
-            dialog.dismiss()
-        }
-        update("")
-        dialog.show()
+        }.start()
     }
 
     private fun prepare(): ReturnPlan? {
@@ -236,8 +224,7 @@ internal class MediaReturnPanel(
         selectedControls.visibility = if (selected == null) View.GONE else View.VISIBLE
         sourceText.text = "来源：" + (source?.path ?: "未选择")
         targetText.text = "回库目录：" + (target?.path ?: "未选择")
-        targetButton.isEnabled = !disposed && !busy && selected != null &&
-            snapshot?.library?.complete == true
+        targetButton.isEnabled = !disposed && !busy && selected != null
         returnButton.isEnabled = !disposed && !busy && prepare() != null &&
             !QuarkMediaReturner.hasPending(activity.applicationContext) &&
             !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
