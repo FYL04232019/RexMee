@@ -24,26 +24,90 @@ class ScopedOrganizeReadTest {
                 else -> error("Unexpected GET " + fid)
             }
         }
-        val root = QuarkDualLibraryScanner.browseFolder("Media", "/Media",
-            null, null, null, { false }, reader)
+        val pager = QuarkOrganizePager("Media")
+        val root = pager.load("/Media", null, null, { false }, reader = reader)
         assertTrue(root.message, root.complete)
         assertFalse(root.recursive)
         assertEquals(setOf("/Media"), root.listedPaths)
         assertEquals(listOf("0" to 1, "media" to 1), calls)
         calls.clear()
-        val movies = QuarkDualLibraryScanner.browseFolder("Media", "/Media/Movies",
-            root, null, null, { false }, reader)
+        val movies = pager.load("/Media/Movies", null, null, { false }, reader = reader)
         assertTrue(movies.message, movies.complete)
         assertEquals(listOf("movies" to 1), calls)
         assertTrue(movies.listedPaths.contains("/Media"))
         calls.clear()
-        val work = QuarkDualLibraryScanner.browseFolder("Media", "/Media/Movies/Film",
-            movies, null, null, { false }, reader)
+        val work = pager.load("/Media/Movies/Film", null, null, { false }, reader = reader)
         assertTrue(work.message, work.complete)
         assertEquals(listOf("work" to 1), calls)
         assertEquals("/Media/Movies/Film/Film.mkv",
             work.entries.single { it.fid == "video" }.path)
         assertFalse(MediaInventoryAuditor.audit(work).complete)
+    }
+
+    @Test fun sharedPagerShowsFirstPageAndOnlyFetchesMoreOnDemand() {
+        val calls = mutableListOf<Pair<String, Int>>()
+        var failSecondPage = true
+        val reader: (String, Int, String?, String?) -> QuarkDrivePage = { fid, page, _, _ ->
+            calls.add(fid to page)
+            when (fid) {
+                "0" -> QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ,
+                    listOf(folder("library", "Library")), 2, true)
+                "library" -> if (page == 1)
+                    QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ,
+                        listOf(folder("inbox", "Inbox"), file("v1", "One.mkv")), 3, true)
+                    else if (failSecondPage) QuarkDrivePage(QuarkWebReadStatus.NETWORK_FAILURE)
+                    else ok(file("v2", "Two.mkv")).copy(total = 3)
+                "inbox" -> ok(file("inside", "Inside.mkv"))
+                else -> error("Unexpected GET " + fid)
+            }
+        }
+        val pager = QuarkOrganizePager("Library")
+        val first = pager.load("/Library", null, null, { false }, reader = reader)
+        assertEquals(listOf("0" to 1, "library" to 1), calls)
+        assertFalse(first.complete)
+        assertTrue(first.browsedPaths.contains("/Library"))
+        assertFalse(first.listedPaths.contains("/Library"))
+        assertTrue(first.readable(first.entries.single { it.fid == "v1" }))
+        assertTrue(pager.more("/Library"))
+        val child = pager.load("/Library/Inbox", null, null, { false }, reader = reader)
+        assertTrue(child.complete)
+        assertEquals("inbox" to 1, calls.last())
+        val count = calls.size
+        assertTrue(pager.cached("/Library"))
+        assertTrue(pager.snapshot("/Library").readable(first.entries.single { it.fid == "v1" }))
+        assertEquals(count, calls.size) // Back navigation never fetches a page.
+        val failed = pager.load("/Library", null, null, { false }, reader = reader)
+        assertFalse(failed.complete)
+        assertTrue(failed.message.contains("第 2 页"))
+        assertTrue(failed.readable(first.entries.single { it.fid == "v1" }))
+        assertTrue(pager.more("/Library"))
+        failSecondPage = false
+        val second = pager.load("/Library", null, null, { false }, reader = reader)
+        assertTrue(second.complete)
+        assertEquals(listOf("library" to 2, "library" to 2), calls.takeLast(2))
+        assertTrue(second.entries.any { it.fid == "v2" })
+        assertFalse(pager.more("/Library"))
+    }
+
+    @Test fun explicitSelectAllDrainsOnlyCurrentFolder() {
+        val calls = mutableListOf<Pair<String, Int>>()
+        val reader: (String, Int, String?, String?) -> QuarkDrivePage = { fid, page, _, _ ->
+            calls.add(fid to page)
+            when (fid) {
+                "0" -> ok(folder("media", "Media"))
+                "media" -> if (page == 1)
+                    QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ,
+                        listOf(folder("unrelated", "Other")), 2, true)
+                    else ok(file("v2", "Two.mkv")).copy(total = 2)
+                else -> error("Unexpected GET " + fid)
+            }
+        }
+        val pager = QuarkOrganizePager("Media")
+        val first = pager.load("/Media", null, null, { false }, reader = reader)
+        assertFalse(first.complete)
+        val all = pager.load("/Media", null, null, { false }, all = true, reader = reader)
+        assertTrue(all.complete)
+        assertEquals(listOf("0" to 1, "media" to 1, "media" to 2), calls)
     }
 
     @Test fun selectedSourceAndOptionalDestinationDoNotOpenUnrelatedFolders() {
