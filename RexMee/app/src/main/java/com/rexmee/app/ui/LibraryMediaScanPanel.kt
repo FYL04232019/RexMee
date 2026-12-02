@@ -267,7 +267,7 @@ internal class LibraryMediaScanPanel(
             if (disposed || scanning || !selecting) return@options
             browsingFolder = choices[index].second
             searchField.setText("")
-            displayRows()
+            loadBrowsingFolder()
         }
     }
 
@@ -291,7 +291,7 @@ internal class LibraryMediaScanPanel(
         if (browsingFolder == root) return
         browsingFolder = browsingFolder.substringBeforeLast('/', root)
             .takeIf { it.startsWith(root) && it.isNotBlank() } ?: root
-        displayRows()
+        loadBrowsingFolder()
     }
 
     private fun updateEmptyState(count: Int, complete: Boolean) {
@@ -317,13 +317,33 @@ internal class LibraryMediaScanPanel(
     fun filterFromFloating(query: String) {
         if (disposed || scanning || !workbenchMode || selecting) return
         searchField.setText(query)
-        displayRows()
+        val area = if (activeArea == "Library") result?.library else result?.media
+        // An explicit search retains its all-directory semantics; browsing does not.
+        if (query.isNotBlank() && area?.recursive != true) {
+            start(if (activeArea == "Library") ScanScope.LIBRARY else ScanScope.MEDIA)
+        } else displayRows()
+    }
+
+    private fun loadBrowsingFolder(force: Boolean = false) {
+        if (disposed || scanning || !workbenchMode) return
+        val area = if (activeArea == "Library") result?.library else result?.media
+        if (!force && area?.complete == true &&
+            (area.recursive || browsingFolder in area.listedPaths)) {
+            displayRows()
+            return
+        }
+        start(if (activeArea == "Library") ScanScope.LIBRARY else ScanScope.MEDIA,
+            folderRead = true)
     }
 
     fun scanActiveArea() {
         if (!workbenchMode) return
-        start(if (activeArea == "Library") ScanScope.LIBRARY else ScanScope.MEDIA)
+        if (searchField.text.toString().isNotBlank())
+            start(if (activeArea == "Library") ScanScope.LIBRARY else ScanScope.MEDIA)
+        else loadBrowsingFolder(force = true)
     }
+
+    fun openCurrentFolder() = loadBrowsingFolder()
 
     fun scanBothAreas() { start(ScanScope.BOTH) }
 
@@ -405,14 +425,13 @@ internal class LibraryMediaScanPanel(
         onBusyChanged(false)
     }
 
-    private fun start(scope: ScanScope) {
+    private fun start(scope: ScanScope, folderRead: Boolean = false) {
         if (disposed || scanning || activity.isFinishing || activity.isDestroyed) return
         val ticket = ++generation
         scanning = true
         onBusyChanged(true)
-        // No stale checkboxes can authorize a new cloud snapshot.
-        selectedResources.clear()
-        selecting = false
+        // Preserve only unchanged selections during ordinary folder navigation.
+        if (!folderRead) { selectedResources.clear(); selecting = false }
         updateSelectionBar()
         libraryButton.isEnabled = false
         mediaButton.isEnabled = false
@@ -424,8 +443,17 @@ internal class LibraryMediaScanPanel(
             QuarkWebSessionReader.COOKIE_ORIGIN)
         val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
             WebSettings.getDefaultUserAgent(activity))
+        val priorRead = result
+        val requestedPath = browsingFolder
+        val requestedArea = activeArea
         Thread {
-            val scanned = QuarkDualLibraryScanner.scanSelected(scope, cookie, ua,
+            val scanned = if (folderRead) {
+                val prior = if (requestedArea == "Library") priorRead?.library else priorRead?.media
+                val listing = QuarkDualLibraryScanner.browseFolder(requestedArea, requestedPath,
+                    prior, cookie, ua, { disposed || ticket != generation })
+                DualScanResult(if (requestedArea == "Library") listing else notScanned("Library"),
+                    if (requestedArea == "Media") listing else notScanned("Media"), false)
+            } else QuarkDualLibraryScanner.scanSelected(scope, cookie, ua,
                 { disposed || ticket != generation },
                 { _ -> /* Scanning stays silent. */ })
             activity.runOnUiThread {
@@ -449,12 +477,17 @@ internal class LibraryMediaScanPanel(
                 if (scope != ScanScope.MEDIA) lastLibraryAt = stamp
                 if (scope != ScanScope.LIBRARY) lastMediaAt = stamp
                 result = snapshot
+                val current = if (requestedArea == "Library") snapshot.library else snapshot.media
+                selectedResources.entries.removeAll { (_, item) ->
+                    !current.complete || current.entries.none { it == item }
+                }
+                selecting = selectedResources.isNotEmpty()
                 onScan(snapshot)
                 if (scope != ScanScope.LIBRARY) onMediaAreaScanned(scanned.media)
                 displaySnapshot(snapshot)
                 val complete = (scope == ScanScope.LIBRARY && scanned.library.complete) ||
                     (scope == ScanScope.MEDIA && scanned.media.complete) || snapshot.jointlyScanned
-                status.text = if (complete) "" else "扫描未完成"
+                status.text = if (complete) "" else if (folderRead) current.message else "扫描未完成"
                 status.visibility = if (complete) View.GONE else View.VISIBLE
                 onBusyChanged(false)
             }
@@ -468,7 +501,7 @@ internal class LibraryMediaScanPanel(
         val at = time?.let {
             SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(it))
         } ?: "会话快照"
-        return (if (area.complete) "完整" else "不完整") +
+        return (if (area.complete && area.recursive) "完整" else if (area.complete) "局部" else "不完整") +
             " · 扫描于 " + at + "（会话快照） · " + area.folders +
             " 文件夹 · " + area.files + " 文件 · " + area.message
     }
@@ -591,7 +624,7 @@ internal class LibraryMediaScanPanel(
                 if (scanning || disposed) return@setOnClickListener
                 browsingFolder = item.path
                 searchField.setText("")
-                displayRows()
+                loadBrowsingFolder()
             }
         } else if (item.area == "Library" && result?.library?.complete == true) {
             row.isClickable = true
