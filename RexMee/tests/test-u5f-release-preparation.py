@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Real signed package release-delta tests; temporary keys only."""
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("release", ROOT / "RexMee/tools/prepare-extension-release.py")
+release = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(release)
+signer = release.stage.signer
+
+
+class ReleaseTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.repo = self.root / "repo"
+        self.target = "plugins/metadata/PublisherTest.rxp"
+        self.key = self.root / "test.pem"
+        self.key.write_bytes(signer.openssl(["genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"]))
+        self.fingerprint = signer.sha(signer.openssl(["pkey", "-in", str(self.key), "-pubout", "-outform", "DER"]))
+        self.old = self.signed("1.0.0", self.repo / self.target)
+        self.new = self.signed("1.1.0", self.root / "next/PublisherTest.rxp")
+        release.catalog_builder.ROOT = self.repo
+        release.catalog_builder.PLUGIN_ROOT = self.repo / "plugins"
+        self.catalog = release.catalog_builder.build()
+        for path in release.CATALOGS:
+            self.write(path, self.catalog)
+        self.write(release.CHANNEL, b'{"channel":"rexmee-plugin-feed-v1","sequence":7}\n')
+        self.write(release.LOCK, b"")
+        self.bundle = self.root / "release.zip"
+        self.before = self.snapshot()
+
+    def write(self, path, data):
+        output = self.repo / path
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(data)
+
+    def snapshot(self):
+        return {p.relative_to(self.repo).as_posix(): p.read_bytes()
+                for p in self.repo.rglob("*") if p.is_file()}
+
+    def signed(self, version, output):
+        manifest = {"packageType": "rexmee.extension", "formatVersion": 1,
+                    "id": "org.rexmee.publisher-test", "name": "Publisher Test", "version": version,
+                    "hostApi": {"min": 1, "max": 1}, "publisherKeyId": self.fingerprint,
+                    "runtime": {"type": "declarative", "rulesPath": "rules/main.json"},
+                    "capabilities": [{"id": "media.filename.parse", "version": 1, "entry": "parseFilename"}],
+                    "permissions": {"networkDomains": [], "mediaBytes": False, "cloudWrite": False}}
+        unsigned = self.root / "unsigned.zip"
+        with zipfile.ZipFile(unsigned, "w") as archive:
+            archive.writestr("manifest.json", json.dumps(manifest))
+            archive.writestr("rules/main.json", '{"tag":"WEB-DL"}')
+        output.parent.mkdir(parents=True, exist_ok=True)
+        signer.sign_package(unsigned, self.key, self.fingerprint, output)
+        return output
+
+    def prepare(self, package=None, sequence=7, catalog_hash=None, package_hash=None):
+        package = package or self.new
+        return release.prepare(self.repo, package, package_hash or signer.sha(package.read_bytes()),
+                               catalog_hash or signer.sha(self.catalog), sequence, self.bundle)
+
+    def rejected(self, **kwargs):
+        before = self.snapshot()
+        with self.assertRaises((ValueError, AssertionError, KeyError)):
+            self.prepare(**kwargs)
+        self.assertFalse(self.bundle.exists())
+        self.assertEqual(before, self.snapshot())
+
+    def test_release_delta_and_existing_generators(self):
+        report = self.prepare()
+        self.assertEqual("PREPARED_NOT_PUBLISHED", report["status"])
+        self.assertEqual(8, report["sequence"])
+        self.assertEqual(self.before, self.snapshot())
+        with zipfile.ZipFile(self.bundle) as archive:
+            for path, digest in report["files"].items():
+                self.assertEqual(digest, signer.sha(archive.read(path)))
+            self.assertEqual(self.old.read_bytes(), archive.read(
+                "RexMee/tests/fixtures/plugins/PublisherTest/1.0.0/PublisherTest.rxp"))
+            self.assertEqual(self.new.read_bytes(), archive.read(self.target))
+            for path in report["files"]:
+                self.write(path, archive.read(path))
+        release.catalog_builder.ROOT = self.repo
+        release.catalog_builder.PLUGIN_ROOT = self.repo / "plugins"
+        rebuilt = release.catalog_builder.build()
+        for path in release.CATALOGS:
+            self.assertEqual(rebuilt, (self.repo / path).read_bytes())
+        release.feed_builder.ROOT = self.repo
+        release.feed_builder.CATALOG = self.repo / release.CATALOGS[0]
+        release.feed_builder.CHANNEL = self.repo / release.CHANNEL
+        feed, _ = release.feed_builder.build_bytes()
+        self.assertEqual(report["unsignedFeedSha256"], signer.sha(feed))
+        self.assertEqual("1.1.0", json.loads(feed)["catalog"]["entries"][0]["version"])
+
+    def test_wrong_base_sequence_hash_and_catalog_parity(self):
+        self.rejected(sequence=6)
+        self.rejected(catalog_hash="0" * 64)
+        self.rejected(package_hash="0" * 64)
+        self.write(release.CATALOGS[1], b"{}")
+        self.rejected()
+
+    def test_same_version_and_wrong_publisher(self):
+        self.rejected(package=self.old)
+        self.key.write_bytes(signer.openssl(["genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"]))
+        self.fingerprint = signer.sha(signer.openssl(["pkey", "-in", str(self.key), "-pubout", "-outform", "DER"]))
+        other = self.signed("1.2.0", self.root / "other/PublisherTest.rxp")
+        self.rejected(package=other)
+
+    def test_tampered_signed_package_even_with_matching_archive_hash(self):
+        target = self.root / "tampered/PublisherTest.rxp"
+        target.parent.mkdir()
+        with zipfile.ZipFile(self.new) as original, zipfile.ZipFile(target, "w") as output:
+            for name in original.namelist():
+                output.writestr(name, b'{}' if name == "rules/main.json" else original.read(name))
+        self.rejected(package=target)
+
+    def test_original_lock_and_history_conflict(self):
+        self.write(release.LOCK, (signer.sha(self.old.read_bytes()) + "  " + self.target + "\n").encode())
+        self.rejected()
+        self.write(release.LOCK, b"")
+        self.write("RexMee/tests/fixtures/plugins/PublisherTest/1.0.0/PublisherTest.rxp", b"conflict")
+        self.rejected()
+
+    def test_sequence_exhaustion_and_existing_output(self):
+        self.write(release.CHANNEL, b'{"channel":"rexmee-plugin-feed-v1","sequence":2147483647}')
+        self.rejected(sequence=2147483647)
+        self.write(release.CHANNEL, self.before[release.CHANNEL])
+        self.prepare()
+        original = self.bundle.read_bytes()
+        with self.assertRaises(ValueError):
+            self.prepare()
+        self.assertEqual(original, self.bundle.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()
