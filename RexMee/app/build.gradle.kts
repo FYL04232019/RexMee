@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 193
-        versionName = "0.7.56-m6-110-u5e-staged-publisher"
+        versionCode = 194
+        versionName = "0.7.57-m6-111-u5f-release-preparation"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -53,3 +53,4 @@ dependencies {
     // Use a real JSON implementation for local JVM tests of the Android org.json API.
     testImplementation("org.json:json:20240303")
 }
+

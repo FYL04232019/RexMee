@@ -176,6 +176,14 @@ class PublisherSigningU5dTest {
         }
     }
 
+    @Test fun releasePreparationRejectsStaleTamperedAndConflictingInputs() {
+        val test = File(signer.parentFile.parentFile, "tests/test-u5f-release-preparation.py")
+        val process = ProcessBuilder("python3", "-B", test.absolutePath)
+            .redirectErrorStream(true).start()
+        val report = process.inputStream.bufferedReader().use { it.readText() }
+        assertEquals(report, 0, process.waitFor())
+    }
+
     @Test fun stagesOfficialSamePublisherUpdateAgainstReviewedCatalog() {
         val checkout = File(root, "checkout")
         val pluginDir = File(checkout, "plugins/metadata").apply { mkdirs() }
@@ -255,6 +263,55 @@ class PublisherSigningU5dTest {
         assertArrayEquals(stagedBytes, output.readBytes())
         assertArrayEquals(original, published.readBytes())
         assertArrayEquals(catalogOriginal, catalog.readBytes())
+
+        // Prepare the already signed output for the existing catalog/feed pipeline.
+        listOf("RexMee/app/src/main/assets/plugin_catalog/catalog-v1.json",
+            "RexMee/app/src/test/resources/plugin_catalog/catalog-v1.json").forEach { path ->
+            File(checkout, path).apply { parentFile.mkdirs(); writeBytes(catalogOriginal) }
+        }
+        File(checkout, "plugins/feed-channel.json").writeText(
+            "{\"channel\":\"rexmee-plugin-feed-v1\",\"sequence\":7}")
+        File(checkout, "RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt").apply {
+            parentFile.mkdirs(); writeText("")
+        }
+        val bundle = File(root, "release.zip")
+        val process = ProcessBuilder("python3", "-B",
+            File(signer.parentFile, "prepare-extension-release.py").absolutePath,
+            "--repo", checkout.absolutePath, "--package", output.absolutePath,
+            "--expected-package-sha256", staged.packageSha256,
+            "--expected-catalog-sha256", ExtensionPackageInspector.sha256(catalogOriginal),
+            "--expected-sequence", "7", "--output", bundle.absolutePath)
+            .redirectErrorStream(true).start()
+        val preparationReport = process.inputStream.bufferedReader().use { it.readText() }
+        assertEquals(preparationReport, 0, process.waitFor())
+        assertEquals("PREPARED_NOT_PUBLISHED", JSONObject(preparationReport).getString("status"))
+        val files = mutableMapOf<String, ByteArray>()
+        ZipInputStream(bundle.inputStream()).use { zip ->
+            while (true) {
+                val member = zip.nextEntry ?: break
+                files[member.name] = zip.readBytes()
+            }
+        }
+        val releasePackage = files.getValue("plugins/metadata/PublisherTest.rxp")
+        val releaseCatalog = JSONObject(String(files.getValue("plugins/catalog-v1.json"), Charsets.UTF_8))
+        val releasedEntry = releaseCatalog.getJSONArray("entries").getJSONObject(0)
+        assertEquals("1.1.0", releasedEntry.getString("version"))
+        assertEquals(ExtensionPackageInspector.sha256(releasePackage), releasedEntry.getString("sha256"))
+        assertEquals(8, JSONObject(String(files.getValue("plugins/feed-channel.json"), Charsets.UTF_8))
+            .getInt("sequence"))
+        assertArrayEquals(original, files.getValue(
+            "RexMee/tests/fixtures/plugins/PublisherTest/1.0.0/PublisherTest.rxp"))
+        val deliveryStore = ExtensionPackageStore(File(root, "delivery-store"))
+        deliveryStore.install(deliveryStore.preview(ByteArrayInputStream(original)), approvePublisher = true)
+        deliveryStore.setEnabled(id, true)
+        val delivered = deliveryStore.install(deliveryStore.preview(ByteArrayInputStream(releasePackage)),
+            approvePublisher = false)
+        assertEquals("1.1.0", delivered.manifest.version)
+        assertTrue(delivered.enabled)
+        assertEquals("1.0.0", deliveryStore.rollback(id).manifest.version)
+        assertArrayEquals(original, published.readBytes())
+        assertArrayEquals(catalogOriginal, catalog.readBytes())
     }
 
 }
+
