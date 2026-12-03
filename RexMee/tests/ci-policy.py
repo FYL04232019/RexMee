@@ -77,6 +77,7 @@ check-visible-shares-source.py
 
 PR_WORKFLOW = "pr-full-validation.yml"
 PUBLISH_WORKFLOW = "m6-107d-u4d-publish-public-feed.yml"
+PLUGIN_SIGNING_GATE = "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'"
 RELEASE_WORKFLOW = "build.yml"
 # Explicitly reviewed non-APK paths; never exclude plugins/** or build.yml.
 RELEASE_IGNORE = (
@@ -234,6 +235,26 @@ def validate(root: Path) -> list[str]:
             if "cancel-in-progress: true" in text:
                 errors.append("Signed Release may not cancel in progress")
         elif name == PUBLISH_WORKFLOW:
+            # The new credential is confined to one manual main-only step.
+            sections = re.split(r"(?m)^      - name: ", text)
+            signing = [part for part in sections if "secrets.REXMEE_PLUGIN_" in part]
+            if len(signing) != 1 or not signing[0].startswith(
+                    "Sign reviewed plugin with dedicated publisher credential\n") or (
+                    PLUGIN_SIGNING_GATE not in signing[0]):
+                errors.append("Plugin signing credentials must stay in one manual main-only step")
+            for part in sections:
+                if part.startswith(("Validate reviewed plugin request without signing credentials\n",
+                                    "Upload public-only plugin release delta for review\n")):
+                    if PLUGIN_SIGNING_GATE not in part:
+                        errors.append("Plugin preparation steps require manual main-only gate")
+            for needle in (
+                "Validate reviewed plugin request without signing credentials",
+                "Upload public-only plugin release delta for review",
+                "inputs.mode != 'prepare-plugin'",
+                "--validate-only", "retention-days: 7",
+            ):
+                if needle not in text:
+                    errors.append(f"Plugin signer lost isolation boundary: {needle}")
             for needle in (
                 "cancel-in-progress: false",
                 "publish-dedicated-public-repository:",
@@ -282,3 +303,4 @@ if __name__ == "__main__":
             print(f"::error::{violation}")
         sys.exit(1)
     print("PASS CI governance: approved workflows, single PR Android job, pinned release and registered regressions")
+
