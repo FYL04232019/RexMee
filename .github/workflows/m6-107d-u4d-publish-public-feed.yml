@@ -113,6 +113,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Verify managed TMDB publisher credential before feed publication
+        env:
+          REXMEE_PLUGIN_PUBLISHER_KEY_BASE64: ${{ secrets.REXMEE_PLUGIN_PUBLISHER_KEY_BASE64 }}
+          REXMEE_PLUGIN_KEY_PASSPHRASE: ${{ secrets.REXMEE_PLUGIN_KEY_PASSPHRASE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$REXMEE_PLUGIN_PUBLISHER_KEY_BASE64"
+          test -n "$REXMEE_PLUGIN_KEY_PASSPHRASE"
+          expected="$(jq -er '.entries[] | select(.id == "org.rexmee.tmdb") | .publisherFingerprint' plugins/catalog-v1.json)"
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          actual="$(printf '%s' "$REXMEE_PLUGIN_PUBLISHER_KEY_BASE64" | base64 --decode \
+            | openssl pkey -passin env:REXMEE_PLUGIN_KEY_PASSPHRASE -pubout -outform DER \
+            | sha256sum | cut -d' ' -f1)"
+          test "$actual" = "$expected"
+          echo "Verified managed TMDB publisher fingerprint: $actual"
+
       - name: Sign original, byte-verified public files with pinned APK signer
         env:
           REXMEE_KEYSTORE_BASE64: ${{ secrets.REXMEE_KEYSTORE_BASE64 }}

@@ -235,13 +235,20 @@ def validate(root: Path) -> list[str]:
             if "cancel-in-progress: true" in text:
                 errors.append("Signed Release may not cancel in progress")
         elif name == PUBLISH_WORKFLOW:
-            # The new credential is confined to one manual main-only step.
+            # Signing is manual. The release job separately verifies its hosted key before publication.
+            jobs = text.split("\n  publish-dedicated-public-repository:\n")
+            signing_name = "Sign reviewed plugin with dedicated publisher credential\n"
+            check_name = "Verify managed TMDB publisher credential before feed publication\n"
             sections = re.split(r"(?m)^      - name: ", text)
             signing = [part for part in sections if "secrets.REXMEE_PLUGIN_" in part]
-            if len(signing) != 1 or not signing[0].startswith(
-                    "Sign reviewed plugin with dedicated publisher credential\n") or (
-                    PLUGIN_SIGNING_GATE not in signing[0]):
-                errors.append("Plugin signing credentials must stay in one manual main-only step")
+            publish_gate = ("    if: github.event_name != 'pull_request' && "
+                            "github.ref == 'refs/heads/main' && inputs.mode != 'prepare-plugin'\n")
+            if (len(jobs) != 2 or not jobs[1].startswith(publish_gate) or len(signing) != 2
+                    or not signing[0].startswith(signing_name) or PLUGIN_SIGNING_GATE not in signing[0]
+                    or not signing[1].startswith(check_name)
+                    or not any(part.startswith(check_name) and part == signing[1]
+                               for part in re.split(r"(?m)^      - name: ", jobs[1]))):
+                errors.append("Plugin credentials require manual signing or the main feed publication job")
             for part in sections:
                 if part.startswith(("Validate reviewed plugin request without signing credentials\n",
                                     "Upload public-only plugin release delta for review\n")):

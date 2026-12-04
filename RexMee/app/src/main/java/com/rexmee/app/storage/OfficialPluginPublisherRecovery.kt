@@ -11,7 +11,8 @@ data class TrustedPublisherRecoveryAnchor(
     val id: String,
     val version: String,
     val publisherFingerprint: String,
-    val packageSha256: String
+    val packageSha256: String,
+    val previousPublisherFingerprint: String? = null
 ) {
     fun matches(inspected: InspectedExtensionPackage): Boolean =
         inspected.publisherSignatureVerified &&
@@ -22,8 +23,8 @@ data class TrustedPublisherRecoveryAnchor(
 }
 
 /**
- * U5a: immutable, per-plugin historical recovery anchors taken from the
- * already shipped APK-authenticated catalog. NOT general key rotation.
+ * Exact packages reviewed and pinned in the APK. A lost-key recovery can
+ * also restrict which installed publisher may transition to the new signer.
  * Recovery still requires independent approval, verified signed bytes,
  * and preserves the previous publisher/bytes for rollback.
  */
@@ -33,6 +34,13 @@ internal object OfficialPluginPublisherRecovery {
             "org.rexmee.tmdb", "1.1.0",
             "ff7ff64f593b3b7bad210422404baaf1a0e4836174a9148f49cecd5a8418964d",
             "ccb03c68020f95a1de11b0ecc69383ead18e000697d82f6188b7287ed251c233"
+        ),
+        TrustedPublisherRecoveryAnchor(
+            "org.rexmee.tmdb", "1.2.0",
+            "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61",
+            "3a5224c53c1837ab21471efd47b0d7057058949e8f80523fda2c75a8bafc55fa",
+            previousPublisherFingerprint =
+                "ff7ff64f593b3b7bad210422404baaf1a0e4836174a9148f49cecd5a8418964d"
         ),
         TrustedPublisherRecoveryAnchor(
             "org.rexmee.media-intelligence", "1.1.0",

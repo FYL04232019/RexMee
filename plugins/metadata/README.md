@@ -1,8 +1,6 @@
 # TMDB extension
 
-- **TMDB.rxp**: signed TMDB metadata extension, version 1.1.0.
-- **ID:** `org.rexmee.tmdb`; **publisher SPKI SHA-256:** `ff7ff64f593b3b7bad210422404baaf1a0e4836174a9148f49cecd5a8418964d`.
-- RexMee 0.7.36 bundles signed **v1.0.0** and installs/enables it only on first launch. This file is a **same-publisher v1.1.0 upgrade** via 插件管理 → 导入 .rxp.
-- Disable/uninstall stops all TMDB metadata capability calls. Re-enable resumes; rollback returns to 1.0.0. No loss of TMDB movie matches, cloud state or locally stored TMDB token.
-- This is a data-only, host-delegated plugin: no arbitrary network, credentials, media bytes or cloud writes are granted to the .rxp. API execution is restricted to RexMee's existing TMDB implementation.
-- Publisher signing *private key is intentionally absent from Git*; keep the encrypted key in a separate secure backup for future releases. Do not regenerate a different key under the same plugin ID.
+- **TMDB.rxp**: signed TMDB metadata extension, version 1.2.0.
+- **ID:** `org.rexmee.tmdb`. **Publisher SPKI SHA-256:** `7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61`.
+- RexMee 0.7.58 recognizes this exact package as the recovery target for the historical publisher of TMDB 1.0.0 and 1.1.0. In the plugin manager, check for updates and confirm the publisher migration. The existing enabled state, metadata settings, and rollback package are preserved.
+- This is a data-only, host-delegated plugin. It uses the existing TMDB implementation and requests no network, media-byte, or cloud-write permissions in the package.
