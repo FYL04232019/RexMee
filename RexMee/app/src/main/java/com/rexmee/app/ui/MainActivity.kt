@@ -87,6 +87,7 @@ import com.rexmee.app.core.plugins.HostCapabilityDispatcher
 import com.rexmee.app.core.plugins.HostProviderPreferences
 import com.rexmee.app.core.plugins.HostProviderPreferenceBackend
 import com.rexmee.app.core.plugins.HostProviderSelectionStatus
+import com.rexmee.app.core.plugins.OrganizeFilenameSuggestions
 import com.rexmee.app.core.plugins.HostCapabilityRequest
 import com.rexmee.app.core.plugins.HostCapabilityInput
 import com.rexmee.app.core.plugins.HostCapabilityOutput
@@ -4152,7 +4153,19 @@ class MainActivity : Activity() {
     private fun showOrganize() {
         // Same route grammar as Drive: card-based home -> toolbar-backed detail.
         lateinit var workbench: OrganizeWorkbenchPanel
+        val filenameSuggestions = OrganizeFilenameSuggestions(extensionPackageStore, capabilityDispatcher)
         workbench = OrganizeWorkbenchPanel(this, palette,
+            onSuggestFilenames = { names, cancelled ->
+                val catalog = runCatching { readTrustedPluginCatalog() }.getOrNull()
+                if (catalog == null) emptyMap()
+                else buildMap {
+                    for (name in names) {
+                        if (cancelled()) break
+                        runCatching { filenameSuggestions.suggest(name, catalog) }
+                            .getOrNull()?.let { put(name, it) }
+                    }
+                }
+            },
             onInspectMedia = { file ->
                 // Existing workbench already selected the resource. No new
                 // picker: host resolves approved stream data, extension compares

@@ -63,6 +63,45 @@ class HostCapabilityAcceptanceU3dTest {
         )) as HostCapabilityOutput.FilenameResult
     }
 
+    @Test fun organizeSuggestionRequiresEnabledOfficialSignerAndReturnsFilenameAdvice() {
+        val folder = Files.createTempDirectory("rexmee-organize-suggestions-").toFile()
+        try {
+            val store = ExtensionPackageStore(folder)
+            val installed = store.install(
+                store.preview(ByteArrayInputStream(archive("1.1.0"))), approvePublisher = true)
+            val catalog = requireNotNull(javaClass.getResourceAsStream("/plugin_catalog/catalog-v1.json"))
+                .use { it.readBytes() }
+            val trusted = TrustedPluginCatalog.parse(catalog)
+            val gate = HostCapabilityDispatcher(
+                registry = { mediaRegistry(store) },
+                verifiedEvidence = { entry -> store.find(entry.legacyId)?.packageHash })
+            val suggestions = OrganizeFilenameSuggestions(store, gate)
+            val filename = "Avatar.2009.2160p.WEB-DL.H265.mkv"
+            rejects(HostDispatchError.NOT_ENABLED) { suggestions.suggest(filename, trusted) }
+
+            store.setEnabled(installed.manifest.id, true)
+            val wrongSigner = catalog.toString(Charsets.UTF_8)
+                .replace(installed.publisherFingerprint, "f".repeat(64))
+            assertThrows(IllegalArgumentException::class.java) {
+                suggestions.suggest(filename, TrustedPluginCatalog.parse(wrongSigner.toByteArray()))
+            }
+            val result = suggestions.suggest(filename, trusted)
+            assertEquals(installed.manifest.id, result.pluginId)
+            assertEquals("1.1.0", result.pluginVersion)
+            assertEquals("Avatar", result.title)
+            assertEquals(2009, requireNotNull(result.year))
+            assertEquals("2160p", result.fields()["resolution"])
+            assertEquals("Avatar.2009.2160p.WEB-DL.H.265.mkv", result.suggestedName)
+            val undated = suggestions.suggest("Avatar.mkv", trusted)
+            assertNull(undated.year)
+            assertEquals("Avatar.mkv", undated.suggestedName)
+            store.setEnabled(installed.manifest.id, false)
+            rejects(HostDispatchError.NOT_ENABLED) { suggestions.suggest(filename, trusted) }
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
     @Test fun signedMediaPackageInstallUpgradeRollbackDisableAndReenableInvalidateOldResults() {
         val folder = Files.createTempDirectory("rexmee-u3d-signed-").toFile()
         try {

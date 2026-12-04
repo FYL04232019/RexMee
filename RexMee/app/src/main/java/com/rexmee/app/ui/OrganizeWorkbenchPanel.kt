@@ -1,6 +1,7 @@
 package com.rexmee.app.ui
 
 import com.rexmee.app.core.MetadataCapabilityHost
+import com.rexmee.app.core.extensions.FilenameAnalysis
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -65,6 +66,8 @@ internal class OrganizeWorkbenchPanel(
     private val onSearchContextChanged: (String?) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
     private val onInspectMedia: (ScannedCloudItem) -> Unit = {},
+    private val onSuggestFilenames: (Set<String>, () -> Boolean) -> Map<String, FilenameAnalysis> =
+        { _, _ -> emptyMap() },
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private val ui = HubWidgets(activity, colors)
@@ -833,6 +836,13 @@ internal class OrganizeWorkbenchPanel(
                 }
                 return@Thread
             }
+            val selectedFiles = selectedTargets.orEmpty().filterNot { it.folder }.toSet()
+            val reviewedFiles = (preview.items.map { it.source } + preview.reviews.map { it.source })
+                .filter { it in selectedFiles }.toSet()
+            val filenameSuggestions = if (reviewedFiles.isEmpty() || batchCancel || disposed)
+                emptyMap()
+            else onSuggestFilenames(reviewedFiles.map { it.name }.toSet()) { batchCancel || disposed }
+
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 batchBusy = false
@@ -843,7 +853,7 @@ internal class OrganizeWorkbenchPanel(
                     return@runOnUiThread
                 }
                 showAutoPosterConfirmation(preview, selectedTargets != null, token,
-                    reviewedArea ?: return@runOnUiThread)
+                    reviewedArea ?: return@runOnUiThread, reviewedFiles, filenameSuggestions)
 
             }
         }.start()
@@ -856,7 +866,9 @@ internal class OrganizeWorkbenchPanel(
     private fun showAutoPosterConfirmation(preview: MediaAutoPreview,
                                            selectedOnly: Boolean,
                                            token: String?,
-                                           mediaSnapshot: com.rexmee.app.core.ScannedArea) {
+                                           mediaSnapshot: com.rexmee.app.core.ScannedArea,
+                                           filenameReviewFiles: Set<ScannedCloudItem>,
+                                           filenameSuggestions: Map<String, FilenameAnalysis>) {
         if (disposed || atHome || activeArea != "Media") return
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -875,6 +887,25 @@ internal class OrganizeWorkbenchPanel(
         var dialogActive = true
         val titleChoices = mutableMapOf<String, MovieTitleChoice>()
         val companionSelections = mutableMapOf<String, MutableSet<String>>()
+        fun addFilenameSuggestion(owner: ScannedCloudItem) {
+            if (owner !in filenameReviewFiles) return
+            val analysis = filenameSuggestions[owner.name]
+            if (analysis == null) {
+                body.addView(ui.caption("Media Intelligence · 无可用建议"))
+                return
+            }
+            val details = buildString {
+                append("Media Intelligence · 文件名推断")
+                if (analysis.title.isNotBlank()) append("\n").append(analysis.title)
+                analysis.year?.let { append(" · ").append(it) }
+                val tags = analysis.tags.map { it.canonical }.distinct()
+                if (tags.isNotEmpty()) append("\n").append(tags.joinToString(" · ", limit = 6))
+                analysis.suggestedName?.takeIf { it != owner.name }?.let {
+                    append("\n命名建议：").append(it)
+                }
+            }
+            body.addView(ui.caption(details).apply { setPadding(0, dp(4), 0, dp(8)) })
+        }
         fun addCompanionChoices(owner: ScannedCloudItem) {
             val candidates = MediaSidecarPlanner.candidates(mediaSnapshot, owner)
             if (candidates.isEmpty()) return
@@ -920,6 +951,7 @@ internal class OrganizeWorkbenchPanel(
                     titleChoices[item.source.fid] = choice
                 },
                 showDivider = false)
+            addFilenameSuggestion(item.source)
             addCompanionChoices(item.source)
         }
 
@@ -930,6 +962,7 @@ internal class OrganizeWorkbenchPanel(
                 review.source.path, review.hints, review.candidates, token, valid)
             pickers.add(review to picker)
             body.addView(picker.view, LinearLayout.LayoutParams(-1, -2))
+            addFilenameSuggestion(review.source)
             addCompanionChoices(review.source)
         }
 
