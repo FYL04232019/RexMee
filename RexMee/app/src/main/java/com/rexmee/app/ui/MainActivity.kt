@@ -146,9 +146,8 @@ class MainActivity : Activity() {
     private fun activePluginName(): String = sitePluginStore.registry().find(activeSearchPluginId)?.name ?: "来源"
     private fun activePluginBase(): String = sitePluginStore.registry().find(activeSearchPluginId)?.baseUrl.orEmpty()
     private var activeSearchPluginId = ""
-    private val pluginImportRequestCode = 3501
-    private val drivePluginImportRequestCode = 3502
-    private val extensionPluginImportRequestCode = 3504
+    // An older release may still own an outstanding Android document-picker request.
+    private val legacyPluginImportRequestCodes = setOf(3501, 3502, 3504)
     private val unifiedPluginImportRequestCode = 3505
     private var catalogDownloadInProgress = false
     private var catalogRemoteUnavailableThisSession = false
@@ -1481,7 +1480,7 @@ class MainActivity : Activity() {
             arrayOf("添加 HTTPS 来源", "导入来源插件")) { choice ->
             when (choice) {
                 0 -> addWebsiteDialog(AccountKind.WEB_SOURCE)
-                1 -> requestSitePluginImport()
+                1 -> requestUnifiedPluginImport()
             }
         }
     }
@@ -2115,7 +2114,7 @@ class MainActivity : Activity() {
                     drivePluginStore.setAdded(plugin.id, true)
                     showTab(RexMeeDestinations.DRIVES)
                 }
-                which == available.size -> requestDrivePluginImport()
+                which == available.size -> requestUnifiedPluginImport()
                 else -> addWebsiteDialog(AccountKind.WEB_DRIVE)
             }
         }
@@ -2397,35 +2396,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private var driveImportFromPluginManager = false
-
-    private fun requestDrivePluginImport(fromPluginManager: Boolean = false) {
-        driveImportFromPluginManager = fromPluginManager
-        requestUnifiedPluginImport()
-    }
-
-    private fun handleDrivePluginImport(data: Intent?) {
-        val fromPluginManager = driveImportFromPluginManager
-        driveImportFromPluginManager = false
-        val uri = data?.data ?: return
-        try {
-            val (spec, bytes) = contentResolver.openInputStream(uri)?.use { drivePluginStore.preview(it) }
-                ?: throw IllegalArgumentException("无法读取网盘插件")
-            RexMeeAlertBuilder(this).setTitle("确认导入网盘插件")
-                .setMessage("插件：${spec.name} v${spec.version}\n网站：${spec.baseUrl}\n能力：仅手动打开官方网页。\n\n请自行核验域名。不会开放账号密码、Cookie 读取、网盘文件管理或转存权限；新插件默认停用，导入后显示在网盘首页。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("确认导入") { _, _ ->
-                    try {
-                        drivePluginStore.install(spec, bytes)
-                        drivePluginStore.setAdded(spec.id, true)
-                        notice("已导入 ${spec.name} · v${spec.version}")
-                    } catch (e: Exception) { notice("网盘插件导入失败：${e.message}") }
-                    if (fromPluginManager) showSourcePluginManagement()
-                    else showTab(RexMeeDestinations.DRIVES)
-                }.show()
-        } catch (e: Exception) { notice("网盘插件不受支持：${e.message}") }
-    }
-
     /** Plugin changes invalidate in-memory resource state; do not keep old rules in a live check. */
     /**
      * Reuse SitePluginRuntime tickets for WebView callback epochs, but authorize
@@ -2474,72 +2444,6 @@ class MainActivity : Activity() {
             } else if (!sitePluginStore.registry().isEnabled(id)) {
                 activeSearchPluginId = sitePluginStore.defaultPluginId()
             }
-        }
-    }
-
-    /** Independently signed and versioned declarative extensions use their own SAF path. */
-    private fun requestExtensionPluginImport() {
-        requestUnifiedPluginImport()
-    }
-
-    private fun handleExtensionPluginImport(data: Intent?) {
-        val uri = data?.data ?: return
-        try {
-            val preview = contentResolver.openInputStream(uri)?.use {
-                extensionPackageStore.preview(it)
-            } ?: throw IllegalArgumentException("无法读取扩展插件")
-            val m = preview.inspected.manifest
-            val sourceChange = preview.sourceChange
-            val publisherChange = preview.publisherChange
-            val fingerprint = preview.inspected.publisherFingerprint.orEmpty()
-            val message = buildString {
-                append("插件：").append(m.name).append(" · v").append(m.version).append("\n")
-                if (preview.previousVersion != null)
-                    append("更新：v").append(preview.previousVersion).append(" → v")
-                        .append(m.version).append("\n")
-                else append("首次导入，需要确认并信任发布者公钥。\n")
-                append("能力：").append(m.capabilities.joinToString("、") { it.id }).append("\n")
-                if (preview.newCapabilities.isNotEmpty() && preview.previousVersion != null)
-                    append("新增能力：").append(preview.newCapabilities.joinToString("、")).append("\n")
-                append("来源：").append(preview.installOrigin.displayName).append("\n")
-                if (sourceChange != null) append("来源变更：")
-                    .append(sourceChange.oldOrigin.displayName).append(" → ")
-                    .append(sourceChange.newOrigin.displayName).append("\n")
-                if (publisherChange != null) append("发行者变更：")
-                    .append(publisherChange.oldFingerprint).append(" → ")
-                    .append(publisherChange.newFingerprint).append("\n")
-                append("SHA-256 发布者公钥指纹：\n").append(fingerprint).append("\n\n")
-                append("包的数字签名已校验，但不能自动证明发布者的现实身份。")
-                append(" 可在扩展插件列表使用其已实现的能力。真实媒体参数仅在主动选择文件后读取；插件不会取得媒体字节或网盘账号，也不会修改云端文件。")
-                append(" 首次安装默认停用。")
-            }
-            RexMeeAlertBuilder(this)
-                .setTitle(when {
-                    publisherChange != null -> "确认发布者迁移"
-                    sourceChange != null -> "确认安装来源变更"
-                    preview.previousVersion == null -> "确认安装扩展插件"
-                    else -> "确认扩展插件升级"
-                })
-                .setMessage(message)
-                .setNegativeButton("取消", null)
-                .setPositiveButton(when {
-                    publisherChange != null -> "确认迁移并导入"
-                    sourceChange != null -> "确认来源并导入"
-                    else -> "确认导入"
-                }) { _, _ ->
-                    try {
-                        val installed = extensionPackageStore.install(preview, approvePublisher = true,
-                            approvePublisherChange = publisherChange != null,
-                            approveSourceChange = sourceChange != null)
-                        showSourcePluginManagement()
-                        notice("已保存 " + installed.manifest.name + " · v" +
-                            installed.manifest.version + "。可在扩展插件列表启用并运行对应能力。")
-                    } catch (e: Exception) {
-                        notice("扩展插件安装失败：" + (e.message ?: "保存或签名校验失败"))
-                    }
-                }.show()
-        } catch (e: Exception) {
-            notice("扩展插件不受支持：" + (e.message ?: "文件无效"))
         }
     }
 
@@ -2708,11 +2612,6 @@ class MainActivity : Activity() {
             .setPositiveButton("关闭", null).show()
     }
 
-    /** Install only data-only *.rexplugin packages selected by the user through SAF. */
-    private fun requestSitePluginImport() {
-        requestUnifiedPluginImport()
-    }
-
     @Deprecated("Android SAF result compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -2739,61 +2638,12 @@ class MainActivity : Activity() {
             }
             return
         }
-        if (requestCode == unifiedPluginImportRequestCode) {
-            driveImportFromPluginManager = false
-            if (resultCode == RESULT_OK) handleUnifiedPluginImport(data)
-            return
-        }
-        if (requestCode == extensionPluginImportRequestCode) {
-            if (resultCode == RESULT_OK) handleExtensionPluginImport(data)
-            return
-        }
-        if (requestCode == drivePluginImportRequestCode) {
-            if (resultCode == RESULT_OK) handleDrivePluginImport(data)
-            else driveImportFromPluginManager = false
-            return
-        }
-        if (requestCode != pluginImportRequestCode || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        try {
-            val preview = contentResolver.openInputStream(uri)?.use { sitePluginStore.preview(it) }
-                ?: throw IllegalArgumentException("无法读取插件包")
-            val finishImport = {
-                try {
-                    val spec = sitePluginStore.install(
-                        java.io.ByteArrayInputStream(preview.packageBytes),
-                        preview.newCapabilities, preview.replacesInstalledIds)
-                    val switchFromLegacy = activeSearchPluginId in preview.replacesInstalledIds
-                    preview.replacesInstalledIds.forEach { onSitePluginChanged(it) }
-                    if (switchFromLegacy) activeSearchPluginId = spec.id
-                    onSitePluginChanged(spec.id)
-                    notice("已导入 / 更新 ${spec.name} · v${spec.version}")
-                } catch (e: Exception) {
-                    notice("插件导入失败：${e.message ?: "保存失败"}")
-                }
-                showTab(RexMeeDestinations.SOURCES)
-            }
-            if (preview.needsConfirmation) {
-                val permissionText = preview.newCapabilities.joinToString("、") { it.name }
-                val replacesText = preview.replacesInstalledIds.joinToString("、")
-                val details = buildString {
-                    append("网站：${preview.plugin.baseUrl}\n")
-                    if (preview.newCapabilities.isNotEmpty())
-                        append("新增能力：$permissionText\n")
-                    if (preview.replacesInstalledIds.isNotEmpty())
-                        append("同时合并并移除旧测试插件：$replacesText\n")
-                    append("需要你的明确授权。网站 Cookie 不会清除；当前版本可回退。")
-                }
-                RexMeeAlertBuilder(this).setTitle("确认插件升级与权限")
-                    .setMessage(details).setNegativeButton("取消", null)
-                    .setPositiveButton("确认升级") { _, _ -> finishImport() }.show()
-            } else finishImport()
-        } catch (e: Exception) {
-            notice("插件导入失败：${e.message ?: "包不符合安全格式"}")
-            showTab(RexMeeDestinations.SOURCES)
+        if (resultCode == RESULT_OK &&
+            (requestCode == unifiedPluginImportRequestCode ||
+                requestCode in legacyPluginImportRequestCodes)) {
+            handleUnifiedPluginImport(data)
         }
     }
-
 
     /** M6-104C: drive operations live in the same 3-dot menu as source cards. */
     private fun showDrivePluginManager(ui: HubWidgets) {

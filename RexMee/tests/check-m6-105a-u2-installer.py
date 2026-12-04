@@ -48,9 +48,17 @@ assert 'setNegativeButton("取消", null)' in main
 assert '"迁移并升级"' in main and '"恢复官方身份"' in main
 assert "when (proposal.family)" in main and "when (proposal)" in main
 assert "showUnifiedPluginImportMenu()" not in main
-for method in ["requestSitePluginImport()", "requestDrivePluginImport(fromPluginManager: Boolean = false)",
-               "requestExtensionPluginImport()"]:
-    assert method in main, method
+assert "1 -> requestUnifiedPluginImport()" in main
+assert "which == available.size -> requestUnifiedPluginImport()" in main
+assert "legacyPluginImportRequestCodes = setOf(3501, 3502, 3504)" in main
+result_route = main.split("override fun onActivityResult", 1)[1].split(
+    "private fun showDrivePluginManager", 1)[0]
+assert "resultCode == RESULT_OK" in result_route
+assert "requestCode in legacyPluginImportRequestCodes" in result_route
+assert result_route.count("handleUnifiedPluginImport(data)") == 1
+for family in ("Site", "Drive", "Extension"):
+    assert f"request{family}PluginImport(" not in main
+    assert f"handle{family}PluginImport(" not in main
 for token in ["manager.setEnabled(PluginFamily.DRIVE", "manager.uninstall(PluginFamily.DRIVE",
               "manager.rollback(PluginFamily.DRIVE", "manager.setDriveHomeAdded(",
               "pluginManager().setEnabled(PluginFamily.SITE",
