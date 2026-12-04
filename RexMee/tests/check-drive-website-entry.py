@@ -7,7 +7,7 @@ dialog = (root / "app/src/main/java/com/rexmee/app/ui/SourceAuthDialog.kt").read
 capabilities = (root / "app/src/main/java/com/rexmee/app/core/DrivePlugins.kt").read_text()
 workflow = (root.parent / ".github/workflows/build.yml").read_text()
 detail = ui.split("private fun showDriveDetail(")[1].split("private fun showDriveActions(")[0]
-entry = ui.split("private fun openDriveOfficialWebsite(")[1].split("private fun requestDrivePluginImport(")[0]
+entry = ui.split("private fun openDriveOfficialWebsite(")[1].split("private fun chooseSearchProvider(")[0]
 menu = ui.split("private fun showDriveActions(")[1].split("private fun verifyQuarkWebRead(")[0]
 assert 'option("打开夸克电脑版 / 登录")' in menu
 assert 'option("验证网页版文件读取（只读）")' in menu

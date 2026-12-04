@@ -6,7 +6,7 @@ main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 dialog=(r/'app/src/main/java/com/rexmee/app/ui/SourceAuthDialog.kt').read_text()
 policy=(r/'app/src/main/java/com/rexmee/app/core/DriveWebLoginPolicy.kt').read_text()
 detail=main.split('private fun showDriveDetail(')[1].split('private fun showDriveActions(')[0]
-entry=main.split('private fun openDriveOfficialWebsite(')[1].split('private fun requestDrivePluginImport(')[0]
+entry=main.split('private fun openDriveOfficialWebsite(')[1].split('private fun chooseSearchProvider(')[0]
 assert 'quarkDesktopOnly: Boolean = false' in dialog
 assert 'desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))' in dialog
 assert 'if (quarkDesktopOnly && desktopUa == null)' in dialog

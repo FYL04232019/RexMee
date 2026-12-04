@@ -33,10 +33,9 @@ for token in [
     'RexMeeDialogs.options(this, spec.name, labels.toTypedArray())',
 ]:
     assert token in menu, token
-assert 'requestUnifiedPluginImport()' in activity
-assert 'driveImportFromPluginManager = fromPluginManager' in activity
-assert 'if (fromPluginManager) showSourcePluginManagement()' in activity
-assert 'else driveImportFromPluginManager = false' in activity
+assert "which == available.size -> requestUnifiedPluginImport()" in activity
+assert "handleUnifiedPluginImport(data)" in activity
+assert "driveImportFromPluginManager" not in activity
 for token in ['fun all(): List<DrivePluginSpec>', 'fun isEnabled(id: String)',
               'fun setEnabled(id: String, enabled: Boolean)', 'fun setAdded(id: String, added: Boolean)']:
     assert token in store

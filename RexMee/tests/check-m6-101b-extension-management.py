@@ -18,8 +18,8 @@ assert "fun capabilityIndex()" in store
 assert 'Signature.getInstance("SHA256withECDSA")' in inspector
 assert '"signatures/package.ecdsa"' in inspector
 assert "manifest.publisherKeyId == fingerprint" in inspector
-assert "extensionPluginImportRequestCode = 3504" in ui
-assert "requestExtensionPluginImport()" in ui and "handleExtensionPluginImport(data)" in ui
+assert "requestUnifiedPluginImport()" in ui and "handleUnifiedPluginImport(data)" in ui
+assert "is UnifiedInstallPreview.Extension" in ui and "approvedPublisherChange" in ui
 assert "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()," in ui
 assert "ui.pluginCard(" in panel and "RexMeeDialogs.options(activity, manifest.name," in panel
 assert "lifecycle.setEnabled(PluginFamily.EXTENSION, manifest.id, !item.enabled)" in panel and "lifecycle.uninstall(PluginFamily.EXTENSION, manifest.id)" in panel
