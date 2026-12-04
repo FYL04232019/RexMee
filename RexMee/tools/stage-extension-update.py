@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage a same-publisher official extension update against a reviewed catalog.
+"""Stage an official extension update or cross-signed rotation against a reviewed catalog.
 
 No catalog modification, feed publication, key creation, network or APK signing.
 The catalog is trusted input from a reviewed checkout, not a remote trust root.
@@ -49,7 +49,7 @@ def catalog_fields(manifest):
     }
 
 
-def verify_previous(raw, entry, scratch):
+def verify_previous(raw, entry, scratch, *, rotation_from=None):
     require(type(entry["size"]) is int and len(raw) == entry["size"]
             and sha(raw) == entry["sha256"], "Published package differs from reviewed catalog")
     files = {}
@@ -59,7 +59,7 @@ def verify_previous(raw, entry, scratch):
             name = item.filename
             require(len(files) < 32 and name == item.orig_filename and not item.is_dir()
                     and name.lower() not in {x.lower() for x in files}
-                    and (name in SIGNATURE_FILES or name == "manifest.json"
+                    and (name in SIGNATURE_FILES or name in signer.ROTATION_FILES or name == "manifest.json"
                          or name == "modules/main.wasm" or signer.RULE.fullmatch(name))
                     and stat.S_IFMT(item.external_attr >> 16) in (0, stat.S_IFREG)
                     and not item.flag_bits & 1 and item.file_size <= signer.MAX_ENTRY,
@@ -81,11 +81,22 @@ def verify_previous(raw, entry, scratch):
     require(strict_json(checksums) == {name: sha(data) for name, data in files.items()},
             "Published checksum inventory differs")
     require(sha(public) == entry["publisherFingerprint"], "Published signer differs from catalog")
-    public_file, sig_file = scratch / "previous.der", scratch / "previous.sig"
-    public_file.write_bytes(public)
-    sig_file.write_bytes(signature)
-    signer.openssl(["dgst", "-sha256", "-keyform", "DER", "-verify", str(public_file),
-                    "-signature", str(sig_file)], checksums)
+    signer.verify_signature(public, signature, checksums, scratch)
+    proof = signer.ROTATION_FILES & files.keys()
+    require(not proof or proof == signer.ROTATION_FILES, "Incomplete publisher rotation proof")
+    require(rotation_from is None or proof, "Publisher change requires a cross-signed proof")
+    manifest_bytes = files["manifest.json"]
+    if proof:
+        statement = files.pop(signer.ROTATION_STATEMENT)
+        old_signature = files.pop(signer.ROTATION_SIGNATURE)
+        old_spki = files.pop(signer.ROTATION_SPKI)
+        old_fingerprint = sha(old_spki)
+        require(len(old_spki) == 91 and old_spki.startswith(signer.P256_SPKI)
+                and old_fingerprint != sha(public) and 80 <= len(statement) <= 2048,
+                "Invalid previous signer or rotation statement")
+        require(rotation_from is None or old_fingerprint == rotation_from,
+                "Rotation proof does not match reviewed prior publisher")
+        signer.verify_signature(old_spki, old_signature, statement, scratch)
     # Reuse the unsigned manifest/payload validator, rather than accept a second protocol.
     unsigned = scratch / "previous.zip"
     with zipfile.ZipFile(unsigned, "w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -94,10 +105,16 @@ def verify_previous(raw, entry, scratch):
     _, manifest = signer.read_payload(unsigned)
     require(all(entry.get(key) == value for key, value in catalog_fields(manifest).items()),
             "Published manifest differs from reviewed catalog")
+    if proof:
+        require(strict_json(statement) == signer.rotation_statement(
+            manifest, manifest_bytes, old_fingerprint, sha(public)),
+            "Rotation statement does not match verified package")
     return manifest
 
 
-def stage_update(catalog, plugin_id, source, key, output_dir):
+def stage_update(catalog, plugin_id, source, key, output_dir, *, rotation_to=None,
+                 previous_key=None, passphrase_env=signer.PASSPHRASE,
+                 previous_passphrase_env=signer.PREVIOUS_PASSPHRASE):
     catalog = catalog.resolve(strict=True)
     require(catalog.name == "catalog-v1.json" and catalog.parent.name == "plugins",
             "Expected reviewed plugins/catalog-v1.json")
@@ -130,15 +147,20 @@ def stage_update(catalog, plugin_id, source, key, output_dir):
         snapshot = scratch / "candidate.zip"
         snapshot.write_bytes(candidate)
         _, new = signer.read_payload(snapshot)
-        require(new["id"] == old["id"] and new["publisherKeyId"] == old["publisherKeyId"],
-                "Update must retain plugin and publisher identity")
+        require((rotation_to is None) == (previous_key is None),
+                "Rotation requires a reviewed next publisher and the previous key")
+        expected = old["publisherKeyId"] if rotation_to is None else rotation_to
+        require(new["id"] == old["id"] and new["publisherKeyId"] == expected,
+                "Update does not match reviewed identity")
         require(version_tuple(new["version"]) > version_tuple(old["version"]),
                 "Update version must increase")
         require(read_bounded(catalog, signer.MAX_ARCHIVE) == catalog_raw
                 and read_bounded(previous, signer.MAX_ARCHIVE) == raw,
                 "Reviewed baseline changed during preparation")
-        result = signer.sign_package(snapshot, key, entry["publisherFingerprint"],
-                                     output_dir / Path(path).name)
+        result = signer.sign_package(
+            snapshot, key, expected, output_dir / Path(path).name, previous_key=previous_key,
+            previous_publisher=old["publisherKeyId"] if rotation_to else None,
+            passphrase_env=passphrase_env, previous_passphrase_env=previous_passphrase_env)
         return {**result, "targetPath": path, "previousVersion": old["version"],
                 "previousPackageSha256": sha(raw), "catalogSha256": sha(catalog_raw),
                 "capabilitiesChanged": old["capabilities"] != new["capabilities"],
@@ -167,3 +189,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

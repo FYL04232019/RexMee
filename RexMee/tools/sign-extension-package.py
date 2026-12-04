@@ -2,7 +2,7 @@
 """Publisher-side signer for existing rexmee.extension v1, not an APK signer.
 
 Requires Python 3 and OpenSSL. Only public package material is emitted.
-No key creation, automatic identity replacement, publication or network access.
+Supports explicit cross-signed rotation. No key creation, publication or network access.
 """
 import argparse
 import hashlib
@@ -23,6 +23,11 @@ RULE = re.compile(r"rules/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.json")
 P256_SPKI = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d03010703420004")
 HEX = re.compile(r"[a-f0-9]{64}")
 PASSPHRASE = "REXMEE_PLUGIN_KEY_PASSPHRASE"
+PREVIOUS_PASSPHRASE = "REXMEE_PLUGIN_PREVIOUS_KEY_PASSPHRASE"
+ROTATION_STATEMENT = "signatures/rotation.json"
+ROTATION_SIGNATURE = "signatures/rotation.ecdsa"
+ROTATION_SPKI = "signatures/previous.spki"
+ROTATION_FILES = {ROTATION_STATEMENT, ROTATION_SIGNATURE, ROTATION_SPKI}
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -138,30 +143,67 @@ def openssl(args, data=None):
     return result.stdout
 
 
-def sign_package(source, key, expected, output):
+def load_signing_public_key(key, expected, passphrase_env):
     require(HEX.fullmatch(expected), "Expected publisher must be a lowercase SHA-256 fingerprint")
-    require(re.fullmatch(r"[A-Z][A-Za-z0-9]*\.rxp", output.name),
-            "Output must use the stable PascalCase.rxp name")
-    require(not output.exists() and not output.is_symlink(), "Output already exists")
     require(key.is_file() and not key.resolve().is_relative_to(ROOT),
             "Private key must be stored outside the source repository")
-    files, manifest = read_payload(source)
-    require(manifest.get("publisherKeyId") == expected, "Manifest publisher does not match expected identity")
-    passin = "env:" + PASSPHRASE if PASSPHRASE in os.environ else "pass:"
+    passin = "env:" + passphrase_env if passphrase_env in os.environ else "pass:"
     public = openssl(["pkey", "-in", str(key), "-passin", passin, "-pubout", "-outform", "DER"])
     require(len(public) == 91 and public.startswith(P256_SPKI), "Only NIST P-256 public keys supported")
     require(sha(public) == expected, "Signing key does not match expected identity")
+    return public, passin
+
+
+def rotation_statement(manifest, manifest_bytes, previous, next_publisher):
+    return {
+        "protocol": "rexmee.publisher-rotation.v1",
+        "pluginId": manifest["id"],
+        "targetVersion": manifest["version"],
+        "previousPublisherFingerprint": previous,
+        "nextPublisherFingerprint": next_publisher,
+        "manifestSha256": sha(manifest_bytes),
+    }
+
+
+def verify_signature(public, signature, payload, scratch):
+    require(32 <= len(signature) <= 256, "Invalid signature size")
+    public_file, sig_file = scratch / "verify.der", scratch / "verify.sig"
+    public_file.write_bytes(public)
+    sig_file.write_bytes(signature)
+    openssl(["dgst", "-sha256", "-keyform", "DER", "-verify", str(public_file),
+             "-signature", str(sig_file)], payload)
+
+
+def sign_package(source, key, expected, output, *, previous_key=None, previous_publisher=None,
+                 passphrase_env=PASSPHRASE, previous_passphrase_env=PREVIOUS_PASSPHRASE):
+    require(re.fullmatch(r"[A-Z][A-Za-z0-9]*\.rxp", output.name),
+            "Output must use the stable PascalCase.rxp name")
+    require(not output.exists() and not output.is_symlink(), "Output already exists")
+    require((previous_key is None) == (previous_publisher is None),
+            "Rotation requires both the previous key and its reviewed fingerprint")
+    files, manifest = read_payload(source)
+    require(manifest.get("publisherKeyId") == expected, "Manifest publisher does not match expected identity")
+    public, passin = load_signing_public_key(key, expected, passphrase_env)
+    if previous_key is not None:
+        require(previous_publisher != expected, "Rotation must change publisher identity")
+        require(len(files) <= 26, "Too many payload entries for rotation proof")
+        old_public, old_passin = load_signing_public_key(
+            previous_key, previous_publisher, previous_passphrase_env)
+        statement = json.dumps(rotation_statement(
+            manifest, files["manifest.json"], previous_publisher, expected),
+            sort_keys=True, separators=(",", ":")).encode("utf-8")
+        old_signature = openssl(["dgst", "-sha256", "-sign", str(previous_key),
+                                 "-passin", old_passin], statement)
+        with tempfile.TemporaryDirectory(prefix="rexmee-rotation-verify-") as tmp:
+            verify_signature(old_public, old_signature, statement, Path(tmp))
+        files.update({ROTATION_STATEMENT: statement, ROTATION_SIGNATURE: old_signature,
+                      ROTATION_SPKI: old_public})
     checksums = json.dumps({name: sha(data) for name, data in sorted(files.items())},
                            separators=(",", ":"), ensure_ascii=True).encode("utf-8")
     require(len(checksums) <= 16384, "Checksum list too large")
     signature = openssl(["dgst", "-sha256", "-sign", str(key), "-passin", passin], checksums)
-    require(32 <= len(signature) <= 256, "Invalid signature size")
     with tempfile.TemporaryDirectory(prefix="rexmee-publisher-verify-") as tmp:
-        public_file, sig_file = Path(tmp) / "publisher.der", Path(tmp) / "signature.der"
-        public_file.write_bytes(public)
-        sig_file.write_bytes(signature)
-        openssl(["dgst", "-sha256", "-keyform", "DER", "-verify", str(public_file),
-                 "-signature", str(sig_file)], checksums)
+        verify_signature(public, signature, checksums, Path(tmp))
     files.update({"checksums.json": checksums, "signatures/publisher.spki": public,
                   "signatures/package.ecdsa": signature})
     require(sum(map(len, files.values())) <= MAX_TOTAL, "Signed payload exceeds size limit")
@@ -192,9 +234,12 @@ def main():
     parser.add_argument("--key", required=True, type=Path)
     parser.add_argument("--expected-publisher", required=True)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--previous-key", type=Path)
+    parser.add_argument("--previous-publisher")
     args = parser.parse_args()
     try:
-        report = sign_package(args.input, args.key, args.expected_publisher, args.output)
+        report = sign_package(args.input, args.key, args.expected_publisher, args.output,
+                              previous_key=args.previous_key, previous_publisher=args.previous_publisher)
     except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile,
             RuntimeError, subprocess.SubprocessError) as exc:
         # Do not echo input/secret material, filenames or underlying stderr.
@@ -206,3 +251,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Execute a reviewed same-publisher signing request inside protected CI.
+"""Execute a reviewed signing or rotation request inside protected CI.
 
-Only an existing key is consumed. No key creation, recovery, source changes,
+Only pre-configured keys are consumed. No key creation, recovery, source changes,
 network, catalog signing or direct public feed publication.
 """
 import argparse
@@ -22,6 +22,8 @@ spec.loader.exec_module(release)
 stage = release.stage
 require, sha = stage.require, stage.sha
 KEY_ENV = "REXMEE_PLUGIN_PUBLISHER_KEY_BASE64"
+NEXT_KEY_ENV = "REXMEE_PLUGIN_NEXT_PUBLISHER_KEY_BASE64"
+NEXT_PASSPHRASE = "REXMEE_PLUGIN_NEXT_KEY_PASSPHRASE"
 
 
 def reviewed_request(repo, request_path, expected_hash):
@@ -38,11 +40,16 @@ def reviewed_request(repo, request_path, expected_hash):
     raw = source(request_path, 16384)
     require(sha(raw) == expected_hash, "Request differs from reviewed hash")
     request = stage.strict_json(raw)
-    require(isinstance(request, dict) and set(request) == {
-        "schemaVersion", "pluginId", "sourcePath", "sourceSha256", "catalogSha256", "sequence"},
-        "Invalid request fields")
-    require(type(request["schemaVersion"]) is int and request["schemaVersion"] == 1,
-            "Invalid request version")
+    require(isinstance(request, dict), "Invalid request fields")
+    version = request.get("schemaVersion")
+    require(type(version) is int and version in (1, 2), "Invalid request version")
+    fields = {"schemaVersion", "pluginId", "sourcePath", "sourceSha256", "catalogSha256", "sequence"}
+    if version == 2:
+        fields.add("nextPublisherFingerprint")
+        next_publisher = request.get("nextPublisherFingerprint")
+        require(isinstance(next_publisher, str) and stage.signer.HEX.fullmatch(next_publisher),
+                "Invalid reviewed next publisher")
+    require(set(request) == fields, "Invalid request fields")
     require(isinstance(request["pluginId"], str) and
             re.fullmatch(r"[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*){1,7}", request["pluginId"]),
             "Invalid plugin identity")
@@ -69,28 +76,41 @@ def execute(repo, request_path, expected_hash, output):
     require(not output.exists() and not output.is_symlink(), "Output already exists")
     require(not output.resolve().is_relative_to(repo.resolve()) and
             not output.resolve().is_relative_to(stage.signer.ROOT), "Output must be external")
-    encoded = os.environ.get(KEY_ENV, "")
-    require(0 < len(encoded) <= 32768, "Protected plugin signing key is not configured")
-    key_bytes = base64.b64decode(encoded, validate=True)
-    require(0 < len(key_bytes) <= 16384, "Invalid protected key size")
     with tempfile.TemporaryDirectory(prefix="rexmee-protected-plugin-") as directory:
         scratch = Path(directory)
         os.chmod(scratch, 0o700)
-        key = scratch / "publisher.pem"
-        fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(key_bytes)
+
+        def load_key(name, slot):
+            encoded = os.environ.get(name, "")
+            require(0 < len(encoded) <= 32768, "Protected plugin signing key is not configured")
+            key_bytes = base64.b64decode(encoded, validate=True)
+            require(0 < len(key_bytes) <= 16384, "Invalid protected key size")
+            key = scratch / slot
+            fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(key_bytes)
+            return key
+
+        key = load_key(KEY_ENV, "publisher.pem")
+        rotation_to = request.get("nextPublisherFingerprint")
+        previous_key = None
+        if rotation_to is not None:
+            previous_key, key = key, load_key(NEXT_KEY_ENV, "next-publisher.pem")
         # Candidate bytes are snapshotted before use. The key never enters a repository or artifact.
         unsigned = scratch / "unsigned.zip"
         unsigned.write_bytes(candidate)
         staged_dir = scratch / "staged"
         staged_dir.mkdir()
         result = stage.stage_update(repo / release.CATALOGS[0], request["pluginId"],
-                                    unsigned, key, staged_dir)
+                                    unsigned, key, staged_dir, rotation_to=rotation_to,
+                                    previous_key=previous_key,
+                                    passphrase_env=NEXT_PASSPHRASE if rotation_to else stage.signer.PASSPHRASE,
+                                    previous_passphrase_env=stage.signer.PASSPHRASE)
         signed = staged_dir / Path(result["targetPath"]).name
         reviewed_request(repo, request_path, expected_hash)
         report = release.prepare(repo, signed, result["packageSha256"],
-                                 request["catalogSha256"], request["sequence"], output)
+                                 request["catalogSha256"], request["sequence"], output,
+                                 rotation_to=rotation_to)
     return {"status": report["status"], "pluginId": report["pluginId"],
             "version": report["version"], "publisherFingerprint": report["publisherFingerprint"],
             "sequence": report["sequence"], "requestSha256": expected_hash,

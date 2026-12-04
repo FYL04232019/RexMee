@@ -171,6 +171,54 @@ class ReleaseTest(unittest.TestCase):
                 self.assertNotIn("publisher-inputs", name)
                 self.assertNotIn("publisher-requests", name)
 
+    def test_protected_rotation_and_following_same_key_upgrade(self):
+        old_fingerprint = self.fingerprint
+        old_key = self.key.read_bytes()
+        next_key = self.root / "next.pem"
+        next_key.write_bytes(signer.openssl([
+            "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"]))
+        self.fingerprint = signer.sha(signer.openssl([
+            "pkey", "-in", str(next_key), "-pubout", "-outform", "DER"]))
+        self.key = next_key
+        self.signed("1.1.0", self.root / "unapproved/PublisherTest.rxp")
+        protected, request_path, _ = self.protected_request()
+        request = json.loads((self.repo / request_path).read_bytes())
+        request.update(schemaVersion=2, nextPublisherFingerprint=self.fingerprint)
+        raw = json.dumps(request).encode()
+        self.write(request_path, raw)
+        env = {protected.KEY_ENV: base64.b64encode(old_key).decode(), signer.PASSPHRASE: "",
+               protected.NEXT_KEY_ENV: base64.b64encode(next_key.read_bytes()).decode(),
+               protected.NEXT_PASSPHRASE: ""}
+        with mock.patch.dict(os.environ, {**env, protected.KEY_ENV: env[protected.NEXT_KEY_ENV]}):
+            with self.assertRaisesRegex(ValueError, "Signing key does not match"):
+                protected.execute(self.repo, request_path, signer.sha(raw), self.bundle)
+        self.assertFalse(self.bundle.exists())
+        with mock.patch.dict(os.environ, env):
+            report = protected.execute(self.repo, request_path, signer.sha(raw), self.bundle)
+        self.assertEqual(self.fingerprint, report["publisherFingerprint"])
+        with zipfile.ZipFile(self.bundle) as archive:
+            delta = json.loads(archive.read("release-review.json"))
+            self.assertEqual(old_fingerprint, delta["previousPublisherFingerprint"])
+            self.assertEqual(self.fingerprint, delta["publisherFingerprint"])
+            signed_bytes = archive.read(self.target)
+            for path in delta["files"]:
+                self.assertNotIn(b"PRIVATE KEY", archive.read(path))
+                self.write(path, archive.read(path))
+        signed = self.root / "rotated" / "PublisherTest.rxp"
+        signed.parent.mkdir()
+        signed.write_bytes(signed_bytes)
+        with zipfile.ZipFile(signed) as archive:
+            manifest_bytes = archive.read("manifest.json")
+            self.assertEqual(signer.rotation_statement(json.loads(manifest_bytes), manifest_bytes,
+                old_fingerprint, self.fingerprint), json.loads(archive.read(signer.ROTATION_STATEMENT)))
+        self.bundle.unlink()
+        self.catalog = (self.repo / release.CATALOGS[0]).read_bytes()
+        subsequent = self.signed("1.2.0", self.root / "subsequent/PublisherTest.rxp")
+        after = self.prepare(package=subsequent, sequence=8)
+        self.assertEqual("1.1.0", after["previousVersion"])
+        self.assertEqual("1.2.0", after["version"])
+        self.assertEqual(self.fingerprint, after["previousPublisherFingerprint"])
+
     def test_protected_request_and_key_rejections_do_not_emit_bundle(self):
         protected, request_path, digest = self.protected_request()
         with mock.patch.dict(os.environ, {protected.KEY_ENV: ""}):

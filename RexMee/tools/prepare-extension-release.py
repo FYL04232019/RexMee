@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a reviewable release delta from an already-signed same-key update.
+"""Prepare a reviewable release delta from a verified update or an explicitly reviewed rotation.
 
 No secrets, signing, network, source writes or publication. Apply the delta only
 to its exact reviewed base, then run the existing validation/publication flow.
@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -37,7 +38,7 @@ CHANNEL = "plugins/feed-channel.json"
 LOCK = "RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt"
 
 
-def prepare(repo, package, expected_package, expected_catalog, expected_sequence, output):
+def prepare(repo, package, expected_package, expected_catalog, expected_sequence, output, *, rotation_to=None):
     repo = repo.resolve(strict=True)
     require(stage.signer.HEX.fullmatch(expected_package) and
             stage.signer.HEX.fullmatch(expected_catalog), "Invalid expected hashes")
@@ -114,9 +115,17 @@ def prepare(repo, package, expected_package, expected_catalog, expected_sequence
         old = stage.verify_previous(snapshots[target], entry, scratch)
         next_entry = {**entry, **stage.catalog_fields(candidate),
                       "size": len(signed), "sha256": sha(signed)}
-        require(next_entry["publisherFingerprint"] == entry["publisherFingerprint"],
-                "Publisher rotation requires a separate release flow")
-        new = stage.verify_previous(signed, next_entry, scratch)
+        previous_publisher = entry["publisherFingerprint"]
+        if rotation_to is None:
+            require(next_entry["publisherFingerprint"] == previous_publisher,
+                    "Publisher change requires an explicitly reviewed next publisher")
+        else:
+            require(stage.signer.HEX.fullmatch(rotation_to)
+                    and rotation_to != previous_publisher
+                    and next_entry["publisherFingerprint"] == rotation_to,
+                    "Candidate does not match the reviewed next publisher")
+        new = stage.verify_previous(signed, next_entry, scratch,
+                                    rotation_from=previous_publisher if rotation_to else None)
         require(stage.version_tuple(new["version"]) > stage.version_tuple(old["version"]),
                 "Version must increase")
         catalog_builder.ROOT, catalog_builder.PLUGIN_ROOT = copy, copy / "plugins"
@@ -141,7 +150,8 @@ def prepare(repo, package, expected_package, expected_catalog, expected_sequence
             "status": "PREPARED_NOT_PUBLISHED", "pluginId": new["id"], "targetPath": target,
             "previousVersion": old["version"], "version": new["version"],
             "previousSequence": expected_sequence, "sequence": control["sequence"],
-            "publisherFingerprint": entry["publisherFingerprint"],
+            "publisherFingerprint": next_entry["publisherFingerprint"],
+            "previousPublisherFingerprint": previous_publisher,
             "capabilitiesChanged": old["capabilities"] != new["capabilities"],
             "permissionsChanged": old["permissions"] != new["permissions"],
             "runtimeChanged": old["runtime"] != new["runtime"],
@@ -180,12 +190,14 @@ def main():
     parser.add_argument("--expected-catalog-sha256", required=True)
     parser.add_argument("--expected-sequence", required=True, type=int)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--expected-next-publisher")
     args = parser.parse_args()
     try:
         result = prepare(args.repo, args.package, args.expected_package_sha256,
-                         args.expected_catalog_sha256, args.expected_sequence, args.output)
+                         args.expected_catalog_sha256, args.expected_sequence, args.output,
+                         rotation_to=args.expected_next_publisher)
     except (ValueError, OSError, KeyError, TypeError, AttributeError, AssertionError,
-            zipfile.BadZipFile, RuntimeError) as exc:
+            zipfile.BadZipFile, RuntimeError, subprocess.SubprocessError) as exc:
         print("ERROR: release preparation rejected (" + type(exc).__name__ + ")", file=sys.stderr)
         return 1
     print(json.dumps(result, sort_keys=True))

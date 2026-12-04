@@ -80,6 +80,8 @@ jobs:
           PLUGIN_REQUEST_SHA256: ${{ inputs.request_sha256 }}
           REXMEE_PLUGIN_PUBLISHER_KEY_BASE64: ${{ secrets.REXMEE_PLUGIN_PUBLISHER_KEY_BASE64 }}
           REXMEE_PLUGIN_KEY_PASSPHRASE: ${{ secrets.REXMEE_PLUGIN_KEY_PASSPHRASE }}
+          REXMEE_PLUGIN_NEXT_PUBLISHER_KEY_BASE64: ${{ secrets.REXMEE_PLUGIN_NEXT_PUBLISHER_KEY_BASE64 }}
+          REXMEE_PLUGIN_NEXT_KEY_PASSPHRASE: ${{ secrets.REXMEE_PLUGIN_NEXT_KEY_PASSPHRASE }}
         shell: bash
         run: |
           set -euo pipefail
