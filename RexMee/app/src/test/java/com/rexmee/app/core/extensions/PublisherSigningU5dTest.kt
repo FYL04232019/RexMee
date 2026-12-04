@@ -61,7 +61,8 @@ class PublisherSigningU5dTest {
             val previous = requireNotNull(javaClass.getResourceAsStream("/extensions/TMDB-$version.rxp"))
                 .use { it.readBytes() }
             val origin = ExtensionInstallOrigin.OFFICIAL_CATALOG
-            val prior = store.install(store.preview(ByteArrayInputStream(previous), origin),
+            val priorOrigin = if (version == "1.0.0") ExtensionInstallOrigin.BUNDLED_APK else origin
+            val prior = store.install(store.preview(ByteArrayInputStream(previous), priorOrigin),
                 approvePublisher = true)
             store.setEnabled(tmdbId, true)
             val proposal = store.preview(ByteArrayInputStream(candidate), origin)
@@ -69,16 +70,24 @@ class PublisherSigningU5dTest {
             assertEquals(recovered.publisherFingerprint, proposal.publisherChange?.newFingerprint)
             assertTrue(proposal.newCapabilities.isEmpty())
             assertThrows(IllegalArgumentException::class.java) {
-                store.install(proposal, approvePublisher = true)
+                store.install(proposal, approvePublisher = true, approveSourceChange = true)
+            }
+            if (priorOrigin != origin) {
+                assertEquals(priorOrigin, proposal.sourceChange?.oldOrigin)
+                assertThrows(IllegalArgumentException::class.java) {
+                    store.install(proposal, approvePublisher = true, approvePublisherChange = true)
+                }
             }
             assertEquals(prior.packageHash, store.find(tmdbId)?.packageHash)
-            val migrated = store.install(proposal, approvePublisher = true, approvePublisherChange = true)
+            val migrated = store.install(proposal, approvePublisher = true,
+                approvePublisherChange = true, approveSourceChange = true)
             assertEquals(recovered.packageSha256, migrated.packageHash)
             assertEquals(version, migrated.rollbackVersion)
             assertTrue(migrated.enabled)
             val restored = store.rollback(tmdbId)
             assertEquals(prior.packageHash, restored.packageHash)
             assertEquals(prior.publisherFingerprint, restored.publisherFingerprint)
+            assertEquals(priorOrigin, restored.installOrigin)
             assertTrue(restored.enabled)
         }
     }

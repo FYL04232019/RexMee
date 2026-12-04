@@ -2,6 +2,7 @@
 """U2a/U5a: exact signed official publisher recovery identity and rollback guard."""
 from hashlib import sha256
 from pathlib import Path
+from zipfile import ZipFile
 import json
 import re
 
@@ -28,10 +29,22 @@ expected = {
 assert len(expected) == len(paths)
 assert all(publisher is not None and len(publisher) == 64
            for _, _, publisher, _ in expected)
-actual = set(re.findall(
+old_tmdb = root / "RexMee/app/src/test/resources/extensions/TMDB-1.1.0.rxp"
+with ZipFile(old_tmdb) as archive:
+    old_manifest = json.loads(archive.read("manifest.json"))
+old_publisher = old_manifest["publisherKeyId"]
+expected.add((old_manifest["id"], old_manifest["version"], old_publisher,
+              sha256(old_tmdb.read_bytes()).hexdigest()))
+anchors = re.findall(
     r'TrustedPublisherRecoveryAnchor\(\s*"([^"]+)",\s*"([0-9.]+)",'
-    r'\s*"([a-f0-9]{64})",\s*"([a-f0-9]{64})"\s*\)', kotlin))
-assert actual == expected, (actual - expected, expected - actual)
+    r'\s*"([a-f0-9]{64})",\s*"([a-f0-9]{64})"'
+    r'(?:,\s*previousPublisherFingerprint\s*=\s*"([a-f0-9]{64})")?\s*\)', kotlin)
+actual = {entry[:4] for entry in anchors}
+assert len(anchors) == len(expected) and actual == expected, (actual - expected, expected - actual)
+current_tmdb = next(e for e in catalog["entries"] if e["id"] == old_manifest["id"])
+assert [(plugin_id, version, prior) for plugin_id, version, _, _, prior in anchors if prior] == [
+    (current_tmdb["id"], current_tmdb["version"], old_publisher)
+]
 assert "inspected.publisherSignatureVerified" in kotlin
 for token in ("inspected.manifest.id == id",
               "inspected.manifest.version == version",
@@ -42,9 +55,9 @@ for token in ("inspected.manifest.id == id",
 # The signed, immutable recovery anchor must match before publisher rebinding.
 # Ordinary installation approval is NOT publisher-change approval.
 for token in [
-    "trustedRecoveryAnchors.any { it.matches(inspected) }",
+    "it.previousPublisherFingerprint == installedFingerprint",
     "require(approvePublisherChange && authorizedPublisherTransition(inspected, old.publisherFingerprint))",
-    "return crossSigned || trustedRecoveryAnchors.any { it.matches(inspected) }",
+    "return crossSigned || trustedRecoveryAnchors.any {",
     "preview.publisherChange == change",
     "previousFingerprint",
     "verified(id, previous, priorFingerprint)",
