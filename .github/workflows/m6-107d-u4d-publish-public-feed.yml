@@ -17,6 +17,20 @@ on:
       - 'RexMee/tools/RexMeePluginFeedSigner.java'
       - '.github/workflows/m6-107d-u4d-publish-public-feed.yml'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Existing feed publication or reviewed plugin signing
+        type: choice
+        options: [publish-feed, prepare-plugin]
+        default: publish-feed
+      request_path:
+        description: Reviewed main-branch RexMee/publisher-requests/PluginName.json
+        type: string
+        required: false
+      request_sha256:
+        description: Independently reviewed request SHA-256
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -46,8 +60,50 @@ jobs:
           javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
           test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
 
+      - name: Validate reviewed plugin request without signing credentials
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'
+        env:
+          PLUGIN_REQUEST_PATH: ${{ inputs.request_path }}
+          PLUGIN_REQUEST_SHA256: ${{ inputs.request_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git ls-files --error-unmatch -- "$PLUGIN_REQUEST_PATH" >/dev/null
+          python3 -B RexMee/tools/run-protected-plugin-release.py \
+            --repo "$GITHUB_WORKSPACE" --request "$PLUGIN_REQUEST_PATH" \
+            --request-sha256 "$PLUGIN_REQUEST_SHA256" --validate-only
+
+      - name: Sign reviewed plugin with dedicated publisher credential
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'
+        env:
+          PLUGIN_REQUEST_PATH: ${{ inputs.request_path }}
+          PLUGIN_REQUEST_SHA256: ${{ inputs.request_sha256 }}
+          REXMEE_PLUGIN_PUBLISHER_KEY_BASE64: ${{ secrets.REXMEE_PLUGIN_PUBLISHER_KEY_BASE64 }}
+          REXMEE_PLUGIN_KEY_PASSPHRASE: ${{ secrets.REXMEE_PLUGIN_KEY_PASSPHRASE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/rexmee-plugin-output"
+          python3 -B RexMee/tools/run-protected-plugin-release.py \
+            --repo "$GITHUB_WORKSPACE" --request "$PLUGIN_REQUEST_PATH" \
+            --request-sha256 "$PLUGIN_REQUEST_SHA256" \
+            --output "$RUNNER_TEMP/rexmee-plugin-output/release.zip" \
+            > "$RUNNER_TEMP/rexmee-plugin-output/release-result.json"
+
+      - name: Upload public-only plugin release delta for review
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rexmee-reviewed-plugin-release-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/rexmee-plugin-output/release.zip
+            ${{ runner.temp }}/rexmee-plugin-output/release-result.json
+          if-no-files-found: error
+          retention-days: 7
+
   publish-dedicated-public-repository:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.mode != 'prepare-plugin'
     needs: validate-public-files
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -57,6 +113,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Verify managed TMDB publisher credential before feed publication
+        env:
+          REXMEE_PLUGIN_PUBLISHER_KEY_BASE64: ${{ secrets.REXMEE_PLUGIN_PUBLISHER_KEY_BASE64 }}
+          REXMEE_PLUGIN_KEY_PASSPHRASE: ${{ secrets.REXMEE_PLUGIN_KEY_PASSPHRASE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$REXMEE_PLUGIN_PUBLISHER_KEY_BASE64"
+          test -n "$REXMEE_PLUGIN_KEY_PASSPHRASE"
+          expected="$(jq -er '.entries[] | select(.id == "org.rexmee.tmdb") | .publisherFingerprint' plugins/catalog-v1.json)"
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          actual="$(printf '%s' "$REXMEE_PLUGIN_PUBLISHER_KEY_BASE64" | base64 --decode \
+            | openssl pkey -passin env:REXMEE_PLUGIN_KEY_PASSPHRASE -pubout -outform DER \
+            | sha256sum | cut -d' ' -f1)"
+          test "$actual" = "$expected"
+          echo "Verified managed TMDB publisher fingerprint: $actual"
+
       - name: Sign original, byte-verified public files with pinned APK signer
         env:
           REXMEE_KEYSTORE_BASE64: ${{ secrets.REXMEE_KEYSTORE_BASE64 }}
@@ -178,3 +251,4 @@ jobs:
           done
           echo "::error::Public raw HTTPS feed bytes not yet available or inconsistent"
           exit 1
+

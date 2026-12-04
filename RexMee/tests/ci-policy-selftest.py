@@ -71,6 +71,13 @@ def main() -> None:
         should_fail(repo, "publisher cancellation of signed feed")
         publisher.write_text(original)
 
+        publisher.write_text(original.replace(policy.PLUGIN_SIGNING_GATE,
+            "if: github.ref == 'refs/heads/main'"))
+        should_fail(repo, "plugin credential exposed outside explicit manual signing")
+        publisher.write_text(original.replace("inputs.mode != 'prepare-plugin'", "true"))
+        should_fail(repo, "signing preparation also publishes public feed")
+        publisher.write_text(original)
+
         release = flows / policy.RELEASE_WORKFLOW
         original = release.read_text()
         release.write_text(original.replace("Enforce APK-only Release inventory", "skip-release-inventory", 1))
@@ -190,3 +197,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

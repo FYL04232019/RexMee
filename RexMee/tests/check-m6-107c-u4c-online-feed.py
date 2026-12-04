@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """U4c source gate: detached signed feed, original signer, public-only site and safe offline fallback."""
 from pathlib import Path
+import json
 root = Path(__file__).resolve().parents[2]
 app = root / "RexMee/app/src/main/java/com/rexmee/app"
 core = (app / "core/plugins/TrustedOnlinePluginFeed.kt").read_text()
@@ -76,7 +77,8 @@ for term in (
     'push origin main', 'clone --depth 1',
 ):
     assert term in pages, term
-assert '"sequence":1' in channel
+sequence = json.loads(channel)["sequence"]
+assert type(sequence) is int and 1 <= sequence <= 2147483647
 assert int(next(line.split('=', 1)[1].strip() for line in build.splitlines() if line.strip().startswith('versionCode ='))) >= 186
 assert 'versionName = "0.7.' in build
 assert "python3 tests/check-m6-107c-u4c-online-feed.py" in workflow

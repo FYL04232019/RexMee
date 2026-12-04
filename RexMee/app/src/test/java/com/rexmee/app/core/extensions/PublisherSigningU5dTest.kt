@@ -1,5 +1,6 @@
 package com.rexmee.app.core.extensions
 
+import com.rexmee.app.storage.ExtensionInstallOrigin
 import com.rexmee.app.storage.ExtensionPackageStore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,6 +48,49 @@ class PublisherSigningU5dTest {
     }
 
     @After fun cleanup() { root.deleteRecursively() }
+
+    @Test fun officialTmdbRecoveryRequiresConsentAndPreservesRollback() {
+        val repo = signer.parentFile.parentFile.parentFile
+        val candidate = File(repo, "plugins/metadata/TMDB.rxp").readBytes()
+        val recovered = ExtensionPackageInspector.inspect(ByteArrayInputStream(candidate))
+        assertTrue(recovered.publisherSignatureVerified)
+        assertEquals("1.2.0", recovered.manifest.version)
+        val tmdbId = "org.rexmee.tmdb"
+        for (version in listOf("1.0.0", "1.1.0")) {
+            val store = ExtensionPackageStore(File(root, version))
+            val previous = requireNotNull(javaClass.getResourceAsStream("/extensions/TMDB-$version.rxp"))
+                .use { it.readBytes() }
+            val origin = ExtensionInstallOrigin.OFFICIAL_CATALOG
+            val priorOrigin = if (version == "1.0.0") ExtensionInstallOrigin.BUNDLED_APK else origin
+            val prior = store.install(store.preview(ByteArrayInputStream(previous), priorOrigin),
+                approvePublisher = true)
+            store.setEnabled(tmdbId, true)
+            val proposal = store.preview(ByteArrayInputStream(candidate), origin)
+            assertEquals(prior.publisherFingerprint, proposal.publisherChange?.oldFingerprint)
+            assertEquals(recovered.publisherFingerprint, proposal.publisherChange?.newFingerprint)
+            assertTrue(proposal.newCapabilities.isEmpty())
+            assertThrows(IllegalArgumentException::class.java) {
+                store.install(proposal, approvePublisher = true, approveSourceChange = true)
+            }
+            if (priorOrigin != origin) {
+                assertEquals(priorOrigin, proposal.sourceChange?.oldOrigin)
+                assertThrows(IllegalArgumentException::class.java) {
+                    store.install(proposal, approvePublisher = true, approvePublisherChange = true)
+                }
+            }
+            assertEquals(prior.packageHash, store.find(tmdbId)?.packageHash)
+            val migrated = store.install(proposal, approvePublisher = true,
+                approvePublisherChange = true, approveSourceChange = true)
+            assertEquals(recovered.packageSha256, migrated.packageHash)
+            assertEquals(version, migrated.rollbackVersion)
+            assertTrue(migrated.enabled)
+            val restored = store.rollback(tmdbId)
+            assertEquals(prior.packageHash, restored.packageHash)
+            assertEquals(prior.publisherFingerprint, restored.publisherFingerprint)
+            assertEquals(priorOrigin, restored.installOrigin)
+            assertTrue(restored.enabled)
+        }
+    }
 
     private fun source(
         name: String, version: String = "1.0.0", publisher: String = fingerprint(key),

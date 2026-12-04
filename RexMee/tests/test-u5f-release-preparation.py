@@ -2,9 +2,12 @@
 """Real signed package release-delta tests; temporary keys only."""
 import importlib.util
 import json
+import base64
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -135,6 +138,56 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.prepare()
         self.assertEqual(original, self.bundle.read_bytes())
+
+    def protected_request(self):
+        protected = release.module("protected_release", ROOT / "RexMee/tools/run-protected-plugin-release.py")
+        source_path = "RexMee/publisher-inputs/PublisherTest/1.1.0/unsigned.zip"
+        unsigned = (self.root / "unsigned.zip").read_bytes()
+        self.write(source_path, unsigned)
+        request_path = "RexMee/publisher-requests/PublisherTest.json"
+        request = {"schemaVersion": 1, "pluginId": "org.rexmee.publisher-test",
+                   "sourcePath": source_path, "sourceSha256": signer.sha(unsigned),
+                   "catalogSha256": signer.sha(self.catalog), "sequence": 7}
+        raw = json.dumps(request).encode()
+        self.write(request_path, raw)
+        return protected, request_path, signer.sha(raw)
+
+    def test_protected_signing_to_release_bundle_with_encrypted_test_key(self):
+        protected, request_path, digest = self.protected_request()
+        encrypted = signer.openssl(["pkcs8", "-topk8", "-in", str(self.key),
+                                    "-passout", "pass:temporary-test-only"])
+        before = self.snapshot()
+        with mock.patch.dict(os.environ, {protected.KEY_ENV: base64.b64encode(encrypted).decode(),
+                                         signer.PASSPHRASE: "temporary-test-only"}):
+            report = protected.execute(self.repo, request_path, digest, self.bundle)
+        self.assertEqual("PREPARED_NOT_PUBLISHED", report["status"])
+        self.assertEqual(self.fingerprint, report["publisherFingerprint"])
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(signer.sha(self.bundle.read_bytes()), report["bundleSha256"])
+        with zipfile.ZipFile(self.bundle) as archive:
+            for name in archive.namelist():
+                self.assertNotIn(b"PRIVATE KEY", archive.read(name))
+                self.assertNotIn(b"temporary-test-only", archive.read(name))
+                self.assertNotIn("publisher-inputs", name)
+                self.assertNotIn("publisher-requests", name)
+
+    def test_protected_request_and_key_rejections_do_not_emit_bundle(self):
+        protected, request_path, digest = self.protected_request()
+        with mock.patch.dict(os.environ, {protected.KEY_ENV: ""}):
+            protected.reviewed_request(self.repo, request_path, digest)
+            with self.assertRaises(ValueError):
+                protected.execute(self.repo, request_path, digest, self.bundle)
+        unrelated = signer.openssl(["genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"])
+        with mock.patch.dict(os.environ, {protected.KEY_ENV: base64.b64encode(unrelated).decode(),
+                                         signer.PASSPHRASE: ""}):
+            with self.assertRaises(ValueError):
+                protected.execute(self.repo, request_path, digest, self.bundle)
+            with self.assertRaises(ValueError):
+                protected.execute(self.repo, request_path, "0" * 64, self.bundle)
+        self.write("RexMee/publisher-inputs/PublisherTest/1.1.0/unsigned.zip", b"changed")
+        with self.assertRaises(ValueError):
+            protected.reviewed_request(self.repo, request_path, digest)
+        self.assertFalse(self.bundle.exists())
 
 
 if __name__ == "__main__":

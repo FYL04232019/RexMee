@@ -228,7 +228,10 @@ class ExtensionPackageStore(
             proof.nextPublisherFingerprint == inspected.publisherFingerprint &&
             proof.pluginId == inspected.manifest.id &&
             proof.targetVersion == inspected.manifest.version
-        return crossSigned || trustedRecoveryAnchors.any { it.matches(inspected) }
+        return crossSigned || trustedRecoveryAnchors.any {
+            it.matches(inspected) && (it.previousPublisherFingerprint == null ||
+                it.previousPublisherFingerprint == installedFingerprint)
+        }
     }
 
     /** Explicitly called from SAF. No storage mutations during preview. */
@@ -258,7 +261,9 @@ class ExtensionPackageStore(
             val samePackage = versionCompare == 0 &&
                 inspected.packageSha256 == old.packageHash
             val sameVersionPublisherRecovery = versionCompare == 0 &&
-                publisherChange != null && trustedRecoveryAnchors.any { it.matches(inspected) }
+                publisherChange != null && trustedRecoveryAnchors.any {
+                    it.previousPublisherFingerprint == null && it.matches(inspected)
+                }
             require(versionCompare > 0 || samePackage || sameVersionPublisherRecovery) {
                 "版本必须递增；旧版本请使用回退"
             }
@@ -315,7 +320,9 @@ class ExtensionPackageStore(
             val compare = compareVersion(inspected.manifest.version, old.manifest.version)
             val samePackage = compare == 0 && inspected.packageSha256 == old.packageHash
             val sameVersionPublisherRecovery = compare == 0 && change != null &&
-                approvePublisherChange && trustedRecoveryAnchors.any { it.matches(inspected) }
+                approvePublisherChange && trustedRecoveryAnchors.any {
+                    it.previousPublisherFingerprint == null && it.matches(inspected)
+                }
             require(compare > 0 || samePackage || sameVersionPublisherRecovery) {
                 "插件版本不允许倒退或无授权同版本替换"
             }

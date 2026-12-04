@@ -14,9 +14,9 @@ distributed = root / "plugins/metadata/TMDB.rxp"
 fixtures = app / "src/test/resources/extensions"
 expected = [
     ("1.0.0", embedded, "90658af4af0f5b4e5fbf6202194e3d71e8560aa023c6107fc116d0bcf1323b8d"),
-    ("1.1.0", distributed, "ccb03c68020f95a1de11b0ecc69383ead18e000697d82f6188b7287ed251c233"),
+    ("1.1.0", fixtures / "TMDB-1.1.0.rxp", "ccb03c68020f95a1de11b0ecc69383ead18e000697d82f6188b7287ed251c233"),
 ]
-publisher = "ff7ff64f593b3b7bad210422404baaf1a0e4836174a9148f49cecd5a8418964d"
+original_publisher = "ff7ff64f593b3b7bad210422404baaf1a0e4836174a9148f49cecd5a8418964d"
 caps = {
     "metadata.catalog.discover": "discover",
     "metadata.movie.search": "searchMovie",
@@ -25,10 +25,14 @@ caps = {
     "metadata.movie.images": "movieImages",
     "metadata.image.download": "downloadImage",
 }
-for version, path, digest in expected:
+current = ("1.2.0", distributed, "3a5224c53c1837ab21471efd47b0d7057058949e8f80523fda2c75a8bafc55fa")
+for version, path, digest in [*expected, current]:
+    publisher = (original_publisher if version != current[0] else
+                 "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61")
     data = path.read_bytes()
     assert hashlib.sha256(data).hexdigest() == digest, path
-    assert (fixtures / ("TMDB-" + version + ".rxp")).read_bytes() == data
+    if version != current[0]:
+        assert (fixtures / ("TMDB-" + version + ".rxp")).read_bytes() == data
     with ZipFile(path) as z:
         names = set(z.namelist())
         assert names == {"manifest.json", "rules/tmdb.json", "checksums.json",
@@ -84,6 +88,6 @@ assert 'contains("TMDB 插件")' in (source / "ui/TmdbSettingsDialog.kt").read_t
 assert "TMDB_SIGNING_PASSPHRASE" in (root / "tools/build_tmdb_plugin.py").read_text()
 assert int(__import__('re').search(r'versionCode = (\d+)', (app / "build.gradle.kts").read_text()).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', (app / "build.gradle.kts").read_text())
-print("PASS M6-103B: both signed TMDB plugins, lifecycle, host dispatch and historical metadata routes")
+print("PASS M6-103B: historical and current signed TMDB plugins, lifecycle, host dispatch and historical metadata routes")
 
 assert "hostDispatcher" in host and "HostPermission.METADATA_HOST_READ" in host
