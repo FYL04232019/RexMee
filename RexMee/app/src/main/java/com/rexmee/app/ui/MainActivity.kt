@@ -1868,6 +1868,13 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun StringBuilder.appendSitePluginReplacements(proposal: UnifiedInstallPreview) {
+        val replacements = (proposal as? UnifiedInstallPreview.Site)?.preview?.replacesInstalledIds
+        if (!replacements.isNullOrEmpty()) {
+            append("\n合并旧插件：").append(replacements.sorted().joinToString("、"))
+        }
+    }
+
     private fun showTrustedCatalogInstallConfirmation(packageOffer: TrustedCatalogProposal) {
         val proposal = packageOffer.preview
         val recovery = (proposal as? UnifiedInstallPreview.Extension)?.preview?.publisherChange
@@ -1885,6 +1892,7 @@ class MainActivity : Activity() {
                 append("\n当前版本：v").append(proposal.previousVersion)
             }
             if (packageOffer.item.sample) append("\n示例插件")
+            appendSitePluginReplacements(proposal)
             if (proposal is UnifiedInstallPreview.Extension) {
                 append("\n来源：").append(proposal.preview.installOrigin.displayName)
                 append("\n发布者公钥指纹：\n")
@@ -1978,10 +1986,7 @@ class MainActivity : Activity() {
                             append("\n新增能力：").append(proposal.preview.newCapabilities
                                 .joinToString("、") { it.name })
                         }
-                        if (proposal.preview.replacesInstalledIds.isNotEmpty()) {
-                            append("\n合并旧插件：").append(proposal.preview.replacesInstalledIds
-                                .joinToString("、"))
-                        }
+                        appendSitePluginReplacements(proposal)
                     }
                     is UnifiedInstallPreview.Drive ->
                         append("\n网站：").append(proposal.spec.baseUrl)

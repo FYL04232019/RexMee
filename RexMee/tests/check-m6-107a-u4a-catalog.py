@@ -21,6 +21,21 @@ catalog = json.loads(repo.read_bytes())
 assert catalog["schemaVersion"] == 1
 assert catalog["origin"] == "FYL04232019/RexMee"
 assert len(catalog["entries"]) == 8
+# The shipped Filmy-Hub archive can merge an older installed plugin. Both
+# confirmation paths must disclose the actual installed IDs before committing.
+with ZipFile(root / "plugins/sites/FilmyHub.rxp") as package:
+    assert "filmy-hub-catalog" in json.loads(package.read("manifest.json"))["replacesPluginIds"]
+migration_details = ui.split("private fun StringBuilder.appendSitePluginReplacements(", 1)[1].split(
+    "private fun showTrustedCatalogInstallConfirmation(", 1)[0]
+assert "preview?.replacesInstalledIds" in migration_details
+assert "合并旧插件：" in migration_details
+for method, next_method in [
+    ("showTrustedCatalogInstallConfirmation(", "requestUnifiedPluginImport("),
+    ("handleUnifiedPluginImport(", "driveHomeItems("),
+]:
+    confirmation = ui.split("private fun " + method, 1)[1].split("private fun " + next_method, 1)[0]
+    assert confirmation.index("appendSitePluginReplacements(proposal)") < confirmation.index(".setPositiveButton(")
+
 ids, paths = set(), set()
 for item in catalog["entries"]:
     identity = (item["family"], item["id"])
