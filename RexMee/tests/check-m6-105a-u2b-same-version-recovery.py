@@ -26,8 +26,9 @@ with ZipFile(archive) as pkg:
         assert sha256(pkg.read(member)).hexdigest() == expected
 for token in [
     "sameVersionPublisherRecovery",
-    "publisherChange != null && trustedRecoveryAnchors.any { it.matches(inspected) }",
-    "approvePublisherChange && trustedRecoveryAnchors.any { it.matches(inspected) }",
+    "publisherChange != null && trustedRecoveryAnchors.any {",
+    "approvePublisherChange && trustedRecoveryAnchors.any {",
+    "it.previousPublisherFingerprint == null && it.matches(inspected)",
     "if (samePackage) return old",
     "previousFingerprint",
     "verified(id, previous, priorFingerprint)"
