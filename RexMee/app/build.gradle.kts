@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 204
-        versionName = "0.7.67-m6-118c-adaptive-rating-badge"
+        versionCode = 205
+        versionName = "0.7.68-m6-119-plugin-movie-identification"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

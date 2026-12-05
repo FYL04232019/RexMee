@@ -15,7 +15,8 @@ runner=read("core/MediaScrapeExecution.kt")
 upload=read("core/QuarkScrapeAssetUploader.kt")
 assert "MediaAutoMovieQuery.rank(byId.values, hints)" in auto
 assert "reviews.add(MediaAutoReview(file, hints," in auto
-assert "MediaOrganizeFallback.searchHints" in auto
+assert "filenameAnalysis(file.name)?.let(MediaAutoMovieQuery::fromPlugin)" in auto
+assert "MediaOrganizeFallback" not in auto
 assert "private const val MAX_MOVIES" not in auto
 assert "if (!companions.safeForSingleVideoWrite)" not in auto
 assert "MediaCompanionInspector.inspect(media, file)" not in auto
@@ -42,4 +43,4 @@ assert "putString(PENDING, record.toString()).commit()" in upload
 assert "return verify(ctx, record, cookie, agent)" in upload
 assert "applicationId = \"com.rexmee.app\"" in (r/"app/build.gradle.kts").read_text()
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", (r/"app/build.gradle.kts").read_text()).group(1)) >= 173
-print("PASS M6-85: matching intact, no business sidecar veto, standard fallback, reviewed groups and scrape recovery")
+print("PASS M6-85: matching intact, no business sidecar veto, plugin search hints, reviewed groups and scrape recovery")

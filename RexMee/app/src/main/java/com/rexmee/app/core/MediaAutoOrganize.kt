@@ -28,7 +28,7 @@ internal data class MediaAutoItem(
 )
 internal data class MediaAutoReview(
     val source: ScannedCloudItem,
-    val hints: AutoMovieSearchHints,
+    val hints: AutoMovieSearchHints?,
     val candidates: List<DiscoveryTitle>
 )
 internal data class MediaAutoPreview(
@@ -94,7 +94,7 @@ internal object MediaAutoOrganize {
             "必须完整读取本次整理范围"
         }
         val bindings = MediaMovieBindingStore(ctx)
-        // Null preserves the existing M6-34 all-Media preview unchanged.
+        // Null selects the complete, explicitly scanned Media library.
         // Non-null means ONLY the exact user-selected files/folder descendants.
         if (selectedResources != null) {
             require(selectedResources.isNotEmpty()) { "尚未选择资源" }
@@ -114,7 +114,6 @@ internal object MediaAutoOrganize {
                 })
         }.sortedBy { it.path.lowercase(Locale.ROOT) }
         val limited = all
-        val selectedFiles = selectedResources.orEmpty().filterNot { it.folder }.toSet()
         val choices = mutableListOf<MediaAutoItem>()
         val reviews = mutableListOf<MediaAutoReview>()
         val skipped = mutableListOf<String>()
@@ -129,36 +128,26 @@ internal object MediaAutoOrganize {
             val bound: MediaMovieMatch? = bindings.read(file)
             // Stale stored identity is reviewed again by the original TMDB selector.
             if (bound == null) {
-                val hints = MediaAutoMovieQuery.infer(file.name,
-                    MediaDirectoryRules.parentPath(file.path))
-                    ?: MediaOrganizeFallback.searchHints(file.name,
-                        MediaDirectoryRules.parentPath(file.path))
-                // All useful queries contribute candidates; exact match never short-circuits.
+                val hints = filenameAnalysis(file.name)?.let(MediaAutoMovieQuery::fromPlugin)
                 val byId = LinkedHashMap<Int, DiscoveryTitle>()
-                fun search(query: String, year: Int) {
-                    if (cancelled() || tmdbToken.isNullOrBlank()) return
-                    try {
-                        for (movie in MetadataCapabilityHost.searchMovie(
-                                MovieIdentity(query, year), tmdbToken)) {
-                            if (movie.id > 0 && movie.mediaType == "movie")
-                                byId.putIfAbsent(movie.id, movie)
+                if (hints != null && !tmdbToken.isNullOrBlank()) {
+                    for (query in hints.queries) {
+                        if (cancelled()) break
+                        try {
+                            for (movie in MetadataCapabilityHost.searchMovie(
+                                    MovieIdentity(query, hints.year), tmdbToken)) {
+                                if (movie.id > 0 && movie.mediaType == "movie")
+                                    byId.putIfAbsent(movie.id, movie)
+                            }
+                        } catch (_: Exception) {
+                            // Keep valid results from other terms and allow in-dialog retry.
                         }
-                    } catch (_: Exception) {
-                        // Keep valid results from other terms and allow in-dialog retry.
                     }
                 }
-                for (query in hints.queries.take(4)) {
-                    if (cancelled()) break
-                    search(query, hints.year)
-                }
-                if (!cancelled() && !tmdbToken.isNullOrBlank() && file in selectedFiles) {
-                    val analysis = filenameAnalysis(file.name)
-                    MediaAutoMovieQuery.supplementalQuery(hints, analysis?.title, analysis?.year)
-                        ?.let { (query, year) -> search(query, year) }
-                }
                 if (cancelled()) break
-                reviews.add(MediaAutoReview(file, hints,
-                    MediaAutoMovieQuery.rank(byId.values, hints)))
+                val candidates = if (hints != null) MediaAutoMovieQuery.rank(byId.values, hints)
+                    else emptyList()
+                reviews.add(MediaAutoReview(file, hints, candidates))
                 continue
             }
             // An existing user-approved FID/ID binding is not silently replaced

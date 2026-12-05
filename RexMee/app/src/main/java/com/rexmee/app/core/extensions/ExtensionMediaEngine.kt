@@ -30,7 +30,8 @@ data class FilenameAnalysis(
     val tags: List<FilenameTag>,
     val unknownTokens: List<FilenameUnknown>,
     val suggestedName: String?,
-    val evidence: String = "filename"
+    val evidence: String = "filename",
+    val searchTitles: List<String> = listOf(title)
 ) {
     /** Best-effort filename inference, never a claim about the file's real streams. */
     fun fields(): Map<String, String> =
@@ -49,7 +50,9 @@ object ExtensionMediaEngine {
     private data class Config(
         val rules: List<Rule>,
         val separator: String,
-        val normalizeKnown: Boolean
+        val normalizeKnown: Boolean,
+        val leadingLabelTokens: Set<String>,
+        val separateLeadingHanTitle: Boolean
     )
 
     private fun config(data: String): Config {
@@ -107,7 +110,38 @@ object ExtensionMediaEngine {
         val separator = naming?.optString("separator", ".") ?: "."
         require(separator == "." || separator == " " || separator == "_") { "命名分隔符不支持" }
         val normalize = naming?.optBoolean("normalizeKnown", false) ?: false
-        return Config(rules, separator, normalize)
+        val search = json.optJSONObject("search")
+        val leadingTokens = search?.optJSONArray("leadingLabelTokens")
+        require((leadingTokens?.length() ?: 0) <= 48) { "片名前缀词条过多" }
+        val labelTokens = (0 until (leadingTokens?.length() ?: 0)).map { index ->
+            val token = requireNotNull(leadingTokens).getString(index)
+            require(token.length in 1..24 && token.none { it.isWhitespace() || it.isISOControl() }) {
+                "片名前缀词条无效"
+            }
+            token.lowercase(Locale.ROOT)
+        }.toSet()
+        return Config(rules, separator, normalize, labelTokens,
+            search?.optBoolean("separateLeadingHanTitle", false) ?: false)
+    }
+
+    private val leadingLabel = Regex("""^\[([^\[\]]{1,96})\][ ._\-]*""")
+    private val leadingHanTitle = Regex("""^([\p{IsHan}·]+(?: *\d{1,2})?) +(.+)$""")
+
+    private fun searchTitles(rawHead: String, cfg: Config): List<String> {
+        var head = rawHead.trimStart(' ', '.', '_', '-')
+        while (cfg.leadingLabelTokens.isNotEmpty()) {
+            val match = leadingLabel.find(head) ?: break
+            val tokens = match.groupValues[1].trim().lowercase(Locale.ROOT).split(Regex("\\s+"))
+            if (tokens.any { it !in cfg.leadingLabelTokens }) break
+            head = head.substring(match.range.last + 1)
+        }
+        val title = head.trim(' ', '.', '_', '-', '(').replace(Regex("[._ ]+"), " ")
+        if (!cfg.separateLeadingHanTitle) return listOf(title)
+        val bilingual = leadingHanTitle.find(title)
+        if (bilingual != null && bilingual.groupValues[2].any { it in 'A'..'Z' || it in 'a'..'z' }) {
+            return listOf(bilingual.groupValues[1], bilingual.groupValues[2])
+        }
+        return listOf(title)
     }
 
     fun run(
@@ -131,6 +165,8 @@ object ExtensionMediaEngine {
         val year = yearMatch?.value?.toIntOrNull()
         val head = if (yearMatch != null) stem.substring(0, yearMatch.range.first) else stem
         val title = head.trim(' ', '.', '_', '-').replace(Regex("[._ ]+"), " ")
+        val queries = if (cfg.leadingLabelTokens.isEmpty() && !cfg.separateLeadingHanTitle)
+            listOf(title) else searchTitles(head, cfg)
         val suffixStart = yearMatch?.range?.last?.plus(1) ?: stem.length
         val suffix = stem.substring(suffixStart)
 
@@ -226,7 +262,8 @@ object ExtensionMediaEngine {
                     if (extension.isNotEmpty()) "." + extension else ""
             }
         }
-        return FilenameAnalysis(pluginId, pluginVersion, capability, filename, title, year,
-            extension, suffix, sorted, combinedUnknown, proposal)
+        return FilenameAnalysis(pluginId, pluginVersion, capability, filename,
+            queries.first(), year, extension, suffix, sorted, combinedUnknown, proposal,
+            searchTitles = queries)
     }
 }

@@ -20,8 +20,9 @@ internal class OrganizeFilenameSuggestions(
             userInitiated = true
         ), HostCapabilityInput.Filename(filename))
         try {
-            require(ticket.invocation.publisherFingerprint == fingerprint) {
-                "Media Intelligence 发布者与官方目录不匹配"
+            if (ticket.invocation.publisherFingerprint != fingerprint) {
+                throw HostDispatchException(HostDispatchError.UNVERIFIED,
+                    "Media Intelligence 发布者与官方目录不匹配")
             }
             val analysis = store.runMediaCapability(PROVIDER_ID, capability.id, filename)
             dispatcher.completeTyped(ticket, HostCapabilityOutput.FilenameResult(
@@ -38,3 +39,13 @@ internal class OrganizeFilenameSuggestions(
         const val PROVIDER_ID = "org.rexmee.media-intelligence"
     }
 }
+
+internal fun filenameAnalysisFailure(error: Throwable): String =
+    when ((error as? HostDispatchException)?.code) {
+        HostDispatchError.NOT_ENABLED -> "Media Intelligence 未启用"
+        HostDispatchError.NO_PROVIDER -> "未安装可用的 Media Intelligence"
+        HostDispatchError.UNVERIFIED -> "Media Intelligence 签名校验失败"
+        HostDispatchError.STALE -> "Media Intelligence 状态已变更，请重新预览"
+        HostDispatchError.TIMEOUT -> "Media Intelligence 分析超时"
+        else -> "Media Intelligence 分析失败"
+    }

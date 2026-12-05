@@ -12,14 +12,13 @@ store=read('storage/MediaMovieBindingStore.kt')
 writer=read('core/QuarkMediaMaintainer.kt')
 build=(r/'app/build.gradle.kts').read_text()
 workflow=(r.parent/'.github/workflows/build.yml').read_text()
-for phrase in ['data class AutoMovieSearchHints(', 'fun infer(filename: String, parentPath: String)',
-    'yearToken', 'han.find(prefix)', 'val latin =', 'queries.take(4)',
-    'MediaNaming.episodeIdentity(filename)', 'MediaDirectoryRules.video(filename)',
-    'fun prioritize(', 'LinkedHashSet<String>', 'genericFolder']:
+for phrase in ['data class AutoMovieSearchHints(', 'fun fromPlugin(analysis: FilenameAnalysis)',
+    'analysis.searchTitles', 'analysis.year', 'fun prioritize(']:
     assert phrase in parser,phrase
+assert 'fun infer(' not in parser and 'yearToken' not in parser
 for phrase in ['private fun searchIdentity()', 'private fun searchQueries(',
     'private fun showCandidates(', 'posterRows.addRow(',
-    'private fun confirmCandidate(', 'MediaAutoMovieQuery.infer(',
+    'private fun confirmCandidate(', 'MediaAutoMovieQuery::fromPlugin',
     'MediaAutoMovieQuery.prioritize(', 'MetadataCapabilityHost.searchMovie(',
     'searchQueries(file, hints.queries, hints.year, true)',
     'setPositiveButton("确认绑定")', 'movieBindings.save(file, movie)',
