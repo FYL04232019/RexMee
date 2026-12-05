@@ -3,6 +3,7 @@ package com.rexmee.app.core.plugins
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
+import com.rexmee.app.storage.OfficialPluginPublisherRecovery
 
 /** Advisory filename-only result from the official Media Intelligence publisher. */
 internal class OrganizeFilenameSuggestions(
@@ -20,7 +21,8 @@ internal class OrganizeFilenameSuggestions(
             userInitiated = true
         ), HostCapabilityInput.Filename(filename))
         try {
-            if (ticket.invocation.publisherFingerprint != fingerprint) {
+            if (ticket.invocation.publisherFingerprint != fingerprint &&
+                !isVerifiedPreviousPackage(official, ticket.invocation)) {
                 throw HostDispatchException(HostDispatchError.UNVERIFIED,
                     "Media Intelligence 发布者与官方目录不匹配")
             }
@@ -32,6 +34,22 @@ internal class OrganizeFilenameSuggestions(
             return analysis
         } finally {
             dispatcher.cancelTyped(ticket)
+        }
+    }
+
+    private fun isVerifiedPreviousPackage(
+        current: TrustedCatalogEntry,
+        invocation: HostInvocationTicket
+    ): Boolean {
+        val anchors = OfficialPluginPublisherRecovery.anchors
+        val previous = anchors.singleOrNull {
+            it.id == PROVIDER_ID && it.version == current.version &&
+                it.publisherFingerprint == current.publisherFingerprint &&
+                it.packageSha256 == current.sha256
+        }?.previousPublisherFingerprint ?: return false
+        return invocation.publisherFingerprint == previous && anchors.any {
+            it.id == PROVIDER_ID && it.version == invocation.version &&
+                it.publisherFingerprint == previous && it.packageSha256 == invocation.packageEvidence
         }
     }
 

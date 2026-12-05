@@ -19,7 +19,8 @@ class TrustedPluginCatalogU4bTest {
         PluginFamily.EXTENSION, "org.rexmee.media-intelligence"))
 
     private fun archive(version: String) =
-        javaClass.getResourceAsStream("/extensions/MediaIntelligence-" + version + ".rxp")!!
+        if (version == "1.2.0") java.io.File("../../plugins/metadata/MediaIntelligence.rxp").readBytes()
+        else javaClass.getResourceAsStream("/extensions/MediaIntelligence-" + version + ".rxp")!!
             .use { it.readBytes() }
 
     private fun rejects(block: () -> Unit) {
@@ -64,7 +65,7 @@ class TrustedPluginCatalogU4bTest {
                 requested++
                 assertEquals(catalog().downloadUrl(item), url)
                 assertEquals(item.size, maxBytes)
-                archive("1.1.0")
+                archive("1.2.0")
             }
             val acquired = TrustedCatalogInstaller(catalog(), reader).acquire(
                 item, embeddedBytes = {
@@ -105,20 +106,20 @@ class TrustedPluginCatalogU4bTest {
                     throw CatalogTransportUnavailable("Private repository: HTTP 404")
                 })
             val result = unavailable.acquire(item,
-                embeddedBytes = { archive("1.1.0") },
+                embeddedBytes = { archive("1.2.0") },
                 previewer = { UnifiedInstallPreview.Extension(store.preview(it)) })
             assertEquals(TrustedCatalogPackageSource.SIGNED_APK, result.source)
             assertEquals(1, calls)
             assertEquals(initial.packageHash, store.find(item.id)?.packageHash)
             val upgraded = store.install(
                 (result.proposal.preview as UnifiedInstallPreview.Extension).preview,
-                approvePublisher = false)
+                approvePublisher = false, approvePublisherChange = true)
             assertEquals(item.sha256, upgraded.packageHash)
             assertEquals("1.0.0", upgraded.rollbackVersion)
             assertTrue(upgraded.enabled)
             // Once private source is known, caller may skip further network attempts.
             val offline = unavailable.acquire(item,
-                embeddedBytes = { archive("1.1.0") },
+                embeddedBytes = { archive("1.2.0") },
                 previewer = { UnifiedInstallPreview.Extension(store.preview(it)) },
                 allowRemote = false)
             assertEquals(TrustedCatalogPackageSource.SIGNED_APK, offline.source)
@@ -138,14 +139,14 @@ class TrustedPluginCatalogU4bTest {
                 ByteArrayInputStream(archive("1.0.0"))), approvePublisher = true)
             store.setEnabled(item.id, true)
             var fallback = 0
-            val altered = archive("1.1.0").clone().also {
+            val altered = archive("1.2.0").clone().also {
                 it[it.size - 1] = (it.last().toInt() xor 0x40).toByte()
             }
             val downloader = TrustedCatalogInstaller(index,
                 CatalogPackageTransport { _, _ -> altered })
             rejects {
                 downloader.acquire(item,
-                    embeddedBytes = { fallback++; archive("1.1.0") },
+                    embeddedBytes = { fallback++; archive("1.2.0") },
                     previewer = { UnifiedInstallPreview.Extension(store.preview(it)) })
             }
             assertEquals(0, fallback)
@@ -176,7 +177,7 @@ class TrustedPluginCatalogU4bTest {
         rejects {
             blocked.acquire(item, embeddedBytes = {
                 fallback = true
-                archive("1.1.0")
+                archive("1.2.0")
             }, previewer = { error("Unexpected preview") })
         }
         assertFalse(fallback)
