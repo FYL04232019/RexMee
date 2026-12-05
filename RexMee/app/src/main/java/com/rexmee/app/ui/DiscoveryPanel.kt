@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -24,6 +25,7 @@ import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
+import kotlin.math.roundToInt
 
 /** Three-column native TMDB poster wall. Source search is a separate explicit action. */
 internal class DiscoveryPanel(private val activity: Activity,
@@ -314,12 +316,18 @@ internal class DiscoveryPanel(private val activity: Activity,
             }
             posterFrame.addView(poster, FrameLayout.LayoutParams(-1, -1))
             movie.rating?.let { score ->
-                val ratingBadge = ui.text(String.format(Locale.US, "%.1f", score), 10f, true).apply {
+                val ratingBadge = ui.text(String.format(Locale.US, "%.1f", score), 11f, true).apply {
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                     setTextColor(Color.WHITE)
-                    typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
-                    setPadding(dp(8), dp(1), dp(8), dp(1))
+                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                    val lineHeightPx = TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics
+                    ).roundToInt()
+                    setLineSpacing((lineHeightPx - paint.getFontMetricsInt(null)).toFloat(), 1f)
+                    val verticalPadding = dp(1)
+                    minHeight = maxOf(dp(18), lineHeightPx + 2 * verticalPadding)
+                    setPadding(dp(6), verticalPadding, dp(6), verticalPadding)
                     background = diagonalBadge(intArrayOf(0xFFB74810.toInt(), 0xFFDF9508.toInt()), 5, 10)
                 }
                 posterFrame.addView(ratingBadge,
