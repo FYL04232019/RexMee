@@ -382,12 +382,12 @@ internal class LibraryPublishPanel(
                 "\n完成后须刷新当前目录。")
             .setNegativeButton("取消", null)
             .setPositiveButton("确认执行当前一步") { _, _ ->
-                submitOrganize(scan, file, mediaParent)
+                submitOrganize(scan, file, mediaParent, preparation)
             }.show()
     }
 
     private fun submitOrganize(scan: DualScanResult, file: ScannedCloudItem,
-                               parent: ScannedCloudItem) {
+                               parent: ScannedCloudItem, preparation: MovieOrganizePreparation) {
         if (disposed || busy) return
         onCloudMutation()
         val ticket = ++generation
@@ -397,7 +397,7 @@ internal class LibraryPublishPanel(
         val (cookie, ua) = session()
         Thread {
             val result = QuarkMovieOrganizer.execute(activity.applicationContext,
-                scan, file, parent, true, cookie, ua)
+                scan, file, parent, true, cookie, ua, preparation)
             activity.runOnUiThread {
                 if (disposed || generation != ticket || activity.isFinishing ||
                     activity.isDestroyed) return@runOnUiThread

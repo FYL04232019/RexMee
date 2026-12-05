@@ -35,7 +35,7 @@ assert 'MediaCompanionInspector.inspect(area, file)' not in maint
 assert 'companions.safeForSingleVideoWrite' not in maint
 assert 'MediaMovieBindingStore(ctx).importVerifiedPublication(' in publish
 assert 'LibraryMovieBindingStore(ctx).read(draft.source)' in publish
-assert 'MediaScrapeNaming.propose(' in plan and 'MediaScrapeNaming.propose(' in organ
+assert 'MediaScrapeNaming.propose(' in plan and 'approved.plan.approvedNaming' in organ
 assert 'MediaScrapeNaming.propose(' in libpanel
 assert 'fun movieFolderName(' in rules and 'name.none { it.isISOControl() }' in rules
 for token in ['MetadataCapabilityHost.searchMovie(', 'MediaMovieBindingStore(',

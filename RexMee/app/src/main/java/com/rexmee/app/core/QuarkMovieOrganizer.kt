@@ -46,14 +46,16 @@ object QuarkMovieOrganizer {
             MediaDirectoryRules.collectionRoot(parent.path, MediaCollectionType.MOVIE)
 
     fun prepare(ctx: Context, snapshot: DualScanResult, source: ScannedCloudItem,
-                mediaParent: ScannedCloudItem): MovieOrganizePreparation {
+                mediaParent: ScannedCloudItem,
+                approvedNaming: ScrapeReadyMovieName? = null): MovieOrganizePreparation {
         check(snapshot.coversOperation(source, mediaParent),
             "需要本次来源与目标目录的真实读取结果")
-        return prepareVerified(ctx, snapshot, source, mediaParent)
+        return prepareVerified(ctx, snapshot, source, mediaParent, approvedNaming)
     }
 
     private fun prepareVerified(ctx: Context, snapshot: DualScanResult, source: ScannedCloudItem,
-                                mediaParent: ScannedCloudItem): MovieOrganizePreparation {
+                                mediaParent: ScannedCloudItem,
+                                approvedNaming: ScrapeReadyMovieName?): MovieOrganizePreparation {
         check(snapshot.library.complete && snapshot.media.complete,
             "涉及目录读取不完整")
         check(snapshot.library.entries.count { it == source } == 1 &&
@@ -73,7 +75,7 @@ object QuarkMovieOrganizer {
         val english = MediaOrganizePlan.englishTitle(binding, source)
             ?: throw Block("无法确定规范英文标题")
         val plan = MediaOrganizePlan.preview(
-            source, english, binding.year.toInt(), snapshot.media, mediaParent, binding.id
+            source, english, binding.year.toInt(), snapshot.media, mediaParent, binding.id, approvedNaming
         ) ?: throw Block("作品名、年份或文件后缀无法可靠生成标准命名")
         check(!plan.conflict, "目标电影目录或文件发生同名冲突")
         if (plan.namingRequired) check(snapshot.library.entries.none {
@@ -81,8 +83,7 @@ object QuarkMovieOrganizer {
                 it.fid != source.fid
         }, "Library 源目录已有同名文件，禁止 Rename 覆盖")
         check(plan.suggestedFolder == mediaParent.path + "/" +
-            MediaScrapeNaming.propose(source.name, english, binding.year.toInt(),
-                binding.id).folder,
+            plan.approvedNaming.folder,
             "目标目录命名校验失败")
         val operation = when {
             plan.needsNewFolder -> "mkdir"
@@ -254,8 +255,7 @@ object QuarkMovieOrganizer {
                 match.year.toInt(), ScannedArea("Media", null, emptyList(), false, ""),
                 null, match.id)
                 ?: return false
-            val folder = MediaScrapeNaming.propose(draft.source.name, title,
-                match.year.toInt(), match.id).folder
+            val folder = naming.approvedNaming.folder
             val parent = MediaDirectoryRules.parentPath(draft.target.path)
             MediaDirectoryRules.collectionRoot(parent, MediaCollectionType.MOVIE) &&
                 draft.target.path == parent + "/" + folder &&
@@ -268,7 +268,7 @@ object QuarkMovieOrganizer {
     /** At most one POST; stage choice is derived fresh, never caller-picked. */
     fun execute(ctx: Context, selected: DualScanResult, source: ScannedCloudItem,
                 mediaParent: ScannedCloudItem, userConfirmed: Boolean,
-                cookie: String?, ua: String?): MovieOrganizeOutcome {
+                cookie: String?, ua: String?, approved: MovieOrganizePreparation): MovieOrganizeOutcome {
         if (!userConfirmed) return MovieOrganizeOutcome(false, "缺少明确的人工确认")
         if (hasPending(ctx) || otherPending(ctx))
             return MovieOrganizeOutcome(false, "存在未决云端操作，禁止新提交")
@@ -277,7 +277,8 @@ object QuarkMovieOrganizer {
         val request: JSONObject
         val url: String
         try {
-            val initial = prepare(ctx, selected, source, mediaParent)
+            val initial = prepare(ctx, selected, source, mediaParent, approved.plan.approvedNaming)
+            check(initial == approved, "整理计划已变化，请重新审核")
             operation = initial.operation
                 ?: return MovieOrganizeOutcome(false, "文件和目录已经整理就绪；请单独人工上架")
             val actual = fresh(source, mediaParent.path, initial.plan.suggestedFolder, cookie, ua)
@@ -286,7 +287,7 @@ object QuarkMovieOrganizer {
                 actual.library.rootFid == selected.library.rootFid &&
                 actual.media.rootFid == selected.media.rootFid,
                 "实时双库与界面选中内容不一致")
-            val checked = prepareVerified(ctx, actual, source, mediaParent)
+            val checked = prepareVerified(ctx, actual, source, mediaParent, approved.plan.approvedNaming)
             check(checked.operation == operation &&
                 checked.plan == initial.plan,
                 "真实云端整理计划与界面快照发生变化，请重新扫描")
@@ -331,6 +332,11 @@ object QuarkMovieOrganizer {
                 return MovieOrganizeOutcome(false, "其他网盘写入尚未完成")
             try { LibraryResourcePolicy.requireRenameSafe(ctx, source) }
             catch (_: Exception) { return MovieOrganizeOutcome(false, "资源管理状态已经改变") }
+            try {
+                MediaScrapeNaming.requireCurrent(approved.plan.approvedNaming)
+            } catch (e: IllegalArgumentException) {
+                return MovieOrganizeOutcome(false, e.message ?: "命名插件状态已变化")
+            }
             writing = true
             QuarkMoveGate.active = true
             if (!prefs(ctx).edit().putString(PENDING, record.toString()).commit()) {
