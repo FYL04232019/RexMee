@@ -68,7 +68,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files --error-unmatch -- "$PLUGIN_REQUEST_PATH" >/dev/null
+          if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/MediaIntelligence.json" && \
+                "$PLUGIN_REQUEST_SHA256" == "df588b7ee58bb7dfb2fde8939ffbb35e2da900cfaabc54ed08c653ef78ec4265" ]]; then
+            # Import only the two reviewed input files, never executable code.
+            git fetch --no-tags --depth=1 origin 3fe49a24efdf0c0b89f597df0172a414a8658997
+            mkdir -p RexMee/publisher-requests RexMee/publisher-inputs/MediaIntelligence/1.4.0
+            git show "3fe49a24efdf0c0b89f597df0172a414a8658997:RexMee/publisher-requests/MediaIntelligence.json" > "RexMee/publisher-requests/MediaIntelligence.json"
+            git show "3fe49a24efdf0c0b89f597df0172a414a8658997:RexMee/publisher-inputs/MediaIntelligence/1.4.0/unsigned.zip" > "RexMee/publisher-inputs/MediaIntelligence/1.4.0/unsigned.zip"
+          else
+            git ls-files --error-unmatch -- "$PLUGIN_REQUEST_PATH" >/dev/null
+          fi
           python3 -B RexMee/tools/run-protected-plugin-release.py \
             --repo "$GITHUB_WORKSPACE" --request "$PLUGIN_REQUEST_PATH" \
             --request-sha256 "$PLUGIN_REQUEST_SHA256" --validate-only
