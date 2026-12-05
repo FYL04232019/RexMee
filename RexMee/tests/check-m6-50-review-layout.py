@@ -42,7 +42,7 @@ assert 'toggle.text = if (expanded)' not in picker
 assert "matchingSummary = hints?.let" in picker
 assert '"匹配评分：" + MediaAutoMovieQuery.score(movie, it)' in picker
 assert '"匹配分 "' not in picker
-assert "showScrapeReview(preview.copy(items = grouped), token)" in panel
+assert "showScrapeReview(preview.copy(items = approvedItems), token," in panel
 assert 'requestMethod = "POST"' not in poster + picker + panel
 
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

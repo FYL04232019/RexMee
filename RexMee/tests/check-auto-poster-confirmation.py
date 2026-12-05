@@ -31,7 +31,7 @@ for token in [
     'setTitle("预览审核")',
     'sourcePath = item.source.path', 'posterToken = token',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")',
-    'showScrapeReview(preview.copy(items = grouped), token)',
+    'showScrapeReview(preview.copy(items = approvedItems), token,',
     'startAutoMovies(preview.copy(items = enriched.map { item ->',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'MediaAutoOrganize.run(ctx, preview, cookie, agent,',
