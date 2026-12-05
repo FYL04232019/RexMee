@@ -67,7 +67,14 @@ internal object MovieNamingRuleEngine {
         val folder = render(policy.getString("folderTemplate"),
             mapOf("title" to title, "year" to year.toString(), "id" to tmdbId.toString()))
         require(folder.length <= 190) { "作品名称超过网盘允许长度，请人工选择短标题" }
-        val raw = sourceName.substringBeforeLast('.', sourceName)
+        val sourceStem = sourceName.substringBeforeLast('.', sourceName)
+        // Older signed profiles have no cleanup rule. Apply a declared rule only at the end.
+        val trailingNoise = policy.optString("trailingNoisePattern")
+            .takeIf { it.isNotEmpty() }
+            ?.let { pattern(it).find(sourceStem) }
+        val raw = if (trailingNoise != null && trailingNoise.range.last == sourceStem.lastIndex)
+            sourceStem.substring(0, trailingNoise.range.first)
+        else sourceStem
         val notes = mutableListOf<String>()
 
         val editionOriginal = editionId.find(raw)?.value
@@ -81,7 +88,7 @@ internal object MovieNamingRuleEngine {
         }
         val base = folder + editionTag
 
-        // Only work-identity tokens are replaced. Source release data is not filtered.
+        // Use the confirmed work identity while retaining the remaining source release data.
         val embeddedIds = idPattern.findAll(raw).map { hit ->
             hit.groupValues[1].ifBlank { hit.groupValues[2] }.toIntOrNull()
         }.toList()

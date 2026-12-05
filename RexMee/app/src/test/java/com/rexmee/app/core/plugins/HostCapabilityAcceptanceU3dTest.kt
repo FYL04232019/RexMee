@@ -75,11 +75,25 @@ class HostCapabilityAcceptanceU3dTest {
                 registry = { mediaRegistry(store) },
                 verifiedEvidence = { entry -> store.find(entry.legacyId)?.packageHash })
             val adapter = OrganizeFilenameSuggestions(store, gate)
-            fun plan() = adapter.plan("红海龟.2016.BluRay.H265.mp4", "红海龟", 2016, 337703, catalog)
+            val promotion = " 『韩×影特效字幕公众号： Movie、徒』 "
+            val turtle = "[x265 高码]红海龟.La tortue rouge.2016.BluRay.1080P.H265.10bit.无台词"
+            fun plan() = adapter.plan(turtle + promotion + ".mp4", "红海龟", 2016, 337703, catalog)
             rejects(HostDispatchError.NOT_ENABLED) { plan() }
             store.setEnabled(installed.manifest.id, true)
             val approved = plan()
-            assertEquals("红海龟 (2016) {tmdb-337703} - BluRay.H265.mp4", approved.filename)
+            assertEquals("红海龟 (2016) {tmdb-337703} - BluRay.1080P.H265.10bit.无台词.mp4",
+                approved.filename)
+            val porco = adapter.plan(
+                "[x265 高码]红猪.1992.H265.1080P.国粤日英韩五语.中日特效字幕" + promotion + ".mp4",
+                "红猪", 1992, 11621, catalog)
+            assertEquals("红猪 (1992) {tmdb-11621} - H265.1080P.国粤日英韩五语.中日特效字幕.mp4",
+                porco.filename)
+            val mixed = adapter.plan(
+                "红猪.1992.1080p.H265.DDP5.1.Extended Cut.CHS.『珍藏版』" + promotion + ".mkv",
+                "红猪", 1992, 11621, catalog)
+            assertTrue(mixed.filename.contains("{edition-Extended Cut}"))
+            assertTrue(mixed.filename.contains("DDP5.1"))
+            assertTrue(mixed.filename.endsWith("CHS.『珍藏版』.mkv"))
             val packageHash = requireNotNull(approved.packageHash)
             assertTrue(adapter.isCurrentPlan(packageHash))
             store.setEnabled(installed.manifest.id, false)
