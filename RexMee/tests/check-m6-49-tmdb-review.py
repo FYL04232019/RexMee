@@ -11,21 +11,20 @@ workbench = (ui / "OrganizeWorkbenchPanel.kt").read_text()
 gradle = (r / "app/build.gradle.kts").read_text()
 workflow = (r.parent / ".github/workflows/build.yml").read_text()
 for phrase in (
-    "val hanMatch = han.find(prefix)",
-    "prefix.substring(hanMatch.range.last + 1)",
-    "fun pushSequelForms(raw: String)",
+    "fun fromPlugin(analysis: FilenameAnalysis)",
+    "analysis.searchTitles",
     "fun score(movie: DiscoveryTitle, hints: AutoMovieSearchHints)",
     "fun isExact(movie: DiscoveryTitle, hints: AutoMovieSearchHints)",
     "fun rank(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints)",
     "querySequels.intersect(candidateSequels)",
-    "queries.take(4)",
+    ".take(4)",
 ):
     assert phrase in query, phrase
 for phrase in (
     "internal data class MediaAutoReview(",
     "val reviews: List<MediaAutoReview> = emptyList()",
     "val reviews = mutableListOf<MediaAutoReview>()",
-    "for (query in hints.queries.take(4))",
+    "for (query in hints.queries)",
     "byId.putIfAbsent(movie.id, movie)",
     "reviews.add(MediaAutoReview(file, hints,",
     "MediaAutoMovieQuery.rank(byId.values, hints)",
@@ -49,9 +48,9 @@ for phrase in (
     "if (expanded) View.VISIBLE else View.GONE",
     '"展开候选，共" + alternatives.size + "部"',
     "fun close() { searchTicket++ }",
-    "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints.year), apiToken)",
+    "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints?.year ?: 0), apiToken)",
     "byId.putIfAbsent(movie.id, movie)",
-    "MediaAutoMovieQuery.score(movie, hints)",
+    "MediaAutoMovieQuery.score(movie, it)",
 ):
     assert phrase in picker, phrase
 for phrase in (

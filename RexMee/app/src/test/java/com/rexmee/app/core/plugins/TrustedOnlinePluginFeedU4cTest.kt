@@ -157,8 +157,7 @@ class TrustedOnlinePluginFeedU4cTest {
         val feed = TrustedOnlinePluginFeed.verify(body, signature, key.public)
         val item = requireNotNull(feed.catalog.find(PluginFamily.EXTENSION,
             "org.rexmee.media-intelligence"))
-        val bytes = javaClass.getResourceAsStream(
-            "/extensions/MediaIntelligence-1.1.0.rxp")!!.use { it.readBytes() }
+        val bytes = java.io.File("../../plugins/metadata/MediaIntelligence.rxp").readBytes()
         val folder = Files.createTempDirectory("rexmee-u4c-signed-package-").toFile()
         try {
             val store = ExtensionPackageStore(folder)

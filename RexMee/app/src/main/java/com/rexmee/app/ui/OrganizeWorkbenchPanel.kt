@@ -2,6 +2,7 @@ package com.rexmee.app.ui
 
 import com.rexmee.app.core.MetadataCapabilityHost
 import com.rexmee.app.core.extensions.FilenameAnalysis
+import com.rexmee.app.core.plugins.filenameAnalysisFailure
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -66,7 +67,7 @@ internal class OrganizeWorkbenchPanel(
     private val onSearchContextChanged: (String?) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
     private val onInspectMedia: (ScannedCloudItem) -> Unit = {},
-    private val onSuggestFilename: (String) -> FilenameAnalysis? = { null },
+    private val onSuggestFilename: (String) -> FilenameAnalysis,
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private val ui = HubWidgets(activity, colors)
@@ -99,7 +100,8 @@ internal class OrganizeWorkbenchPanel(
 
     private val maintenance = MediaMaintenancePanel(activity, ui, colors,
         onCloudMutation = { invalidateAfterCloudAction() },
-        embedded = true, onBusyChanged = readBusySink())
+        embedded = true, onBusyChanged = readBusySink(),
+        onAnalyzeFilename = onSuggestFilename)
     private val publisher = LibraryPublishPanel(activity, ui, colors,
         onCloudMutation = { invalidateAfterCloudAction() },
         onBusyChanged = readBusySink())
@@ -805,13 +807,12 @@ internal class OrganizeWorkbenchPanel(
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
             var reviewedArea: com.rexmee.app.core.ScannedArea? = null
-            val filenameSuggestions = mutableMapOf<String, FilenameAnalysis?>()
+            val filenameSuggestions = mutableMapOf<String, Result<FilenameAnalysis>>()
             fun analyzeFilename(name: String): FilenameAnalysis? {
                 if (batchCancel || disposed) return null
-                if (name !in filenameSuggestions) {
-                    filenameSuggestions[name] = runCatching { onSuggestFilename(name) }.getOrNull()
-                }
-                return filenameSuggestions[name]
+                return filenameSuggestions.getOrPut(name) {
+                    runCatching { onSuggestFilename(name) }
+                }.getOrNull()
             }
             val preview = try {
                 val media = if (selectedTargets == null)
@@ -876,7 +877,7 @@ internal class OrganizeWorkbenchPanel(
                                            token: String?,
                                            mediaSnapshot: com.rexmee.app.core.ScannedArea,
                                            filenameReviewFiles: Set<ScannedCloudItem>,
-                                           filenameSuggestions: Map<String, FilenameAnalysis?>) {
+                                           filenameSuggestions: Map<String, Result<FilenameAnalysis>>) {
         if (disposed || atHome || activeArea != "Media") return
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -895,13 +896,16 @@ internal class OrganizeWorkbenchPanel(
         var dialogActive = true
         val titleChoices = mutableMapOf<String, MovieTitleChoice>()
         val companionSelections = mutableMapOf<String, MutableSet<String>>()
-        fun addFilenameSuggestion(owner: ScannedCloudItem) {
-            if (owner !in filenameReviewFiles) return
-            val analysis = filenameSuggestions[owner.name]
-            if (analysis == null) {
-                body.addView(ui.caption("Media Intelligence · 无可用建议"))
+        fun addFilenameSuggestion(owner: ScannedCloudItem, manualSearch: Boolean = false) {
+            val result = filenameSuggestions[owner.name] ?: return
+            val analysis = result.getOrElse { error ->
+                body.addView(ui.caption(filenameAnalysisFailure(error)))
                 return
             }
+            if (manualSearch) {
+                body.addView(ui.caption("Media Intelligence 未识别出片名或年份，请手动搜索"))
+            }
+            if (owner !in filenameReviewFiles) return
             val details = buildString {
                 append("Media Intelligence · 文件名推断")
                 if (analysis.title.isNotBlank()) append("\n").append(analysis.title)
@@ -970,7 +974,7 @@ internal class OrganizeWorkbenchPanel(
                 review.source.path, review.hints, review.candidates, token, valid)
             pickers.add(review to picker)
             body.addView(picker.view, LinearLayout.LayoutParams(-1, -2))
-            addFilenameSuggestion(review.source)
+            addFilenameSuggestion(review.source, manualSearch = review.hints == null)
             addCompanionChoices(review.source)
         }
 

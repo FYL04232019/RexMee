@@ -81,7 +81,8 @@ class HostCapabilityAcceptanceU3dTest {
 
             store.setEnabled(installed.manifest.id, true)
             val wrongSigner = catalog.toString(Charsets.UTF_8)
-                .replace(installed.publisherFingerprint, "f".repeat(64))
+                .replace(requireNotNull(trusted.find(PluginFamily.EXTENSION,
+                    installed.manifest.id)?.publisherFingerprint), "f".repeat(64))
             assertThrows(IllegalArgumentException::class.java) {
                 suggestions.suggest(filename, TrustedPluginCatalog.parse(wrongSigner.toByteArray()))
             }

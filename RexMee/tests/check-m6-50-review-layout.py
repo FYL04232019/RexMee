@@ -26,7 +26,7 @@ assert 'showDivider = false' in picker
 assert 'ui.input("搜索 TMDB 作品")' in picker
 assert picker.index("view.addView(searchRow)") < picker.index(
     "view.addView(selectedHost") < picker.index("view.addView(toggleRow")
-assert "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints.year), apiToken)" in picker
+assert "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints?.year ?: 0), apiToken)" in picker
 
 # Default collapsed single chevron: no separate fill, no text label, touch 48dp.
 assert "private var expanded = false" in picker
@@ -39,8 +39,8 @@ assert "toggle.contentDescription = if (expanded)" in picker
 assert "toggleRow.visibility = if (alternatives.isEmpty())" in picker
 assert 'toggle.text = if (expanded)' not in picker
 
-assert 'matchingSummary = "匹配评分：" +' in picker
-assert '"匹配评分：" + MediaAutoMovieQuery.score(movie, hints)' in picker
+assert "matchingSummary = hints?.let" in picker
+assert '"匹配评分：" + MediaAutoMovieQuery.score(movie, it)' in picker
 assert '"匹配分 "' not in picker
 assert "showScrapeReview(preview.copy(items = grouped), token)" in panel
 assert 'requestMethod = "POST"' not in poster + picker + panel

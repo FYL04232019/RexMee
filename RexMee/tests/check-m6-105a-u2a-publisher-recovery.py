@@ -29,22 +29,24 @@ expected = {
 assert len(expected) == len(paths)
 assert all(publisher is not None and len(publisher) == 64
            for _, _, publisher, _ in expected)
-old_tmdb = root / "RexMee/app/src/test/resources/extensions/TMDB-1.1.0.rxp"
-with ZipFile(old_tmdb) as archive:
-    old_manifest = json.loads(archive.read("manifest.json"))
-old_publisher = old_manifest["publisherKeyId"]
-expected.add((old_manifest["id"], old_manifest["version"], old_publisher,
-              sha256(old_tmdb.read_bytes()).hexdigest()))
+previous_publishers = {}
+for name in ("TMDB", "MediaIntelligence"):
+    old = root / f"RexMee/app/src/test/resources/extensions/{name}-1.1.0.rxp"
+    with ZipFile(old) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+    previous = manifest["publisherKeyId"]
+    previous_publishers[manifest["id"]] = previous
+    expected.add((manifest["id"], manifest["version"], previous, sha256(old.read_bytes()).hexdigest()))
 anchors = re.findall(
     r'TrustedPublisherRecoveryAnchor\(\s*"([^"]+)",\s*"([0-9.]+)",'
     r'\s*"([a-f0-9]{64})",\s*"([a-f0-9]{64})"'
     r'(?:,\s*previousPublisherFingerprint\s*=\s*"([a-f0-9]{64})")?\s*\)', kotlin)
 actual = {entry[:4] for entry in anchors}
 assert len(anchors) == len(expected) and actual == expected, (actual - expected, expected - actual)
-current_tmdb = next(e for e in catalog["entries"] if e["id"] == old_manifest["id"])
-assert [(plugin_id, version, prior) for plugin_id, version, _, _, prior in anchors if prior] == [
-    (current_tmdb["id"], current_tmdb["version"], old_publisher)
-]
+assert {(plugin_id, version, prior) for plugin_id, version, _, _, prior in anchors if prior} == {
+    (entry["id"], entry["version"], previous_publishers[entry["id"]])
+    for entry in catalog["entries"] if entry["id"] in previous_publishers
+}
 assert "inspected.publisherSignatureVerified" in kotlin
 for token in ("inspected.manifest.id == id",
               "inspected.manifest.version == version",

@@ -14,8 +14,10 @@ class TrustedPluginCatalogU4aTest {
 
     private fun catalog(): TrustedPluginCatalog = TrustedPluginCatalog.parse(originalBytes())
 
-    private fun signedMedia() = javaClass.getResourceAsStream(
-        "/extensions/MediaIntelligence-1.1.0.rxp")!!.use { it.readBytes() }
+    private fun signedMedia(version: String = "1.2.0") =
+        if (version == "1.2.0") java.io.File("../../plugins/metadata/MediaIntelligence.rxp").readBytes()
+        else javaClass.getResourceAsStream("/extensions/MediaIntelligence-$version.rxp")!!
+            .use { it.readBytes() }
 
     private fun signedOlderMedia() = javaClass.getResourceAsStream(
         "/extensions/MediaIntelligence-1.0.0.rxp")!!.use { it.readBytes() }
@@ -62,7 +64,7 @@ class TrustedPluginCatalogU4aTest {
             catalog.versionState(media, "1.0.0"))
         assertEquals("metadata", media.category)
         assertEquals("plugins/metadata/MediaIntelligence.rxp", media.path)
-        assertEquals(CatalogVersionState.SAME_VERSION, catalog.versionState(media, "1.1.0"))
+        assertEquals(CatalogVersionState.UPDATE_AVAILABLE, catalog.versionState(media, "1.1.0"))
         assertFalse(media.sample)
         assertTrue(requireNotNull(catalog.find(PluginFamily.EXTENSION,
             "org.rexmee.demo-media")).sample)
@@ -125,8 +127,8 @@ class TrustedPluginCatalogU4aTest {
             val media = requireNotNull(catalog().find(PluginFamily.EXTENSION,
                 "org.rexmee.media-intelligence"))
             val before = store.install(
-                store.preview(ByteArrayInputStream(signedOlderMedia())), approvePublisher = true)
-            assertEquals("1.0.0", before.manifest.version)
+                store.preview(ByteArrayInputStream(signedMedia("1.1.0"))), approvePublisher = true)
+            assertEquals("1.1.0", before.manifest.version)
             store.setEnabled(before.manifest.id, true)
 
             val approved = TrustedCatalogInstaller(catalog())
@@ -139,16 +141,20 @@ class TrustedPluginCatalogU4aTest {
                 (updated.preview as UnifiedInstallPreview.Extension)
                     .preview.inspected.publisherFingerprint)
             assertEquals(media.sha256, updated.packageSha256)
-            assertEquals("1.0.0", updated.preview.previousVersion)
+            assertEquals("1.1.0", updated.preview.previousVersion)
 
-            val installed = store.install(
-                (updated.preview as UnifiedInstallPreview.Extension).preview,
-                approvePublisher = false)
-            assertEquals("1.1.0", installed.manifest.version)
-            assertEquals("1.0.0", installed.rollbackVersion)
+            val change = (updated.preview as UnifiedInstallPreview.Extension).preview
+            assertNotNull(change.publisherChange)
+            reject { store.install(change, approvePublisher = false) }
+            assertEquals(before.packageHash, store.find(media.id)?.packageHash)
+            val installed = store.install(change, approvePublisher = false, approvePublisherChange = true)
+            assertEquals("1.2.0", installed.manifest.version)
+            assertEquals("1.1.0", installed.rollbackVersion)
             assertTrue(installed.enabled)
             store.rollback(media.id)
-            assertEquals("1.0.0", store.find(media.id)?.manifest?.version)
+            assertEquals("1.1.0", store.find(media.id)?.manifest?.version)
+            assertEquals(before.packageHash, store.find(media.id)?.packageHash)
+            assertEquals(before.publisherFingerprint, store.find(media.id)?.publisherFingerprint)
             assertTrue(store.find(media.id)?.enabled == true)
         } finally { dir.deleteRecursively() }
     }

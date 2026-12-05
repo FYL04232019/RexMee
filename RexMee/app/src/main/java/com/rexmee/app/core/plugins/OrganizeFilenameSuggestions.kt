@@ -3,6 +3,7 @@ package com.rexmee.app.core.plugins
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
+import com.rexmee.app.storage.OfficialPluginPublisherRecovery
 
 /** Advisory filename-only result from the official Media Intelligence publisher. */
 internal class OrganizeFilenameSuggestions(
@@ -20,8 +21,10 @@ internal class OrganizeFilenameSuggestions(
             userInitiated = true
         ), HostCapabilityInput.Filename(filename))
         try {
-            require(ticket.invocation.publisherFingerprint == fingerprint) {
-                "Media Intelligence 发布者与官方目录不匹配"
+            if (ticket.invocation.publisherFingerprint != fingerprint &&
+                !isVerifiedPreviousPackage(official, ticket.invocation)) {
+                throw HostDispatchException(HostDispatchError.UNVERIFIED,
+                    "Media Intelligence 发布者与官方目录不匹配")
             }
             val analysis = store.runMediaCapability(PROVIDER_ID, capability.id, filename)
             dispatcher.completeTyped(ticket, HostCapabilityOutput.FilenameResult(
@@ -34,7 +37,33 @@ internal class OrganizeFilenameSuggestions(
         }
     }
 
+    private fun isVerifiedPreviousPackage(
+        current: TrustedCatalogEntry,
+        invocation: HostInvocationTicket
+    ): Boolean {
+        val anchors = OfficialPluginPublisherRecovery.anchors
+        val previous = anchors.singleOrNull {
+            it.id == PROVIDER_ID && it.version == current.version &&
+                it.publisherFingerprint == current.publisherFingerprint &&
+                it.packageSha256 == current.sha256
+        }?.previousPublisherFingerprint ?: return false
+        return invocation.publisherFingerprint == previous && anchors.any {
+            it.id == PROVIDER_ID && it.version == invocation.version &&
+                it.publisherFingerprint == previous && it.packageSha256 == invocation.packageEvidence
+        }
+    }
+
     private companion object {
         const val PROVIDER_ID = "org.rexmee.media-intelligence"
     }
 }
+
+internal fun filenameAnalysisFailure(error: Throwable): String =
+    when ((error as? HostDispatchException)?.code) {
+        HostDispatchError.NOT_ENABLED -> "Media Intelligence 未启用"
+        HostDispatchError.NO_PROVIDER -> "未安装可用的 Media Intelligence"
+        HostDispatchError.UNVERIFIED -> "Media Intelligence 签名校验失败"
+        HostDispatchError.STALE -> "Media Intelligence 状态已变更，请重新预览"
+        HostDispatchError.TIMEOUT -> "Media Intelligence 分析超时"
+        else -> "Media Intelligence 分析失败"
+    }

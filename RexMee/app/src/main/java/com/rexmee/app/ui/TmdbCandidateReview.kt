@@ -15,7 +15,6 @@ import com.rexmee.app.core.DiscoveryTitle
 import com.rexmee.app.core.MediaAutoMovieQuery
 import com.rexmee.app.core.MovieIdentity
 import com.rexmee.app.core.MovieTitleChoice
-import com.rexmee.app.core.TmdbMovieLookup
 
 /**
  * One safe read-only TMDB selector per Media file. First recommendation stays
@@ -27,7 +26,7 @@ internal class TmdbCandidateReview(
     private val ui: HubWidgets,
     private val posterRows: MovieCandidatePosterRows,
     private val sourcePath: String,
-    private val hints: AutoMovieSearchHints,
+    private val hints: AutoMovieSearchHints?,
     initialCandidates: List<DiscoveryTitle>,
     private val token: String?,
     private val valid: () -> Boolean
@@ -55,7 +54,7 @@ internal class TmdbCandidateReview(
         addView(toggle, LinearLayout.LayoutParams(dp(48), dp(48)))
     }
     private val searchInput: EditText = ui.input("搜索 TMDB 作品").apply {
-        setText(hints.primaryTitle)
+        setText(hints?.primaryTitle.orEmpty())
         textSize = 14f
         isSingleLine = true
         imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
@@ -77,7 +76,7 @@ internal class TmdbCandidateReview(
         private set
 
     init {
-        MediaAutoMovieQuery.rank(initialCandidates, hints).forEach { byId[it.id] = it }
+        initialCandidates.forEach { byId[it.id] = it }
         selected = ordered().firstOrNull()
         val searchRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -112,7 +111,7 @@ internal class TmdbCandidateReview(
     }
 
     private fun ordered(): List<DiscoveryTitle> =
-        MediaAutoMovieQuery.rank(byId.values, hints)
+        hints?.let { MediaAutoMovieQuery.rank(byId.values, it) } ?: byId.values.take(32)
 
     private fun choose(movie: DiscoveryTitle) {
         if (!valid() || movie.id <= 0 || movie.mediaType != "movie") return
@@ -133,7 +132,7 @@ internal class TmdbCandidateReview(
             })
             selectedHost.addView(ui.caption("无匹配候选"))
         } else {
-            posterRows.addRow(selectedHost, current, hints.year,
+            posterRows.addRow(selectedHost, current, hints?.year ?: (current.year.toIntOrNull() ?: 0),
                 valid = { valid() && selected?.id == current.id },
                 sourcePath = sourcePath,
                 posterToken = token,
@@ -144,10 +143,10 @@ internal class TmdbCandidateReview(
                     if (valid() && selected?.id == current.id)
                         namingChoice = choice
                 },
-                matchingSummary = "匹配评分：" +
-                    MediaAutoMovieQuery.score(current, hints) +
-                    (if (MediaAutoMovieQuery.isExact(current, hints))
-                        " · 精确匹配" else ""),
+                matchingSummary = hints?.let {
+                    "匹配评分：" + MediaAutoMovieQuery.score(current, it) +
+                        (if (MediaAutoMovieQuery.isExact(current, it)) " · 精确匹配" else "")
+                },
                 showDivider = false)
         }
         val ordered = ordered()
@@ -174,9 +173,10 @@ internal class TmdbCandidateReview(
             labels.addView(ui.text(movie.title, 13f))
             labels.addView(ui.caption(movie.year + " · TMDB #" + movie.id))
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(ui.caption(
-                "匹配评分：" + MediaAutoMovieQuery.score(movie, hints)
-            ).apply { setPadding(dp(6), 0, 0, 0) })
+            hints?.let {
+                row.addView(ui.caption("匹配评分：" + MediaAutoMovieQuery.score(movie, it))
+                    .apply { setPadding(dp(6), 0, 0, 0) })
+            }
             row.setOnClickListener { choose(movie) }
             listHost.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
@@ -201,7 +201,7 @@ internal class TmdbCandidateReview(
         searchSpinner.visibility = View.VISIBLE
         Thread {
             val results = try {
-                MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints.year), apiToken)
+                MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints?.year ?: 0), apiToken)
             } catch (_: Exception) { emptyList() }
             activity.runOnUiThread {
                 if (ticket != searchTicket || !valid()) return@runOnUiThread
