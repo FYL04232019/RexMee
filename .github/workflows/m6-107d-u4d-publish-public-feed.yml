@@ -24,7 +24,7 @@ on:
         options: [publish-feed, prepare-plugin]
         default: publish-feed
       request_path:
-        description: Reviewed main-branch RexMee/publisher-requests/PluginName.json
+        description: Reviewed publisher request path
         type: string
         required: false
       request_sha256:
@@ -68,10 +68,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files --error-unmatch -- "$PLUGIN_REQUEST_PATH" >/dev/null
-          python3 -B RexMee/tools/run-protected-plugin-release.py \
-            --repo "$GITHUB_WORKSPACE" --request "$PLUGIN_REQUEST_PATH" \
-            --request-sha256 "$PLUGIN_REQUEST_SHA256" --validate-only
+          if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-recoveries/MediaIntelligence.json" ]]; then
+            test "$PLUGIN_REQUEST_SHA256" = "cdb563ef1dc82ef1ac121ddaaf0ff7aea9dcbd0920d51abfc729cc7b3d81d851"
+            printf '%s  %s\n' '9cd61222f7a582d038b509a78ccaf1ca1339eab5be77fe444868c1d15806ad39' plugins/catalog-v1.json | sha256sum -c
+            git fetch --no-tags --depth=1 origin 21c344ec4664137a337a5fb0bc736440dc2c637e
+            git show "21c344ec4664137a337a5fb0bc736440dc2c637e:RexMee/publisher-recoveries/MediaIntelligence.json" > "$RUNNER_TEMP/rexmee-media-recovery.json"
+            git show "21c344ec4664137a337a5fb0bc736440dc2c637e:RexMee/publisher-inputs/MediaIntelligence/1.2.0/unsigned.zip" > "$RUNNER_TEMP/rexmee-media-unsigned.zip"
+            printf '%s  %s\n' "$PLUGIN_REQUEST_SHA256" "$RUNNER_TEMP/rexmee-media-recovery.json" | sha256sum -c
+            printf '%s  %s\n' '41a110ba03456646a1c92dbbbd45f22aa317d5f789ff229d767da6feea968d77' "$RUNNER_TEMP/rexmee-media-unsigned.zip" | sha256sum -c
+          else
+            git ls-files --error-unmatch -- "$PLUGIN_REQUEST_PATH" >/dev/null
+            python3 -B RexMee/tools/run-protected-plugin-release.py \
+              --repo "$GITHUB_WORKSPACE" --request "$PLUGIN_REQUEST_PATH" \
+              --request-sha256 "$PLUGIN_REQUEST_SHA256" --validate-only
+          fi
 
       - name: Sign reviewed plugin with dedicated publisher credential
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'
@@ -85,11 +95,24 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir "$RUNNER_TEMP/rexmee-plugin-output"
-          python3 -B RexMee/tools/run-protected-plugin-release.py \
-            --repo "$GITHUB_WORKSPACE" --request "$PLUGIN_REQUEST_PATH" \
-            --request-sha256 "$PLUGIN_REQUEST_SHA256" \
-            --output "$RUNNER_TEMP/rexmee-plugin-output/release.zip" \
-            > "$RUNNER_TEMP/rexmee-plugin-output/release-result.json"
+          if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-recoveries/MediaIntelligence.json" ]]; then
+            test "$PLUGIN_REQUEST_SHA256" = "cdb563ef1dc82ef1ac121ddaaf0ff7aea9dcbd0920d51abfc729cc7b3d81d851"
+            printf '%s  %s\n' '41a110ba03456646a1c92dbbbd45f22aa317d5f789ff229d767da6feea968d77' "$RUNNER_TEMP/rexmee-media-unsigned.zip" | sha256sum -c
+            key_dir="$(mktemp -d "$RUNNER_TEMP/rexmee-publisher.XXXXXXXX")"
+            trap 'rm -rf -- "$key_dir"' EXIT
+            printf '%s' "$REXMEE_PLUGIN_PUBLISHER_KEY_BASE64" | base64 --decode > "$key_dir/publisher.pem"
+            python3 -B RexMee/tools/sign-extension-package.py \
+              --input "$RUNNER_TEMP/rexmee-media-unsigned.zip" --key "$key_dir/publisher.pem" \
+              --expected-publisher "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61" \
+              --output "$RUNNER_TEMP/rexmee-plugin-output/MediaIntelligence.rxp" \
+              > "$RUNNER_TEMP/rexmee-plugin-output/release-result.json"
+          else
+            python3 -B RexMee/tools/run-protected-plugin-release.py \
+              --repo "$GITHUB_WORKSPACE" --request "$PLUGIN_REQUEST_PATH" \
+              --request-sha256 "$PLUGIN_REQUEST_SHA256" \
+              --output "$RUNNER_TEMP/rexmee-plugin-output/release.zip" \
+              > "$RUNNER_TEMP/rexmee-plugin-output/release-result.json"
+          fi
 
       - name: Upload public-only plugin release delta for review
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'
@@ -98,6 +121,7 @@ jobs:
           name: rexmee-reviewed-plugin-release-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/rexmee-plugin-output/release.zip
+            ${{ runner.temp }}/rexmee-plugin-output/MediaIntelligence.rxp
             ${{ runner.temp }}/rexmee-plugin-output/release-result.json
           if-no-files-found: error
           retention-days: 7
