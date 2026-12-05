@@ -4,9 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MediaM686Test {
+    @Test fun redTurtleAndPorcoRossoKeepTheApprovedNameFormat() {
+        val turtle = SignedMovieNamingFixture.propose(
+            "[x265 高码]红海龟.La.tortue.rouge.2016.BluRay.1080P.H265.10bit.无台词.mp4",
+            "红海龟", 2016, 337703)
+        assertEquals("红海龟 (2016) {tmdb-337703}", turtle.folder)
+        assertEquals("红海龟 (2016) {tmdb-337703} - BluRay.1080P.H265.10bit.无台词.mp4", turtle.filename)
+        val pig = SignedMovieNamingFixture.propose(
+            "[x265 高码]红猪.1992.H265.1080P.国粤日英韩五语.mp4", "红猪", 1992, 11621)
+        assertEquals("红猪 (1992) {tmdb-11621} - H265.1080P.国粤日英韩五语.mp4", pig.filename)
+    }
+
     private fun propose(source: String, title: String = "Film",
                         year: Int = 2024, id: Int = 99) =
-        MediaScrapeNaming.propose(source, title, year, id)
+        SignedMovieNamingFixture.propose(source, title, year, id)
 
     @Test fun preservesAudioReleaseGroupAndUnknownSuffix() {
         val result = propose(
@@ -75,4 +86,16 @@ class MediaM686Test {
             assertTrue(e.message.orEmpty().contains("非法字符"))
         }
     }
+}
+
+internal object SignedMovieNamingFixture {
+    private val rules by lazy {
+        java.util.zip.ZipFile(java.io.File("../../plugins/metadata/MediaIntelligence.rxp")).use { archive ->
+            archive.getInputStream(archive.getEntry("rules/filename.json"))
+                .bufferedReader().use { it.readText() }
+        }
+    }
+
+    fun propose(source: String, title: String, year: Int, tmdbId: Int): ScrapeReadyMovieName =
+        com.rexmee.app.core.extensions.MovieNamingRuleEngine.plan(rules, source, title, year, tmdbId)
 }

@@ -24,7 +24,8 @@ internal data class MediaAutoItem(
     val scrape: TmdbMovieMetadata? = null,
     val gallery: TmdbArtworkGallery? = null,
     val selectedPosterUrl: String? = null,
-    val selectedBackdropUrl: String? = null
+    val selectedBackdropUrl: String? = null,
+    val approvedNaming: ScrapeReadyMovieName? = null
 )
 internal data class MediaAutoReview(
     val source: ScannedCloudItem,
@@ -165,8 +166,6 @@ internal object MediaAutoOrganize {
             val tmdbId = bound.tmdbId
             try {
                 val canonical = MediaScrapeNaming.safeTitle(title)
-                val naming = MediaScrapeNaming.propose(file.name, canonical, year, tmdbId)
-                // The canonical video still enters sidecar + metadata review.
                 choices.add(MediaAutoItem(file, canonical, year, tmdbId, candidate,
                     originalTitle, selectedLocale))
             } catch (e: Exception) {
@@ -214,6 +213,9 @@ internal object MediaAutoOrganize {
             val bindings = MediaMovieBindingStore(ctx)
             for ((index, item) in preview.items.withIndex()) {
                 reportLines.add("《" + item.title + "》（" + item.year + "）")
+                val naming = item.approvedNaming ?: return reported(finished, unchanged, writes,
+                    true, "缺少已审核的插件命名目标")
+                MediaScrapeNaming.requireCurrent(naming)
                 if (cancelled()) return reported(finished, unchanged, writes,
                     true, "已停止；未继续提交下一项写入")
                 if (QuarkMediaMaintainer.hasPending(ctx))
@@ -234,8 +236,8 @@ internal object MediaAutoOrganize {
                     progress("自动整理 " + (index + 1) + "/" + preview.items.size +
                         " · 第 " + (stepNo + 1) + " 步：" + item.source.name)
                     emit()
-                    val area = QuarkMediaMaintainer.movieArea(item.source, item.title, item.year,
-                        item.tmdbId, cookie, agent, cancelled)
+                    val area = QuarkMediaMaintainer.movieArea(item.source,
+                        cookie, agent, cancelled, approvedNaming = naming)
                     if (!area.complete || area.rootFid == null)
                         return reported(finished, unchanged, writes, true,
                             "电影涉及目录读取失败：" + area.message)
@@ -291,7 +293,7 @@ internal object MediaAutoOrganize {
                         }
                     }
                     val step = try {
-                        QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year)
+                        QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year, naming)
                     } catch (e: Exception) {
                         return reported(finished, unchanged, writes, true,
                             "计划被阻止：" + ((e as? MediaMaintainBlocked)?.reason
@@ -314,7 +316,7 @@ internal object MediaAutoOrganize {
                     emit(operation = step.operation)
                     // One existing guarded writer, NEVER a new ad-hoc POST.
                     val outcome = QuarkMediaMaintainer.executeMovie(ctx, area, file,
-                        item.title, item.year, true, cookie, agent)
+                        item.title, item.year, true, cookie, agent, naming)
                     if (!outcome.verified) return reported(
                         finished, unchanged, writes, true,
                         "当前一步未核实，已停止：" + outcome.message)
@@ -335,8 +337,8 @@ internal object MediaAutoOrganize {
                     for (partStep in 0..2) {
                         if (cancelled()) return reported(finished,
                             unchanged, writes, true, "整组整理已暂停，已完成操作可重新核对")
-                        val area = QuarkMediaMaintainer.movieArea(item.source, item.title, item.year,
-                            item.tmdbId, cookie, agent, cancelled, companion.source)
+                        val area = QuarkMediaMaintainer.movieArea(item.source,
+                            cookie, agent, cancelled, companion.source, naming)
                         if (!area.complete || area.rootFid == null)
                             return reported(finished, unchanged, writes, true,
                                 "配套文件涉及目录读取失败：" + area.message)
@@ -354,7 +356,7 @@ internal object MediaAutoOrganize {
                                 "配套文件与审核时的路径不同，请重新审核：" + sidecar.name)
                         val step = try {
                             QuarkMediaMaintainer.prepareCompanion(ctx, area, owner,
-                                sidecar, companion.targetName, item.title, item.year)
+                                sidecar, companion.targetName, item.title, item.year, naming)
                         } catch (e: Exception) {
                             return reported(finished, unchanged, writes, true,
                                 "配套文件核对失败：" + (e.message ?: "请重新审核"))
@@ -368,7 +370,7 @@ internal object MediaAutoOrganize {
                         progress("整理配套：" + sidecar.name + " · " + step.operation)
                         val outcome = QuarkMediaMaintainer.executeCompanion(ctx, area,
                             owner, sidecar, companion.targetName, item.title, item.year,
-                            true, cookie, agent)
+                            true, cookie, agent, naming)
                         if (!outcome.verified) return reported(finished,
                             unchanged, writes, true, "配套文件操作未核实：" + outcome.message)
                         writes++
@@ -380,8 +382,10 @@ internal object MediaAutoOrganize {
                         (if (changedCompanion) "已整理并核验" else "原本已就绪"))
                 }
                 progress("开始刮削补全：" + item.source.name)
+                MediaScrapeNaming.requireCurrent(naming)
                 val scrapeResult = MediaScrapeExecution.complete(ctx, item,
-                    cookie, agent, tmdbToken, cancelled, progress)
+                    cookie, agent, tmdbToken, cancelled, progress,
+                    MediaDirectoryRules.MOVIES + "/" + naming.folder)
                 writes += scrapeResult.verifiedWrites
                 missingScrape.addAll(scrapeResult.missing)
                 reportLines.addAll(scrapeResult.assetResults)

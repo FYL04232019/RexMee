@@ -14,7 +14,7 @@ internal data class MediaScrapeOutcome(
 internal object MediaScrapeExecution {
     fun complete(ctx: Context, item: MediaAutoItem, cookie: String?, agent: String?,
                  tmdbToken: String?, cancelled: () -> Boolean,
-                 progress: (String) -> Unit): MediaScrapeOutcome {
+                 progress: (String) -> Unit, workPath: String): MediaScrapeOutcome {
         val missing = mutableListOf<String>()
         val assetResults = mutableListOf<String>()
         var writes = 0
@@ -29,8 +29,6 @@ internal object MediaScrapeExecution {
             missing = listOf(item.source.name + "：TMDB 详情未能取得，资料待补全"),
             assetResults = listOf("封面、背景图、电影信息：未检查（未能取得 TMDB 资料）"))
 
-        val workPath = MediaDirectoryRules.MOVIES + "/" +
-            MediaScrapeNaming.propose(item.source.name, item.title, item.year, item.tmdbId).folder
         fun snapshot(): ScannedArea {
             progress("核验云端目录：" + workPath)
             return QuarkDualLibraryScanner.scanPaths(

@@ -63,6 +63,33 @@ class HostCapabilityAcceptanceU3dTest {
         )) as HostCapabilityOutput.FilenameResult
     }
 
+    @Test fun confirmedMoviePlanOnlyRunsWithEnabledVerifiedPlugin() {
+        val folder = Files.createTempDirectory("rexmee-confirmed-movie-plan-").toFile()
+        try {
+            val store = ExtensionPackageStore(folder)
+            val archive = java.io.File("../../plugins/metadata/MediaIntelligence.rxp").readBytes()
+            val installed = store.install(store.preview(ByteArrayInputStream(archive)), approvePublisher = true)
+            val catalog = TrustedPluginCatalog.parse(requireNotNull(
+                javaClass.getResourceAsStream("/plugin_catalog/catalog-v1.json")).use { it.readBytes() })
+            val gate = HostCapabilityDispatcher(
+                registry = { mediaRegistry(store) },
+                verifiedEvidence = { entry -> store.find(entry.legacyId)?.packageHash })
+            val adapter = OrganizeFilenameSuggestions(store, gate)
+            fun plan() = adapter.plan("红海龟.2016.BluRay.H265.mp4", "红海龟", 2016, 337703, catalog)
+            rejects(HostDispatchError.NOT_ENABLED) { plan() }
+            store.setEnabled(installed.manifest.id, true)
+            val approved = plan()
+            assertEquals("红海龟 (2016) {tmdb-337703} - BluRay.H265.mp4", approved.filename)
+            val packageHash = requireNotNull(approved.packageHash)
+            assertTrue(adapter.isCurrentPlan(packageHash))
+            store.setEnabled(installed.manifest.id, false)
+            assertFalse(adapter.isCurrentPlan(packageHash))
+            rejects(HostDispatchError.NOT_ENABLED) { plan() }
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
     @Test fun organizeSuggestionRequiresEnabledOfficialSignerAndReturnsFilenameAdvice() {
         val folder = Files.createTempDirectory("rexmee-organize-suggestions-").toFile()
         try {

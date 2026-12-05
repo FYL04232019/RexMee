@@ -29,13 +29,17 @@ assert "unknownYearReturnsSafeOriginalFilenameWithoutFakeIdentity" in unit
 assert "noMatchingRuleDoesNotDiscardUnfamiliarTokens" in unit
 assert "class SitePluginStore" in (app/"storage/SitePluginStore.kt").read_text()
 assert "class DrivePluginStore" in (app/"storage/DrivePluginStore.kt").read_text()
-samples=[("1.0.0",1),("1.1.0",2),("1.2.0",2)]
+samples=[("1.0.0",1),("1.1.0",2),("1.2.0",2),("1.3.0",3)]
 catalog=json.loads((r.parent/"plugins/catalog-v1.json").read_text())
 official_fp=next(e["publisherFingerprint"] for e in catalog["entries"] if e["id"]=="org.rexmee.tmdb")
 public_key=None
 for version, count in samples:
-    path=(r.parent/"plugins/metadata/MediaIntelligence.rxp" if version == "1.2.0"
-          else r/f"app/src/test/resources/extensions/MediaIntelligence-{version}.rxp")
+    if version == "1.3.0":
+        path=r.parent/"plugins/metadata/MediaIntelligence.rxp"
+    elif version == "1.2.0":
+        path=r/"tests/fixtures/plugins/MediaIntelligence/1.2.0/MediaIntelligence.rxp"
+    else:
+        path=r/f"app/src/test/resources/extensions/MediaIntelligence-{version}.rxp"
     assert path.is_file(), path
     with ZipFile(path) as z:
         expected={"manifest.json","checksums.json","rules/filename.json",
@@ -51,7 +55,7 @@ for version, count in samples:
         if public_key is None: public_key=key
         actual_fp=hashlib.sha256(key).hexdigest()
         assert m["publisherKeyId"] == actual_fp
-        if version == "1.2.0":
+        if version in ("1.2.0", "1.3.0"):
             assert actual_fp == official_fp and key != public_key
         else:
             assert key == public_key

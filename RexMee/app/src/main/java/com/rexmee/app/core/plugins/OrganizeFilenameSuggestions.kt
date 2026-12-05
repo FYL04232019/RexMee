@@ -1,6 +1,8 @@
 package com.rexmee.app.core.plugins
 
+import com.rexmee.app.core.ScrapeReadyMovieName
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
+import com.rexmee.app.core.extensions.MovieNamingRuleEngine
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
 import com.rexmee.app.storage.OfficialPluginPublisherRecovery
@@ -36,6 +38,35 @@ internal class OrganizeFilenameSuggestions(
             dispatcher.cancelTyped(ticket)
         }
     }
+
+    fun plan(filename: String, title: String, year: Int, tmdbId: Int,
+             catalog: TrustedPluginCatalog): ScrapeReadyMovieName {
+        val official = requireNotNull(catalog.find(PluginFamily.EXTENSION, PROVIDER_ID))
+        val input = HostCapabilityInput.MovieNaming(filename, title, year, tmdbId)
+        val ticket = dispatcher.beginTyped(HostCapabilityRequest(
+            capability = UnifiedPluginCapability(MovieNamingRuleEngine.PLAN),
+            providerKey = "extensions:" + PROVIDER_ID,
+            hostPermissions = setOf(HostPermission.LOCAL_FILENAME_RULES),
+            userInitiated = true
+        ), input)
+        try {
+            if (ticket.invocation.publisherFingerprint != official.publisherFingerprint) {
+                throw HostDispatchException(HostDispatchError.UNVERIFIED,
+                    "Media Intelligence 发布者与官方目录不匹配")
+            }
+            val name = store.runMovieNaming(PROVIDER_ID, filename, title, year, tmdbId)
+            dispatcher.completeTyped(ticket, HostCapabilityOutput.MovieNamingResult(
+                input, name.folder, name.filename, requireNotNull(name.packageHash)))
+            return name
+        } finally {
+            dispatcher.cancelTyped(ticket)
+        }
+    }
+
+    fun isCurrentPlan(packageHash: String): Boolean =
+        store.find(PROVIDER_ID)?.let {
+            it.enabled && it.publisherTrusted && it.packageHash == packageHash
+        } == true
 
     private fun isVerifiedPreviousPackage(
         current: TrustedCatalogEntry,

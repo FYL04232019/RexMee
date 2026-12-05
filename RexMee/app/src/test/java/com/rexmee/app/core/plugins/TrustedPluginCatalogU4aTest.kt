@@ -14,8 +14,8 @@ class TrustedPluginCatalogU4aTest {
 
     private fun catalog(): TrustedPluginCatalog = TrustedPluginCatalog.parse(originalBytes())
 
-    private fun signedMedia(version: String = "1.2.0") =
-        if (version == "1.2.0") java.io.File("../../plugins/metadata/MediaIntelligence.rxp").readBytes()
+    private fun signedMedia(version: String = "1.3.0") =
+        if (version == "1.3.0") java.io.File("../../plugins/metadata/MediaIntelligence.rxp").readBytes()
         else javaClass.getResourceAsStream("/extensions/MediaIntelligence-$version.rxp")!!
             .use { it.readBytes() }
 
@@ -148,7 +148,7 @@ class TrustedPluginCatalogU4aTest {
             reject { store.install(change, approvePublisher = false) }
             assertEquals(before.packageHash, store.find(media.id)?.packageHash)
             val installed = store.install(change, approvePublisher = false, approvePublisherChange = true)
-            assertEquals("1.2.0", installed.manifest.version)
+            assertEquals("1.3.0", installed.manifest.version)
             assertEquals("1.1.0", installed.rollbackVersion)
             assertTrue(installed.enabled)
             store.rollback(media.id)

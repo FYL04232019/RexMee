@@ -59,9 +59,9 @@ for phrase in (
     "dialog.setButton(AlertDialog.BUTTON_POSITIVE, \"确认\")",
     "dialog.setOnShowListener",
     "val movie = picker.selected",
-    "MediaScrapeNaming.propose(review.source.name,",
+    "item.copy(companions = associations, approvedNaming = naming)",
     "approvedItems.add(MediaAutoItem(",
-    "showScrapeReview(preview.copy(items = grouped), token)",
+    "showScrapeReview(preview.copy(items = approvedItems), token,",
 ):
     assert phrase in workbench, phrase
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

@@ -37,6 +37,12 @@ for name in ("TMDB", "MediaIntelligence"):
     previous = manifest["publisherKeyId"]
     previous_publishers[manifest["id"]] = previous
     expected.add((manifest["id"], manifest["version"], previous, sha256(old.read_bytes()).hexdigest()))
+prior_media = root / "RexMee/tests/fixtures/plugins/MediaIntelligence/1.2.0/MediaIntelligence.rxp"
+with ZipFile(prior_media) as archive:
+    prior_manifest = json.loads(archive.read("manifest.json"))
+prior_id = prior_manifest["id"]
+expected.add((prior_id, prior_manifest["version"], prior_manifest["publisherKeyId"],
+              sha256(prior_media.read_bytes()).hexdigest()))
 anchors = re.findall(
     r'TrustedPublisherRecoveryAnchor\(\s*"([^"]+)",\s*"([0-9.]+)",'
     r'\s*"([a-f0-9]{64})",\s*"([a-f0-9]{64})"'
@@ -46,7 +52,7 @@ assert len(anchors) == len(expected) and actual == expected, (actual - expected,
 assert {(plugin_id, version, prior) for plugin_id, version, _, _, prior in anchors if prior} == {
     (entry["id"], entry["version"], previous_publishers[entry["id"]])
     for entry in catalog["entries"] if entry["id"] in previous_publishers
-}
+} | {(prior_id, "1.2.0", previous_publishers[prior_id])}
 assert "inspected.publisherSignatureVerified" in kotlin
 for token in ("inspected.manifest.id == id",
               "inspected.manifest.version == version",

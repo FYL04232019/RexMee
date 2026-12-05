@@ -15,7 +15,7 @@ assert 'companions.safeForSingleVideoWrite' not in writer
 assert 'val bound: MediaMovieMatch? = bindings.read(file)' in auto
 assert 'MediaAutoMovieQuery.rank(byId.values, hints)' in auto
 assert 'reviews.add(MediaAutoReview(file, hints,' in auto
-assert 'MediaScrapeNaming.propose(file.name, title, confirmed.year, confirmed.tmdbId)' in writer
+assert '(approvedNaming ?: MediaScrapeNaming.propose(file.name, title,' in writer
 assert 'MediaMovieBindingStore(ctx).read(file)' in writer
 assert 'need(!conflictAtWork && !newNameConflict,' in writer
 assert 'putString(PENDING, r.toString()).commit()' in writer

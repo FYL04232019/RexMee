@@ -1020,10 +1020,6 @@ internal class OrganizeWorkbenchPanel(
                         val name = try {
                             val safe = MediaScrapeNaming.safeTitle(
                                 choice?.title ?: original)
-                            // Retain existing strict no-overwrite, year and
-                            // original TMDB-ID file-name checks.
-                            MediaScrapeNaming.propose(review.source.name,
-                                safe, year, movie.id)
                             safe
                         } catch (e: Exception) {
                             Toast.makeText(activity, e.message ?: "整理目标不安全",
@@ -1035,41 +1031,10 @@ internal class OrganizeWorkbenchPanel(
                             movie, original, choice?.key ?: "original"))
                     }
                     if (approvedItems.isEmpty()) return@setOnClickListener
-                    val used = mutableSetOf<String>()
-                    val grouped = mutableListOf<MediaAutoItem>()
-                    for (item in approvedItems) {
-                        val naming = try {
-                            MediaScrapeNaming.propose(item.source.name, item.title,
-                                item.year, item.tmdbId)
-                        } catch (e: Exception) {
-                            Toast.makeText(activity, e.message ?: "规范命名无法生成",
-                                Toast.LENGTH_LONG).show()
-                            return@setOnClickListener
-                        }
-                        val candidates = MediaSidecarPlanner.candidates(mediaSnapshot, item.source)
-                        val chosen = companionSelections[item.source.fid].orEmpty()
-                        val associations = candidates.filter {
-                            it.selectable && it.source.fid in chosen
-                        }.map { candidate ->
-                            MediaCompanionSelection(candidate.source,
-                                MediaSidecarPlanner.targetName(naming.filename, candidate),
-                                candidate.kind)
-                        }
-                        if (associations.any { !used.add(it.source.fid) }) {
-                            Toast.makeText(activity, "同一配套文件不能分配给多部电影，请调整勾选",
-                                Toast.LENGTH_LONG).show()
-                            return@setOnClickListener
-                        }
-                        if (associations.map { it.targetName }.distinct().size !=
-                            associations.size) {
-                            Toast.makeText(activity, "配套文件存在目标重名，请调整选择",
-                                Toast.LENGTH_LONG).show()
-                            return@setOnClickListener
-                        }
-                        grouped.add(item.copy(companions = associations))
-                    }
+                    val selectedCompanions = companionSelections.mapValues { it.value.toSet() }
                     dialog.dismiss()
-                    showScrapeReview(preview.copy(items = grouped), token)
+                    showScrapeReview(preview.copy(items = approvedItems), token,
+                        mediaSnapshot, selectedCompanions)
                 }
             }
         }
@@ -1223,7 +1188,9 @@ internal class OrganizeWorkbenchPanel(
     }
 
     /** Explicit second-stage GET-only scrape and resource-group preview. */
-    private fun showScrapeReview(preview: MediaAutoPreview, token: String?) {
+    private fun showScrapeReview(preview: MediaAutoPreview, token: String?,
+                                 mediaSnapshot: com.rexmee.app.core.ScannedArea,
+                                 companionSelections: Map<String, Set<String>>) {
         if (!guardIdle() || preview.items.isEmpty()) return
         batchBusy = true
         batchCancel = false
@@ -1231,14 +1198,45 @@ internal class OrganizeWorkbenchPanel(
         val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
-            val targetPaths = preview.items.mapNotNull { item ->
-                runCatching { MediaDirectoryRules.MOVIES + "/" +
-                    MediaScrapeNaming.propose(item.source.name, item.title, item.year, item.tmdbId).folder
-                }.getOrNull()
+            val grouped = try {
+                val used = mutableSetOf<String>()
+                preview.items.map { item ->
+                    check(!batchCancel && !disposed) { "预览已取消" }
+                    val naming = MediaScrapeNaming.propose(item.source.name, item.title,
+                        item.year, item.tmdbId)
+                    val chosen = companionSelections[item.source.fid].orEmpty()
+                    val associations = MediaSidecarPlanner.candidates(mediaSnapshot, item.source)
+                        .filter { it.selectable && it.source.fid in chosen }
+                        .map { candidate ->
+                            MediaCompanionSelection(candidate.source,
+                                MediaSidecarPlanner.targetName(naming.filename, candidate),
+                                candidate.kind)
+                        }
+                    require(associations.all { used.add(it.source.fid) }) {
+                        "同一配套文件不能分配给多部电影，请调整勾选"
+                    }
+                    require(associations.map { it.targetName }.distinct().size == associations.size) {
+                        "配套文件存在目标重名，请调整选择"
+                    }
+                    item.copy(companions = associations, approvedNaming = naming)
+                }
+            } catch (e: Exception) {
+                activity.runOnUiThread {
+                    if (disposed) return@runOnUiThread
+                    batchBusy = false
+                    hideBatchProgress()
+                    if (!batchCancel) RexMeeAlertBuilder(activity).setTitle("规范命名不可用")
+                        .setMessage(e.message ?: "请启用并更新 Media Intelligence")
+                        .setPositiveButton("确定", null).show()
+                }
+                return@Thread
+            }
+            val targetPaths = grouped.map { item ->
+                MediaDirectoryRules.MOVIES + "/" + requireNotNull(item.approvedNaming).folder
             }.toSet()
             val targetInventory = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media"),
                 targetPaths, cookie, agent, { batchCancel || disposed })
-            val enriched = preview.items.map { item ->
+            val enriched = grouped.map { item ->
                 if (batchCancel || disposed || token.isNullOrBlank()) item
                 else {
                     val details = try { MetadataCapabilityHost.movieDetail(item.tmdbId, token) }
@@ -1262,14 +1260,8 @@ internal class OrganizeWorkbenchPanel(
                 val loadingArtworks = mutableSetOf<String>()
                 var reviewOpen = true
                 for (item in enriched) {
-                    val name = try {
-                        MediaScrapeNaming.propose(item.source.name,
-                            item.title, item.year, item.tmdbId)
-                    } catch (e: Exception) {
-                        throw IllegalArgumentException(
-                            "文件 " + item.source.name.take(100) +
-                                " 的目标命名无法生成：" + (e.message ?: "需人工核对"), e)
-                    }
+                    val name = requireNotNull(item.approvedNaming)
+                    MediaScrapeNaming.requireCurrent(name)
                     val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
                     body.addView(ui.subheading(item.title + " (" + item.year + ")"))
                     body.addView(ui.caption("TMDB #" + item.tmdbId +

@@ -107,6 +107,6 @@ internal object MediaScrapeRecovery {
         RexMeeDiagnostics.record("scrape-resume", "approved",
             "tmdb=" + approved.item.tmdbId)
         return MediaScrapeExecution.complete(ctx, approved.item, cookie,
-            agent, null, cancelled, progress)
+            agent, null, cancelled, progress, approved.folderPath)
     }
 }
