@@ -57,13 +57,12 @@ assert 'GradientDrawable.OVAL' not in panel and 'mediaDot' not in panel
 assert 'BOTTOM_TOP' not in panel and 'Gravity.BOTTOM' not in panel
 assert 'FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END)' in panel
 rating_badge = panel.split('val ratingBadge = ', 1)[1].split('posterFrame.addView(ratingBadge', 1)[0]
-assert 'ui.text(String.format(Locale.US, "%.1f", score), 11f, true)' in rating_badge
+assert 'ui.text(String.format(Locale.US, "%.1f", score), 9f, true)' in rating_badge
 assert '0xFFB74810.toInt(), 0xFFDF9508.toInt()' in rating_badge
 assert 'Typeface.create("sans-serif", Typeface.BOLD)' in rating_badge
-assert 'TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics' in rating_badge
-assert 'val verticalPadding = dp(1)' in rating_badge
-assert 'minHeight = maxOf(dp(18), lineHeightPx + 2 * verticalPadding)' in rating_badge
-assert 'setPadding(dp(6), verticalPadding, dp(6), verticalPadding)' in rating_badge
+assert 'setLineSpacing(0f, 1f)' in rating_badge
+assert all(name not in rating_badge for name in ('minHeight', 'minimumHeight', 'setMinHeight', 'setMinimumHeight', 'setLineHeight'))
+assert 'setPadding(dp(6), dp(1), dp(6), dp(1))' in rating_badge
 assert 'ui.text(movie.title, 11f, true)' in panel
 assert 'isSingleLine = true' in panel and 'ellipsize = TextUtils.TruncateAt.END' in panel
 assert 'footer.addView(posterTitle, LinearLayout.LayoutParams(0, -2, 1f))' in panel
