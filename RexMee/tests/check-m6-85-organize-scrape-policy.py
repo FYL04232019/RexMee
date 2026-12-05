@@ -5,7 +5,7 @@ r=Path(__file__).resolve().parents[1]
 p=r/"app/src/main/java/com/rexmee/app"
 read=lambda x:(p/x).read_text()
 auto=read("core/MediaAutoOrganize.kt")
-name=read("core/MediaScrapeNaming.kt")
+name=read("core/extensions/MovieNamingRuleEngine.kt")
 q=read("core/MediaAutoMovieQuery.kt")
 work=read("core/QuarkMediaMaintainer.kt")
 ui=read("ui/OrganizeWorkbenchPanel.kt")
@@ -33,7 +33,7 @@ assert "if (hasPending(ctx) || otherPending(ctx))" in work
 assert "fun executeCompanion(" in work
 assert "fun prepareCompanion(" in work
 assert "fun addCompanionChoices" in ui
-assert "showScrapeReview(preview.copy(items = grouped), token)" in ui
+assert "showScrapeReview(preview.copy(items = approvedItems), token," in ui
 assert "MetadataCapabilityHost.movieDetail(" in ui
 assert "fun candidates(" in sidecars
 assert "fun movieNfo(" in scrape and "uniqueid type=" in scrape

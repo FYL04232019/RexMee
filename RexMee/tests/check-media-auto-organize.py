@@ -18,7 +18,7 @@ for token in [
     'MediaNaming.episodeIdentity(file.name) == null',
     'QuarkMediaMaintainer.movieArea(',
     'file != item.source',
-    'QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year)',
+    'QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year, naming)',
     'QuarkMediaMaintainer.executeMovie(ctx, area, file,',
     'if (!outcome.verified) return',
     'if (QuarkMediaMaintainer.hasPending(ctx))',

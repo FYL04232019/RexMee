@@ -7,4 +7,4 @@
 
 # Media Intelligence
 
-- **MediaIntelligence.rxp** v1.2.0 supplies filename analysis, search titles and naming suggestions. It uses the same official publisher as TMDB. RexMee 0.7.68 verifies the exact approved update package before asking to migrate the previous publisher. The preceding signed package remains available to the installer for rollback.
+- **MediaIntelligence.rxp** v1.3.0 supplies filename analysis, search titles, naming suggestions and confirmed movie naming. It uses the same official publisher as TMDB. RexMee 0.7.68 verifies the exact approved update package before asking to migrate the previous publisher. The preceding signed package remains available to the installer for rollback.

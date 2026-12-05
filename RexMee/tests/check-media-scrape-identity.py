@@ -18,10 +18,11 @@ for token in ['fun read(', 'fun save(', 'fun migrateVerified(',
               'fun importVerifiedPublication(', '"tmdbId"', '"parentFid"',
               '"path"', '"size"', 'commit()']:
     assert token in store, token
-for token in ['fun propose(', 'fun safeTitle(', '{tmdb-', ' - ',
-              'tmdbId > 0', 'idPattern', 'parts', 'extras', 'editions',
-              'val found = yearToken.find(withoutId)', 'sourceName', 'originalFilename']:
+for token in ['fun propose(', 'fun safeTitle(', 'provider.plan(', 'requireCurrent(result)']:
     assert token in naming, token
+engine=get('core/extensions/MovieNamingRuleEngine.kt')
+for token in ['getJSONObject("movieNaming")', 'yearToken.find(withoutId)', 'preserveTokens']:
+    assert token in engine, token
 for token in ['fun inspect(', 'safeForSingleVideoWrite', 'srt', 'ass', 'mka',
               'nfo', 'poster', 'BDMV', 'VIDEO_TS', 'parts']:
     assert token in companions, token
@@ -34,7 +35,7 @@ assert 'MediaCompanionInspector.inspect(area, file)' not in maint
 assert 'companions.safeForSingleVideoWrite' not in maint
 assert 'MediaMovieBindingStore(ctx).importVerifiedPublication(' in publish
 assert 'LibraryMovieBindingStore(ctx).read(draft.source)' in publish
-assert 'MediaScrapeNaming.propose(' in plan and 'MediaScrapeNaming.propose(' in organ
+assert 'MediaScrapeNaming.propose(' in plan and 'approved.plan.approvedNaming' in organ
 assert 'MediaScrapeNaming.propose(' in libpanel
 assert 'fun movieFolderName(' in rules and 'name.none { it.isISOControl() }' in rules
 for token in ['MetadataCapabilityHost.searchMovie(', 'MediaMovieBindingStore(',

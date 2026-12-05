@@ -642,12 +642,12 @@ internal class MediaMaintenancePanel(
                 "\n禁止批量、复制、覆盖、删除和未确认的自动继续。")
             .setNegativeButton("取消", null)
             .setPositiveButton("确认当前一步") { _, _ ->
-                startMovie(area, file, title, releaseYear)
+                startMovie(area, file, title, releaseYear, p)
             }.show()
     }
 
     private fun startMovie(area: ScannedArea, file: ScannedCloudItem,
-                           title: String, releaseYear: Int) {
+                           title: String, releaseYear: Int, approvedStep: MediaMaintainStep) {
         if (disposed || busy) return
         onCloudMutation()
         val ticket = ++generation
@@ -659,7 +659,8 @@ internal class MediaMaintenancePanel(
         val (cookie, agent) = session()
         Thread {
             val result = QuarkMediaMaintainer.executeMovie(activity.applicationContext,
-                area, file, title, releaseYear, true, cookie, agent)
+                area, file, title, releaseYear, true, cookie, agent,
+                requireNotNull(approvedStep.approvedNaming), approvedStep)
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isDestroyed || activity.isFinishing) return@runOnUiThread

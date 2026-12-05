@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 205
-        versionName = "0.7.68-m6-119-plugin-movie-identification"
+        versionCode = 206
+        versionName = "0.7.69-m6-120-plugin-movie-naming"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

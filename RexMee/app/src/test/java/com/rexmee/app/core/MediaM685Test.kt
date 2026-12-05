@@ -9,13 +9,13 @@ class MediaM685Test {
             name, folder, if (folder) null else 123L)
 
     @Test fun unrelatedNamesAndWrongYearsUseConfirmedIdentity() {
-        val result = MediaScrapeNaming.propose("random.file.2020.1080p.mkv",
+        val result = SignedMovieNamingFixture.propose("random.file.2020.1080p.mkv",
             "The Bride!", 2026, 1159831)
         assertEquals("The Bride! (2026) {tmdb-1159831}", result.folder)
         assertTrue(result.filename.startsWith(result.folder))
         assertTrue(result.filename.contains("1080p"))
         assertEquals("random.file.2020.1080p.mkv", result.originalFilename)
-        val yearless = MediaScrapeNaming.propose("weird-untitled.mkv",
+        val yearless = SignedMovieNamingFixture.propose("weird-untitled.mkv",
             "Correct Film", 2024, 99)
         assertTrue(yearless.filename.contains("Correct Film (2024) {tmdb-99}"))
     }

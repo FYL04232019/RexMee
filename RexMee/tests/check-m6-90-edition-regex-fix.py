@@ -3,13 +3,15 @@
 from pathlib import Path
 import re
 r = Path(__file__).resolve().parents[1]
-n = (r / "app/src/main/java/com/rexmee/app/core/MediaScrapeNaming.kt").read_text()
+from zipfile import ZipFile
+import json
+with ZipFile(r.parent / "plugins/metadata/MediaIntelligence.rxp") as archive:
+    naming_rules = json.loads(archive.read("rules/filename.json"))["movieNaming"]
 ui = (r / "app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text()
 jvm = (r / "app/src/test/java/com/rexmee/app/core/MediaM690Test.kt").read_text()
 # Android ICU rejects unescaped literal closing '}'. JVM may silently accept it.
 # Literal delimiters in character classes work on both engines.
-assert 'Regex("[{]edition-[^{}]{1,80}[}]", RegexOption.IGNORE_CASE)' in n
-assert r'\\{edition-[^{}]{1,80}}' not in n
+assert naming_rules["editionIdPattern"] == r"[{]edition-[^{}]{1,80}[}]"
 pattern = re.compile(r'[{]edition-[^{}]{1,80}[}]', re.I)
 assert pattern.search('Film.2024.{edition-Extended-Cut}.BluRay')
 assert pattern.search('Film.2024.{EDITION-Director-Cut}.BluRay')

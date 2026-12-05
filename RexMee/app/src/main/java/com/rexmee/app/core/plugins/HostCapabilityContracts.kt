@@ -14,6 +14,7 @@ sealed interface HostCapabilityInput {
     data class DriveWebsite(val officialUrl: String) : HostCapabilityInput
     data class MetadataRead(val operationId: String) : HostCapabilityInput
     data class Filename(val name: String) : HostCapabilityInput
+    data class MovieNaming(val name: String, val title: String, val year: Int, val tmdbId: Int) : HostCapabilityInput
     data class SelectedMedia(val fileId: String, val name: String) : HostCapabilityInput
     data class I32Binary(val left: Int, val right: Int) : HostCapabilityInput
 }
@@ -28,6 +29,12 @@ sealed interface HostCapabilityOutput {
         val originalName: String,
         val tagCount: Int,
         val suggestedName: String?
+    ) : HostCapabilityOutput
+    data class MovieNamingResult(
+        val request: HostCapabilityInput.MovieNaming,
+        val folder: String,
+        val filename: String,
+        val packageHash: String
     ) : HostCapabilityOutput
     data class StreamResult(
         val pluginId: String,
@@ -81,6 +88,9 @@ object HostCapabilityContracts {
                 input is HostCapabilityInput.MetadataRead && input.operationId == capability.id
             "media.filename.parse", "media.naming.suggest" ->
                 input is HostCapabilityInput.Filename && safeFileName(input.name)
+            "media.naming.plan" -> input is HostCapabilityInput.MovieNaming &&
+                safeFileName(input.name) && safeFileName(input.title) &&
+                input.year in 1900..2099 && input.tmdbId > 0
             "media.stream.inspect" ->
                 input is HostCapabilityInput.SelectedMedia &&
                     fileIdPattern.matches(input.fileId) && safeFileName(input.name)
@@ -113,6 +123,11 @@ object HostCapabilityContracts {
                     output.originalName == input.name &&
                     output.tagCount in 0..512 &&
                     (output.suggestedName == null || safeFileName(output.suggestedName))
+            is HostCapabilityInput.MovieNaming ->
+                output is HostCapabilityOutput.MovieNamingResult && output.request == input &&
+                    ticket.providerKey == "extensions:org.rexmee.media-intelligence" &&
+                    output.packageHash == ticket.packageEvidence &&
+                    safeFileName(output.folder) && safeFileName(output.filename)
             is HostCapabilityInput.SelectedMedia ->
                 output is HostCapabilityOutput.StreamResult &&
                     ticket.providerKey.startsWith("extensions:") &&

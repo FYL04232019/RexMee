@@ -71,7 +71,7 @@ for forbidden in (
     assert forbidden not in ui_source,forbidden
 assert 'setTitle("预览审核")' in wb
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")' in wb
-assert "showScrapeReview(preview.copy(items = grouped), token)" in wb
+assert "showScrapeReview(preview.copy(items = approvedItems), token," in wb
 assert "hasPending()" in wb
 assert "candidatePosterRows.addRow(body, movie, item.year," in wb
 assert "sourcePath = item.source.path" in wb

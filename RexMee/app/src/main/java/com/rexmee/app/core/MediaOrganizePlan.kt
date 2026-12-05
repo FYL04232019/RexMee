@@ -11,7 +11,8 @@ data class MovieOrganizePlan(
     val namingRequired: Boolean,
     val needsNewFolder: Boolean,
     val conflict: Boolean,
-    val note: String
+    val note: String,
+    val approvedNaming: ScrapeReadyMovieName
 )
 
 object MediaOrganizePlan {
@@ -34,11 +35,15 @@ object MediaOrganizePlan {
 
     fun preview(source: ScannedCloudItem, tmdbTitle: String, tmdbYear: Int,
                 media: ScannedArea, selectedParent: ScannedCloudItem?,
-                tmdbId: Int): MovieOrganizePlan? {
+                tmdbId: Int, approvedNaming: ScrapeReadyMovieName? = null): MovieOrganizePlan? {
         if (source.area != "Library" || source.folder || source.name.length > 260 ||
             source.path.split('/').any { it.startsWith("RexMee-") }) return null
         val proposal = try {
-            MediaScrapeNaming.propose(source.name, tmdbTitle, tmdbYear, tmdbId)
+            (approvedNaming ?: MediaScrapeNaming.propose(source.name, tmdbTitle, tmdbYear, tmdbId))
+                .also {
+                    MediaScrapeNaming.requireCurrent(it)
+                    require(it.originalFilename == source.name && it.metadataId == tmdbId)
+                }
         } catch (_: IllegalArgumentException) { return null }
         val title = proposal.folder
         val finalName = proposal.filename
@@ -64,7 +69,8 @@ object MediaOrganizePlan {
             if (!parentValid) "尚未选择已核实的 Media 目标父目录；仅展示文件名与建议目录"
             else if (nameConflict) "存在同名目标或目录冲突；不允许自动覆盖"
             else if (existing == null) "目标作品文件夹不存在；需明确确认一次 Create Folder，完成后重扫"
-            else "现有作品文件夹已在扫描结果中识别；仍需真正执行前重新读取"
+            else "现有作品文件夹已在扫描结果中识别；仍需真正执行前重新读取",
+            proposal
         )
     }
 }

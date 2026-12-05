@@ -315,6 +315,12 @@ class MainActivity : Activity() {
             selectedProvider = { capability -> providerPreferences.resolve(capability) }
         )
         com.rexmee.app.core.MetadataCapabilityHost.bind(extensionPackageStore, capabilityDispatcher)
+        val organizerNaming = OrganizeFilenameSuggestions(extensionPackageStore, capabilityDispatcher)
+        val namingCatalog by lazy { readTrustedPluginCatalog() }
+        com.rexmee.app.core.MediaScrapeNaming.bind(
+            { name, title, year, tmdbId -> organizerNaming.plan(name, title, year, tmdbId, namingCatalog) },
+            organizerNaming::isCurrentPlan
+        )
         val priorSource = providerPreferences.resolve(UnifiedPluginCapability("site.search.navigate"))
         siteSelectionNeedsReview =
             priorSource.status == HostProviderSelectionStatus.REVIEW_REQUIRED

@@ -40,6 +40,7 @@ object HostCapabilityPolicy {
         "metadata.image.download" to HostPermission.METADATA_HOST_READ,
         "media.filename.parse" to HostPermission.LOCAL_FILENAME_RULES,
         "media.naming.suggest" to HostPermission.LOCAL_FILENAME_RULES,
+        "media.naming.plan" to HostPermission.LOCAL_FILENAME_RULES,
         "media.stream.inspect" to HostPermission.SELECTED_MEDIA_READ,
         "compute.i32.binary" to HostPermission.ISOLATED_WASM
     )

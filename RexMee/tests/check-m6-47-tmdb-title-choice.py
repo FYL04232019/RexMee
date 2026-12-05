@@ -63,9 +63,9 @@ for item in [
     "titleChoices[item.source.fid] = choice",
     "initialNamingTitle = item.title",
     "initialNamingLocale = item.selectedLocale",
-    "showScrapeReview(preview.copy(items = grouped), token)",
+    "showScrapeReview(preview.copy(items = approvedItems), token,",
     "MediaScrapeNaming.safeTitle(selectedName.title)",
-    "showScrapeReview(preview.copy(items = grouped), token)",
+    "showScrapeReview(preview.copy(items = approvedItems), token,",
 ]:
     assert item in wb,item
 for item in [
@@ -75,7 +75,7 @@ for item in [
     "else -> bound.namingLocale",
     "bindings.save(file, item.candidate,",
     "bindings.chooseNaming(file, item.tmdbId, item.year,",
-    "QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year)",
+    "QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year, naming)",
     "if (!outcome.verified) return",
 ]:
     assert item in auto,item
