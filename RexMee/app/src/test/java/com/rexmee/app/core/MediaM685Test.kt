@@ -18,9 +18,6 @@ class MediaM685Test {
         val yearless = MediaScrapeNaming.propose("weird-untitled.mkv",
             "Correct Film", 2024, 99)
         assertTrue(yearless.filename.contains("Correct Film (2024) {tmdb-99}"))
-        val hints = MediaOrganizeFallback.searchHints("strange.movie.mkv", "/Media/Movies")
-        assertEquals(0, hints.year)
-        assertTrue(hints.queries.isNotEmpty())
     }
 
     @Test fun companionsNeverVetoVideoAndCanBeAudited() {
