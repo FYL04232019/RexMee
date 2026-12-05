@@ -4154,17 +4154,10 @@ class MainActivity : Activity() {
         // Same route grammar as Drive: card-based home -> toolbar-backed detail.
         lateinit var workbench: OrganizeWorkbenchPanel
         val filenameSuggestions = OrganizeFilenameSuggestions(extensionPackageStore, capabilityDispatcher)
+        val catalog by lazy { runCatching { readTrustedPluginCatalog() }.getOrNull() }
         workbench = OrganizeWorkbenchPanel(this, palette,
-            onSuggestFilenames = { names, cancelled ->
-                val catalog = runCatching { readTrustedPluginCatalog() }.getOrNull()
-                if (catalog == null) emptyMap()
-                else buildMap {
-                    for (name in names) {
-                        if (cancelled()) break
-                        runCatching { filenameSuggestions.suggest(name, catalog) }
-                            .getOrNull()?.let { put(name, it) }
-                    }
-                }
+            onSuggestFilename = { name ->
+                catalog?.let { filenameSuggestions.suggest(name, it) }
             },
             onInspectMedia = { file ->
                 // Existing workbench already selected the resource. No new

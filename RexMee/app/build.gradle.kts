@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 199
-        versionName = "0.7.62-m6-116-media-intelligence-catalog-category"
+        versionCode = 200
+        versionName = "0.7.63-m6-117-plugin-tmdb-search-hints"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

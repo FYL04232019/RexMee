@@ -66,8 +66,7 @@ internal class OrganizeWorkbenchPanel(
     private val onSearchContextChanged: (String?) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
     private val onInspectMedia: (ScannedCloudItem) -> Unit = {},
-    private val onSuggestFilenames: (Set<String>, () -> Boolean) -> Map<String, FilenameAnalysis> =
-        { _, _ -> emptyMap() },
+    private val onSuggestFilename: (String) -> FilenameAnalysis? = { null },
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private val ui = HubWidgets(activity, colors)
@@ -806,6 +805,14 @@ internal class OrganizeWorkbenchPanel(
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
             var reviewedArea: com.rexmee.app.core.ScannedArea? = null
+            val filenameSuggestions = mutableMapOf<String, FilenameAnalysis?>()
+            fun analyzeFilename(name: String): FilenameAnalysis? {
+                if (batchCancel || disposed) return null
+                if (name !in filenameSuggestions) {
+                    filenameSuggestions[name] = runCatching { onSuggestFilename(name) }.getOrNull()
+                }
+                return filenameSuggestions[name]
+            }
             val preview = try {
                 val media = if (selectedTargets == null)
                     QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA, cookie, agent,
@@ -823,7 +830,7 @@ internal class OrganizeWorkbenchPanel(
                             updateBatchProgress(BatchPhase.PREVIEW, message)
                         }
                     },
-                    selectedTargets)
+                    selectedTargets, ::analyzeFilename)
             } catch (e: Exception) {
                 activity.runOnUiThread {
                     if (!disposed) {
@@ -839,9 +846,10 @@ internal class OrganizeWorkbenchPanel(
             val selectedFiles = selectedTargets.orEmpty().filterNot { it.folder }.toSet()
             val reviewedFiles = (preview.items.map { it.source } + preview.reviews.map { it.source })
                 .filter { it in selectedFiles }.toSet()
-            val filenameSuggestions = if (reviewedFiles.isEmpty() || batchCancel || disposed)
-                emptyMap()
-            else onSuggestFilenames(reviewedFiles.map { it.name }.toSet()) { batchCancel || disposed }
+            for (file in reviewedFiles) {
+                if (batchCancel || disposed) break
+                analyzeFilename(file.name)
+            }
 
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
@@ -868,7 +876,7 @@ internal class OrganizeWorkbenchPanel(
                                            token: String?,
                                            mediaSnapshot: com.rexmee.app.core.ScannedArea,
                                            filenameReviewFiles: Set<ScannedCloudItem>,
-                                           filenameSuggestions: Map<String, FilenameAnalysis>) {
+                                           filenameSuggestions: Map<String, FilenameAnalysis?>) {
         if (disposed || atHome || activeArea != "Media") return
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL

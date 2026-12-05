@@ -156,6 +156,20 @@ object MediaAutoMovieQuery {
         return AutoMovieSearchHints(year, queries.first(), queries.take(4), filename)
     }
 
+    /** One extra lookup only. Ranking still uses the original, unmodified hints. */
+    internal fun supplementalQuery(
+        hints: AutoMovieSearchHints, pluginTitle: String?, pluginYear: Int?
+    ): Pair<String, Int>? {
+        val title = normalize(pluginTitle ?: return null)
+        val year = pluginYear?.takeIf { it in 1900..2099 } ?: return null
+        if (title.length !in 2..130 || title.none { it.isLetter() } ||
+            title.any { it.isISOControl() } || title.lowercase(Locale.ROOT) in genericFolder) return null
+        if (year == hints.year && hints.queries.take(4).any { canonical(it) == canonical(title) }) {
+            return null
+        }
+        return title to year
+    }
+
     /** Compatibility for explicit single-file TMDB discovery. */
     fun prioritize(results: Collection<DiscoveryTitle>, year: Int): List<DiscoveryTitle> =
         results.asSequence().filter { it.mediaType == "movie" && it.id > 0 }

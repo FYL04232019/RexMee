@@ -1,6 +1,7 @@
 package com.rexmee.app.core
 
 import android.content.Context
+import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.MediaMovieBindingStore
 import com.rexmee.app.storage.MediaMovieMatch
 import java.util.Locale
@@ -85,7 +86,8 @@ internal object MediaAutoOrganize {
         tmdbToken: String?,
         cancelled: () -> Boolean,
         progress: (String) -> Unit,
-        selectedResources: List<ScannedCloudItem>? = null
+        selectedResources: List<ScannedCloudItem>? = null,
+        filenameAnalysis: (String) -> FilenameAnalysis? = { null }
     ): MediaAutoPreview {
         require(media.name == "Media" && media.complete && media.rootFid != null &&
             (selectedResources != null || media.recursive)) {
@@ -112,6 +114,7 @@ internal object MediaAutoOrganize {
                 })
         }.sortedBy { it.path.lowercase(Locale.ROOT) }
         val limited = all
+        val selectedFiles = selectedResources.orEmpty().filterNot { it.folder }.toSet()
         val choices = mutableListOf<MediaAutoItem>()
         val reviews = mutableListOf<MediaAutoReview>()
         val skipped = mutableListOf<String>()
@@ -132,18 +135,26 @@ internal object MediaAutoOrganize {
                         MediaDirectoryRules.parentPath(file.path))
                 // All useful queries contribute candidates; exact match never short-circuits.
                 val byId = LinkedHashMap<Int, DiscoveryTitle>()
-                for (query in hints.queries.take(4)) {
-                    if (cancelled()) break
-                    if (tmdbToken.isNullOrBlank()) continue
+                fun search(query: String, year: Int) {
+                    if (cancelled() || tmdbToken.isNullOrBlank()) return
                     try {
                         for (movie in MetadataCapabilityHost.searchMovie(
-                                MovieIdentity(query, hints.year), tmdbToken)) {
+                                MovieIdentity(query, year), tmdbToken)) {
                             if (movie.id > 0 && movie.mediaType == "movie")
                                 byId.putIfAbsent(movie.id, movie)
                         }
                     } catch (_: Exception) {
                         // Keep valid results from other terms and allow in-dialog retry.
                     }
+                }
+                for (query in hints.queries.take(4)) {
+                    if (cancelled()) break
+                    search(query, hints.year)
+                }
+                if (!cancelled() && !tmdbToken.isNullOrBlank() && file in selectedFiles) {
+                    val analysis = filenameAnalysis(file.name)
+                    MediaAutoMovieQuery.supplementalQuery(hints, analysis?.title, analysis?.year)
+                        ?.let { (query, year) -> search(query, year) }
                 }
                 if (cancelled()) break
                 reviews.add(MediaAutoReview(file, hints,
