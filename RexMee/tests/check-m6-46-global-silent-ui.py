@@ -25,7 +25,8 @@ assert "dp(activity, 48)" in dialog
 assert "dp(activity, 560)" in dialog
 assert "0.75f" in dialog
 assert "WindowManager.LayoutParams.WRAP_CONTENT" in dialog
-assert "decor.addOnAttachStateChangeListener" in dialog
+assert "decor.viewTreeObserver.addOnPreDrawListener" in dialog
+assert "decor.viewTreeObserver.removeOnPreDrawListener(this)" in dialog
 assert "dialog.isShowing" in dialog
 assert "setGravity(Gravity.BOTTOM)" in dialog
 assert "setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 16))" in dialog

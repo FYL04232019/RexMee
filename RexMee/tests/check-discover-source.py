@@ -51,12 +51,15 @@ assert 'floatArrayOf(small, small, large, large, small, small, large, large)' in
 assert 'Color.WHITE' in panel
 assert 'if (selected) View.VISIBLE else View.INVISIBLE' in panel
 assert 'chip.isSelected = selected' in panel
+assert 'chip.paint.isFakeBoldText = selected' in panel
 assert 'Color.rgb(255, 241, 224)' not in panel
 assert 'GradientDrawable.OVAL' not in panel and 'mediaDot' not in panel
 assert 'BOTTOM_TOP' not in panel and 'Gravity.BOTTOM' not in panel
 assert 'FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END)' in panel
 assert 'val ratingBadge = ui.text(String.format(Locale.US, "%.1f", score)' in panel
 assert '0xFFB74810.toInt(), 0xFFDF9508.toInt()' in panel
+assert 'Typeface.create("sans-serif-black", Typeface.NORMAL)' in panel
+assert 'setPadding(dp(8), dp(1), dp(8), dp(1))' in panel
 assert 'ui.text(movie.title, 11f, true)' in panel
 assert 'isSingleLine = true' in panel and 'ellipsize = TextUtils.TruncateAt.END' in panel
 assert 'footer.addView(posterTitle, LinearLayout.LayoutParams(0, -2, 1f))' in panel
