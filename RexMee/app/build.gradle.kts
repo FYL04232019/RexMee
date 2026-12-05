@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 200
-        versionName = "0.7.63-m6-117-plugin-tmdb-search-hints"
+        versionCode = 201
+        versionName = "0.7.64-m6-118-discover-poster-refresh"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

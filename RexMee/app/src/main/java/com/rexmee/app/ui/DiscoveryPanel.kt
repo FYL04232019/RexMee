@@ -3,9 +3,9 @@ package com.rexmee.app.ui
 import com.rexmee.app.core.MetadataCapabilityHost
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -89,36 +90,84 @@ internal class DiscoveryPanel(private val activity: Activity,
         val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         parent.addView(panel)
         // Discover title and search action are owned by the shared top toolbar.
-        val strip = android.widget.HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false }
-        val categories = ui.row()
-        DiscoveryCategory.entries.forEach { c ->
-            val chip = ui.chip(c.label, c == category).apply {
-                styleCategoryChip(this, c, c == category)
+        val strip = HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            clipChildren = false
+            clipToPadding = false
+        }
+        val categories = ui.row().apply {
+            clipChildren = false
+            clipToPadding = false
+            setPadding(0, dp(2), dp(2), dp(1))
+        }
+        val chips = DiscoveryCategory.entries.map { item ->
+            val gradient = when (item) {
+                DiscoveryCategory.TRENDING -> intArrayOf(0xFFF59235.toInt(), 0xFFCD5A13.toInt(), 0xFFB74908.toInt())
+                DiscoveryCategory.MOVIES -> intArrayOf(0xFF49A1FF.toInt(), 0xFF1A76D8.toInt(), 0xFF105CBB.toInt())
+                DiscoveryCategory.SERIES -> intArrayOf(0xFFBC75F7.toInt(), 0xFF943FD0.toInt(), 0xFF7726B4.toInt())
+                DiscoveryCategory.TOP_RATED -> intArrayOf(0xFF3BBC8D.toInt(), 0xFF0C8B65.toInt(), 0xFF007653.toInt())
+            }
+            val chip = ui.text(item.label, 12f).apply {
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                isSingleLine = true
+                minWidth = dp(74)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setTextColor(Color.WHITE)
+                background = diagonalBadge(gradient, 7, 15).apply {
+                    setStroke(dp(1), 0x33FFFFFF)
+                }
+                elevation = dp(2).toFloat()
                 isClickable = true
                 isFocusable = true
-                setOnClickListener {
-                    if (category != c) {
-                        category = c
-                        page = 1; maxPage = 1
-                        ticket++; loading = false; autoLoadPaused = false
-                        posterGeneration++
-                        seenTitles.clear()
-                        openRow = null
-                        openRowCount = 0
-                        paginationLoading.visibility = View.GONE
-                        viewport.scrollTo(0, 0)
-                        results.removeAllViews()
-                        for (i in 0 until categories.childCount) {
-                            val v = categories.getChildAt(i) as TextView
-                            val active = DiscoveryCategory.entries[i] == category
-                            styleCategoryChip(v, DiscoveryCategory.entries[i], active)
-                        }
-                        fetch()
-                    }
+            }
+            val indicator = View(activity).apply {
+                background = roundedFill(activity, gradient[1], 2f)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val tab = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                clipChildren = false
+                clipToPadding = false
+                addView(chip, LinearLayout.LayoutParams(-2, -2))
+                addView(indicator, LinearLayout.LayoutParams(dp(18), dp(2)).apply {
+                    topMargin = dp(3)
+                })
+            }
+            categories.addView(tab, LinearLayout.LayoutParams(-2, -2).apply {
+                if (item != DiscoveryCategory.entries.last()) marginEnd = dp(8)
+            })
+            chip to indicator
+        }
+        fun updateSelectedCategory() {
+            chips.forEachIndexed { index, (chip, indicator) ->
+                val selected = DiscoveryCategory.entries[index] == category
+                chip.isSelected = selected
+                chip.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                indicator.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+            }
+        }
+        chips.forEachIndexed { index, (chip, _) ->
+            chip.setOnClickListener {
+                val item = DiscoveryCategory.entries[index]
+                if (category != item) {
+                    category = item
+                    page = 1; maxPage = 1
+                    ticket++; loading = false; autoLoadPaused = false
+                    posterGeneration++
+                    seenTitles.clear()
+                    openRow = null
+                    openRowCount = 0
+                    paginationLoading.visibility = View.GONE
+                    viewport.scrollTo(0, 0)
+                    results.removeAllViews()
+                    updateSelectedCategory()
+                    fetch()
                 }
             }
-            categories.addView(chip, LinearLayout.LayoutParams(-2, dp(36)).apply { rightMargin = dp(8) })
         }
+        updateSelectedCategory()
         strip.addView(categories)
         panel.addView(strip, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(10)
@@ -217,59 +266,13 @@ internal class DiscoveryPanel(private val activity: Activity,
     }
 
 
-    private val movieDotColor = Color.rgb(28, 116, 223)
-    private val seriesDotColor = Color.rgb(142, 76, 204)
-
-    /** Four quiet category tints; blue = movie and purple = series across chips and posters. */
-    private fun styleCategoryChip(chip: TextView, category: DiscoveryCategory, selected: Boolean) {
-        val dark = Color.luminance(colors.background) < 0.3
-        val palette = when (category) {
-            DiscoveryCategory.TRENDING -> intArrayOf(
-                Color.rgb(255, 241, 224), Color.rgb(255, 225, 190), Color.rgb(163, 91, 30),
-                Color.rgb(69, 48, 31), Color.rgb(108, 69, 37), Color.rgb(255, 191, 125))
-            DiscoveryCategory.MOVIES -> intArrayOf(
-                Color.rgb(234, 244, 255), Color.rgb(214, 232, 255), Color.rgb(25, 103, 193),
-                Color.rgb(32, 53, 77), Color.rgb(37, 77, 123), Color.rgb(152, 203, 255))
-            DiscoveryCategory.SERIES -> intArrayOf(
-                Color.rgb(246, 236, 255), Color.rgb(231, 212, 255), Color.rgb(112, 57, 169),
-                Color.rgb(54, 41, 72), Color.rgb(81, 53, 116), Color.rgb(222, 187, 255))
-            DiscoveryCategory.TOP_RATED -> intArrayOf(
-                Color.rgb(255, 247, 225), Color.rgb(255, 232, 173), Color.rgb(142, 104, 24),
-                Color.rgb(65, 55, 35), Color.rgb(105, 83, 39), Color.rgb(255, 220, 139))
-        }
-        val base = if (dark) 3 else 0
-        chip.background = roundedFill(activity, palette[base + if (selected) 1 else 0], 8f)
-        chip.setTextColor(palette[base + 2])
-        chip.contentDescription = category.label + if (selected) "，已选中" else ""
-        val dotColor = when (category) {
-            DiscoveryCategory.MOVIES, DiscoveryCategory.TOP_RATED -> movieDotColor
-            DiscoveryCategory.SERIES -> seriesDotColor
-            DiscoveryCategory.TRENDING -> null
-        }
-        val indicator = dotColor?.let { color ->
-            GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(color)
-                setBounds(0, 0, dp(7), dp(7))
-            }
-        }
-        chip.setCompoundDrawablesRelative(indicator, null, null, null)
-        chip.compoundDrawablePadding = if (indicator == null) 0 else dp(5)
-    }
-
-    /** Rating and year share the original compact overlay style. */
-    private fun overlayBadge(label: String, fill: Int, goldOutline: Boolean = false): TextView =
-        ui.text(label, 9f, true).apply {
-            includeFontPadding = false
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = roundedFill(activity, fill, 4f).apply {
-                if (goldOutline) setStroke(dp(1), Color.rgb(194, 148, 36))
-            }
-            setPadding(dp(3), 0, dp(3), 0)
+    private fun diagonalBadge(gradient: IntArray, smallRadius: Int, largeRadius: Int) =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, gradient).apply {
+            val small = dp(smallRadius).toFloat()
+            val large = dp(largeRadius).toFloat()
+            cornerRadii = floatArrayOf(small, small, large, large, small, small, large, large)
         }
 
-    /** Rounded native poster card. Source metadata is unchanged; only presentation moves into overlays. */
     private fun append(items: List<DiscoveryTitle>) {
         val width = ((activity.resources.displayMetrics.widthPixels - dp(64)) / 3)
             .coerceAtLeast(dp(70))
@@ -296,99 +299,66 @@ internal class DiscoveryPanel(private val activity: Activity,
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(2), dp(4), dp(2), dp(10))
             }
-                    val posterFrame = FrameLayout(activity).apply {
-                        background = roundedFill(activity, colors.subtle, 6f)
-                        outlineProvider = ViewOutlineProvider.BACKGROUND
-                        clipToOutline = true
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                    }
-                    val poster = ImageView(activity).apply {
-                        setImageResource(com.rexmee.app.R.drawable.ms_image)
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                    }
-                    posterFrame.addView(poster, FrameLayout.LayoutParams(-1, -1))
+            val posterFrame = FrameLayout(activity).apply {
+                background = roundedFill(activity, colors.subtle, 6f)
+                outlineProvider = ViewOutlineProvider.BACKGROUND
+                clipToOutline = true
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            val poster = ImageView(activity).apply {
+                setImageResource(com.rexmee.app.R.drawable.ms_image)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+            posterFrame.addView(poster, FrameLayout.LayoutParams(-1, -1))
+            movie.rating?.let { score ->
+                val ratingBadge = ui.text(String.format(Locale.US, "%.1f", score), 10f, true).apply {
+                    includeFontPadding = false
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(7), dp(3), dp(7), dp(3))
+                    background = diagonalBadge(intArrayOf(0xFFB74810.toInt(), 0xFFDF9508.toInt()), 5, 11)
+                }
+                posterFrame.addView(ratingBadge,
+                    FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+                        marginEnd = dp(5)
+                        topMargin = dp(5)
+                    })
+            }
+            col.addView(posterFrame, LinearLayout.LayoutParams(-1, (width * 1.5f).toInt()))
 
-                    // One colored point replaces the large film/series label.
-                    val isSeries = movie.mediaType == "tv"
-                    val mediaDot = View(activity).apply {
-                        background = GradientDrawable().apply {
-                            shape = GradientDrawable.OVAL
-                            setColor(if (isSeries) seriesDotColor else movieDotColor)
-                            setStroke(dp(1), Color.WHITE)
-                        }
-                    }
-                    posterFrame.addView(mediaDot,
-                        FrameLayout.LayoutParams(dp(9), dp(9), Gravity.TOP or Gravity.START).apply {
-                            leftMargin = dp(6)
-                            topMargin = dp(6)
-                        })
-
-                    // The rating is numeric only; no star or TMDB text on the poster.
-                    movie.rating?.let { score ->
-                        val ratingBadge = overlayBadge(
-                            String.format(Locale.US, "%.1f", score),
-                            Color.argb(215, 18, 21, 28),
-                            goldOutline = true
-                        )
-                        posterFrame.addView(ratingBadge,
-                            FrameLayout.LayoutParams(-2, dp(16), Gravity.TOP or Gravity.END).apply {
-                                rightMargin = dp(5)
-                                topMargin = dp(5)
-                            })
-                    }
-
-                    // A clipped bottom gradient keeps white overlay text legible.
-                    posterFrame.addView(View(activity).apply {
-                        background = GradientDrawable(
-                            GradientDrawable.Orientation.BOTTOM_TOP,
-                            intArrayOf(
-                                Color.argb(224, 0, 0, 0),
-                                Color.argb(130, 0, 0, 0),
-                                Color.TRANSPARENT
-                            )
-                        )
-                    }, FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
-
-                    // Single-line, END-ellipsized title has flexible width.
-                    // A separate wrap-content year occupies the right-hand side;
-                    // both live in one horizontal row and can never overlap.
-                    val footer = LinearLayout(activity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(6), 0, dp(5), dp(5))
-                    }
-                    val posterTitle = ui.text(movie.title, 11f, true).apply {
-                        setTextColor(Color.WHITE)
-                        includeFontPadding = false
-                        maxLines = 1
-                        isSingleLine = true
-                        ellipsize = TextUtils.TruncateAt.END
-                        gravity = Gravity.CENTER_VERTICAL
-                    }
-                    footer.addView(posterTitle,
-                        LinearLayout.LayoutParams(0, dp(18), 1f))
-                    if (movie.year.isNotBlank()) {
-                        val yearBadge = overlayBadge(movie.year, Color.argb(171, 0, 0, 0))
-                        footer.addView(yearBadge,
-                            LinearLayout.LayoutParams(-2, dp(16)).apply {
-                                leftMargin = dp(4)
-                            })
-                    }
-                    posterFrame.addView(footer,
-                        FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-
-                    col.addView(posterFrame,
-                        LinearLayout.LayoutParams(-1, (width * 1.5f).toInt()))
-                    col.contentDescription = buildString {
-                        append(movie.title)
-                        append(if (isSeries) "，剧集" else "，电影")
-                        if (movie.year.isNotBlank()) append("，").append(movie.year)
-                        movie.rating?.let { append("，评分 ").append(String.format(Locale.US, "%.1f", it)) }
-                    }
-                    col.isClickable = true
-                    col.isFocusable = true
-                    col.setOnClickListener { detail(movie) }
-                    loadPoster(movie.posterPath, poster, posterGeneration)
+            val footer = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val posterTitle = ui.text(movie.title, 11f, true).apply {
+                includeFontPadding = false
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            footer.addView(posterTitle, LinearLayout.LayoutParams(0, -2, 1f))
+            if (movie.year.isNotBlank()) {
+                val year = ui.text(movie.year, 10f, secondary = true).apply {
+                    includeFontPadding = false
+                    isSingleLine = true
+                    if (Color.luminance(colors.background) >= 0.3) setTextColor(0xFF536579.toInt())
+                }
+                footer.addView(year, LinearLayout.LayoutParams(-2, -2).apply {
+                    marginStart = dp(4)
+                })
+            }
+            col.addView(footer, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(5)
+            })
+            col.contentDescription = buildString {
+                append(movie.title)
+                append(if (movie.mediaType == "tv") "，剧集" else "，电影")
+                if (movie.year.isNotBlank()) append("，").append(movie.year)
+                movie.rating?.let { append("，评分 ").append(String.format(Locale.US, "%.1f", it)) }
+            }
+            col.isClickable = true
+            col.isFocusable = true
+            col.setOnClickListener { detail(movie) }
+            loadPoster(movie.posterPath, poster, posterGeneration)
             row.removeViewAt(i)
             row.addView(col, i, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 if (i > 0) leftMargin = dp(8)
