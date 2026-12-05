@@ -144,7 +144,10 @@ internal class DiscoveryPanel(private val activity: Activity,
             chips.forEachIndexed { index, (chip, indicator) ->
                 val selected = DiscoveryCategory.entries[index] == category
                 chip.isSelected = selected
-                chip.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                chip.setTypeface(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                // Keep the weight change visible when CJK glyphs come from a regular fallback font.
+                chip.paint.isFakeBoldText = selected
+                chip.invalidate()
                 indicator.visibility = if (selected) View.VISIBLE else View.INVISIBLE
             }
         }
@@ -315,8 +318,9 @@ internal class DiscoveryPanel(private val activity: Activity,
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                     setTextColor(Color.WHITE)
-                    setPadding(dp(7), dp(3), dp(7), dp(3))
-                    background = diagonalBadge(intArrayOf(0xFFB74810.toInt(), 0xFFDF9508.toInt()), 5, 11)
+                    typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+                    setPadding(dp(8), dp(1), dp(8), dp(1))
+                    background = diagonalBadge(intArrayOf(0xFFB74810.toInt(), 0xFFDF9508.toInt()), 5, 10)
                 }
                 posterFrame.addView(ratingBadge,
                     FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {

@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 201
-        versionName = "0.7.64-m6-118-discover-poster-refresh"
+        versionCode = 202
+        versionName = "0.7.65-m6-118a-discover-polish"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -44,6 +44,13 @@ for literal in [
 ]:
     assert literal in helper,literal
 
+sizing=helper.split("fun installAlertSizing(", 1)[1].split("\n    fun options(", 1)[0]
+assert sizing.index("window.setGravity(Gravity.CENTER)") < sizing.index("addOnPreDrawListener")
+assert sizing.index("window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)") < sizing.index("addOnPreDrawListener")
+assert "decor.post" not in sizing and "view.post" not in sizing
+assert "removeOnPreDrawListener(this)" in sizing
+assert "window.setLayout(window.attributes.width, maxHeight)" in sizing
+
 files=[p for p in ui.glob("*.kt") if p.name!="RexMeeDialogs.kt"]
 for p in files:
     text=p.read_text()

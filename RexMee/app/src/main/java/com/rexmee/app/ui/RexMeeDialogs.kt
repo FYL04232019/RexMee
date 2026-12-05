@@ -10,6 +10,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -66,32 +67,26 @@ internal object RexMeeDialogs {
      * scrollable content panel (including wrapped custom views).
      */
     fun installAlertSizing(activity: Activity, dialog: android.app.AlertDialog) {
-        val decor = dialog.window?.decorView ?: return
-        val resize = {
-            if (!activity.isFinishing && !activity.isDestroyed && dialog.isShowing) {
-                val width = (activity.resources.displayMetrics.widthPixels -
-                    dp(activity, 48)).coerceAtLeast(dp(activity, 200))
-                    .coerceAtMost(dp(activity, 560))
-                val maxHeight = (activity.resources.displayMetrics.heightPixels *
-                    0.75f).toInt()
-                val window = dialog.window
-                window?.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
-                decor.post {
-                    if (dialog.isShowing) {
-                        val measured = decor.height
-                        window?.setLayout(width, if (measured > maxHeight) maxHeight
-                            else WindowManager.LayoutParams.WRAP_CONTENT)
-                    }
-                }
+        val window = dialog.window ?: return
+        val width = (activity.resources.displayMetrics.widthPixels -
+            dp(activity, 48)).coerceAtLeast(dp(activity, 200))
+            .coerceAtMost(dp(activity, 560))
+        val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.75f).toInt()
+
+        // Set width and gravity while the dialog is still detached so its first frame is centered.
+        window.setGravity(Gravity.CENTER)
+        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
+        val decor = window.decorView
+        decor.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                decor.viewTreeObserver.removeOnPreDrawListener(this)
+                if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing ||
+                    decor.height <= maxHeight) return true
+
+                // Measure wrapped content once, then lay out an oversized alert before it is drawn.
+                window.setLayout(window.attributes.width, maxHeight)
+                return false
             }
-        }
-        if (decor.isAttachedToWindow) decor.post { resize() }
-        else decor.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(view: View) {
-                view.removeOnAttachStateChangeListener(this)
-                view.post { resize() }
-            }
-            override fun onViewDetachedFromWindow(view: View) {}
         })
     }
 
