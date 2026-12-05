@@ -15,7 +15,7 @@ tests = (root / "RexMee/app/src/test/java/com/rexmee/app/core/extensions/Extensi
 
 paths = {
     "plugins/metadata/TMDB.rxp",
-    "plugins/samples/MediaIntelligence.rxp",
+    "plugins/metadata/MediaIntelligence.rxp",
     "plugins/samples/MediaIntelligenceDemo.rxp",
     "plugins/samples/StreamIntelligence.rxp",
     "plugins/samples/WasmDemo.rxp",

@@ -62,7 +62,7 @@ class TrustedOnlinePluginFeedU4cTest {
             assertEquals(raw.toList(), feed.signedBytes.toList())
             assertEquals(signature, feed.signatureText)
             assertEquals("https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/" +
-                "plugins/samples/MediaIntelligence.rxp",
+                "plugins/metadata/MediaIntelligence.rxp",
                 TrustedOnlinePluginFeed.packageUrl(feed, requireNotNull(
                     feed.catalog.find(PluginFamily.EXTENSION,
                         "org.rexmee.media-intelligence"))))
@@ -93,29 +93,41 @@ class TrustedOnlinePluginFeedU4cTest {
 
     @Test fun replayOfOlderSequenceAndChangedSameSequenceCannotBeAccepted() {
         val key = ec()
-        val (first, sig1) = signedEnvelope(key, sequence = 11)
+        val mediaId = "org.rexmee.media-intelligence"
+        val formerCatalog = originalCatalog().apply {
+            val entries = getJSONArray("entries")
+            (0 until entries.length()).map { entries.getJSONObject(it) }
+                .single { it.getString("id") == mediaId }
+                .put("category", "samples")
+                .put("path", "plugins/samples/MediaIntelligence.rxp")
+        }
+        val (first, sig1) = signedEnvelope(key, sequence = 11, catalog = formerCatalog)
         val accepted = TrustedOnlinePluginFeed.verify(first, sig1, key.public)
         assertEquals(11, accepted.sequence)
-        val (old, oldSig) = signedEnvelope(key, sequence = 10)
+        val installed = requireNotNull(accepted.catalog.find(PluginFamily.EXTENSION, mediaId))
+        assertTrue(installed.sample)
+        val (old, oldSig) = signedEnvelope(key, sequence = 10, catalog = formerCatalog)
         reject {
             TrustedOnlinePluginFeed.verify(old, oldSig, key.public,
                 accepted.sequence, accepted.digest)
         }
-        val changed = originalCatalog().apply {
-            getJSONArray("entries").getJSONObject(2).put("version", "1.2.0")
-        }
-        val (substitution, subSignature) = signedEnvelope(key, sequence = 11,
-            catalog = changed)
+        val (substitution, subSignature) = signedEnvelope(key, sequence = 11)
         reject {
             TrustedOnlinePluginFeed.verify(substitution, subSignature, key.public,
                 accepted.sequence, accepted.digest)
         }
-        val (next, nextSignature) = signedEnvelope(key, sequence = 12,
-            catalog = changed)
+        val (next, nextSignature) = signedEnvelope(key, sequence = 12)
         val latest = TrustedOnlinePluginFeed.verify(next, nextSignature,
             key.public, accepted.sequence, accepted.digest)
         assertEquals(12, latest.sequence)
-        assertEquals("1.2.0", latest.catalog.entries[2].version)
+        val promoted = requireNotNull(latest.catalog.find(PluginFamily.EXTENSION, mediaId))
+        assertEquals("metadata", promoted.category)
+        assertEquals("plugins/metadata/MediaIntelligence.rxp", promoted.path)
+        assertFalse(promoted.sample)
+        assertEquals(installed.version, promoted.version)
+        assertEquals(installed.sha256, promoted.sha256)
+        assertEquals(installed.publisherFingerprint, promoted.publisherFingerprint)
+        assertEquals(CatalogVersionState.SAME_VERSION, latest.catalog.versionState(promoted, installed.version))
         assertNotEquals(accepted.digest, latest.digest)
     }
 

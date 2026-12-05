@@ -14,8 +14,10 @@ plugins/
 │   └── HMXZ.rxp
 ├── drives/
 │   └── Quark.rxp
+├── metadata/
+│   ├── MediaIntelligence.rxp
+│   └── TMDB.rxp
 └── samples/
-    ├── MediaIntelligence.rxp
     ├── MediaIntelligenceDemo.rxp
     ├── StreamIntelligence.rxp
     └── WasmDemo.rxp
@@ -23,6 +25,7 @@ plugins/
 
 - `sites/`: website/source plugins, including FilmyHub and HMXZ.
 - `drives/`: cloud-drive plugins (Quark).
+- `metadata/`: official filename and movie metadata plugins, including Media Intelligence and TMDB.
 - `samples/`: demonstrators and experimental extension packages, NOT
   implicitly approved as production providers.
 - Previous signed versions needed by regression tests belong under

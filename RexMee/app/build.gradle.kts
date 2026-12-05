@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 198
-        versionName = "0.7.61-m6-115-organize-plugin-filename-preview"
+        versionCode = 199
+        versionName = "0.7.62-m6-116-media-intelligence-catalog-category"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

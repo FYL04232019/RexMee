@@ -39,7 +39,7 @@ class TrustedPluginCatalogU4aTest {
         assertEquals(2, catalog.entries.count { it.family == PluginFamily.SITE })
         assertEquals(1, catalog.entries.count { it.family == PluginFamily.DRIVE })
         assertEquals(5, catalog.entries.count { it.family == PluginFamily.EXTENSION })
-        assertEquals(4, catalog.entries.count { it.sample })
+        assertEquals(3, catalog.entries.count { it.sample })
         assertEquals(8, catalog.entries.map { it.registryKey }.distinct().size)
         val trustedPrefix =
             "https://raw.githubusercontent.com/FYL04232019/RexMee/" +
@@ -56,11 +56,16 @@ class TrustedPluginCatalogU4aTest {
             assertEquals(CatalogVersionState.LOCAL_NEWER,
                 catalog.versionState(entry, "99.0.0"))
         }
-        val sample = requireNotNull(catalog.find(PluginFamily.EXTENSION,
+        val media = requireNotNull(catalog.find(PluginFamily.EXTENSION,
             "org.rexmee.media-intelligence"))
         assertEquals(CatalogVersionState.UPDATE_AVAILABLE,
-            catalog.versionState(sample, "1.0.0"))
-        assertTrue(sample.sample)
+            catalog.versionState(media, "1.0.0"))
+        assertEquals("metadata", media.category)
+        assertEquals("plugins/metadata/MediaIntelligence.rxp", media.path)
+        assertEquals(CatalogVersionState.SAME_VERSION, catalog.versionState(media, "1.1.0"))
+        assertFalse(media.sample)
+        assertTrue(requireNotNull(catalog.find(PluginFamily.EXTENSION,
+            "org.rexmee.demo-media")).sample)
         assertFalse(requireNotNull(catalog.find(PluginFamily.EXTENSION,
             "org.rexmee.tmdb")).sample)
     }
