@@ -4,7 +4,6 @@ Current sample distribution files have **stable names**:
 
 | File | Embedded manifest version | Purpose |
 | --- | --- | --- |
-| `MediaIntelligence.rxp` | 1.1.0 | Filename parsing and naming suggestions |
 | `MediaIntelligenceDemo.rxp` | 1.1.0 | Signed multi-capability management example |
 | `StreamIntelligence.rxp` | 1.0.0 | Selected-file real track header comparison |
 | `WasmDemo.rxp` | 1.1.0 | Isolated Wasm arithmetic (subtraction) |

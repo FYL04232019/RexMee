@@ -32,7 +32,7 @@ assert "class DrivePluginStore" in (app/"storage/DrivePluginStore.kt").read_text
 samples=[("1.0.0",1),("1.1.0",2)]
 public_key=None
 for version, count in samples:
-    path=(r.parent/"plugins/samples/MediaIntelligence.rxp" if version == "1.1.0"
+    path=(r.parent/"plugins/metadata/MediaIntelligence.rxp" if version == "1.1.0"
           else r/"tests/fixtures/plugins/MediaIntelligence/1.0.0/MediaIntelligence.rxp")
     assert path.is_file(), path
     with ZipFile(path) as z:
