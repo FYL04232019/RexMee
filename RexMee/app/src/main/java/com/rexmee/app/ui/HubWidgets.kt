@@ -28,20 +28,30 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
     fun subheading(value: String) = text(value, 16f, true)
     fun caption(value: String) = text(value, 12f, secondary = true)
     /** A real collapsed section: hidden rows are not visible or focusable until opened. */
-    fun collapsible(title: String, body: View, initiallyExpanded: Boolean = false): LinearLayout {
-        val host = panel()
+    fun collapsible(title: String, body: View, initiallyExpanded: Boolean = false,
+                    compact: Boolean = false): LinearLayout {
+        val host = if (compact) LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        } else panel()
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             isFocusable = true
         }
-        val label = subheading(title)
+        val label = if (compact) text(title, 15f) else subheading(title)
         val toggle = caption("")
+        if (compact) {
+            header.minimumHeight = px(48)
+            header.setPadding(px(3), px(6), px(3), px(6))
+            toggle.setTextColor(colors.accent)
+            toggle.setPadding(px(8), 0, 0, 0)
+        }
         header.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(toggle)
-        host.addView(header, LinearLayout.LayoutParams(-1, px(42)))
+        host.addView(header, LinearLayout.LayoutParams(-1, if (compact) -2 else px(42)))
         host.addView(body, LinearLayout.LayoutParams(-1, -2))
+        if (compact) host.addView(divider(), LinearLayout.LayoutParams(-1, 1))
         fun display(expanded: Boolean) {
             body.visibility = if (expanded) View.VISIBLE else View.GONE
             toggle.text = if (expanded) "收起  ▴" else "展开  ▾"

@@ -6,6 +6,7 @@ import com.rexmee.app.core.plugins.filenameAnalysisFailure
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ScaleDrawable
@@ -1257,15 +1258,18 @@ internal class OrganizeWorkbenchPanel(
                 try {
                 val body = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(12), dp(6), dp(12), dp(8))
+                    setPadding(dp(14), 0, dp(14), dp(4))
                 }
                 val snapshot = targetInventory.takeIf { it.complete }
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
                 val loadingArtworks = mutableSetOf<String>()
                 var reviewOpen = true
                 fun LinearLayout.addNamingField(label: String, value: String, primary: Boolean = false) {
-                    addView(ui.caption(label).apply { setPadding(0, dp(6), 0, dp(2)) })
-                    addView(ui.text(value, if (primary) 16f else 14f, bold = primary))
+                    addView(ui.text(label, 13f, bold = primary, secondary = !primary).apply {
+                        if (primary) setTextColor(colors.accent)
+                        setPadding(0, dp(4), 0, dp(2))
+                    })
+                    addView(ui.text(value, if (primary) 17f else 14f, bold = primary))
                 }
                 for (item in enriched) {
                     val name = requireNotNull(item.approvedNaming)
@@ -1273,28 +1277,31 @@ internal class OrganizeWorkbenchPanel(
                     val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
                     val result = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
-                        background = roundedFill(activity, colors.selected, 13f)
-                        setPadding(dp(12), dp(6), dp(12), dp(12))
+                        background = roundedFill(activity, colors.selected, 12f)
+                        setPadding(dp(14), dp(8), dp(14), dp(12))
                         addNamingField("最终文件名", name.filename, primary = true)
+                        addView(ui.gap(6))
                         addNamingField("目标目录", folder)
                     }
                     body.addView(result, LinearLayout.LayoutParams(-1, -2).apply {
-                        topMargin = dp(8)
-                        bottomMargin = dp(8)
+                        topMargin = dp(4)
+                        bottomMargin = dp(14)
                     })
                     if (name.reviewParameters.isNotEmpty()) {
-                        body.addView(ui.subheading("文件名里保留的参数"))
+                        body.addView(ui.subheading("文件名里保留的参数").apply {
+                            setPadding(dp(3), 0, dp(3), dp(5))
+                        })
                         for (parameter in name.reviewParameters) {
                             val row = LinearLayout(activity).apply {
                                 orientation = LinearLayout.HORIZONTAL
-                                setPadding(0, dp(5), 0, dp(5))
+                                setPadding(dp(3), dp(5), dp(3), dp(5))
                             }
-                            row.addView(ui.caption(namingParameterLabel(parameter.field)),
+                            row.addView(ui.text(namingParameterLabel(parameter.field), 14f, secondary = true),
                                 LinearLayout.LayoutParams(0, -2, 2f))
                             row.addView(ui.text(parameter.value),
                                 LinearLayout.LayoutParams(0, -2, 3f))
                             body.addView(row, LinearLayout.LayoutParams(-1, -2))
-                            body.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+                            body.addView(ui.divider(), LinearLayout.LayoutParams(-1, 1))
                         }
                     }
                     if (name.reviewNotes.isNotEmpty()) {
@@ -1305,7 +1312,10 @@ internal class OrganizeWorkbenchPanel(
                         addNamingField("原文件名", item.source.name)
                         addNamingField("原路径", item.source.path)
                     }
-                    body.addView(ui.collapsible("原文件名与原路径", original))
+                    body.addView(ui.divider(), LinearLayout.LayoutParams(-1, 1).apply {
+                        topMargin = dp(14)
+                    })
+                    body.addView(ui.collapsible("原文件名与原路径", original, compact = true))
                     val scrapeDetails = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
                     }
@@ -1382,10 +1392,18 @@ internal class OrganizeWorkbenchPanel(
                     }
                     scrapeDetails.addView(openChoices)
                     scrapeDetails.addView(host)
-                    body.addView(ui.collapsible("刮削资料", scrapeDetails))
+                    body.addView(ui.collapsible("刮削资料", scrapeDetails, compact = true))
                 }
-                val scroll = ScrollView(activity).apply { addView(body) }
-                RexMeeAlertBuilder(activity).setTitle("整理与刮削审核")
+                val title = ui.text("整理与刮削审核", 24f, bold = true).apply {
+                    if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+                    setPadding(dp(20), dp(20), dp(20), dp(12))
+                }
+                val scroll = ScrollView(activity).apply {
+                    isFillViewport = false
+                    isVerticalScrollBarEnabled = false
+                    addView(body)
+                }
+                RexMeeAlertBuilder(activity).setCustomTitle(title)
                     .setView(scroll).setNegativeButton("取消", null)
                     .setPositiveButton("确认执行") { _, _ ->
                         try {
@@ -1410,6 +1428,22 @@ internal class OrganizeWorkbenchPanel(
                             artworkPickers.values.forEach { it.close() }
                         }
                         dialog.show()
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                            val ink = if (android.graphics.Color.luminance(colors.accent) > 0.35f)
+                                colors.background else colors.buttonText
+                            setTextColor(ink)
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                            stateListAnimator = null
+                            elevation = 0f
+                            backgroundTintList = null
+                            background = RippleDrawable(
+                                ColorStateList.valueOf((ink and 0x00ffffff) or 0x22000000),
+                                roundedFill(activity, colors.accent, 10f), null
+                            )
+                            minHeight = dp(44)
+                            minimumHeight = dp(44)
+                            setPadding(dp(14), 0, dp(14), 0)
+                        }
                     }
                 } catch (e: Exception) {
                     android.util.Log.e("RexMeeOrganize",

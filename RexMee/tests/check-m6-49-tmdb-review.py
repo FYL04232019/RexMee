@@ -73,11 +73,15 @@ for phrase in (
     'addNamingField("最终文件名", name.filename, primary = true)',
     'addNamingField("目标目录", folder)',
     'body.addNamingField("命名审核提示", name.reviewNotes.joinToString("\\n"))',
-    "addView(ui.text(value, if (primary) 16f else 14f, bold = primary))",
-    'ui.collapsible("原文件名与原路径", original)',
-    'ui.collapsible("刮削资料", scrapeDetails)',
+    "addView(ui.text(value, if (primary) 17f else 14f, bold = primary))",
+    'ui.collapsible("原文件名与原路径", original, compact = true)',
+    'ui.collapsible("刮削资料", scrapeDetails, compact = true)',
     "for (parameter in name.reviewParameters)",
     "ui.text(parameter.value)",
+    'ui.text("整理与刮削审核", 24f, bold = true)',
+    ".setCustomTitle(title)",
+    "dialog.getButton(AlertDialog.BUTTON_POSITIVE)",
+    "roundedFill(activity, colors.accent, 10f)",
     "startAutoMovies(preview.copy(items = enriched.map { item ->",
 ):
     assert phrase in final_review, phrase
