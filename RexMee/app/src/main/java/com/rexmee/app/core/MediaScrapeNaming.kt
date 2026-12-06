@@ -1,11 +1,14 @@
 package com.rexmee.app.core
 
+data class MovieNamingReviewParameter(val field: String, val value: String)
+
 /** Read-only naming contract, not a permission to Move, Rename or create files. */
 data class ScrapeReadyMovieName(
     val folder: String, val filename: String,
     val versionLabel: String?, val metadataId: Int, val originalFilename: String,
     val reviewNotes: List<String> = emptyList(),
-    val packageHash: String? = null
+    val packageHash: String? = null,
+    val reviewParameters: List<MovieNamingReviewParameter> = emptyList()
 )
 
 object MediaScrapeNaming {

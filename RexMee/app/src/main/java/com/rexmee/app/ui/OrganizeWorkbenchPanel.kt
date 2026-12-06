@@ -1178,6 +1178,19 @@ internal class OrganizeWorkbenchPanel(
         }.start()
     }
 
+    private fun namingParameterLabel(field: String): String = when (field) {
+        "source" -> "来源"
+        "resolution" -> "分辨率"
+        "videoCodec" -> "编码"
+        "bitDepth" -> "位深"
+        "audio" -> "音频"
+        "spatialAudio" -> "空间音频"
+        "hdr" -> "HDR"
+        "edition" -> "版本"
+        "releaseGroup" -> "发布组"
+        else -> "其他"
+    }
+
     /** Explicit second-stage GET-only scrape and resource-group preview. */
     private fun showScrapeReview(preview: MediaAutoPreview, token: String?,
                                  mediaSnapshot: com.rexmee.app.core.ScannedArea,
@@ -1250,26 +1263,54 @@ internal class OrganizeWorkbenchPanel(
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
                 val loadingArtworks = mutableSetOf<String>()
                 var reviewOpen = true
-                fun addNamingField(label: String, value: String, preferred: Boolean = false) {
-                    body.addView(ui.caption(label).apply { setPadding(0, dp(6), 0, 0) })
-                    body.addView(ui.text(value, bold = preferred))
+                fun LinearLayout.addNamingField(label: String, value: String, primary: Boolean = false) {
+                    addView(ui.caption(label).apply { setPadding(0, dp(6), 0, dp(2)) })
+                    addView(ui.text(value, if (primary) 16f else 14f, bold = primary))
                 }
                 for (item in enriched) {
                     val name = requireNotNull(item.approvedNaming)
                     MediaScrapeNaming.requireCurrent(name)
                     val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
-                    body.addView(ui.subheading(item.title + " (" + item.year + ")"))
-                    body.addView(ui.caption("TMDB #" + item.tmdbId))
-                    addNamingField("原文件名", item.source.name)
-                    val sourceFolder = item.source.path.substringBeforeLast('/', "")
-                    if (sourceFolder.isNotEmpty()) body.addView(ui.caption(sourceFolder))
-                    addNamingField("最终文件名", name.filename, preferred = true)
-                    addNamingField("目标目录", folder)
+                    val result = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = roundedFill(activity, colors.selected, 13f)
+                        setPadding(dp(12), dp(6), dp(12), dp(12))
+                        addNamingField("最终文件名", name.filename, primary = true)
+                        addNamingField("目标目录", folder)
+                    }
+                    body.addView(result, LinearLayout.LayoutParams(-1, -2).apply {
+                        topMargin = dp(8)
+                        bottomMargin = dp(8)
+                    })
+                    if (name.reviewParameters.isNotEmpty()) {
+                        body.addView(ui.subheading("文件名里保留的参数"))
+                        for (parameter in name.reviewParameters) {
+                            val row = LinearLayout(activity).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                setPadding(0, dp(5), 0, dp(5))
+                            }
+                            row.addView(ui.caption(namingParameterLabel(parameter.field)),
+                                LinearLayout.LayoutParams(0, -2, 2f))
+                            row.addView(ui.text(parameter.value),
+                                LinearLayout.LayoutParams(0, -2, 3f))
+                            body.addView(row, LinearLayout.LayoutParams(-1, -2))
+                            body.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+                        }
+                    }
                     if (name.reviewNotes.isNotEmpty()) {
-                        addNamingField("命名审核提示", name.reviewNotes.joinToString("\n"))
+                        body.addNamingField("命名审核提示", name.reviewNotes.joinToString("\n"))
+                    }
+                    val original = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addNamingField("原文件名", item.source.name)
+                        addNamingField("原路径", item.source.path)
+                    }
+                    body.addView(ui.collapsible("原文件名与原路径", original))
+                    val scrapeDetails = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
                     }
                     if (item.companions.isNotEmpty()) {
-                        body.addView(ui.caption("已有配套文件：\n" +
+                        scrapeDetails.addView(ui.caption("已有配套文件：\n" +
                             item.companions.joinToString("\n") {
                                 it.source.name + " → " + it.targetName
                             }))
@@ -1282,7 +1323,7 @@ internal class OrganizeWorkbenchPanel(
                     val hasFanart = known.any { it.startsWith("fanart.", true) }
                     val hasNfo = known.any { it.equals("movie.nfo", true) }
                     if (snapshot == null) body.addView(ui.caption("目标资料将在执行时重新读取；当前未核实。"))
-                    else body.addView(ui.caption(
+                    else scrapeDetails.addView(ui.caption(
                         "封面：" + (if (hasPoster) "保留已有" else if (item.scrape?.posterUrl != null)
                             "从 TMDB 补全" else "无可用来源") +
                         " · 背景图：" + (if (hasFanart) "保留已有"
@@ -1293,7 +1334,7 @@ internal class OrganizeWorkbenchPanel(
                             else "未获取 TMDB 详情，待补全")))
                     if (item.scrape == null)
                         body.addView(ui.caption("TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
-                    body.addView(ui.caption("字幕、外挂音轨、截图仅处理已有资源，不伪造缺失文件。"))
+                    scrapeDetails.addView(ui.caption("字幕、外挂音轨、截图仅处理已有资源，不伪造缺失文件。"))
                     // Load image candidates only when this movie's picker is opened.
                     // A collapsed picker has no effect on the verified M6-95 flow.
                     val host = LinearLayout(activity).apply {
@@ -1301,7 +1342,7 @@ internal class OrganizeWorkbenchPanel(
                         visibility = View.GONE
                     }
                     val openChoicesLabel =
-                        "查看/选择海报与背景图候选（各最多${TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES}张）"
+                        "选择海报与背景图（各最多${TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES}张）"
                     val openChoices = ui.text(openChoicesLabel, 14f, true).apply {
                         setTextColor(colors.accent)
                         setPadding(0, dp(10), 0, dp(8))
@@ -1339,8 +1380,9 @@ internal class OrganizeWorkbenchPanel(
                             }.start()
                         }
                     }
-                    body.addView(openChoices)
-                    body.addView(host)
+                    scrapeDetails.addView(openChoices)
+                    scrapeDetails.addView(host)
+                    body.addView(ui.collapsible("刮削资料", scrapeDetails))
                 }
                 val scroll = ScrollView(activity).apply { addView(body) }
                 RexMeeAlertBuilder(activity).setTitle("整理与刮削审核")

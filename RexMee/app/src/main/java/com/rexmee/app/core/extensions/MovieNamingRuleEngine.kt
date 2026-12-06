@@ -2,6 +2,7 @@ package com.rexmee.app.core.extensions
 
 import com.rexmee.app.core.MediaDirectoryRules
 import com.rexmee.app.core.MediaScrapeNaming
+import com.rexmee.app.core.MovieNamingReviewParameter
 import com.rexmee.app.core.ScrapeReadyMovieName
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,10 +48,48 @@ internal object MovieNamingRuleEngine {
         return raw.substring(match.range.last + 1).trim(' ', '.', '-', '_')
     }
 
+    private val displayBitDepth = Regex("(?i)(?:8|10|12)[ ._-]?bit")
+
+    /** Describe the exact approved suffix using the signed profile's release and alias rules. */
+    private fun reviewParameters(version: String, releaseParameters: Regex?,
+                                 entries: JSONArray?): List<MovieNamingReviewParameter> {
+        if (version.isBlank()) return emptyList()
+        if (releaseParameters == null) return listOf(MovieNamingReviewParameter("other", version))
+
+        val aliasFields = mutableMapOf<String, String>()
+        for (index in 0 until (entries?.length() ?: 0)) {
+            val entry = entries?.optJSONObject(index) ?: continue
+            val field = entry.optString("field")
+            val aliases = entry.optJSONArray("aliases") ?: continue
+            for (aliasIndex in 0 until aliases.length()) {
+                aliasFields.putIfAbsent(aliases.optString(aliasIndex).lowercase(Locale.ROOT), field)
+            }
+            aliasFields.putIfAbsent(entry.optString("value").lowercase(Locale.ROOT), field)
+        }
+
+        return buildList {
+            fun addOther(raw: String) {
+                val value = raw.trim('.')
+                if (value.isNotBlank()) add(MovieNamingReviewParameter("other", value))
+            }
+            var end = 0
+            for (match in releaseParameters.findAll(version)) {
+                addOther(version.substring(end, match.range.first))
+                val value = match.value
+                val field = aliasFields[value.lowercase(Locale.ROOT)]
+                    ?: if (displayBitDepth.matches(value)) "bitDepth" else "other"
+                add(MovieNamingReviewParameter(field, value))
+                end = match.range.last + 1
+            }
+            addOther(version.substring(end))
+        }
+    }
+
     fun plan(rules: String, sourceName: String, tmdbTitle: String,
              year: Int, tmdbId: Int): ScrapeReadyMovieName {
         require(rules.length <= 256 * 1024)
-        val policy = JSONObject(rules).getJSONObject("movieNaming")
+        val profile = JSONObject(rules)
+        val policy = profile.getJSONObject("movieNaming")
         val releaseParameters = policy.optString("releaseParameterPattern")
             .takeIf { it.isNotEmpty() }
             ?.let { pattern(it, maxLength = 1024) }
@@ -148,6 +187,7 @@ internal object MovieNamingRuleEngine {
             "完整保留发布信息后文件名超过 240 字符；禁止静默截断，请人工调整"
         }
         return ScrapeReadyMovieName(folder, filename,
-            version.ifBlank { null }, tmdbId, sourceName, notes)
+            version.ifBlank { null }, tmdbId, sourceName, notes,
+            reviewParameters = reviewParameters(version, releaseParameters, profile.optJSONArray("entries")))
     }
 }
