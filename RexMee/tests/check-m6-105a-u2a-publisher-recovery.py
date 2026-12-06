@@ -17,7 +17,6 @@ paths = {
     "plugins/metadata/TMDB.rxp",
     "plugins/metadata/MediaIntelligence.rxp",
     "plugins/samples/MediaIntelligenceDemo.rxp",
-    "plugins/samples/StreamIntelligence.rxp",
     "plugins/samples/WasmDemo.rxp",
 }
 catalog = json.loads((root / "plugins/catalog-v1.json").read_text())

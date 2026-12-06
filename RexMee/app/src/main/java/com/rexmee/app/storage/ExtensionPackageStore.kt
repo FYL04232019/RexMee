@@ -85,6 +85,13 @@ class ExtensionPackageStore(
     private val idPattern = Regex("[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*){1,7}")
     private val hashPattern = Regex("[a-f0-9]{64}")
 
+    init {
+        // Remove existing installs and rollback package bytes for this exact retired ID.
+        if (!directory(RETIRED_STREAM_EXTENSION_ID).deleteRecursively()) {
+            com.rexmee.app.core.RexMeeDiagnostics.record("plugins", "retired-stream-cleanup-incomplete")
+        }
+    }
+
     private data class State(
         val active: String,
         val previous: String?,
@@ -110,7 +117,7 @@ class ExtensionPackageStore(
     private fun stateFile(id: String): File = File(directory(id), "state.json")
 
     private fun readState(id: String): State? {
-        // Keep historical signed bytes but exclude this extension from every store lookup.
+        // Keep the retired ID unavailable even if a cleanup was interrupted.
         if (id == RETIRED_STREAM_EXTENSION_ID) return null
         val file = stateFile(id)
         if (!file.isFile) return null

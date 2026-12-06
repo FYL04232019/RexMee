@@ -11,7 +11,6 @@ store = (r / "app/src/main/java/com/rexmee/app/storage/ExtensionPackageStore.kt"
 panel = (u / "ExtensionPluginManagementPanel.kt").read_text()
 main = (u / "MainActivity.kt").read_text()
 unit = (r / "app/src/test/java/com/rexmee/app/core/extensions/MediaStreamComparisonM6102ATest.kt").read_text()
-build = (r.parent / "tools/build_m6102a_stream_plugin.py").read_text()
 
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", app).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', app)
@@ -27,7 +26,6 @@ assert 'requestMediaStreamInspect' not in main
 assert 'hasStream' in panel and 'R.drawable.ms_graphic_eq' in panel
 assert 'requestMediaStreamInspect' not in panel
 assert 'signedPackageRequiredBeforeEnabledPluginCanInspectTracks' in unit
-assert 'StreamIntelligence.rxp' in build
 assert 'AccountStore' not in reader and 'CookieManager' not in reader and 'setRequestProperty("Cookie"' not in reader
 assert "MediaExtractor()" not in reader
 assert "setDataSource" not in reader
