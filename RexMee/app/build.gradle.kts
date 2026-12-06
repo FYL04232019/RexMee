@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 208
-        versionName = "0.7.71-m6-122-movie-technical-suffix"
+        versionCode = 209
+        versionName = "0.7.72-m6-123-retire-stream-inspection"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

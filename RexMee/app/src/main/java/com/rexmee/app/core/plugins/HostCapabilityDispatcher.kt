@@ -41,12 +41,11 @@ object HostCapabilityPolicy {
         "media.filename.parse" to HostPermission.LOCAL_FILENAME_RULES,
         "media.naming.suggest" to HostPermission.LOCAL_FILENAME_RULES,
         "media.naming.plan" to HostPermission.LOCAL_FILENAME_RULES,
-        "media.stream.inspect" to HostPermission.SELECTED_MEDIA_READ,
         "compute.i32.binary" to HostPermission.ISOLATED_WASM
     )
 
     fun permission(family: PluginFamily, capability: UnifiedPluginCapability): HostPermission? {
-        if (capability.apiVersion != 1) return null
+        if (capability.apiVersion != 1 || capability.id == "media.stream.inspect") return null
         return when (family) {
             PluginFamily.SITE -> site[capability.id]
             PluginFamily.DRIVE -> drive[capability.id]
@@ -54,7 +53,7 @@ object HostCapabilityPolicy {
         }
     }
 
-    /** Every network login, post, selected media inspection or Wasm execution needs a gesture. */
+    /** Every network login, post or Wasm execution needs a gesture. */
     fun requiresGesture(permission: HostPermission): Boolean = permission in setOf(
         HostPermission.SITE_REPLY, HostPermission.DRIVE_WEB_LOGIN,
         HostPermission.SELECTED_MEDIA_READ, HostPermission.ISOLATED_WASM

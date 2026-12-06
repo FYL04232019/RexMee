@@ -141,15 +141,9 @@ class HostCapabilityContractsU3cTest {
         val streamReq = request("media.stream.inspect", extension.registryKey,
             HostPermission.SELECTED_MEDIA_READ, true)
         val media = HostCapabilityInput.SelectedMedia("file_12345", "Movie.2026.mkv")
-        val t = g.beginTyped(streamReq, media)
-        rejects(HostDispatchError.INVALID_OUTPUT) {
-            g.completeTyped(t, HostCapabilityOutput.StreamResult(extension.legacyId,
-                extension.version, sha, "different.mkv", 2, 3, null))
-        }
-        val good = g.beginTyped(streamReq, media)
-        val output = HostCapabilityOutput.StreamResult(extension.legacyId,
-            extension.version, sha, media.name, 2, 3, null)
-        assertEquals(output, g.completeTyped(good, output))
+        assertNull(HostCapabilityPolicy.permission(PluginFamily.EXTENSION, streamReq.capability))
+        assertFalse(HostCapabilityContracts.inputValid(streamReq.capability, media))
+        rejects(HostDispatchError.INVALID_OUTPUT) { g.beginTyped(streamReq, media) }
 
         val wasmReq = request("compute.i32.binary", extension.registryKey,
             HostPermission.ISOLATED_WASM, true)
@@ -202,13 +196,13 @@ class HostCapabilityContractsU3cTest {
 
     @Test fun routePermissionMatrixNeverIntroducesCloudWriteOrRemoteCode() {
         for (cap in listOf("cloud.file.write", "cloud.file.delete", "plugin.dex.execute",
-            "cookies.export", "network.raw.request")) {
+            "cookies.export", "network.raw.request", "media.stream.inspect")) {
             for (family in PluginFamily.values()) {
                 assertNull(HostCapabilityPolicy.permission(family, UnifiedPluginCapability(cap)))
             }
         }
         for (id in listOf("site.thread.reply", "drive.website.login",
-            "media.stream.inspect", "compute.i32.binary")) {
+            "compute.i32.binary")) {
             val family = when {
                 id.startsWith("site.") -> PluginFamily.SITE
                 id.startsWith("drive.") -> PluginFamily.DRIVE

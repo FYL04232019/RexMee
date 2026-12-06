@@ -143,10 +143,11 @@ class MediaStreamComparisonM6102ATest {
                 store.runStreamCapability(installed.manifest.id, facts())
                 fail("disabled extension should not be invoked")
             } catch (_: IllegalArgumentException) { }
-            store.setEnabled(installed.manifest.id, true)
-            val report = store.runStreamCapability(installed.manifest.id, facts())
-            assertEquals(installed.packageHash, report.packageHash)
-            assertEquals(3, report.comparisons.size)
+            try {
+                store.setEnabled(installed.manifest.id, true)
+                fail("retired stream-only package must never enable")
+            } catch (_: IllegalArgumentException) { }
+            assertFalse(requireNotNull(store.find(installed.manifest.id)).enabled)
             store.setEnabled(installed.manifest.id, false)
             try {
                 store.runStreamCapability(installed.manifest.id, facts())
