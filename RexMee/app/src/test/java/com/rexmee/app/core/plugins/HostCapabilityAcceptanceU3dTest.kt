@@ -81,19 +81,24 @@ class HostCapabilityAcceptanceU3dTest {
             rejects(HostDispatchError.NOT_ENABLED) { plan() }
             store.setEnabled(installed.manifest.id, true)
             val approved = plan()
-            assertEquals("红海龟 (2016) {tmdb-337703} - BluRay.1080P.H265.10bit.无台词.mp4",
+            assertEquals("红海龟 (2016) {tmdb-337703} - BluRay.1080P.H265.10bit.mp4",
                 approved.filename)
             val porco = adapter.plan(
                 "[x265 高码]红猪.1992.H265.1080P.国粤日英韩五语.中日特效字幕" + promotion + ".mp4",
                 "红猪", 1992, 11621, catalog)
-            assertEquals("红猪 (1992) {tmdb-11621} - H265.1080P.国粤日英韩五语.中日特效字幕.mp4",
+            assertEquals("红猪 (1992) {tmdb-11621} - H265.1080P.mp4",
                 porco.filename)
+            val yamadaSource =
+                "[x265 高码]我的邻居山田君.1999.BluRay.1080P.H265.10bit.国日双语.中日特效字幕"
+            val yamada = adapter.plan(yamadaSource + promotion + ".mkv", "我的邻居山田君", 1999, 16198, catalog)
+            assertEquals("我的邻居山田君 (1999) {tmdb-16198} - BluRay.1080P.H265.10bit.mkv",
+                yamada.filename)
+            assertEquals(yamadaSource + promotion + ".mkv", yamada.originalFilename)
             val mixed = adapter.plan(
-                "红猪.1992.1080p.H265.DDP5.1.Extended Cut.CHS.『珍藏版』" + promotion + ".mkv",
+                "CD1.红猪.1992.1080p.H265.DDP5.1.Extended Cut.CHS.『珍藏版』" + promotion + ".mkv",
                 "红猪", 1992, 11621, catalog)
-            assertTrue(mixed.filename.contains("{edition-Extended Cut}"))
-            assertTrue(mixed.filename.contains("DDP5.1"))
-            assertTrue(mixed.filename.endsWith("CHS.『珍藏版』.mkv"))
+            assertEquals("红猪 (1992) {tmdb-11621} {edition-Extended Cut} - 1080p.H265.DDP5.1.CD1.mkv",
+                mixed.filename)
             val packageHash = requireNotNull(approved.packageHash)
             assertTrue(adapter.isCurrentPlan(packageHash))
             store.setEnabled(installed.manifest.id, false)

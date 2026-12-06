@@ -38,7 +38,7 @@ for name in ("TMDB", "MediaIntelligence"):
     previous_publishers[manifest["id"]] = previous
     expected.add((manifest["id"], manifest["version"], previous, sha256(old.read_bytes()).hexdigest()))
 media_id = "org.rexmee.media-intelligence"
-previous_media_versions = ("1.2.0", "1.3.0")
+previous_media_versions = ("1.2.0", "1.3.0", "1.4.0")
 for version in previous_media_versions:
     prior_media = root / f"RexMee/tests/fixtures/plugins/MediaIntelligence/{version}/MediaIntelligence.rxp"
     with ZipFile(prior_media) as archive:

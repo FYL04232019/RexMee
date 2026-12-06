@@ -11,8 +11,8 @@ import java.util.Locale
 internal object MovieNamingRuleEngine {
     const val PLAN = "media.naming.plan"
 
-    private fun pattern(value: String, option: RegexOption? = null): Regex {
-        require(value.length in 1..512)
+    private fun pattern(value: String, option: RegexOption? = null, maxLength: Int = 512): Regex {
+        require(value.length in 1..maxLength)
         return if (option == null) Regex(value) else Regex(value, option)
     }
 
@@ -51,6 +51,9 @@ internal object MovieNamingRuleEngine {
              year: Int, tmdbId: Int): ScrapeReadyMovieName {
         require(rules.length <= 256 * 1024)
         val policy = JSONObject(rules).getJSONObject("movieNaming")
+        val releaseParameters = policy.optString("releaseParameterPattern")
+            .takeIf { it.isNotEmpty() }
+            ?.let { pattern(it, maxLength = 1024) }
         val yearToken = pattern(policy.getString("yearPattern"))
         val idPattern = pattern(policy.getString("idPattern"), RegexOption.IGNORE_CASE)
         val editionId = pattern(policy.getString("editionIdPattern"), RegexOption.IGNORE_CASE)
@@ -106,22 +109,30 @@ internal object MovieNamingRuleEngine {
                 raw.substring(folder.length + suffixPrefix.length)
             found != null -> withoutId.substring(found.range.last + 1)
             titleTail != null -> titleTail
-            else -> withoutId.also {
-                notes.add("原名缺少年份且无法可靠区分片名和版本信息；残留内容已保留，请审核")
+            else -> {
+                if (releaseParameters == null) {
+                    notes.add("原名缺少年份且无法可靠区分片名和版本信息；残留内容已保留，请审核")
+                    withoutId
+                } else {
+                    notes.add("原名缺少年份且无法可靠区分片名和版本信息，请核对原文件名")
+                    ""
+                }
             }
         }
         if (found != null && !found.value.contains(year.toString()) &&
             !raw.startsWith(folder, ignoreCase = true))
             notes.add("原文件名年份与已确认的 TMDB 年份不同，请审核身份")
 
-        // Editions have an explicit metadata tag; remove only that same text
-        // from the suffix to avoid duplicates. Do not remove any unknown token.
+        // Editions have an explicit metadata tag, so leave that text out of the suffix.
         var suffix = sourceTail.trim(' ', '.', '-', '_')
         if (editionOriginal != null)
             suffix = suffix.replace(editionOriginal, "", ignoreCase = true)
         else if (!edition.isNullOrBlank())
             suffix = suffix.replace(edition, "", ignoreCase = true)
         suffix = suffix.trim(' ', '.', '-', '_')
+        if (releaseParameters != null) {
+            suffix = releaseParameters.findAll(suffix).joinToString(".") { it.value }
+        }
         // Parts and extras located BEFORE a source year must also survive.
         for (token in preserveTokens.mapNotNull { it.find(raw)?.value?.trim(' ', '.', '_', '-') }) {
             if (token.isNotBlank() && !suffix.contains(token, ignoreCase = true))
