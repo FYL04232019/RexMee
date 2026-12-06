@@ -162,6 +162,11 @@ class TrustedPluginCatalog private constructor(val entries: List<TrustedCatalogE
         }
     }
 
+    val availableEntries: List<TrustedCatalogEntry>
+        get() = entries.filterNot {
+            it.family == PluginFamily.EXTENSION && it.id == HostCapabilityPolicy.RETIRED_STREAM_EXTENSION_ID
+        }
+
     fun find(family: PluginFamily, id: String): TrustedCatalogEntry? =
         entries.find { it.family == family && it.id == id }
 
@@ -188,7 +193,7 @@ class TrustedPluginCatalog private constructor(val entries: List<TrustedCatalogE
         val updates = mutableListOf<TrustedCatalogEntry>()
         val reviews = mutableListOf<TrustedCatalogEntry>()
         val newer = mutableListOf<TrustedCatalogEntry>()
-        entries.forEach { item ->
+        availableEntries.forEach { item ->
             val active = installed.find(item.family, item.id) ?: return@forEach
             when (versionState(item, active.version)) {
                 CatalogVersionState.UPDATE_AVAILABLE -> updates += item

@@ -1724,7 +1724,7 @@ class MainActivity : Activity() {
             "samples" to "示例"
         )
         for ((category, name) in sections) {
-            val items = catalog.entries.filter { it.category == category }
+            val items = catalog.availableEntries.filter { it.category == category }
             if (items.isEmpty()) continue
             content.addView(ui.subheading(name), LinearLayout.LayoutParams(-1, dp(44)))
             for (item in items) {

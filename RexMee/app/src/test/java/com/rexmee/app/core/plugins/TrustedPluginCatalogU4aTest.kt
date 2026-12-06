@@ -43,6 +43,34 @@ class TrustedPluginCatalogU4aTest {
         assertNull(HostCapabilityPolicy.permission(PluginFamily.EXTENSION, stream))
     }
 
+    @Test fun previouslyEnabledStreamPluginIsExcludedFromStoreAndAvailableCatalog() {
+        val catalog = catalog()
+        val item = requireNotNull(catalog.find(PluginFamily.EXTENSION,
+            "org.rexmee.stream-intelligence"))
+        assertTrue(item.capabilities.contains(UnifiedPluginCapability("media.filename.parse")))
+        assertFalse(item in catalog.availableEntries)
+        assertTrue(catalog.availableEntries.any { it.id == "org.rexmee.media-intelligence" })
+
+        val bytes = java.io.File("../../plugins/samples/StreamIntelligence.rxp").readBytes()
+        val dir = Files.createTempDirectory("rexmee-retired-stream-").toFile()
+        try {
+            val store = ExtensionPackageStore(dir)
+            val pluginDir = dir.resolve(item.id)
+            val objects = pluginDir.resolve("objects").apply { mkdirs() }
+            val archive = objects.resolve(item.sha256 + ".rxp").apply { writeBytes(bytes) }
+            val legacyState = JSONObject().put("active", item.sha256)
+                .put("previous", JSONObject.NULL).put("fingerprint", item.publisherFingerprint)
+                .put("enabled", true).toString()
+            pluginDir.resolve("state.json").writeText(legacyState)
+
+            assertNull(store.find(item.id))
+            assertTrue(store.all().isEmpty())
+            reject { store.setEnabled(item.id, true) }
+            reject { store.preview(ByteArrayInputStream(bytes)) }
+            assertArrayEquals(bytes, archive.readBytes())
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun approvedEightEntriesHaveExactIdentityAndImmutableSourceUrls() {
         val catalog = catalog()
         assertEquals(8, catalog.entries.size)
