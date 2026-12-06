@@ -70,13 +70,19 @@ for phrase in (
     "val name = requireNotNull(item.approvedNaming)",
     "MediaScrapeNaming.requireCurrent(name)",
     'addNamingField("原文件名", item.source.name)',
-    'addNamingField("最终文件名", name.filename, preferred = true)',
+    'addNamingField("最终文件名", name.filename, primary = true)',
     'addNamingField("目标目录", folder)',
-    'addNamingField("命名审核提示", name.reviewNotes.joinToString("\\n"))',
-    "body.addView(ui.text(value, bold = preferred))",
+    'body.addNamingField("命名审核提示", name.reviewNotes.joinToString("\\n"))',
+    "addView(ui.text(value, if (primary) 16f else 14f, bold = primary))",
+    'ui.collapsible("原文件名与原路径", original)',
+    'ui.collapsible("刮削资料", scrapeDetails)',
+    "for (parameter in name.reviewParameters)",
+    "ui.text(parameter.value)",
     "startAutoMovies(preview.copy(items = enriched.map { item ->",
 ):
     assert phrase in final_review, phrase
+assert final_review.index('addNamingField("最终文件名"') < final_review.index('ui.collapsible("原文件名与原路径"')
+assert 'scrapeDetails.addView(openChoices)' in final_review
 assert "val naming = item.approvedNaming" in auto
 assert "approvedNaming = naming" in auto
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

@@ -19,6 +19,26 @@ class MediaM686Test {
                         year: Int = 2024, id: Int = 99) =
         SignedMovieNamingFixture.propose(source, title, year, id)
 
+    @Test fun currentSignedProfilePublishesOnlyTokensPresentInTheApprovedName() {
+        val current = java.io.File("../../plugins/metadata/MediaIntelligence.rxp")
+        val rules = java.util.zip.ZipFile(current).use { archive ->
+            archive.getInputStream(archive.getEntry("rules/filename.json"))
+                .bufferedReader().use { it.readText() }
+        }
+        val plan = com.rexmee.app.core.extensions.MovieNamingRuleEngine.plan(rules,
+            "辉夜姬物语.2013.BluRay.1080P.H265.10bit.国粤日三语.中日特效字幕.mkv",
+            "辉夜姬物语", 2013, 149871)
+        assertEquals("辉夜姬物语 (2013) {tmdb-149871} - BluRay.1080P.H265.10bit.mkv", plan.filename)
+        assertEquals(listOf(
+            MovieNamingReviewParameter("source", "BluRay"),
+            MovieNamingReviewParameter("resolution", "1080P"),
+            MovieNamingReviewParameter("videoCodec", "H265"),
+            MovieNamingReviewParameter("bitDepth", "10bit")
+        ), plan.reviewParameters)
+        assertEquals(listOf(MovieNamingReviewParameter("other", "unknown.AC3-CMCT")),
+            propose("Film.2024.unknown.AC3-CMCT.mkv").reviewParameters)
+    }
+
     @Test fun preservesAudioReleaseGroupAndUnknownSuffix() {
         val result = propose(
             "哭泣的男人.No.Tears.For.The.Dead.2014.BluRay.720p.x264.AC3-CMCT.mkv",
