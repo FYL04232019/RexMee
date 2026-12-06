@@ -90,7 +90,9 @@ class MediaM686Test {
 
 internal object SignedMovieNamingFixture {
     private val rules by lazy {
-        java.util.zip.ZipFile(java.io.File("../../plugins/metadata/MediaIntelligence.rxp")).use { archive ->
+        val archivedProfile = java.io.File(
+            "../tests/fixtures/plugins/MediaIntelligence/1.4.0/MediaIntelligence.rxp")
+        java.util.zip.ZipFile(archivedProfile).use { archive ->
             archive.getInputStream(archive.getEntry("rules/filename.json"))
                 .bufferedReader().use { it.readText() }
         }
