@@ -1266,10 +1266,13 @@ internal class OrganizeWorkbenchPanel(
                 var reviewOpen = true
                 fun LinearLayout.addNamingField(label: String, value: String, primary: Boolean = false) {
                     addView(ui.text(label, 13f, bold = primary, secondary = !primary).apply {
+                        includeFontPadding = false
                         if (primary) setTextColor(colors.accent)
-                        setPadding(0, dp(4), 0, dp(2))
+                        setPadding(0, dp(3), 0, dp(3))
                     })
-                    addView(ui.text(value, if (primary) 17f else 14f, bold = primary))
+                    addView(ui.text(value, if (primary) 17f else 14f, bold = primary).apply {
+                        includeFontPadding = false
+                    })
                 }
                 for (item in enriched) {
                     val name = requireNotNull(item.approvedNaming)
@@ -1278,30 +1281,37 @@ internal class OrganizeWorkbenchPanel(
                     val result = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
                         background = roundedFill(activity, colors.selected, 12f)
-                        setPadding(dp(14), dp(8), dp(14), dp(12))
+                        setPadding(dp(14), dp(8), dp(14), dp(10))
                         addNamingField("最终文件名", name.filename, primary = true)
-                        addView(ui.gap(6))
+                        addView(ui.gap(4))
                         addNamingField("目标目录", folder)
                     }
                     body.addView(result, LinearLayout.LayoutParams(-1, -2).apply {
-                        topMargin = dp(4)
-                        bottomMargin = dp(14)
+                        topMargin = dp(3)
+                        bottomMargin = dp(10)
                     })
                     if (name.reviewParameters.isNotEmpty()) {
                         body.addView(ui.subheading("文件名里保留的参数").apply {
                             setPadding(dp(3), 0, dp(3), dp(5))
                         })
-                        for (parameter in name.reviewParameters) {
+                        for ((index, parameter) in name.reviewParameters.withIndex()) {
                             val row = LinearLayout(activity).apply {
                                 orientation = LinearLayout.HORIZONTAL
-                                setPadding(dp(3), dp(5), dp(3), dp(5))
+                                isBaselineAligned = false
+                                gravity = Gravity.CENTER_VERTICAL
+                                minimumHeight = dp(32)
+                                setPadding(dp(3), dp(4), dp(3), dp(4))
                             }
-                            row.addView(ui.text(namingParameterLabel(parameter.field), 14f, secondary = true),
-                                LinearLayout.LayoutParams(0, -2, 2f))
-                            row.addView(ui.text(parameter.value),
-                                LinearLayout.LayoutParams(0, -2, 3f))
+                            val label = ui.text(namingParameterLabel(parameter.field), 14f, secondary = true)
+                                .apply { includeFontPadding = false }
+                            val value = ui.text(parameter.value).apply { includeFontPadding = false }
+                            // Measure the cells at usable widths immediately so wrapped text sets the height.
+                            row.addView(label, LinearLayout.LayoutParams(dp(108), -2))
+                            row.addView(value, LinearLayout.LayoutParams(-1, -2))
                             body.addView(row, LinearLayout.LayoutParams(-1, -2))
-                            body.addView(ui.divider(), LinearLayout.LayoutParams(-1, 1))
+                            if (index < name.reviewParameters.lastIndex) {
+                                body.addView(ui.divider(), LinearLayout.LayoutParams(-1, 1))
+                            }
                         }
                     }
                     if (name.reviewNotes.isNotEmpty()) {
@@ -1313,7 +1323,7 @@ internal class OrganizeWorkbenchPanel(
                         addNamingField("原路径", item.source.path)
                     }
                     body.addView(ui.divider(), LinearLayout.LayoutParams(-1, 1).apply {
-                        topMargin = dp(14)
+                        topMargin = dp(8)
                     })
                     body.addView(ui.collapsible("原文件名与原路径", original, compact = true))
                     val scrapeDetails = LinearLayout(activity).apply {
@@ -1396,7 +1406,7 @@ internal class OrganizeWorkbenchPanel(
                 }
                 val title = ui.text("整理与刮削审核", 24f, bold = true).apply {
                     if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-                    setPadding(dp(20), dp(20), dp(20), dp(12))
+                    setPadding(dp(20), dp(20), dp(20), dp(9))
                 }
                 val scroll = ScrollView(activity).apply {
                     isFillViewport = false
