@@ -144,7 +144,11 @@ class TrustedPluginCatalog private constructor(val entries: List<TrustedCatalogE
                     UnifiedPluginCapability(cap.getString("id"), cap.getInt("apiVersion"))
                 }
                 require(capabilities.distinct().size == capabilities.size &&
-                    capabilities.all { HostCapabilityPolicy.permission(family, it) != null }) {
+                    capabilities.all {
+                         HostCapabilityPolicy.permission(family, it) != null ||
+                             (family == PluginFamily.EXTENSION &&
+                                 it.id == "media.stream.inspect" && it.apiVersion == 1)
+                     }) {
                     "目录存在重复或未支持的宿主能力"
                 }
                 TrustedCatalogEntry(id, name, pluginVersion, family, category,

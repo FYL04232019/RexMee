@@ -91,9 +91,7 @@ object HostCapabilityContracts {
             "media.naming.plan" -> input is HostCapabilityInput.MovieNaming &&
                 safeFileName(input.name) && safeFileName(input.title) &&
                 input.year in 1900..2099 && input.tmdbId > 0
-            "media.stream.inspect" ->
-                input is HostCapabilityInput.SelectedMedia &&
-                    fileIdPattern.matches(input.fileId) && safeFileName(input.name)
+            "media.stream.inspect" -> false
             "compute.i32.binary" -> input is HostCapabilityInput.I32Binary
             else -> false
         }
@@ -128,17 +126,7 @@ object HostCapabilityContracts {
                     ticket.providerKey == "extensions:org.rexmee.media-intelligence" &&
                     output.packageHash == ticket.packageEvidence &&
                     safeFileName(output.folder) && safeFileName(output.filename)
-            is HostCapabilityInput.SelectedMedia ->
-                output is HostCapabilityOutput.StreamResult &&
-                    ticket.providerKey.startsWith("extensions:") &&
-                    output.pluginId == ticket.providerKey.removePrefix("extensions:") &&
-                    output.pluginVersion == ticket.version &&
-                    output.packageHash == ticket.packageEvidence &&
-                    hashPattern.matches(output.packageHash) &&
-                    output.fileName == input.name &&
-                    output.trackCount in 1..64 &&
-                    output.comparisonCount in 1..32 &&
-                    (output.suggestedName == null || safeFileName(output.suggestedName))
+            is HostCapabilityInput.SelectedMedia -> false
             is HostCapabilityInput.I32Binary ->
                 output is HostCapabilityOutput.I32Result &&
                     ticket.providerKey.startsWith("extensions:") &&

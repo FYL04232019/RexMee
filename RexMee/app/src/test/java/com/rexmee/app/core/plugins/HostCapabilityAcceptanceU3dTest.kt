@@ -303,7 +303,7 @@ class HostCapabilityAcceptanceU3dTest {
         }
     }
 
-    @Test fun allSeventeenHostRoutesHaveOneFamilyAndCorrectTypedInput() {
+    @Test fun activeHostRoutesHaveOneFamilyAndCorrectTypedInput() {
         val matrix = listOf(
             Triple(PluginFamily.SITE, "site.page.open", HostPermission.SITE_BROWSE),
             Triple(PluginFamily.SITE, "site.search.navigate", HostPermission.SITE_BROWSE),
@@ -320,9 +320,8 @@ class HostCapabilityAcceptanceU3dTest {
             Triple(PluginFamily.EXTENSION, "metadata.image.download", HostPermission.METADATA_HOST_READ),
             Triple(PluginFamily.EXTENSION, "media.filename.parse", HostPermission.LOCAL_FILENAME_RULES),
             Triple(PluginFamily.EXTENSION, "media.naming.suggest", HostPermission.LOCAL_FILENAME_RULES),
-            Triple(PluginFamily.EXTENSION, "media.stream.inspect", HostPermission.SELECTED_MEDIA_READ),
             Triple(PluginFamily.EXTENSION, "compute.i32.binary", HostPermission.ISOLATED_WASM))
-        assertEquals(17, matrix.size)
+        assertEquals(16, matrix.size)
         matrix.forEach { (family, id, permission) ->
             val cap = UnifiedPluginCapability(id)
             assertEquals(permission, HostCapabilityPolicy.permission(family, cap))
@@ -349,7 +348,7 @@ class HostCapabilityAcceptanceU3dTest {
                 HostCapabilityPolicy.requiresGesture(permission))
         }
         for (id in listOf("cloud.file.write", "cloud.file.delete", "cookies.export",
-            "network.raw.request", "plugin.dex.execute")) {
+            "network.raw.request", "plugin.dex.execute", "media.stream.inspect")) {
             PluginFamily.values().forEach { family ->
                 assertNull(HostCapabilityPolicy.permission(family, UnifiedPluginCapability(id)))
             }
@@ -364,7 +363,7 @@ class HostCapabilityAcceptanceU3dTest {
             "metadata.movie.detail", "metadata.movie.titles",
             "metadata.movie.images", "metadata.image.download",
             "media.filename.parse", "media.naming.suggest",
-            "media.stream.inspect", "compute.i32.binary")
+            "compute.i32.binary")
         val site = UnifiedPluginEntry(PluginFamily.SITE, "filmy-hub", "Source",
             "1.0.0", true, capabilities = siteCaps.map { UnifiedPluginCapability(it) })
         val drive = UnifiedPluginEntry(PluginFamily.DRIVE, "quark", "Quark",

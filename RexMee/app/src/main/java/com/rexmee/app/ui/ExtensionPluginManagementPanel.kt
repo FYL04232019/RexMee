@@ -50,6 +50,7 @@ internal class ExtensionPluginManagementPanel(
                 it.id == MediaStreamComparisonEngine.INSPECT &&
                     it.version == 1 && it.entry == "inspectStream"
             }
+            val retiredStreamOnly = hasStream && manifest.capabilities.all { it.id == MediaStreamComparisonEngine.INSPECT }
             val isWasm = manifest.runtimeType == "wasm"
             val isTmdb = manifest.id ==
                 com.rexmee.app.core.extensions.MetadataPluginPolicy.PLUGIN_ID &&
@@ -89,7 +90,7 @@ internal class ExtensionPluginManagementPanel(
                         .setPositiveButton("关闭", null).show()
                 }
                 if (item.publisherTrusted) {
-                    add(if (item.enabled) "停用插件" else "启用插件") {
+                    if (!retiredStreamOnly) add(if (item.enabled) "停用插件" else "启用插件") {
                         try {
                             lifecycle.setEnabled(PluginFamily.EXTENSION, manifest.id, !item.enabled)
                             refresh()

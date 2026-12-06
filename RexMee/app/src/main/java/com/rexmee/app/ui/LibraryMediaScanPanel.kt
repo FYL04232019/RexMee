@@ -592,7 +592,7 @@ internal class LibraryMediaScanPanel(
                 // the explicitly requested, read-only media plugin operation.
                 "上架状态待核对 · " + e.detail.take(60)
             } catch (_: Exception) {
-                "本地上架状态无法确认 · 不影响只读媒体分析"
+                "本地上架状态无法确认"
             }
         }
         if (!MediaDirectoryRules.video(item.name)) return "其他文件"

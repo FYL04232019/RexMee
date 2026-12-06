@@ -13,23 +13,13 @@ test = (root / "app/src/test/java/com/rexmee/app/core/QuarkMediaStreamLinkTest.k
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle
-assert 'onMediaInspect = { entry -> chooseCloudMediaInspector(entry) }' in main
-assert 'QuarkDriveEntry' in main and 'runCloudMediaInspector' in main
-assert '选择媒体分析插件' in main
-assert 'QuarkMediaStreamLink.resolve(entry.fid, cookie, userAgent)' in main
-assert 'QuarkMediaStreamLink.verifyRange(url, userAgent)' in main
-assert 'MediaStreamReader.inspectRemote(url, entry.name, userAgent)' in main
-assert 'extensionPackageStore.runStreamCapability(pluginId, facts)' in main
-assert "report.packageHash" in main and "capabilityDispatcher.completeTyped(ticket," in main
-assert '识别真实媒体参数' in browser and 'onMediaInspect(entry)' in browser
-assert 'onMediaInspect: (QuarkDriveEntry) -> Unit' in browser
-assert 'requestMethod = "POST"' in resolver and 'file/download' in resolver
-assert 'setRequestProperty("Cookie", domainCookie)' in resolver
-assert 'if (status != 206)' in resolver and 'setRequestProperty("Range"' in resolver
-assert 'signedUrl(result.getString("download_url"))' in resolver
-assert '"https"' in resolver and 'endsWith(".quark.cn")' in resolver
-assert 'extractor.setDataSource(url.toExternalForm()' in extractor
-assert 'fun inspect(context: Context, uri: Uri)' in extractor
+for token in ("onMediaInspect", "chooseCloudMediaInspector", "runCloudMediaInspector", "QuarkMediaStreamLink.resolve", "MediaStreamReader.inspectRemote"):
+    assert token not in main, token
+assert "识别真实媒体参数" not in browser and "onMediaInspect" not in browser
+assert "openConnection" not in resolver and "file/download" not in resolver
+assert resolver.count("permanently retired") == 2
+assert "setDataSource" not in extractor
 assert 'publisherSignatureVerified' in store
 assert 'QuarkResponseMustBeExactlyOneMatchingFile' in test
-print("PASS Quark selected remote stream host read + signed extension summary and source isolation")
+assert "retiredMediaRoutesFailBeforeAnyNetworkOrExtractorCall" in test
+print("PASS M6-123: no Quark stream acquisition or byte reading")

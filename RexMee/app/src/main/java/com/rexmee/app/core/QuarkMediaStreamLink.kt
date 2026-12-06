@@ -1,10 +1,7 @@
 package com.rexmee.app.core
 
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
 /**
  * Host-only, explicit user selected Quark media inspection.
@@ -15,8 +12,6 @@ import javax.net.ssl.HttpsURLConnection
  */
 object QuarkMediaStreamLink {
     private val fidPattern = Regex("[A-Za-z0-9_-]{1,128}")
-    private const val DOWNLOAD_API =
-        "https://drive-pc.quark.cn/1/clouddrive/file/download?pr=ucpro&fr=pc&uc_param_str="
     private const val MAX_RESPONSE = 128 * 1024
 
     fun allowedMediaName(name: String): Boolean =
@@ -35,20 +30,6 @@ object QuarkMediaStreamLink {
             "网盘返回了无法确认的媒体服务地址"
         }
         return url
-    }
-
-    private fun cappedUtf8(conn: HttpsURLConnection): String {
-        val result = ByteArrayOutputStream()
-        conn.inputStream.use { input ->
-            val bytes = ByteArray(4096)
-            while (true) {
-                val n = input.read(bytes)
-                if (n < 0) break
-                require(result.size() + n <= MAX_RESPONSE) { "网盘响应超出限制" }
-                result.write(bytes, 0, n)
-            }
-        }
-        return result.toString("UTF-8")
     }
 
     /**
@@ -77,65 +58,10 @@ object QuarkMediaStreamLink {
         return json.opt("code")?.toString()?.takeIf { it.matches(Regex("[0-9]{1,9}")) }
     }
 
-    /** Read a small error payload for numeric error-code classification only. */
-    private fun readErrorCodeBody(stream: InputStream?): String? {
-        if (stream == null) return null
-        return runCatching {
-            stream.use { input ->
-                val bytes = ByteArrayOutputStream()
-                val chunk = ByteArray(2048)
-                while (bytes.size() <= 16_384) {
-                    val count = input.read(chunk)
-                    if (count < 0) break
-                    if (bytes.size() + count > 16_384) return@use null
-                    bytes.write(chunk, 0, count)
-                }
-                bytes.toString("UTF-8")
-            }
-        }.getOrNull()
-    }
-
-    /**
-     * Requires explicit UI invocation on a background worker. Never reads a
-     * stored credential; uses only current Quark website session for this call.
-     */
-    fun resolve(fileId: String, domainCookie: String?, userAgent: String?): URL {
-        require(fidPattern.matches(fileId)) { "网盘文件标识无效" }
-        require(!domainCookie.isNullOrBlank() && domainCookie.length <= 16384 &&
-            domainCookie.none { it == '\r' || it == '\n' }) {
-            "请先登录夸克网盘"
-        }
-        require(!userAgent.isNullOrBlank() && userAgent.length <= 2048 &&
-            userAgent.contains("X11; Linux x86_64")) { "无法获取电脑版网盘浏览器标识" }
-
-        val api = URL(DOWNLOAD_API)
-        val conn = api.openConnection() as HttpsURLConnection
-        try {
-            conn.instanceFollowRedirects = false
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            conn.connectTimeout = 12000
-            conn.readTimeout = 12000
-            conn.useCaches = false
-            conn.setRequestProperty("Cookie", domainCookie)
-            conn.setRequestProperty("User-Agent", userAgent)
-            conn.setRequestProperty("Origin", "https://pan.quark.cn")
-            conn.setRequestProperty("Referer", "https://pan.quark.cn/")
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.setRequestProperty("Accept", "application/json")
-            conn.setRequestProperty("Cache-Control", "no-store")
-            conn.outputStream.use { it.write(JSONObject().put("fids",
-                org.json.JSONArray().put(fileId)).toString().toByteArray(Charsets.UTF_8)) }
-            val status = conn.responseCode
-            if (status != 200) {
-                val errorBody = readErrorCodeBody(conn.errorStream)
-                throw IllegalStateException(httpFailureMessage(status, errorBody))
-            }
-            return parseDownloadResponse(cappedUtf8(conn), fileId)
-        } finally {
-            conn.disconnect()
-        }
-    }
+    /** Retired host route; never acquires a media URL. */
+    @Suppress("UNUSED_PARAMETER")
+    fun resolve(fileId: String, domainCookie: String?, userAgent: String?): URL =
+        throw IllegalArgumentException("Media stream inspection permanently retired")
 
     /** Testable, bounded response parser; signed URL is not an extension input. */
     fun parseDownloadResponse(body: String, fileId: String): URL {
@@ -158,33 +84,9 @@ object QuarkMediaStreamLink {
         return signedUrl(result.getString("download_url"))
     }
 
-    /**
-     * A one-byte Range request confirms that the remote service is seekable.
-     * Do not allow fallback to full-file HTTP 200 or open-ended streaming.
-     * This does NOT guarantee the Android extractor's subsequent byte usage.
-     */
+    /** Retired host route; never reads media bytes. */
+    @Suppress("UNUSED_PARAMETER")
     fun verifyRange(url: URL, userAgent: String) {
-        val conn = url.openConnection() as HttpsURLConnection
-        try {
-            conn.instanceFollowRedirects = false
-            conn.requestMethod = "GET"
-            conn.connectTimeout = 12000
-            conn.readTimeout = 12000
-            conn.useCaches = false
-            conn.setRequestProperty("User-Agent", userAgent)
-            conn.setRequestProperty("Range", "bytes=0-0")
-            conn.setRequestProperty("Accept-Encoding", "identity")
-            val status = conn.responseCode
-            if (status != 206) {
-                throw IllegalStateException("媒体流范围读取失败（HTTP $status）；" +
-                    "该请求未取得预期的局部字节响应")
-            }
-            require(conn.getHeaderField("Content-Range")?.startsWith("bytes 0-0/") == true) {
-                "网盘返回了非预期的媒体字节范围信息"
-            }
-            conn.inputStream.use { it.read() }
-        } finally {
-            conn.disconnect()
-        }
+        throw IllegalArgumentException("Media stream inspection permanently retired")
     }
 }

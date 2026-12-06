@@ -201,7 +201,8 @@ class ExtensionPackageStore(
             try { verified(id, it, state.previousFingerprint ?: state.fingerprint).manifest.version }
             catch (_: Exception) { null }
         }
-        return InstalledExtension(current.manifest, state.enabled && state.publisherTrusted,
+        return InstalledExtension(current.manifest, state.enabled && state.publisherTrusted &&
+            !current.manifest.capabilities.all { it.id == MediaStreamComparisonEngine.INSPECT },
             state.fingerprint, previousVersion, state.active, state.publisherTrusted, state.origin)
     }
 
@@ -373,7 +374,10 @@ class ExtensionPackageStore(
 
     @Synchronized fun setEnabled(id: String, enabled: Boolean): InstalledExtension {
         val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
-        installed(id, state) // verify before changing state
+        val current = installed(id, state) // verify before changing state
+        require(!enabled || !current.manifest.capabilities.all { it.id == MediaStreamComparisonEngine.INSPECT }) {
+            "Media stream inspection permanently retired"
+        }
         require(!enabled || state.publisherTrusted) { "发布者信任已撤销，请先重新授权" }
         writeState(id, state.copy(enabled = enabled))
         return requireNotNull(find(id))
@@ -505,38 +509,10 @@ class ExtensionPackageStore(
         return inspected to ExtensionPackageInspector.ruleJson(snapshot, inspected)
     }
 
-    /**
-     * Run a signed, explicitly enabled declarative capability against ONLY
-     * the host-extracted track-header summary. No URI, descriptor, cookies,
-     * frame data or cloud credentials are ever given to the extension.
-     */
-    @Synchronized fun runStreamCapability(id: String, facts: MediaStreamFacts): MediaStreamReport {
-        val state = readState(id) ?: throw IllegalArgumentException("媒体扩展插件不存在")
-        require(state.enabled && state.publisherTrusted) { "请先启用已授权的媒体扩展插件" }
-        val file = objectFile(id, state.active)
-        require(file.isFile && file.length() in 1..ExtensionPackageInspector.MAX_PACKAGE_BYTES.toLong()) {
-            "媒体扩展插件文件缺失"
-        }
-        val archive = file.readBytes()
-        require(ExtensionPackageInspector.sha256(archive) == state.active) { "媒体插件文件已变化" }
-        val inspected = ExtensionPackageInspector.inspect(ByteArrayInputStream(archive))
-        val manifest = inspected.manifest
-        require(inspected.publisherSignatureVerified &&
-            inspected.publisherFingerprint == state.fingerprint &&
-            manifest.id == id && manifest.runtimeType == "declarative") {
-            "媒体插件签名或执行方式不符合要求"
-        }
-        val entry = manifest.capabilities.singleOrNull {
-            it.id == MediaStreamComparisonEngine.INSPECT &&
-                it.version == 1 && it.entry == "inspectStream"
-        } ?: throw IllegalArgumentException("插件未提供 media.stream.inspect@1")
-        require(!manifest.permissions.mediaBytes &&
-            !manifest.permissions.cloudWrite &&
-            manifest.permissions.networkDomains.isEmpty()) { "插件不得接收媒体字节或云权限" }
-        val rules = ExtensionPackageInspector.ruleJson(archive, inspected)
-        return MediaStreamComparisonEngine.inspect(
-            facts, rules, id, manifest.version, state.active)
-    }
+    /** Retired host route: even an enabled, correctly signed old package cannot execute it. */
+    @Suppress("UNUSED_PARAMETER")
+    @Synchronized fun runStreamCapability(id: String, facts: MediaStreamFacts): MediaStreamReport =
+        throw IllegalArgumentException("Media stream inspection permanently retired")
 
     /**
      * Active signed provider snapshot. Each entry point resolves the CURRENT

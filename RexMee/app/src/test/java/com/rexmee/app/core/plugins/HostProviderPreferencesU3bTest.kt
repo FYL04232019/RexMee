@@ -11,7 +11,7 @@ class HostProviderPreferencesU3bTest {
         override fun remove(key: String) { data.remove(key) }
     }
     private val siteCap = UnifiedPluginCapability("site.search.navigate")
-    private val mediaCap = UnifiedPluginCapability("media.stream.inspect")
+    private val mediaCap = UnifiedPluginCapability("media.naming.suggest")
     private fun entry(family: PluginFamily, id: String, version: String = "1.0.0",
                       enabled: Boolean = true, fingerprint: String? = null,
                       capability: UnifiedPluginCapability = siteCap) =
@@ -60,6 +60,21 @@ class HostProviderPreferencesU3bTest {
         assertEquals(HostProviderSelectionStatus.REVIEW_REQUIRED, choices.resolve(mediaCap).status)
         current = current.copy(capabilities = listOf(mediaCap))
         assertEquals(HostProviderSelectionStatus.READY, choices.resolve(mediaCap).status)
+    }
+
+    @Test fun retiredStreamDeclarationCannotBecomeSelectedProvider() {
+        val cap = UnifiedPluginCapability("media.stream.inspect")
+        val current = entry(PluginFamily.EXTENSION, "org.rexmee.stream-intelligence",
+            fingerprint = "a".repeat(64), capability = cap)
+        val storage = MemoryBackend()
+        val choices = HostProviderPreferences(storage, { UnifiedPluginRegistry(listOf(current)) },
+            { "b".repeat(64) })
+        try {
+            choices.select(cap, current.registryKey)
+            fail("retired stream capability must never be selected")
+        } catch (_: IllegalArgumentException) {}
+        assertTrue(storage.data.isEmpty())
+        assertNull(HostCapabilityPolicy.permission(PluginFamily.EXTENSION, cap))
     }
 
     @Test fun selectingAnUnsupportedDisabledOrUnverifiedProviderIsRejected() {

@@ -23,22 +23,14 @@ assert 'handleSelectedMediaStream(' not in main
 assert 'hasStream = manifest.capabilities.any' in panel
 assert 'showMediaTool(ui, manifest.id, manifest.name, hasParse, hasSuggest)' in panel
 
-# Host passes the currently selected file, rather than opening a second picker.
-assert 'onInspectMedia: (ScannedCloudItem) -> Unit' in workbench
-assert workbench.count('onInspectMedia(item)') == 1
-assert 'option("分析媒体参数") { onInspectMedia(file) }' in workbench
-assert 'onInspectMedia = { file ->' in main
-assert 'chooseCloudMediaInspector(QuarkDriveEntry(' in main
-assert 'file.fid, file.name, false, file.size, null' in main
-assert 'onMediaInspect = { entry -> chooseCloudMediaInspector(entry) }' in main
+# Retired action must not return through any contextual menu.
+assert "onInspectMedia" not in workbench and "分析媒体参数" not in workbench
+assert "onInspectMedia" not in main and "chooseCloudMediaInspector" not in main
+assert "onMediaInspect" not in browser and "onMediaInspect" not in main
 
 # This is an additive, explicitly requested read-only command. The legacy
 # business operation plans still own every move/rename/upload.
 assert 'MediaAutoOrganize' in workbench
 assert 'onCloudMutation = { invalidateAfterCloudAction() }' in workbench
-assert 'runCloudMediaInspector(entry, installed.manifest.id)' in main
-assert 'QuarkMediaStreamLink.resolve(entry.fid, cookie, userAgent)' in main
-assert 'extensionPackageStore.runStreamCapability(pluginId, facts)' in main
 assert 'publisherSignatureVerified' in store
-assert 'onMediaInspect(entry)' in browser
-print("PASS M6-102B: source already selected by host; contextual plugin, no extra picker or write gate")
+print("PASS M6-123: contextual stream actions removed; existing organize writes preserved")
