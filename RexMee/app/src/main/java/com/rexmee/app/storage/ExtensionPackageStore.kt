@@ -10,6 +10,7 @@ import com.rexmee.app.core.extensions.InspectedExtensionPackage
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
 import com.rexmee.app.core.extensions.MovieNamingRuleEngine
 import com.rexmee.app.core.ScrapeReadyMovieName
+import com.rexmee.app.core.plugins.HostCapabilityPolicy.RETIRED_STREAM_EXTENSION_ID
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.core.extensions.MediaStreamFacts
 import com.rexmee.app.core.extensions.MediaStreamComparisonEngine
@@ -109,6 +110,8 @@ class ExtensionPackageStore(
     private fun stateFile(id: String): File = File(directory(id), "state.json")
 
     private fun readState(id: String): State? {
+        // Keep historical signed bytes but exclude this extension from every store lookup.
+        if (id == RETIRED_STREAM_EXTENSION_ID) return null
         val file = stateFile(id)
         if (!file.isFile) return null
         val obj = JSONObject(file.readText(Charsets.UTF_8))
@@ -247,6 +250,7 @@ class ExtensionPackageStore(
         require(inspected.publisherSignatureVerified) {
             "插件包没有可验证的发布者签名"
         }
+        require(inspected.manifest.id != RETIRED_STREAM_EXTENSION_ID) { "媒体流分析插件已永久停用" }
         val old = find(inspected.manifest.id)
         var publisherChange: ExtensionPublisherChange? = null
         if (old != null) {
@@ -293,6 +297,7 @@ class ExtensionPackageStore(
             "插件包内容已变化"
         }
         val id = inspected.manifest.id
+        require(id != RETIRED_STREAM_EXTENSION_ID) { "媒体流分析插件已永久停用" }
         val priorState = readState(id)
         val old = priorState?.let { installed(id, it) }
         require(old?.manifest?.version == preview.previousVersion) { "插件状态已变化，请重新预览" }
