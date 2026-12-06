@@ -1,0 +1,8 @@
+{
+  "catalogSha256": "93ebbf0a5e7cf8207ff780c3058b8af86c401c245e4c58d3d0a51588919dc96d",
+  "pluginId": "org.rexmee.media-intelligence",
+  "schemaVersion": 1,
+  "sequence": 6,
+  "sourcePath": "RexMee/publisher-inputs/MediaIntelligence/1.5.0/unsigned.zip",
+  "sourceSha256": "8056727d91e60b32dbefedb3e41800e4054cd748daeddbcbf22ea64e1e2bd0d9"
+}
