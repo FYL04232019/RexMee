@@ -112,7 +112,7 @@ def main():
         assert REPO_INDEX.read_bytes() == result, "Repo catalog must match exact plugin bytes"
         assert APP_INDEX.read_bytes() == result, "APK-pinned catalog must equal repo snapshot"
         assert TEST_INDEX.read_bytes() == result, "JVM fixture must equal app/repo catalog"
-        print("PASS U4a: 8 pinned plugin archives, hash, identity and app/repo catalog parity")
+        print("PASS U4a: 7 pinned plugin archives, hash, identity and app/repo catalog parity")
     else:
         print("U4A_CATALOG_BEGIN")
         print(result.decode(), end="")

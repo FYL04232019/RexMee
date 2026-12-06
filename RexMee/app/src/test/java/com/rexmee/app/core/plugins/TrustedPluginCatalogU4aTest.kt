@@ -36,49 +36,60 @@ class TrustedPluginCatalogU4aTest {
     }
 
     @Test fun historicalStreamDeclarationDoesNotGrantRuntimePermission() {
+        val retiredId = HostCapabilityPolicy.RETIRED_STREAM_EXTENSION_ID
         val stream = UnifiedPluginCapability("media.stream.inspect")
-        val original = catalog()
-        assertTrue(original.entries.any { it.family == PluginFamily.EXTENSION &&
-            stream in it.capabilities })
+        val historical = mutatingIndex { index ->
+            val entries = index.getJSONArray("entries")
+            val legacy = JSONObject((0 until entries.length()).map { entries.getJSONObject(it) }
+                .first { it.getString("category") == "samples" }.toString())
+            legacy.put("id", retiredId).put("name", "Stream Intelligence")
+                .put("path", "plugins/samples/StreamIntelligence.rxp")
+            legacy.getJSONArray("capabilities").put(JSONObject().put("id", stream.id)
+                .put("apiVersion", stream.apiVersion))
+            entries.put(legacy)
+        }
+        val original = TrustedPluginCatalog.parse(historical)
+        val old = requireNotNull(original.find(PluginFamily.EXTENSION, retiredId))
+        assertTrue(stream in old.capabilities)
+        assertFalse(old in original.availableEntries)
         assertNull(HostCapabilityPolicy.permission(PluginFamily.EXTENSION, stream))
     }
 
-    @Test fun previouslyEnabledStreamPluginIsExcludedFromStoreAndAvailableCatalog() {
+    @Test fun upgradeRemovesOnlyRetiredStreamPluginFilesAndRollbackCopies() {
         val catalog = catalog()
-        val item = requireNotNull(catalog.find(PluginFamily.EXTENSION,
-            "org.rexmee.stream-intelligence"))
-        assertTrue(item.capabilities.contains(UnifiedPluginCapability("media.filename.parse")))
-        assertFalse(item in catalog.availableEntries)
+        val retiredId = HostCapabilityPolicy.RETIRED_STREAM_EXTENSION_ID
+        assertNull(catalog.find(PluginFamily.EXTENSION, retiredId))
         assertTrue(catalog.availableEntries.any { it.id == "org.rexmee.media-intelligence" })
-
-        val bytes = java.io.File("../../plugins/samples/StreamIntelligence.rxp").readBytes()
         val dir = Files.createTempDirectory("rexmee-retired-stream-").toFile()
         try {
-            val store = ExtensionPackageStore(dir)
-            val pluginDir = dir.resolve(item.id)
-            val objects = pluginDir.resolve("objects").apply { mkdirs() }
-            val archive = objects.resolve(item.sha256 + ".rxp").apply { writeBytes(bytes) }
-            val legacyState = JSONObject().put("active", item.sha256)
-                .put("previous", JSONObject.NULL).put("fingerprint", item.publisherFingerprint)
-                .put("enabled", true).toString()
-            pluginDir.resolve("state.json").writeText(legacyState)
+            val mediaStore = ExtensionPackageStore(dir)
+            val oldMedia = mediaStore.install(mediaStore.preview(ByteArrayInputStream(signedOlderMedia())),
+                approvePublisher = true)
+            mediaStore.setEnabled(oldMedia.manifest.id, true)
 
-            assertNull(store.find(item.id))
-            assertTrue(store.all().isEmpty())
-            reject { store.setEnabled(item.id, true) }
-            reject { store.preview(ByteArrayInputStream(bytes)) }
-            assertArrayEquals(bytes, archive.readBytes())
+            val pluginDir = dir.resolve(retiredId)
+            val objects = pluginDir.resolve("objects").apply { mkdirs() }
+            objects.resolve("active.rxp").writeText("previous active package")
+            objects.resolve("rollback.rxp").writeText("previous rollback package")
+            pluginDir.resolve("state.json").writeText("""{"enabled":true}""")
+            repeat(2) {
+                val reopened = ExtensionPackageStore(dir)
+                assertFalse(pluginDir.exists())
+                assertNull(reopened.find(retiredId))
+                assertEquals(oldMedia.packageHash, reopened.find(oldMedia.manifest.id)?.packageHash)
+                assertTrue(reopened.find(oldMedia.manifest.id)?.enabled == true)
+            }
         } finally { dir.deleteRecursively() }
     }
 
-    @Test fun approvedEightEntriesHaveExactIdentityAndImmutableSourceUrls() {
+    @Test fun approvedSevenEntriesHaveExactIdentityAndImmutableSourceUrls() {
         val catalog = catalog()
-        assertEquals(8, catalog.entries.size)
+        assertEquals(7, catalog.entries.size)
         assertEquals(2, catalog.entries.count { it.family == PluginFamily.SITE })
         assertEquals(1, catalog.entries.count { it.family == PluginFamily.DRIVE })
-        assertEquals(5, catalog.entries.count { it.family == PluginFamily.EXTENSION })
-        assertEquals(3, catalog.entries.count { it.sample })
-        assertEquals(8, catalog.entries.map { it.registryKey }.distinct().size)
+        assertEquals(4, catalog.entries.count { it.family == PluginFamily.EXTENSION })
+        assertEquals(2, catalog.entries.count { it.sample })
+        assertEquals(7, catalog.entries.map { it.registryKey }.distinct().size)
         val trustedPrefix =
             "https://raw.githubusercontent.com/FYL04232019/RexMee/" +
                 TrustedPluginCatalog.SNAPSHOT_COMMIT + "/plugins/"

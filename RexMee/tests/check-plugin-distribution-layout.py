@@ -16,7 +16,6 @@ expected = {
     "metadata/TMDB.rxp": ("org.rexmee.tmdb", None),
     "metadata/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.5.0"),
     "samples/MediaIntelligenceDemo.rxp": ("org.rexmee.demo-media", "1.1.0"),
-    "samples/StreamIntelligence.rxp": ("org.rexmee.stream-intelligence", "1.0.0"),
     "samples/WasmDemo.rxp": ("org.rexmee.wasm-demo", "1.1.0"),
 }
 actual = {str(f.relative_to(plugins)) for f in plugins.rglob("*.rxp")}
@@ -50,7 +49,7 @@ for path, plugin_id in fixtures.items():
 
 # Confirm byte-for-byte continuity with previously released, signed samples.
 lines = (tests / "PUBLISHED-ORIGINAL-SHA256SUMS.txt").read_text().splitlines()
-assert len(lines) == 3
+assert len(lines) == 2
 for line in lines:
     digest, file = line.split("  ", 1)
     path = root / file

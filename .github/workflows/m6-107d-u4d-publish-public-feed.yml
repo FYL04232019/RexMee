@@ -58,7 +58,7 @@ jobs:
           python3 RexMee/tests/build-u4c-online-feed.py --verify --out "$RUNNER_TEMP/rexmee-public-feed"
           sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt
           javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
-          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 7
 
       - name: Validate reviewed plugin request without signing credentials
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'
@@ -153,7 +153,7 @@ jobs:
             "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.json" \
             "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
           test -s "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
-          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 7
       - name: Check explicit permission and exact public repository identity
         env:
           REXMEE_FEED_PUBLISH_TOKEN: ${{ secrets.REXMEE_FEED_PUBLISH_TOKEN }}
@@ -243,7 +243,8 @@ jobs:
                 break
               fi
             done
-            if [[ "$ok" = 1 ]]; then
+            retired_status="$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' "$base/plugins/samples/StreamIntelligence.rxp")" || retired_status="000"
+            if [[ "$ok" = 1 && "$retired_status" = 404 ]]; then
               echo "PASS: anonymous public HTTPS catalog, detached signature and original .rxp bytes match"
               exit 0
             fi

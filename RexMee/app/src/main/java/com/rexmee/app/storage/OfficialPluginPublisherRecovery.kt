@@ -81,11 +81,6 @@ internal object OfficialPluginPublisherRecovery {
             "45c65bdc1f649c0ce7bdbbb414f1170ee7d79e92a6c0ee2709a8ae1d839ead39"
         ),
         TrustedPublisherRecoveryAnchor(
-            "org.rexmee.stream-intelligence", "1.0.0",
-            "6b55ef528dd2d36709f964d9cc2d5c953b769dddc45f8f0ff4b0ca54711c0285",
-            "579fe1d04c13987e38a5fc4a2fb6304e601293e914a427f3ae8b6d1bd346bf01"
-        ),
-        TrustedPublisherRecoveryAnchor(
             "org.rexmee.wasm-demo", "1.1.0",
             "e290cf815646cd9931705b3d6a980fe39ea8aa77c0e868c12f0a0af3a3aeb3c8",
             "c66d674e518dfbf7b9678cd24efebb79bb4612013176e5b46b4b40d9f753e044"
