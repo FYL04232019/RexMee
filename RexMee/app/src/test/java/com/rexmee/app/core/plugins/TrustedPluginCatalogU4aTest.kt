@@ -35,6 +35,14 @@ class TrustedPluginCatalogU4aTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun historicalStreamDeclarationDoesNotGrantRuntimePermission() {
+        val stream = UnifiedPluginCapability("media.stream.inspect")
+        val original = catalog()
+        assertTrue(original.entries.any { it.family == PluginFamily.EXTENSION &&
+            stream in it.capabilities })
+        assertNull(HostCapabilityPolicy.permission(PluginFamily.EXTENSION, stream))
+    }
+
     @Test fun approvedEightEntriesHaveExactIdentityAndImmutableSourceUrls() {
         val catalog = catalog()
         assertEquals(8, catalog.entries.size)
