@@ -1250,16 +1250,24 @@ internal class OrganizeWorkbenchPanel(
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
                 val loadingArtworks = mutableSetOf<String>()
                 var reviewOpen = true
+                fun addNamingField(label: String, value: String, preferred: Boolean = false) {
+                    body.addView(ui.caption(label).apply { setPadding(0, dp(6), 0, 0) })
+                    body.addView(ui.text(value, bold = preferred))
+                }
                 for (item in enriched) {
                     val name = requireNotNull(item.approvedNaming)
                     MediaScrapeNaming.requireCurrent(name)
                     val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
                     body.addView(ui.subheading(item.title + " (" + item.year + ")"))
-                    body.addView(ui.caption("TMDB #" + item.tmdbId +
-                        "\n正片：" + item.source.path + "\n目标：" +
-                        folder + "/" + name.filename +
-                        (if (name.reviewNotes.isEmpty()) "" else
-                            "\n命名审核提示：" + name.reviewNotes.joinToString("；"))))
+                    body.addView(ui.caption("TMDB #" + item.tmdbId))
+                    addNamingField("原文件名", item.source.name)
+                    val sourceFolder = item.source.path.substringBeforeLast('/', "")
+                    if (sourceFolder.isNotEmpty()) body.addView(ui.caption(sourceFolder))
+                    addNamingField("最终文件名", name.filename, preferred = true)
+                    addNamingField("目标目录", folder)
+                    if (name.reviewNotes.isNotEmpty()) {
+                        addNamingField("命名审核提示", name.reviewNotes.joinToString("\n"))
+                    }
                     if (item.companions.isNotEmpty()) {
                         body.addView(ui.caption("已有配套文件：\n" +
                             item.companions.joinToString("\n") {

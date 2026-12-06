@@ -64,6 +64,21 @@ for phrase in (
     "showScrapeReview(preview.copy(items = approvedItems), token,",
 ):
     assert phrase in workbench, phrase
+final_review = workbench.split("private fun showScrapeReview(", 1)[1].split(
+    "private fun startAutoMovies(", 1)[0]
+for phrase in (
+    "val name = requireNotNull(item.approvedNaming)",
+    "MediaScrapeNaming.requireCurrent(name)",
+    'addNamingField("原文件名", item.source.name)',
+    'addNamingField("最终文件名", name.filename, preferred = true)',
+    'addNamingField("目标目录", folder)',
+    'addNamingField("命名审核提示", name.reviewNotes.joinToString("\\n"))',
+    "body.addView(ui.text(value, bold = preferred))",
+    "startAutoMovies(preview.copy(items = enriched.map { item ->",
+):
+    assert phrase in final_review, phrase
+assert "val naming = item.approvedNaming" in auto
+assert "approvedNaming = naming" in auto
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'testImplementation("junit:junit:4.13.2")' in gradle
