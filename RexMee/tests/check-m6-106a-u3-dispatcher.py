@@ -31,12 +31,13 @@ for token in (
     "MetadataCapabilityHost.bind(extensionPackageStore, capabilityDispatcher)",
     "beginAuthorizedSiteAction(", 'capabilityDispatcher.invalidate("sites:" + id)',
     "HostPermission.SITE_REPLY", "HostPermission.SITE_BROWSE",
-    "HostPermission.DRIVE_WEB_LOGIN", "HostPermission.SELECTED_MEDIA_READ",
-    "capabilityDispatcher.completeTyped(ticket,",
+    "HostPermission.DRIVE_WEB_LOGIN",
     "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager(),",
 ):
     assert token in activity, token
 assert activity.count("sitePluginRuntime.begin(") == 1
+assert '"media.stream.inspect" to HostPermission' not in dispatcher
+assert "HostPermission.SELECTED_MEDIA_READ" not in activity
 for token in (
     "private val dispatcher: HostCapabilityDispatcher",
     "HostPermission.LOCAL_FILENAME_RULES", "HostPermission.ISOLATED_WASM",

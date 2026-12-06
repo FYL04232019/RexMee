@@ -38,7 +38,6 @@ for token in (
     "private fun chooseSearchProvider(",
     "siteSelectionNeedsReview",
     "HostProviderSelectionStatus.REVIEW_REQUIRED",
-    "providerPreferences.select(capability, \"extensions:\" + installed.manifest.id)",
     "providerPreferences.select(UnifiedPluginCapability(\"site.search.navigate\"), \"sites:\" + id)",
 ):
     assert token in main, token

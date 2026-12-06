@@ -28,9 +28,6 @@ for token in (
     assert token in contracts, token
 for token in (
     "capabilityDispatcher.authorizeTyped(",
-    "capabilityDispatcher.beginTyped(",
-    "capabilityDispatcher.completeTyped(ticket,",
-    "capabilityDispatcher.cancelTyped(ticket)",
     "sitePluginRuntime.invalidate(id)",
     "capabilityDispatcher.invalidate(\"sites:\" + id)",
 ):
@@ -49,7 +46,7 @@ for token in (
     "SitePluginRuntime(siteRegistry)",
     "DrivePluginSpec(",
     "DriveLoginGuard.restart(",
-    "allSeventeenHostRoutesHaveOneFamilyAndCorrectTypedInput",
+    "activeHostRoutesHaveOneFamilyAndCorrectTypedInput",
     "everyHostRouteNeedsTheMatchingPermissionAndInteractiveOperationsNeedGesture",
     "adapterExceptionNeverPublishesAResultOrDisablesTheProvider",
 ):
@@ -60,4 +57,4 @@ assert 'versionName = "0.7.' in gradle
 assert "python3 tests/check-m6-106d-u3d-capability-acceptance.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow
 assert "apksigner" in workflow
-print("PASS U3d: 17 typed permissions, site/drive adapters, P256 media upgrade/rollback and request retirement")
+print("PASS U3d: active typed permissions, site/drive adapters, P256 media upgrade/rollback and request retirement")

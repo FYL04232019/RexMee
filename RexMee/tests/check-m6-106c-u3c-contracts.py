@@ -17,7 +17,7 @@ for s in (
     "data class Filename(", "data class SelectedMedia(", "data class I32Binary(",
     "data class FilenameResult(", "data class StreamResult(", "data class I32Result(",
     "fun inputValid(", "fun outputValid(", "output.pluginId == ticket.providerKey",
-    "output.originalName == input.name", "output.fileName == input.name",
+    "output.originalName == input.name",
     "output.packageHash == ticket.packageEvidence", "output.isolatedPid > 0",
 ):
     assert s in contracts, s
@@ -33,14 +33,12 @@ for s in (
 ):
     assert s in dispatcher, s
 assert "gate.executeTypedRead(" in metadata
+assert '"media.stream.inspect" -> false' in contracts
+assert "HostCapabilityInput.SelectedMedia -> false" in contracts
 assert "HostCapabilityInput.MetadataRead(capability.id)" in metadata
 for s in (
     "capabilityDispatcher.authorizeTyped(", "HostCapabilityInput.Site(",
-    "HostCapabilityInput.DriveWebsite(url)", "capabilityDispatcher.beginTyped(",
-    "HostCapabilityInput.SelectedMedia(entry.fid, entry.name)",
-    "capabilityDispatcher.completeTyped(ticket,",
-    "HostCapabilityOutput.StreamResult(",
-    "capabilityDispatcher.cancelTyped(ticket)"
+    "HostCapabilityInput.DriveWebsite(url)"
 ):
     assert s in ui, s
 for s in (
