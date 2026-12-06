@@ -8,11 +8,14 @@ class MediaM696Test {
     private fun choice(n: Int, language: String?): TmdbArtworkChoice =
         TmdbArtworkChoice("/poster" + n + ".jpg", language, 600, 900, n, n / 10.0)
 
-    @Test fun displayHasTwentyLimitButSourceRemainsUntouched() {
-        val set = TmdbArtworkGallery((1..40).map { choice(it, "en") }, emptyList())
+    @Test fun displayLimitsEachKindToFifteenButSourceRemainsUntouched() {
+        val candidates = (1..40).map { choice(it, "en") }
+        val set = TmdbArtworkGallery(candidates, candidates)
         assertEquals(40, set.posters.size)
-        assertEquals(20, set.visible(false, "en", "ko").size)
-        assertEquals(20, set.visible(false, "zh-CN", "ko").size)
+        assertEquals(15, set.visible(false, "en", "ko").size)
+        assertEquals(15, set.visible(false, "zh-CN", "ko").size)
+        assertEquals(15, set.visible(true, "en", "ko").size)
+        assertEquals(40, set.backdrops.size)
     }
 
     @Test fun selectedLanguageBeforeOriginalAndEnglish() {

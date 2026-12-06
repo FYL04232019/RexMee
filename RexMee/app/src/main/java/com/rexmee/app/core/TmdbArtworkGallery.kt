@@ -25,7 +25,7 @@ internal data class TmdbArtworkGallery(
     val posters: List<TmdbArtworkChoice>,
     val backdrops: List<TmdbArtworkChoice>
 ) {
-    /** Rank (never filter) all TMDB candidates; 20 is only the visible cap. */
+    /** Rank (never filter) all TMDB candidates; the limit only applies to the displayed list. */
     fun visible(backdrop: Boolean, selectedLocale: String, originalLanguage: String): List<TmdbArtworkChoice> {
         val selected = if (selectedLocale == "original")
             originalLanguage.substringBefore('-').lowercase(Locale.ROOT)
@@ -45,10 +45,12 @@ internal data class TmdbArtworkGallery(
                 .thenByDescending { it.rating }
                 .thenByDescending { it.votes }
                 .thenByDescending { it.width.toLong() * it.height })
-            .take(20)
+            .take(MAX_VISIBLE_CANDIDATES)
     }
 
     companion object {
+        const val MAX_VISIBLE_CANDIDATES = 15
+
         private val validPath = Regex("^/[A-Za-z0-9_/-]{5,160}\\.(jpg|jpeg|png|webp)$",
             RegexOption.IGNORE_CASE)
         fun parse(movieId: Int, body: String): TmdbArtworkGallery {

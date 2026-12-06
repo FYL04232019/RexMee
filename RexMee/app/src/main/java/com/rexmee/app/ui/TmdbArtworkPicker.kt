@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * Review-only TMDB image picker. Showing 20 of each does not truncate or
+ * Review-only TMDB image picker. The display limit does not truncate or
  * disqualify the gallery. A blank selection always uses M6-95 behavior.
  */
 internal class TmdbArtworkPicker(
@@ -145,7 +145,7 @@ internal class TmdbArtworkPicker(
         val existing = if (backdrop) existingBackdrop else existingPoster
         val selected = if (backdrop) backdropPath else posterPath
         val label = if (backdrop) "背景图" else "海报"
-        view.addView(ui.subheading(label + "候选（最多20张）"))
+        view.addView(ui.subheading("${label}候选（最多${TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES}张）"))
         view.addView(ui.caption(if (existing)
             "当前已有" + label + "：不选择即保留；选择后确认同名洗版"
             else "当前缺失" + label + "：不选择即使用 M6-95 默认补全"))
