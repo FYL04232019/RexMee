@@ -1294,13 +1294,15 @@ internal class OrganizeWorkbenchPanel(
                     if (item.scrape == null)
                         body.addView(ui.caption("TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
                     body.addView(ui.caption("字幕、外挂音轨、截图仅处理已有资源，不伪造缺失文件。"))
-                    // Lazily expand 20 poster + 20 backdrop candidates for this movie.
+                    // Load image candidates only when this movie's picker is opened.
                     // A collapsed picker has no effect on the verified M6-95 flow.
                     val host = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
                         visibility = View.GONE
                     }
-                    val openChoices = ui.text("查看/选择海报与背景图候选（各最多20张）", 14f, true).apply {
+                    val openChoicesLabel =
+                        "查看/选择海报与背景图候选（各最多${TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES}张）"
+                    val openChoices = ui.text(openChoicesLabel, 14f, true).apply {
                         setTextColor(colors.accent)
                         setPadding(0, dp(10), 0, dp(8))
                         isClickable = true
@@ -1312,7 +1314,7 @@ internal class OrganizeWorkbenchPanel(
                             host.visibility = if (host.visibility == View.VISIBLE)
                                 View.GONE else View.VISIBLE
                             openChoices.text = if (host.visibility == View.VISIBLE)
-                                "收起图片候选" else "查看/选择海报与背景图候选（各最多20张）"
+                                "收起图片候选" else openChoicesLabel
                         } else if (loadingArtworks.add(item.source.fid)) {
                             openChoices.text = "正在读取 TMDB 图片候选…"
                             Thread {

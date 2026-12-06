@@ -13,7 +13,10 @@ replace = (core / "QuarkSidecarReplacement.kt").read_text()
 upload = (core / "QuarkScrapeAssetUploader.kt").read_text()
 panel = (ui / "OrganizeWorkbenchPanel.kt").read_text()
 gradle = (r / "app/build.gradle.kts").read_text()
-assert '"/images"' in gallery and 'take(20)' in gallery
+assert '"/images"' in gallery and 'take(MAX_VISIBLE_CANDIDATES)' in gallery
+assert 'const val MAX_VISIBLE_CANDIDATES = 15' in gallery
+assert 'TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES' in picker
+assert 'TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES' in panel
 assert '?language=' not in gallery and 'include_image_language=' not in gallery
 assert 'selectedLocale' in gallery and 'originalLanguage' in gallery
 assert 'selectedPosterUrl()' in picker and 'selectedBackdropUrl()' in picker
@@ -38,4 +41,4 @@ assert 'QuarkSidecarReplacement.matchesStagedIntent(' in upload
 assert 'validSidecarPayload(' not in upload
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
-print("PASS M6-96: locale-ranked 20+20 candidates; optional choice and explicit same-name wash")
+print("PASS M6-96: locale-ranked 15+15 candidates; optional choice and explicit same-name wash")
