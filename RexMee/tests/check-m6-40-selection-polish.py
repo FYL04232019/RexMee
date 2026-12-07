@@ -22,9 +22,9 @@ assert 'ms_radio_button_unchecked' in scan and 'ms_check_circle_filled' in scan
 actions=wb.split('fun selectedActions(): List<SelectionAction> {',1)[1].split('return choices',1)[0]
 for old in ['add("资源信息"', 'add("查看详情"', 'add("自动整理"', 'add("自动整理所选"']:
     assert old not in actions,old
-assert 'add("整理", com.rexmee.app.R.drawable.ms_auto_mode)' in actions
+assert 'add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)' in actions
 assert 'add("详情", com.rexmee.app.R.drawable.ms_info)' in actions
-assert actions.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > actions.index('add("整理", com.rexmee.app.R.drawable.ms_auto_mode)')
+assert actions.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > actions.index('add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)')
 assert 'if (guardIdle()) showResourceInfo(item)' in actions
 assert 'private fun selectFile(file: ScannedCloudItem)' in wb
 assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in wb

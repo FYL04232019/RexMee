@@ -17,7 +17,7 @@ more=wb.split("fun showMoreActions() {",1)[1].split("private fun previewAutoMovi
 assert '"规范整理"' not in selected
 assert '"规范整理"' not in more
 assert 'ms_rule_folder' not in selected
-assert 'add("整理", com.rexmee.app.R.drawable.ms_auto_mode)' in selected
+assert 'add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)' in selected
 assert 'organizeSelectedResources()' in selected
 assert 'scanner.autoOrganizeSelected()' in wb
 assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
@@ -25,7 +25,7 @@ assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' 
 assert 'option("刷新当前目录") { scanCurrent() }' in more
 assert 'option("扫描全部（只读）") { scanBoth() }' in more
 assert 'RexMeeDialogs.actions(activity, if (file == null) "整理 · 更多操作" else file.name, actions)' in more
-assert selected.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > selected.index('add("整理", com.rexmee.app.R.drawable.ms_auto_mode)')
+assert selected.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > selected.index('add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)')
 assert 'if (returner.canReturn(item))' in selected
 
 # Internals remain for pending write recovery and confirmed single operations;

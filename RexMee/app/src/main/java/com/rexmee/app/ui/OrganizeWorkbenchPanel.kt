@@ -411,7 +411,7 @@ internal class OrganizeWorkbenchPanel(
             if (!item.folder) {
                 if (activeArea == "Library") {
                     if (MediaDirectoryRules.video(item.name))
-                        add("上架至 Media", com.rexmee.app.R.drawable.ms_publish) {
+                        add("上架", com.rexmee.app.R.drawable.ms_publish) {
                             if (guardIdle()) selectAndOpen(item, Operation.PUBLISH)
                         }
                     add("保全／限制", com.rexmee.app.R.drawable.ms_policy) {
@@ -419,20 +419,20 @@ internal class OrganizeWorkbenchPanel(
                     }
                 } else {
                     if (MediaDirectoryRules.video(item.name)) {
-                        add("整理", com.rexmee.app.R.drawable.ms_auto_mode) {
+                        add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) {
                             organizeSelectedResources()
                         }
-                        add("补全刮削资料／图片洗版", com.rexmee.app.R.drawable.ms_auto_mode) {
+                        add("刮削", com.rexmee.app.R.drawable.ms_auto_mode) {
                             previewMissingScrape(item)
                         }
                     }
                     if (returner.canReturn(item))
-                        add("下架回 Library", com.rexmee.app.R.drawable.ms_move_to_inbox) {
+                        add("下架", com.rexmee.app.R.drawable.ms_move_to_inbox) {
                             if (guardIdle()) selectAndOpen(item, Operation.RETURN)
                         }
                 }
             } else if (activeArea == "Media") {
-                add("整理", com.rexmee.app.R.drawable.ms_auto_mode) {
+                add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) {
                     organizeSelectedResources()
                 }
             }
@@ -443,7 +443,7 @@ internal class OrganizeWorkbenchPanel(
             }
         } else if (activeArea == "Media" &&
             picked.any { it.folder || MediaDirectoryRules.video(it.name) }) {
-            add("整理", com.rexmee.app.R.drawable.ms_auto_mode) {
+            add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) {
                 organizeSelectedResources()
             }
         }

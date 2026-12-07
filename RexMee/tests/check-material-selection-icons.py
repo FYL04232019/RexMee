@@ -8,19 +8,21 @@ scan=(ui/"LibraryMediaScanPanel.kt").read_text()
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 main=(ui/"MainActivity.kt").read_text()
 for name in [
-    "info", "publish", "policy", "auto_mode", "rule_folder",
+    "info", "publish", "policy", "auto_mode", "drive_file_move", "rule_folder",
     "move_to_inbox", "radio_button_unchecked", "check_circle_filled",
     "close", "description",
 ]:
     vector=(draw/("ms_"+name+".xml")).read_text()
     assert "<vector " in vector and 'android:pathData="' in vector, name
+selected = wb.split("fun selectedActions(): List<SelectionAction> {", 1)[1].split("return choices", 1)[0]
 for icon,label in [
     ("ms_info","详情"),
-    ("ms_publish","上架至 Media"),("ms_policy","保全／限制"),
-    ("ms_auto_mode","整理"),
-    ("ms_move_to_inbox","下架回 Library"),
+    ("ms_publish","上架"),("ms_policy","保全／限制"),
+    ("ms_drive_file_move","整理"),
+    ("ms_auto_mode","刮削"),
+    ("ms_move_to_inbox","下架"),
 ]:
-    assert "R.drawable."+icon in wb and label in wb,(icon,label)
+    assert f'add("{label}", com.rexmee.app.R.drawable.{icon})' in selected, (icon, label)
 for text in [
     'R.drawable.ms_radio_button_unchecked',
     'R.drawable.ms_check_circle_filled',

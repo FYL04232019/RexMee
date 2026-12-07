@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 223
-        versionName = "0.7.75-m6-126-launcher-nav-r6"
+        versionCode = 224
+        versionName = "0.7.75-m6-126-organize-actions-r7"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
