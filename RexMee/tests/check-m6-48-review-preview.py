@@ -33,7 +33,7 @@ assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")' in organize
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")' not in organize
 assert '.setNegativeButton("取消", null)' in organize
 assert 'showScrapeReview(preview.copy(items = approvedItems), token,' in organize
-assert 'startAutoMovies(preview.copy(items = enriched.map { item ->' in organize
+assert 'startAutoMovies(preview.copy(items = includedItems().map { item ->' in organize
 assert 'candidatePosterRows.addRow(body, movie, item.year,' in organize
 assert 'sourcePath = item.source.path' in organize
 assert 'onNamingSelected = { choice ->' in organize

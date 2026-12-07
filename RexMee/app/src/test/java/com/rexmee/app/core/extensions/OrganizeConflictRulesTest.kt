@@ -39,6 +39,18 @@ class OrganizeConflictRulesTest {
             OrganizeConflictRules.evaluate(rules, targets, inventory))
     }
 
+    @Test fun recheckingTheRemainingTargetsClearsTheBatchConflict() {
+        val first = OrganizeConflictTarget("$folder/Title.mkv", "version-a")
+        val second = OrganizeConflictTarget("$folder/Title.mkv", "version-b")
+        val unrelated = OrganizeConflictTarget("$folder/Other.mkv", "other")
+        val inventory = ScannedArea("Media", "root", emptyList(), true, "complete")
+        assertEquals(listOf(OrganizeConflictStatus.BATCH_CONFLICT,
+            OrganizeConflictStatus.BATCH_CONFLICT, OrganizeConflictStatus.AVAILABLE),
+            OrganizeConflictRules.evaluate(rules, listOf(first, second, unrelated), inventory))
+        assertEquals(listOf(OrganizeConflictStatus.AVAILABLE, OrganizeConflictStatus.AVAILABLE),
+            OrganizeConflictRules.evaluate(rules, listOf(first, unrelated), inventory))
+    }
+
     private fun file(id: String, name: String) =
         ScannedCloudItem("Media", id, "parent", "$folder/$name", name, false, null)
 }

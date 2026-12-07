@@ -18,6 +18,7 @@ import android.content.res.ColorStateList
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.view.Gravity
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.CheckBox
 import android.widget.ProgressBar
@@ -1254,9 +1255,12 @@ internal class OrganizeWorkbenchPanel(
                     OrganizeConflictTarget("$folder/${it.targetName}", it.source.fid)
                 })
             }
-            val targets = targetsBySource.values.flatten()
-            val conflicts = runCatching { onCheckConflicts(targets, targetInventory) }
-            val conflictResults = conflicts.getOrNull()?.let { targets.zip(it).toMap() }
+            fun checkConflicts(items: List<MediaAutoItem>) = runCatching {
+                val targets = items.flatMap { targetsBySource.getValue(it.source.fid) }
+                if (targets.isEmpty()) emptyMap()
+                else onCheckConflicts(targets, targetInventory)?.let { targets.zip(it).toMap() }
+            }
+            val initialConflicts = checkConflicts(grouped)
             val enriched = grouped.map { item ->
                 if (batchCancel || disposed || token.isNullOrBlank()) item
                 else {
@@ -1290,13 +1294,63 @@ internal class OrganizeWorkbenchPanel(
                         includeFontPadding = false
                     })
                 }
-                if (conflicts.isFailure) {
-                    body.addView(ui.caption("Organize Conflict Check 未能完成检查。"))
+                val skippedIds = mutableSetOf<String>()
+                fun includedItems() = enriched.filterNot { it.source.fid in skippedIds }
+
+                val reviewStatus = ui.caption("").apply { visibility = View.GONE }
+                body.addView(reviewStatus)
+                val itemUpdates = mutableListOf<() -> Unit>()
+                var conflictResults = initialConflicts
+                var checkingConflicts = false
+                var confirmButton: Button? = null
+                fun refreshReview() {
+                    val lines = mutableListOf<String>()
+                    if (skippedIds.isNotEmpty()) {
+                        lines.add("将执行 ${enriched.size - skippedIds.size} 项 · 已跳过 ${skippedIds.size} 项")
+                    }
+                    when {
+                        checkingConflicts -> lines.add("正在重新检查目标…")
+                        conflictResults.isFailure -> lines.add("Organize Conflict Check 未能完成检查。")
+                    }
+                    reviewStatus.text = lines.joinToString("\n")
+                    reviewStatus.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
+                    confirmButton?.apply {
+                        isEnabled = !checkingConflicts && skippedIds.size < enriched.size
+                        alpha = if (isEnabled) 1f else 0.5f
+                    }
+                    itemUpdates.forEach { it() }
                 }
+                fun toggleSkipped(sourceId: String) {
+                    if (checkingConflicts || !reviewOpen) return
+                    if (!skippedIds.remove(sourceId)) skippedIds.add(sourceId)
+                    val remaining = includedItems()
+                    checkingConflicts = true
+                    refreshReview()
+                    Thread {
+                        val updated = checkConflicts(remaining)
+                        activity.runOnUiThread {
+                            if (!reviewOpen || disposed || activity.isDestroyed) return@runOnUiThread
+                            conflictResults = updated
+                            checkingConflicts = false
+                            refreshReview()
+                        }
+                    }.start()
+                }
+
                 for (item in enriched) {
+                    val sourceId = item.source.fid
                     val name = requireNotNull(item.approvedNaming)
                     MediaScrapeNaming.requireCurrent(name)
                     val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
+                    val activeCard = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                    }
+                    val skippedCard = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(ui.caption("已跳过 · " + item.source.path))
+                    }
+                    body.addView(activeCard)
+                    body.addView(skippedCard)
                     val result = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
                         background = roundedFill(activity, colors.selected, 12f)
@@ -1305,25 +1359,51 @@ internal class OrganizeWorkbenchPanel(
                         addView(ui.gap(4))
                         addNamingField("目标目录", folder)
                     }
-                    body.addView(result, LinearLayout.LayoutParams(-1, -2).apply {
+                    activeCard.addView(result, LinearLayout.LayoutParams(-1, -2).apply {
                         topMargin = dp(3)
                         bottomMargin = dp(10)
                     })
-                    conflictResults?.let { results ->
-                        val notices = targetsBySource.getValue(item.source.fid).mapNotNull { target ->
-                            when (results.getValue(target)) {
-                                OrganizeConflictStatus.BATCH_CONFLICT -> "本批次目标重名：${target.path}"
-                                OrganizeConflictStatus.OCCUPIED -> "目标已被占用：${target.path}"
-                                OrganizeConflictStatus.INCOMPLETE -> "目标未核实：${target.path}"
-                                OrganizeConflictStatus.SAME_FILE, OrganizeConflictStatus.AVAILABLE -> null
+                    val conflictNotice = ui.caption("")
+                    val skip = ui.action("跳过此项") { toggleSkipped(sourceId) }.apply {
+                        contentDescription = "跳过此项 · " + item.source.path
+                    }
+                    val restore = ui.action("恢复此项") { toggleSkipped(sourceId) }.apply {
+                        contentDescription = "恢复此项 · " + item.source.path
+                    }
+                    activeCard.addView(conflictNotice)
+                    activeCard.addView(skip, LinearLayout.LayoutParams(-2, dp(44)))
+                    skippedCard.addView(restore, LinearLayout.LayoutParams(-2, dp(44)))
+                    itemUpdates.add {
+                        val skipped = sourceId in skippedIds
+                        activeCard.visibility = if (skipped) View.GONE else View.VISIBLE
+                        skippedCard.visibility = if (skipped) View.VISIBLE else View.GONE
+                        restore.isEnabled = !checkingConflicts
+                        val results = conflictResults.getOrNull().takeUnless { checkingConflicts || skipped }
+                        val notices = mutableListOf<String>()
+                        var hasConflict = false
+                        if (results != null) {
+                            for (target in targetsBySource.getValue(sourceId)) {
+                                when (results.getValue(target)) {
+                                    OrganizeConflictStatus.BATCH_CONFLICT -> {
+                                        notices.add("本批次目标重名：${target.path}")
+                                        hasConflict = true
+                                    }
+                                    OrganizeConflictStatus.OCCUPIED -> {
+                                        notices.add("目标已被占用：${target.path}")
+                                        hasConflict = true
+                                    }
+                                    OrganizeConflictStatus.INCOMPLETE ->
+                                        notices.add("目标未核实：${target.path}")
+                                    OrganizeConflictStatus.SAME_FILE, OrganizeConflictStatus.AVAILABLE -> Unit
+                                }
                             }
                         }
-                        if (notices.isNotEmpty()) {
-                            body.addView(ui.caption(notices.joinToString("\n")))
-                        }
+                        conflictNotice.text = notices.joinToString("\n")
+                        conflictNotice.visibility = if (notices.isEmpty()) View.GONE else View.VISIBLE
+                        skip.visibility = if (hasConflict) View.VISIBLE else View.GONE
                     }
                     if (name.reviewParameters.isNotEmpty()) {
-                        body.addView(ui.subheading("文件名里保留的参数").apply {
+                        activeCard.addView(ui.subheading("文件名里保留的参数").apply {
                             setPadding(dp(3), 0, dp(3), dp(5))
                         })
                         for ((index, parameter) in name.reviewParameters.withIndex()) {
@@ -1340,24 +1420,24 @@ internal class OrganizeWorkbenchPanel(
                             // Measure the cells at usable widths immediately so wrapped text sets the height.
                             row.addView(label, LinearLayout.LayoutParams(dp(108), -2))
                             row.addView(value, LinearLayout.LayoutParams(-1, -2))
-                            body.addView(row, LinearLayout.LayoutParams(-1, -2))
+                            activeCard.addView(row, LinearLayout.LayoutParams(-1, -2))
                             if (index < name.reviewParameters.lastIndex) {
-                                body.addView(ui.divider(), LinearLayout.LayoutParams(-1, 1))
+                                activeCard.addView(ui.divider(), LinearLayout.LayoutParams(-1, 1))
                             }
                         }
                     }
                     if (name.reviewNotes.isNotEmpty()) {
-                        body.addNamingField("命名审核提示", name.reviewNotes.joinToString("\n"))
+                        activeCard.addNamingField("命名审核提示", name.reviewNotes.joinToString("\n"))
                     }
                     val original = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
                         addNamingField("原文件名", item.source.name)
                         addNamingField("原路径", item.source.path)
                     }
-                    body.addView(ui.divider(), LinearLayout.LayoutParams(-1, 1).apply {
+                    activeCard.addView(ui.divider(), LinearLayout.LayoutParams(-1, 1).apply {
                         topMargin = dp(8)
                     })
-                    body.addView(ui.collapsible("原文件名与原路径", original, compact = true))
+                    activeCard.addView(ui.collapsible("原文件名与原路径", original, compact = true))
                     val scrapeDetails = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
                     }
@@ -1374,7 +1454,7 @@ internal class OrganizeWorkbenchPanel(
                     val hasPoster = known.any { it.startsWith("poster.", true) }
                     val hasFanart = known.any { it.startsWith("fanart.", true) }
                     val hasNfo = known.any { it.equals("movie.nfo", true) }
-                    if (snapshot == null) body.addView(ui.caption("目标资料将在执行时重新读取；当前未核实。"))
+                    if (snapshot == null) activeCard.addView(ui.caption("目标资料将在执行时重新读取；当前未核实。"))
                     else scrapeDetails.addView(ui.caption(
                         "封面：" + (if (hasPoster) "保留已有" else if (item.scrape?.posterUrl != null)
                             "从 TMDB 补全" else "无可用来源") +
@@ -1385,7 +1465,7 @@ internal class OrganizeWorkbenchPanel(
                             else if (item.scrape != null) "生成 movie.nfo"
                             else "未获取 TMDB 详情，待补全")))
                     if (item.scrape == null)
-                        body.addView(ui.caption("TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
+                        activeCard.addView(ui.caption("TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
                     scrapeDetails.addView(ui.caption("字幕、外挂音轨、截图仅处理已有资源，不伪造缺失文件。"))
                     // Load image candidates only when this movie's picker is opened.
                     // A collapsed picker has no effect on the verified M6-95 flow.
@@ -1434,7 +1514,7 @@ internal class OrganizeWorkbenchPanel(
                     }
                     scrapeDetails.addView(openChoices)
                     scrapeDetails.addView(host)
-                    body.addView(ui.collapsible("刮削资料", scrapeDetails, compact = true))
+                    activeCard.addView(ui.collapsible("刮削资料", scrapeDetails, compact = true))
                 }
                 val title = ui.text("整理与刮削审核", 24f, bold = true).apply {
                     if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
@@ -1449,7 +1529,7 @@ internal class OrganizeWorkbenchPanel(
                     .setView(scroll).setNegativeButton("取消", null)
                     .setPositiveButton("确认执行") { _, _ ->
                         try {
-                            startAutoMovies(preview.copy(items = enriched.map { item ->
+                            startAutoMovies(preview.copy(items = includedItems().map { item ->
                                 val picker = artworkPickers[item.source.fid]
                                 item.copy(selectedPosterUrl = picker?.selectedPosterUrl(),
                                     selectedBackdropUrl = picker?.selectedBackdropUrl(),
@@ -1470,7 +1550,8 @@ internal class OrganizeWorkbenchPanel(
                             artworkPickers.values.forEach { it.close() }
                         }
                         dialog.show()
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                        confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        confirmButton?.apply {
                             val ink = if (android.graphics.Color.luminance(colors.accent) > 0.35f)
                                 colors.background else colors.buttonText
                             setTextColor(ink)
@@ -1486,6 +1567,7 @@ internal class OrganizeWorkbenchPanel(
                             minimumHeight = dp(44)
                             setPadding(dp(14), 0, dp(14), 0)
                         }
+                        refreshReview()
                     }
                 } catch (e: Exception) {
                     android.util.Log.e("RexMeeOrganize",
