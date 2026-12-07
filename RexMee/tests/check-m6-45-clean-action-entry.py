@@ -47,8 +47,12 @@ assert 'contentDescription = "关闭菜单"' in sheet
 assert 'setOnClickListener { dialog.dismiss() }' in sheet
 assert 'setGravity(Gravity.BOTTOM)' in sheet
 text_actions=sheets.split("fun actions(",1)[1].split("fun options(",1)[0]
-assert "icons = null" in text_actions and "selectedIndex = null" in text_actions
-assert "val drawable = icons?.get(i)" in sheet
+assert "selectedIndex = null" in text_actions
+assert "iconFor(" not in sheets
+action_rows = sheet.split("val rows = LinearLayout(activity)", 1)[1].split("val scroller =", 1)[0]
+assert action_rows.count("materialSymbolView(") == 1
+assert "if (selectedIndex == i)" in action_rows
+assert "R.drawable.ms_check_circle_filled" in action_rows
 assert "gravity = Gravity.START or Gravity.CENTER_VERTICAL" in sheet
 assert "minimumHeight = dp(activity, 52)" in sheet
 assert 'onSelected(i)' in sheet
