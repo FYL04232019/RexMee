@@ -28,7 +28,7 @@ for item in [
     'private fun openArea(area: String, autoRead: Boolean = true)',
     'private fun selectFile(file: ScannedCloudItem)',
     'private fun openOperation(next: Operation)',
-    'option("自动整理电影（全库预览）", com.rexmee.app.R.drawable.ms_auto_mode) { previewAutoMovies() }',
+    'option("自动整理电影（全库预览）") { previewAutoMovies() }',
     'publisher.selectSource(it)', 'care.selectSource(it)',
     'maintenance.selectSource(it)', 'returner.selectSource(it)',
     'maintenance.acceptScan(newResult.media)', 'publisher.acceptScan(newResult)',

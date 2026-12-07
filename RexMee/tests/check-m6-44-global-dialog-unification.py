@@ -78,7 +78,7 @@ assert 'sitePluginRuntime.isCurrent(replyTicket)' in main
 assert 'openBrowser(item.hit.originalUrl, siteThread = true, quickReplyChoice = selected + 1)' in main
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 for item in ["private fun showOptions(title: String, options: List<Pair<String, () -> Unit>>)","fun selectedActions(): List<SelectionAction>",
-             'option("自动整理电影（全库预览）", com.rexmee.app.R.drawable.ms_auto_mode) { previewAutoMovies() }',
+             'option("自动整理电影（全库预览）") { previewAutoMovies() }',
              "dialog.setButton(AlertDialog.BUTTON_POSITIVE"]:
     assert item in wb,item
 auth=(ui/"SourceAuthDialog.kt").read_text()

@@ -37,30 +37,6 @@ internal object RexMeeDialogs {
         return RexMeeColors.forDark(luminance < 135)
     }
 
-    private fun iconFor(value: String): Int? {
-        val t = value.lowercase()
-        return when {
-            "下架" in t || "回库" in t -> com.rexmee.app.R.drawable.ms_move_to_inbox
-            "上架" in t || "发布" in t -> com.rexmee.app.R.drawable.ms_publish
-            "删除" in t || "移除" in t || "清除" in t -> com.rexmee.app.R.drawable.ms_highlight_off
-            "取消" in t || "关闭" in t -> com.rexmee.app.R.drawable.ms_close
-            "整理" in t -> com.rexmee.app.R.drawable.ms_auto_mode
-            "刷新" in t || "扫描" in t || "重新" in t -> com.rexmee.app.R.drawable.ms_refresh
-            "搜索" in t || "查找" in t -> com.rexmee.app.R.drawable.ms_search
-            "tmdb" in t || "电影" in t || "剧集" in t -> com.rexmee.app.R.drawable.ms_video_file
-            "保全" in t || "受限" in t || "权限" in t || "配置" in t ||
-                "主题" in t || "设置" in t -> com.rexmee.app.R.drawable.ms_policy
-            "关于" in t || "详情" in t || "信息" in t -> com.rexmee.app.R.drawable.ms_info
-            "添加" in t || "导入" in t || "创建" in t -> com.rexmee.app.R.drawable.ms_add
-            "登录" in t || "网页" in t || "授权" in t -> com.rexmee.app.R.drawable.ms_open_in_new
-            "转存" in t || "网盘" in t || "分享" in t -> com.rexmee.app.R.drawable.ms_cloud
-            "回复" in t || "帖子" in t -> com.rexmee.app.R.drawable.ms_description
-            "返回" in t || "上一级" in t -> com.rexmee.app.R.drawable.ms_arrow_back
-            "目录" in t || "文件夹" in t -> com.rexmee.app.R.drawable.ms_folder
-            else -> null
-        }
-    }
-
     /**
      * Center alerts: 24dp side margins, max 560dp, 75% viewport height.
      * Built-in title/positive-negative button panels remain outside a
@@ -90,18 +66,19 @@ internal object RexMeeDialogs {
         })
     }
 
-    data class Action(val label: String, val icon: Int, val run: () -> Unit)
+    data class Action(val label: String, val run: () -> Unit)
 
     fun actions(activity: Activity, title: String, choices: List<Action>) =
-        optionSheet(activity, title, choices.map { it.label }, choices.map { it.icon },
-            selectedIndex = null) { choice -> choices[choice].run() }
+        optionSheet(activity, title, choices.map { it.label }, selectedIndex = null) { choice ->
+            choices[choice].run()
+        }
 
     fun options(activity: Activity, title: String, choices: Array<String>,
                 selectedIndex: Int? = null, onSelected: (Int) -> Unit) =
-        optionSheet(activity, title, choices.asList(), choices.map(::iconFor), selectedIndex, onSelected)
+        optionSheet(activity, title, choices.asList(), selectedIndex, onSelected)
 
     private fun optionSheet(activity: Activity, title: String, choices: List<String>,
-                            icons: List<Int?>, selectedIndex: Int?, onSelected: (Int) -> Unit) {
+                            selectedIndex: Int?, onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
         val colors = palette(activity)
         val dialog = Dialog(activity)
@@ -164,20 +141,13 @@ internal object RexMeeDialogs {
                     onSelected(i)
                 }
             }
-            val drawable = icons[i]
-            if (drawable != null) {
-                row.addView(materialSymbolView(activity, drawable, colors.accent),
-                    LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22)).apply {
-                        rightMargin = dp(activity, 14)
-                    })
-            }
             row.addView(TextView(activity).apply {
                 text = titleText
                 textSize = 15f
                 setTextColor(colors.text)
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
             }, LinearLayout.LayoutParams(0, -2, 1f))
             if (selectedIndex == i) {
                 row.addView(materialSymbolView(activity,
