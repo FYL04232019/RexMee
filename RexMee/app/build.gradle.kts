@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 216
-        versionName = "0.7.73-m6-124-movie-naming-review-r5"
+        versionCode = 217
+        versionName = "0.7.74-m6-125-organize-conflict-check"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -20,7 +20,7 @@ assert repo.read_bytes() == asset.read_bytes() == fixture.read_bytes()
 catalog = json.loads(repo.read_bytes())
 assert catalog["schemaVersion"] == 1
 assert catalog["origin"] == "FYL04232019/RexMee"
-assert len(catalog["entries"]) == 7
+assert len(catalog["entries"]) == 8
 # The shipped Filmy-Hub archive can merge an older installed plugin. Both
 # confirmation paths must disclose the actual installed IDs before committing.
 with ZipFile(root / "plugins/sites/FilmyHub.rxp") as package:
@@ -64,6 +64,7 @@ assert ids == {
     ("drive", "quark"),
     ("extension", "org.rexmee.tmdb"),
     ("extension", "org.rexmee.media-intelligence"),
+    ("extension", "org.rexmee.organize-conflict-check"),
     ("extension", "org.rexmee.demo-media"),
     ("extension", "org.rexmee.wasm-demo"),
 }
@@ -99,7 +100,7 @@ for token in (
 ):
     assert token in ui, token
 for method in (
-    "approvedSevenEntriesHaveExactIdentityAndImmutableSourceUrls",
+    "approvedEntriesHaveExactIdentityAndImmutableSourceUrls",
     "alteredCatalogOriginFilesCapsSignersAndDuplicateKeysNeverBecomeTrusted",
     "fullVerifiedSignedPackageUpgradesViaOriginalStoreAndRollsBack",
     "corruptOrAlternateDownloadsFailBeforeInstallerPreviewOrStorageMutation",
@@ -113,4 +114,4 @@ assert "python3 tests/build-u4a-catalog.py --verify" in workflow
 assert "python3 tests/check-m6-107a-u4a-catalog.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "Enforce APK-only Release inventory" in workflow
-print("PASS U4a: 7 exact archives, app-pinned catalog, immutable download, original installer, APK-only")
+print("PASS U4a: 8 exact archives, app-pinned catalog, immutable download, original installer, APK-only")

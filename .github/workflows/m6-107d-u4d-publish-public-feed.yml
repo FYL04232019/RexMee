@@ -58,7 +58,7 @@ jobs:
           python3 RexMee/tests/build-u4c-online-feed.py --verify --out "$RUNNER_TEMP/rexmee-public-feed"
           sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt
           javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
-          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 7
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
 
       - name: Validate reviewed plugin request without signing credentials
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'
@@ -173,7 +173,7 @@ jobs:
             "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.json" \
             "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
           test -s "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
-          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 7
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
       - name: Check explicit permission and exact public repository identity
         env:
           REXMEE_FEED_PUBLISH_TOKEN: ${{ secrets.REXMEE_FEED_PUBLISH_TOKEN }}
@@ -186,6 +186,7 @@ jobs:
             exit 1
           fi
           curl -fsS --retry 3 --max-time 25 \
+            -H "Authorization: Bearer $REXMEE_FEED_PUBLISH_TOKEN" \
             "https://api.github.com/repos/FYL04232019/RexMee-Plugin-Feed" \
             | jq -e '.full_name == "FYL04232019/RexMee-Plugin-Feed" and .private == false and .default_branch == "main"' >/dev/null
       - name: Push only the signed feed and original archives to public distribution repo
@@ -255,7 +256,7 @@ jobs:
           root="$RUNNER_TEMP/rexmee-public-feed"
           for attempt in $(seq 1 60); do
             ok=1
-            for item in feed/catalog-v1.json feed/catalog-v1.sig plugins/metadata/MediaIntelligence.rxp; do
+            for item in feed/catalog-v1.json feed/catalog-v1.sig plugins/metadata/MediaIntelligence.rxp plugins/metadata/OrganizeConflictCheck.rxp; do
               fetched="$RUNNER_TEMP/rexmee-anonymous-$(basename "$item")"
               status="$(curl --silent --show-error --max-time 20 --output "$fetched" --write-out '%{http_code}' "$base/$item")" || status="000"
               if [[ "$status" != "200" ]] || ! cmp -s "$fetched" "$root/$item"; then
