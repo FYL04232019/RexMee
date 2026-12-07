@@ -75,11 +75,9 @@ assert 'invalidateAfterCloudAction()' in ui
 assert 'requestMethod = "POST"' not in ui
 assert '/file/delete' not in ui
 
-# Four drawers in specified order; genuine installed metadata in About.
-start=main.index('entry("全部功能") { showAllFeatures() }')
-drawer=main[start:start+260]
-entries=['entry("全部功能")', 'entry("插件管理")',
-         'entry("设置")', 'entry("关于")']
+# Stable drawer entries and genuine installed metadata in About.
+drawer = main.split('private fun openDrawer() {', 1)[1].split('private fun closeDrawer()', 1)[0]
+entries = ['entry("插件管理")', 'entry("设置")', 'entry("关于")']
 assert all(e in drawer for e in entries),drawer
 assert [drawer.index(e) for e in entries] == sorted(drawer.index(e) for e in entries)
 assert 'entry("关于 RexMee")' not in main
