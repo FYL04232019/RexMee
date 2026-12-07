@@ -15,13 +15,16 @@ assert 'showSitePluginManager(ui)' in ui and 'private fun showSourcePluginManage
 assert 'sitePluginStore.resetBuiltinRules(' in ui and 'sitePluginStore.rollback(' in ui
 assert 'sitePluginStore.uninstall(' in ui and 'sitePluginStore.setEnabled(' in ui
 assert 'SOURCES -> "来源"' in nav
-assert 'header.addView(button("全部功能")' not in ui
+assert '"全部功能"' not in ui
+assert 'showAllFeatures' not in ui
 assert 'header.addView(button("设置")' not in ui
 assert 'RexMeeMenuIcon(' in ui and 'private fun openDrawer()' in ui and 'private fun closeDrawer()' in ui
 assert 'drawerScrim.setOnClickListener' in ui or 'setOnClickListener { closeDrawer() }' in ui
 assert 'drawerVisible -> closeDrawer()' in ui
 drawer = ui.split('private fun openDrawer() {', 1)[1].split('private fun closeDrawer()', 1)[0]
-order = ['entry("全部功能")', 'entry("插件管理")', 'entry("设置")', 'entry("关于")']
+assert 'navigationConfig.order.filterNot { it in navigationConfig.visible }' in drawer
+assert 'entry(RexMeeDestinations.title(id)) { showTab(id) }' in drawer
+order = ['entry("插件管理")', 'entry("设置")', 'entry("关于")']
 assert all(value in drawer for value in order)
 assert [drawer.index(value) for value in order] == sorted(drawer.index(value) for value in order)
 assert 'BrowserAction.' not in ui

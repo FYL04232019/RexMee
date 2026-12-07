@@ -6,7 +6,7 @@ src=p/"app/src/main/java/com/rexmee/app"
 main=(src/"ui/MainActivity.kt").read_text()
 diag=(src/"core/RexMeeDiagnostics.kt").read_text()
 gradle=(p/"app/build.gradle.kts").read_text()
-assert 'entry("全部功能") { showAllFeatures() }' in main
+assert 'entry("全部功能")' not in main
 assert 'entry("插件管理") { showSourcePluginManagement() }' in main
 assert 'entry("设置") { showSettings() }' in main
 assert 'entry("关于") { showAbout() }' in main

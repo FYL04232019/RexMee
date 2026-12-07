@@ -875,7 +875,9 @@ class MainActivity : Activity() {
             }
             drawer.addView(cell, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
         }
-        entry("全部功能") { showAllFeatures() }
+        navigationConfig.order.filterNot { it in navigationConfig.visible }.forEach { id ->
+            entry(RexMeeDestinations.title(id)) { showTab(id) }
+        }
         entry("插件管理") { showSourcePluginManagement() }
         entry("设置") { showSettings() }
         entry("关于") { showAbout() }
@@ -1296,7 +1298,6 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
-        // "全部功能" and "关于" already have permanent sidebar entries.
         val entries = mutableListOf("导航布局与默认启动页", "外观主题",
             "TMDB 数据源")
         if (RexMeeDiagnostics.unlocked()) entries.add("调试信息")
@@ -1318,14 +1319,6 @@ class MainActivity : Activity() {
                 showTab(RexMeeDestinations.SEARCH)
             }
         }.show()
-    }
-
-    private fun showAllFeatures() {
-        val items = RexMeeDestinations.all
-        RexMeeDialogs.options(this, "全部功能", items.map { id ->
-            RexMeeDestinations.title(id) +
-                if (id !in navigationConfig.visible) " · 未固定到导航" else ""
-        }.toTypedArray()) { choice -> showTab(items[choice]) }
     }
 
     private fun showThemeSettings() {
@@ -1350,7 +1343,7 @@ class MainActivity : Activity() {
         fun redraw() {
             val oldY = scroller.scrollY
             body.removeAllViews()
-            body.addView(muted("显示 3–5 个主入口。隐藏的模块仍可从左侧导航「全部功能」进入。"))
+            body.addView(muted("显示 3–5 个主入口。隐藏的模块可从左侧导航进入。"))
             body.addView(label("显示与排序", 17f, true))
             draft.order.forEach { id ->
                 val row = RexMeeActionRow(this).apply {
