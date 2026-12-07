@@ -72,7 +72,7 @@ for phrase in (
     'addNamingField("原文件名", item.source.name)',
     'addNamingField("最终文件名", name.filename, primary = true)',
     'addNamingField("目标目录", folder)',
-    'activeCard.addNamingField("命名审核提示", name.reviewNotes.joinToString("\\n"))',
+    'body.addNamingField("命名审核提示", name.reviewNotes.joinToString("\\n"))',
     "addView(ui.text(value, if (primary) 17f else 14f, bold = primary).apply {",
     'ui.collapsible("原文件名与原路径", original, compact = true)',
     'ui.collapsible("刮削资料", scrapeDetails, compact = true)',
@@ -102,5 +102,11 @@ assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'testImplementation("junit:junit:4.13.2")' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
+# Multi-item review keeps full-width, wrap-content rows inside one scroll body.
+assert 'addView(body, FrameLayout.LayoutParams(-1, -2))' in final_review
+assert 'body.addView(result, LinearLayout.LayoutParams(-1, -2)' in final_review
+assert 'val reviewRows = (firstRow until body.childCount).map(body::getChildAt)' in final_review
+assert 'body.addView(conflictNotice)' in final_review
+assert 'body.addView(skip, LinearLayout.LayoutParams(-2, dp(44)))' in final_review
 assert "python3 tests/check-m6-49-tmdb-review.py" in workflow
 print("PASS M6-49: reviewable scored TMDB candidates, no search short-circuit, in-dialog search, guarded confirm")
