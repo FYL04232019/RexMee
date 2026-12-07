@@ -68,7 +68,8 @@ counts={
     "LibraryPublishPanel.kt":1,
 }
 for name,count in counts.items():
-    assert (ui/name).read_text().count("RexMeeDialogs.options(")>=count,name  # UI-ICON-01 adds legitimate 3-dot plugin menus
+    source = (ui/name).read_text()
+    assert source.count("RexMeeDialogs.options(") + source.count("RexMeeDialogs.actions(") >= count, name
 
 main=(ui/"MainActivity.kt").read_text()
 assert 'selectedIndex = current' in main
@@ -77,7 +78,7 @@ assert 'sitePluginRuntime.isCurrent(replyTicket)' in main
 assert 'openBrowser(item.hit.originalUrl, siteThread = true, quickReplyChoice = selected + 1)' in main
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 for item in ["private fun showOptions(title: String, options: List<Pair<String, () -> Unit>>)","fun selectedActions(): List<SelectionAction>",
-             'option("自动整理电影（全库预览）") { previewAutoMovies() }',
+             'option("自动整理电影（全库预览）", com.rexmee.app.R.drawable.ms_auto_mode) { previewAutoMovies() }',
              "dialog.setButton(AlertDialog.BUTTON_POSITIVE"]:
     assert item in wb,item
 auth=(ui/"SourceAuthDialog.kt").read_text()

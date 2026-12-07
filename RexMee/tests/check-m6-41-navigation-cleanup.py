@@ -36,7 +36,7 @@ assert 'view.addView(browserRows)' in scan
 # No change to selection and cloud write safety.
 assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in scan
 assert 'onAutoSelected(selectedResources.values.toList())' in scan
-assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in wb
+assert 'option("自动整理电影（全库预览）", com.rexmee.app.R.drawable.ms_auto_mode) { previewAutoMovies() }' in wb
 for code in (scan, wb):
     assert 'requestMethod = "POST"' not in code
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

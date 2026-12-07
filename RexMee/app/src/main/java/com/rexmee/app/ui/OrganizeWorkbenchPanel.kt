@@ -584,36 +584,38 @@ internal class OrganizeWorkbenchPanel(
     /** Same top-right overflow convention as the existing Drive detail screen. */
     fun showMoreActions() {
         if (!guardIdle() || atHome) return
-        val options = mutableListOf<Pair<String, () -> Unit>>()
-        fun option(label: String, action: () -> Unit) { options.add(label to action) }
+        val actions = mutableListOf<RexMeeDialogs.Action>()
+        fun option(label: String, icon: Int, action: () -> Unit) {
+            actions.add(RexMeeDialogs.Action(label, icon, action))
+        }
         val file = selected
         if (file == null) {
             if (activeArea == "Media") {
                 // Preserve the original M6-34 all-Media automation as a separate entry.
-                option("自动整理电影（全库预览）") { previewAutoMovies() }
-                option("清理空目录") { previewEmptyFolders() }
+                option("自动整理电影（全库预览）", com.rexmee.app.R.drawable.ms_auto_mode) { previewAutoMovies() }
+                option("清理空目录", com.rexmee.app.R.drawable.ms_folder) { previewEmptyFolders() }
             }
-            option("刷新当前目录") { scanCurrent() }
-            option("扫描全部（只读）") { scanBoth() }
+            option("刷新当前目录", com.rexmee.app.R.drawable.ms_refresh) { scanCurrent() }
+            option("扫描全部（只读）", com.rexmee.app.R.drawable.ms_search) { scanBoth() }
         } else {
-            option("详情") { showResourceInfo(file) }
+            option("详情", com.rexmee.app.R.drawable.ms_info) { showResourceInfo(file) }
             if (file.area == "Library") {
                 if (MediaDirectoryRules.video(file.name))
-                    option("上架至 Media") { openOperation(Operation.PUBLISH) }
-                option("保全／限制状态") { openOperation(Operation.CARE) }
+                    option("上架至 Media", com.rexmee.app.R.drawable.ms_publish) { openOperation(Operation.PUBLISH) }
+                option("保全／限制状态", com.rexmee.app.R.drawable.ms_policy) { openOperation(Operation.CARE) }
             } else {
                 if (MediaDirectoryRules.video(file.name))
-                    option("补全刮削资料／图片洗版（审核）") { previewMissingScrape(file) }
+                    option("补全刮削资料／图片洗版（审核）", com.rexmee.app.R.drawable.ms_image) { previewMissingScrape(file) }
                 if (returner.canReturn(file))
-                    option("下架回 Library") { openOperation(Operation.RETURN) }
+                    option("下架回 Library", com.rexmee.app.R.drawable.ms_move_to_inbox) { openOperation(Operation.RETURN) }
             }
             // Joint scanning is only a read, never permission to skip write-time GET checks.
             if (operation == Operation.PUBLISH || operation == Operation.RETURN ||
                 operation == Operation.CARE)
-                option("扫描全部（跨库核对）") { scanBoth() }
+                option("扫描全部（跨库核对）", com.rexmee.app.R.drawable.ms_search) { scanBoth() }
         }
-        if (hasPending()) option("核实未决操作（只读）") { openRecovery() }
-        showOptions(if (file == null) "整理 · 更多操作" else file.name, options)
+        if (hasPending()) option("核实未决操作（只读）", com.rexmee.app.R.drawable.ms_check_circle) { openRecovery() }
+        RexMeeDialogs.actions(activity, if (file == null) "整理 · 更多操作" else file.name, actions)
     }
 
     /** Fresh independent Media scan; no cached snapshot authorizes deletion. */

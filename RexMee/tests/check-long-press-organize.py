@@ -32,7 +32,7 @@ assert 'row.setOnLongClickListener' not in scan
 assert 'ui.action("选择")' not in scan
 assert 'R.drawable.ms_chevron_right' not in scan
 assert 'onItemMore(item)' not in scan
-assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in wb
+assert 'option("自动整理电影（全库预览）", com.rexmee.app.R.drawable.ms_auto_mode) { previewAutoMovies() }' in wb
 assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
 assert 'if (scanner.selectionActive())' in wb
 assert 'scanner.clearSelection()' in wb
