@@ -30,7 +30,7 @@ for token in [
     'manager.setEnabled(PluginFamily.DRIVE, id, !enabled)',
     'manager.setDriveHomeAdded(id, !added)',
     'showSourcePluginManagement()',
-    'RexMeeDialogs.options(this, spec.name, labels.toTypedArray())',
+    'RexMeeDialogs.actions(this, spec.name, actions)',
 ]:
     assert token in menu, token
 assert "which == available.size -> requestUnifiedPluginImport()" in activity

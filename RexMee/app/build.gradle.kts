@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 220
-        versionName = "0.7.75-m6-126-card-tap-r3"
+        versionCode = 221
+        versionName = "0.7.75-m6-126-menu-icons-r4"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

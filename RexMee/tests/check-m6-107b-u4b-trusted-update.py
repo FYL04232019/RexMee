@@ -32,7 +32,9 @@ for item in (
     assert item in code, item
 assert code.index("verifyAndPreview(item, remote, previewer)") < code.index("verifyAndPreview(item, embeddedBytes(), previewer)")
 for item in (
-    '"浏览插件目录", "检查更新", "导入本地 .rxp"',
+    'RexMeeDialogs.Action("浏览插件目录", com.rexmee.app.R.drawable.ms_folder)',
+    'RexMeeDialogs.Action("检查更新", com.rexmee.app.R.drawable.ms_refresh)',
+    'RexMeeDialogs.Action("导入本地 .rxp", com.rexmee.app.R.drawable.ms_add)',
     "private fun checkTrustedCatalogUpdates()",
     "feed.catalog.updateSummary(pluginManager().snapshot())",
     "TrustedCatalogInstaller(catalog).acquire(item, embeddedBytes = {",

@@ -59,7 +59,7 @@ assert 'const val SHOWS = "/Media/TV Shows"' in rules
 
 # Entry inside Media's actual overflow; two-step explicit review/approval.
 assert 'if (activeArea == "Media") {' in ui
-assert 'option("清理空目录") { previewEmptyFolders() }' in ui
+assert 'option("清理空目录", com.rexmee.app.R.drawable.ms_folder) { previewEmptyFolders() }' in ui
 assert 'private fun previewEmptyFolders()' in ui
 assert 'private fun showEmptyFolderReview(review: EmptyFolderReview)' in ui
 assert 'CheckBox(activity).apply' in ui
