@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """M6-13A native Quark browsing: fixed-origin paginated GET and no file changes."""
 from pathlib import Path
+from zipfile import ZipFile
+import json
 root = Path(__file__).resolve().parents[1]
 core = (root/'app/src/main/java/com/rexmee/app/core/QuarkDriveBrowser.kt').read_text()
 panel = (root/'app/src/main/java/com/rexmee/app/ui/QuarkNativeBrowserPanel.kt').read_text()
@@ -22,6 +24,22 @@ assert 'fun back(): Boolean' in panel and 'fun loadRoot()' in panel
 assert 'private fun enter(' in panel and 'private fun loadNext()' in panel
 assert 'fun dispose()' in panel and 'if (disposed || ticket != generation' in panel
 assert 'activeQuarkBrowser?.dispose()' in ui
+with ZipFile(root / "app/src/main/assets/drive_plugins/quark.rxp") as archive:
+    manifest = json.loads(archive.read("manifest.json"))
+assert manifest["schemaVersion"] == 2 and manifest["version"] == "1.1.0"
+assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST"] and manifest["folderPageSize"] == 50
+with ZipFile(root.parent / "plugins/drives/Quark.rxp") as archive:
+    assert json.loads(archive.read("manifest.json"))["capabilities"] == ["WEB_LOGIN"]
+store = (root / "app/src/main/java/com/rexmee/app/storage/DrivePluginStore.kt").read_text()
+assert "bytes.contentEquals(builtinArchive)" in store
+assert "bytes.contentEquals(legacyQuarkArchive)" in store
+assert "readFolder = ::readQuarkPluginFolder" in ui
+folder_adapter = ui.split("private fun readQuarkPluginFolder(", 1)[1].split("private fun showDriveActions(", 1)[0]
+assert "HostPermission.DRIVE_FOLDER_READ" in folder_adapter
+assert 'providerKey = "drives:quark"' in folder_adapter
+assert folder_adapter.index("capabilityDispatcher.beginTyped(") < folder_adapter.index("QuarkDriveBrowser.listFolder(")
+assert folder_adapter.index("QuarkDriveBrowser.listFolder(") < folder_adapter.index("capabilityDispatcher.completeTyped(")
+assert "QuarkDriveBrowser.listFolder(" not in panel
 assert 'QuarkNativeBrowserPanel(' in ui and 'nativeBrowser.loadRoot()' in ui
 assert 'activeQuarkBrowser?.back()' in ui
 assert 'quarkDesktopOnly = quarkDesktopOnly' in ui

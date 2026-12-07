@@ -6,7 +6,7 @@ root=Path(__file__).resolve().parents[1]
 ui=(root/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 store=(root/'app/src/main/java/com/rexmee/app/storage/DrivePluginStore.kt').read_text()
 core=(root/'app/src/main/java/com/rexmee/app/core/DrivePlugins.kt').read_text()
-zip_path=root/'app/src/main/assets/drive_plugins/quark.rxp'
+zip_path=root.parent/'plugins/drives/Quark.rxp'
 with zipfile.ZipFile(zip_path) as z:
     assert z.namelist()==['manifest.json']
     j=json.loads(z.read('manifest.json'))

@@ -32,7 +32,7 @@ assert 'cancelPendingSearch()' in screen
 assert 'if (activeQuery != null)' in screen
 cursor = (core / 'QuarkPagedListing.kt').read_text()
 assert 'else QuarkCloudSearch.search(query, page, cookie, ua)' in cursor
-assert 'QuarkPagedListing.read(fid, page, cookie, ua, query)' in screen
+assert 'QuarkPagedListing.read(fid, page, cookie, ua, query, reader = readFolder)' in screen
 assert 'entries.forEach(::addEntry)' in screen
 assert 'QuarkCloudSearch.folderPath(target, cookie, ua)' in screen
 assert 'folders.lastOrNull()?.fid != target' in screen

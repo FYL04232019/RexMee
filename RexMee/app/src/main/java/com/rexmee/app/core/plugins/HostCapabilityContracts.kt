@@ -12,6 +12,7 @@ import java.net.URI
 sealed interface HostCapabilityInput {
     data class Site(val siteId: String, val operationId: String) : HostCapabilityInput
     data class DriveWebsite(val officialUrl: String) : HostCapabilityInput
+    data class DriveFolder(val folderId: String, val page: Int) : HostCapabilityInput
     data class MetadataRead(val operationId: String) : HostCapabilityInput
     data class Filename(val name: String) : HostCapabilityInput
     data class MovieNaming(val name: String, val title: String, val year: Int, val tmdbId: Int) : HostCapabilityInput
@@ -83,6 +84,9 @@ object HostCapabilityContracts {
                     input.operationId == capability.id
             "drive.website.login" ->
                 input is HostCapabilityInput.DriveWebsite && validHttpsWebsite(input.officialUrl)
+            "drive.folder.list" ->
+                input is HostCapabilityInput.DriveFolder &&
+                    input.folderId.matches(fileIdPattern) && input.page in 1..1000
             "metadata.catalog.discover", "metadata.movie.search", "metadata.movie.detail",
             "metadata.movie.titles", "metadata.movie.images", "metadata.image.download" ->
                 input is HostCapabilityInput.MetadataRead && input.operationId == capability.id
@@ -109,6 +113,9 @@ object HostCapabilityContracts {
                 output is HostCapabilityOutput.Acknowledged &&
                     output.operationId == input.operationId &&
                     ticket.providerKey == "sites:" + input.siteId
+            is HostCapabilityInput.DriveFolder ->
+                output is HostCapabilityOutput.Acknowledged &&
+                    output.operationId == capability.id && ticket.providerKey == "drives:quark"
             is HostCapabilityInput.DriveWebsite, is HostCapabilityInput.MetadataRead ->
                 output is HostCapabilityOutput.Acknowledged &&
                     output.operationId == capability.id

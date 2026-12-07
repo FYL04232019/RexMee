@@ -30,13 +30,22 @@ class DrivePluginStore(private val context: Context) {
     private fun parseManifest(bytes: ByteArray): DrivePluginSpec {
         require(bytes.size <= 16384) { "网盘插件清单过大" }
         val j = JSONObject(bytes.toString(Charsets.UTF_8))
-        require(j.getInt("schemaVersion") == 1 && j.getString("kind") == "drive") { "网盘插件协议不兼容" }
-        val keys = j.keys().asSequence().toSet()
-        require(keys == setOf("schemaVersion", "kind", "id", "name", "version", "baseUrl", "capabilities")) { "网盘插件存在未知字段" }
+        val schema = j.getInt("schemaVersion")
+        require(schema in 1..2 && j.getString("kind") == "drive") { "网盘插件协议不兼容" }
+        val keys = setOf("schemaVersion", "kind", "id", "name", "version", "baseUrl", "capabilities")
+        require(j.keys().asSequence().toSet() == if (schema == 2) keys + "folderPageSize" else keys) {
+            "网盘插件存在未知字段"
+        }
         val array = j.getJSONArray("capabilities")
-        require(array.length() == 1 && array.getString(0) == "WEB_LOGIN") { "网盘插件能力不受支持" }
+        val names = (0 until array.length()).map { array.getString(it) }
+        require(names == if (schema == 2) listOf("WEB_LOGIN", "FOLDER_LIST") else listOf("WEB_LOGIN")) {
+            "网盘插件能力不受支持"
+        }
+        val pageSize = if (schema == 2) j.get("folderPageSize") as? Int
+            ?: throw IllegalArgumentException("无效的目录分页配置") else null
         return DrivePluginSpec(j.getString("id"), j.getString("name"),
-            j.getString("version"), j.getString("baseUrl"), setOf(DrivePluginCapability.WEB_LOGIN))
+            j.getString("version"), j.getString("baseUrl"),
+            names.map(DrivePluginCapability::valueOf).toSet(), pageSize)
     }
 
     private fun extract(input: InputStream): Pair<DrivePluginSpec, ByteArray> {
@@ -62,12 +71,19 @@ class DrivePluginStore(private val context: Context) {
                 manifest.write(buffer, 0, count)
             }
             require(zip.nextEntry == null) { "插件包不允许附带其他文件或脚本" }
-            return parseManifest(manifest.toByteArray()) to bytes
+            val spec = parseManifest(manifest.toByteArray())
+            if (spec.folderPageSize != null) {
+                require(bytes.contentEquals(builtinArchive)) { "目录读取只允许使用 APK 内置的夸克插件" }
+            }
+            return spec to bytes
         }
     }
 
-    private fun bundledBytes(): ByteArray = context.assets.open("drive_plugins/quark.rxp").use { extract(it).second }
-    private fun bundled(): DrivePluginSpec = bundledBytes().inputStream().use { extract(it).first }
+    private val builtinArchive by lazy { context.assets.open("drive_plugins/quark.rxp").use { it.readBytes() } }
+    private val legacyQuarkArchive by lazy { context.assets.open("drives/Quark.rxp").use { it.readBytes() } }
+    private val bundledSpec by lazy { builtinArchive.inputStream().use { extract(it).first } }
+    private fun bundledBytes(): ByteArray = builtinArchive
+    private fun bundled(): DrivePluginSpec = bundledSpec
     private fun verified(file: File, id: String): Pair<DrivePluginSpec, ByteArray> {
         require(file.isFile && file.length() in 1..65536) { "网盘插件文件缺失" }
         val result = file.inputStream().use { extract(it) }
@@ -120,7 +136,12 @@ class DrivePluginStore(private val context: Context) {
 
     private fun override(id: String): DrivePluginSpec? = try {
         val file = activeFile(id)
-        if (!file.isFile) null else verified(file, id).first
+        if (!file.isFile) null else {
+            val (spec, bytes) = verified(file, id)
+            // The previous official v1 archive has the same identity and session. The
+            // APK upgrade supplies its new built-in capability without rewriting preferences.
+            spec.takeUnless { isBuiltin(id) && bytes.contentEquals(legacyQuarkArchive) }
+        }
     } catch (_: Exception) { null }
 
     @Synchronized fun all(): List<DrivePluginSpec> {

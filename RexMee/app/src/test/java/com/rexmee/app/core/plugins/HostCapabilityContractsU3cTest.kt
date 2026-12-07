@@ -113,6 +113,37 @@ class HostCapabilityContractsU3cTest {
         }
     }
 
+    @Test fun directoryReadRequiresTheEnabledOfficialProviderAndBoundedRequest() {
+        val capability = UnifiedPluginCapability("drive.folder.list")
+        var active = drive.copy(version = "1.1.0", capabilities = drive.capabilities + capability)
+        val dispatcher = HostCapabilityDispatcher({ UnifiedPluginRegistry(listOf(active)) })
+        val req = request(capability.id, drive.registryKey, HostPermission.DRIVE_FOLDER_READ)
+        val root = HostCapabilityInput.DriveFolder("0", 1)
+        assertEquals("page", dispatcher.executeTypedRead(req, root) { "page" })
+        for (bad in listOf(root.copy(folderId = "../folder"), root.copy(page = 0), root.copy(page = 1001))) {
+            rejects(HostDispatchError.INVALID_OUTPUT) {
+                dispatcher.executeTypedRead(req, bad) { fail("Invalid input reached provider") }
+            }
+        }
+        rejects(HostDispatchError.PERMISSION_DENIED) {
+            dispatcher.executeTypedRead(req.copy(hostPermissions = setOf(HostPermission.DRIVE_WEB_LOGIN)),
+                root) { fail("Web login permitted a folder read") }
+        }
+        rejects(HostDispatchError.STALE) {
+            dispatcher.executeTypedRead(req, root) {
+                active = active.copy(enabled = false)
+                "obsolete page"
+            }
+        }
+        rejects(HostDispatchError.NOT_ENABLED) {
+            dispatcher.executeTypedRead(req, root) { fail("Disabled provider was called") }
+        }
+        active = drive
+        rejects(HostDispatchError.NO_PROVIDER) {
+            dispatcher.executeTypedRead(req, root) { fail("Legacy provider was called") }
+        }
+    }
+
     @Test fun signedFilenameContractRequiresSameInputProviderAndValidBoundedOutput() {
         val g = gate()
         val r = request("media.filename.parse", extension.registryKey,

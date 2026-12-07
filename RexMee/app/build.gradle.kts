@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 224
-        versionName = "0.7.75-m6-126-organize-actions-r7"
+        versionCode = 225
+        versionName = "0.7.76-m6-127-quark-folder-plugin"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
