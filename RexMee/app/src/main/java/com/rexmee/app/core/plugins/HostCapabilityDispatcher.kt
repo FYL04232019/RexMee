@@ -4,7 +4,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** U3: permissions are issued by RexMee host code, never loaded from a .rxp manifest. */
 enum class HostPermission {
-    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN,
+    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN, DRIVE_FOLDER_READ,
     METADATA_HOST_READ, LOCAL_FILENAME_RULES, LOCAL_ORGANIZE_RULES, SELECTED_MEDIA_READ, ISOLATED_WASM
 }
 
@@ -32,7 +32,10 @@ object HostCapabilityPolicy {
         "site.share.extract" to HostPermission.SITE_BROWSE,
         "site.thread.reply" to HostPermission.SITE_REPLY
     )
-    private val drive = mapOf("drive.website.login" to HostPermission.DRIVE_WEB_LOGIN)
+    private val drive = mapOf(
+        "drive.website.login" to HostPermission.DRIVE_WEB_LOGIN,
+        "drive.folder.list" to HostPermission.DRIVE_FOLDER_READ
+    )
     private val extension = mapOf(
         "metadata.catalog.discover" to HostPermission.METADATA_HOST_READ,
         "metadata.movie.search" to HostPermission.METADATA_HOST_READ,
@@ -96,7 +99,7 @@ data class HostCapabilityState(
 /**
  * One admission / completion gate around existing trusted adapters.
  * It NEVER executes data from a plugin itself. SitePluginRuntime/WebView,
- * existing Drive WEB_LOGIN, TMDB host delegation, declarative media and
+ * Drive website and directory adapters, TMDB host delegation, declarative media and
  * isolated Wasm keep their own narrower validation and cancellation logic.
  */
 class HostCapabilityDispatcher(
@@ -157,6 +160,9 @@ class HostCapabilityDispatcher(
                 if (enabled.size > 1) "需要明确选择能力提供者" else "没有已启用的能力提供者"
             )
             enabled.single()
+        }
+        if (request.capability.id == "drive.folder.list" && entry.registryKey != "drives:quark") {
+            fail(HostDispatchError.UNVERIFIED, "目录提供者未验证")
         }
         if (!entry.enabled) fail(HostDispatchError.NOT_ENABLED, "插件未启用")
         val permission = HostCapabilityPolicy.permission(entry.family, request.capability)

@@ -34,7 +34,7 @@ object PluginPackageFormat {
             }
             drive -> {
                 require(json.getString("kind") == "drive" &&
-                    json.getInt("schemaVersion") == 1) { "网盘协议不支持" }
+                    json.getInt("schemaVersion") in 1..2) { "网盘协议不支持" }
                 PluginPackageFamily.LEGACY_DRIVE
             }
             else -> {

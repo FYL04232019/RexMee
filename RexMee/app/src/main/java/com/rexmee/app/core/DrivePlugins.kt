@@ -2,15 +2,16 @@ package com.rexmee.app.core
 
 import java.net.URI
 
-/** M6-01: a drive plugin is data-only; opening a login page never grants file access. */
-enum class DrivePluginCapability { WEB_LOGIN }
+/** Data-only drive manifest. Login and directory listing are independent capabilities. */
+enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST }
 
 data class DrivePluginSpec(
     val id: String,
     val name: String,
     val version: String,
     val baseUrl: String,
-    val capabilities: Set<DrivePluginCapability>
+    val capabilities: Set<DrivePluginCapability>,
+    val folderPageSize: Int? = null
 ) {
     init {
         require(id.matches(Regex("[a-z][a-z0-9-]{2,47}"))) { "网盘插件 ID 无效" }
@@ -23,8 +24,14 @@ data class DrivePluginSpec(
             !host.matches(Regex("[0-9.]+")) && uri.userInfo == null &&
             uri.port == -1 && (uri.path.isNullOrEmpty() || uri.path == "/") &&
             uri.query == null && uri.fragment == null) { "网盘插件仅允许 HTTPS 官方站点根地址" }
-        require(capabilities == setOf(DrivePluginCapability.WEB_LOGIN)) {
-            "M6-01 仅允许 WEB_LOGIN，不开放读取或转存权限"
+        if (folderPageSize == null) {
+            require(capabilities == setOf(DrivePluginCapability.WEB_LOGIN)) { "旧版网盘插件仅支持网页登录" }
+        } else {
+            require(id == "quark" && baseUrl == "https://pan.quark.cn/" &&
+                folderPageSize in 1..50 &&
+                capabilities == setOf(DrivePluginCapability.WEB_LOGIN, DrivePluginCapability.FOLDER_LIST)) {
+                "网盘目录规则不受支持"
+            }
         }
     }
     fun versionNumbers() = version.split('.').map { it.toInt() }

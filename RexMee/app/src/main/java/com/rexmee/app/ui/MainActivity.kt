@@ -93,6 +93,7 @@ import com.rexmee.app.core.plugins.HostDispatchError
 import com.rexmee.app.core.plugins.HostDispatchException
 import com.rexmee.app.core.plugins.HostCapabilityRequest
 import com.rexmee.app.core.plugins.HostCapabilityInput
+import com.rexmee.app.core.plugins.HostCapabilityOutput
 import com.rexmee.app.core.plugins.HostPermission
 import com.rexmee.app.core.plugins.UnifiedPluginCapability
 import com.rexmee.app.core.plugins.LegacyPluginCapabilities
@@ -2166,7 +2167,7 @@ class MainActivity : Activity() {
             // One flat content surface: no domain, duplicate heading or rounded card.
             val nativeBrowser = QuarkNativeBrowserPanel(this, ui, {
                 item.pluginId?.let { drivePluginStore.isEnabled(it) } ?: true
-            }, palette, onBusyChanged = loadingSink(),
+            }, palette, readFolder = ::readQuarkPluginFolder, onBusyChanged = loadingSink(),
                 rootTitle = item.name,
                 onFolderChanged = { folderTitle, root ->
                     if (activeDriveDetail == item) {
@@ -2191,6 +2192,30 @@ class MainActivity : Activity() {
                 openDriveOfficialWebsite(item, external = true)
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        }
+    }
+
+    private fun readQuarkPluginFolder(folderId: String, page: Int, cookie: String?,
+                                      userAgent: String?): com.rexmee.app.core.QuarkDrivePage {
+        val capability = UnifiedPluginCapability("drive.folder.list")
+        val ticket = capabilityDispatcher.beginTyped(HostCapabilityRequest(
+            capability = capability,
+            providerKey = "drives:quark",
+            hostPermissions = setOf(HostPermission.DRIVE_FOLDER_READ)
+        ), HostCapabilityInput.DriveFolder(folderId, page))
+        try {
+            val spec = drivePluginStore.find("quark")
+            val pageSize = spec?.folderPageSize
+            if (pageSize == null || spec?.version != ticket.invocation.version ||
+                !capabilityDispatcher.isCurrent(ticket.invocation)) {
+                throw HostDispatchException(HostDispatchError.STALE, "目录插件已变化，请刷新")
+            }
+            val result = com.rexmee.app.core.QuarkDriveBrowser.listFolder(folderId, page, cookie,
+                userAgent, pageSize)
+            capabilityDispatcher.completeTyped(ticket, HostCapabilityOutput.Acknowledged(capability.id))
+            return result
+        } finally {
+            capabilityDispatcher.cancelTyped(ticket)
         }
     }
 
@@ -2347,7 +2372,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * The drive plugin grants WEB_LOGIN only, not file access. WebView is
+     * The WEB_LOGIN operation only opens the official website. WebView is
      * opened solely after the user taps the button and shares this app's
      * existing WebView cookies. Only Quark enforces desktop-only; other drives keep fallback.
      */

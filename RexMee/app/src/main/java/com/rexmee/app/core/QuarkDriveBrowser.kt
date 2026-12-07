@@ -35,12 +35,12 @@ object QuarkDriveBrowser {
     fun validFolderId(fid: String) = FID.matches(fid)
 
     /** Host, method and query keys are not caller-configurable. */
-    fun requestUrl(folderId: String, page: Int): URL {
+    fun requestUrl(folderId: String, page: Int, pageSize: Int = PAGE_SIZE): URL {
         require(validFolderId(folderId)) { "Invalid folder ID" }
-        require(page in 1..MAX_PAGE) { "Invalid page" }
+        require(page in 1..MAX_PAGE && pageSize in 1..PAGE_SIZE) { "Invalid page" }
         val fid = URLEncoder.encode(folderId, "UTF-8")
         return URL("https://drive-pc.quark.cn/1/clouddrive/file/sort?" +
-            "pr=ucpro&fr=pc&pdir_fid=$fid&_page=$page&_size=$PAGE_SIZE&" +
+            "pr=ucpro&fr=pc&pdir_fid=$fid&_page=$page&_size=$pageSize&" +
             "_fetch_total=1&_fetch_sub_dirs=0&_sort=file_name%3Aasc")
     }
 
@@ -62,8 +62,8 @@ object QuarkDriveBrowser {
         else -> null
     }
 
-    fun parsePage(body: String, page: Int): QuarkDrivePage {
-        require(page in 1..MAX_PAGE)
+    fun parsePage(body: String, page: Int, pageSize: Int = PAGE_SIZE): QuarkDrivePage {
+        require(page in 1..MAX_PAGE && pageSize in 1..PAGE_SIZE)
         val json = try { JSONObject(body) } catch (_: Exception) {
             return QuarkDrivePage(QuarkWebReadStatus.UNEXPECTED_RESPONSE)
         }
@@ -105,15 +105,19 @@ object QuarkDriveBrowser {
         val total = numberOrNull(metadata?.opt("_total"))
             ?.takeIf { it >= 0 && it <= Int.MAX_VALUE }?.toInt()
         val hasMore = if (rows.length() == 0 || page >= MAX_PAGE) false
-            else if (total != null) page.toLong() * PAGE_SIZE < total
-            else rows.length() == PAGE_SIZE
+            else if (total != null) page.toLong() * pageSize < total
+            else rows.length() == pageSize
         return QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ, parsed, total, hasMore)
     }
 
     /** On a worker thread; cookie is read by the caller from the API host's CookieManager scope. */
     fun listFolder(folderId: String, page: Int,
-                   domainCookie: String?, desktopUserAgent: String?): QuarkDrivePage {
-        if (!validFolderId(folderId) || page !in 1..MAX_PAGE)
+                   domainCookie: String?, desktopUserAgent: String?): QuarkDrivePage =
+        listFolder(folderId, page, domainCookie, desktopUserAgent, PAGE_SIZE)
+
+    internal fun listFolder(folderId: String, page: Int, domainCookie: String?,
+                            desktopUserAgent: String?, pageSize: Int): QuarkDrivePage {
+        if (!validFolderId(folderId) || page !in 1..MAX_PAGE || pageSize !in 1..PAGE_SIZE)
             return QuarkDrivePage(QuarkWebReadStatus.UNEXPECTED_RESPONSE)
         if (desktopUserAgent.isNullOrBlank() || !desktopUserAgent.contains("X11; Linux x86_64"))
             return QuarkDrivePage(QuarkWebReadStatus.DESKTOP_UA_UNAVAILABLE)
@@ -123,7 +127,7 @@ object QuarkDriveBrowser {
 
         var connection: HttpsURLConnection? = null
         return try {
-            val url = requestUrl(folderId, page)
+            val url = requestUrl(folderId, page, pageSize)
             require(url.protocol == "https" && url.host == HOST && url.port == -1)
             connection = (url.openConnection() as HttpsURLConnection).apply {
                 instanceFollowRedirects = false
@@ -145,7 +149,7 @@ object QuarkDriveBrowser {
                 200 -> {
                     val body = connection.inputStream.use { capped(it) }
                     if (body == null) QuarkDrivePage(QuarkWebReadStatus.UNEXPECTED_RESPONSE)
-                    else parsePage(body, page).copy(httpStatus = http)
+                    else parsePage(body, page, pageSize).copy(httpStatus = http)
                 }
                 else -> QuarkDrivePage(QuarkWebReadStatus.HTTP_FAILURE, httpStatus = http)
             }

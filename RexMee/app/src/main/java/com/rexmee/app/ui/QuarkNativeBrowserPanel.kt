@@ -24,6 +24,9 @@ import com.rexmee.app.core.QuarkCloudSearch
 import com.rexmee.app.core.QuarkDriveBrowser
 import com.rexmee.app.core.QuarkPagedListing
 import com.rexmee.app.core.QuarkDriveEntry
+import com.rexmee.app.core.QuarkDrivePage
+import com.rexmee.app.core.plugins.HostDispatchError
+import com.rexmee.app.core.plugins.HostDispatchException
 import com.rexmee.app.core.QuarkWebReadStatus
 import com.rexmee.app.core.QuarkWebSessionReader
 import java.text.SimpleDateFormat
@@ -36,6 +39,7 @@ internal class QuarkNativeBrowserPanel(
     private val ui: HubWidgets,
     private val enabled: () -> Boolean,
     private val colors: RexMeeColors,
+    private val readFolder: (String, Int, String?, String?) -> QuarkDrivePage,
     private val onBusyChanged: (Boolean) -> Unit = {},
     private val rootTitle: String = "夸克网盘",
     private val onFolderChanged: (String, Boolean) -> Unit = { _, _ -> },
@@ -363,10 +367,8 @@ internal class QuarkNativeBrowserPanel(
             onBusyChanged(false)
             return
         }
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
+        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+        val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         val fid = stack.last().fid
         val query = activeQuery
         val page = nextPage
@@ -377,12 +379,27 @@ internal class QuarkNativeBrowserPanel(
         status.visibility = View.GONE
         updateControls()
         Thread {
-            val result = QuarkPagedListing.read(fid, page, cookie, ua, query)
+            val response = runCatching {
+                QuarkPagedListing.read(fid, page, cookie, ua, query, reader = readFolder)
+            }
             activity.runOnUiThread {
                 if (disposed || ticket != generation || activity.isFinishing || activity.isDestroyed) {
                     return@runOnUiThread
                 }
                 loading = false
+                val result = response.getOrElse { error ->
+                    status.text = when ((error as? HostDispatchException)?.code) {
+                        HostDispatchError.NOT_ENABLED -> "夸克网盘插件已停用"
+                        HostDispatchError.NO_PROVIDER, HostDispatchError.UNSUPPORTED ->
+                            "目录浏览需要新版夸克网盘插件，请恢复内置插件后刷新。"
+                        HostDispatchError.STALE, HostDispatchError.TIMEOUT -> error.message
+                        else -> "目录读取失败，请点击刷新。"
+                    }
+                    status.visibility = View.VISIBLE
+                    updateControls()
+                    onBusyChanged(false)
+                    return@runOnUiThread
+                }
                 if (result.status == QuarkWebReadStatus.VERIFIED_READ) {
                     listing.accept(page, result)
                     renderEntries()
