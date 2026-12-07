@@ -1489,21 +1489,21 @@ class MainActivity : Activity() {
     private fun showSourceActions(item: SourceHomeItem) {
         val plugin = item.pluginId?.let { sitePluginStore.registry().find(it) }
         val actions = mutableListOf<RexMeeDialogs.Action>()
-        fun add(label: String, icon: Int, action: () -> Unit) {
-            actions.add(RexMeeDialogs.Action(label, icon, action))
+        fun add(label: String, action: () -> Unit) {
+            actions.add(RexMeeDialogs.Action(label, action))
         }
         // The redundant detail screen has been removed. All functions are reachable here.
-        add("登录 / 授权", com.rexmee.app.R.drawable.ms_open_in_new) { showSourceAuthentication(item.name, item.website) }
+        add("登录 / 授权") { showSourceAuthentication(item.name, item.website) }
         if (plugin != null && sitePluginStore.registry().isEnabled(plugin.id) &&
             SitePluginAction.SEARCH in sitePluginRuntime.supported(plugin.id)) {
-            add("前往搜索", com.rexmee.app.R.drawable.ms_search) {
+            add("前往搜索") {
                 if (chooseSearchProvider(plugin.id)) {
                     discoveryMode = false
                     showTab(RexMeeDestinations.SEARCH)
                 }
             }
         }
-        add("查看来源信息", com.rexmee.app.R.drawable.ms_info) {
+        add("查看来源信息") {
             val abilities = if (plugin == null) "网页收藏 · 尚无原生搜索适配器"
                 else buildList {
                     val supported = sitePluginRuntime.supported(plugin.id)
@@ -1526,21 +1526,19 @@ class MainActivity : Activity() {
                 .setMessage(details).setPositiveButton("关闭", null).show()
         }
         if (plugin != null) {
-            if (plugin.builtin) add("恢复内置规则", com.rexmee.app.R.drawable.ms_rule_folder) {
+            if (plugin.builtin) add("恢复内置规则") {
                 try { sitePluginStore.resetBuiltinRules(plugin.id); onSitePluginChanged(plugin.id); showTab(RexMeeDestinations.SOURCES) }
                 catch (e: Exception) { notice(e.message ?: "恢复规则失败") }
             } else {
                 val enabled = sitePluginStore.registry().isEnabled(plugin.id)
-                add(if (enabled) "停用插件" else "启用插件",
-                    if (enabled) com.rexmee.app.R.drawable.ms_radio_button_unchecked
-                    else com.rexmee.app.R.drawable.ms_check_circle) {
+                add(if (enabled) "停用插件" else "启用插件") {
                     try {
                         sitePluginStore.setEnabled(plugin.id, !sitePluginStore.registry().isEnabled(plugin.id))
                         onSitePluginChanged(plugin.id)
                         showTab(RexMeeDestinations.SOURCES)
                     } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
                 }
-                add("卸载插件", com.rexmee.app.R.drawable.ms_highlight_off) {
+                add("卸载插件") {
                     RexMeeAlertBuilder(this).setTitle("卸载来源插件")
                         .setMessage("卸载 ${plugin.name} 的本地配置？不会清除网站 Cookie 或其他来源。")
                         .setNegativeButton("取消", null)
@@ -1551,7 +1549,7 @@ class MainActivity : Activity() {
                 }
             }
             val previous = sitePluginStore.rollbackVersion(plugin.id)
-            if (previous != null) add("回退插件 · v$previous", com.rexmee.app.R.drawable.ms_arrow_back) {
+            if (previous != null) add("回退插件 · v$previous") {
                 RexMeeAlertBuilder(this).setTitle("回退插件版本")
                     .setMessage("将 ${plugin.name} 回退到 v$previous？现有 Cookie 和启用状态会保留。")
                     .setNegativeButton("取消", null)
@@ -1561,7 +1559,7 @@ class MainActivity : Activity() {
                     }.show()
             }
         }
-        if (item.recordId != null) add("移除网页收藏", com.rexmee.app.R.drawable.ms_close) {
+        if (item.recordId != null) add("移除网页收藏") {
             store.all(AccountKind.WEB_SOURCE).find { it.id == item.recordId }?.let { confirmDelete(it) }
         }
         RexMeeDialogs.actions(this, item.name, actions)
@@ -1598,7 +1596,7 @@ class MainActivity : Activity() {
                     isFocusable = true
                     setOnClickListener {
                         RexMeeDialogs.actions(this@MainActivity, record.name, listOf(
-                            RexMeeDialogs.Action("删除旧配置", com.rexmee.app.R.drawable.ms_highlight_off) {
+                            RexMeeDialogs.Action("删除旧配置") {
                                 confirmDelete(record)
                             }
                         ))
@@ -1625,13 +1623,13 @@ class MainActivity : Activity() {
             addView(ui.subheading("全部插件 · " + entries.size))
             setOnClickListener {
                 RexMeeDialogs.actions(this@MainActivity, "插件管理", listOf(
-                    RexMeeDialogs.Action("浏览插件目录", com.rexmee.app.R.drawable.ms_folder) {
+                    RexMeeDialogs.Action("浏览插件目录") {
                         openTrustedPluginCatalog()
                     },
-                    RexMeeDialogs.Action("检查更新", com.rexmee.app.R.drawable.ms_refresh) {
+                    RexMeeDialogs.Action("检查更新") {
                         checkTrustedCatalogUpdates()
                     },
-                    RexMeeDialogs.Action("导入本地 .rxp", com.rexmee.app.R.drawable.ms_add) {
+                    RexMeeDialogs.Action("导入本地 .rxp") {
                         requestUnifiedPluginImport()
                     }
                 ))
@@ -2512,27 +2510,24 @@ class MainActivity : Activity() {
         val added = id in drivePluginStore.addedIds()
         val manager = pluginManager()
         val actions = mutableListOf<RexMeeDialogs.Action>()
-        fun add(label: String, icon: Int, action: () -> Unit) {
-            actions.add(RexMeeDialogs.Action(label, icon, action))
+        fun add(label: String, action: () -> Unit) {
+            actions.add(RexMeeDialogs.Action(label, action))
         }
 
-        add(if (enabled) "停用插件" else "启用插件",
-            if (enabled) com.rexmee.app.R.drawable.ms_radio_button_unchecked
-            else com.rexmee.app.R.drawable.ms_check_circle) {
+        add(if (enabled) "停用插件" else "启用插件") {
             try {
                 manager.setEnabled(PluginFamily.DRIVE, id, !enabled)
                 showSourcePluginManagement()
             } catch (e: Exception) { notice(e.message ?: "网盘插件状态更新失败") }
         }
-        add(if (added) "从网盘首页移除" else "添加到网盘首页",
-            if (added) com.rexmee.app.R.drawable.ms_move_to_inbox else com.rexmee.app.R.drawable.ms_add) {
+        add(if (added) "从网盘首页移除" else "添加到网盘首页") {
             try {
                 manager.setDriveHomeAdded(id, !added)
                 showSourcePluginManagement()
             } catch (e: Exception) { notice(e.message ?: "网盘首页状态更新失败") }
         }
         val previous = manager.rollbackVersion(PluginFamily.DRIVE, id)
-        if (previous != null) add("回退插件 · v" + previous, com.rexmee.app.R.drawable.ms_arrow_back) {
+        if (previous != null) add("回退插件 · v" + previous) {
             RexMeeAlertBuilder(this).setTitle("回退网盘插件")
                 .setMessage("将 " + spec.name + " 回退到 v" + previous + "？")
                 .setNegativeButton("取消", null)
@@ -2544,7 +2539,7 @@ class MainActivity : Activity() {
                 }.show()
         }
         if (drivePluginStore.isBuiltin(id)) {
-            if (manager.canResetDriveBuiltin(id)) add("恢复内置插件", com.rexmee.app.R.drawable.ms_rule_folder) {
+            if (manager.canResetDriveBuiltin(id)) add("恢复内置插件") {
                 RexMeeAlertBuilder(this).setTitle("恢复内置网盘插件")
                     .setMessage("恢复 " + spec.name + " 的内置版本？")
                     .setNegativeButton("取消", null)
@@ -2556,7 +2551,7 @@ class MainActivity : Activity() {
                     }.show()
             }
         } else {
-            add("卸载插件", com.rexmee.app.R.drawable.ms_highlight_off) {
+            add("卸载插件") {
                 RexMeeAlertBuilder(this).setTitle("卸载网盘插件")
                     .setMessage("卸载 " + spec.name + " 的本地插件？")
                     .setNegativeButton("取消", null)
@@ -2587,14 +2582,14 @@ class MainActivity : Activity() {
         val registry = sitePluginStore.registry()
         val spec = registry.find(id) ?: return
         val actions = mutableListOf<RexMeeDialogs.Action>()
-        fun add(label: String, icon: Int, action: () -> Unit) {
-            actions.add(RexMeeDialogs.Action(label, icon, action))
+        fun add(label: String, action: () -> Unit) {
+            actions.add(RexMeeDialogs.Action(label, action))
         }
 
-        add("登录 / 授权", com.rexmee.app.R.drawable.ms_open_in_new) { showSourceAuthentication(spec.name, spec.baseUrl) }
+        add("登录 / 授权") { showSourceAuthentication(spec.name, spec.baseUrl) }
         if (registry.isEnabled(spec.id) &&
             com.rexmee.app.core.SitePluginAction.SEARCH in sitePluginRuntime.supported(spec.id)) {
-            add("前往搜索", com.rexmee.app.R.drawable.ms_search) {
+            add("前往搜索") {
                 if (chooseSearchProvider(spec.id)) {
                     discoveryMode = false
                     showTab(RexMeeDestinations.SEARCH)
@@ -2602,7 +2597,7 @@ class MainActivity : Activity() {
             }
         }
         if (spec.builtin) {
-            add("恢复内置规则", com.rexmee.app.R.drawable.ms_rule_folder) {
+            add("恢复内置规则") {
                 try {
                     pluginManager().resetSiteBuiltin(spec.id)
                     onSitePluginChanged(spec.id)
@@ -2611,16 +2606,14 @@ class MainActivity : Activity() {
             }
         } else {
             val enabled = registry.isEnabled(spec.id)
-            add(if (enabled) "停用插件" else "启用插件",
-                if (enabled) com.rexmee.app.R.drawable.ms_radio_button_unchecked
-                else com.rexmee.app.R.drawable.ms_check_circle) {
+            add(if (enabled) "停用插件" else "启用插件") {
                 try {
                     pluginManager().setEnabled(PluginFamily.SITE, spec.id, !registry.isEnabled(spec.id))
                     onSitePluginChanged(spec.id)
                     showSourcePluginManagement()
                 } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
             }
-            add("卸载插件", com.rexmee.app.R.drawable.ms_highlight_off) {
+            add("卸载插件") {
                 RexMeeAlertBuilder(this).setTitle("卸载来源插件")
                     .setMessage("卸载 " + spec.name + " 的本地插件配置？不会清除网站 Cookie 和收藏网址。")
                     .setNegativeButton("取消", null)
@@ -2634,7 +2627,7 @@ class MainActivity : Activity() {
             }
         }
         val previous = pluginManager().rollbackVersion(PluginFamily.SITE, spec.id)
-        if (previous != null) add("回退插件 · v" + previous, com.rexmee.app.R.drawable.ms_arrow_back) {
+        if (previous != null) add("回退插件 · v" + previous) {
             RexMeeAlertBuilder(this).setTitle("回退插件版本")
                 .setMessage("将 " + spec.name + " 回退到 v" + previous +
                     "？保留网站 Cookie 和启用状态。")

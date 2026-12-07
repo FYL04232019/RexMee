@@ -90,18 +90,17 @@ internal object RexMeeDialogs {
         })
     }
 
-    data class Action(val label: String, val icon: Int, val run: () -> Unit)
+    data class Action(val label: String, val run: () -> Unit)
 
     fun actions(activity: Activity, title: String, choices: List<Action>) =
-        optionSheet(activity, title, choices.map { it.label }, choices.map { it.icon },
-            selectedIndex = null) { choice -> choices[choice].run() }
+        optionSheet(activity, title, choices.map { it.label }, icons = null, selectedIndex = null) { choice -> choices[choice].run() }
 
     fun options(activity: Activity, title: String, choices: Array<String>,
                 selectedIndex: Int? = null, onSelected: (Int) -> Unit) =
         optionSheet(activity, title, choices.asList(), choices.map(::iconFor), selectedIndex, onSelected)
 
     private fun optionSheet(activity: Activity, title: String, choices: List<String>,
-                            icons: List<Int?>, selectedIndex: Int?, onSelected: (Int) -> Unit) {
+                            icons: List<Int?>?, selectedIndex: Int?, onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
         val colors = palette(activity)
         val dialog = Dialog(activity)
@@ -164,7 +163,7 @@ internal object RexMeeDialogs {
                     onSelected(i)
                 }
             }
-            val drawable = icons[i]
+            val drawable = icons?.get(i)
             if (drawable != null) {
                 row.addView(materialSymbolView(activity, drawable, colors.accent),
                     LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22)).apply {
@@ -177,7 +176,7 @@ internal object RexMeeDialogs {
                 setTextColor(colors.text)
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
             }, LinearLayout.LayoutParams(0, -2, 1f))
             if (selectedIndex == i) {
                 row.addView(materialSymbolView(activity,

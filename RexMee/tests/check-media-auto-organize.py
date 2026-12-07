@@ -28,7 +28,7 @@ for token in [
 ]:
     assert token in core, token
 for token in [
-    'option("自动整理电影（全库预览）", com.rexmee.app.R.drawable.ms_auto_mode) { previewAutoMovies() }',
+    'option("自动整理电影（全库预览）") { previewAutoMovies() }',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'private fun startAutoMovies(preview: MediaAutoPreview)',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")',

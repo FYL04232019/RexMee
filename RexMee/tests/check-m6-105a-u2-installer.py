@@ -37,11 +37,11 @@ assert "totalInflated <= MAX_INFLATED_BYTES" in formats
 
 assert "private val unifiedPluginImportRequestCode = 3505" in main
 assert "startActivityForResult(intent, unifiedPluginImportRequestCode)" in main
-assert 'RexMeeDialogs.Action("浏览插件目录", com.rexmee.app.R.drawable.ms_folder)' in main
+assert 'RexMeeDialogs.Action("浏览插件目录")' in main
 assert "openTrustedPluginCatalog()" in main
-assert 'RexMeeDialogs.Action("检查更新", com.rexmee.app.R.drawable.ms_refresh)' in main
+assert 'RexMeeDialogs.Action("检查更新")' in main
 assert "checkTrustedCatalogUpdates()" in main
-assert 'RexMeeDialogs.Action("导入本地 .rxp", com.rexmee.app.R.drawable.ms_add)' in main
+assert 'RexMeeDialogs.Action("导入本地 .rxp")' in main
 assert "requestUnifiedPluginImport()" in main
 assert "private fun handleUnifiedPluginImport(data: Intent?)" in main
 assert "pluginManager().previewInstall(it)" in main

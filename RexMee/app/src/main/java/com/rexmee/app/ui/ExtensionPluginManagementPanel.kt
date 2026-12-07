@@ -63,20 +63,20 @@ internal class ExtensionPluginManagementPanel(
             }
             val card = ui.pluginCard(manifest.name, manifest.version, item.enabled, iconRes) {
                 val actions = mutableListOf<RexMeeDialogs.Action>()
-                fun add(label: String, icon: Int, action: () -> Unit) {
-                    actions.add(RexMeeDialogs.Action(label, icon, action))
+                fun add(label: String, action: () -> Unit) {
+                    actions.add(RexMeeDialogs.Action(label, action))
                 }
                 if (item.enabled && (hasParse || hasSuggest)) {
-                    add("试运行文件名能力", com.rexmee.app.R.drawable.ms_rule_folder) {
+                    add("试运行文件名能力") {
                         showMediaTool(ui, manifest.id, manifest.name, hasParse, hasSuggest)
                     }
                 }
                 if (item.enabled && isWasm) {
-                    add("运行独立 Wasm 算法", com.rexmee.app.R.drawable.ms_code) {
+                    add("运行独立 Wasm 算法") {
                         showWasmTool(ui, manifest.id, manifest.name)
                     }
                 }
-                add("发布者信息", com.rexmee.app.R.drawable.ms_info) {
+                add("发布者信息") {
                     RexMeeAlertBuilder(activity).setTitle("插件发布者")
                         .setMessage(buildString {
                             append("插件：").append(manifest.name)
@@ -88,9 +88,7 @@ internal class ExtensionPluginManagementPanel(
                         .setPositiveButton("关闭", null).show()
                 }
                 if (item.publisherTrusted) {
-                    if (!retiredStreamOnly) add(if (item.enabled) "停用插件" else "启用插件",
-                        if (item.enabled) com.rexmee.app.R.drawable.ms_radio_button_unchecked
-                        else com.rexmee.app.R.drawable.ms_check_circle) {
+                    if (!retiredStreamOnly) add(if (item.enabled) "停用插件" else "启用插件") {
                         try {
                             lifecycle.setEnabled(PluginFamily.EXTENSION, manifest.id, !item.enabled)
                             refresh()
@@ -98,7 +96,7 @@ internal class ExtensionPluginManagementPanel(
                             showError(e.message ?: "插件状态保存失败")
                         }
                     }
-                    add("撤销发布者信任", com.rexmee.app.R.drawable.ms_policy) {
+                    add("撤销发布者信任") {
                         RexMeeAlertBuilder(activity).setTitle("撤销发布者信任")
                             .setMessage("停用 " + manifest.name +
                                 " 并阻止其能力运行？保留当前和回退插件包、发布者记录与 RexMee 业务数据。" +
@@ -115,7 +113,7 @@ internal class ExtensionPluginManagementPanel(
                             }.show()
                     }
                 } else {
-                    add("重新授权发布者", com.rexmee.app.R.drawable.ms_policy) {
+                    add("重新授权发布者") {
                         RexMeeAlertBuilder(activity).setTitle("重新授权发布者")
                             .setMessage("仅为此插件重新信任当前已验签的发布者。" +
                                 "\n来源：" + item.installOrigin.displayName +
@@ -133,7 +131,7 @@ internal class ExtensionPluginManagementPanel(
                             }.show()
                     }
                 }
-                add("卸载插件", com.rexmee.app.R.drawable.ms_highlight_off) {
+                add("卸载插件") {
                     RexMeeAlertBuilder(activity).setTitle("卸载扩展插件")
                         .setMessage("卸载 " + manifest.name +
                             " 及本地规则与历史版本？不会清理 RexMee 电影、云盘文件、账号或来源插件。")
@@ -151,7 +149,7 @@ internal class ExtensionPluginManagementPanel(
                 if (previous != null) {
                     val sameVersion = previous == manifest.version
                     add(if (sameVersion) "恢复迁移前发行包 · v" + previous
-                        else "回退插件 · v" + previous, com.rexmee.app.R.drawable.ms_arrow_back) {
+                        else "回退插件 · v" + previous) {
                         RexMeeAlertBuilder(activity).setTitle(
                             if (sameVersion) "恢复迁移前发行包" else "回退扩展插件")
                             .setMessage(if (sameVersion)

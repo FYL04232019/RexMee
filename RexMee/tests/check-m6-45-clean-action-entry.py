@@ -21,9 +21,9 @@ assert 'add("整理", com.rexmee.app.R.drawable.ms_auto_mode)' in selected
 assert 'organizeSelectedResources()' in selected
 assert 'scanner.autoOrganizeSelected()' in wb
 assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
-assert 'option("自动整理电影（全库预览）", com.rexmee.app.R.drawable.ms_auto_mode) { previewAutoMovies() }' in more
-assert 'option("刷新当前目录", com.rexmee.app.R.drawable.ms_refresh) { scanCurrent() }' in more
-assert 'option("扫描全部（只读）", com.rexmee.app.R.drawable.ms_search) { scanBoth() }' in more
+assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in more
+assert 'option("刷新当前目录") { scanCurrent() }' in more
+assert 'option("扫描全部（只读）") { scanBoth() }' in more
 assert 'RexMeeDialogs.actions(activity, if (file == null) "整理 · 更多操作" else file.name, actions)' in more
 assert selected.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > selected.index('add("整理", com.rexmee.app.R.drawable.ms_auto_mode)')
 assert 'if (returner.canReturn(item))' in selected
@@ -46,6 +46,11 @@ assert 'setCanceledOnTouchOutside(true)' in sheet
 assert 'contentDescription = "关闭菜单"' in sheet
 assert 'setOnClickListener { dialog.dismiss() }' in sheet
 assert 'setGravity(Gravity.BOTTOM)' in sheet
+text_actions=sheets.split("fun actions(",1)[1].split("fun options(",1)[0]
+assert "icons = null" in text_actions and "selectedIndex = null" in text_actions
+assert "val drawable = icons?.get(i)" in sheet
+assert "gravity = Gravity.START or Gravity.CENTER_VERTICAL" in sheet
+assert "minimumHeight = dp(activity, 52)" in sheet
 assert 'onSelected(i)' in sheet
 assert 'R.drawable.ms_close' in sheet
 assert 'RexMeeDialogs.options(this,' in main

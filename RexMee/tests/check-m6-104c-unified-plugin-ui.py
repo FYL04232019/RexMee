@@ -31,12 +31,12 @@ overview = manager.split("private fun showUnifiedPluginOverview", 1)[1].split(
 assert "ms_more_horiz" not in manager
 assert 'setOnClickListener {' in overview
 assert 'RexMeeDialogs.actions(this@MainActivity, "插件管理",' in overview
-for label, icon, action in [
-    ("浏览插件目录", "folder", "openTrustedPluginCatalog"),
-    ("检查更新", "refresh", "checkTrustedCatalogUpdates"),
-    ("导入本地 .rxp", "add", "requestUnifiedPluginImport"),
+for label, action in [
+    ("浏览插件目录", "openTrustedPluginCatalog"),
+    ("检查更新", "checkTrustedCatalogUpdates"),
+    ("导入本地 .rxp", "requestUnifiedPluginImport"),
 ]:
-    assert f'RexMeeDialogs.Action("{label}", com.rexmee.app.R.drawable.ms_{icon}) {{' in overview
+    assert f'RexMeeDialogs.Action("{label}") {{' in overview
     assert f'{action}()' in overview
 assert "兼容索引实时读取原有插件" not in manager
 assert 'panel.addView(ui.caption(plugin.name + " · v"' not in manager
