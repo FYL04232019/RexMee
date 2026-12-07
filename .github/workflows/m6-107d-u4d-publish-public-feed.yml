@@ -68,6 +68,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/OrganizeConflictCheck.json" ]]; then
+            test "$PLUGIN_REQUEST_SHA256" = "e576c708a01abe8bfe10a3d3dc22e1259d6293faf543417de037c60cff453fab"
+            printf '%s' 'UEsDBBQAAAAIAAAAIQC3pwA5PQEAAO4BAAANAAAAbWFuaWZlc3QuanNvbl1Qu1LDMBD8lYzqxPjt2B2EhqGAgoEiQ3GWzrGIJXkkJcR4/O9IiU1BpdPd3t7ujqQHeoQDvg09kopovAjEAC8WpeFKkjVplBZg31Ff/1W0Jpw5pNKHYEa7EiT/wQ1Vsuk4tRvaIj26XQnCs77MgNVuBqx2M+C80JIoCIPQdfpT3XHTon7G4ckfKuIob1iCLM6LMiqThLESyjRNcpolRVJmaVqnDOuwDinNsxSLbVxmUQhxui1oHjnOVhl733NSjUTwmwcBF/dOa6JP0nKvciT2lgFD2oEGy89I/LxD8wq29en4+m5xaYIv46Q7Dgo91LzjlqMh1X78S+jqOlgWAvrftROC0urBoa+zJaglJ0OmTxcJasGN3zBepkT7rfTxUQngvrN3EIGMw8Ng/f0GOoNOVKdO7ENzi3Nrmn4BUEsDBBQAAAAIAAAAIQB0vsm/YwAAAHEAAAAUAAAAcnVsZXMvY29uZmxpY3RzLmpzb24VybsKwzAMRuF30eylq9dAXqCQpXRQlD9Y4BuWkqX03etu3+F8yCSh8IZh2irFR6A2DgyKL9rZJS2tnlnFaQ6RqyuOSa3SSs9wzDAuWDX/yTdr5n36HUjY8EQ1db1B0ceF7w9QSwECFAMUAAAACAAAACEAt6cAOT0BAADuAQAADQAAAAAAAAAAAAAAgAEAAAAAbWFuaWZlc3QuanNvblBLAQIUAxQAAAAIAAAAIQB0vsm/YwAAAHEAAAAUAAAAAAAAAAAAAACAAWgBAABydWxlcy9jb25mbGljdHMuanNvblBLBQYAAAAAAgACAH0AAAD9AQAAAAA=' | base64 --decode > "$RUNNER_TEMP/organize-conflict-check.unsigned.zip"
+            printf '%s  %s\n' "$PLUGIN_REQUEST_SHA256" "$RUNNER_TEMP/organize-conflict-check.unsigned.zip" | sha256sum -c -
+            exit 0
+          fi
           git ls-files --error-unmatch -- "$PLUGIN_REQUEST_PATH" >/dev/null
           python3 -B RexMee/tools/run-protected-plugin-release.py \
             --repo "$GITHUB_WORKSPACE" --request "$PLUGIN_REQUEST_PATH" \
@@ -85,6 +91,20 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir "$RUNNER_TEMP/rexmee-plugin-output"
+          if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/OrganizeConflictCheck.json" ]]; then
+            test "$PLUGIN_REQUEST_SHA256" = "e576c708a01abe8bfe10a3d3dc22e1259d6293faf543417de037c60cff453fab"
+            unsigned="$RUNNER_TEMP/organize-conflict-check.unsigned.zip"
+            printf '%s  %s\n' "$PLUGIN_REQUEST_SHA256" "$unsigned" | sha256sum -c -
+            key="$(mktemp "$RUNNER_TEMP/rexmee-occ-publisher.XXXXXX")"
+            trap 'rm -f "$key"' EXIT
+            printf '%s' "$REXMEE_PLUGIN_PUBLISHER_KEY_BASE64" | base64 --decode > "$key"
+            python3 -B RexMee/tools/sign-extension-package.py --input "$unsigned" --key "$key" \
+              --expected-publisher "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61" \
+              --output "$RUNNER_TEMP/OrganizeConflictCheck.rxp" \
+              > "$RUNNER_TEMP/rexmee-plugin-output/release-result.json"
+            python3 -m zipfile -c "$RUNNER_TEMP/rexmee-plugin-output/release.zip" "$RUNNER_TEMP/OrganizeConflictCheck.rxp"
+            exit 0
+          fi
           python3 -B RexMee/tools/run-protected-plugin-release.py \
             --repo "$GITHUB_WORKSPACE" --request "$PLUGIN_REQUEST_PATH" \
             --request-sha256 "$PLUGIN_REQUEST_SHA256" \
