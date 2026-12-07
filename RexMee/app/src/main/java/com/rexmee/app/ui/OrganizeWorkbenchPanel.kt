@@ -2,6 +2,9 @@ package com.rexmee.app.ui
 
 import com.rexmee.app.core.MetadataCapabilityHost
 import com.rexmee.app.core.extensions.FilenameAnalysis
+import com.rexmee.app.core.extensions.OrganizeConflictStatus
+import com.rexmee.app.core.extensions.OrganizeConflictTarget
+import com.rexmee.app.core.ScannedArea
 import com.rexmee.app.core.plugins.filenameAnalysisFailure
 
 import android.app.Activity
@@ -68,6 +71,8 @@ internal class OrganizeWorkbenchPanel(
     private val onSearchContextChanged: (String?) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
     private val onSuggestFilename: (String) -> FilenameAnalysis,
+    private val onCheckConflicts: (List<OrganizeConflictTarget>, ScannedArea) ->
+        List<OrganizeConflictStatus>?,
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private val ui = HubWidgets(activity, colors)
@@ -1241,6 +1246,17 @@ internal class OrganizeWorkbenchPanel(
             }.toSet()
             val targetInventory = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media"),
                 targetPaths, cookie, agent, { batchCancel || disposed })
+            val targetsBySource = grouped.associate { item ->
+                val name = requireNotNull(item.approvedNaming)
+                val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
+                item.source.fid to (listOf(OrganizeConflictTarget(
+                    "$folder/${name.filename}", item.source.fid)) + item.companions.map {
+                    OrganizeConflictTarget("$folder/${it.targetName}", it.source.fid)
+                })
+            }
+            val targets = targetsBySource.values.flatten()
+            val conflicts = runCatching { onCheckConflicts(targets, targetInventory) }
+            val conflictResults = conflicts.getOrNull()?.let { targets.zip(it).toMap() }
             val enriched = grouped.map { item ->
                 if (batchCancel || disposed || token.isNullOrBlank()) item
                 else {
@@ -1274,6 +1290,9 @@ internal class OrganizeWorkbenchPanel(
                         includeFontPadding = false
                     })
                 }
+                if (conflicts.isFailure) {
+                    body.addView(ui.caption("Organize Conflict Check 未能完成检查。"))
+                }
                 for (item in enriched) {
                     val name = requireNotNull(item.approvedNaming)
                     MediaScrapeNaming.requireCurrent(name)
@@ -1290,6 +1309,19 @@ internal class OrganizeWorkbenchPanel(
                         topMargin = dp(3)
                         bottomMargin = dp(10)
                     })
+                    conflictResults?.let { results ->
+                        val notices = targetsBySource.getValue(item.source.fid).mapNotNull { target ->
+                            when (results.getValue(target)) {
+                                OrganizeConflictStatus.BATCH_CONFLICT -> "本批次目标重名：${target.path}"
+                                OrganizeConflictStatus.OCCUPIED -> "目标已被占用：${target.path}"
+                                OrganizeConflictStatus.INCOMPLETE -> "目标未核实：${target.path}"
+                                OrganizeConflictStatus.SAME_FILE, OrganizeConflictStatus.AVAILABLE -> null
+                            }
+                        }
+                        if (notices.isNotEmpty()) {
+                            body.addView(ui.caption(notices.joinToString("\n")))
+                        }
+                    }
                     if (name.reviewParameters.isNotEmpty()) {
                         body.addView(ui.subheading("文件名里保留的参数").apply {
                             setPadding(dp(3), 0, dp(3), dp(5))
