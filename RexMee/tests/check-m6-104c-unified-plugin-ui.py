@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-104C: UI-ICON-01 card consistency, overflow operations, old state paths."""
+"""M6-104C: UI-ICON-01 card consistency, card operations, old state paths."""
 from pathlib import Path
 import re
 root = Path(__file__).resolve().parents[1]
@@ -13,7 +13,7 @@ standard = (root.parent / "docs/UI-ICON-SYSTEM.md").read_text()
 assert "Google Material Symbols Outlined" in standard and "48×48dp" in standard
 assert "fun pluginCard(" in hub
 card = hub.split("fun pluginCard(", 1)[1].split("fun backAction(", 1)[0]
-for token in ["panel()", "setOnClickListener { onActions() }", "R.drawable.ms_more_horiz",
+for token in ["panel()", "setOnClickListener { onActions() }",
               "px(48)", "px(24)", 'caption("v" + version)',
               '"已启用" else "未启用"', "colors.accent", "contentDescription"]:
     assert token in card, token
@@ -25,7 +25,12 @@ for token in ["showUnifiedPluginOverview(ui)", "showSitePluginManager(ui)",
               "pluginManager().previewInstall(it)",
               "pluginManager().install(proposal, approved = true,"]:
     assert token in manager, token
-assert manager.count('header.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz,') == 1
+assert "ms_more_horiz" not in card
+overview = manager.split("private fun showUnifiedPluginOverview", 1)[1].split(
+    "private fun ", 1)[0]
+assert "ms_more_horiz" not in manager
+assert 'setOnClickListener {' in overview
+assert 'RexMeeDialogs.options(this@MainActivity, "插件管理",' in overview
 assert '"浏览插件目录", "检查更新", "导入本地 .rxp"' in manager
 assert '1 -> checkTrustedCatalogUpdates()' in manager
 assert '2 -> requestUnifiedPluginImport()' in manager
@@ -61,6 +66,6 @@ assert int(next(line.split("=", 1)[1].strip() for line in gradle.splitlines() if
 assert 'versionName = "' in gradle
 assert "python3 tests/check-m6-104c-unified-plugin-ui.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow
-print("PASS M6-104C: compact Material plugin cards, one import, actual overflow actions, no redundant paragraphs")
+print("PASS M6-104C: compact Material plugin cards, one import, full-card actions, no redundant paragraphs")
 
 assert "capabilityDispatcher).show(" in manager

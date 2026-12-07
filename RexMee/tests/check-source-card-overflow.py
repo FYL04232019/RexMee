@@ -8,8 +8,8 @@ home=ui.split('private fun showSourceHome()')[1].split('private fun showAddSourc
 menu=ui.split('private fun showSourceActions(item: SourceHomeItem)')[1].split('private fun showSourcePluginManagement()')[0]
 assert 'val items = sourceHomeItems()' in home
 assert 'setOnClickListener { showSourceActions(item) }' in home
-assert 'com.rexmee.app.R.drawable.ms_more_horiz' in home
-assert 'showSourceActions(item)' in home
+assert 'ms_more_horiz' not in home
+assert home.count('showSourceActions(item)') == 1
 assert 'ms_chevron_right' not in home
 assert 'showSourceDetail(' not in ui
 assert 'activeSourceDetail' not in ui
@@ -29,4 +29,4 @@ assert 'confirmDelete(it)' in menu and 'showSourceAuthentication(' in menu
 assert 'RexMeeDialogs.options(this, item.name, labels.toTypedArray())' in menu
 assert 'python3 tests/check-source-card-overflow.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
-print("PASS source home card overflow replaces detail; all prior operations retained")
+print("PASS source card opens its action menu; prior operations retained")

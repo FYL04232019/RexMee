@@ -1470,10 +1470,6 @@ class MainActivity : Activity() {
                 registry.isEnabled(plugin.id) -> "已启用"
                 else -> "未启用"
             }))
-            row.addView(ui.iconAction(
-                com.rexmee.app.R.drawable.ms_more_horiz, "${item.name} · 更多操作") {
-                showSourceActions(item)
-            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(8) })
             panel.addView(row)
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
@@ -1489,7 +1485,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Direct source-card overflow: all old detail actions and plugin operations stay here. */
+    /** Actions for the selected source card. */
     private fun showSourceActions(item: SourceHomeItem) {
         val plugin = item.pluginId?.let { sitePluginStore.registry().find(it) }
         val labels = mutableListOf<String>()
@@ -1594,16 +1590,17 @@ class MainActivity : Activity() {
             content.addView(ui.subheading("旧版配置").apply { setPadding(0, dp(12), 0, dp(8)) })
             
             legacy.forEach { record ->
-                val panel = ui.panel()
-                val line = ui.row()
-                line.addView(ui.threadLabel(record.name), LinearLayout.LayoutParams(0, -2, 1f))
-                line.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz,
-                    record.name + " · 更多操作") {
-                    RexMeeDialogs.options(this, record.name, arrayOf("删除旧配置")) { _ ->
-                        confirmDelete(record)
+                val panel = ui.panel().apply {
+                    contentDescription = record.name + " · 旧版配置操作"
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        RexMeeDialogs.options(this@MainActivity, record.name, arrayOf("删除旧配置")) { _ ->
+                            confirmDelete(record)
+                        }
                     }
-                }, LinearLayout.LayoutParams(dp(48), dp(48)))
-                panel.addView(line)
+                    addView(ui.threadLabel(record.name))
+                }
                 content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
                     bottomMargin = dp(10)
                 })
@@ -1617,22 +1614,22 @@ class MainActivity : Activity() {
             sitePluginStore, drivePluginStore, extensionPackageStore
         ).snapshot()
         val entries = catalog.all()
-        val panel = ui.panel()
-        val header = ui.row()
-        header.addView(ui.subheading("全部插件 · " + entries.size),
-            LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz,
-            "插件管理操作") {
-            RexMeeDialogs.options(this, "插件管理",
-                arrayOf("浏览插件目录", "检查更新", "导入本地 .rxp")) { selected ->
-                when (selected) {
-                    0 -> openTrustedPluginCatalog()
-                    1 -> checkTrustedCatalogUpdates()
-                    2 -> requestUnifiedPluginImport()
+        val panel = ui.panel().apply {
+            contentDescription = "全部插件 · " + entries.size + " · 插件管理操作"
+            isClickable = true
+            isFocusable = true
+            addView(ui.subheading("全部插件 · " + entries.size))
+            setOnClickListener {
+                RexMeeDialogs.options(this@MainActivity, "插件管理",
+                    arrayOf("浏览插件目录", "检查更新", "导入本地 .rxp")) { selected ->
+                    when (selected) {
+                        0 -> openTrustedPluginCatalog()
+                        1 -> checkTrustedCatalogUpdates()
+                        2 -> requestUnifiedPluginImport()
+                    }
                 }
             }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        panel.addView(header)
+        }
         val families = listOf(
             com.rexmee.app.core.plugins.PluginFamily.SITE to "站点",
             com.rexmee.app.core.plugins.PluginFamily.DRIVE to "网盘",
@@ -2488,7 +2485,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** M6-104C: drive operations live in the same 3-dot menu as source cards. */
+    /** Drive plugin cards open their own action menus. */
     private fun showDrivePluginManager(ui: HubWidgets) {
         content.addView(ui.subheading("网盘插件"),
             LinearLayout.LayoutParams(-1, dp(48)))

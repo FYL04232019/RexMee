@@ -90,7 +90,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             setOnClickListener { onClick() }
         }
 
-    /** UI-ICON-01: consistent compact plugin row; body and 48dp overflow share one menu. */
+    /** The whole plugin card opens its actions. */
     fun pluginCard(
         name: String, version: String, enabled: Boolean, iconRes: Int,
         onActions: () -> Unit
@@ -118,9 +118,6 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         }
         line.addView(body, LinearLayout.LayoutParams(0, px(48), 1f))
         line.addView(pill(if (enabled) "已启用" else "未启用", enabled))
-        line.addView(iconAction(com.rexmee.app.R.drawable.ms_more_horiz,
-            name + " · 更多操作", onActions),
-            LinearLayout.LayoutParams(px(48), px(48)).apply { leftMargin = px(8) })
         card.addView(line)
         return card
     }
