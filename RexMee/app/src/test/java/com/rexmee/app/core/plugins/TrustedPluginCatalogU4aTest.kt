@@ -82,14 +82,14 @@ class TrustedPluginCatalogU4aTest {
         } finally { dir.deleteRecursively() }
     }
 
-    @Test fun approvedSevenEntriesHaveExactIdentityAndImmutableSourceUrls() {
+    @Test fun approvedEntriesHaveExactIdentityAndImmutableSourceUrls() {
         val catalog = catalog()
-        assertEquals(7, catalog.entries.size)
+        assertEquals(8, catalog.entries.size)
         assertEquals(2, catalog.entries.count { it.family == PluginFamily.SITE })
         assertEquals(1, catalog.entries.count { it.family == PluginFamily.DRIVE })
-        assertEquals(4, catalog.entries.count { it.family == PluginFamily.EXTENSION })
+        assertEquals(5, catalog.entries.count { it.family == PluginFamily.EXTENSION })
         assertEquals(2, catalog.entries.count { it.sample })
-        assertEquals(7, catalog.entries.map { it.registryKey }.distinct().size)
+        assertEquals(8, catalog.entries.map { it.registryKey }.distinct().size)
         val trustedPrefix =
             "https://raw.githubusercontent.com/FYL04232019/RexMee/" +
                 TrustedPluginCatalog.SNAPSHOT_COMMIT + "/plugins/"

@@ -51,7 +51,7 @@ class TrustedPluginCatalogU4bTest {
         assertEquals(listOf(wasm), result.localNewer)
         assertFalse(result.updates.contains(wasm))
         assertFalse(result.updates.contains(tmdb))
-        assertEquals(7, index.entries.size)
+        assertEquals(8, index.entries.size)
     }
 
     @Test fun exactPinnedOnlineArchiveUsesOriginalSignedPreviewWithoutEmbeddedFallback() {

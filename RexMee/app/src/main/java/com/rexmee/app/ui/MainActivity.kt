@@ -88,6 +88,9 @@ import com.rexmee.app.core.plugins.HostProviderPreferences
 import com.rexmee.app.core.plugins.HostProviderPreferenceBackend
 import com.rexmee.app.core.plugins.HostProviderSelectionStatus
 import com.rexmee.app.core.plugins.OrganizeFilenameSuggestions
+import com.rexmee.app.core.extensions.OrganizeConflictRules
+import com.rexmee.app.core.plugins.HostDispatchError
+import com.rexmee.app.core.plugins.HostDispatchException
 import com.rexmee.app.core.plugins.HostCapabilityRequest
 import com.rexmee.app.core.plugins.HostCapabilityInput
 import com.rexmee.app.core.plugins.HostPermission
@@ -3992,6 +3995,26 @@ class MainActivity : Activity() {
         workbench = OrganizeWorkbenchPanel(this, palette,
             onSuggestFilename = { name ->
                 filenameSuggestions.suggest(name, catalog.getOrThrow())
+            },
+            onCheckConflicts = check@{ targets, inventory ->
+                val ticket = try {
+                    capabilityDispatcher.begin(HostCapabilityRequest(
+                        capability = UnifiedPluginCapability(OrganizeConflictRules.CAPABILITY),
+                        providerKey = "extensions:" + OrganizeConflictRules.PLUGIN_ID,
+                        hostPermissions = setOf(HostPermission.LOCAL_ORGANIZE_RULES),
+                        userInitiated = true))
+                } catch (error: HostDispatchException) {
+                    if (error.code == HostDispatchError.NO_PROVIDER ||
+                        error.code == HostDispatchError.NOT_ENABLED) return@check null
+                    throw error
+                }
+                try {
+                    val results = extensionPackageStore.runOrganizeConflictCheck(
+                        targets, inventory, requireNotNull(ticket.packageEvidence))
+                    capabilityDispatcher.complete(ticket, results) { it.size == targets.size }
+                } finally {
+                    capabilityDispatcher.cancel(ticket)
+                }
             },
             onBusyChanged = loadingSink(),
             onPageChanged = { area ->

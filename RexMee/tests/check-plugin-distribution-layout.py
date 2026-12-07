@@ -15,6 +15,7 @@ expected = {
     "drives/Quark.rxp": (None, None),
     "metadata/TMDB.rxp": ("org.rexmee.tmdb", None),
     "metadata/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.5.0"),
+    "metadata/OrganizeConflictCheck.rxp": ("org.rexmee.organize-conflict-check", "1.0.0"),
     "samples/MediaIntelligenceDemo.rxp": ("org.rexmee.demo-media", "1.1.0"),
     "samples/WasmDemo.rxp": ("org.rexmee.wasm-demo", "1.1.0"),
 }

@@ -5,7 +5,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** U3: permissions are issued by RexMee host code, never loaded from a .rxp manifest. */
 enum class HostPermission {
     SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN,
-    METADATA_HOST_READ, LOCAL_FILENAME_RULES, SELECTED_MEDIA_READ, ISOLATED_WASM
+    METADATA_HOST_READ, LOCAL_FILENAME_RULES, LOCAL_ORGANIZE_RULES, SELECTED_MEDIA_READ, ISOLATED_WASM
 }
 
 enum class HostDispatchError {
@@ -43,6 +43,7 @@ object HostCapabilityPolicy {
         "media.filename.parse" to HostPermission.LOCAL_FILENAME_RULES,
         "media.naming.suggest" to HostPermission.LOCAL_FILENAME_RULES,
         "media.naming.plan" to HostPermission.LOCAL_FILENAME_RULES,
+        com.rexmee.app.core.extensions.OrganizeConflictRules.CAPABILITY to HostPermission.LOCAL_ORGANIZE_RULES,
         "compute.i32.binary" to HostPermission.ISOLATED_WASM
     )
 

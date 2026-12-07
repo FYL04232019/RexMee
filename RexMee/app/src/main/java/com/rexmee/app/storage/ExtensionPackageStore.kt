@@ -10,6 +10,10 @@ import com.rexmee.app.core.extensions.InspectedExtensionPackage
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
 import com.rexmee.app.core.extensions.MovieNamingRuleEngine
 import com.rexmee.app.core.ScrapeReadyMovieName
+import com.rexmee.app.core.ScannedArea
+import com.rexmee.app.core.extensions.OrganizeConflictRules
+import com.rexmee.app.core.extensions.OrganizeConflictStatus
+import com.rexmee.app.core.extensions.OrganizeConflictTarget
 import com.rexmee.app.core.plugins.HostCapabilityPolicy.RETIRED_STREAM_EXTENSION_ID
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.core.extensions.MediaStreamFacts
@@ -488,19 +492,28 @@ class ExtensionPackageStore(
             ExtensionMediaEngine.SUGGEST -> "suggestName"
             else -> throw IllegalArgumentException("扩展能力不支持执行")
         }
-        val (inspected, rules) = verifiedFilenameRules(id, capability, entry)
+        val (inspected, rules) = verifiedDeclarativeRules(id, capability, entry)
         return ExtensionMediaEngine.run(filename, rules, id, inspected.manifest.version, capability)
     }
 
     @Synchronized internal fun runMovieNaming(
         id: String, filename: String, title: String, year: Int, tmdbId: Int
     ): ScrapeReadyMovieName {
-        val (inspected, rules) = verifiedFilenameRules(id, MovieNamingRuleEngine.PLAN, "planMovieName")
+        val (inspected, rules) = verifiedDeclarativeRules(id, MovieNamingRuleEngine.PLAN, "planMovieName")
         return MovieNamingRuleEngine.plan(rules, filename, title, year, tmdbId)
             .copy(packageHash = inspected.packageSha256)
     }
 
-    private fun verifiedFilenameRules(id: String, capability: String, implementation: String):
+    @Synchronized internal fun runOrganizeConflictCheck(
+        targets: List<OrganizeConflictTarget>, inventory: ScannedArea, packageHash: String
+    ): List<OrganizeConflictStatus> {
+        val (inspected, rules) = verifiedDeclarativeRules(OrganizeConflictRules.PLUGIN_ID,
+            OrganizeConflictRules.CAPABILITY, OrganizeConflictRules.ENTRY)
+        require(inspected.packageSha256 == packageHash) { "插件内容发生变化" }
+        return OrganizeConflictRules.evaluate(rules, targets, inventory)
+    }
+
+    private fun verifiedDeclarativeRules(id: String, capability: String, implementation: String):
         Pair<InspectedExtensionPackage, String> {
         val state = readState(id) ?: throw IllegalArgumentException("扩展插件不存在")
         require(state.enabled && state.publisherTrusted) { "请先启用已授权的扩展插件" }
