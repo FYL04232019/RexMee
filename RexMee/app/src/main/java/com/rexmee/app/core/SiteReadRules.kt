@@ -18,7 +18,11 @@ data class SiteReadRules(
     val commandSelector: String,
     val replyWarning: String,
     val loginWarning: String,
-    val titleTextSelector: String? = null
+    val titleTextSelector: String? = null,
+    val threadQueryVariants: Set<String> = emptySet(),
+    val searchLoginSelector: String? = null,
+    val searchLoginPath: String? = null,
+    val searchEmptyText: String? = null
 ) {
     init {
         require(searchPath.matches(Regex("/[a-zA-Z0-9/_-]{1,100}(?:\\.[a-zA-Z0-9]{1,8})?"))) { "无效搜索路径" }
@@ -30,8 +34,19 @@ data class SiteReadRules(
             parts[0].matches(Regex("/[a-zA-Z0-9/_-]*")) &&
             (parts[1].isEmpty() || parts[1].matches(Regex("\\.[a-zA-Z0-9]{1,8}")))) { "无效帖子路径模板" }
         require(idAttribute.isEmpty() || idAttribute.matches(Regex("data-[a-z][a-z0-9-]{0,35}"))) { "帖子编号属性无效" }
+        require(threadQueryVariants.size <= 8 &&
+            threadQueryVariants.all { it.matches(Regex("[a-z][a-z0-9_]{0,23}=[a-zA-Z0-9_-]{1,32}")) }) {
+            "详情查询参数无效"
+        }
+        require((searchLoginSelector == null) == (searchLoginPath == null) &&
+            (searchLoginPath == null || searchLoginPath.matches(Regex("/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*")))) {
+            "搜索登录路径无效"
+        }
+        require(searchEmptyText == null || searchEmptyText.length in 2..70 &&
+            searchEmptyText.none(Char::isISOControl)) { "搜索空结果提示无效" }
         listOf(listSelector, rowSelector, titleLinkSelector, tagSelector, authorSelector,
-            firstPostSelector, warningSelector, linkSelector, commandSelector).forEach { selector ->
+            firstPostSelector, warningSelector, linkSelector, commandSelector,
+            searchLoginSelector).filterNotNull().forEach { selector ->
             require(selector.length in 1..220 && selector.none { it.isISOControl() || it == '`' || it == '\\' } &&
                 !Regex("(?i)\\b(script|input|textarea|iframe|form|select|style|object|embed)\\b").containsMatchIn(selector)) {
                 "解析选择器无效或涉及表单/脚本"
@@ -49,19 +64,27 @@ data class SiteReadRules(
     }
 
     fun threadUrl(base: String, id: String): String {
-        require(id.matches(Regex("[1-9][0-9]{0,11}"))) { "帖子编号无效" }
-        return base.trimEnd('/') + threadPathTemplate.replace("{id}", id)
+        val number = id.substringBefore('~')
+        val query = id.substringAfter('~', "")
+        require(number.matches(Regex("[1-9][0-9]{0,11}")) &&
+            (id == number || query in threadQueryVariants)) { "帖子编号无效" }
+        val path = base.trimEnd('/') + threadPathTemplate.replace("{id}", number)
+        return if (query.isEmpty()) path else "$path?$query"
     }
     fun threadId(base: String, raw: String?): String? {
         val uri = try { URI(raw ?: return null) } catch (_: Exception) { return null }
         val origin = SitePluginSpec.validHttps(base)
         if (!uri.scheme.equals("https", true) || !uri.host.equals(origin.host, true) ||
-            uri.port != -1 || uri.userInfo != null || uri.rawQuery != null || uri.rawFragment != null) return null
+            uri.port != -1 || uri.userInfo != null || uri.rawFragment != null) return null
         val pieces = threadPathTemplate.split("{id}")
         val path = uri.path ?: return null
         if (!path.startsWith(pieces[0]) || !path.endsWith(pieces[1])) return null
-        val id = path.removePrefix(pieces[0]).removeSuffix(pieces[1])
-        return id.takeIf { it.matches(Regex("[1-9][0-9]{0,11}")) && threadUrl(base, it) == raw }
+        val number = path.removePrefix(pieces[0]).removeSuffix(pieces[1])
+        if (!number.matches(Regex("[1-9][0-9]{0,11}"))) return null
+        val query = uri.rawQuery
+        if (query != null && query !in threadQueryVariants) return null
+        val id = if (query == null) number else "$number~$query"
+        return id.takeIf { threadUrl(base, it) == raw }
     }
     fun validatedThreadUrl(base: String, id: String, raw: String): String {
         val expected = threadUrl(base, id)
@@ -93,6 +116,10 @@ data class SiteReadRules(
         append('"')
     }
 
+    private fun threadQueriesJs(): String =
+        (listOf("") + threadQueryVariants.map { "?$it" })
+            .joinToString(prefix = "[", postfix = "]", transform = ::js)
+
     fun searchScript(base: String): String {
         val origin = base.trimEnd('/')
         return """
@@ -101,6 +128,12 @@ data class SiteReadRules(
           if (location.origin !== ${js(origin)} || location.pathname !== ${js(searchPath)})
             return JSON.stringify({state:'UNRECOGNIZED',items:[]});
           try {
+            const loginSelector = ${js(searchLoginSelector.orEmpty())};
+            if (loginSelector && Array.from(document.querySelectorAll(loginSelector)).some(el => {
+              const css = window.getComputedStyle(el);
+              return el.getClientRects().length > 0 && css.display !== 'none' &&
+                css.visibility !== 'hidden' && (el.innerText || '').includes(${js(loginWarning)});
+            })) return JSON.stringify({state:'LOGIN_REQUIRED',items:[]});
             const list = document.querySelector(${js(listSelector)});
             if (!list) return JSON.stringify({state:'UNRECOGNIZED',items:[]});
             const items = Array.from(list.querySelectorAll(${js(rowSelector)})).slice(0,50).map(function(row){
@@ -112,7 +145,7 @@ data class SiteReadRules(
               const suffix = ${js(threadPathTemplate.substringAfter("{id}"))};
               let parsed;
               try { parsed = new URL(href); } catch(_) { return null; }
-              if (parsed.origin !== ${js(origin)} || parsed.search || parsed.hash ||
+              if (parsed.origin !== ${js(origin)} || !${threadQueriesJs()}.includes(parsed.search) || parsed.hash ||
                   !parsed.pathname.startsWith(prefix) || !parsed.pathname.endsWith(suffix)) return null;
               const fromPath = parsed.pathname.slice(prefix.length,
                 parsed.pathname.length - suffix.length);
@@ -124,10 +157,12 @@ data class SiteReadRules(
                 return (a.textContent || '').trim();
               }).filter(Boolean).slice(0,12);
               const author = row.querySelector(${js(authorSelector)});
-              return {id:id,title:title,url:href,tags:tags,
+              return {id:parsed.search ? id+'~'+parsed.search.slice(1) : id,title:title,url:href,tags:tags,
                 author:((author && author.textContent) || '').trim().replace(/\s+/g,' ').slice(0,40)};
             }).filter(Boolean);
-            return JSON.stringify({state:'RESULTS',items:items});
+            const emptyText = ${js(searchEmptyText.orEmpty())};
+            const empty = items.length === 0 && emptyText && (list.innerText || '').includes(emptyText);
+            return JSON.stringify({state:empty ? 'EMPTY' : 'RESULTS',items:items});
           } catch(e) { return JSON.stringify({state:'UNRECOGNIZED',items:[]}); }
         })();
         """.trimIndent()
@@ -142,7 +177,7 @@ data class SiteReadRules(
         (function() {
           'use strict';
           const path = location.pathname;
-          if (location.origin !== ${js(origin)} || location.search || location.hash ||
+          if (location.origin !== ${js(origin)} || !${threadQueriesJs()}.includes(location.search || '') || location.hash ||
               !path.startsWith(${js(prefix)}) || !path.endsWith(${js(suffix)}))
             return JSON.stringify({state:'UNRECOGNIZED'});
           const id = path.slice(${prefix.length}, path.length-${suffix.length});
@@ -176,7 +211,8 @@ data class SiteReadRules(
         (function() {
           'use strict';
           const path = location.pathname;
-          if (location.origin !== ${js(origin)} || !path.startsWith(${js(prefix)}) ||
+          if (location.origin !== ${js(origin)} || !${threadQueriesJs()}.includes(location.search || '') ||
+              location.hash || !path.startsWith(${js(prefix)}) ||
               !path.endsWith(${js(suffix)}))
             return JSON.stringify({state:'UNRECOGNIZED',links:[],shareTexts:[]});
           const id = path.slice(${prefix.length}, path.length-${suffix.length});

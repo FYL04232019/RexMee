@@ -9,14 +9,14 @@ form=(r/'app/src/main/java/com/rexmee/app/core/SiteSearchFormRules.kt').read_tex
 store=(r/'app/src/main/java/com/rexmee/app/storage/SitePluginStore.kt').read_text()
 ui=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 life=(r/'app/src/main/java/com/rexmee/app/core/SitePluginLifecycle.kt').read_text()
-assert 'version in 1..6' in store and 'searchFormRules' in store
+assert 'version in 1..7' in store and 'searchFormRules' in store
 assert 'searchFormRules' in spec and 'searchUrlTemplate == null' in spec
 assert 'searchFormRules == next.searchFormRules' in life
 assert 'fromPath' in source and 'parsed.origin !==' in source
 assert 'row.matches' in source and 'id !== fromPath' in source
-assert 'location.pathname !==' in form and 'button.click()' in form
+assert 'location.pathname !==' in form and 'buttons[0].click()' in form
 assert 'buttonText' in form and 'FORM_NOT_FOUND' in form
-assert 'form.searchScript(spec.baseUrl, siteQuery)' in ui and 'requireItems = true' in ui
+assert 'form.searchScript(spec.baseUrl, siteQuery, threadReadRules)' in ui and 'requireItems = true' in ui
 assert 'sitePluginRuntime.isCurrent(searchTicket)' in ui
 with zipfile.ZipFile(r/'examples/filmy-hub-catalog-v4.rexplugin') as z:
  assert z.namelist()==['manifest.json']

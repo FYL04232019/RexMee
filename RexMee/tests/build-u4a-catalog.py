@@ -73,7 +73,7 @@ def build() -> bytes:
             capabilities = [{"id": "drive.website.login", "apiVersion": 1}]
             declared_permissions = {}
         else:
-            assert manifest["schemaVersion"] in range(1, 7)
+            assert manifest["schemaVersion"] in range(1, 8)
             fingerprint = None
             host_api = {"min": 1, "max": 1}
             capabilities = [{"id": SITE_CAPABILITIES[c], "apiVersion": 1}

@@ -38,7 +38,7 @@ object PluginPackageFormat {
                 PluginPackageFamily.LEGACY_DRIVE
             }
             else -> {
-                require(json.getInt("schemaVersion") in 1..6) { "站点协议不支持" }
+                require(json.getInt("schemaVersion") in 1..7) { "站点协议不支持" }
                 PluginPackageFamily.LEGACY_SITE
             }
         }

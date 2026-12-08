@@ -7,7 +7,7 @@ st=(r/'app/src/main/java/com/rexmee/app/storage/SitePluginStore.kt').read_text()
 ui=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 life=(r/'app/src/main/java/com/rexmee/app/core/SitePluginLifecycle.kt').read_text()
 spec=(r/'app/src/main/java/com/rexmee/app/core/SitePlugins.kt').read_text()
-assert 'version in 1..6' in st and 'replacesPluginIds' in st
+assert 'version in 1..7' in st and 'replacesPluginIds' in st
 assert 'readBounded(stream, 128 * 1024)' in st
 assert 'preview(stream: InputStream)' in st
 assert 'approvedAdditions' in st and 'approvedReplacements' in st

@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 230
-        versionName = "0.7.81-m6-132-website-toolbar"
+        versionCode = 231
+        versionName = "0.7.82-m6-133-filmy-search"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -47,7 +47,7 @@ data class SiteTabbedShares(
     fun snapshotJs(base: String, read: SiteReadRules, id: String): String = """
         (function(){
           'use strict';
-          if(location.origin !== ${js(base.trimEnd('/'))} || location.pathname !== ${js(read.threadUrl(base,id).removePrefix(base.trimEnd('/')))} || location.search || location.hash)
+          if(location.origin !== ${js(base.trimEnd('/'))} || location.pathname + (location.search || '') !== ${js(read.threadUrl(base,id).removePrefix(base.trimEnd('/')))} || location.hash)
             return JSON.stringify({state:'WRONG_PAGE'});
           try {
             const tabs = Array.from(document.querySelectorAll(${js(tabSelector)})).slice(0,9);
@@ -80,7 +80,7 @@ data class SiteTabbedShares(
         return """
         (function(){
           'use strict';
-          if(location.origin !== ${js(base.trimEnd('/'))} || location.pathname !== ${js(read.threadUrl(base,id).removePrefix(base.trimEnd('/')))} || location.search || location.hash)
+          if(location.origin !== ${js(base.trimEnd('/'))} || location.pathname + (location.search || '') !== ${js(read.threadUrl(base,id).removePrefix(base.trimEnd('/')))} || location.hash)
             return JSON.stringify({state:'WRONG_PAGE'});
           try {
             const tabs=Array.from(document.querySelectorAll(${js(tabSelector)}));
