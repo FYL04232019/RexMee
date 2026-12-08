@@ -17,7 +17,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -115,10 +114,10 @@ internal class SourceAuthDialog(private val activity: Activity) {
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(dp(7), 0, 0, 0)
         }
+        tools.addView(address, LinearLayout.LayoutParams(0, dp(40), 1f))
         for (button in listOf(back, forward, reload)) {
             tools.addView(button, LinearLayout.LayoutParams(dp(43), dp(40)))
         }
-        tools.addView(address, LinearLayout.LayoutParams(0, dp(40), 1f))
         content.addView(tools, LinearLayout.LayoutParams(-1, dp(42)))
 
         val progress = ProgressBar(
@@ -174,17 +173,19 @@ internal class SourceAuthDialog(private val activity: Activity) {
         // WebView fills remaining dialog height; no fixed 410dp browsing window.
         content.addView(site, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val footer = RexMeeActionRow(activity).apply {
-            gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+        if (onContinue != null) {
+            val footer = RexMeeActionRow(activity).apply {
+                gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+            }
+            val retry = flatActionButton(activity, "完成并重试", colors.buttonText, colors.accent) {
+                CookieManager.getInstance().flush()
+                dialog.dismiss()
+                // Explicitly retry the original operation without assuming login succeeded.
+                if (!activity.isFinishing && !activity.isDestroyed) onContinue()
+            }
+            footer.addView(retry, LinearLayout.LayoutParams(-2, dp(52)))
+            content.addView(footer, LinearLayout.LayoutParams(-1, dp(58)))
         }
-        val cancel = flatActionButton(activity, "取消",
-            colors.text, colors.subtle) {}
-        val done = flatActionButton(activity,
-            if (onContinue == null) "完成" else "完成并重试",
-            colors.buttonText, colors.accent) {}
-        footer.addView(cancel, LinearLayout.LayoutParams(-2, dp(52)))
-        footer.addView(done, LinearLayout.LayoutParams(-2, dp(52)))
-        content.addView(footer, LinearLayout.LayoutParams(-1, dp(58)))
 
         fun updateControls() {
             if (closed) return
@@ -197,13 +198,6 @@ internal class SourceAuthDialog(private val activity: Activity) {
         back.setOnClickListener { if (site.canGoBack()) site.goBack() }
         forward.setOnClickListener { if (site.canGoForward()) site.goForward() }
         reload.setOnClickListener { if (!closed) site.reload() }
-        cancel.setOnClickListener { dialog.dismiss() }
-        done.setOnClickListener {
-            CookieManager.getInstance().flush()
-            dialog.dismiss()
-            // User-requested retry is not evidence that the login succeeded.
-            if (!activity.isFinishing && !activity.isDestroyed) onContinue?.invoke()
-        }
         dialog.setOnKeyListener(DialogInterface.OnKeyListener { _, code, event ->
             if (code == KeyEvent.KEYCODE_BACK && site.canGoBack()) {
                 if (event.action == KeyEvent.ACTION_UP) site.goBack()

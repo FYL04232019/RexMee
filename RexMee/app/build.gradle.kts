@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 229
-        versionName = "0.7.80-m6-131-sheet-actions"
+        versionCode = 230
+        versionName = "0.7.81-m6-132-website-toolbar"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
