@@ -19,6 +19,7 @@ import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.Animation
 import android.view.animation.AnimationUtils
 import android.widget.FrameLayout
@@ -246,7 +247,22 @@ internal object RexMeeDialogs {
             }
         }
         val handle = View(activity).apply {
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            contentDescription = "收起弹层"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.isDismissable = true
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS)
+                }
+
+                override fun performAccessibilityAction(host: View, action: Int, args: android.os.Bundle?): Boolean {
+                    if (action != AccessibilityNodeInfo.ACTION_DISMISS)
+                        return super.performAccessibilityAction(host, action, args)
+                    dialog.cancel()
+                    return true
+                }
+            }
             background = roundedFill(activity, colors.secondaryText, 2f)
             alpha = 0.38f
         }

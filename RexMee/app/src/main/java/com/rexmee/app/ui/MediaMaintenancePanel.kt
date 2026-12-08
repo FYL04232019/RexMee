@@ -565,7 +565,6 @@ internal class MediaMaintenancePanel(
                     "仍有未决操作，禁止重复执行"
                 else "本次操作未完成")
             .setMessage(result.message)
-            .setPositiveButton("确定", null)
             .show()
     }
 

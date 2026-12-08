@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """M6-45: hide legacy manual organizer and remove duplicate sheet cancellation."""
+import re
 from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 ui=r/"app/src/main/java/com/rexmee/app/ui"
@@ -57,6 +58,14 @@ assert "gravity = Gravity.START or Gravity.CENTER_VERTICAL" in sheet
 assert "minimumHeight = dp(activity, 52)" in sheet
 assert 'onSelected(i)' in sheet
 assert 'R.drawable.ms_close' not in sheet
+assert "AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS" in sheet
+dismiss_button = re.compile(
+    r'\.set(?:Positive|Negative|Neutral)Button\("(?:关闭|确定|知道了|完成|返回)", null\)')
+for source in ui.glob("*.kt"):
+    assert not dismiss_button.search(source.read_text()), source.name
+assert '.setOnDismissListener { RexMeeDiagnostics.markCrashSeen() }' in main
+assert '.setMessage(report).setOnDismissListener {' in wb
+assert 'setPositiveButton("再次只读核实")' in wb
 assert 'RexMeeDialogs.options(this,' in main
 assert 'fun toggleSelectAllCurrent()' in scanner
 

@@ -625,7 +625,7 @@ internal class OrganizeWorkbenchPanel(
         if (hasPending()) {
             RexMeeAlertBuilder(activity).setTitle("清理空目录")
                 .setMessage("存在待核实网盘操作，请先核实。")
-                .setPositiveButton("确定", null).show()
+                .show()
             return
         }
         batchBusy = true
@@ -653,11 +653,11 @@ internal class OrganizeWorkbenchPanel(
                         .setTitle("检查失败")
                         .setMessage("Media 完整扫描或目录校验失败：" + area.message +
                             "。未执行任何删除。")
-                        .setPositiveButton("确定", null).show()
+                        .show()
                     review.candidates.isEmpty() -> RexMeeAlertBuilder(activity)
                         .setTitle("清理空目录")
                         .setMessage("没有需要清理的空目录。")
-                        .setPositiveButton("确定", null).show()
+                        .show()
                     else -> showEmptyFolderReview(review)
                 }
             }
@@ -762,7 +762,7 @@ internal class OrganizeWorkbenchPanel(
                     .setMessage("已核实清理 " + outcome.cleared + " 个；跳过 " +
                         outcome.skipped + " 个。\n" + outcome.message +
                         "\nMedia 正在重新扫描，请核对实际目录。")
-                    .setPositiveButton("确定", null).show()
+                    .show()
             }
         }.start()
     }
@@ -786,7 +786,7 @@ internal class OrganizeWorkbenchPanel(
                 hideBatchProgress()
                 RexMeeAlertBuilder(activity).setTitle("空目录清理 · 只读核实")
                     .setMessage(outcome.message)
-                    .setPositiveButton("确定", null).show()
+                    .show()
             }
         }.start()
     }
@@ -840,7 +840,7 @@ internal class OrganizeWorkbenchPanel(
                         hideBatchProgress()
                         RexMeeAlertBuilder(activity).setTitle("预览失败")
                             .setMessage(e.message ?: "扫描或元数据异常")
-                            .setPositiveButton("确定", null).show()
+                            .show()
                     }
                 }
                 return@Thread
@@ -859,7 +859,7 @@ internal class OrganizeWorkbenchPanel(
                 hideBatchProgress()
                 if (batchCancel) {
                     RexMeeAlertBuilder(activity).setTitle("预览已取消")
-                        .setPositiveButton("确定", null).show()
+                        .show()
                     return@runOnUiThread
                 }
                 showAutoPosterConfirmation(preview, selectedTargets != null, token,
@@ -1053,7 +1053,7 @@ internal class OrganizeWorkbenchPanel(
         if (hasPending()) {
             RexMeeAlertBuilder(activity).setTitle("暂不能补全")
                 .setMessage("仍存在未决云端操作，先完成核实或人工审核。")
-                .setPositiveButton("确定", null).show()
+                .show()
             return
         }
         batchBusy = true
@@ -1133,7 +1133,7 @@ internal class OrganizeWorkbenchPanel(
                 }, onFailure = { error ->
                     RexMeeAlertBuilder(activity).setTitle("无法生成补全计划")
                         .setMessage(error.message ?: "未完成安全核实")
-                        .setPositiveButton("确定", null).show()
+                        .show()
                 })
             }
         }.start()
@@ -1183,7 +1183,7 @@ internal class OrganizeWorkbenchPanel(
                         if (result.stoppedReason != null)
                             append("\n\n原因：" + result.stoppedReason)
                     })
-                    .setPositiveButton("确定", null).show()
+                    .show()
             }
         }.start()
     }
@@ -1241,7 +1241,7 @@ internal class OrganizeWorkbenchPanel(
                     hideBatchProgress()
                     if (!batchCancel) RexMeeAlertBuilder(activity).setTitle("规范命名不可用")
                         .setMessage(e.message ?: "请启用并更新 Media Intelligence")
-                        .setPositiveButton("确定", null).show()
+                        .show()
                 }
                 return@Thread
             }
@@ -1543,7 +1543,7 @@ internal class OrganizeWorkbenchPanel(
                                 .setMessage("确认后发生本机异常；请核实当前云端状态。" +
                                     "\n错误：" + e.javaClass.simpleName + " · " +
                                     (e.message ?: "未知 UI 异常"))
-                                .setPositiveButton("确定", null).show()
+                                .show()
                         }
                     }.create().also { dialog ->
                         dialog.setOnDismissListener {
@@ -1577,7 +1577,7 @@ internal class OrganizeWorkbenchPanel(
                         .setMessage("审核界面未能显示；没有由该界面发起网盘写入。" +
                             "\n错误：" + e.javaClass.simpleName + " · " +
                             (e.message ?: "无法生成审核内容"))
-                        .setPositiveButton("确定", null).show()
+                        .show()
                 }
             }
         }.start()
@@ -1590,7 +1590,7 @@ internal class OrganizeWorkbenchPanel(
             RexMeeDiagnostics.record("organize", "blocked-by-pending")
             RexMeeAlertBuilder(activity).setTitle("整理未执行")
                 .setMessage("有未决云端操作，需先核实")
-                .setPositiveButton("确定", null).show()
+                .show()
             return
         }
         batchCancel = false
@@ -1636,7 +1636,7 @@ internal class OrganizeWorkbenchPanel(
                         MediaResultFormatter.hasIssue(details) -> "整理完成 · 部分待补全"
                         else -> "整理完成"
                     })
-                    .setMessage(report).setPositiveButton("确定") { _, _ ->
+                    .setMessage(report).setOnDismissListener {
                         if (!disposed && !atHome && operation == Operation.NONE)
                             scanner.openCurrentFolder()
                     }.show()
@@ -1656,7 +1656,7 @@ internal class OrganizeWorkbenchPanel(
         RexMeeAlertBuilder(activity).setTitle(file.name)
             .setMessage((if (file.folder) "文件夹" else "文件") +
                 "\n路径：" + file.path + "\nFID：" + file.fid)
-            .setPositiveButton("确定", null).show()
+            .show()
     }
 
     private fun selectAndOpen(file: ScannedCloudItem, next: Operation) {
@@ -1744,7 +1744,7 @@ internal class OrganizeWorkbenchPanel(
                 hideBatchProgress()
                 val dialog = RexMeeAlertBuilder(activity).setTitle(
                     if (result.verified) "图片洗版已核实" else "图片洗版待核实")
-                    .setMessage(result.message).setNegativeButton("关闭", null)
+                    .setMessage(result.message)
                 if (!result.verified) {
                     dialog.setPositiveButton("确认继续洗版") { _, _ ->
                         continueSidecarReplacement()
@@ -1752,7 +1752,7 @@ internal class OrganizeWorkbenchPanel(
                     dialog.setNeutralButton("放弃尚未写入的洗版") { _, _ ->
                         abandonUnstartedSidecarReplacement()
                     }
-                } else dialog.setPositiveButton("确定", null)
+                }
                 dialog.show()
             }
         }.start()
@@ -1796,7 +1796,7 @@ internal class OrganizeWorkbenchPanel(
                 if (outcome.verified) invalidateAfterCloudAction()
                 RexMeeAlertBuilder(activity).setTitle(
                     if (outcome.verified) "图片洗版记录已核实" else "图片洗版仍待核实")
-                    .setMessage(outcome.message).setPositiveButton("确定", null).show()
+                    .setMessage(outcome.message).show()
             }
         }.start()
     }
@@ -1821,17 +1821,16 @@ internal class OrganizeWorkbenchPanel(
                 val dialog = RexMeeAlertBuilder(activity).setTitle(
                     if (result.verified) "刮削文件已核实" else "刮削上传仍待核实")
                     .setMessage(result.message)
-                    .setNegativeButton("关闭", null)
                 if (!result.verified &&
                     QuarkScrapeAssetUploader.hasManuallyReviewable(ctx)) {
                     dialog.setNeutralButton("人工审核记录") { _, _ ->
                         inspectAbandonLegacyUpload()
                     }
                 }
-                dialog.setPositiveButton(
-                    if (result.verified) "确定" else "再次只读核实") { _, _ ->
-                    if (!result.verified) recoverScrapeUpload()
-                }.show()
+                if (!result.verified) {
+                    dialog.setPositiveButton("再次只读核实") { _, _ -> recoverScrapeUpload() }
+                }
+                dialog.show()
             }
         }.start()
     }
@@ -1844,7 +1843,7 @@ internal class OrganizeWorkbenchPanel(
         if (!QuarkScrapeAssetUploader.hasManuallyReviewable(activity.applicationContext)) {
             RexMeeAlertBuilder(activity).setTitle("审核条件未满足")
                 .setMessage("未决记录状态已变化或尚未达到人工审核条件。请重新只读核实。")
-                .setPositiveButton("确定", null).show()
+                .show()
             return
         }
         batchBusy = true
@@ -1865,12 +1864,12 @@ internal class OrganizeWorkbenchPanel(
                 val dialog = RexMeeAlertBuilder(activity)
                     .setTitle(if (review.eligible) "放弃未决上传记录？" else "暂不能解除未决记录")
                     .setMessage(review.message)
-                    .setNegativeButton("取消", null)
                 if (review.eligible) {
+                    dialog.setNegativeButton("取消", null)
                     dialog.setPositiveButton("确认放弃记录") { _, _ ->
                         approveAbandonLegacyUpload(review.fingerprint)
                     }
-                } else dialog.setPositiveButton("确定", null)
+                }
                 dialog.show()
             }
         }.start()
@@ -1898,7 +1897,7 @@ internal class OrganizeWorkbenchPanel(
                 RexMeeAlertBuilder(activity).setTitle(
                     if (result.verified) "旧记录已审核解除" else "旧记录继续保留")
                     .setMessage(result.message)
-                    .setPositiveButton("确定", null).show()
+                    .show()
             }
         }.start()
     }

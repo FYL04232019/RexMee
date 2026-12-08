@@ -548,7 +548,7 @@ internal class QuarkNativeBrowserPanel(
                     .setMessage("文件大小：" + fileSize(entry.sizeBytes) +
                         (date(entry.updatedAtMillis)?.let { "\n更新时间：" + it } ?: "") +
                         "\n只读网盘浏览；不会保存完整视频或执行转存。")
-                dialog.setPositiveButton("关闭", null).show()
+                dialog.show()
             }
         }
         items.addView(row, LinearLayout.LayoutParams(-1, -2))

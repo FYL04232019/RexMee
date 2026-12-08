@@ -37,7 +37,6 @@ internal class TmdbSettingsDialog(
         val dialog = RexMeeAlertBuilder(activity)
             .setTitle("TMDB 数据源")
             .setView(body)
-            .setNegativeButton("关闭", null)
             .create()
         fun action(label: String, run: () -> Unit) {
             body.addView(ui.action(label) { dialog.dismiss(); run() },
@@ -106,7 +105,7 @@ internal class TmdbSettingsDialog(
                 } catch (_: Exception) {
                     RexMeeAlertBuilder(activity).setTitle("清除失败")
                         .setMessage("无法清除本机令牌，请重试。")
-                        .setPositiveButton("关闭", null).show()
+                        .show()
                 }
             }.show()
     }
@@ -116,7 +115,7 @@ internal class TmdbSettingsDialog(
         catch (_: Exception) {
             RexMeeAlertBuilder(activity).setTitle("TMDB 连接测试")
                 .setMessage("无法读取已保存的令牌，请重新配置。")
-                .setPositiveButton("关闭", null).show()
+                .show()
             return
         }
         val spinner = inlineLoadingSpinner(activity, colors)
@@ -135,7 +134,6 @@ internal class TmdbSettingsDialog(
         val dialog = RexMeeAlertBuilder(activity)
             .setTitle("TMDB 连接测试")
             .setView(spinnerHolder)
-            .setNegativeButton("关闭", null)
             .create()
         dialog.show()
         Thread {

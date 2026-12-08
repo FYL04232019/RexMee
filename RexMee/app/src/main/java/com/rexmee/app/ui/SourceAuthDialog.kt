@@ -47,7 +47,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
             origin.port != -1 || origin.userInfo != null) {
             RexMeeAlertBuilder(activity)
                 .setMessage("来源 HTTPS 地址无效，不能启动站点认证")
-                .setPositiveButton("知道了", null).show()
+                .show()
             return
         }
 
@@ -71,7 +71,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         if (quarkDesktopOnly && desktopUa == null) {
             RexMeeAlertBuilder(activity)
                 .setMessage("当前 WebView 不支持电脑版浏览器标识，已阻止打开夸克，不会自动切换手机版。")
-                .setPositiveButton("知道了", null).show()
+                .show()
             return
         }
         var closed = false
