@@ -23,6 +23,12 @@ assert "nextPage = page + 1" in cursor and "hasMore = response.hasMore" in curso
 assert "browsedPaths" in scanner and "listedPaths = completed" in pager
 assert "recursive = false" in pager
 assert "fun scanBothAreas() { start(ScanScope.BOTH) }" in ui
+main = read("ui/MainActivity.kt")
+assert 'RexMeeDialogs.options(this, "接入的网盘"' in main
+assert 'if (drives.size < 2)' in main
+assert 'selectedIndex = drives.indexOf(current)' in main
+assert 'readFolder = currentDrive.readFolder' in main
+assert 'reader = readFolder' in ui
 assert "QuarkDualLibraryScanner.scanSelected(scope" in ui
 assert "browseFirstPage(" not in scanner and "fun browseFolder(" not in scanner
 assert "QuarkDriveBrowser.listFolder(" not in ui and "QuarkDriveBrowser.listFolder(" not in picker

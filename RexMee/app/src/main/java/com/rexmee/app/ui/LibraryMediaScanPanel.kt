@@ -39,6 +39,7 @@ internal class LibraryMediaScanPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
+    private val readFolder: (String, Int, String?, String?) -> com.rexmee.app.core.QuarkDrivePage,
     private val onScan: (DualScanResult) -> Unit = {},
     private val onMediaAreaScanned: (ScannedArea) -> Unit = {},
     private val onLibraryFileTap: (ScannedCloudItem) -> Unit = {},
@@ -469,12 +470,12 @@ internal class LibraryMediaScanPanel(
             val scanned = if (folderRead) {
                 val listing = pagers.getValue(requestedArea).load(requestedPath,
                     cookie, ua, { disposed || ticket != generation },
-                    refresh = refreshFolder, all = selectAllAfter)
+                    refresh = refreshFolder, all = selectAllAfter, reader = readFolder)
                 DualScanResult(if (requestedArea == "Library") listing else notScanned("Library"),
                     if (requestedArea == "Media") listing else notScanned("Media"), false)
             } else QuarkDualLibraryScanner.scanSelected(scope, cookie, ua,
                 { disposed || ticket != generation },
-                { _ -> /* Scanning stays silent. */ })
+                { _ -> /* Scanning stays silent. */ }, reader = readFolder)
             activity.runOnUiThread {
                 if (disposed || ticket != generation ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread
@@ -511,7 +512,12 @@ internal class LibraryMediaScanPanel(
                 displaySnapshot(snapshot)
                 val complete = (scope == ScanScope.LIBRARY && scanned.library.complete) ||
                     (scope == ScanScope.MEDIA && scanned.media.complete) || snapshot.jointlyScanned
-                status.text = if (folderRead) current.message else if (complete) "" else "扫描未完成"
+                status.text = if (folderRead) current.message else if (complete) "" else {
+                    listOf(scanned.library, scanned.media)
+                        .filter { !it.complete && it.message != "本次未扫描" }
+                        .map { it.message }.filter { it.isNotBlank() }.distinct()
+                        .joinToString("\n").ifBlank { "扫描未完成" }
+                }
                 status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
                 onBusyChanged(false)
             }
