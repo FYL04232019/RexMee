@@ -69,6 +69,9 @@ class UnifiedPluginU1Test {
     @Test fun readsAllThreeCurrentPackageFamilies() {
         assertEquals(PluginPackageFamily.LEGACY_SITE,
             PluginPackageFormat.detect(archive("manifest.json" to site).inputStream()))
+        assertEquals(PluginPackageFamily.LEGACY_SITE,
+            PluginPackageFormat.detect(archive("manifest.json" to site.replace("\"schemaVersion\":6",
+                "\"schemaVersion\":7")).inputStream()))
         assertEquals(PluginPackageFamily.LEGACY_DRIVE,
             PluginPackageFormat.detect(archive("manifest.json" to drive).inputStream()))
         assertEquals(PluginPackageFamily.SIGNED_EXTENSION,
@@ -79,7 +82,7 @@ class UnifiedPluginU1Test {
     @Test fun rejectsAmbiguousMalformedAndDuplicateManifests() {
         for (content in listOf(
             """{"schemaVersion":6,"kind":"drive","id":"hmxz","version":"1.0.0","capabilities":[]}""",
-            """{"schemaVersion":7,"id":"hmxz","version":"1.0.0","capabilities":[]}""",
+            """{"schemaVersion":8,"id":"hmxz","version":"1.0.0","capabilities":[]}""",
             """{"packageType":"unknown","formatVersion":1,"id":"x","version":"1.0.0","capabilities":[]}"""
         )) {
             try {
