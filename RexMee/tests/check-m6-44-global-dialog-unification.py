@@ -103,10 +103,15 @@ assert 'RexMeeDialogs.bottomDialog(activity)' in auth
 assert 'RexMeeDialogs.showBottomForm(activity, dialog, content)' in auth
 assert 'site.setDownloadListener' in auth
 assert 'CookieManager.getInstance().setAcceptThirdPartyCookies(site, false)' in auth
-assert 'onContinue?.invoke()' in auth
+retry_footer = auth.split('if (onContinue != null) {', 1)[1].split('fun updateControls()', 1)[0]
+assert 'flatActionButton(activity, "完成并重试"' in retry_footer
+assert 'onContinue()' in retry_footer
+assert 'content.addView(footer' in retry_footer
+assert auth.count('flatActionButton(') == 1
+assert auth.index('tools.addView(address') < auth.index('tools.addView(button')
+assert 'CookieManager.getInstance().flush()' in auth.split('dialog.setOnDismissListener {', 1)[1]
 assert 'SOFT_INPUT_ADJUST_RESIZE' in auth
 assert 'handler.cancel()' in auth
-assert 'flatActionButton(activity' in auth
 gradle=(r/"app/build.gradle.kts").read_text()
 workflow=(r.parent/".github/workflows/build.yml").read_text()
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
