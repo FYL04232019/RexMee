@@ -19,15 +19,14 @@ import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.animation.Animation
+import android.view.animation.AnimationUtils
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/**
- * Global app-owned option sheet. Confirmations, credential forms and poster
- * previews remain Android AlertDialogs, globally styled via styles.xml.
- * No action is automatically authorized: onSelected fires only after a tap.
- */
+/** Shared bottom sheet shell for app-owned menus, alerts, forms and reviews. */
 internal object RexMeeDialogs {
     private fun dp(activity: Activity, n: Int) =
         activity.rexDp(n.toFloat()).toInt()
@@ -42,30 +41,29 @@ internal object RexMeeDialogs {
         return RexMeeColors.forDark(luminance < 135)
     }
 
-    /**
-     * Center alerts: 24dp side margins, max 560dp, 75% viewport height.
-     * Built-in title/positive-negative button panels remain outside a
-     * scrollable content panel (including wrapped custom views).
-     */
-    fun installAlertSizing(activity: Activity, dialog: android.app.AlertDialog) {
+    fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog) {
         val window = dialog.window ?: return
-        val width = (activity.resources.displayMetrics.widthPixels -
-            dp(activity, 48)).coerceAtLeast(dp(activity, 200))
-            .coerceAtMost(dp(activity, 560))
-        val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.75f).toInt()
-
-        // Set width and gravity while the dialog is still detached so its first frame is centered.
-        window.setGravity(Gravity.CENTER)
-        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
+        configureBottomWindow(window)
+        val softInput = window.attributes.softInputMode
+        window.setSoftInputMode((softInput and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val decor = window.decorView
+        // AlertController installs its native title, custom view and buttons
+        // during show(). Mount those same views before their first frame.
         decor.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 decor.viewTreeObserver.removeOnPreDrawListener(this)
-                if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing ||
-                    decor.height <= maxHeight) return true
-
-                // Measure wrapped content once, then lay out an oversized alert before it is drawn.
-                window.setLayout(window.attributes.width, maxHeight)
+                if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) return true
+                val host = decor.findViewById<FrameLayout>(android.R.id.content) ?: return true
+                val panel = host.getChildAt(0) ?: return true
+                val focused = panel.findFocus()
+                host.removeView(panel)
+                val sheet = bottomSheet(activity, dialog, palette(activity), contentPadding = 0)
+                sheet.addView(panel, LinearLayout.LayoutParams(-1, -2))
+                host.addView(bottomOverlay(activity, dialog, sheet), FrameLayout.LayoutParams(-1, -1))
+                focused?.requestFocus()
+                updateNavigationAppearance(window, palette(activity))
+                animateBottomSheet(activity, sheet)
                 return false
             }
         })
@@ -86,7 +84,7 @@ internal object RexMeeDialogs {
                             selectedIndex: Int?, onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
         val colors = palette(activity)
-        val dialog = bottomMenuDialog(activity)
+        val dialog = bottomDialog(activity)
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         for (i in choices.indices) {
             val titleText = choices[i]
@@ -129,7 +127,7 @@ internal object RexMeeDialogs {
                      selectedKey: String, onSelected: (MovieTitleChoice) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
         val colors = palette(activity)
-        val dialog = bottomMenuDialog(activity)
+        val dialog = bottomDialog(activity)
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         choices.forEach { choice ->
             val row = LinearLayout(activity).apply {
@@ -175,10 +173,9 @@ internal object RexMeeDialogs {
         showBottomMenu(activity, dialog, colors, title = null, rows = rows)
     }
 
-    private fun bottomMenuDialog(activity: Activity) = Dialog(activity).apply {
+    fun bottomDialog(activity: Activity): Dialog = BottomMenuDialog(activity).apply {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         setCancelable(true)
-        setCanceledOnTouchOutside(true)
     }
 
     private fun showBottomMenu(activity: Activity, dialog: Dialog, colors: RexMeeColors,
@@ -196,33 +193,7 @@ internal object RexMeeDialogs {
             isVerticalScrollBarEnabled = false
             addView(rows)
         }
-        val side = dp(activity, 8)
-        val topRadius = dp(activity, 22).toFloat()
-        val contentBottom = dp(activity, 10)
-        val sheet = BottomMenuLayout(activity, scroll, dialog::cancel).apply {
-            background = GradientDrawable().apply {
-                setColor(colors.surface)
-                cornerRadii = floatArrayOf(topRadius, topRadius, topRadius, topRadius, 0f, 0f, 0f, 0f)
-            }
-            setPadding(side, 0, side, contentBottom)
-            setOnApplyWindowInsetsListener { _, insets ->
-                val bottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-                    insets.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()).bottom
-                else insets.systemWindowInsetBottom
-                setPadding(side, 0, side, contentBottom + bottom)
-                insets
-            }
-        }
-        val handle = View(activity).apply {
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            background = roundedFill(activity, colors.secondaryText, 2f)
-            alpha = 0.38f
-        }
-        sheet.addView(handle, LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 4)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dp(activity, 9)
-            bottomMargin = dp(activity, 9)
-        })
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 8, scroll = scroll)
         if (!title.isNullOrBlank()) {
             dialog.setTitle(title)
             sheet.addView(TextView(activity).apply {
@@ -237,52 +208,166 @@ internal object RexMeeDialogs {
             }, LinearLayout.LayoutParams(-1, -2))
         }
         sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))
-        dialog.setContentView(sheet)
-        dialog.window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent)
-            setGravity(Gravity.BOTTOM)
-            setWindowAnimations(com.rexmee.app.R.style.RexMeeBottomMenuAnimation)
-            setDimAmount(0.32f)
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            navigationBarColor = Color.TRANSPARENT
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) isNavigationBarContrastEnforced = false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                setDecorFitsSystemWindows(false)
-            } else {
-                @Suppress("DEPRECATION")
-                decorView.systemUiVisibility = decorView.systemUiVisibility or
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        showBottomSheet(activity, dialog, sheet, colors)
+    }
+
+    fun showBottomForm(activity: Activity, dialog: Dialog, content: View) {
+        val colors = palette(activity)
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 0, expanded = true)
+        sheet.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        showBottomSheet(activity, dialog, sheet, colors)
+    }
+
+    private fun bottomSheet(activity: Activity, dialog: Dialog, colors: RexMeeColors,
+                            contentPadding: Int, scroll: ScrollView? = null,
+                            expanded: Boolean = false): BottomMenuLayout {
+        val side = dp(activity, contentPadding)
+        val topRadius = dp(activity, 22).toFloat()
+        val contentBottom = dp(activity, 10)
+        val sheet = BottomMenuLayout(activity, scroll, expanded, dialog::cancel).apply {
+            background = GradientDrawable().apply {
+                setColor(colors.surface)
+                cornerRadii = floatArrayOf(topRadius, topRadius, topRadius, topRadius, 0f, 0f, 0f, 0f)
             }
-            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+            setPadding(side, 0, side, contentBottom)
+            setOnApplyWindowInsetsListener { _, insets ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val bars = insets.getInsets(
+                        WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout())
+                    val keyboard = insets.isVisible(WindowInsets.Type.ime())
+                    setPadding(side + bars.left, 0, side + bars.right,
+                        contentBottom + if (keyboard) 0 else bars.bottom)
+                } else {
+                    @Suppress("DEPRECATION")
+                    setPadding(side + insets.stableInsetLeft, 0,
+                        side + insets.stableInsetRight, contentBottom + insets.stableInsetBottom)
+                }
+                insets
+            }
         }
+        val handle = View(activity).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            background = roundedFill(activity, colors.secondaryText, 2f)
+            alpha = 0.38f
+        }
+        sheet.addView(handle, LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 4)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(activity, 9)
+            bottomMargin = dp(activity, 9)
+        })
+        if (dialog is BottomMenuDialog) dialog.sheet = sheet
+        return sheet
+    }
+
+    private fun bottomOverlay(activity: Activity, dialog: Dialog, sheet: View) =
+        FrameLayout(activity).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setOnClickListener { dialog.cancel() }
+            addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+            setOnApplyWindowInsetsListener { _, insets ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val top = insets.getInsets(
+                        WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
+                    val keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom
+                    setPadding(0, top, 0, keyboard)
+                } else {
+                    @Suppress("DEPRECATION")
+                    setPadding(0, insets.stableInsetTop, 0, 0)
+                }
+                insets
+            }
+        }
+
+    private fun showBottomSheet(activity: Activity, dialog: Dialog, sheet: View, colors: RexMeeColors) {
+        dialog.setContentView(bottomOverlay(activity, dialog, sheet))
+        dialog.window?.let(::configureBottomWindow)
         dialog.show()
-        dialog.window?.let { window ->
-            val darkNavigationIcons = Color.luminance(colors.surface) > 0.5f
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                window.insetsController?.setSystemBarsAppearance(if (darkNavigationIcons) mask else 0, mask)
-            } else {
-                @Suppress("DEPRECATION")
-                val light = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-                @Suppress("DEPRECATION")
-                window.decorView.systemUiVisibility = if (darkNavigationIcons)
-                    window.decorView.systemUiVisibility or light
-                else window.decorView.systemUiVisibility and light.inv()
-            }
+        dialog.window?.let { updateNavigationAppearance(it, colors) }
+        animateBottomSheet(activity, sheet)
+    }
+
+    /** Place the panel inside a full-window host so only its contents avoid the navigation area. */
+    private fun configureBottomWindow(window: Window) = with(window) {
+        setBackgroundDrawableResource(android.R.color.transparent)
+        setDimAmount(0.32f)
+        addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND or
+            WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        statusBarColor = Color.TRANSPARENT
+        navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) isNavigationBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            setDecorFitsSystemWindows(false)
+            attributes = attributes.apply { setFitInsetsTypes(0) }
+        } else {
+            @Suppress("DEPRECATION")
+            decorView.systemUiVisibility = decorView.systemUiVisibility or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         }
+        setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+    }
+
+    private fun updateNavigationAppearance(window: Window, colors: RexMeeColors) {
+        val darkNavigationIcons = Color.luminance(colors.surface) > 0.5f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (darkNavigationIcons) mask else 0, mask)
+        } else {
+            @Suppress("DEPRECATION")
+            val light = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (darkNavigationIcons)
+                window.decorView.systemUiVisibility or light
+            else window.decorView.systemUiVisibility and light.inv()
+        }
+    }
+
+    private fun animateBottomSheet(activity: Activity, sheet: View) {
         sheet.requestApplyInsets()
+        sheet.startAnimation(AnimationUtils.loadAnimation(activity, com.rexmee.app.R.anim.rexmee_bottom_menu_enter))
+    }
+
+    private class BottomMenuDialog(activity: Activity) :
+        Dialog(activity, com.rexmee.app.R.style.RexMeeBottomMenuWindow) {
+        var sheet: View? = null
+        private var closing = false
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+            closing || super.dispatchTouchEvent(event)
+
+        override fun cancel() {
+            if (closing) return
+            val panel = sheet
+            if (!isShowing || panel == null || !panel.isLaidOut) {
+                super.cancel()
+                return
+            }
+            closing = true
+            val slide = AnimationUtils.loadAnimation(context, com.rexmee.app.R.anim.rexmee_bottom_menu_exit)
+            slide.setAnimationListener(object : Animation.AnimationListener {
+                override fun onAnimationStart(animation: Animation) = Unit
+                override fun onAnimationRepeat(animation: Animation) = Unit
+                override fun onAnimationEnd(animation: Animation) {
+                    panel.post { finishCancel() }
+                }
+            })
+            panel.startAnimation(slide)
+        }
+
+        private fun finishCancel() = super.cancel()
     }
 
     private class BottomMenuLayout(
         activity: Activity,
-        private val scroll: ScrollView,
+        private val scroll: ScrollView?,
+        private val expanded: Boolean,
         private val dismiss: () -> Unit
     ) : LinearLayout(activity) {
         private val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
         private val dismissDistance = dp(activity, 56)
         private var startX = 0f
         private var startY = 0f
-        private var startedInList = false
+        private var dragAllowed = false
         private var dragging = false
 
         init {
@@ -291,19 +376,31 @@ internal object RexMeeDialogs {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
 
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val maxHeight = (MeasureSpec.getSize(heightMeasureSpec) * 0.90f).toInt()
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                return
+            }
+            val mode = if (expanded) MeasureSpec.EXACTLY else MeasureSpec.AT_MOST
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxHeight, mode))
+        }
+
         private fun start(event: MotionEvent) {
             animate().cancel()
             translationY = 0f
             startX = event.rawX
             startY = event.rawY
-            startedInList = event.y >= scroll.top
+            val contentTop = getChildAt(1)?.top ?: height
+            dragAllowed = event.y < contentTop || (scroll != null &&
+                (event.y < scroll.top || !scroll.canScrollVertically(-1)))
             dragging = false
         }
 
         private fun shouldDrag(event: MotionEvent): Boolean {
             val distance = event.rawY - startY
-            return distance > touchSlop && distance > kotlin.math.abs(event.rawX - startX) &&
-                (!startedInList || !scroll.canScrollVertically(-1))
+            return dragAllowed && distance > touchSlop &&
+                distance > kotlin.math.abs(event.rawX - startX)
         }
 
         override fun onInterceptTouchEvent(event: MotionEvent): Boolean {

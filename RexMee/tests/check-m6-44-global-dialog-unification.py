@@ -30,7 +30,6 @@ for literal in [
     "internal object RexMeeDialogs",
     "fun options(activity: Activity, title: String, choices: Array<String>,",
     "onSelected: (Int) -> Unit",
-    "Dialog(activity)",
     "showBottomMenu(activity, dialog, colors, title, rows)",
     "showBottomMenu(activity, dialog, colors, title = null, rows = rows)",
     "cornerRadii = floatArrayOf(topRadius, topRadius, topRadius, topRadius, 0f, 0f, 0f, 0f)",
@@ -38,25 +37,36 @@ for literal in [
     "WindowInsets.Type.navigationBars()",
     "scroll.canScrollVertically(-1)",
     "if (distance >= dismissDistance) dismiss()",
-    "setWindowAnimations(com.rexmee.app.R.style.RexMeeBottomMenuAnimation)",
-    "setCanceledOnTouchOutside(true)",
+    "Dialog(activity, com.rexmee.app.R.style.RexMeeBottomMenuWindow)",
+    'setOnClickListener { dialog.cancel() }',
+    'setFitInsetsTypes(0)',
+    'R.anim.rexmee_bottom_menu_enter', 'R.anim.rexmee_bottom_menu_exit',
     "dialog.dismiss()",
     "onSelected(i)",
-    "setGravity(Gravity.BOTTOM)",
-    "setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)",
-    "addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)",
+    "addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))",
+    "setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)",
+    "addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND or",
     "R.drawable.ms_check_circle_filled",
     "materialSymbolView(activity",
     "colors.accent",
 ]:
     assert literal in helper,literal
 
-sizing=helper.split("fun installAlertSizing(", 1)[1].split("\n    fun options(", 1)[0]
-assert sizing.index("window.setGravity(Gravity.CENTER)") < sizing.index("addOnPreDrawListener")
-assert sizing.index("window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)") < sizing.index("addOnPreDrawListener")
-assert "decor.post" not in sizing and "view.post" not in sizing
-assert "removeOnPreDrawListener(this)" in sizing
-assert "window.setLayout(window.attributes.width, maxHeight)" in sizing
+menu_window = {row.attrib["name"]: row.text for row in names["RexMeeBottomMenuWindow"].findall("item")}
+assert menu_window["android:windowIsFloating"] == "false"
+assert menu_window["android:windowBackground"] == "@android:color/transparent"
+assert "contentBottom + if (keyboard) 0 else bars.bottom" in helper
+
+alerts = helper.split("fun installAlertSheet(", 1)[1].split("data class Action", 1)[0]
+assert alerts.index("configureBottomWindow(window)") < alerts.index("addOnPreDrawListener")
+assert "removeOnPreDrawListener(this)" in alerts
+assert "host.removeView(panel)" in alerts
+assert "sheet.addView(panel, LinearLayout.LayoutParams(-1, -2))" in alerts
+assert "host.addView(bottomOverlay(activity, dialog, sheet)" in alerts
+assert "WindowInsets.Type.ime()" in helper
+for name in ("RexMeeAlertLight", "RexMeeAlertDark"):
+    attrs = {node.attrib["name"]: node.text for node in names[name].findall("item")}
+    assert attrs["android:windowIsFloating"] == "false"
 
 files=[p for p in ui.glob("*.kt") if p.name!="RexMeeDialogs.kt"]
 for p in files:
@@ -89,12 +99,12 @@ for item in ["private fun showOptions(title: String, options: List<Pair<String, 
              "dialog.setButton(AlertDialog.BUTTON_POSITIVE"]:
     assert item in wb,item
 auth=(ui/"SourceAuthDialog.kt").read_text()
-assert 'Dialog(activity)' in auth
-assert 'background = roundedFill(activity, colors.surface, 20f)' in auth
+assert 'RexMeeDialogs.bottomDialog(activity)' in auth
+assert 'RexMeeDialogs.showBottomForm(activity, dialog, content)' in auth
 assert 'site.setDownloadListener' in auth
 assert 'CookieManager.getInstance().setAcceptThirdPartyCookies(site, false)' in auth
 assert 'onContinue?.invoke()' in auth
-assert 'setLayout(' in auth and 'SOFT_INPUT_ADJUST_RESIZE' in auth
+assert 'SOFT_INPUT_ADJUST_RESIZE' in auth
 assert 'handler.cancel()' in auth
 assert 'flatActionButton(activity' in auth
 gradle=(r/"app/build.gradle.kts").read_text()
@@ -105,4 +115,4 @@ assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "python3 tests/check-m6-44-global-dialog-unification.py" in workflow
-print("PASS M6-44: 23 app UI modules, fourteen bottom menus, unified alert/form/login themes")
+print("PASS M6-44: menus, native alerts and WebView login share a full-window bottom sheet")
