@@ -1078,7 +1078,7 @@ class MainActivity : Activity() {
                 startActivity(Intent(Intent.ACTION_VIEW,
                     android.net.Uri.parse("https://github.com/FYL04232019/RexMee/releases")))
             }
-            .setPositiveButton("关闭", null).create()
+            .create()
         versionLine.setOnClickListener {
             val now = android.os.SystemClock.elapsedRealtime()
             versionTapCount = if (now - lastVersionTapAt <= 2000) versionTapCount + 1 else 1
@@ -1102,13 +1102,8 @@ class MainActivity : Activity() {
         if (!RexMeeDiagnostics.unlocked() || isFinishing || isDestroyed) return
         RexMeeAlertBuilder(this).setTitle("检测到上一次异常退出")
             .setMessage(RexMeeDiagnostics.crashSummary().take(15000))
-            .setNegativeButton("关闭") { _, _ ->
-                RexMeeDiagnostics.markCrashSeen()
-            }
-            .setPositiveButton("调试信息") { _, _ ->
-                RexMeeDiagnostics.markCrashSeen()
-                showDiagnostics()
-            }.show()
+            .setOnDismissListener { RexMeeDiagnostics.markCrashSeen() }
+            .setPositiveButton("调试信息") { _, _ -> showDiagnostics() }.show()
     }
 
     private fun showDiagnostics() {
@@ -1142,10 +1137,10 @@ class MainActivity : Activity() {
                     RexMeeAlertBuilder(this).setTitle("崩溃报告")
                         .setMessage(RexMeeDiagnostics.crashSummary().take(24000))
                         .setNegativeButton("返回") { _, _ -> showDiagnostics() }
-                        .setPositiveButton("关闭", null).show()
+                        .show()
                 }
             }
-            .setPositiveButton("关闭", null).create()
+            .create()
         clearAction.setOnClickListener {
             if (!RexMeeDiagnostics.unlocked()) return@setOnClickListener
             RexMeeDialogs.options(this, "清空诊断记录",
@@ -1169,7 +1164,7 @@ class MainActivity : Activity() {
                         } else {
                             RexMeeAlertBuilder(this).setTitle("清空未完成")
                                 .setMessage("诊断记录清空失败或未完全完成，请重新打开调试信息检查。网盘恢复记录未受影响。")
-                                .setPositiveButton("确定", null).show()
+                                .show()
                         }
                     }.show()
             }
@@ -1517,7 +1512,7 @@ class MainActivity : Activity() {
                 append("能力：").append(abilities)
             }
             RexMeeAlertBuilder(this).setTitle(item.name)
-                .setMessage(details).setPositiveButton("关闭", null).show()
+                .setMessage(details).show()
         }
         if (plugin != null) {
             if (plugin.builtin) add("恢复内置规则") {
@@ -1788,7 +1783,7 @@ class MainActivity : Activity() {
                 RexMeeAlertBuilder(this).setTitle(item.name)
                     .setMessage("v" + item.version + " · " + item.capabilities
                         .joinToString("、") { it.id })
-                    .setPositiveButton("关闭", null).show()
+                    .show()
             }
         }
     }
@@ -3009,7 +3004,7 @@ class MainActivity : Activity() {
                     if (activeTab == RexMeeDestinations.SEARCH) showTab(RexMeeDestinations.SEARCH)
                     RexMeeAlertBuilder(this).setTitle("后台搜索未完成")
                         .setMessage(siteStatus)
-                        .setPositiveButton("知道了", null).show()
+                        .show()
                 }
             }, 25000L)
         }
@@ -4226,7 +4221,7 @@ class MainActivity : Activity() {
         val activeId = try { aiSettings.active().id } catch (_: Exception) { "" }
         val dialog = RexMeeAlertBuilder(this).setTitle("AI API 配置")
             .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("完成", null).create()
+            .create()
         box.addView(button("+ 新建 API 配置") {
             dialog.dismiss()
             editAiProfile(null)
@@ -4407,6 +4402,6 @@ class MainActivity : Activity() {
 
     private fun notice(value: String) {
         if (!isFinishing && !isDestroyed) RexMeeAlertBuilder(this)
-            .setMessage(value).setPositiveButton("确定", null).show()
+            .setMessage(value).show()
     }
 }

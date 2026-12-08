@@ -19,7 +19,7 @@ assert 'QuarkSidecarReplacement.matchesStagedIntent(' in upload
 assert 'staged && Regex(' in upload
 assert '"M6-87 scrape review render failed"' in ui
 assert '"M6-87 confirmed review action failed"' in ui
-assert 'if (!result.verified) recoverScrapeUpload()' in ui
+assert 'if (!result.verified) {\n                    dialog.setPositiveButton("再次只读核实") { _, _ -> recoverScrapeUpload() }' in ui
 assert 'if (!result.verified) return fail("图片 " + target' in execution
 assert 'if (!result.verified) return fail("movie.nfo' in execution
 gradle=(r/"app/build.gradle.kts").read_text()

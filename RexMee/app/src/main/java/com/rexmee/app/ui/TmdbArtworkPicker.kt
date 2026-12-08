@@ -136,7 +136,7 @@ internal class TmdbArtworkPicker(
                 " · " + item.width + "×" + item.height +
                 " · TMDB评分：" + String.format(java.util.Locale.US, "%.1f", item.rating)))
         RexMeeAlertBuilder(activity).setTitle(if (backdrop) "背景图预览" else "海报预览")
-            .setView(holder).setNegativeButton("返回", null)
+            .setView(holder)
             .setPositiveButton("选择这张") { _, _ -> if (!closed) choose() }.show()
     }
 

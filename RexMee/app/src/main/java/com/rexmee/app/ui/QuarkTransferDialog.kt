@@ -96,7 +96,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         try { share = QuarkShareTransfer.parseLink(link) }
         catch (e: Exception) {
             RexMeeAlertBuilder(activity).setMessage(fail(e))
-                .setPositiveButton("知道了", null).show()
+                .show()
             return
         }
         session()
@@ -158,7 +158,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         }
         closed = false
         dialog = RexMeeAlertBuilder(activity).setTitle("转存到夸克网盘")
-            .setView(scroll).setNegativeButton("关闭", null).create().apply {
+            .setView(scroll).create().apply {
                 setOnDismissListener {
                     closed = true; ticket++
                     showShareBusy(false)

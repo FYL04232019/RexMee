@@ -85,7 +85,7 @@ internal class ExtensionPluginManagementPanel(
                             append("\n公钥 SHA-256：\n").append(item.publisherFingerprint)
                             append("\n\n签名证明文件未被篡改，但本地导入不等于现实身份认证。")
                         })
-                        .setPositiveButton("关闭", null).show()
+                        .show()
                 }
                 if (item.publisherTrusted) {
                     if (!retiredStreamOnly) add(if (item.enabled) "停用插件" else "启用插件") {
@@ -269,7 +269,7 @@ internal class ExtensionPluginManagementPanel(
         body.addView(output, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         RexMeeAlertBuilder(activity).setTitle(pluginName + " · 文件名能力")
             .setView(ScrollView(activity).apply { addView(body) })
-            .setPositiveButton("关闭", null).show()
+            .show()
     }
     /** Explicit user action only. No cloud access or business interception. */
     private fun showWasmTool(ui: HubWidgets, pluginId: String, pluginName: String) {
@@ -354,7 +354,7 @@ internal class ExtensionPluginManagementPanel(
         body.addView(output, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         RexMeeAlertBuilder(activity).setTitle(pluginName + " · Wasm 算法")
             .setView(ScrollView(activity).apply { addView(body) })
-            .setPositiveButton("关闭", null).show()
+            .show()
     }
 
 }
