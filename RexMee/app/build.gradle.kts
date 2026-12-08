@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 226
-        versionName = "0.7.77-m6-128-organize-drive"
+        versionCode = 227
+        versionName = "0.7.78-m6-129-bottom-menus"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

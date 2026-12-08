@@ -39,24 +39,24 @@ assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in auto
 assert 'selectedResources == null || selectedResources.any' in auto
 
 sheet=sheets.split('fun options(activity: Activity, title: String, choices: Array<String>,',1)[1]
-assert 'root.addView(card, LinearLayout.LayoutParams(-1, -2))' in sheet
+assert 'sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))' in sheet
 assert 'text = "取消"' not in sheet
 assert 'contentDescription = "取消并关闭"' not in sheet
 assert 'setCanceledOnTouchOutside(true)' in sheet
-assert 'contentDescription = "关闭菜单"' in sheet
-assert 'setOnClickListener { dialog.dismiss() }' in sheet
+assert 'val handle = View(activity)' in sheet
+assert 'dialog::cancel' in sheet
 assert 'setGravity(Gravity.BOTTOM)' in sheet
 text_actions=sheets.split("fun actions(",1)[1].split("fun options(",1)[0]
 assert "selectedIndex = null" in text_actions
 assert "iconFor(" not in sheets
-action_rows = sheet.split("val rows = LinearLayout(activity)", 1)[1].split("val scroller =", 1)[0]
+action_rows = sheet.split("val rows = LinearLayout(activity)", 1)[1].split("showBottomMenu(activity, dialog, colors, title, rows)", 1)[0]
 assert action_rows.count("materialSymbolView(") == 1
 assert "if (selectedIndex == i)" in action_rows
 assert "R.drawable.ms_check_circle_filled" in action_rows
 assert "gravity = Gravity.START or Gravity.CENTER_VERTICAL" in sheet
 assert "minimumHeight = dp(activity, 52)" in sheet
 assert 'onSelected(i)' in sheet
-assert 'R.drawable.ms_close' in sheet
+assert 'R.drawable.ms_close' not in sheet
 assert 'RexMeeDialogs.options(this,' in main
 assert 'fun toggleSelectAllCurrent()' in scanner
 

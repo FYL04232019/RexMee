@@ -29,7 +29,8 @@ assert "decor.viewTreeObserver.addOnPreDrawListener" in dialog
 assert "decor.viewTreeObserver.removeOnPreDrawListener(this)" in dialog
 assert "dialog.isShowing" in dialog
 assert "setGravity(Gravity.BOTTOM)" in dialog
-assert "setPadding(dp(activity, 24), 0, dp(activity, 24), dp(activity, 16))" in dialog
+assert "setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)" in dialog
+assert "contentBottom + bottom" in dialog
 
 files=list(ui.glob("*.kt"))
 assert len(files) >= 25
