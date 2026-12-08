@@ -1,7 +1,6 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
-import android.app.Dialog
 import com.rexmee.app.core.DriveWebLoginPolicy
 import android.webkit.WebResourceResponse
 import java.io.ByteArrayInputStream
@@ -9,7 +8,6 @@ import android.content.DialogInterface
 import android.net.http.SslError
 import android.view.KeyEvent
 import android.view.View
-import android.view.Window
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
@@ -78,16 +76,12 @@ internal class SourceAuthDialog(private val activity: Activity) {
         }
         var closed = false
 
-        val dialog = Dialog(activity)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.setCanceledOnTouchOutside(false)
+        val dialog = RexMeeDialogs.bottomDialog(activity)
 
         val colors = RexMeeDialogs.palette(activity)
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(9), dp(10), dp(6))
-            background = roundedFill(activity, colors.surface, 20f)
-            clipToOutline = true
         }
 
         val title = TextView(activity).apply {
@@ -192,7 +186,6 @@ internal class SourceAuthDialog(private val activity: Activity) {
         footer.addView(done, LinearLayout.LayoutParams(-2, dp(52)))
         content.addView(footer, LinearLayout.LayoutParams(-1, dp(58)))
 
-        dialog.setContentView(content)
         fun updateControls() {
             if (closed) return
             back.isEnabled = site.canGoBack()
@@ -291,21 +284,15 @@ internal class SourceAuthDialog(private val activity: Activity) {
             site.destroy()
         }
 
-        dialog.show()
-        val dm = activity.resources.displayMetrics
-        // Android IME shrinks this dialog and, via weight=1, the WebView
-        // viewport. No JS viewport overrides or focus-changing resize handlers.
+        // The sheet adjusts the WebView viewport around the keyboard.
         dialog.window?.apply {
             clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
             setSoftInputMode(
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
                     WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
             )
-            setLayout(
-                (dm.widthPixels - dp(16)).coerceAtMost(dp(720)),
-                (dm.heightPixels * 0.90f).toInt()
-            )
         }
+        RexMeeDialogs.showBottomForm(activity, dialog, content)
         // Focus the WebView once on the newly shown dialog, not on every tap.
         // Per-touch requestFocusFromTouch() can reset document scroll and
         // interfere with DOM hit testing on scrollable mobile pages.

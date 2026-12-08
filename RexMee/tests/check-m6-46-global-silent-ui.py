@@ -19,18 +19,14 @@ assert "override fun setView(view: View)" in builder
 assert "view is ScrollView" in builder
 assert "addView(view)" in builder
 assert "override fun create(): AlertDialog" in builder
-assert "RexMeeDialogs.installAlertSizing(host, dialog)" in builder
-assert "fun installAlertSizing(activity: Activity, dialog: android.app.AlertDialog)" in dialog
-assert "dp(activity, 48)" in dialog
-assert "dp(activity, 560)" in dialog
-assert "0.75f" in dialog
-assert "WindowManager.LayoutParams.WRAP_CONTENT" in dialog
+assert "RexMeeDialogs.installAlertSheet(host, dialog)" in builder
+assert "fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog)" in dialog
 assert "decor.viewTreeObserver.addOnPreDrawListener" in dialog
 assert "decor.viewTreeObserver.removeOnPreDrawListener(this)" in dialog
 assert "dialog.isShowing" in dialog
-assert "setGravity(Gravity.BOTTOM)" in dialog
-assert "setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)" in dialog
-assert "contentBottom + bottom" in dialog
+assert "addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))" in dialog
+assert "setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)" in dialog
+assert "contentBottom + if (keyboard) 0 else bars.bottom" in dialog
 
 files=list(ui.glob("*.kt"))
 assert len(files) >= 25
@@ -78,7 +74,7 @@ assert "candidatePosterRows.addRow(body, movie, item.year," in wb
 assert "sourcePath = item.source.path" in wb
 
 # The official website WebView must keep its high, keyboard-adaptive dialog.
-assert "val dialog = Dialog(activity)" in auth
+assert "RexMeeDialogs.showBottomForm(activity, dialog, content)" in auth
 assert "SOFT_INPUT_ADJUST_RESIZE" in auth
 assert "setAcceptThirdPartyCookies(site, false)" in auth
 assert "handler.cancel()" in auth
@@ -90,4 +86,4 @@ assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "python3 tests/check-m6-46-global-silent-ui.py" in workflow
-print("PASS M6-46: global copy ban, 24dp/75% responsive dialogs and unchanged security flows")
+print("PASS M6-46: global copy ban, responsive bottom sheets and unchanged security flows")

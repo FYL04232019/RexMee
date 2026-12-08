@@ -23,18 +23,20 @@
     <!-- Central app-level themes cover every AlertDialog.Builder, including
          sensitive forms and confirmations that must retain their callbacks. -->
     <style name="RexMeeAlertLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowBackground">@drawable/rexmee_dialog_light</item>
         <item name="android:backgroundDimAmount">0.32</item>
         <item name="android:colorAccent">#1669F2</item>
-        <item name="android:windowMinWidthMinor">88%</item>
-        <item name="android:windowMinWidthMajor">70%</item>
     </style>
     <style name="RexMeeAlertDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowBackground">@drawable/rexmee_dialog_dark</item>
         <item name="android:backgroundDimAmount">0.38</item>
         <item name="android:colorAccent">#3E9CFF</item>
-        <item name="android:windowMinWidthMinor">88%</item>
-        <item name="android:windowMinWidthMajor">70%</item>
     </style>
     <!-- SourceAuthDialog is an independent full-height official-WebView dialog.
          Only its outer shell inherits the shared palette and rounded corners. -->
@@ -46,8 +48,10 @@
         <item name="android:windowBackground">@drawable/rexmee_dialog_dark</item>
         <item name="android:backgroundDimAmount">0.38</item>
     </style>
-    <style name="RexMeeBottomMenuAnimation">
-        <item name="android:windowEnterAnimation">@anim/rexmee_bottom_menu_enter</item>
-        <item name="android:windowExitAnimation">@anim/rexmee_bottom_menu_exit</item>
+    <style name="RexMeeBottomMenuWindow">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
 </resources>

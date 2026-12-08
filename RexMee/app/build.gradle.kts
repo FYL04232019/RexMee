@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 227
-        versionName = "0.7.78-m6-129-bottom-menus"
+        versionCode = 228
+        versionName = "0.7.79-m6-130-global-bottom-sheets"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

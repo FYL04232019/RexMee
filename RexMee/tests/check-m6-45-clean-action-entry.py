@@ -42,10 +42,10 @@ sheet=sheets.split('fun options(activity: Activity, title: String, choices: Arra
 assert 'sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))' in sheet
 assert 'text = "取消"' not in sheet
 assert 'contentDescription = "取消并关闭"' not in sheet
-assert 'setCanceledOnTouchOutside(true)' in sheet
+assert 'setOnClickListener { dialog.cancel() }' in sheet
 assert 'val handle = View(activity)' in sheet
 assert 'dialog::cancel' in sheet
-assert 'setGravity(Gravity.BOTTOM)' in sheet
+assert 'addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))' in sheet
 text_actions=sheets.split("fun actions(",1)[1].split("fun options(",1)[0]
 assert "selectedIndex = null" in text_actions
 assert "iconFor(" not in sheets
