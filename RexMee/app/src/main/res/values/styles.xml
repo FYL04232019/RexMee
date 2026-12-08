@@ -46,4 +46,8 @@
         <item name="android:windowBackground">@drawable/rexmee_dialog_dark</item>
         <item name="android:backgroundDimAmount">0.38</item>
     </style>
+    <style name="RexMeeBottomMenuAnimation">
+        <item name="android:windowEnterAnimation">@anim/rexmee_bottom_menu_enter</item>
+        <item name="android:windowExitAnimation">@anim/rexmee_bottom_menu_exit</item>
+    </style>
 </resources>
