@@ -30,7 +30,7 @@ data class SiteSearchFormRules(
         } }
         append('"')
     }
-    fun searchScript(base: String, keyword: String): String {
+    fun searchScript(base: String, keyword: String, readRules: SiteReadRules? = null): String {
         val url = SitePluginSpec.validHttps(base)
         val clean = keyword.trim()
         require(clean.isNotEmpty() && clean.length <= 80 && clean.none(Char::isISOControl)) { "搜索词无效" }
@@ -41,19 +41,20 @@ data class SiteSearchFormRules(
             return JSON.stringify({state:'WRONG_PAGE'});
           try {
             const input = document.querySelector(${js(inputSelector)});
-            const button = document.querySelector(${js(buttonSelector)});
             const visible = function(el) {return el && el.isConnected && !el.disabled &&
               el.getClientRects().length > 0 && !el.closest('[hidden],[aria-hidden="true"]');};
-            if(!visible(input) || !visible(button) || input.tagName !== 'INPUT' ||
-               !['text','search',''].includes(input.type) ||
-               button.tagName !== 'BUTTON' || (button.textContent||'').trim() !== ${js(buttonText)})
+            const buttons = Array.from(document.querySelectorAll(${js(buttonSelector)}))
+              .filter(el => el.tagName === 'BUTTON' && visible(el) && (el.textContent||'').trim() === ${js(buttonText)});
+            if(!visible(input) || buttons.length !== 1 || input.tagName !== 'INPUT' ||
+               !['text','search',''].includes(input.type))
               return JSON.stringify({state:'FORM_NOT_FOUND'});
+            const initial = ${readRules?.searchScript(base) ?: "null"};
             const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
             setter.call(input, ${js(clean)});
             input.dispatchEvent(new Event('input',{bubbles:true}));
             input.dispatchEvent(new Event('change',{bubbles:true}));
-            button.click(); // only after RexMee's user explicitly pressed Search
-            return JSON.stringify({state:'SEARCH_REQUESTED'});
+            buttons[0].click(); // only after RexMee's user explicitly pressed Search
+            return JSON.stringify({state:'SEARCH_REQUESTED',initial:initial});
           } catch(_) {return JSON.stringify({state:'FORM_NOT_FOUND'});}
         })();
         """.trimIndent()

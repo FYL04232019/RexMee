@@ -2751,7 +2751,7 @@ class MainActivity : Activity() {
         var replySubmitted = false
         var reloadCount = 0
         var formSearchAttempted = false
-        var promptedForLogin = false // Only a real login redirect starts user interaction.
+        var promptedForLogin = false
         val interruptedUrl = url
         val interruptedSourceId = activeSearchPluginId
         // Keep RexMee's native screens visible while the site plugin's DOM rules
@@ -2776,6 +2776,19 @@ class MainActivity : Activity() {
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         view.webChromeClient = WebChromeClient()
+        fun requestSiteLogin(loginUrl: String) {
+            if (promptedForLogin || webView !== view || request != siteRequest) return
+            promptedForLogin = true
+            siteStatus = "当前操作需要登录：请先完成站点认证"
+            closeBrowser()
+            showSourceAuthentication(threadPlugin?.name ?: activePluginName(), threadBase, loginUrl) {
+                if (!isFinishing && !isDestroyed && activeSearchPluginId == interruptedSourceId) {
+                    siteStatus = "认证步骤结束，重新执行原操作…"
+                    openBrowser(interruptedUrl, siteSearch = siteSearch, siteThread = siteThread,
+                        quickReplyChoice = quickReplyChoice)
+                }
+            }
+        }
         fun updateThreadAndReturnIfReady(onChecked: (SiteThreadState) -> Unit = {}) {
             if (!siteThread || webView !== view || request != siteRequest) return
             if (currentThreadId(view.url) != requestedThreadId) return
@@ -2868,22 +2881,7 @@ class MainActivity : Activity() {
                 if (!promptedForLogin && (siteSearch || siteThread) &&
                     currentHost != null && currentHost == requestedHost &&
                     lastPathSegment in setOf("login", "signin", "sign-in", "dologin", "login.php", "signin.php")) {
-                    promptedForLogin = true
-                    siteStatus = "当前操作需要登录：请先完成站点认证"
-                    if (webView === view && request == siteRequest) {
-                        closeBrowser()
-                        showSourceAuthentication(
-                            threadPlugin?.name ?: activePluginName(), threadBase, url
-                        ) {
-                            if (!isFinishing && !isDestroyed &&
-                                activeSearchPluginId == interruptedSourceId) {
-                                siteStatus = "认证步骤结束，重新执行原操作…"
-                                openBrowser(interruptedUrl,
-                                    siteSearch = siteSearch, siteThread = siteThread,
-                                    quickReplyChoice = quickReplyChoice)
-                            }
-                        }
-                    }
+                    requestSiteLogin(url)
                     return
                 }
                 if (siteSearch && readPluginRules()?.isSearchPage(activePluginBase(), url) == true) {
@@ -2897,11 +2895,12 @@ class MainActivity : Activity() {
                         Handler(Looper.getMainLooper()).postDelayed({
                         if (webView !== view || request != siteRequest || searchTicket == null ||
                             !sitePluginRuntime.isCurrent(searchTicket)) return@postDelayed
-                        view.evaluateJavascript(form.searchScript(spec.baseUrl, siteQuery)) { raw ->
+                        view.evaluateJavascript(form.searchScript(spec.baseUrl, siteQuery, threadReadRules)) { raw ->
                             if (webView !== view || request != siteRequest || searchTicket == null ||
                                 !sitePluginRuntime.isCurrent(searchTicket)) return@evaluateJavascript
-                            val result = try { JSONObject(JSONTokener(raw).nextValue() as String)
-                                .optString("state") } catch (_: Exception) { "FORM_NOT_FOUND" }
+                            val submission = try { JSONObject(JSONTokener(raw).nextValue() as String) }
+                                catch (_: Exception) { JSONObject() }
+                            val result = submission.optString("state", "FORM_NOT_FOUND")
                             if (result != "SEARCH_REQUESTED") {
                                 siteStatus = "站点搜索表单未就绪（$result）。需要更新原生适配规则。"
                                 closeBrowser()
@@ -2910,11 +2909,16 @@ class MainActivity : Activity() {
                                 notice(siteStatus)
                             } else {
                                 // SPA search does not necessarily trigger page navigation.
-                                listOf(1100L, 2400L, 4400L).forEach { delay ->
+                                val initial = submission.optString("initial")
+                                listOf(1100L, 2400L, 4400L, 8000L, 12000L, 18000L).forEach { delay ->
                                     Handler(Looper.getMainLooper()).postDelayed({
                                         if (webView === view && request == siteRequest &&
                                             sitePluginRuntime.isCurrent(searchTicket))
-                                            extractSiteResults(view, request, requireItems = true)
+                                            extractSiteResults(view, request, requireItems = true, initial = initial) {
+                                                threadReadRules?.searchLoginPath?.let {
+                                                    requestSiteLogin(spec.baseUrl.trimEnd('/') + it)
+                                                }
+                                            }
                                     }, delay)
                                 }
                             }
@@ -3550,7 +3554,13 @@ class MainActivity : Activity() {
     }
 
     /** Search results are taken from the real, loaded website DOM in this app's WebView. */
-    private fun extractSiteResults(view: WebView, request: Int, requireItems: Boolean = false) {
+    private fun extractSiteResults(
+        view: WebView,
+        request: Int,
+        requireItems: Boolean = false,
+        initial: String = "",
+        onLoginRequired: (() -> Unit)? = null
+    ) {
         if (webView !== view || siteRequest != request) return
         val plugin = sitePluginStore.registry().find(activeSearchPluginId) ?: return
         val ticket = try { beginAuthorizedSiteAction(plugin.id, SitePluginAction.RESULTS) }
@@ -3567,7 +3577,13 @@ class MainActivity : Activity() {
                 val raw = JSONTokener(encoded).nextValue() as? String
                     ?: throw IllegalArgumentException("网站未返回有效数据")
                 val parsed = JSONObject(raw)
-                if (parsed.optString("state") != "RESULTS") {
+                val state = parsed.optString("state")
+                if (state == "LOGIN_REQUIRED" && onLoginRequired != null) {
+                    onLoginRequired()
+                    return@evaluateJavascript
+                }
+                if (raw == initial) return@evaluateJavascript
+                if (state != "RESULTS" && state != "EMPTY") {
                     sitePluginRuntime.failed(ticket, SitePluginFailure.PARSE)
                     siteStatus = "未识别到搜索结果。可能需要授权、验证码或更新站点解析规则。"
                     notice(siteStatus)
@@ -3595,7 +3611,7 @@ class MainActivity : Activity() {
                             ResourceKind.WEB_LINK, tags.joinToString(" / ")), tags, author))
                     }
                 }
-                if (requireItems && parsedItems.isEmpty()) {
+                if (requireItems && parsedItems.isEmpty() && state != "EMPTY") {
                     siteStatus = "尚未获取搜索结果。需要登录、验证或更新站点适配规则。"
                     return@evaluateJavascript
                 }
@@ -3675,7 +3691,8 @@ class MainActivity : Activity() {
         setToolbar("资源详情", back = { showTab(RexMeeDestinations.SEARCH) })
         val hero = ui.panel()
         hero.addView(ui.text(item.hit.title, 18f, true), LinearLayout.LayoutParams(-1, -2))
-        hero.addView(ui.caption("${activePluginName()}  ·  ${if (replyPluginRules(item.hit.sourceId) == null) "资源" else "帖子"} #${item.hit.id}").apply {
+        val displayId = item.hit.id.substringBefore('~')
+        hero.addView(ui.caption("${activePluginName()}  ·  ${if (replyPluginRules(item.hit.sourceId) == null) "资源" else "帖子"} #$displayId").apply {
             setPadding(0, dp(12), 0, dp(10))
         })
         if (item.tags.isNotEmpty()) {
@@ -3846,7 +3863,7 @@ class MainActivity : Activity() {
         content.addView(share, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         val source = ui.panel()
         source.addView(ui.text("来源", 16f, true))
-        source.addView(ui.caption("${activePluginName()} · 原帖 #${item.hit.id}").apply {
+        source.addView(ui.caption("${activePluginName()} · 原帖 #$displayId").apply {
             setPadding(0, dp(8), 0, dp(10))
         })
         source.addView(ui.action("后台重新检查") {
@@ -3982,7 +3999,7 @@ class MainActivity : Activity() {
             panel.isFocusable = true
             panel.setOnClickListener { showResourceDetail(item) }
             panel.addView(ui.resultTitle(item.hit.title))
-            val metadata = "${activePluginName()} · #${item.hit.id}" +
+            val metadata = "${activePluginName()} · #${item.hit.id.substringBefore('~')}" +
                 (item.author?.let { " · $it" } ?: "")
             panel.addView(ui.caption(metadata).apply {
                 setPadding(0, dp(8), 0, dp(7))

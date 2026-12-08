@@ -23,7 +23,7 @@ assert 'EXTRACT_THREAD_JS' not in old and 'EXTRACT_SEARCH_RESULTS_JS' not in old
 assert 'fun searchScript(base: String)' in core and 'fun threadScript(base: String)' in core
 for forbidden in ('fetch(', 'XMLHttpRequest', 'requestSubmit(', 'document.cookie', 'addJavascriptInterface('):
     assert forbidden not in core
-assert 'SiteReadRules(' in store and 'version in 1..6' in store
+assert 'SiteReadRules(' in store and 'version in 1..7' in store
 assert 'context.assets.open("plugins/hmxz.rexplugin")' in store
 assert 'SitePluginLifecycle.requireUpgrade(old, spec, approvedAdditions)' in store
 assert 'sitePluginStore.readRules(id)' in activity

@@ -16,13 +16,31 @@ out=JSON.parse(vm.runInNewContext(src('search'),ctx,{timeout:1000}));assert.equa
 link.href='https://filmy-hub.com/detail/285625?redirect=1';
 out=JSON.parse(vm.runInNewContext(src('search'),ctx,{timeout:1000}));assert.equal(out.items.length,0);
 link.href=href;
+const overlay={innerText:'登录后即可使用搜索功能',getClientRects(){return [1];}};
+ctx.window={getComputedStyle(){return {display:'block',visibility:'visible'};}};
+ctx.document.querySelectorAll=()=>[];
+link.href=href+'?type=tv';
+out=JSON.parse(vm.runInNewContext(src('typed'),ctx,{timeout:1000}));
+assert.equal(out.items[0].id,'285625~type=tv');
+link.href=href+'?type=tv&redirect=1';
+out=JSON.parse(vm.runInNewContext(src('typed'),ctx,{timeout:1000}));
+assert.equal(out.items.length,0);
+ctx.document.querySelectorAll=()=>[overlay];
+out=JSON.parse(vm.runInNewContext(src('typed'),ctx,{timeout:1000}));
+assert.equal(out.state,'LOGIN_REQUIRED');
+ctx.document.querySelectorAll=()=>[];
+list.innerText='暂无符合条件的影视';
+out=JSON.parse(vm.runInNewContext(src('typed'),ctx,{timeout:1000}));
+assert.equal(out.state,'EMPTY');
+link.href=href;
 const input={isConnected:true,disabled:false,tagName:'INPUT',type:'text',getClientRects(){return [1]},closest(){return null}};
 let clicked=0;const button={isConnected:true,disabled:false,tagName:'BUTTON',textContent:'搜索',
  getClientRects(){return [1]},closest(){return null},click(){clicked++;}};
 function Input(){};Object.defineProperty(Input.prototype,'value',{set(v){this._value=v;}});
 const events=[];input.dispatchEvent=(e)=>events.push(e.type);
 const Event=function Event(t){this.type=t};
-ctx.document={querySelector(s){return s.startsWith('input')?input:button;}};
+const clear={...button,textContent:'',click(){throw Error('clicked clear control');}};
+ctx.document={querySelector(){return input;},querySelectorAll(){return [clear,button];}};
 ctx.HTMLInputElement=Input;Object.setPrototypeOf(input,Input.prototype);ctx.Event=Event;
 // Ensure DOM mock includes visible element APIs after setting prototype.
 out=JSON.parse(vm.runInNewContext(src('form'),ctx,{timeout:1000}));

@@ -17,7 +17,7 @@ for path in (r/'app/src/main/assets/plugins/hmxz.rexplugin',r/'examples/hmxz-v3.
         assert 'QUICK_REPLY' in m['capabilities']
 assert 'val replyRules: SiteReplyRules? = null' in spec
 assert 'SitePluginCapability.QUICK_REPLY' in spec
-assert 'version in 1..6' in store
+assert 'version in 1..7' in store
 assert 'val reply = if (version >= 3' in store
 assert 'fun replyRules(id: String)' in store
 assert 'read.threadId(base, view.url)' in ui

@@ -290,7 +290,7 @@ class SitePluginStore(private val context: Context) {
     private fun parseManifest(text: String): SitePluginSpec {
         val obj = JSONObject(text)
         val version = obj.getInt("schemaVersion")
-        require(version in 1..6) { "不支持此插件协议版本" }
+        require(version in 1..7) { "不支持此插件协议版本" }
         // Explicit allowlist. Extra fields cannot silently become executable privileges.
         val allowed = setOf("schemaVersion", "id", "name", "version", "baseUrl", "searchUrlTemplate", "capabilities") +
             (if (version >= 2) setOf("readRules") else emptySet()) +
@@ -307,15 +307,19 @@ class SitePluginStore(private val context: Context) {
             "插件申请了禁止的能力" }
         val rules = if (version >= 2 && obj.has("readRules")) {
             val v = obj.getJSONObject("readRules")
-            val expected = setOf("searchPath", "listSelector", "rowSelector", "idAttribute",
+            val required = setOf("searchPath", "listSelector", "rowSelector", "idAttribute",
                 "titleLinkSelector", "tagSelector", "authorSelector", "threadPathTemplate",
                 "firstPostSelector", "warningSelector", "linkSelector", "commandSelector",
-                "replyWarning", "loginWarning") +
-                (if (version >= 6) setOf("titleTextSelector") else emptySet())
+                "replyWarning", "loginWarning")
+            val expected = required +
+                (if (version >= 6) setOf("titleTextSelector") else emptySet()) +
+                (if (version >= 7) setOf("threadQueryVariants", "searchLoginSelector",
+                    "searchLoginPath", "searchEmptyText") else emptySet())
             val keys = v.keys()
             while (keys.hasNext()) require(keys.next() in expected) { "解析规则包含未授权字段" }
-            require(v.length() == expected.size - if (version >= 6 && !v.has("titleTextSelector")) 1 else 0) {
-                "解析规则字段不完整" }
+            require(required.all(v::has)) { "解析规则字段不完整" }
+            val queries = if (v.has("threadQueryVariants")) v.getJSONArray("threadQueryVariants") else null
+            require(queries == null || queries.length() <= 8) { "详情查询参数过多" }
             SiteReadRules(v.getString("searchPath"), v.getString("listSelector"),
                 v.getString("rowSelector"), v.getString("idAttribute"),
                 v.getString("titleLinkSelector"), v.getString("tagSelector"),
@@ -323,7 +327,11 @@ class SitePluginStore(private val context: Context) {
                 v.getString("firstPostSelector"), v.getString("warningSelector"),
                 v.getString("linkSelector"), v.getString("commandSelector"),
                 v.getString("replyWarning"), v.getString("loginWarning"),
-                if (version >= 6) v.optString("titleTextSelector").takeIf { it.isNotBlank() } else null)
+                v.optString("titleTextSelector").takeIf { it.isNotBlank() },
+                if (queries == null) emptySet() else (0 until queries.length()).map(queries::getString).toSet(),
+                v.optString("searchLoginSelector").takeIf { it.isNotBlank() },
+                v.optString("searchLoginPath").takeIf { it.isNotBlank() },
+                v.optString("searchEmptyText").takeIf { it.isNotBlank() })
         } else null
         val reply = if (version >= 3 && obj.has("replyRules")) {
             val v = obj.getJSONObject("replyRules")
