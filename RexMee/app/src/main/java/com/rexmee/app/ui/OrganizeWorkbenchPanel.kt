@@ -71,6 +71,7 @@ internal class OrganizeWorkbenchPanel(
     private val onPageChanged: (String?) -> Unit = {},
     private val onSearchContextChanged: (String?) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
+    private val readFolder: (String, Int, String?, String?) -> com.rexmee.app.core.QuarkDrivePage,
     private val onSuggestFilename: (String) -> FilenameAnalysis,
     private val onCheckConflicts: (List<OrganizeConflictTarget>, ScannedArea) ->
         List<OrganizeConflictStatus>?,
@@ -120,7 +121,7 @@ internal class OrganizeWorkbenchPanel(
             scanResult?.let { scanner.acceptScan(it) } // read-only policy labels refresh
         }, onBusyChanged = readBusySink())
 
-    private val scanner = LibraryMediaScanPanel(activity, ui, colors,
+    private val scanner = LibraryMediaScanPanel(activity, ui, colors, readFolder,
         onScan = { acceptScan(it) },
         onLibraryFileTap = { selectFile(it) },
         primaryArea = "Library",
@@ -638,7 +639,7 @@ internal class OrganizeWorkbenchPanel(
             WebSettings.getDefaultUserAgent(activity))
         Thread {
             val area = QuarkDualLibraryScanner.scanSelected(
-                ScanScope.MEDIA, cookie, agent, { batchCancel || disposed }, {}).media
+                ScanScope.MEDIA, cookie, agent, { batchCancel || disposed }, {}, reader = readFolder).media
             val review = try { QuarkMediaEmptyFolderCleaner.review(area) }
                          catch (_: Exception) { null }
             activity.runOnUiThread {
@@ -817,10 +818,10 @@ internal class OrganizeWorkbenchPanel(
             val preview = try {
                 val media = if (selectedTargets == null)
                     QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA, cookie, agent,
-                        { batchCancel || disposed }, {}).media
+                        { batchCancel || disposed }, {}, reader = readFolder).media
                 else QuarkDualLibraryScanner.scanPaths("Media",
                     selectedTargets.map { MediaDirectoryRules.parentPath(it.path) }.toSet(),
-                    emptySet(), cookie, agent, { batchCancel || disposed },
+                    emptySet(), cookie, agent, { batchCancel || disposed }, reader = readFolder,
                     descend = selectedTargets.filter { it.folder }.map { it.path }.toSet())
                 check(media.complete) { media.message }
                 reviewedArea = media
@@ -1248,7 +1249,7 @@ internal class OrganizeWorkbenchPanel(
                 MediaDirectoryRules.MOVIES + "/" + requireNotNull(item.approvedNaming).folder
             }.toSet()
             val targetInventory = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media"),
-                targetPaths, cookie, agent, { batchCancel || disposed })
+                targetPaths, cookie, agent, { batchCancel || disposed }, reader = readFolder)
             val targetsBySource = grouped.associate { item ->
                 val name = requireNotNull(item.approvedNaming)
                 val folder = MediaDirectoryRules.MOVIES + "/" + name.folder

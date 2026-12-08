@@ -1,5 +1,7 @@
 package com.rexmee.app.core
 
+import com.rexmee.app.core.plugins.HostDispatchError
+import com.rexmee.app.core.plugins.HostDispatchException
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -11,6 +13,46 @@ class ScopedOrganizeReadTest {
         QuarkDriveEntry(id, name, false, 42L, null)
     private fun ok(vararg entries: QuarkDriveEntry) =
         QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ, entries.toList(), entries.size)
+
+    @Test fun recursiveScanUsesTheInjectedReaderAtEachLevel() {
+        val calls = mutableListOf<String>()
+        val result = QuarkDualLibraryScanner.scanSelected(ScanScope.BOTH, null, null, { false }, {},
+            reader = { fid, _, _, _ ->
+                calls.add(fid)
+                when (fid) {
+                    "0" -> ok(folder("library", "Library"), folder("media", "Media"))
+                    "library" -> ok(folder("inbox", "Inbox"))
+                    "inbox" -> ok(file("input", "Input.mkv"))
+                    "media" -> ok(file("output", "Output.mkv"))
+                    else -> error("Unexpected folder " + fid)
+                }
+            })
+        assertTrue(result.library.complete)
+        assertTrue(result.media.complete)
+        assertEquals(listOf("0", "library", "inbox", "media"), calls)
+    }
+
+    @Test fun disabledPluginLeavesNoBrowsableCacheOrSubstituteRead() {
+        val pager = QuarkOrganizePager("Library")
+        var enabled = true
+        val reader: (String, Int, String?, String?) -> QuarkDrivePage = { fid, _, _, _ ->
+            if (!enabled) throw HostDispatchException(HostDispatchError.NOT_ENABLED, "夸克网盘插件已停用")
+            if (fid == "0") ok(folder("library", "Library"))
+            else ok(file("input", "Input.mkv"))
+        }
+        assertTrue(pager.load("/Library", null, null, { false }, reader = reader).complete)
+        enabled = false
+        val listing = pager.load("/Library", null, null, { false }, refresh = true, reader = reader)
+        assertEquals("夸克网盘插件已停用", listing.message)
+        assertTrue(listing.entries.isEmpty())
+        assertFalse(pager.cached("/Library"))
+        val scan = QuarkDualLibraryScanner.scanSelected(ScanScope.BOTH, null, null, { false }, {},
+            reader = reader)
+        assertEquals("夸克网盘插件已停用", scan.library.message)
+        assertEquals("夸克网盘插件已停用", scan.media.message)
+        assertFalse(scan.library.complete)
+        assertFalse(scan.media.complete)
+    }
 
     @Test fun openAreaThenKnownFidDirectoryDoesNotTraverseSiblings() {
         val calls = mutableListOf<Pair<String, Int>>()

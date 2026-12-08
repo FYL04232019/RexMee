@@ -2198,11 +2198,21 @@ class MainActivity : Activity() {
     private fun readQuarkPluginFolder(folderId: String, page: Int, cookie: String?,
                                       userAgent: String?): com.rexmee.app.core.QuarkDrivePage {
         val capability = UnifiedPluginCapability("drive.folder.list")
-        val ticket = capabilityDispatcher.beginTyped(HostCapabilityRequest(
-            capability = capability,
-            providerKey = "drives:quark",
-            hostPermissions = setOf(HostPermission.DRIVE_FOLDER_READ)
-        ), HostCapabilityInput.DriveFolder(folderId, page))
+        val ticket = try {
+            capabilityDispatcher.beginTyped(HostCapabilityRequest(
+                capability = capability,
+                providerKey = "drives:quark",
+                hostPermissions = setOf(HostPermission.DRIVE_FOLDER_READ)
+            ), HostCapabilityInput.DriveFolder(folderId, page))
+        } catch (error: HostDispatchException) {
+            val message = when (error.code) {
+                HostDispatchError.NOT_ENABLED -> "夸克网盘插件已停用"
+                HostDispatchError.NO_PROVIDER, HostDispatchError.UNSUPPORTED ->
+                    "目录浏览需要新版夸克网盘插件，请恢复内置插件后刷新。"
+                else -> throw error
+            }
+            throw HostDispatchException(error.code, message)
+        }
         try {
             val spec = drivePluginStore.find("quark")
             val pageSize = spec?.folderPageSize
@@ -4006,12 +4016,67 @@ class MainActivity : Activity() {
         ))
     }
 
+    private data class OrganizeDrive(
+        val id: String,
+        val name: String,
+        val readFolder: (String, Int, String?, String?) -> com.rexmee.app.core.QuarkDrivePage
+    )
+
+    private fun organizeDrives(): List<OrganizeDrive> =
+        drivePluginStore.all().mapNotNull { spec ->
+            when (spec.id) {
+                // This is the only provider with an existing organize workflow and session.
+                "quark" -> OrganizeDrive(spec.id, spec.name, ::readQuarkPluginFolder)
+                else -> null
+            }
+        }
+
+    private fun showOrganizeHomeToolbar(
+        drives: List<OrganizeDrive>, current: OrganizeDrive, select: (OrganizeDrive) -> Unit
+    ) {
+        if (drives.size < 2) {
+            setToolbar("整理")
+            return
+        }
+        setToolbar("整理 · " + current.name,
+            actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
+            actionLabel = "接入的网盘") {
+            RexMeeDialogs.options(this, "接入的网盘", drives.map { it.name }.toTypedArray(),
+                selectedIndex = drives.indexOf(current)) { index ->
+                select(drives[index])
+            }
+        }
+    }
+
+    private var selectedOrganizeDrive: String? = null
+
     private fun showOrganize() {
-        // Same route grammar as Drive: card-based home -> toolbar-backed detail.
+        val drives = organizeDrives()
+        val currentDrive = drives.find { it.id == selectedOrganizeDrive } ?: drives.firstOrNull()
+        if (currentDrive == null) {
+            setToolbar("整理")
+            content.addView(HubWidgets(this, palette).caption("尚未接入可整理的网盘"))
+            return
+        }
         lateinit var workbench: OrganizeWorkbenchPanel
+        fun updateHomeToolbar() {
+            showOrganizeHomeToolbar(drives, currentDrive) { next ->
+                if (next.id != currentDrive.id && activeOrganizeWorkbench === workbench &&
+                    !workbench.isRunning()) {
+                    selectedOrganizeDrive = next.id
+                    workbench.dispose()
+                    activeOrganizeWorkbench = null
+                    floatingSearch.configure(null)
+                    content.removeAllViews()
+                    homeScroll.scrollTo(0, 0)
+                    showOrganize()
+                }
+            }
+        }
         val filenameSuggestions = OrganizeFilenameSuggestions(extensionPackageStore, capabilityDispatcher)
         val catalog by lazy { runCatching { readTrustedPluginCatalog() } }
         workbench = OrganizeWorkbenchPanel(this, palette,
+            readFolder = currentDrive.readFolder,
             onSuggestFilename = { name ->
                 filenameSuggestions.suggest(name, catalog.getOrThrow())
             },
@@ -4038,7 +4103,7 @@ class MainActivity : Activity() {
             onBusyChanged = loadingSink(),
             onPageChanged = { area ->
                 if (area == null) {
-                    setToolbar("整理")
+                    updateHomeToolbar()
                 } else {
                     setToolbar(area,
                         back = { workbench.navigateBack() },
@@ -4060,6 +4125,7 @@ class MainActivity : Activity() {
             })
         activeOrganizeWorkbench = workbench
         content.addView(workbench.view, LinearLayout.LayoutParams(-1, -2))
+        updateHomeToolbar()
     }
 
     private fun showAi() {

@@ -108,6 +108,9 @@ internal class QuarkOrganizePager(private val area: String) {
                 issue = "目录分页未完整：" + path
         } catch (e: ReadFailure) {
             issue = e.message ?: "目录读取失败"
+        } catch (e: com.rexmee.app.core.plugins.HostDispatchException) {
+            clear()
+            issue = e.message ?: "网盘目录读取不可用"
         }
         return snapshot(path, issue)
     }

@@ -91,7 +91,12 @@ object QuarkDualLibraryScanner {
         while (true) {
             if (cancelled()) throw Halt("扫描已取消")
             if (budget.calls >= MAX_REQUESTS) throw Halt("达到分页请求上限，结果不完整")
-            var response = reader(fid, page, cookie, ua)
+            fun readPage() = try {
+                reader(fid, page, cookie, ua)
+            } catch (error: com.rexmee.app.core.plugins.HostDispatchException) {
+                throw Halt(error.message ?: "网盘目录读取不可用")
+            }
+            var response = readPage()
             budget.calls++
             // Retry only a failed GET for this page, not the directory or a write.
             for (attempt in 1..2) {
@@ -99,7 +104,7 @@ object QuarkDualLibraryScanner {
                 if (cancelled()) throw Halt("扫描已取消")
                 if (budget.calls >= MAX_REQUESTS) throw Halt("达到分页请求上限，结果不完整")
                 budget.calls++
-                response = reader(fid, page, cookie, ua)
+                response = readPage()
             }
             if (response.status != QuarkWebReadStatus.VERIFIED_READ)
                 throw Halt(error(response.status) + " · " + path + " · 第 " + page + " 页")
@@ -234,7 +239,8 @@ object QuarkDualLibraryScanner {
 
     private fun scanArea(name: String, root: QuarkDriveEntry,
                          cookie: String?, ua: String?,
-                         cancelled: () -> Boolean, progress: (String) -> Unit): ScannedArea {
+                         cancelled: () -> Boolean, progress: (String) -> Unit,
+                         reader: (String, Int, String?, String?) -> QuarkDrivePage): ScannedArea {
         val pending = ArrayDeque<Folder>()
         pending.add(Folder(root.fid, "/" + name, 0))
         val seen = hashSetOf(root.fid)
@@ -251,7 +257,7 @@ object QuarkDualLibraryScanner {
                 if (folderCount == 1 || folderCount % 8 == 0)
                     progress("正在扫描 " + folder.path + " · 第 " + folderCount + " 个目录")
                 val children = readFolder(folder.id, cookie, ua, cancelled, budget,
-                    MAX_ITEMS - all.size, path = folder.path)
+                    MAX_ITEMS - all.size, path = folder.path, reader = reader)
                 for (item in children) {
                     if (!seen.add(item.fid)) throw Halt("跨目录出现重复文件 ID，结果不可靠")
                     if (all.size >= MAX_ITEMS) throw Halt("项目数量超过扫描上限，结果不完整")
@@ -275,9 +281,11 @@ object QuarkDualLibraryScanner {
 
     /** Worker-only: an independent scan lists only the chosen area (after a root lookup). */
     fun scanSelected(scope: ScanScope, cookie: String?, ua: String?,
-                     cancelled: () -> Boolean, progress: (String) -> Unit): DualScanResult {
+                     cancelled: () -> Boolean, progress: (String) -> Unit,
+                     reader: (String, Int, String?, String?) -> QuarkDrivePage =
+                         QuarkDriveBrowser::listFolder): DualScanResult {
         val roots = try {
-            readFolder("0", cookie, ua, cancelled, Budget(), MAX_ITEMS)
+            readFolder("0", cookie, ua, cancelled, Budget(), MAX_ITEMS, reader = reader)
         } catch (e: Halt) {
             return DualScanResult(
                 missing("Library", if (scope == ScanScope.MEDIA) "本次未扫描" else e.reason),
@@ -298,10 +306,10 @@ object QuarkDualLibraryScanner {
         return DualScanResult(
             if (lib == null) missing("Library", "本次未扫描")
             else if (lib.first == null) missing("Library", lib.second)
-            else scanArea("Library", lib.first!!, cookie, ua, cancelled, progress),
+            else scanArea("Library", lib.first!!, cookie, ua, cancelled, progress, reader),
             if (med == null) missing("Media", "本次未扫描")
             else if (med.first == null) missing("Media", med.second)
-            else scanArea("Media", med.first!!, cookie, ua, cancelled, progress),
+            else scanArea("Media", med.first!!, cookie, ua, cancelled, progress, reader),
             scope == ScanScope.BOTH
         )
     }
