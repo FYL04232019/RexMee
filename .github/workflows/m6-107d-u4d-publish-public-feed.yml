@@ -174,16 +174,34 @@ jobs:
             "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
           test -s "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
           test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
+      - name: Mint a token restricted to the public plugin repository
+        if: vars.REXMEE_FEED_PUBLISH_APP_CLIENT_ID != ''
+        id: feed-app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.REXMEE_FEED_PUBLISH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REXMEE_FEED_PUBLISH_APP_PRIVATE_KEY }}
+          owner: FYL04232019
+          repositories: RexMee-Plugin-Feed
+          permission-contents: write
       - name: Check explicit permission and exact public repository identity
         env:
-          REXMEE_FEED_PUBLISH_TOKEN: ${{ secrets.REXMEE_FEED_PUBLISH_TOKEN }}
+          REXMEE_FEED_PUBLISH_TOKEN: ${{ steps.feed-app.outputs.token || (vars.REXMEE_FEED_PUBLISH_APP_CLIENT_ID == '' && secrets.REXMEE_FEED_PUBLISH_TOKEN) || '' }}
+          REXMEE_FEED_PUBLISH_APP_CLIENT_ID: ${{ vars.REXMEE_FEED_PUBLISH_APP_CLIENT_ID }}
         shell: bash
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = "FYL04232019/RexMee"
           if [[ -z "$REXMEE_FEED_PUBLISH_TOKEN" ]]; then
-            echo "::error::Missing repository-scoped REXMEE_FEED_PUBLISH_TOKEN; private GITHUB_TOKEN cannot write another repository"
+            echo "::error::Missing credential for the configured public feed publisher"
             exit 1
+          fi
+          if [[ -n "$REXMEE_FEED_PUBLISH_APP_CLIENT_ID" ]]; then
+            curl -fsS --retry 3 --max-time 25 \
+              -H "Authorization: Bearer $REXMEE_FEED_PUBLISH_TOKEN" \
+              "https://api.github.com/installation/repositories?per_page=2" \
+              | jq -e '.total_count == 1 and .repositories[0].full_name == "FYL04232019/RexMee-Plugin-Feed"' >/dev/null
+            echo "PASS: GitHub App token scoped to the public plugin repository"
           fi
           curl -fsS --retry 3 --max-time 25 \
             -H "Authorization: Bearer $REXMEE_FEED_PUBLISH_TOKEN" \
@@ -191,7 +209,7 @@ jobs:
             | jq -e '.full_name == "FYL04232019/RexMee-Plugin-Feed" and .private == false and .default_branch == "main"' >/dev/null
       - name: Push only the signed feed and original archives to public distribution repo
         env:
-          REXMEE_FEED_PUBLISH_TOKEN: ${{ secrets.REXMEE_FEED_PUBLISH_TOKEN }}
+          REXMEE_FEED_PUBLISH_TOKEN: ${{ steps.feed-app.outputs.token || (vars.REXMEE_FEED_PUBLISH_APP_CLIENT_ID == '' && secrets.REXMEE_FEED_PUBLISH_TOKEN) || '' }}
         shell: bash
         run: |
           set -euo pipefail
