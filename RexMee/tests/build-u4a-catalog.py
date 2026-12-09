@@ -66,11 +66,14 @@ def build() -> bytes:
                             for item in manifest["capabilities"]]
             declared_permissions = manifest["permissions"]
         elif drive:
-            assert manifest["schemaVersion"] == 1
+            assert plugin_id == "quark" and manifest["schemaVersion"] == 3
+            assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH"]
+            assert all(type(manifest[k]) is int and 1 <= manifest[k] <= 50
+                       for k in ("folderPageSize", "searchPageSize"))
             fingerprint = None
             host_api = {"min": 1, "max": 1}
-            assert manifest["capabilities"] == ["WEB_LOGIN"]
-            capabilities = [{"id": "drive.website.login", "apiVersion": 1}]
+            capabilities = [{"id": capability, "apiVersion": 1} for capability in
+                            ("drive.website.login", "drive.folder.list", "drive.file.search")]
             declared_permissions = {}
         else:
             assert manifest["schemaVersion"] in range(1, 8)

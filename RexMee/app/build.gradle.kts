@@ -1,11 +1,39 @@
+import javax.inject.Inject
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+abstract class PrepareCatalogAssets : DefaultTask() {
+    @get:InputDirectory
+    abstract val catalogDir: DirectoryProperty
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun prepare() {
+        files.sync {
+            from(catalogDir)
+            into(outputDir)
+            exclude("drives/Quark.rxp")
+        }
+    }
+}
+
+val prepareCatalogAssets = tasks.register<PrepareCatalogAssets>("prepareCatalogAssets") {
+    catalogDir.set(layout.projectDirectory.dir("../../plugins"))
+    outputDir.set(layout.buildDirectory.dir("generated/catalogAssets"))
+}
+
 // Signing takes place ONLY in GitHub Actions, using a fixed RexMee key.
 // The build produces an unsigned release APK; CI signs and verifies it.
 androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(prepareCatalogAssets, PrepareCatalogAssets::outputDir)
+    }
     beforeVariants(selector().withBuildType("debug")) { variant ->
         variant.enable = false
     }
@@ -14,20 +42,12 @@ androidComponents {
 android {
     namespace = "com.rexmee.app"
     compileSdk = 35
-    // U4a: include byte-identical immutable distribution archives from the
-    // original repository plugins/ tree; never store a second mutable copy.
-    // These are data-only assets, not installed/enabled until user consent.
-    sourceSets {
-        getByName("main") {
-            assets.srcDir("../../plugins")
-        }
-    }
     defaultConfig {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 233
-        versionName = "0.7.84-m6-135-quark-search"
+        versionCode = 234
+        versionName = "0.7.85-m6-136-quark-catalog"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

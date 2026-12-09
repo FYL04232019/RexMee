@@ -13,7 +13,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import com.rexmee.app.storage.PluginVersionPolicy
+import com.rexmee.app.core.extensions.ExtensionPackageInspector
 import java.util.zip.ZipInputStream
 
 /** Data-only .rxp drive manifests; separate namespace from resource-site plugins. */
@@ -60,7 +60,7 @@ class DrivePluginStore(private val context: Context) {
             names.map(DrivePluginCapability::valueOf).toSet(), pageSize, searchPageSize)
     }
 
-    private fun extract(input: InputStream): Pair<DrivePluginSpec, ByteArray> {
+    private fun extract(input: InputStream, catalogSha256: String? = null, installed: Boolean = false): Pair<DrivePluginSpec, ByteArray> {
         val data = ByteArrayOutputStream()
         val buffer = ByteArray(4096)
         var total = 0
@@ -84,21 +84,19 @@ class DrivePluginStore(private val context: Context) {
             }
             require(zip.nextEntry == null) { "插件包不允许附带其他文件或脚本" }
             val spec = parseManifest(manifest.toByteArray())
-            if (spec.folderPageSize != null) {
-                require(bytes.contentEquals(builtinArchive)) { "目录读取只允许使用 APK 内置的夸克插件" }
+            if (spec.id == "quark") {
+                val hash = ExtensionPackageInspector.sha256(bytes)
+                val trusted = catalogSha256 == hash ||
+                    (installed && prefs.getBoolean("official-quark:$hash", false))
+                require(trusted && spec.searchPageSize != null) { "请从官方插件目录安装夸克网盘" }
             }
             return spec to bytes
         }
     }
 
-    private val builtinArchive by lazy { context.assets.open("drive_plugins/quark.rxp").use { it.readBytes() } }
-    private val legacyQuarkArchive by lazy { context.assets.open("drives/Quark.rxp").use { it.readBytes() } }
-    private val bundledSpec by lazy { builtinArchive.inputStream().use { extract(it).first } }
-    private fun bundledBytes(): ByteArray = builtinArchive
-    private fun bundled(): DrivePluginSpec = bundledSpec
     private fun verified(file: File, id: String): Pair<DrivePluginSpec, ByteArray> {
         require(file.isFile && file.length() in 1..65536) { "网盘插件文件缺失" }
-        val result = file.inputStream().use { extract(it) }
+        val result = file.inputStream().use { extract(it, installed = true) }
         require(result.first.id == id) { "网盘插件文件身份不匹配" }
         return result
     }
@@ -146,29 +144,17 @@ class DrivePluginStore(private val context: Context) {
             !it.name.endsWith(".rollback.pending") }.forEach { it.delete() }
     }
 
-    private fun override(id: String): DrivePluginSpec? = try {
-        val file = activeFile(id)
-        if (!file.isFile) null else {
-            val (spec, bytes) = verified(file, id)
-            // The previous official v1 archive has the same identity and session. The
-            // APK upgrade supplies its new built-in capability without rewriting preferences.
-            spec.takeUnless { isBuiltin(id) && bytes.contentEquals(legacyQuarkArchive) }
-        }
-    } catch (_: Exception) { null }
-
     @Synchronized fun all(): List<DrivePluginSpec> {
         recoverInterruptedWrites()
-        val builtin = bundled()
-        val listed = mutableListOf(override(builtin.id) ?: builtin)
-        root.listFiles()?.filter { it.name.endsWith(".rxp") && it.name != "${builtin.id}.rxp" }
-            ?.forEach { file -> try { file.inputStream().use { extract(it).first }.let { listed.add(it) } }
-                catch (_: Exception) { /* invalid plugins never run */ } }
-        return listed.sortedBy { it.name }
+        return root.listFiles().orEmpty().filter { it.name.endsWith(".rxp") }
+            .mapNotNull { file ->
+                val id = file.name.removeSuffix(".rxp")
+                if (!idPattern.matches(id)) return@mapNotNull null
+                runCatching { verified(file, id).first }.getOrNull()
+            }.sortedBy { it.name }
     }
 
-    fun isBuiltin(id: String): Boolean = id == bundled().id
-    fun hasBuiltinOverride(id: String): Boolean = isBuiltin(id) && activeFile(id).isFile
-    fun isEnabled(id: String): Boolean = prefs.getBoolean("enabled:$id", isBuiltin(id))
+    fun isEnabled(id: String): Boolean = prefs.getBoolean("enabled:$id", id == "quark")
     @Synchronized fun setEnabled(id: String, enabled: Boolean) {
         require(all().any { it.id == id }) { "网盘插件不存在" }
         require(prefs.edit().putBoolean("enabled:$id", enabled).commit()) { "网盘插件状态保存失败" }
@@ -196,11 +182,17 @@ class DrivePluginStore(private val context: Context) {
         prefs.edit().putString("stage:$id", checked.name).apply()
     }
 
-    fun preview(input: InputStream): Pair<DrivePluginSpec, ByteArray> = extract(input)
+    internal fun preview(input: InputStream, catalogSha256: String? = null):
+        Pair<DrivePluginSpec, ByteArray> = extract(input, catalogSha256)
+
+    @Synchronized internal fun addAfterFirstInstall(id: String) {
+        if (!prefs.contains("added:$id")) setAdded(id, true)
+    }
 
     /** Fully verified staging, then one atomic swap of the active version. */
-    @Synchronized fun install(spec: DrivePluginSpec, bytes: ByteArray) {
-        val checked = ByteArrayInputStream(bytes).use { extract(it).first }
+    @Synchronized internal fun install(spec: DrivePluginSpec, bytes: ByteArray,
+                                       catalogSha256: String? = null) {
+        val checked = ByteArrayInputStream(bytes).use { extract(it, catalogSha256).first }
         require(checked == spec) { "插件内容变化，请重新导入" }
         val previous = find(spec.id)
         if (previous != null) {
@@ -208,9 +200,16 @@ class DrivePluginStore(private val context: Context) {
             val newer = PluginVersionPolicy.compare(spec.version, previous.version)
             require(newer >= 0) { "拒绝降低网盘插件版本" }
             if (newer == 0) {
-                require(previous == spec) { "相同版本内容不一致" }
+                require(previous == spec &&
+                    (spec.id != "quark" || verified(activeFile(spec.id), spec.id).second.contentEquals(bytes))) {
+                    "相同版本内容不一致"
+                }
                 return
             }
+        }
+        if (spec.id == "quark") {
+            require(prefs.edit().putBoolean("official-quark:" + requireNotNull(catalogSha256), true)
+                .commit()) { "官方目录校验记录保存失败" }
         }
         val target = activeFile(spec.id)
         val staged = pendingFile(spec.id)
@@ -219,16 +218,12 @@ class DrivePluginStore(private val context: Context) {
         backStaged.delete()
         try {
             writePending(staged, spec.id, bytes)
-            val previousBytes = when {
-                target.isFile -> verified(target, spec.id).second
-                isBuiltin(spec.id) -> bundledBytes()
-                else -> null
-            }
+            val previousBytes = if (previous != null) verified(target, spec.id).second else null
             if (previousBytes != null) writePending(backStaged, spec.id, previousBytes)
             // Committing staged -> target never removes the old active on failure.
             commitFile(staged, target)
             if (previousBytes != null) commitFile(backStaged, backupFile(spec.id))
-            if (previous == null) require(prefs.edit()
+            if (previous == null && spec.id != "quark") require(prefs.edit()
                 .putBoolean("enabled:" + spec.id, false).commit()) { "初次导入状态保存失败" }
             // Do NOT reset stage, added-home state or WebView cookies on upgrade.
         } finally {
@@ -257,8 +252,7 @@ class DrivePluginStore(private val context: Context) {
         require(active.sameIdentity(prior.first) && active.version != prior.first.version) {
             "没有可回退的网盘插件版本"
         }
-        val currentBytes = if (activeFile(id).isFile) verified(activeFile(id), id).second
-            else bundledBytes()
+        val currentBytes = verified(activeFile(id), id).second
         val staged = pendingFile(id)
         val switch = switchPending(id)
         staged.delete()
@@ -281,7 +275,6 @@ class DrivePluginStore(private val context: Context) {
 
     /** No cloud, account, Cookie or other plugin data is deleted. */
     @Synchronized fun uninstall(id: String) {
-        require(!isBuiltin(id)) { "内置网盘插件不可卸载" }
         require(find(id) != null) { "网盘插件不存在" }
         require(activeFile(id).delete()) { "网盘插件删除失败" }
         backupFile(id).delete()
@@ -292,13 +285,4 @@ class DrivePluginStore(private val context: Context) {
             .remove("stage:" + id).commit()) { "插件卸载状态保存失败" }
     }
 
-    @Synchronized fun resetBuiltin(id: String) {
-        require(isBuiltin(id)) { "不是内置网盘插件" }
-        val current = activeFile(id)
-        require(!current.exists() || current.delete()) { "无法恢复内置插件" }
-        backupFile(id).delete()
-        pendingFile(id).delete()
-        backupPending(id).delete()
-        switchPending(id).delete()
-    }
 }

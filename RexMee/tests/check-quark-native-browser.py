@@ -24,16 +24,16 @@ assert 'fun back(): Boolean' in panel and 'fun loadRoot()' in panel
 assert 'private fun enter(' in panel and 'private fun loadNext()' in panel
 assert 'fun dispose()' in panel and 'if (disposed || ticket != generation' in panel
 assert 'activeQuarkBrowser?.dispose()' in ui
-with ZipFile(root / "app/src/main/assets/drive_plugins/quark.rxp") as archive:
+assert not (root / "app/src/main/assets/drive_plugins/quark.rxp").exists()
+with ZipFile(root.parent / "plugins/drives/Quark.rxp") as archive:
     manifest = json.loads(archive.read("manifest.json"))
 assert manifest["schemaVersion"] == 3 and manifest["version"] == "1.2.0"
 assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH"]
 assert manifest["folderPageSize"] == 50 and manifest["searchPageSize"] == 50
-with ZipFile(root.parent / "plugins/drives/Quark.rxp") as archive:
-    assert json.loads(archive.read("manifest.json"))["capabilities"] == ["WEB_LOGIN"]
 store = (root / "app/src/main/java/com/rexmee/app/storage/DrivePluginStore.kt").read_text()
-assert "bytes.contentEquals(builtinArchive)" in store
-assert "bytes.contentEquals(legacyQuarkArchive)" in store
+assert "catalogSha256 == hash" in store and "official-quark:$hash" in store
+assert "VerifiedOnlineCatalogInstaller(online).downloadAndPreview(item)" in ui
+assert "manager.previewOfficialDrive(input, item.sha256)" in ui
 assert "readFolder = ::readQuarkPluginFolder" in ui
 folder_adapter = ui.split("private fun readQuarkPluginFolder(", 1)[1].split("private fun showDriveActions(", 1)[0]
 assert "HostPermission.DRIVE_FOLDER_READ" in folder_adapter

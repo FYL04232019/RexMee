@@ -392,8 +392,8 @@ internal class QuarkNativeBrowserPanel(
                     status.text = when ((error as? HostDispatchException)?.code) {
                         HostDispatchError.NOT_ENABLED -> "夸克网盘插件已停用"
                         HostDispatchError.NO_PROVIDER, HostDispatchError.UNSUPPORTED ->
-                            if (query == null) "目录浏览需要新版夸克网盘插件，请恢复内置插件后刷新。"
-                            else "全盘搜索需要新版夸克网盘插件，请恢复内置插件后刷新。"
+                            if (query == null) "目录浏览需要新版夸克网盘插件，请从官方插件目录安装或更新。"
+                            else "全盘搜索需要新版夸克网盘插件，请从官方插件目录安装或更新。"
                         HostDispatchError.STALE, HostDispatchError.TIMEOUT -> error.message
                         else -> if (query == null) "目录读取失败，请点击刷新。" else "网盘搜索失败，请重试。"
                     }

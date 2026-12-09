@@ -27,7 +27,7 @@ for token in ["sites.preview(", "drives.preview(", "extensions.preview(",
               "approved: Boolean", "require(approved)", "replacesInstalledIds",
               "fresh.previousVersion == original.previousVersion", "publisherFingerprint",
               "fun setEnabled(", "fun uninstall(", "fun rollback(", "fun rollbackVersion(",
-              "fun resetSiteBuiltin(", "fun resetDriveBuiltin("]:
+              "fun resetSiteBuiltin(", "fun previewOfficialDrive("]:
     # Publisher fingerprint is verified by the extension store; U2 never replaces that owner.
     if token == "publisherFingerprint": continue
     assert token in manager, token
@@ -75,16 +75,16 @@ for token in ["lifecycle.setEnabled(PluginFamily.EXTENSION",
     assert token in extension, token
 
 for token in ["fun rollbackVersion(id: String)", "fun rollback(id: String)",
-              "fun uninstall(id: String)", "fun resetBuiltin(id: String)",
-              "fun hasBuiltinOverride(", "private fun recoverInterruptedWrites()",
+              "fun uninstall(id: String)", "fun addAfterFirstInstall(",
+              "catalogSha256 == hash", "private fun recoverInterruptedWrites()",
               "StandardCopyOption.ATOMIC_MOVE", "StandardCopyOption.REPLACE_EXISTING",
               "writePending(staged", "writePending(backStaged",
               "commitFile(staged, target)", "commitFile(backStaged, backupFile(spec.id))",
               "commitFile(switch, backupFile(id))",
               "previous.sameIdentity(spec)", "PluginVersionPolicy.compare(",
-              "prefs.edit().remove(", 'isBuiltin(id)) { "内置网盘插件不可卸载"']:
+              "prefs.edit().remove("]:
     assert token in drive, token
-assert 'remove("stage:' not in drive.split("@Synchronized fun install(",1)[1].split("@Synchronized fun rollbackVersion(",1)[0]
+assert 'remove("stage:' not in drive.split("@Synchronized internal fun install(",1)[1].split("@Synchronized fun rollbackVersion(",1)[0]
 assert "CookieManager" not in drive and "cloudWrite" not in drive
 assert "class UnifiedPluginU2Test" in (root / "app/src/test/java/com/rexmee/app/core/plugins/UnifiedPluginU2Test.kt").read_text()
 assert int(next(line.split("=", 1)[1].strip() for line in build.splitlines() if line.strip().startswith("versionCode ="))) >= 177
