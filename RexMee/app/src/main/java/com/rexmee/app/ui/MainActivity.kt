@@ -100,6 +100,7 @@ import com.rexmee.app.core.plugins.LegacyPluginCapabilities
 import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.DrivePluginSpec
+import com.rexmee.app.core.QuarkCloudSearch
 import com.rexmee.app.core.DriveSessionStage
 import com.rexmee.app.core.DriveHomeIndex
 import com.rexmee.app.core.DriveHomeItem
@@ -2164,7 +2165,18 @@ class MainActivity : Activity() {
             // One flat content surface: no domain, duplicate heading or rounded card.
             val nativeBrowser = QuarkNativeBrowserPanel(this, ui, {
                 item.pluginId?.let { drivePluginStore.isEnabled(it) } ?: true
-            }, palette, readFolder = ::readQuarkPluginFolder, onBusyChanged = loadingSink(),
+            }, palette, readFolder = ::readQuarkPluginFolder,
+                searchDrive = { query, page, cookie, ua ->
+                    readQuarkPluginSearch(HostCapabilityInput.DriveSearch(query, page)) { pageSize ->
+                        QuarkCloudSearch.search(query, page, cookie, ua, pageSize)
+                    }
+                },
+                resolveSearchPath = { folderId, cookie, ua ->
+                    readQuarkPluginSearch(HostCapabilityInput.DriveSearchPath(folderId)) {
+                        QuarkCloudSearch.folderPath(folderId, cookie, ua)
+                    }
+                },
+                onBusyChanged = loadingSink(),
                 rootTitle = item.name,
                 onFolderChanged = { folderTitle, root ->
                     if (activeDriveDetail == item) {
@@ -2226,6 +2238,38 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun <T> readQuarkPluginSearch(input: HostCapabilityInput, read: (Int) -> T): T {
+        val capability = UnifiedPluginCapability("drive.file.search")
+        val ticket = try {
+            capabilityDispatcher.beginTyped(HostCapabilityRequest(
+                capability = capability,
+                providerKey = "drives:quark",
+                hostPermissions = setOf(HostPermission.DRIVE_SEARCH_READ)
+            ), input)
+        } catch (error: HostDispatchException) {
+            val message = when (error.code) {
+                HostDispatchError.NOT_ENABLED -> "夸克网盘插件已停用"
+                HostDispatchError.NO_PROVIDER, HostDispatchError.UNSUPPORTED ->
+                    "全盘搜索需要新版夸克网盘插件，请恢复内置插件后刷新。"
+                else -> throw error
+            }
+            throw HostDispatchException(error.code, message)
+        }
+        try {
+            val spec = drivePluginStore.find("quark")
+            val pageSize = spec?.searchPageSize
+            if (pageSize == null || spec.version != ticket.invocation.version ||
+                !capabilityDispatcher.isCurrent(ticket.invocation)) {
+                throw HostDispatchException(HostDispatchError.STALE, "搜索插件已变化，请刷新")
+            }
+            val result = read(pageSize)
+            capabilityDispatcher.completeTyped(ticket, HostCapabilityOutput.Acknowledged(capability.id))
+            return result
+        } finally {
+            capabilityDispatcher.cancelTyped(ticket)
+        }
+    }
+
     private fun showDriveActions(item: DriveHomeItem) {
         val plugin = item.pluginId?.let { drivePluginStore.find(it) }
         val isQuark = plugin?.id == "quark" ||
@@ -2251,6 +2295,7 @@ class MainActivity : Activity() {
             option(if (drivePluginStore.isEnabled(plugin.id))
                 "停用网盘插件" else "启用网盘插件") {
                 drivePluginStore.setEnabled(plugin.id, !drivePluginStore.isEnabled(plugin.id))
+                capabilityDispatcher.invalidate("drives:" + plugin.id)
                 showDriveDetail(item)
             }
         }
@@ -2570,6 +2615,7 @@ class MainActivity : Activity() {
         add(if (enabled) "停用插件" else "启用插件") {
             try {
                 manager.setEnabled(PluginFamily.DRIVE, id, !enabled)
+                capabilityDispatcher.invalidate("drives:" + id)
                 showSourcePluginManagement()
             } catch (e: Exception) { notice(e.message ?: "网盘插件状态更新失败") }
         }
@@ -2587,6 +2633,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("确认回退") { _, _ ->
                     try {
                         manager.rollback(PluginFamily.DRIVE, id)
+                        capabilityDispatcher.invalidate("drives:" + id)
                         showSourcePluginManagement()
                     } catch (e: Exception) { notice(e.message ?: "网盘插件回退失败") }
                 }.show()
@@ -2599,6 +2646,7 @@ class MainActivity : Activity() {
                     .setPositiveButton("确认恢复") { _, _ ->
                         try {
                             manager.resetDriveBuiltin(id)
+                            capabilityDispatcher.invalidate("drives:" + id)
                             showSourcePluginManagement()
                         } catch (e: Exception) { notice(e.message ?: "恢复失败") }
                     }.show()
@@ -2611,6 +2659,7 @@ class MainActivity : Activity() {
                     .setPositiveButton("卸载") { _, _ ->
                         try {
                             manager.uninstall(PluginFamily.DRIVE, id)
+                            capabilityDispatcher.invalidate("drives:" + id)
                             showSourcePluginManagement()
                         } catch (e: Exception) { notice(e.message ?: "网盘插件卸载失败") }
                     }.show()

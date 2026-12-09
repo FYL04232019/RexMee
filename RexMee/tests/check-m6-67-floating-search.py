@@ -62,7 +62,7 @@ assert 'activeQuarkBrowser?.searchFromFloating(keyword)' in toolbar
 assert 'placeholder = "搜索整个网盘"' in toolbar
 assert 'searchCard.visibility = View.GONE' in quark
 assert 'fun searchFromFloating(keyword: String)' in quark
-assert 'QuarkPagedListing.read(fid, page, cookie, ua, query, reader = readFolder)' in quark
+assert 'if (query == null) readFolder(fid, page, cookie, ua) else searchDrive(query, page, cookie, ua)' in quark
 
 # Library/Media: local filter on existing scan; not a cloud request or a new writer.
 assert 'val toolbar = RexMeeSearchBar.create(' not in scanner

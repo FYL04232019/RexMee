@@ -63,7 +63,7 @@ assert '.forEach(::addEntry)' in drive
 assert 'private fun renderEntries()' in drive
 assert 'renderEntries()' in drive.split('if (result.status == QuarkWebReadStatus.VERIFIED_READ)',1)[1]
 assert 'if (nextPage > 1 && !hasMore) return' in drive
-assert 'QuarkPagedListing.read(fid, page, cookie, ua, query, reader = readFolder)' in drive
+assert 'if (query == null) readFolder(fid, page, cookie, ua) else searchDrive(query, page, cookie, ua)' in drive
 assert 'status.visibility = View.VISIBLE' in drive  # read failures remain visible
 assert 'onBusyChanged(true)' in drive and 'onBusyChanged(false)' in drive
 assert 'if (entry.isDirectory)' in drive and 'date(entry.updatedAtMillis).orEmpty()' in drive

@@ -13,11 +13,11 @@ build = (root / "app/build.gradle.kts").read_text()
 workflow = (root.parent / ".github/workflows/build.yml").read_text()
 
 assert 'file/search?' in cloud and 'q=" + URLEncoder.encode(q, "UTF-8")' in cloud
-assert '_page=$page&_size=$PAGE_SIZE&_fetch_total=1' in cloud
+assert '_page=$page&_size=$pageSize&_fetch_total=1' in cloud
 assert 'requestMethod = "GET"' in cloud and 'instanceFollowRedirects = false' in cloud
 assert 'url.host != HOST' in cloud and 'MAX_RESPONSE = 512 * 1024' in cloud
 assert 'cookie.any' in cloud and 'desktop' not in cloud.lower() or 'agent.contains("X11; Linux x86_64")' in cloud
-assert 'QuarkDriveBrowser.parsePage(result.json.toString(), page)' in cloud
+assert 'QuarkDriveBrowser.parsePage(result.json.toString(), page, pageSize)' in cloud
 assert 'file/sort?' in cloud and '_fetch_full_path=1' in cloud
 assert 'file?pr=ucpro&fr=pc&fids=' in cloud
 assert 'if (id != "0") return null' in cloud
@@ -31,10 +31,16 @@ assert 'searchHandler.postDelayed(next, 400L)' in screen
 assert 'cancelPendingSearch()' in screen
 assert 'if (activeQuery != null)' in screen
 cursor = (core / 'QuarkPagedListing.kt').read_text()
-assert 'else QuarkCloudSearch.search(query, page, cookie, ua)' in cursor
-assert 'QuarkPagedListing.read(fid, page, cookie, ua, query, reader = readFolder)' in screen
+assert 'QuarkCloudSearch' not in cursor and 'QuarkCloudSearch' not in screen
+adapter = main.split('private fun <T> readQuarkPluginSearch(', 1)[1].split('private fun showDriveActions(', 1)[0]
+assert 'HostPermission.DRIVE_SEARCH_READ' in adapter and 'providerKey = "drives:quark"' in adapter
+assert adapter.index('beginTyped(') < adapter.index('read(pageSize)') < adapter.index('completeTyped(')
+assert 'cancelTyped(ticket)' in adapter and 'spec?.searchPageSize' in adapter
+assert 'readQuarkPluginSearch(HostCapabilityInput.DriveSearch(query, page))' in main
+assert 'readQuarkPluginSearch(HostCapabilityInput.DriveSearchPath(folderId))' in main
+assert 'if (query == null) readFolder(fid, page, cookie, ua) else searchDrive(query, page, cookie, ua)' in screen
 assert 'entries.forEach(::addEntry)' in screen
-assert 'QuarkCloudSearch.folderPath(target, cookie, ua)' in screen
+assert 'resolveSearchPath(target, cookie, ua)' in screen
 assert 'folders.lastOrNull()?.fid != target' in screen
 assert 'stack.add(Folder("0", "根目录"))' in screen
 assert 'if (activeQuery != null) openSearchResult(entry) else enter(entry)' in screen

@@ -9,7 +9,7 @@ picker = read("ui/ScopedOrganizeDestinationPicker.kt")
 pager = read("core/QuarkOrganizePager.kt")
 cursor = read("core/QuarkPagedListing.kt")
 scanner = read("core/QuarkDualLibraryScanner.kt")
-assert "QuarkPagedListing()" in native and "QuarkPagedListing.read(fid, page, cookie, ua, query, reader = readFolder)" in native
+assert "QuarkPagedListing()" in native and "if (query == null) readFolder(fid, page, cookie, ua) else searchDrive(query, page, cookie, ua)" in native
 assert "listing.accept(page, result)" in native
 assert "QuarkPagedListing()" in pager and "QuarkPagedListing.read(id, page" in pager
 assert "cursor.accept(page, response)" in pager
