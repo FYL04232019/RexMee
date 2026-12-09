@@ -1482,7 +1482,9 @@ class MainActivity : Activity() {
             actions.add(RexMeeDialogs.Action(label, action))
         }
         // The redundant detail screen has been removed. All functions are reachable here.
-        add("登录 / 授权") { showSourceAuthentication(item.name, item.website) }
+        add("登录 / 授权") {
+            showSourceAuthentication(item.name, item.website, sourcePluginId = item.pluginId)
+        }
         if (plugin != null && sitePluginStore.registry().isEnabled(plugin.id) &&
             SitePluginAction.SEARCH in sitePluginRuntime.supported(plugin.id)) {
             add("前往搜索") {
@@ -2371,9 +2373,37 @@ class MainActivity : Activity() {
     /** Explicitly invoked login within RexMee; not a background authorization check. */
     private fun showSourceAuthentication(
         name: String, sourceUrl: String, loginUrl: String? = null,
+        sourcePluginId: String? = null,
         onContinue: (() -> Unit)? = null
     ) {
-        SourceAuthDialog(this).show(name, sourceUrl, loginUrl, onContinue)
+        val plugin = sourcePluginId?.let { id ->
+            val registry = sitePluginStore.registry()
+            registry.find(id)?.takeIf {
+                registry.isEnabled(id) && it.tabbedShares != null &&
+                    it.baseUrl.trimEnd('/') == sourceUrl.trimEnd('/')
+            }
+        }
+        val resolveShare: ((String, String) -> SiteShareUrlDecoder.Resolved?)? = plugin?.let { source ->
+            resolve@{ pageUrl, linkUrl ->
+                val share = SiteShareUrlDecoder.resolveFromDetail(source, pageUrl, linkUrl)
+                    ?: return@resolve null
+                val registry = sitePluginStore.registry()
+                if (!registry.isEnabled(source.id) || registry.find(source.id) != source) return@resolve null
+                val capability = LegacyPluginCapabilities.site(SitePluginCapability.SHARE_EXTRACT.name)
+                try {
+                    capabilityDispatcher.authorizeTyped(HostCapabilityRequest(
+                        capability = capability,
+                        providerKey = "sites:" + source.id,
+                        hostPermissions = setOf(HostPermission.SITE_BROWSE),
+                        userInitiated = true
+                    ), HostCapabilityInput.Site(source.id, capability.id))
+                    share
+                } catch (_: IllegalArgumentException) {
+                    null
+                }
+            }
+        }
+        SourceAuthDialog(this).show(name, sourceUrl, loginUrl, onContinue, resolveShare = resolveShare)
     }
 
     /**
@@ -2609,7 +2639,7 @@ class MainActivity : Activity() {
             actions.add(RexMeeDialogs.Action(label, action))
         }
 
-        add("登录 / 授权") { showSourceAuthentication(spec.name, spec.baseUrl) }
+        add("登录 / 授权") { showSourceAuthentication(spec.name, spec.baseUrl, sourcePluginId = spec.id) }
         if (registry.isEnabled(spec.id) &&
             com.rexmee.app.core.SitePluginAction.SEARCH in sitePluginRuntime.supported(spec.id)) {
             add("前往搜索") {
@@ -3910,7 +3940,7 @@ class MainActivity : Activity() {
                     0 -> {
                         val url = activePluginBase()
                         if (url.isBlank()) notice("请先选择搜索站点")
-                        else showSourceAuthentication(activePluginName(), url)
+                        else showSourceAuthentication(activePluginName(), url, sourcePluginId = activeSearchPluginId)
                     }
                     1 -> showTab(RexMeeDestinations.SOURCES)
                 }
