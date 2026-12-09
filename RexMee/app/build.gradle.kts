@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 231
-        versionName = "0.7.82-m6-133-filmy-search"
+        versionCode = 232
+        versionName = "0.7.83-m6-134-share-browser"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -45,6 +45,7 @@ android {
 // M2 uses Android WebView; no feed/WebDAV HTTP client dependency.
 
 dependencies {
+    implementation("androidx.browser:browser:1.8.0")
     // Apache-2.0 TinyPinyin: display-only sorting, cloud paths unchanged.
     implementation("io.github.biezhi:TinyPinyin:2.0.3.RELEASE")
     // Pure-Java interpreter used by the Android isolatedProcess runtime.

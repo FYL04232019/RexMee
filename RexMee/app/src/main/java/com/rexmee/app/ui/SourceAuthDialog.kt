@@ -2,6 +2,7 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import com.rexmee.app.core.DriveWebLoginPolicy
+import com.rexmee.app.core.SiteShareUrlDecoder
 import android.webkit.WebResourceResponse
 import java.io.ByteArrayInputStream
 import android.content.DialogInterface
@@ -37,7 +38,8 @@ internal class SourceAuthDialog(private val activity: Activity) {
         sourceUrl: String,
         loginUrl: String? = null,
         onContinue: (() -> Unit)? = null,
-        quarkDesktopOnly: Boolean = false
+        quarkDesktopOnly: Boolean = false,
+        resolveShare: ((pageUrl: String, linkUrl: String) -> SiteShareUrlDecoder.Resolved?)? = null
     ) {
         val origin = try { URI(sourceUrl) } catch (_: Exception) { null }
         val host = origin?.host?.lowercase()
@@ -74,6 +76,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
             return
         }
         var closed = false
+        val shareBrowser = if (resolveShare != null) ShareBrowserTab(activity) else null
 
         val dialog = RexMeeDialogs.bottomDialog(activity)
 
@@ -217,11 +220,21 @@ internal class SourceAuthDialog(private val activity: Activity) {
                 view: WebView, request: WebResourceRequest
             ): Boolean {
                 if (!request.isForMainFrame) return false
+                if (closed) return true
                 val next = request.url.toString()
+                if (shareBrowser != null && request.hasGesture() && !request.isRedirect &&
+                    request.method == "GET" && permitted(next)) {
+                    val share = view.url?.let { resolveShare?.invoke(it, next) }
+                    if (share != null) {
+                        if (shareBrowser.open(share)) clearProblem()
+                        else showProblem("没有可用的浏览器打开分享链接。")
+                        return true
+                    }
+                }
                 if (permitted(next)) return false
                 showProblem(if (quarkDesktopOnly && DriveWebLoginPolicy.isBlockedQuarkMobileUrl(next))
                     "已拦截夸克移动版网页或推广跳转。仅允许电脑版。"
-                    else "网站请求跳转至其他域名或非 HTTPS 页面。此站点尚未接入跨站认证。")
+                    else "此链接无法在应用内打开。")
                 return true
             }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -272,6 +285,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         }
         dialog.setOnDismissListener {
             closed = true
+            shareBrowser?.close()
             CookieManager.getInstance().flush()
             site.stopLoading()
             content.removeView(site)

@@ -25,6 +25,14 @@ fun main(args: Array<String>) {
     val cd="https://115cdn.com/s/swfej923h88?password=LGNB"
     val rr=SiteShareUrlDecoder.decode(base,tabs.encodedPathPrefix,base+tabs.encodedPathPrefix+encoded(cd))
     check(rr.provider=="115网盘" && rr.passcode=="LGNB")
+    val relay = base + tabs.encodedPathPrefix + encoded(cd)
+    val typed = spec.copy(readRules = read.copy(threadQueryVariants = setOf("type=movie", "type=tv")))
+    val detail = "$base/detail/32020?type=tv"
+    check(SiteShareUrlDecoder.resolveFromDetail(typed, detail, relay) == rr)
+    check(SiteShareUrlDecoder.resolveFromDetail(typed, "$base/search", relay) == null)
+    check(SiteShareUrlDecoder.resolveFromDetail(typed, "$detail&next=outside", relay) == null)
+    check(SiteShareUrlDecoder.resolveFromDetail(typed, detail, cd) == null)
+    check(SiteShareUrlDecoder.resolveFromDetail(typed, detail, relay.replace(base, "https://other.test")) == null)
     fun reject(value:String){try{SiteShareUrlDecoder.decode(base,tabs.encodedPathPrefix,value)}
         catch(_:IllegalArgumentException){return}; error("rejected? $value")}
     reject("https://filmy-hub.com.evil.test/api/share/go/"+encoded(q))

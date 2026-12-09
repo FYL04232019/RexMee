@@ -99,6 +99,18 @@ data class SiteTabbedShares(
 /** Decode only observed same-origin Base64URL links and strict known cloud share origins. */
 object SiteShareUrlDecoder {
     data class Resolved(val provider: String, val url: String, val passcode: String?)
+
+    fun resolveFromDetail(plugin: SitePluginSpec, pageUrl: String, linkUrl: String): Resolved? {
+        val shares = plugin.tabbedShares ?: return null
+        if (SitePluginCapability.SHARE_EXTRACT !in plugin.capabilities ||
+            plugin.readRules?.threadId(plugin.baseUrl, pageUrl) == null) return null
+        return try {
+            decode(plugin.baseUrl, shares.encodedPathPrefix, linkUrl)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
     fun decode(siteOrigin: String, prefix: String, raw: String): Resolved {
         val source = try { URI(raw) } catch (_: Exception) { throw IllegalArgumentException("无效站内跳转地址") }
         val origin = SitePluginSpec.validHttps(siteOrigin)

@@ -13,7 +13,8 @@ assert home.count('showSourceActions(item)') == 1
 assert 'ms_chevron_right' not in home
 assert 'showSourceDetail(' not in ui
 assert 'activeSourceDetail' not in ui
-assert 'add("登录 / 授权") { showSourceAuthentication(item.name, item.website) }' in menu
+assert 'add("登录 / 授权")' in menu
+assert 'showSourceAuthentication(item.name, item.website, sourcePluginId = item.pluginId)' in menu
 assert 'add("前往搜索")' in menu
 assert 'SitePluginAction.SEARCH in sitePluginRuntime.supported(plugin.id)' in menu
 assert 'sitePluginStore.registry().isEnabled(plugin.id)' in menu
