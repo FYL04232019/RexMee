@@ -39,6 +39,14 @@ for required in (
     'and .private == false and .default_branch == "main"',
 ):
     assert required in flow, required
+mint = flow.split("      - name: Mint a token restricted to the public plugin repository\n", 1)[1].split("      - name:", 1)[0]
+assert "if: vars.REXMEE_FEED_PUBLISH_APP_CLIENT_ID != ''" in mint
+assert "uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc" in mint
+assert "repositories: RexMee-Plugin-Feed" in mint and "owner: FYL04232019" in mint
+assert "permission-contents: write" in mint
+assert flow.count("steps.feed-app.outputs.token || (vars.REXMEE_FEED_PUBLISH_APP_CLIENT_ID == '' && secrets.REXMEE_FEED_PUBLISH_TOKEN)") == 2
+assert flow.count("secrets.REXMEE_FEED_PUBLISH_APP_PRIVATE_KEY") == 1
+assert '/installation/repositories?per_page=2' in flow and '.total_count == 1' in flow
 # U4d is a historical regression: later milestone versions must not be blocked.
 version_code = int(next(line.split("=", 1)[1].strip() for line in gradle.splitlines()
     if line.strip().startswith("versionCode =")))
