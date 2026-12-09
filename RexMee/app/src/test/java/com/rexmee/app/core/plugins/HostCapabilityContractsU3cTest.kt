@@ -144,6 +144,48 @@ class HostCapabilityContractsU3cTest {
         }
     }
 
+    @Test fun driveSearchAndLocationRequireTheOfficialSearchCapability() {
+        val capability = UnifiedPluginCapability("drive.file.search")
+        val query = HostCapabilityInput.DriveSearch("电影", 2)
+        val path = HostCapabilityInput.DriveSearchPath("result_folder")
+        val permission = HostPermission.DRIVE_SEARCH_READ
+        val req = request(capability.id, drive.registryKey, permission)
+        var active = drive
+        val dispatcher = HostCapabilityDispatcher({ UnifiedPluginRegistry(listOf(active)) }, clock = { 0L })
+        rejects(HostDispatchError.NO_PROVIDER) {
+            dispatcher.executeTypedRead(req, query) { fail("Legacy plugin reached search") }
+        }
+        active = drive.copy(version = "1.2.0", capabilities = drive.capabilities + capability)
+        assertEquals("page", dispatcher.executeTypedRead(req, query) { "page" })
+        assertEquals("path", dispatcher.executeTypedRead(req, path) { "path" })
+        for (invalid in listOf(query.copy(query = " "), query.copy(page = 1001),
+            query.copy(query = "电影\n测试"), path.copy(folderId = "../folder"))) {
+            rejects(HostDispatchError.INVALID_OUTPUT) {
+                dispatcher.executeTypedRead(req, invalid) { fail("Invalid search reached provider") }
+            }
+        }
+        rejects(HostDispatchError.PERMISSION_DENIED) {
+            dispatcher.executeTypedRead(req.copy(hostPermissions = setOf(HostPermission.DRIVE_FOLDER_READ)),
+                query) { fail("Folder read permission allowed search") }
+        }
+        rejects(HostDispatchError.STALE) {
+            dispatcher.executeTypedRead(req, path) {
+                dispatcher.invalidate(drive.registryKey)
+                "obsolete folder path"
+            }
+        }
+        active = active.copy(enabled = false)
+        rejects(HostDispatchError.NOT_ENABLED) {
+            dispatcher.executeTypedRead(req, query) { fail("Disabled plugin reached search") }
+        }
+        active = active.copy(legacyId = "other-drive", enabled = true)
+        rejects(HostDispatchError.UNVERIFIED) {
+            dispatcher.executeTypedRead(req.copy(providerKey = active.registryKey), query) {
+                fail("Unofficial plugin reached search")
+            }
+        }
+    }
+
     @Test fun signedFilenameContractRequiresSameInputProviderAndValidBoundedOutput() {
         val g = gate()
         val r = request("media.filename.parse", extension.registryKey,

@@ -42,9 +42,8 @@ internal class QuarkPagedListing {
     }
 
     companion object {
-        fun read(fid: String, page: Int, cookie: String?, ua: String?, query: String? = null,
+        fun read(fid: String, page: Int, cookie: String?, ua: String?,
                  reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder
-        ): QuarkDrivePage = if (query == null) reader(fid, page, cookie, ua)
-            else QuarkCloudSearch.search(query, page, cookie, ua)
+        ): QuarkDrivePage = reader(fid, page, cookie, ua)
     }
 }

@@ -42,7 +42,7 @@ assert 'displayRows()' in organize
 assert 'view.addView(browserPath.apply {' in organize
 assert 'searchHandler.postDelayed(next, 400L)' in drive
 assert 'private fun submitSearch()' in drive
-assert 'QuarkPagedListing.read(fid, page, cookie, ua, query, reader = readFolder)' in drive
+assert 'if (query == null) readFolder(fid, page, cookie, ua) else searchDrive(query, page, cookie, ua)' in drive
 assert 'breadcrumbCard.addView(breadcrumb,' in drive
 assert 'setPadding(dp(16), dp(12), dp(16), dp(12))' in drive
 assert 'requestMethod = "POST"' not in shared

@@ -12,7 +12,7 @@ import javax.net.ssl.HttpsURLConnection
  */
 internal object QuarkCloudSearch {
     private const val HOST = "drive-pc.quark.cn"
-    private const val PAGE_SIZE = 50
+    private const val MAX_PAGE_SIZE = 50
     private const val MAX_PAGE = 1000
     private const val MAX_QUERY = 120
     private const val MAX_RESPONSE = 512 * 1024
@@ -21,14 +21,14 @@ internal object QuarkCloudSearch {
     private data class Reply(val status: QuarkWebReadStatus,
                              val json: JSONObject? = null, val http: Int? = null)
 
-    fun searchUrl(query: String, page: Int): URL {
+    fun searchUrl(query: String, page: Int, pageSize: Int): URL {
         val q = query.trim()
         require(q.isNotBlank() && q.length <= MAX_QUERY &&
             q.none { it == '\r' || it == '\n' || it.code < 32 })
-        require(page in 1..MAX_PAGE)
+        require(page in 1..MAX_PAGE && pageSize in 1..MAX_PAGE_SIZE)
         return URL("https://$HOST/1/clouddrive/file/search?" +
             "pr=ucpro&fr=pc&q=" + URLEncoder.encode(q, "UTF-8") +
-            "&_page=$page&_size=$PAGE_SIZE&_fetch_total=1&_sort=file_name%3Aasc&_is_hl=1")
+            "&_page=$page&_size=$pageSize&_fetch_total=1&_sort=file_name%3Aasc&_is_hl=1")
     }
 
     private fun pathUrl(folderId: String): URL {
@@ -99,18 +99,19 @@ internal object QuarkCloudSearch {
         }
     }
 
-    fun search(query: String, page: Int, cookie: String?, agent: String?): QuarkDrivePage {
+    fun search(query: String, page: Int, cookie: String?, agent: String?,
+               pageSize: Int): QuarkDrivePage {
         if (query.isBlank() || query.trim().length > MAX_QUERY ||
             page !in 1..MAX_PAGE)
             return QuarkDrivePage(QuarkWebReadStatus.UNEXPECTED_RESPONSE)
-        val url = try { searchUrl(query, page) }
+        val url = try { searchUrl(query, page, pageSize) }
             catch (_: IllegalArgumentException) {
                 return QuarkDrivePage(QuarkWebReadStatus.UNEXPECTED_RESPONSE)
             }
         val result = read(url, cookie, agent)
         if (result.status != QuarkWebReadStatus.VERIFIED_READ)
             return QuarkDrivePage(result.status, httpStatus = result.http)
-        return QuarkDriveBrowser.parsePage(result.json.toString(), page)
+        return QuarkDriveBrowser.parsePage(result.json.toString(), page, pageSize)
             .copy(httpStatus = result.http)
     }
 

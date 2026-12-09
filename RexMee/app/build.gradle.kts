@@ -26,8 +26,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 232
-        versionName = "0.7.83-m6-134-share-browser"
+        versionCode = 233
+        versionName = "0.7.84-m6-135-quark-search"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

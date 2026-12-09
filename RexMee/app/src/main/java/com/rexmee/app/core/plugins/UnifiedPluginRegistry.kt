@@ -116,6 +116,7 @@ object LegacyPluginCapabilities {
     fun drive(raw: String): UnifiedPluginCapability = when (raw) {
         "WEB_LOGIN" -> UnifiedPluginCapability("drive.website.login")
         "FOLDER_LIST" -> UnifiedPluginCapability("drive.folder.list")
+        "CLOUD_SEARCH" -> UnifiedPluginCapability("drive.file.search")
         else -> throw IllegalArgumentException("网盘能力不受支持")
     }
 }

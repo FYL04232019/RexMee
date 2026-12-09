@@ -31,21 +31,33 @@ class DrivePluginStore(private val context: Context) {
         require(bytes.size <= 16384) { "网盘插件清单过大" }
         val j = JSONObject(bytes.toString(Charsets.UTF_8))
         val schema = j.getInt("schemaVersion")
-        require(schema in 1..2 && j.getString("kind") == "drive") { "网盘插件协议不兼容" }
+        require(schema in 1..3 && j.getString("kind") == "drive") { "网盘插件协议不兼容" }
         val keys = setOf("schemaVersion", "kind", "id", "name", "version", "baseUrl", "capabilities")
-        require(j.keys().asSequence().toSet() == if (schema == 2) keys + "folderPageSize" else keys) {
+        val expectedKeys = when (schema) {
+            3 -> keys + setOf("folderPageSize", "searchPageSize")
+            2 -> keys + "folderPageSize"
+            else -> keys
+        }
+        require(j.keys().asSequence().toSet() == expectedKeys) {
             "网盘插件存在未知字段"
         }
         val array = j.getJSONArray("capabilities")
         val names = (0 until array.length()).map { array.getString(it) }
-        require(names == if (schema == 2) listOf("WEB_LOGIN", "FOLDER_LIST") else listOf("WEB_LOGIN")) {
+        val expectedCapabilities = when (schema) {
+            3 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH")
+            2 -> listOf("WEB_LOGIN", "FOLDER_LIST")
+            else -> listOf("WEB_LOGIN")
+        }
+        require(names == expectedCapabilities) {
             "网盘插件能力不受支持"
         }
-        val pageSize = if (schema == 2) j.get("folderPageSize") as? Int
+        val pageSize = if (schema >= 2) j.get("folderPageSize") as? Int
             ?: throw IllegalArgumentException("无效的目录分页配置") else null
+        val searchPageSize = if (schema == 3) j.get("searchPageSize") as? Int
+            ?: throw IllegalArgumentException("无效的搜索分页配置") else null
         return DrivePluginSpec(j.getString("id"), j.getString("name"),
             j.getString("version"), j.getString("baseUrl"),
-            names.map(DrivePluginCapability::valueOf).toSet(), pageSize)
+            names.map(DrivePluginCapability::valueOf).toSet(), pageSize, searchPageSize)
     }
 
     private fun extract(input: InputStream): Pair<DrivePluginSpec, ByteArray> {

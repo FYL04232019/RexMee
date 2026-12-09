@@ -26,8 +26,9 @@ assert 'fun dispose()' in panel and 'if (disposed || ticket != generation' in pa
 assert 'activeQuarkBrowser?.dispose()' in ui
 with ZipFile(root / "app/src/main/assets/drive_plugins/quark.rxp") as archive:
     manifest = json.loads(archive.read("manifest.json"))
-assert manifest["schemaVersion"] == 2 and manifest["version"] == "1.1.0"
-assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST"] and manifest["folderPageSize"] == 50
+assert manifest["schemaVersion"] == 3 and manifest["version"] == "1.2.0"
+assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH"]
+assert manifest["folderPageSize"] == 50 and manifest["searchPageSize"] == 50
 with ZipFile(root.parent / "plugins/drives/Quark.rxp") as archive:
     assert json.loads(archive.read("manifest.json"))["capabilities"] == ["WEB_LOGIN"]
 store = (root / "app/src/main/java/com/rexmee/app/storage/DrivePluginStore.kt").read_text()

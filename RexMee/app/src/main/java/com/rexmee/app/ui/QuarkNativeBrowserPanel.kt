@@ -20,7 +20,6 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import com.rexmee.app.core.DriveWebLoginPolicy
-import com.rexmee.app.core.QuarkCloudSearch
 import com.rexmee.app.core.QuarkDriveBrowser
 import com.rexmee.app.core.QuarkPagedListing
 import com.rexmee.app.core.QuarkDriveEntry
@@ -40,6 +39,8 @@ internal class QuarkNativeBrowserPanel(
     private val enabled: () -> Boolean,
     private val colors: RexMeeColors,
     private val readFolder: (String, Int, String?, String?) -> QuarkDrivePage,
+    private val searchDrive: (String, Int, String?, String?) -> QuarkDrivePage,
+    private val resolveSearchPath: (String, String?, String?) -> List<QuarkDriveEntry>?,
     private val onBusyChanged: (Boolean) -> Unit = {},
     private val rootTitle: String = "夸克网盘",
     private val onFolderChanged: (String, Boolean) -> Unit = { _, _ -> },
@@ -380,7 +381,7 @@ internal class QuarkNativeBrowserPanel(
         updateControls()
         Thread {
             val response = runCatching {
-                QuarkPagedListing.read(fid, page, cookie, ua, query, reader = readFolder)
+                if (query == null) readFolder(fid, page, cookie, ua) else searchDrive(query, page, cookie, ua)
             }
             activity.runOnUiThread {
                 if (disposed || ticket != generation || activity.isFinishing || activity.isDestroyed) {
@@ -391,9 +392,10 @@ internal class QuarkNativeBrowserPanel(
                     status.text = when ((error as? HostDispatchException)?.code) {
                         HostDispatchError.NOT_ENABLED -> "夸克网盘插件已停用"
                         HostDispatchError.NO_PROVIDER, HostDispatchError.UNSUPPORTED ->
-                            "目录浏览需要新版夸克网盘插件，请恢复内置插件后刷新。"
+                            if (query == null) "目录浏览需要新版夸克网盘插件，请恢复内置插件后刷新。"
+                            else "全盘搜索需要新版夸克网盘插件，请恢复内置插件后刷新。"
                         HostDispatchError.STALE, HostDispatchError.TIMEOUT -> error.message
-                        else -> "目录读取失败，请点击刷新。"
+                        else -> if (query == null) "目录读取失败，请点击刷新。" else "网盘搜索失败，请重试。"
                     }
                     status.visibility = View.VISIBLE
                     updateControls()
@@ -439,6 +441,7 @@ internal class QuarkNativeBrowserPanel(
             status.visibility = View.VISIBLE
             return
         }
+        if (!enabled()) return
         if (target == "0") {
             stack.clear()
             stack.add(Folder("0", "根目录"))
@@ -447,7 +450,6 @@ internal class QuarkNativeBrowserPanel(
             reload()
             return
         }
-        if (!enabled()) return
         val cookie = CookieManager.getInstance().getCookie(
             QuarkWebSessionReader.COOKIE_ORIGIN)
         val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
@@ -457,13 +459,15 @@ internal class QuarkNativeBrowserPanel(
         updateControls()
         onBusyChanged(true)
         Thread {
-            val folders = QuarkCloudSearch.folderPath(target, cookie, ua)
+            val result = runCatching { resolveSearchPath(target, cookie, ua) }
             activity.runOnUiThread {
                 if (disposed || ticket != generation || activity.isFinishing || activity.isDestroyed)
                     return@runOnUiThread
                 loading = false
+                val folders = result.getOrNull()
                 if (folders == null || folders.lastOrNull()?.fid != target) {
-                    status.text = "无法核实真实目录，未执行跳转"
+                    status.text = (result.exceptionOrNull() as? HostDispatchException)?.message
+                        ?: "无法核实真实目录，未执行跳转"
                     status.visibility = View.VISIBLE
                     updateControls()
                     onBusyChanged(false)

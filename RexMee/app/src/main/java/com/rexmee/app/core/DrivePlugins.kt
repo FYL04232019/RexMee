@@ -2,8 +2,8 @@ package com.rexmee.app.core
 
 import java.net.URI
 
-/** Data-only drive manifest. Login and directory listing are independent capabilities. */
-enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST }
+/** Data-only drive manifest. Login, directory listing and cloud search are declared separately. */
+enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST, CLOUD_SEARCH }
 
 data class DrivePluginSpec(
     val id: String,
@@ -11,7 +11,8 @@ data class DrivePluginSpec(
     val version: String,
     val baseUrl: String,
     val capabilities: Set<DrivePluginCapability>,
-    val folderPageSize: Int? = null
+    val folderPageSize: Int? = null,
+    val searchPageSize: Int? = null
 ) {
     init {
         require(id.matches(Regex("[a-z][a-z0-9-]{2,47}"))) { "网盘插件 ID 无效" }
@@ -25,11 +26,13 @@ data class DrivePluginSpec(
             uri.port == -1 && (uri.path.isNullOrEmpty() || uri.path == "/") &&
             uri.query == null && uri.fragment == null) { "网盘插件仅允许 HTTPS 官方站点根地址" }
         if (folderPageSize == null) {
-            require(capabilities == setOf(DrivePluginCapability.WEB_LOGIN)) { "旧版网盘插件仅支持网页登录" }
+            require(searchPageSize == null && capabilities == setOf(DrivePluginCapability.WEB_LOGIN)) { "旧版网盘插件仅支持网页登录" }
         } else {
+            val allowed = setOf(DrivePluginCapability.WEB_LOGIN, DrivePluginCapability.FOLDER_LIST)
+            val expected = if (searchPageSize == null) allowed else allowed + DrivePluginCapability.CLOUD_SEARCH
             require(id == "quark" && baseUrl == "https://pan.quark.cn/" &&
-                folderPageSize in 1..50 &&
-                capabilities == setOf(DrivePluginCapability.WEB_LOGIN, DrivePluginCapability.FOLDER_LIST)) {
+                folderPageSize in 1..50 && (searchPageSize == null || searchPageSize in 1..50) &&
+                capabilities == expected) {
                 "网盘目录规则不受支持"
             }
         }

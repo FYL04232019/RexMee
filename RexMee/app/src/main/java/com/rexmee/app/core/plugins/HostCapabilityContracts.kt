@@ -13,6 +13,8 @@ sealed interface HostCapabilityInput {
     data class Site(val siteId: String, val operationId: String) : HostCapabilityInput
     data class DriveWebsite(val officialUrl: String) : HostCapabilityInput
     data class DriveFolder(val folderId: String, val page: Int) : HostCapabilityInput
+    data class DriveSearch(val query: String, val page: Int) : HostCapabilityInput
+    data class DriveSearchPath(val folderId: String) : HostCapabilityInput
     data class MetadataRead(val operationId: String) : HostCapabilityInput
     data class Filename(val name: String) : HostCapabilityInput
     data class MovieNaming(val name: String, val title: String, val year: Int, val tmdbId: Int) : HostCapabilityInput
@@ -87,6 +89,12 @@ object HostCapabilityContracts {
             "drive.folder.list" ->
                 input is HostCapabilityInput.DriveFolder &&
                     input.folderId.matches(fileIdPattern) && input.page in 1..1000
+            "drive.file.search" -> when (input) {
+                is HostCapabilityInput.DriveSearch -> input.query.trim().length in 1..120 &&
+                    input.query.trim().none { it.code < 32 } && input.page in 1..1000
+                is HostCapabilityInput.DriveSearchPath -> input.folderId.matches(fileIdPattern)
+                else -> false
+            }
             "metadata.catalog.discover", "metadata.movie.search", "metadata.movie.detail",
             "metadata.movie.titles", "metadata.movie.images", "metadata.image.download" ->
                 input is HostCapabilityInput.MetadataRead && input.operationId == capability.id
@@ -113,7 +121,8 @@ object HostCapabilityContracts {
                 output is HostCapabilityOutput.Acknowledged &&
                     output.operationId == input.operationId &&
                     ticket.providerKey == "sites:" + input.siteId
-            is HostCapabilityInput.DriveFolder ->
+            is HostCapabilityInput.DriveFolder, is HostCapabilityInput.DriveSearch,
+            is HostCapabilityInput.DriveSearchPath ->
                 output is HostCapabilityOutput.Acknowledged &&
                     output.operationId == capability.id && ticket.providerKey == "drives:quark"
             is HostCapabilityInput.DriveWebsite, is HostCapabilityInput.MetadataRead ->
