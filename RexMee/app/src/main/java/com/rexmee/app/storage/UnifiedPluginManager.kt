@@ -25,7 +25,8 @@ sealed class UnifiedInstallPreview {
         override val previousVersion get() = preview.previousVersion
     }
     data class Drive(val spec: DrivePluginSpec, val archive: ByteArray,
-                     override val previousVersion: String?) : UnifiedInstallPreview() {
+                     override val previousVersion: String?,
+                     internal val catalogSha256: String? = null) : UnifiedInstallPreview() {
         override val family get() = PluginFamily.DRIVE
         override val id get() = spec.id
         override val name get() = spec.name
@@ -61,6 +62,13 @@ class UnifiedPluginManager(
     fun previewInstall(
         input: InputStream,
         extensionOrigin: ExtensionInstallOrigin = ExtensionInstallOrigin.LOCAL_IMPORT
+    ): UnifiedInstallPreview = previewInstall(input, extensionOrigin, null)
+
+    internal fun previewOfficialDrive(input: InputStream, sha256: String): UnifiedInstallPreview =
+        previewInstall(input, ExtensionInstallOrigin.OFFICIAL_CATALOG, sha256)
+
+    private fun previewInstall(
+        input: InputStream, extensionOrigin: ExtensionInstallOrigin, catalogSha256: String?
     ): UnifiedInstallPreview {
         val bytes = readBounded(input)
         val kind = PluginPackageFormat.detect(ByteArrayInputStream(bytes))
@@ -68,7 +76,7 @@ class UnifiedPluginManager(
             PluginPackageFamily.LEGACY_SITE ->
                 UnifiedInstallPreview.Site(sites.preview(ByteArrayInputStream(bytes)))
             PluginPackageFamily.LEGACY_DRIVE -> {
-                val (spec, checked) = drives.preview(ByteArrayInputStream(bytes))
+                val (spec, checked) = drives.preview(ByteArrayInputStream(bytes), catalogSha256)
                 val previous = drives.find(spec.id)
                 if (previous != null) {
                     require(previous.sameIdentity(spec)) { "网盘插件身份或权限改变" }
@@ -79,7 +87,7 @@ class UnifiedPluginManager(
                         "同版本网盘插件内容不一致"
                     }
                 }
-                UnifiedInstallPreview.Drive(spec, checked, previous?.version)
+                UnifiedInstallPreview.Drive(spec, checked, previous?.version, catalogSha256)
             }
             PluginPackageFamily.SIGNED_EXTENSION ->
                 UnifiedInstallPreview.Extension(extensions.preview(ByteArrayInputStream(bytes), extensionOrigin))
@@ -113,14 +121,14 @@ class UnifiedPluginManager(
                     installed.version, original.replacesInstalledIds)
             }
             is UnifiedInstallPreview.Drive -> {
-                val fresh = drives.preview(ByteArrayInputStream(preview.archive))
+                val fresh = drives.preview(ByteArrayInputStream(preview.archive), preview.catalogSha256)
                 require(fresh.first == preview.spec && fresh.second.contentEquals(preview.archive) &&
                     drives.find(preview.id)?.version == preview.previousVersion) {
                     "网盘插件状态或内容已变化，请重新预览"
                 }
-                drives.install(preview.spec, preview.archive)
+                drives.install(preview.spec, preview.archive, preview.catalogSha256)
                 // Preserve an explicitly pinned or unpinned home state during upgrades.
-                if (preview.previousVersion == null) drives.setAdded(preview.id, true)
+                if (preview.previousVersion == null) drives.addAfterFirstInstall(preview.id)
                 UnifiedInstallResult(PluginFamily.DRIVE, preview.id, preview.name, preview.version)
             }
             is UnifiedInstallPreview.Extension -> {
@@ -165,8 +173,6 @@ class UnifiedPluginManager(
     }
 
     fun resetSiteBuiltin(id: String) = sites.resetBuiltinRules(id)
-    fun resetDriveBuiltin(id: String) = drives.resetBuiltin(id)
-    fun canResetDriveBuiltin(id: String): Boolean = drives.hasBuiltinOverride(id)
     fun setDriveHomeAdded(id: String, added: Boolean) = drives.setAdded(id, added)
 
     private fun readBounded(input: InputStream): ByteArray {

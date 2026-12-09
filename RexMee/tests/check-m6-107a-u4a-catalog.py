@@ -109,7 +109,8 @@ for method in (
     "offlineAndUnexpectedPackageFailureCannotChangeActiveSignedPlugin",
 ):
     assert method in tests, method
-assert 'assets.srcDir("../../plugins")' in version
+assert 'addGeneratedSourceDirectory(prepareCatalogAssets' in version
+assert 'exclude("drives/Quark.rxp")' in version
 assert int(next(line.split("=",1)[1].strip() for line in version.splitlines() if line.strip().startswith("versionCode ="))) >= 184
 assert 'versionName = "0.7.' in version
 assert "python3 tests/build-u4a-catalog.py --verify" in workflow

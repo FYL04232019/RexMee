@@ -1734,7 +1734,7 @@ class MainActivity : Activity() {
                     originalSameVersion -> "身份待核对"
                     state == CatalogVersionState.NOT_INSTALLED -> "未安装"
                     state == CatalogVersionState.UPDATE_AVAILABLE -> "可更新"
-                    state == CatalogVersionState.LOCAL_NEWER -> "本地更新"
+                    state == CatalogVersionState.LOCAL_NEWER -> "已安装较新版本"
                     else -> "已安装"
                 }
                 val card = ui.panel().apply {
@@ -1823,7 +1823,13 @@ class MainActivity : Activity() {
                 val previewer: (java.io.InputStream) -> UnifiedInstallPreview = { input ->
                     manager.previewInstall(input, ExtensionInstallOrigin.OFFICIAL_CATALOG)
                 }
-                if (online != null) {
+                if (item.family == PluginFamily.DRIVE && item.id == "quark") {
+                    requireNotNull(online) { "请联网刷新官方插件目录后再安装夸克网盘" }
+                    val proposal = VerifiedOnlineCatalogInstaller(online).downloadAndPreview(item) { input ->
+                        manager.previewOfficialDrive(input, item.sha256)
+                    }
+                    TrustedCatalogAcquisition(proposal, TrustedCatalogPackageSource.PINNED_REMOTE)
+                } else if (online != null) {
                     val signedOnlineInstaller = VerifiedOnlineCatalogInstaller(online)
                     try {
                         TrustedCatalogAcquisition(
@@ -1937,6 +1943,9 @@ class MainActivity : Activity() {
                         installed.replacedSiteIds.forEach { onSitePluginChanged(it) }
                         if (replacedActive) activeSearchPluginId = installed.id
                         onSitePluginChanged(installed.id)
+                    }
+                    if (installed.family == PluginFamily.DRIVE) {
+                        capabilityDispatcher.invalidate("drives:" + installed.id)
                     }
                     notice("已安装 " + installed.name + " · v" + installed.version)
                     showTrustedPluginCatalog()
@@ -2071,7 +2080,10 @@ class MainActivity : Activity() {
         if (items.isEmpty()) {
             val panel = ui.panel()
             panel.addView(ui.subheading("还没有添加网盘"))
-            
+            if (drivePluginStore.find("quark") == null) {
+                panel.addView(ui.action("浏览插件目录") { openTrustedPluginCatalog() },
+                    LinearLayout.LayoutParams(-1, dp(48)))
+            }
             content.addView(panel, LinearLayout.LayoutParams(-1, -2))
             return
         }
@@ -2217,7 +2229,7 @@ class MainActivity : Activity() {
             val message = when (error.code) {
                 HostDispatchError.NOT_ENABLED -> "夸克网盘插件已停用"
                 HostDispatchError.NO_PROVIDER, HostDispatchError.UNSUPPORTED ->
-                    "目录浏览需要新版夸克网盘插件，请恢复内置插件后刷新。"
+                    "目录浏览需要新版夸克网盘插件，请从官方插件目录安装或更新。"
                 else -> throw error
             }
             throw HostDispatchException(error.code, message)
@@ -2250,7 +2262,7 @@ class MainActivity : Activity() {
             val message = when (error.code) {
                 HostDispatchError.NOT_ENABLED -> "夸克网盘插件已停用"
                 HostDispatchError.NO_PROVIDER, HostDispatchError.UNSUPPORTED ->
-                    "全盘搜索需要新版夸克网盘插件，请恢复内置插件后刷新。"
+                    "全盘搜索需要新版夸克网盘插件，请从官方插件目录安装或更新。"
                 else -> throw error
             }
             throw HostDispatchException(error.code, message)
@@ -2638,32 +2650,17 @@ class MainActivity : Activity() {
                     } catch (e: Exception) { notice(e.message ?: "网盘插件回退失败") }
                 }.show()
         }
-        if (drivePluginStore.isBuiltin(id)) {
-            if (manager.canResetDriveBuiltin(id)) add("恢复内置插件") {
-                RexMeeAlertBuilder(this).setTitle("恢复内置网盘插件")
-                    .setMessage("恢复 " + spec.name + " 的内置版本？")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("确认恢复") { _, _ ->
-                        try {
-                            manager.resetDriveBuiltin(id)
-                            capabilityDispatcher.invalidate("drives:" + id)
-                            showSourcePluginManagement()
-                        } catch (e: Exception) { notice(e.message ?: "恢复失败") }
-                    }.show()
-            }
-        } else {
-            add("卸载插件") {
-                RexMeeAlertBuilder(this).setTitle("卸载网盘插件")
-                    .setMessage("卸载 " + spec.name + " 的本地插件？")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("卸载") { _, _ ->
-                        try {
-                            manager.uninstall(PluginFamily.DRIVE, id)
-                            capabilityDispatcher.invalidate("drives:" + id)
-                            showSourcePluginManagement()
-                        } catch (e: Exception) { notice(e.message ?: "网盘插件卸载失败") }
-                    }.show()
-            }
+        add("卸载插件") {
+            RexMeeAlertBuilder(this).setTitle("卸载网盘插件")
+                .setMessage("卸载 " + spec.name + " 的本地插件？")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("卸载") { _, _ ->
+                    try {
+                        manager.uninstall(PluginFamily.DRIVE, id)
+                        capabilityDispatcher.invalidate("drives:" + id)
+                        showSourcePluginManagement()
+                    } catch (e: Exception) { notice(e.message ?: "网盘插件卸载失败") }
+                }.show()
         }
         RexMeeDialogs.actions(this, spec.name, actions)
     }
@@ -4146,7 +4143,12 @@ class MainActivity : Activity() {
         val currentDrive = drives.find { it.id == selectedOrganizeDrive } ?: drives.firstOrNull()
         if (currentDrive == null) {
             setToolbar("整理")
-            content.addView(HubWidgets(this, palette).caption("尚未接入可整理的网盘"))
+            val ui = HubWidgets(this, palette)
+            content.addView(ui.caption("尚未接入可整理的网盘"))
+            if (drivePluginStore.find("quark") == null) {
+                content.addView(ui.action("浏览插件目录") { openTrustedPluginCatalog() },
+                    LinearLayout.LayoutParams(-1, dp(48)))
+            }
             return
         }
         lateinit var workbench: OrganizeWorkbenchPanel
