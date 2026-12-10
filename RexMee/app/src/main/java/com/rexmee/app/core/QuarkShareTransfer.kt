@@ -1,5 +1,6 @@
 package com.rexmee.app.core
 
+import com.rexmee.app.core.plugins.HostDispatchException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -44,7 +45,8 @@ object QuarkShareTransfer {
             "share/sharepage/save", "task"))
         return URL(BASE + path + "?pr=ucpro&fr=pc" + if (q.isBlank()) "" else "&$q")
     }
-    private fun request(url: URL, cookie: String?, ua: String?, payload: JSONObject? = null): JSONObject {
+    private fun request(url: URL, cookie: String?, ua: String?, payload: JSONObject? = null,
+                        beforeSubmit: (() -> Unit)? = null): JSONObject {
         if (cookie.isNullOrBlank() || cookie.length > 16384 || cookie.any { it == '\r' || it == '\n' } ||
             ua.isNullOrBlank() || !ua.contains("X11; Linux x86_64"))
             throw QuarkTransferError(QuarkTransferError.Reason.SESSION)
@@ -68,8 +70,9 @@ object QuarkShareTransfer {
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
             }
-            if (payload != null) conn.outputStream.use {
-                it.write(payload.toString().toByteArray(Charsets.UTF_8))
+            if (payload != null) {
+                beforeSubmit?.invoke()
+                conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             }
             val status = conn.responseCode
             if (status == 401 || status == 403 || status in 300..399)
@@ -96,7 +99,8 @@ object QuarkShareTransfer {
                 else -> QuarkTransferError.Reason.REJECTED
             })
             return response
-        } catch (e: QuarkTransferError) { throw e }
+        } catch (e: HostDispatchException) { throw e }
+        catch (e: QuarkTransferError) { throw e }
         catch (_: Exception) { throw QuarkTransferError(QuarkTransferError.Reason.NETWORK) }
         finally { conn?.disconnect() }
     }
@@ -146,7 +150,8 @@ object QuarkShareTransfer {
 
     /** One selected item; call once only after explicit UI confirmation. */
     fun save(ref: QuarkShareRef, stoken: String, sourceParent: String,
-             item: QuarkShareEntry, target: String, cookie: String?, ua: String?): String {
+             item: QuarkShareEntry, target: String, cookie: String?, ua: String?,
+             beforeSubmit: () -> Unit): String {
         if (!ID.matches(ref.shareId) || !TOKEN.matches(stoken) ||
             !QuarkDriveBrowser.validFolderId(sourceParent) || !QuarkDriveBrowser.validFolderId(target) ||
             !ID.matches(item.fid) || !TOKEN.matches(item.token))
@@ -157,7 +162,7 @@ object QuarkShareTransfer {
             .put("pwd_id", ref.shareId).put("stoken", stoken)
             .put("pdir_fid", sourceParent).put("to_pdir_fid", target)
             .put("pdir_save_all", false).put("exclude_fids", JSONArray()).put("scene", "link")
-        val task = request(endpoint("share/sharepage/save"), cookie, ua, json)
+        val task = request(endpoint("share/sharepage/save"), cookie, ua, json, beforeSubmit)
             .optJSONObject("data")?.optString("task_id").orEmpty()
         if (!ID.matches(task)) throw QuarkTransferError(QuarkTransferError.Reason.FORMAT)
         return task
@@ -166,7 +171,8 @@ object QuarkShareTransfer {
 
     /** One explicit tap saves all observed top-level entries in one POST, never to root. */
     fun saveBatch(ref: QuarkShareRef, stoken: String, sourceParent: String,
-                  items: List<QuarkShareEntry>, target: String, cookie: String?, ua: String?): String {
+                  items: List<QuarkShareEntry>, target: String, cookie: String?, ua: String?,
+                  beforeSubmit: () -> Unit): String {
         if (!ID.matches(ref.shareId) || !TOKEN.matches(stoken) ||
             !QuarkDriveBrowser.validFolderId(sourceParent) ||
             !QuarkDriveBrowser.validFolderId(target) || target == "0" ||
@@ -183,7 +189,7 @@ object QuarkShareTransfer {
             .put("pdir_fid", sourceParent).put("to_pdir_fid", target)
             .put("pdir_save_all", false).put("exclude_fids", JSONArray())
             .put("scene", "link")
-        val task = request(endpoint("share/sharepage/save"), cookie, ua, json)
+        val task = request(endpoint("share/sharepage/save"), cookie, ua, json, beforeSubmit)
             .optJSONObject("data")?.optString("task_id").orEmpty()
         if (!ID.matches(task)) throw QuarkTransferError(QuarkTransferError.Reason.FORMAT)
         return task

@@ -26,7 +26,8 @@ sealed class UnifiedInstallPreview {
     }
     data class Drive(val spec: DrivePluginSpec, val archive: ByteArray,
                      override val previousVersion: String?,
-                     internal val catalogSha256: String? = null) : UnifiedInstallPreview() {
+                     internal val catalogSha256: String? = null,
+                     internal val addedCapabilities: Set<com.rexmee.app.core.DrivePluginCapability> = emptySet()) : UnifiedInstallPreview() {
         override val family get() = PluginFamily.DRIVE
         override val id get() = spec.id
         override val name get() = spec.name
@@ -79,7 +80,7 @@ class UnifiedPluginManager(
                 val (spec, checked) = drives.preview(ByteArrayInputStream(bytes), catalogSha256)
                 val previous = drives.find(spec.id)
                 if (previous != null) {
-                    require(previous.sameIdentity(spec)) { "网盘插件身份或权限改变" }
+                    require(previous.canReplace(spec)) { "网盘插件身份或权限改变" }
                     require(PluginVersionPolicy.compare(spec.version, previous.version) >= 0) {
                         "网盘插件版本不能倒退"
                     }
@@ -87,7 +88,8 @@ class UnifiedPluginManager(
                         "同版本网盘插件内容不一致"
                     }
                 }
-                UnifiedInstallPreview.Drive(spec, checked, previous?.version, catalogSha256)
+                UnifiedInstallPreview.Drive(spec, checked, previous?.version, catalogSha256,
+                    spec.capabilities - previous?.capabilities.orEmpty())
             }
             PluginPackageFamily.SIGNED_EXTENSION ->
                 UnifiedInstallPreview.Extension(extensions.preview(ByteArrayInputStream(bytes), extensionOrigin))

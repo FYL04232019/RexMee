@@ -4,7 +4,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** U3: permissions are issued by RexMee host code, never loaded from a .rxp manifest. */
 enum class HostPermission {
-    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN, DRIVE_FOLDER_READ, DRIVE_SEARCH_READ,
+    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN, DRIVE_FOLDER_READ, DRIVE_SEARCH_READ, DRIVE_SHARE_TRANSFER,
     METADATA_HOST_READ, LOCAL_FILENAME_RULES, LOCAL_ORGANIZE_RULES, SELECTED_MEDIA_READ, ISOLATED_WASM
 }
 
@@ -35,7 +35,8 @@ object HostCapabilityPolicy {
     private val drive = mapOf(
         "drive.website.login" to HostPermission.DRIVE_WEB_LOGIN,
         "drive.folder.list" to HostPermission.DRIVE_FOLDER_READ,
-        "drive.file.search" to HostPermission.DRIVE_SEARCH_READ
+        "drive.file.search" to HostPermission.DRIVE_SEARCH_READ,
+        "drive.share.transfer" to HostPermission.DRIVE_SHARE_TRANSFER
     )
     private val extension = mapOf(
         "metadata.catalog.discover" to HostPermission.METADATA_HOST_READ,
@@ -62,7 +63,7 @@ object HostCapabilityPolicy {
 
     /** Every network login, post or Wasm execution needs a gesture. */
     fun requiresGesture(permission: HostPermission): Boolean = permission in setOf(
-        HostPermission.SITE_REPLY, HostPermission.DRIVE_WEB_LOGIN,
+        HostPermission.SITE_REPLY, HostPermission.DRIVE_WEB_LOGIN, HostPermission.DRIVE_SHARE_TRANSFER,
         HostPermission.SELECTED_MEDIA_READ, HostPermission.ISOLATED_WASM
     )
 }
@@ -162,9 +163,9 @@ class HostCapabilityDispatcher(
             )
             enabled.single()
         }
-        if (request.capability.id in setOf("drive.folder.list", "drive.file.search") &&
+        if (request.capability.id in setOf("drive.folder.list", "drive.file.search", "drive.share.transfer") &&
             entry.registryKey != "drives:quark") {
-            fail(HostDispatchError.UNVERIFIED, "网盘读取提供者未验证")
+            fail(HostDispatchError.UNVERIFIED, "网盘能力提供者未验证")
         }
         if (!entry.enabled) fail(HostDispatchError.NOT_ENABLED, "插件未启用")
         val permission = HostCapabilityPolicy.permission(entry.family, request.capability)

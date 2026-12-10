@@ -39,6 +39,6 @@ assert 'row.addView(button(if (selectedHere) "已选" else "选择")' in transfe
 assert 'if (entry.directory) row.addView(button("进入")' in transfer
 assert 'python3 tests/check-global-action-spacing.py' in workflow
 # No change to transfer interface, provider host, signing identity or APK type.
-assert 'QuarkShareTransfer.save(ref, t, parent, entry, target.id, c, agent)' in transfer
+assert 'provider.save(ref, t, parent, entry, target.id, c, agent)' in transfer
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 print("PASS shared minimum 8dp spacing for adjacent native action controls")

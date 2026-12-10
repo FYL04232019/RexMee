@@ -117,6 +117,7 @@ object LegacyPluginCapabilities {
         "WEB_LOGIN" -> UnifiedPluginCapability("drive.website.login")
         "FOLDER_LIST" -> UnifiedPluginCapability("drive.folder.list")
         "CLOUD_SEARCH" -> UnifiedPluginCapability("drive.file.search")
+        "SHARE_TRANSFER" -> UnifiedPluginCapability("drive.share.transfer")
         else -> throw IllegalArgumentException("网盘能力不受支持")
     }
 }

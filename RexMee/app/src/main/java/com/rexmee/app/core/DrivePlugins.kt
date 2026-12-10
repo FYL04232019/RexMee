@@ -3,7 +3,7 @@ package com.rexmee.app.core
 import java.net.URI
 
 /** Data-only drive manifest. Login, directory listing and cloud search are declared separately. */
-enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST, CLOUD_SEARCH }
+enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST, CLOUD_SEARCH, SHARE_TRANSFER }
 
 data class DrivePluginSpec(
     val id: String,
@@ -32,13 +32,21 @@ data class DrivePluginSpec(
             val expected = if (searchPageSize == null) allowed else allowed + DrivePluginCapability.CLOUD_SEARCH
             require(id == "quark" && baseUrl == "https://pan.quark.cn/" &&
                 folderPageSize in 1..50 && (searchPageSize == null || searchPageSize in 1..50) &&
-                capabilities == expected) {
+                (capabilities == expected || searchPageSize != null &&
+                    capabilities == expected + DrivePluginCapability.SHARE_TRANSFER)) {
                 "网盘目录规则不受支持"
             }
         }
     }
     fun versionNumbers() = version.split('.').map { it.toInt() }
     fun sameIdentity(other: DrivePluginSpec) = id == other.id && baseUrl == other.baseUrl && capabilities == other.capabilities
+
+    /** The official catalog may migrate the existing Quark provider to its share capability. */
+    fun canReplace(other: DrivePluginSpec): Boolean = sameIdentity(other) ||
+        id == "quark" && other.id == id && baseUrl == other.baseUrl &&
+        searchPageSize != null && other.searchPageSize != null &&
+        capabilities.minus(DrivePluginCapability.SHARE_TRANSFER) ==
+            other.capabilities.minus(DrivePluginCapability.SHARE_TRANSFER)
 }
 
 /** User-reported website usability; not a server authentication proof. */

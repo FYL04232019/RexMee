@@ -14,18 +14,23 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.rexmee.app.core.DriveWebLoginPolicy
-import com.rexmee.app.core.QuarkDriveBrowser
 import com.rexmee.app.core.QuarkShareEntry
 import com.rexmee.app.core.QuarkSharePage
 import com.rexmee.app.core.QuarkShareRef
 import com.rexmee.app.core.QuarkShareTransfer
 import com.rexmee.app.core.QuarkTransferError
 import com.rexmee.app.core.QuarkTransferState
+import com.rexmee.app.core.QuarkTransferProvider
+import com.rexmee.app.core.plugins.HostDispatchException
 import com.rexmee.app.core.QuarkWebReadStatus
 import com.rexmee.app.core.QuarkWebSessionReader
 
 /** User-driven Quark share preview, destination folder picker and confirmed single-item transfer. */
-internal class QuarkTransferDialog(private val activity: Activity, private val colors: RexMeeColors) {
+internal class QuarkTransferDialog(
+    private val activity: Activity,
+    private val colors: RexMeeColors,
+    private val provider: QuarkTransferProvider
+) {
     private val ui = HubWidgets(activity, colors)
     private fun px(dp: Int) = (dp * activity.resources.displayMetrics.density + 0.5f).toInt()
     private data class Folder(val id: String, val label: String)
@@ -64,16 +69,17 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
 
     private fun active(id: Int) = !closed && ticket == id &&
         !activity.isFinishing && !activity.isDestroyed
-    private fun fail(e: Exception) = when ((e as? QuarkTransferError)?.reason) {
-        QuarkTransferError.Reason.LINK -> "不是有效的夸克分享链接"
-        QuarkTransferError.Reason.SESSION -> "未获取到夸克电脑版登录会话，请先在 RexMee 登录"
-        QuarkTransferError.Reason.LOGIN -> "夸克要求重新登录，当前会话不可用"
-        QuarkTransferError.Reason.PASSWORD -> "提取码缺失或不正确，请填写后重试"
-        QuarkTransferError.Reason.EXPIRED -> "分享已失效或受限制"
-        QuarkTransferError.Reason.REJECTED -> "夸克拒绝了这次请求，接口可能已变更"
-        QuarkTransferError.Reason.FORMAT -> "夸克返回的数据格式不受支持"
-        else -> "网络或接口异常，没有确认成功"
-    }
+    private fun fail(e: Exception) = if (e is HostDispatchException) e.message.orEmpty()
+        else when ((e as? QuarkTransferError)?.reason) {
+            QuarkTransferError.Reason.LINK -> "不是有效的夸克分享链接"
+            QuarkTransferError.Reason.SESSION -> "未获取到夸克电脑版登录会话，请先在 RexMee 登录"
+            QuarkTransferError.Reason.LOGIN -> "夸克要求重新登录，当前会话不可用"
+            QuarkTransferError.Reason.PASSWORD -> "提取码缺失或不正确，请填写后重试"
+            QuarkTransferError.Reason.EXPIRED -> "分享已失效或受限制"
+            QuarkTransferError.Reason.REJECTED -> "夸克拒绝了这次请求，接口可能已变更"
+            QuarkTransferError.Reason.FORMAT -> "夸克返回的数据格式不受支持"
+            else -> "网络或接口异常，没有确认成功"
+        }
     private fun session() {
         // CookieManager is read on UI thread; never copy cookies into storage/logs.
         cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
@@ -92,9 +98,13 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
     }
 
     fun show(link: String) {
-        if (activity.isFinishing || activity.isDestroyed) return
+        if (activity.isFinishing || activity.isDestroyed) {
+            provider.close()
+            return
+        }
         try { share = QuarkShareTransfer.parseLink(link) }
         catch (e: Exception) {
+            provider.close()
             RexMeeAlertBuilder(activity).setMessage(fail(e))
                 .show()
             return
@@ -161,6 +171,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
             .setView(scroll).create().apply {
                 setOnDismissListener {
                     closed = true; ticket++
+                    provider.close()
                     showShareBusy(false)
                     shareLoadingLayer = null
                 }
@@ -189,8 +200,8 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
             var verified = false
             var unreadable = false
             for (page in 1..1000) {
-                val result = QuarkDriveBrowser.listFolder("0", page, c, agent)
-                if (result.status != QuarkWebReadStatus.VERIFIED_READ) {
+                val result = runCatching { provider.folder("0", page, c, agent) }.getOrNull()
+                if (result == null || result.status != QuarkWebReadStatus.VERIFIED_READ) {
                     unreadable = true
                     break
                 }
@@ -245,8 +256,8 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         val ref = share; val c = cookie; val agent = ua
         Thread {
             try {
-                val t = QuarkShareTransfer.token(ref, c, agent)
-                val data = QuarkShareTransfer.list(ref, t, "0", 1, c, agent)
+                val t = provider.token(ref, c, agent)
+                val data = provider.list(ref, t, "0", 1, c, agent)
                 activity.runOnUiThread {
                     if (!active(run)) return@runOnUiThread
                     stoken = t; sharePage = 2; shareEntries.clear(); shareEntries.addAll(data.entries)
@@ -281,7 +292,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         val page = sharePage; val c = cookie; val agent = ua
         Thread {
             try {
-                val data: QuarkSharePage = QuarkShareTransfer.list(ref, token, parent, page, c, agent)
+                val data: QuarkSharePage = provider.list(ref, token, parent, page, c, agent)
                 activity.runOnUiThread {
                     if (!active(run)) return@runOnUiThread
                     shareEntries.addAll(data.entries)
@@ -394,13 +405,13 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
                 session()
                 val c = cookie; val agent = ua
                 Thread {
-                    val result = QuarkDriveBrowser.listFolder(parent, number, c, agent)
+                    val result = runCatching { provider.folder(parent, number, c, agent) }.getOrNull()
                     activity.runOnUiThread {
                         if (closed || !picker.isShowing || stamp != localTicket ||
                             activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                         inFlight = false
                         pickerLoading.visibility = View.GONE
-                        if (result.status == QuarkWebReadStatus.VERIFIED_READ) {
+                        if (result?.status == QuarkWebReadStatus.VERIFIED_READ) {
                             verified = true
                             next = number + 1; hasMore = result.hasMore
                             message.text = ""
@@ -441,6 +452,8 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
         val target = destination ?: return
         val t = stoken ?: return
         if (busy || saving) return
+        val ref = share
+        val parent = selectedParent
         RexMeeAlertBuilder(activity).setTitle("确认转存")
             .setMessage("分享文件：" + entry.name + "\n目标目录：" + destinationPath +
                 "\n\n转存会在你的夸克网盘中创建文件。只提交一次，不能自动撤销。")
@@ -451,14 +464,13 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
                 showShareBusy(true)
                 updateSelected()
                 val run = ++ticket
-                val ref = share; val parent = selectedParent
                 val c = cookie; val agent = ua
                 Thread {
                     var submitted = false
-                    var taskId = ""
                     try {
-                        taskId = QuarkShareTransfer.save(ref, t, parent, entry, target.id, c, agent)
-                        submitted = true
+                        val taskId = provider.save(ref, t, parent, entry, target.id, c, agent) {
+                            submitted = true
+                        }
                         var current = QuarkTransferState.UNKNOWN
                         var saved = emptyList<String>()
                         for (i in 0 until 18) {
@@ -480,6 +492,7 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
                                 saving = false
                                 showShareBusy(false)
                                 status.text = message
+                                status.visibility = View.VISIBLE
                                 updateSelected()
                             }
                         }
@@ -488,9 +501,10 @@ internal class QuarkTransferDialog(private val activity: Activity, private val c
                             if (active(run)) {
                                 saving = false
                                 showShareBusy(false)
-                                status.text = if (submitted || taskId.isNotBlank())
-                                    "转存请求可能已被接收，但状态查询失败，请到目标目录核实，勿重复提交"
-                                else "请求未确认是否被接收：" + fail(e) + "。勿立即重复提交"
+                                status.text = if (submitted)
+                                    "转存请求可能已被接收，请到目标目录核实，勿重复提交"
+                                else fail(e)
+                                status.visibility = View.VISIBLE
                                 updateSelected()
                             }
                         }
