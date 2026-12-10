@@ -68,10 +68,10 @@ internal class QuarkTransferDialog(
     private lateinit var list: LinearLayout
     private lateinit var more: android.widget.Button
     private lateinit var save: android.widget.Button
-    private var shareLoadingLayer: FrameLayout? = null
+    private var shareSpinner: View? = null
 
     private fun showShareBusy(visible: Boolean) {
-        shareLoadingLayer?.visibility = if (visible) View.VISIBLE else View.GONE
+        shareSpinner?.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     private fun active(id: Int) = !closed && ticket == id &&
@@ -162,12 +162,21 @@ internal class QuarkTransferDialog(
         add(body, passRow, 0)
         add(body, retryRead, 0)
         add(body, pathRow, 0)
+        shareSpinner = inlineLoadingSpinner(activity, colors).apply { visibility = View.GONE }
+            .also { spinner ->
+                body.addView(spinner, LinearLayout.LayoutParams(px(28), px(28)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    topMargin = px(12)
+                    bottomMargin = px(12)
+                })
+            }
         add(body, list, 0)
         add(body, more, 0)
 
         val scroll = ScrollView(activity).apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = false
+            defaultFocusHighlightEnabled = false
             minimumHeight = px(84)
             addView(body)
         }
@@ -202,14 +211,9 @@ internal class QuarkTransferDialog(
             ticket++
             provider.close()
             showShareBusy(false)
-            shareLoadingLayer = null
+            shareSpinner = null
         }
-        // Mount the spinner above only the preview content, leaving the footer fixed.
-        val previewHost = FrameLayout(activity)
-        previewHost.addView(scroll, FrameLayout.LayoutParams(-1, -2))
-        shareLoadingLayer = centeredLoadingLayer(activity, colors).apply { setBackgroundColor(colors.surface) }
-        previewHost.addView(shareLoadingLayer, FrameLayout.LayoutParams(-1, -1))
-        RexMeeDialogs.showBottomReview(activity, dialog, heading, previewHost, scroll, footer)
+        RexMeeDialogs.showBottomReview(activity, dialog, heading, scroll, footer)
         updateSelected()
         readTokenAndRoot()
         resolveDefaultDestination()

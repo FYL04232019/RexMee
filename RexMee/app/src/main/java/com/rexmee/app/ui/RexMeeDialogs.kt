@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowInsets
@@ -220,15 +221,53 @@ internal object RexMeeDialogs {
     }
 
     fun showBottomReview(activity: Activity, dialog: Dialog, heading: View,
-                         body: View, scroll: ScrollView, footer: View) {
+                         scroll: ScrollView, footer: View) {
         val colors = palette(activity)
         val sheet = bottomSheet(activity, dialog, colors, contentPadding = 20, scroll = scroll)
-        sheet.addView(heading, LinearLayout.LayoutParams(-1, -2))
-        sheet.addView(body, LinearLayout.LayoutParams(-1, -2, 1f))
-        sheet.addView(footer, LinearLayout.LayoutParams(-1, -2))
+        sheet.addView(ReviewContent(activity, heading, scroll, footer), LinearLayout.LayoutParams(-1, -2))
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         showBottomSheet(activity, dialog, sheet, colors)
+    }
+
+    /** Give the list only the height left after measuring the fixed heading and actions. */
+    private class ReviewContent(
+        activity: Activity,
+        private val heading: View,
+        private val scroll: ScrollView,
+        private val footer: View
+    ) : ViewGroup(activity) {
+        init {
+            addView(heading, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val available = MeasureSpec.getSize(heightMeasureSpec)
+            val bounded = MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED
+            val natural = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            footer.measure(widthMeasureSpec, natural)
+            heading.measure(widthMeasureSpec, natural)
+            val fixedHeight = heading.measuredHeight + footer.measuredHeight
+            val listHeight = if (bounded) MeasureSpec.makeMeasureSpec(
+                (available - fixedHeight).coerceAtLeast(0), MeasureSpec.AT_MOST) else natural
+            scroll.measure(widthMeasureSpec, listHeight)
+            setMeasuredDimension(
+                resolveSize(maxOf(heading.measuredWidth, scroll.measuredWidth, footer.measuredWidth),
+                    widthMeasureSpec),
+                resolveSize(fixedHeight + scroll.measuredHeight, heightMeasureSpec)
+            )
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            val width = right - left
+            val listTop = heading.measuredHeight
+            val footerTop = listTop + scroll.measuredHeight
+            heading.layout(0, 0, width, listTop)
+            scroll.layout(0, listTop, width, footerTop)
+            footer.layout(0, footerTop, width, footerTop + footer.measuredHeight)
+        }
     }
 
     private fun bottomSheet(activity: Activity, dialog: Dialog, colors: RexMeeColors,

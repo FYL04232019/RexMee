@@ -59,7 +59,8 @@ assert 'status.visibility = View.GONE' in discover
 assert 'status.visibility = View.VISIBLE' in discover  # TMDB/auth errors stay visible
 assert 'status.text = ""' in discover
 assert 'showShareBusy(true)' in transfer and 'showShareBusy(false)' in transfer
-assert 'previewHost.addView(shareLoadingLayer, FrameLayout.LayoutParams(-1, -1))' in transfer
+assert 'shareSpinner = inlineLoadingSpinner(activity, colors)' in transfer
+assert 'body.addView(spinner, LinearLayout.LayoutParams(px(28), px(28))' in transfer
 assert 'pickerLoading.visibility = View.VISIBLE' in transfer
 assert 'pickerLoading.visibility = View.GONE' in transfer
 assert 'status.visibility = View.VISIBLE' in transfer  # share reading errors retained
