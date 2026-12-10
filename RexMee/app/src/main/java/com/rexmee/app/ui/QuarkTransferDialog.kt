@@ -1,15 +1,19 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.os.Build
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
+import android.view.inputmethod.InputMethodManager
 import android.view.View
 import android.widget.FrameLayout
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.EditText
-import android.widget.ImageView
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -34,7 +38,6 @@ internal class QuarkTransferDialog(
     private val ui = HubWidgets(activity, colors)
     private fun px(dp: Int) = (dp * activity.resources.displayMetrics.density + 0.5f).toInt()
     private data class Folder(val id: String, val label: String)
-    private var dialog: AlertDialog? = null
     private var closed = false
     private var ticket = 0
     private var busy = false
@@ -47,7 +50,6 @@ internal class QuarkTransferDialog(
     private var selectedParent = "0"
     private var destination: Folder? = null
     private var destinationPath = ""
-    private var destinationIsDefault = false
     private var defaultLookupTicket = 0
     private var defaultDestinationStatus = ""
     private var stoken: String? = null
@@ -56,7 +58,12 @@ internal class QuarkTransferDialog(
     private var ua: String? = null
     private lateinit var status: TextView
     private lateinit var breadcrumb: TextView
-    private lateinit var selectedLabel: TextView
+    private lateinit var up: View
+    private lateinit var passRow: View
+    private lateinit var pass: EditText
+    private lateinit var retryRead: View
+    private lateinit var changeDestination: View
+    private var selectedCheck: CheckBox? = null
     private lateinit var destinationLabel: TextView
     private lateinit var list: LinearLayout
     private lateinit var more: android.widget.Button
@@ -110,76 +117,136 @@ internal class QuarkTransferDialog(
             return
         }
         session()
-        val shell = box()
-        status = ui.caption("").apply { visibility = View.GONE }
-        breadcrumb = ui.caption("分享根目录")
-        selectedLabel = ui.caption("")
-        destinationLabel = ui.caption(defaultDestinationStatus)
-        list = box()
-        more = button("加载更多分享文件") { loadShare() }
-        save = ui.action("确认转存所选文件", true) { confirmSave() }
-        val pass = EditText(activity).apply {
-            hint = "提取码（需要时填写）"
-            isSingleLine = true
+        val body = column()
+        status = ui.caption("").apply {
+            visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        pass = ui.input("提取码").apply {
             inputType = InputType.TYPE_CLASS_TEXT
             setText(share.passcode)
             filters = arrayOf(android.text.InputFilter.LengthFilter(8))
         }
-        add(shell, ui.subheading("夸克分享"), 0)
-        add(shell, status)
-        add(shell, pass)
-        add(shell, button("重新读取分享") {
-            val candidate = pass.text.toString().trim()
-            if (candidate.isNotEmpty() && !candidate.matches(Regex("[A-Za-z0-9]{4,8}"))) {
-                status.text = "提取码格式不正确"
-            } else {
-                share = share.copy(passcode = candidate)
-                shareFolders.clear(); shareFolders.add(Folder("0", "分享根目录"))
-                shareEntries.clear(); selected = null; stoken = null
-                selectedParent = "0"; updateSelected()
-                readTokenAndRoot()
-            }
-        })
-        add(shell, breadcrumb)
-        add(shell, button("‹ 返回分享上级") {
-            if (shareFolders.size > 1) {
-                shareFolders.removeAt(shareFolders.lastIndex)
-                sharePage = 1; shareEntries.clear(); selected = null
-                updateSelected(); list.removeAllViews()
-                loadShare()
-            }
-        })
-        add(shell, list)
-        add(shell, more)
-        add(shell, line())
-        add(shell, selectedLabel)
-        add(shell, destinationLabel)
-        add(shell, button("选择夸克网盘目标文件夹") { chooseDestination() })
-        add(shell, save)
-        val previewHost = FrameLayout(activity).apply { minimumHeight = px(320) }
-        previewHost.addView(shell)
-        shareLoadingLayer = centeredLoadingLayer(activity, colors).apply {
-            setBackgroundColor(colors.surface)
+        passRow = ui.row().apply {
+            visibility = View.GONE
+            addView(pass, LinearLayout.LayoutParams(0, px(48), 1f))
+            addView(textAction("重试") { retryWithPasscode() }, LinearLayout.LayoutParams(-2, px(48)))
         }
-        previewHost.addView(shareLoadingLayer, FrameLayout.LayoutParams(-1, -1))
+        retryRead = textAction("重试") {
+            if (stoken == null) readTokenAndRoot() else loadShare()
+        }.apply {
+            visibility = View.GONE
+        }
+        breadcrumb = ui.caption("分享根目录")
+        up = FrameLayout(activity).apply {
+            addView(materialSymbolView(activity, com.rexmee.app.R.drawable.ms_arrow_back,
+                colors.accent), FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            contentDescription = "返回分享上级"
+            isFocusable = true
+            visibility = View.GONE
+            setOnClickListener {
+                if (shareFolders.size > 1 && !busy && !saving) {
+                    shareFolders.removeAt(shareFolders.lastIndex)
+                    reloadShareFolder()
+                }
+            }
+        }
+        val pathRow = ui.row().apply {
+            minimumHeight = px(32)
+            addView(up, LinearLayout.LayoutParams(px(48), px(48)))
+            addView(breadcrumb, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        list = column()
+        more = textAction("加载更多") { loadShare() }.apply { visibility = View.GONE }
+        add(body, status, 0)
+        add(body, passRow, 0)
+        add(body, retryRead, 0)
+        add(body, pathRow, 0)
+        add(body, list, 0)
+        add(body, more, 0)
+
         val scroll = ScrollView(activity).apply {
-            addView(previewHost)
             isFillViewport = false
+            isVerticalScrollBarEnabled = false
+            minimumHeight = px(84)
+            addView(body)
+        }
+        val footer = column()
+        add(footer, line(), 0)
+        destinationLabel = ui.text("", 14f).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        changeDestination = textAction("更改") { chooseDestination() }.apply {
+            contentDescription = "更改保存位置"
+        }
+        val destinationRow = ui.row().apply {
+            minimumHeight = px(48)
+            addView(destinationLabel, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(changeDestination, LinearLayout.LayoutParams(-2, px(48)))
+        }
+        add(footer, destinationRow, 0)
+        save = ui.action("转存", true) { confirmSave() }
+        add(footer, save, 8)
+
+        val heading = ui.heading("转存预览").apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isAccessibilityHeading = true
+            isFocusableInTouchMode = true
+            requestFocus()
         }
         closed = false
-        dialog = RexMeeAlertBuilder(activity).setTitle("转存到夸克网盘")
-            .setView(scroll).create().apply {
-                setOnDismissListener {
-                    closed = true; ticket++
-                    provider.close()
-                    showShareBusy(false)
-                    shareLoadingLayer = null
-                }
-                show()
-            }
+        val dialog = RexMeeDialogs.bottomDialog(activity)
+        dialog.setTitle("转存预览")
+        dialog.setOnDismissListener {
+            closed = true
+            ticket++
+            provider.close()
+            showShareBusy(false)
+            shareLoadingLayer = null
+        }
+        // Mount the spinner above only the preview content, leaving the footer fixed.
+        val previewHost = FrameLayout(activity)
+        previewHost.addView(scroll, FrameLayout.LayoutParams(-1, -2))
+        shareLoadingLayer = centeredLoadingLayer(activity, colors).apply { setBackgroundColor(colors.surface) }
+        previewHost.addView(shareLoadingLayer, FrameLayout.LayoutParams(-1, -1))
+        RexMeeDialogs.showBottomReview(activity, dialog, heading, previewHost, scroll, footer)
         updateSelected()
         readTokenAndRoot()
         resolveDefaultDestination()
+    }
+
+    private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun textAction(label: String, onClick: () -> Unit) =
+        flatActionButton(activity, label, colors.accent, Color.TRANSPARENT, 14f, onClick)
+
+    private fun retryWithPasscode() {
+        if (busy || saving) return
+        val candidate = pass.text.toString().trim()
+        if (!candidate.matches(Regex("[A-Za-z0-9]{4,8}"))) {
+            status.text = "请输入有效的提取码"
+            status.visibility = View.VISIBLE
+            return
+        }
+        pass.clearFocus()
+        (activity.getSystemService(Activity.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(pass.windowToken, 0)
+        share = share.copy(passcode = candidate)
+        shareFolders.subList(1, shareFolders.size).clear()
+        shareEntries.clear()
+        selected = null
+        stoken = null
+        renderShare()
+        readTokenAndRoot()
+    }
+
+    private fun reloadShareFolder() {
+        sharePage = 1
+        shareMore = false
+        shareEntries.clear()
+        selected = null
+        renderShare()
+        loadShare()
     }
 
     /** Find an existing, exact-name folder in the real Quark drive root.
@@ -220,8 +287,7 @@ internal class QuarkTransferDialog(
                     lookup != defaultLookupTicket || destination != null) return@runOnUiThread
                 if (verified && !duplicate && found != null) {
                     destination = found
-                    destinationPath = "根目录 / Library"
-                    destinationIsDefault = true
+                    destinationPath = "/Library"
                     defaultDestinationStatus = ""
                 } else {
                     defaultDestinationStatus = when {
@@ -237,11 +303,12 @@ internal class QuarkTransferDialog(
     }
 
     private fun updateSelected() {
-        if (!::selectedLabel.isInitialized) return
-        selectedLabel.text = selected?.let { "分享文件：" + it.name } ?: ""
-        destinationLabel.text = if (destination == null) defaultDestinationStatus
-            else (if (destinationIsDefault) "默认目标：" else "目标位置：") + destinationPath
+        destinationLabel.text = if (destination != null) "保存到  " + destinationPath
+            else defaultDestinationStatus.ifEmpty { "保存位置" }
+        changeDestination.isEnabled = !saving
+        save.text = if (selected == null) "转存" else "转存（1 项）"
         save.isEnabled = selected != null && destination != null && stoken != null && !busy && !saving
+        save.alpha = if (save.isEnabled) 1f else 0.46f
     }
 
     private fun readTokenAndRoot() {
@@ -250,6 +317,7 @@ internal class QuarkTransferDialog(
         busy = true
         status.text = ""
         status.visibility = View.GONE
+        retryRead.visibility = View.GONE
         showShareBusy(true)
         updateSelected()
         session()
@@ -260,6 +328,7 @@ internal class QuarkTransferDialog(
                 val data = provider.list(ref, t, "0", 1, c, agent)
                 activity.runOnUiThread {
                     if (!active(run)) return@runOnUiThread
+                    passRow.visibility = View.GONE
                     stoken = t; sharePage = 2; shareEntries.clear(); shareEntries.addAll(data.entries)
                     shareMore = data.more; busy = false
                     status.text = ""
@@ -271,6 +340,9 @@ internal class QuarkTransferDialog(
                 activity.runOnUiThread {
                     if (!active(run)) return@runOnUiThread
                     busy = false; status.text = fail(e)
+                    val needsPasscode = (e as? QuarkTransferError)?.reason == QuarkTransferError.Reason.PASSWORD
+                    if (needsPasscode) passRow.visibility = View.VISIBLE
+                    retryRead.visibility = if (passRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                     status.visibility = View.VISIBLE
                     showShareBusy(false)
                     updateSelected()
@@ -286,6 +358,7 @@ internal class QuarkTransferDialog(
         busy = true
         status.text = ""
         status.visibility = View.GONE
+        retryRead.visibility = View.GONE
         showShareBusy(true)
         updateSelected()
         val ref = share; val parent = shareFolders.last().id
@@ -307,6 +380,7 @@ internal class QuarkTransferDialog(
                 activity.runOnUiThread {
                     if (!active(run)) return@runOnUiThread
                     busy = false; status.text = fail(e)
+                    retryRead.visibility = View.VISIBLE
                     status.visibility = View.VISIBLE
                     showShareBusy(false)
                     updateSelected()
@@ -317,28 +391,61 @@ internal class QuarkTransferDialog(
 
     private fun renderShare() {
         list.removeAllViews()
+        selectedCheck = null
         breadcrumb.text = shareFolders.joinToString(" / ") { it.label }
+        up.visibility = if (shareFolders.size > 1) View.VISIBLE else View.GONE
         for (entry in shareEntries) {
-            val row = ui.row()
-            val icon = if (entry.directory) com.rexmee.app.R.drawable.ms_folder
-                else QuarkFileTypeIcons.resourceFor(entry.name)
-            row.addView(materialSymbolView(activity, icon, colors.secondaryText),
-                LinearLayout.LayoutParams(px(24), px(24)).apply { rightMargin = px(10) })
-            val title = ui.text(entry.name, 14f).apply { maxLines = 2 }
-            row.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
             val selectedHere = selected?.fid == entry.fid && selectedParent == shareFolders.last().id
-            row.addView(button(if (selectedHere) "已选" else "选择") {
-                selected = entry; selectedParent = shareFolders.last().id
-                updateSelected(); renderShare()
-            }, LinearLayout.LayoutParams(px(72), px(42)))
-            if (entry.directory) row.addView(button("进入") {
-                shareFolders.add(Folder(entry.fid, entry.name))
-                sharePage = 1; shareMore = true; shareEntries.clear(); selected = null
-                updateSelected(); list.removeAllViews()
-                loadShare()
-            }, LinearLayout.LayoutParams(px(62), px(42)))
-            add(list, row, 4)
-            add(list, line(), 2)
+            val check = CheckBox(activity).apply {
+                isChecked = selectedHere
+                contentDescription = "选择 " + entry.name
+                buttonTintList = ColorStateList(
+                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(colors.accent, colors.secondaryText))
+            }
+            if (selectedHere) selectedCheck = check
+            fun toggleSelection() {
+                if (busy || saving) {
+                    check.isChecked = selectedCheck === check
+                    return
+                }
+                val wasSelected = selectedCheck === check
+                selectedCheck?.isChecked = false
+                selected = if (wasSelected) null else entry
+                selectedCheck = if (wasSelected) null else check
+                selectedParent = shareFolders.last().id
+                check.isChecked = !wasSelected
+                updateSelected()
+            }
+            check.setOnClickListener { toggleSelection() }
+            val details = ui.row().apply {
+                minimumHeight = px(56)
+                isFocusable = true
+                contentDescription = if (entry.directory) "进入 " + entry.name else entry.name
+                setOnClickListener {
+                    if (!entry.directory) toggleSelection()
+                    else if (!busy && !saving) {
+                        shareFolders.add(Folder(entry.fid, entry.name))
+                        reloadShareFolder()
+                    }
+                }
+                val icon = if (entry.directory) com.rexmee.app.R.drawable.ms_folder
+                    else QuarkFileTypeIcons.resourceFor(entry.name)
+                addView(materialSymbolView(activity, icon, colors.secondaryText),
+                    LinearLayout.LayoutParams(px(24), px(24)).apply { rightMargin = px(12) })
+                addView(ui.text(entry.name, 16f).apply {
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                if (entry.directory) addView(materialSymbolView(activity,
+                    com.rexmee.app.R.drawable.ms_chevron_right, colors.secondaryText),
+                    LinearLayout.LayoutParams(px(20), px(20)))
+            }
+            val row = ui.row().apply {
+                addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(check, LinearLayout.LayoutParams(px(48), px(48)))
+            }
+            add(list, row, 0)
         }
         more.visibility = if (shareMore) View.VISIBLE else View.GONE
         updateSelected()
@@ -380,8 +487,7 @@ internal class QuarkTransferDialog(
             if (!verified || inFlight || saving) return@button
             defaultLookupTicket++ // Manual selection wins over any pending default lookup.
             destination = folders.last()
-            destinationIsDefault = false
-            destinationPath = folders.joinToString(" / ") { it.label }
+            destinationPath = folders.drop(1).joinToString("/", prefix = "/") { it.label }
             updateSelected()
             picker.dismiss()
         }
@@ -461,6 +567,7 @@ internal class QuarkTransferDialog(
             .setPositiveButton("确认转存") { _, _ ->
                 if (saving || closed) return@setPositiveButton
                 saving = true; status.text = ""
+                retryRead.visibility = View.GONE
                 showShareBusy(true)
                 updateSelected()
                 val run = ++ticket

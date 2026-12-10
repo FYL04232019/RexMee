@@ -41,6 +41,14 @@ assert 'checkCurrent()\n            onSubmitting()' in provider
 assert 'directQuarkShareTransfer(copiedValue, transferButton, transferSpinner)' in main
 assert 'openQuarkShareTransfer(input.text.toString(), provider)' in main
 assert 'if (!entry.isAppCommand &&' in main
+sheet = (r/'app/src/main/java/com/rexmee/app/ui/RexMeeDialogs.kt').read_text()
+preview = sheet.split('fun showBottomReview(', 1)[1].split('private fun bottomSheet(', 1)[0]
+assert preview.index('sheet.addView(body,') < preview.index('sheet.addView(footer,')
+assert 'showBottomReview(activity, dialog, heading, previewHost, scroll, footer)' in dialog
+assert 'up.visibility = if (shareFolders.size > 1) View.VISIBLE else View.GONE' in dialog
+assert 'if (needsPasscode) passRow.visibility = View.VISIBLE' in dialog
+assert 'passRow.visibility = View.GONE' in dialog
+assert 'save.text = if (selected == null) "转存" else "转存（1 项）"' in dialog
 assert 'python3 tests/check-quark-share-transfer.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 for forbidden in ['removeAllCookies', 'document.cookie', 'CookieManager.getInstance().remove',
