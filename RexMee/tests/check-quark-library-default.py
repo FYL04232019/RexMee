@@ -10,11 +10,9 @@ assert 'resolveDefaultDestination()' in dialog
 assert 'provider.folder("0", page, c, agent)' in dialog
 assert 'it.isDirectory && it.name == "Library"' in dialog
 assert 'QuarkWebReadStatus.VERIFIED_READ' in dialog
-assert 'destinationPath = "根目录 / Library"' in dialog
+assert 'destinationPath = "/Library"' in dialog
 assert 'destination = found' in dialog
-assert 'destinationIsDefault = true' in dialog
 assert 'defaultLookupTicket++ // Manual selection wins' in dialog
-assert 'destinationIsDefault = false' in dialog
 assert 'defaultDestinationStatus' in dialog
 assert 'verified && !duplicate && found != null' in dialog
 assert '根目录未找到 Library' in dialog

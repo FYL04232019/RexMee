@@ -35,8 +35,8 @@ assert 'val toolbar = ui.row()' not in drive
 assert 'ui.action("‹ 上一级")' not in drive
 assert 'ui.action("刷新")' not in drive
 assert 'val row = ui.row()' in transfer
-assert 'row.addView(button(if (selectedHere) "已选" else "选择")' in transfer
-assert 'if (entry.directory) row.addView(button("进入")' in transfer
+assert 'addView(details, LinearLayout.LayoutParams(0, -2, 1f))' in transfer
+assert 'addView(check, LinearLayout.LayoutParams(px(48), px(48)))' in transfer
 assert 'python3 tests/check-global-action-spacing.py' in workflow
 # No change to transfer interface, provider host, signing identity or APK type.
 assert 'provider.save(ref, t, parent, entry, target.id, c, agent)' in transfer

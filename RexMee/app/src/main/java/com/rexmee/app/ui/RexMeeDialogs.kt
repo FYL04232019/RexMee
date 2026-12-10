@@ -219,6 +219,18 @@ internal object RexMeeDialogs {
         showBottomSheet(activity, dialog, sheet, colors)
     }
 
+    fun showBottomReview(activity: Activity, dialog: Dialog, heading: View,
+                         body: View, scroll: ScrollView, footer: View) {
+        val colors = palette(activity)
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 20, scroll = scroll)
+        sheet.addView(heading, LinearLayout.LayoutParams(-1, -2))
+        sheet.addView(body, LinearLayout.LayoutParams(-1, -2, 1f))
+        sheet.addView(footer, LinearLayout.LayoutParams(-1, -2))
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        showBottomSheet(activity, dialog, sheet, colors)
+    }
+
     private fun bottomSheet(activity: Activity, dialog: Dialog, colors: RexMeeColors,
                             contentPadding: Int, scroll: ScrollView? = null,
                             expanded: Boolean = false): BottomMenuLayout {
