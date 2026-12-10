@@ -46,8 +46,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 236
-        versionName = "0.7.87-m6-138-transfer-preview"
+        versionCode = 237
+        versionName = "0.7.88-m6-139-transfer-preview-layout"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

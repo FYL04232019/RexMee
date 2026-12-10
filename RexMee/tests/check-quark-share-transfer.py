@@ -43,8 +43,12 @@ assert 'openQuarkShareTransfer(input.text.toString(), provider)' in main
 assert 'if (!entry.isAppCommand &&' in main
 sheet = (r/'app/src/main/java/com/rexmee/app/ui/RexMeeDialogs.kt').read_text()
 preview = sheet.split('fun showBottomReview(', 1)[1].split('private fun bottomSheet(', 1)[0]
-assert preview.index('sheet.addView(body,') < preview.index('sheet.addView(footer,')
-assert 'showBottomReview(activity, dialog, heading, previewHost, scroll, footer)' in dialog
+assert preview.index('footer.measure(') < preview.index('scroll.measure(')
+assert '(available - fixedHeight).coerceAtLeast(0)' in preview
+assert 'footer.layout(0, footerTop' in preview
+assert 'showBottomReview(activity, dialog, heading, scroll, footer)' in dialog
+assert 'shareSpinner = inlineLoadingSpinner(activity, colors)' in dialog
+assert 'previewHost' not in dialog and 'shareLoadingLayer' not in dialog
 assert 'up.visibility = if (shareFolders.size > 1) View.VISIBLE else View.GONE' in dialog
 assert 'if (needsPasscode) passRow.visibility = View.VISIBLE' in dialog
 assert 'passRow.visibility = View.GONE' in dialog
