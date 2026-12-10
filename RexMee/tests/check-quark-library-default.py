@@ -7,7 +7,7 @@ browser = (root/'app/src/main/java/com/rexmee/app/core/QuarkDriveBrowser.kt').re
 build = (root/'app/build.gradle.kts').read_text()
 workflow = (root.parent/'.github/workflows/build.yml').read_text()
 assert 'resolveDefaultDestination()' in dialog
-assert 'QuarkDriveBrowser.listFolder("0", page, c, agent)' in dialog
+assert 'provider.folder("0", page, c, agent)' in dialog
 assert 'it.isDirectory && it.name == "Library"' in dialog
 assert 'QuarkWebReadStatus.VERIFIED_READ' in dialog
 assert 'destinationPath = "根目录 / Library"' in dialog
@@ -20,7 +20,7 @@ assert 'verified && !duplicate && found != null' in dialog
 assert '根目录未找到 Library' in dialog
 assert '保存到根目录' not in dialog
 assert 'save.isEnabled = selected != null && destination != null' in dialog
-assert 'QuarkShareTransfer.save(ref, t, parent, entry, target.id, c, agent)' in dialog
+assert 'provider.save(ref, t, parent, entry, target.id, c, agent)' in dialog
 assert 'QuarkShareTransfer.verify(target.id, entry.name, saved, c, agent)' in dialog
 assert 'fun validFolderId(fid: String)' in browser
 # Preserve the original transfer guard across newer compatible versions.

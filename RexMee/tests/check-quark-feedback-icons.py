@@ -24,7 +24,7 @@ assert 'Toast.makeText' not in direct and 'AlertDialog' not in direct
 assert 'saveAttempted = true' in direct
 assert 'feedback = if (verified) TransferFeedbackState.SUCCESS' in direct
 assert 'TransferResultOverlay.show(activity, colors, feedback, outcome)' in direct
-assert 'QuarkDirectTransfer(this, palette).start(raw)' in main
+assert 'QuarkDirectTransfer(this, palette, provider).start(raw)' in main
 assert 'spinner.visibility = View.VISIBLE' in main
 assert 'spinner.visibility = View.GONE' in main
 assert 'python3 tests/check-quark-feedback-icons.py' in workflow

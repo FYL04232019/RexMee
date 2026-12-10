@@ -101,6 +101,7 @@ import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.DrivePluginSpec
 import com.rexmee.app.core.QuarkCloudSearch
+import com.rexmee.app.core.QuarkTransferProvider
 import com.rexmee.app.core.DriveSessionStage
 import com.rexmee.app.core.DriveHomeIndex
 import com.rexmee.app.core.DriveHomeItem
@@ -1886,7 +1887,10 @@ class MainActivity : Activity() {
         val added = when (proposal) {
             is UnifiedInstallPreview.Site ->
                 proposal.preview.newCapabilities.map { it.name }
-            is UnifiedInstallPreview.Drive -> emptyList()
+            is UnifiedInstallPreview.Drive -> proposal.addedCapabilities.map {
+                if (it == com.rexmee.app.core.DrivePluginCapability.SHARE_TRANSFER) "分享转存（写入网盘）"
+                else it.name
+            }
             is UnifiedInstallPreview.Extension ->
                 proposal.preview.newCapabilities.toList()
         }
@@ -2323,12 +2327,13 @@ class MainActivity : Activity() {
         // Repeated taps do nothing while a transfer is active: no textual
         // progress toast or blocking dialog. The button carries the spinner.
         if (directQuarkTransferBusy) return
+        val provider = beginQuarkTransfer() ?: return
         directQuarkTransferBusy = true
         button.text = ""
         button.contentDescription = "转存中"
         button.isEnabled = false
         spinner.visibility = View.VISIBLE
-        QuarkDirectTransfer(this, palette).start(raw) {
+        QuarkDirectTransfer(this, palette, provider).start(raw) {
             directQuarkTransferBusy = false
             spinner.visibility = View.GONE
             button.text = "转存"
@@ -2337,9 +2342,16 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Explicit user action only; accepts a validated Quark link, never generic URLs. */
-    private fun openQuarkShareTransfer(raw: String) {
-        QuarkTransferDialog(this, palette).show(raw)
+    private fun beginQuarkTransfer(): QuarkTransferProvider? = try {
+        QuarkTransferProvider.begin(capabilityDispatcher)
+    } catch (error: HostDispatchException) {
+        notice(if (error.code == HostDispatchError.NOT_ENABLED) "夸克网盘插件已停用"
+            else "请在官方插件目录安装或更新夸克网盘插件")
+        null
+    }
+
+    private fun openQuarkShareTransfer(raw: String, provider: QuarkTransferProvider) {
+        QuarkTransferDialog(this, palette, provider).show(raw)
     }
 
     private fun promptQuarkTransfer() {
@@ -2354,7 +2366,10 @@ class MainActivity : Activity() {
         RexMeeAlertBuilder(this).setTitle("转存夸克分享")
                         .setView(input)
             .setNegativeButton("取消", null)
-            .setPositiveButton("预览") { _, _ -> openQuarkShareTransfer(input.text.toString()) }
+            .setPositiveButton("预览") { _, _ ->
+                val provider = beginQuarkTransfer() ?: return@setPositiveButton
+                openQuarkShareTransfer(input.text.toString(), provider)
+            }
             .show()
     }
 

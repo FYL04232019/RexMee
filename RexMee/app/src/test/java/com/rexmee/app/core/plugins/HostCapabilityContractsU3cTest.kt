@@ -186,6 +186,45 @@ class HostCapabilityContractsU3cTest {
         }
     }
 
+    @Test fun quarkTransferRequiresAnEnabledOfficialProviderAndRevokesOpenPreviews() {
+        val capability = com.rexmee.app.core.QuarkTransferProvider.capability
+        val permission = HostPermission.DRIVE_SHARE_TRANSFER
+        var active = drive.copy(version = "1.2.0")
+        val dispatcher = HostCapabilityDispatcher({ UnifiedPluginRegistry(listOf(active)) })
+        rejects(HostDispatchError.NO_PROVIDER) {
+            com.rexmee.app.core.QuarkTransferProvider.begin(dispatcher)
+        }
+        active = active.copy(version = "1.3.0", capabilities = active.capabilities + capability)
+        rejects(HostDispatchError.PERMISSION_DENIED) {
+            dispatcher.begin(request(capability.id, drive.registryKey, permission))
+        }
+        val open = com.rexmee.app.core.QuarkTransferProvider.begin(dispatcher)
+        open.checkCurrent()
+        active = active.copy(enabled = false)
+        rejects(HostDispatchError.NOT_ENABLED) {
+            com.rexmee.app.core.QuarkTransferProvider.begin(dispatcher)
+        }
+        dispatcher.invalidate(drive.registryKey)
+        active = active.copy(enabled = true)
+        val ref = com.rexmee.app.core.QuarkShareRef("share", "")
+        val item = com.rexmee.app.core.QuarkShareEntry("file", "movie.mkv", false, "token")
+        rejects(HostDispatchError.STALE) {
+            open.save(ref, "token", "0", item, "target", null, null) {
+                fail("Revoked preview reached single save")
+            }
+        }
+        rejects(HostDispatchError.STALE) {
+            open.saveBatch(ref, "token", listOf(item), "target", null, null) {
+                fail("Revoked preview reached batch save")
+            }
+        }
+        open.close()
+        active = active.copy(legacyId = "other-drive")
+        rejects(HostDispatchError.UNVERIFIED) {
+            dispatcher.begin(request(capability.id, active.registryKey, permission, gesture = true))
+        }
+    }
+
     @Test fun signedFilenameContractRequiresSameInputProviderAndValidBoundedOutput() {
         val g = gate()
         val r = request("media.filename.parse", extension.registryKey,

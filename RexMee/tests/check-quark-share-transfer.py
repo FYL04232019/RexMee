@@ -24,15 +24,22 @@ assert 'current !in setOf(QuarkTransferState.PENDING, QuarkTransferState.RUNNING
 assert 'Thread.sleep(800)' in dialog
 assert 'if (!verified || inFlight || saving)' in dialog
 assert '.setPositiveButton("确认转存")' in dialog
-assert 'QuarkShareTransfer.save(ref, t, parent, entry, target.id, c, agent)' in dialog
+assert 'provider.save(ref, t, parent, entry, target.id, c, agent)' in dialog
 assert 'if (saving || closed)' in dialog
 assert 'CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)' in dialog
 assert 'com.rexmee.app.R.drawable.ms_folder' in dialog
-assert 'QuarkTransferDialog(this, palette).show(raw)' in main
+assert 'QuarkTransferDialog(this, palette, provider).show(raw)' in main
 assert 'option("转存夸克分享链接")' in main
-# Resource Detail is direct one-tap, but the manual preview entry remains.
+provider = (r/'app/src/main/java/com/rexmee/app/core/QuarkTransferProvider.kt').read_text()
+assert 'HostPermission.DRIVE_SHARE_TRANSFER' in provider
+assert 'dispatcher.isCurrent(ticket)' in provider
+assert 'QuarkTransferProvider.begin(capabilityDispatcher)' in main
+assert 'QuarkShareTransfer.save(' not in dialog + main
+assert 'QuarkShareTransfer.saveBatch(' not in main
+assert 'checkCurrent()\n            onSubmitting()' in provider
+# Both resource detail and the drive menu use the same official provider.
 assert 'directQuarkShareTransfer(copiedValue, transferButton, transferSpinner)' in main
-assert 'openQuarkShareTransfer(input.text.toString())' in main
+assert 'openQuarkShareTransfer(input.text.toString(), provider)' in main
 assert 'if (!entry.isAppCommand &&' in main
 assert 'python3 tests/check-quark-share-transfer.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow

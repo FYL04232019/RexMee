@@ -74,7 +74,7 @@ assert 'showBatchProgress(BatchPhase.EXECUTE)' in work
 assert 'saving = true; status.text = ""' in transfer
 assert 'showShareBusy(true)' in transfer
 assert 'showShareBusy(false)' in transfer
-assert 'QuarkShareTransfer.save(' in transfer
+assert 'provider.save(' in transfer
 assert '勿重复提交' in transfer
 
 assert 'Color.rgb(246, 247, 249), Color.WHITE, Color.rgb(239, 244, 250)' in common

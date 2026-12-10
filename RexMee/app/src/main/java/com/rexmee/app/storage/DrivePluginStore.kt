@@ -31,10 +31,10 @@ class DrivePluginStore(private val context: Context) {
         require(bytes.size <= 16384) { "网盘插件清单过大" }
         val j = JSONObject(bytes.toString(Charsets.UTF_8))
         val schema = j.getInt("schemaVersion")
-        require(schema in 1..3 && j.getString("kind") == "drive") { "网盘插件协议不兼容" }
+        require(schema in 1..4 && j.getString("kind") == "drive") { "网盘插件协议不兼容" }
         val keys = setOf("schemaVersion", "kind", "id", "name", "version", "baseUrl", "capabilities")
         val expectedKeys = when (schema) {
-            3 -> keys + setOf("folderPageSize", "searchPageSize")
+            3, 4 -> keys + setOf("folderPageSize", "searchPageSize")
             2 -> keys + "folderPageSize"
             else -> keys
         }
@@ -44,6 +44,7 @@ class DrivePluginStore(private val context: Context) {
         val array = j.getJSONArray("capabilities")
         val names = (0 until array.length()).map { array.getString(it) }
         val expectedCapabilities = when (schema) {
+            4 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER")
             3 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH")
             2 -> listOf("WEB_LOGIN", "FOLDER_LIST")
             else -> listOf("WEB_LOGIN")
@@ -53,7 +54,7 @@ class DrivePluginStore(private val context: Context) {
         }
         val pageSize = if (schema >= 2) j.get("folderPageSize") as? Int
             ?: throw IllegalArgumentException("无效的目录分页配置") else null
-        val searchPageSize = if (schema == 3) j.get("searchPageSize") as? Int
+        val searchPageSize = if (schema >= 3) j.get("searchPageSize") as? Int
             ?: throw IllegalArgumentException("无效的搜索分页配置") else null
         return DrivePluginSpec(j.getString("id"), j.getString("name"),
             j.getString("version"), j.getString("baseUrl"),
@@ -120,7 +121,7 @@ class DrivePluginStore(private val context: Context) {
             try {
                 val prior = verified(file, id).first
                 val active = verified(activeFile(id), id).first
-                if (active.sameIdentity(prior) &&
+                if (active.canReplace(prior) &&
                     PluginVersionPolicy.compare(active.version, prior.version) > 0) {
                     commitFile(file, backupFile(id))
                 }
@@ -134,7 +135,7 @@ class DrivePluginStore(private val context: Context) {
                 val oldActive = verified(file, id).first
                 val active = verified(activeFile(id), id).first
                 val backup = verified(backupFile(id), id).first
-                if (active.sameIdentity(oldActive) && active.version == backup.version &&
+                if (active.canReplace(oldActive) && active.version == backup.version &&
                     active.version != oldActive.version) commitFile(file, backupFile(id))
             } catch (_: Exception) { /* fail closed */ }
             file.delete()
@@ -196,7 +197,7 @@ class DrivePluginStore(private val context: Context) {
         require(checked == spec) { "插件内容变化，请重新导入" }
         val previous = find(spec.id)
         if (previous != null) {
-            require(previous.sameIdentity(spec)) { "网盘站点或权限改变，拒绝静默升级" }
+            require(previous.canReplace(spec)) { "网盘站点或权限改变，拒绝静默升级" }
             val newer = PluginVersionPolicy.compare(spec.version, previous.version)
             require(newer >= 0) { "拒绝降低网盘插件版本" }
             if (newer == 0) {
@@ -240,7 +241,7 @@ class DrivePluginStore(private val context: Context) {
         val active = find(id) ?: return null
         return try {
             val previous = verified(backupFile(id), id).first
-            require(previous.sameIdentity(active) && previous.version != active.version)
+            require(previous.canReplace(active) && previous.version != active.version)
             previous.version
         } catch (_: Exception) { null }
     }
@@ -249,7 +250,7 @@ class DrivePluginStore(private val context: Context) {
     @Synchronized fun rollback(id: String): DrivePluginSpec {
         val active = find(id) ?: throw IllegalArgumentException("网盘插件不存在")
         val prior = verified(backupFile(id), id)
-        require(active.sameIdentity(prior.first) && active.version != prior.first.version) {
+        require(active.canReplace(prior.first) && active.version != prior.first.version) {
             "没有可回退的网盘插件版本"
         }
         val currentBytes = verified(activeFile(id), id).second

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-tap saves full observed share root to verified Quark /Library."""
+"""Confirmed transfer saves full observed share root to verified Quark /Library."""
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 main=(root/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
@@ -15,6 +15,11 @@ assert 'spinner.visibility = View.GONE' in main
 assert 'button.text = ""' in main and 'button.text = "转存"' in main
 assert 'if (directQuarkTransferBusy) return' in main
 assert 'AlertDialog' not in direct
+preview = direct.split('private fun showPreview(', 1)[1].split('private fun submit(', 1)[0]
+assert '.setPositiveButton("确认转存")' in preview
+assert preview.index('.setPositiveButton("确认转存")') < preview.index('submit(preview,')
+prepare = direct.split('private fun prepare(', 1)[1].split('private fun showPreview(', 1)[0]
+assert 'saveBatch(' not in prepare
 assert 'status.setMessage(' not in direct
 assert 'TransferResultOverlay.show(activity, colors, feedback, outcome)' in direct
 assert 'Toast.makeText(activity, outcome,' not in direct
@@ -22,17 +27,17 @@ assert 'saveAttempted = true' in direct
 assert 'feedback = if (verified) TransferFeedbackState.SUCCESS' in direct
 assert 'TransferFeedbackState.UNCERTAIN' in direct
 assert 'if (directQuarkTransferBusy) return' in main
-assert 'QuarkDirectTransfer(this, palette).start(raw)' in main
-assert 'QuarkTransferDialog(this, palette).show(raw)' in main
-assert 'QuarkShareTransfer.token(ref, cookie, ua)' in direct
-assert 'QuarkShareTransfer.list(ref, stoken, "0", page, cookie, ua)' in direct
-assert 'QuarkDriveBrowser.listFolder("0", page, cookie, ua)' in direct
+assert 'QuarkDirectTransfer(this, palette, provider).start(raw)' in main
+assert 'QuarkTransferDialog(this, palette, provider).show(raw)' in main
+assert 'provider.token(ref, cookie, ua)' in direct
+assert 'provider.list(ref, stoken, "0", page, cookie, ua)' in direct
+assert 'provider.folder("0", page, cookie, ua)' in direct
 assert 'result.status != QuarkWebReadStatus.VERIFIED_READ' in direct
 assert 'it.isDirectory && it.name == "Library"' in direct
 assert 'if (!finishedRoot)' in direct
 assert 'val target = libraryId ?: throw IllegalStateException' in direct
-assert 'QuarkShareTransfer.saveBatch(ref, stoken, "0", entries, target, cookie, ua)' in direct
-assert direct.count('QuarkShareTransfer.saveBatch(') == 1
+assert 'provider.saveBatch(ref, stoken, entries, target, cookie, ua)' in direct
+assert direct.count('provider.saveBatch(') == 1
 assert 'QuarkShareTransfer.verifyBatch(' in direct and 'target, entries.size, savedIds, cookie, ua)' in direct
 assert 'items.isEmpty() || items.size > 200' in core
 assert 'items.map { it.fid }.distinct().size != items.size' in core
@@ -41,6 +46,6 @@ assert 'target == "0"' in core
 assert 'fids.distinct().size != expectedCount' in core
 assert 'QuarkTransferState.DONE' in direct and 'QuarkTransferState.FAILED' in direct
 assert 'Thread.sleep(800L)' in direct
-assert 'QuarkShareTransfer.save(ref, t, parent, entry, target.id, c, agent)' in dialog
+assert 'provider.save(ref, t, parent, entry, target.id, c, agent)' in dialog
 assert 'python3 tests/check-quark-direct-transfer.py' in workflow
 print("PASS direct-transfer full share -> verified /Library with single POST and fallback")

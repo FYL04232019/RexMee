@@ -81,7 +81,7 @@ for token in ["fun rollbackVersion(id: String)", "fun rollback(id: String)",
               "writePending(staged", "writePending(backStaged",
               "commitFile(staged, target)", "commitFile(backStaged, backupFile(spec.id))",
               "commitFile(switch, backupFile(id))",
-              "previous.sameIdentity(spec)", "PluginVersionPolicy.compare(",
+              "previous.canReplace(spec)", "PluginVersionPolicy.compare(",
               "prefs.edit().remove("]:
     assert token in drive, token
 assert 'remove("stage:' not in drive.split("@Synchronized internal fun install(",1)[1].split("@Synchronized fun rollbackVersion(",1)[0]

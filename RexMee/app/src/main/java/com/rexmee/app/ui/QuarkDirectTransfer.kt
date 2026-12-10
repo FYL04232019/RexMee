@@ -4,85 +4,144 @@ import android.app.Activity
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import com.rexmee.app.core.DriveWebLoginPolicy
-import com.rexmee.app.core.QuarkDriveBrowser
+import com.rexmee.app.core.QuarkShareRef
 import com.rexmee.app.core.QuarkShareEntry
 import com.rexmee.app.core.QuarkShareTransfer
 import com.rexmee.app.core.QuarkTransferError
 import com.rexmee.app.core.QuarkTransferState
+import com.rexmee.app.core.QuarkTransferProvider
+import com.rexmee.app.core.plugins.HostDispatchException
 import com.rexmee.app.core.QuarkWebReadStatus
 import com.rexmee.app.core.QuarkWebSessionReader
 
-/**
- * One explicit tap saves the entire share root to an existing verified /Library.
- * No picker, repeat POST, invented folder ID, partial selection or root fallback.
- */
-internal class QuarkDirectTransfer(private val activity: Activity, private val colors: RexMeeColors) {
-    private fun failure(e: Exception): String = when ((e as? QuarkTransferError)?.reason) {
-        QuarkTransferError.Reason.LINK -> "分享链接无效"
-        QuarkTransferError.Reason.SESSION -> "夸克电脑版未登录，请先登录后重试"
-        QuarkTransferError.Reason.LOGIN -> "夸克登录会话已失效，请重新登录"
-        QuarkTransferError.Reason.PASSWORD -> "分享提取码缺失或错误，请在原帖核对"
-        QuarkTransferError.Reason.EXPIRED -> "分享已失效或受限制"
-        QuarkTransferError.Reason.REJECTED -> "夸克拒绝了本次请求，未确认转存"
-        QuarkTransferError.Reason.FORMAT -> "分享数据无法安全解析，未发起转存"
-        else -> "网络或接口异常，转存状态未确认"
+/** Preview and confirm a whole-share transfer to an existing verified /Library. */
+internal class QuarkDirectTransfer(
+    private val activity: Activity,
+    private val colors: RexMeeColors,
+    private val provider: QuarkTransferProvider
+) {
+    private data class Preview(
+        val ref: QuarkShareRef,
+        val stoken: String,
+        val entries: List<QuarkShareEntry>,
+        val target: String
+    )
+
+    private fun failure(e: Exception): String = when (e) {
+        is HostDispatchException, is IllegalStateException -> e.message ?: "未发起转存"
+        else -> when ((e as? QuarkTransferError)?.reason) {
+            QuarkTransferError.Reason.LINK -> "分享链接无效"
+            QuarkTransferError.Reason.SESSION -> "夸克电脑版未登录，请先登录后重试"
+            QuarkTransferError.Reason.LOGIN -> "夸克登录会话已失效，请重新登录"
+            QuarkTransferError.Reason.PASSWORD -> "分享提取码缺失或错误，请在原帖核对"
+            QuarkTransferError.Reason.EXPIRED -> "分享已失效或受限制"
+            QuarkTransferError.Reason.REJECTED -> "夸克拒绝了本次请求，未确认转存"
+            QuarkTransferError.Reason.FORMAT -> "分享数据无法安全解析，未发起转存"
+            else -> "网络或接口异常，转存状态未确认"
+        }
     }
 
     fun start(raw: String, onFinished: () -> Unit) {
         val ref = try { QuarkShareTransfer.parseLink(raw) }
         catch (e: Exception) {
-            TransferResultOverlay.show(activity, colors, TransferFeedbackState.FAILURE, failure(e))
-            onFinished()
+            finish(TransferFeedbackState.FAILURE, failure(e), onFinished)
             return
         }
         // CookieManager is read only on the UI thread.
         val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
         val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
-            var posted = false
+            val result = runCatching { prepare(ref, cookie, ua) }
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) {
+                    provider.close()
+                    onFinished()
+                } else result.fold(
+                    onSuccess = { showPreview(it, cookie, ua, onFinished) },
+                    onFailure = { error ->
+                        finish(TransferFeedbackState.FAILURE, failure(error as? Exception
+                            ?: IllegalStateException("未能读取分享")), onFinished)
+                    }
+                )
+            }
+        }.start()
+    }
+
+    private fun prepare(ref: QuarkShareRef, cookie: String?, ua: String?): Preview {
+        val stoken = provider.token(ref, cookie, ua)
+        val entries = ArrayList<QuarkShareEntry>()
+        var complete = false
+        for (page in 1..4) {
+            val listing = provider.list(ref, stoken, "0", page, cookie, ua)
+            entries.addAll(listing.entries)
+            if (entries.size > 200) break
+            if (!listing.more) { complete = true; break }
+        }
+        if (!complete || entries.size > 200)
+            throw IllegalStateException("分享根目录超过 200 项，请使用手动预览选择转存")
+        if (entries.isEmpty()) throw IllegalStateException("分享中没有可转存文件")
+        if (entries.map { it.fid }.distinct().size != entries.size)
+            throw IllegalStateException("分享文件列表存在重复 ID，未发起转存")
+
+        var libraryId: String? = null
+        var finishedRoot = false
+        for (page in 1..1000) {
+            val result = provider.folder("0", page, cookie, ua)
+            if (result.status != QuarkWebReadStatus.VERIFIED_READ)
+                throw IllegalStateException("无法验证夸克根目录，请先登录后重试")
+            result.entries.filter { it.isDirectory && it.name == "Library" }
+                .forEach { folder ->
+                    if (libraryId != null && libraryId != folder.fid)
+                        throw IllegalStateException("存在多个 Library 目录，请手动选择目标")
+                    libraryId = folder.fid
+                }
+            if (!result.hasMore) { finishedRoot = true; break }
+        }
+        if (!finishedRoot)
+            throw IllegalStateException("根目录未能完整读取，未发起转存")
+        val target = libraryId ?: throw IllegalStateException(
+            "夸克网盘根目录没有 Library 文件夹，请先创建")
+        if (target == "0") throw IllegalStateException("未验证有效目标目录，拒绝转存")
+        return Preview(ref, stoken, entries.toList(), target)
+    }
+
+    private fun showPreview(preview: Preview, cookie: String?, ua: String?, onFinished: () -> Unit) {
+        try { provider.checkCurrent() } catch (e: HostDispatchException) {
+            finish(TransferFeedbackState.FAILURE, failure(e), onFinished)
+            return
+        }
+        var confirmed = false
+        val names = preview.entries.take(5).joinToString("\n") { it.name }
+        val more = if (preview.entries.size > 5) "\n…" else ""
+        RexMeeAlertBuilder(activity).setTitle("转存预览")
+            .setMessage("目标目录：/Library\n分享根目录：${preview.entries.size} 项\n\n$names$more")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("确认转存") { _, _ ->
+                if (!confirmed) {
+                    confirmed = true
+                    submit(preview, cookie, ua, onFinished)
+                }
+            }.create().apply {
+                setOnDismissListener {
+                    if (!confirmed) {
+                        provider.close()
+                        onFinished()
+                    }
+                }
+                show()
+            }
+    }
+
+    private fun submit(preview: Preview, cookie: String?, ua: String?, onFinished: () -> Unit) {
+        val (ref, stoken, entries, target) = preview
+        Thread {
             var saveAttempted = false
-            var taskId = ""
             var outcome: String
             var feedback = TransferFeedbackState.FAILURE
             try {
-                val stoken = QuarkShareTransfer.token(ref, cookie, ua)
-                val entries = ArrayList<QuarkShareEntry>()
-                var complete = false
-                for (page in 1..4) {
-                    val listing = QuarkShareTransfer.list(ref, stoken, "0", page, cookie, ua)
-                    entries.addAll(listing.entries)
-                    if (entries.size > 200) break
-                    if (!listing.more) { complete = true; break }
+                val taskId = provider.saveBatch(ref, stoken, entries, target, cookie, ua) {
+                    saveAttempted = true
                 }
-                if (!complete || entries.size > 200)
-                    throw IllegalStateException("分享根目录超过 200 项，请使用手动预览选择转存")
-                if (entries.isEmpty()) throw IllegalStateException("分享中没有可转存文件")
-                if (entries.map { it.fid }.distinct().size != entries.size)
-                    throw IllegalStateException("分享文件列表存在重复 ID，未发起转存")
-
-                var libraryId: String? = null
-                var finishedRoot = false
-                for (page in 1..1000) {
-                    val result = QuarkDriveBrowser.listFolder("0", page, cookie, ua)
-                    if (result.status != QuarkWebReadStatus.VERIFIED_READ)
-                        throw IllegalStateException("无法验证夸克根目录，请先登录后重试")
-                    result.entries.filter { it.isDirectory && it.name == "Library" }
-                        .forEach { folder ->
-                            if (libraryId != null && libraryId != folder.fid)
-                                throw IllegalStateException("存在多个 Library 目录，请手动选择目标")
-                            libraryId = folder.fid
-                        }
-                    if (!result.hasMore) { finishedRoot = true; break }
-                }
-                if (!finishedRoot)
-                    throw IllegalStateException("根目录未能完整读取，未发起转存")
-                val target = libraryId ?: throw IllegalStateException(
-                    "夸克网盘根目录没有 Library 文件夹，请先创建")
-                if (target == "0") throw IllegalStateException("未验证有效目标目录，拒绝转存")
-
-                saveAttempted = true
-                taskId = QuarkShareTransfer.saveBatch(ref, stoken, "0", entries, target, cookie, ua)
-                posted = true
                 var state = QuarkTransferState.UNKNOWN
                 var savedIds = emptyList<String>()
                 for (attempt in 0 until 18) {
@@ -111,19 +170,21 @@ internal class QuarkDirectTransfer(private val activity: Activity, private val c
                     }
                 }
             } catch (e: Exception) {
-                feedback = if (saveAttempted || posted || taskId.isNotBlank())
+                feedback = if (saveAttempted)
                     TransferFeedbackState.UNCERTAIN else TransferFeedbackState.FAILURE
                 outcome = if (feedback == TransferFeedbackState.UNCERTAIN)
                     "转存请求可能已经发送，请检查 /Library，勿重复提交"
-                else if (e is IllegalStateException) e.message ?: "未发起转存"
                 else failure(e)
             }
-            activity.runOnUiThread {
-                onFinished()
-                if (!activity.isFinishing && !activity.isDestroyed) {
-                    TransferResultOverlay.show(activity, colors, feedback, outcome)
-                }
-            }
+            activity.runOnUiThread { finish(feedback, outcome, onFinished) }
         }.start()
+    }
+
+    private fun finish(feedback: TransferFeedbackState, outcome: String, onFinished: () -> Unit) {
+        provider.close()
+        onFinished()
+        if (!activity.isFinishing && !activity.isDestroyed) {
+            TransferResultOverlay.show(activity, colors, feedback, outcome)
+        }
     }
 }
