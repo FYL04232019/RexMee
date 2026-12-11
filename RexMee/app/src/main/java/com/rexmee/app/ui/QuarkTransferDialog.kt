@@ -1,6 +1,7 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
@@ -195,7 +196,8 @@ internal class QuarkTransferDialog(
             addView(changeDestination, LinearLayout.LayoutParams(-2, px(48)))
         }
         add(footer, destinationRow, 0)
-        save = ui.action("转存", true) { confirmSave() }
+        val dialog = RexMeeDialogs.bottomDialog(activity)
+        save = ui.action("转存", true) { confirmSave(dialog) }
         add(footer, save, 8)
 
         val heading = ui.heading("转存预览").apply {
@@ -204,7 +206,6 @@ internal class QuarkTransferDialog(
             requestFocus()
         }
         closed = false
-        val dialog = RexMeeDialogs.bottomDialog(activity)
         dialog.setTitle("转存预览")
         dialog.setOnDismissListener {
             closed = true
@@ -557,7 +558,7 @@ internal class QuarkTransferDialog(
         load()
     }
 
-    private fun confirmSave() {
+    private fun confirmSave(preview: Dialog) {
         val entry = selected ?: return
         val target = destination ?: return
         val t = stoken ?: return
@@ -590,22 +591,27 @@ internal class QuarkTransferDialog(
                             if (current !in setOf(QuarkTransferState.PENDING, QuarkTransferState.RUNNING)) break
                             Thread.sleep(800)
                         }
-                        val message = when (current) {
-                            QuarkTransferState.DONE ->
-                                if (QuarkShareTransfer.verify(target.id, entry.name, saved, c, agent))
-                                    "转存完成：任务成功，目标目录已回读并匹配文件 ID"
-                                else "任务报告完成，但未能在目标目录确认新文件；请刷新目录核实"
-                            QuarkTransferState.FAILED -> "夸克报告转存任务失败，请检查分享与容量"
-                            else -> "转存任务未确认完成，请稍后在目标目录核实，不要重复提交"
-                        }
+                        val verified = current == QuarkTransferState.DONE &&
+                            QuarkShareTransfer.verify(target.id, entry.name, saved, c, agent)
                         activity.runOnUiThread {
-                            if (active(run)) {
-                                saving = false
-                                showShareBusy(false)
-                                status.text = message
-                                status.visibility = View.VISIBLE
-                                updateSelected()
+                            if (!active(run)) return@runOnUiThread
+                            if (verified) {
+                                preview.dismiss()
+                                TransferResultOverlay.show(activity, colors, TransferFeedbackState.SUCCESS,
+                                    "目标目录已回读并匹配文件 ID")
+                                return@runOnUiThread
                             }
+                            saving = false
+                            showShareBusy(false)
+                            status.text = when (current) {
+                                QuarkTransferState.DONE ->
+                                    "任务报告完成，但未能在目标目录确认新文件；请刷新目录核实"
+                                QuarkTransferState.FAILED ->
+                                    "夸克报告转存任务失败，请检查分享与容量"
+                                else -> "转存任务未确认完成，请稍后在目标目录核实，不要重复提交"
+                            }
+                            status.visibility = View.VISIBLE
+                            updateSelected()
                         }
                     } catch (e: Exception) {
                         activity.runOnUiThread {

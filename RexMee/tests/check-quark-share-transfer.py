@@ -19,6 +19,11 @@ assert '"fid_token_list", JSONArray().put(item.token)' in core
 assert '"to_pdir_fid", target' in core and '"pdir_fid", sourceParent' in core
 assert 'QuarkTransferState.DONE' in dialog
 assert 'QuarkShareTransfer.verify(target.id, entry.name, saved, c, agent)' in dialog
+assert 'val verified = current == QuarkTransferState.DONE &&' in dialog
+assert 'save = ui.action("转存", true) { confirmSave(dialog) }' in dialog
+verified_result = dialog.split('if (verified) {', 1)[1].split('saving = false', 1)[0]
+assert verified_result.index('preview.dismiss()') < verified_result.index('TransferFeedbackState.SUCCESS')
+assert 'return@runOnUiThread' in verified_result
 assert 'if (ids.isEmpty()) return false' in core # no filename-only verification
 assert 'current !in setOf(QuarkTransferState.PENDING, QuarkTransferState.RUNNING)' in dialog
 assert 'Thread.sleep(800)' in dialog
