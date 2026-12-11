@@ -35,6 +35,7 @@ internal interface MetadataCapabilityProvider {
     val descriptor: MetadataProviderDescriptor
 
     fun discover(category: DiscoveryCategory, page: Int, token: String): DiscoveryResult
+    fun searchTitles(keyword: String, page: Int, token: String): DiscoveryResult
     fun searchMovie(identity: MovieIdentity, token: String): List<DiscoveryTitle>
     fun movieDetail(movieId: Int, token: String): TmdbMovieMetadata
     fun movieTitles(movieId: Int, fallbackOriginal: String, token: String): List<MovieTitleChoice>
@@ -47,6 +48,8 @@ internal object BuiltinTmdbMetadataProvider : MetadataCapabilityProvider {
     override val descriptor = MetadataProviderDescriptor("builtin.tmdb", MetadataCapabilityIds.ALL)
     override fun discover(category: DiscoveryCategory, page: Int, token: String) =
         DiscoveryCatalog.load(category, page, token)
+    override fun searchTitles(keyword: String, page: Int, token: String) =
+        DiscoveryCatalog.searchTitles(keyword, page, token)
     override fun searchMovie(identity: MovieIdentity, token: String) =
         TmdbMovieLookup.search(identity, token)
     override fun movieDetail(movieId: Int, token: String) =
@@ -114,6 +117,11 @@ internal object MetadataCapabilityHost {
     fun discover(category: DiscoveryCategory, page: Int, token: String): DiscoveryResult =
         run(MetadataCapabilityIds.CATALOG) {
             BuiltinTmdbMetadataProvider.discover(category, page, token)
+        }
+
+    fun searchTitles(keyword: String, page: Int, token: String): DiscoveryResult =
+        run(MetadataCapabilityIds.SEARCH) {
+            BuiltinTmdbMetadataProvider.searchTitles(keyword, page, token)
         }
 
     fun searchMovie(identity: MovieIdentity, token: String): List<DiscoveryTitle> =

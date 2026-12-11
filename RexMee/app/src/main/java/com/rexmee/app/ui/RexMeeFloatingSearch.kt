@@ -37,6 +37,7 @@ internal class RexMeeFloatingSearch(
         val scopeLabel: String? = null,
         val scopeIcon: Int? = null,
         val choices: List<Choice> = emptyList(),
+        val onCollapse: (() -> Unit)? = null,
         val submit: (String) -> Unit
     )
 
@@ -199,11 +200,11 @@ internal class RexMeeFloatingSearch(
 
     fun currentQuery(): String = field?.text?.toString() ?: typed
 
-    fun configure(spec: Spec?) {
+    fun configure(spec: Spec?, keepExpanded: Boolean = false) {
         hideKeyboard()
         active = spec
         typed = spec?.initialQuery.orEmpty()
-        expanded = false
+        expanded = spec != null && keepExpanded && expanded
         choicesOpen = false
         render()
     }
@@ -215,6 +216,7 @@ internal class RexMeeFloatingSearch(
         expanded = false
         choicesOpen = false
         render()
+        active?.onCollapse?.invoke()
         return true
     }
 

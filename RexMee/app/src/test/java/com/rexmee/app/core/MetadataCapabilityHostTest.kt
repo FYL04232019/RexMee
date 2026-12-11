@@ -55,6 +55,34 @@ class MetadataCapabilityHostTest {
         }
     }
 
+    @Test fun titleSearchAcceptsMoviesAndSeriesButNotPeople() {
+        val result = DiscoveryCatalog.parse(
+            """
+            {"results":[
+                {"id":42,"media_type":"movie","title":"电影","release_date":"2026-09-01"},
+                {"id":42,"media_type":"tv","name":"剧集","first_air_date":"2025-03-01"},
+                {"id":11,"media_type":"person","name":"演员"},
+                {"id":55,"media_type":"movie","title":"Adult","adult":true}
+            ],"total_pages":2}
+            """.trimIndent(), DiscoveryCategory.TRENDING
+        )
+        assertEquals(listOf("movie" to "电影", "tv" to "剧集"),
+            result.titles.map { it.mediaType to it.title })
+        assertEquals(2, result.totalPages)
+    }
+
+    @Test fun discoveryTitleSearchRequiresAnEnabledTmdbPlugin() {
+        MetadataCapabilityHost.bind(store)
+        val preview = load("1.0.0").use { store.preview(it) }
+        store.install(preview, approvePublisher = true)
+        try {
+            MetadataCapabilityHost.searchTitles("奥德赛", 1, "not-a-real-token")
+            fail("Disabled plugin must block before sending a network request")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message.orEmpty().contains("停用"))
+        }
+    }
+
     @Test fun samePublisherUpgradeRollbackAndExplicitUninstall() {
         val first = load("1.0.0").use { store.preview(it) }
         store.install(first, approvePublisher = true)

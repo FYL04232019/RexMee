@@ -242,6 +242,8 @@ class MainActivity : Activity() {
     private data class SiteResultItem(val hit: ResourceHit, val tags: List<String>, val author: String? = null)
     private var siteQuery = ""
     private var pendingDiscoveryResourceSearch: String? = null
+    private data class ResourceSearchSelection(val pluginId: String, val needsReview: Boolean)
+    private var selectionBeforeDiscoverySearch: ResourceSearchSelection? = null
     private var discoveryMode = true
     private lateinit var discoverySettings: DiscoverySettingsStore
     private var activeDiscoveryPanel: DiscoveryPanel? = null
@@ -417,6 +419,8 @@ class MainActivity : Activity() {
             activeTab == RexMeeDestinations.ORGANIZE &&
                 activeOrganizeWorkbench?.navigateBack() == true -> Unit
             activeDriveDetail != null -> navigateDriveBack()
+            activeTab == RexMeeDestinations.SEARCH && discoveryMode &&
+                activeDiscoveryPanel?.clearTitleSearch() == true -> Unit
             activeTab == RexMeeDestinations.SEARCH && !discoveryMode && siteDetailId != null ->
                 showTab(RexMeeDestinations.SEARCH)
             activeTab == RexMeeDestinations.SEARCH && !discoveryMode -> {
@@ -1211,6 +1215,7 @@ class MainActivity : Activity() {
         updateLoadingOverlay()
         floatingSearch.configure(null)
         if (index !in RexMeeDestinations.all) return
+        if (index != RexMeeDestinations.SEARCH || discoveryMode) restoreDiscoveryResourceSelection()
         val switched = index != activeTab
         activeTab = index
         activeDriveDetail = null
@@ -2539,6 +2544,7 @@ class MainActivity : Activity() {
     /** Explicit site selection survives restart only for the same verified provider identity. */
     private fun chooseSearchProvider(id: String): Boolean = try {
         providerPreferences.select(UnifiedPluginCapability("site.search.navigate"), "sites:" + id)
+        selectionBeforeDiscoverySearch = null
         activeSearchPluginId = id
         siteSelectionNeedsReview = false
         true
@@ -3974,19 +3980,75 @@ class MainActivity : Activity() {
         showTab(RexMeeDestinations.SEARCH)
     }
 
+    private fun restoreDiscoveryResourceSelection() {
+        val previous = selectionBeforeDiscoverySearch ?: return
+        selectionBeforeDiscoverySearch = null
+        if (activeSearchPluginId != previous.pluginId) {
+            siteItems = emptyList()
+            siteChecked.clear()
+            siteStatus = ""
+        }
+        activeSearchPluginId = previous.pluginId
+        siteSelectionNeedsReview = previous.needsReview
+    }
+
+    private fun configureDiscoverySearch(panel: DiscoveryPanel, sourceId: String? = null,
+                                         keyword: String = "", keepExpanded: Boolean = false) {
+        val siteChoices = sitePluginStore.registry().enabled()
+            .filter { SitePluginCapability.SEARCH_NAVIGATION in it.capabilities }
+        val source = siteChoices.find { it.id == sourceId }
+        val tmdb = RexMeeFloatingSearch.Choice("TMDB", selected = source == null) { query ->
+            configureDiscoverySearch(panel, keyword = query, keepExpanded = true)
+        }
+        val alternatives = siteChoices.map { site ->
+            RexMeeFloatingSearch.Choice(site.name, selected = site.id == source?.id) { query ->
+                configureDiscoverySearch(panel, site.id, query, keepExpanded = true)
+            }
+        }
+        floatingSearch.configure(RexMeeFloatingSearch.Spec(
+            placeholder = if (source == null) "搜索电影、剧集" else "搜索资源关键词",
+            initialQuery = keyword,
+            scopeLabel = "当前来源：" + (source?.name ?: "TMDB"),
+            scopeIcon = com.rexmee.app.R.drawable.ms_filter_list,
+            choices = listOf(tmdb) + alternatives,
+            onCollapse = source?.let {
+                { configureDiscoverySearch(panel, keyword = floatingSearch.currentQuery()) }
+            },
+            submit = submit@{ query ->
+                if (query.isBlank()) return@submit
+                if (source == null) {
+                    panel.searchTitles(query)
+                } else {
+                    val current = sitePluginStore.registry()
+                    if (!current.isEnabled(source.id) || current.find(source.id) != source) {
+                        notice("搜索来源已变化，请重新选择")
+                        return@submit
+                    }
+                    selectionBeforeDiscoverySearch =
+                        ResourceSearchSelection(activeSearchPluginId, siteSelectionNeedsReview)
+                    if (activeSearchPluginId != source.id) {
+                        siteItems = emptyList()
+                        siteChecked.clear()
+                        siteStatus = ""
+                    }
+                    activeSearchPluginId = source.id
+                    siteSelectionNeedsReview = false
+                    launchDiscoveryResourceSearch(query)
+                }
+            }
+        ), keepExpanded = keepExpanded)
+    }
+
     /** Discover is the main destination. Resource search stays a nested screen. */
     private fun showSearch() {
         if (discoveryMode) {
             activeSearchRefresh = null
-            floatingSearch.configure(RexMeeFloatingSearch.Spec(
-                placeholder = "搜索资源关键词",
-                submit = { keyword -> launchDiscoveryResourceSearch(keyword) }
-            ))
             val panel = DiscoveryPanel(this, palette, discoverySettings,
                 searchResource = { title -> launchDiscoveryResourceSearch(title) },
                 onBusyChanged = loadingSink(), viewport = homeScroll)
             activeDiscoveryPanel = panel
             panel.attach(content)
+            configureDiscoverySearch(panel)
             return
         }
         siteDetailId = null
@@ -4010,7 +4072,8 @@ class MainActivity : Activity() {
         val ui = SearchWidgets(this, palette)
         // Recheck even during a running Activity: an upgraded or rolled-back
         // source must never silently inherit a previously selected identity.
-        if (providerPreferences.resolve(UnifiedPluginCapability("site.search.navigate"))
+        if (selectionBeforeDiscoverySearch == null &&
+            providerPreferences.resolve(UnifiedPluginCapability("site.search.navigate"))
                 .status == HostProviderSelectionStatus.REVIEW_REQUIRED) {
             siteSelectionNeedsReview = true
             activeSearchPluginId = ""
@@ -4018,8 +4081,8 @@ class MainActivity : Activity() {
         val availablePlugins = sitePluginStore.registry().enabled()
             .filter { SitePluginCapability.SEARCH_NAVIGATION in it.capabilities }
         if (availablePlugins.none { it.id == activeSearchPluginId }) {
-            activeSearchPluginId = if (siteSelectionNeedsReview) "" else
-                availablePlugins.firstOrNull()?.id.orEmpty()
+            activeSearchPluginId = if (siteSelectionNeedsReview || selectionBeforeDiscoverySearch != null)
+                "" else availablePlugins.firstOrNull()?.id.orEmpty()
             siteItems = emptyList()
             siteChecked.clear()
         }
