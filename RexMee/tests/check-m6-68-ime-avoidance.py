@@ -43,7 +43,7 @@ assert 'colors.subtle' in search and 'colors.surface' in search
 # No change to the anchor location, original search actions, or drawer system.
 assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main
 assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in main
-assert 'fun configure(spec: Spec?)' in search
+assert 'fun configure(spec: Spec?, keepExpanded: Boolean = false)' in search
 assert 'fun collapse(): Boolean' in search
 assert 'spec.submit(value)' in search
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

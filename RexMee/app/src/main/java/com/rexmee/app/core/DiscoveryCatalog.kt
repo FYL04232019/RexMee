@@ -3,6 +3,7 @@ package com.rexmee.app.core
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.URL
+import java.net.URLEncoder
 import javax.net.ssl.HttpsURLConnection
 
 data class DiscoveryTitle(val id: Int, val title: String, val originalTitle: String,
@@ -30,8 +31,20 @@ object DiscoveryCatalog {
 
     fun load(category: DiscoveryCategory, page: Int, token: String): DiscoveryResult {
         require(page in 1..20)
-        require(token.isNotBlank() && token.length <= 4096 && token.none { it == '\r' || it == '\n' })
         val url = URL("https://$API_HOST/3/${category.path}?language=zh-CN&page=$page")
+        return fetch(url, category, token)
+    }
+
+    fun searchTitles(keyword: String, page: Int, token: String): DiscoveryResult {
+        require(keyword.isNotBlank() && keyword.length <= 180 && page in 1..20)
+        val query = URLEncoder.encode(keyword, "UTF-8")
+        val url = URL("https://$API_HOST/3/search/multi?query=$query&language=zh-CN&page=$page&include_adult=false")
+        // The mixed catalog parser accepts only movies and TV entries.
+        return fetch(url, DiscoveryCategory.TRENDING, token)
+    }
+
+    private fun fetch(url: URL, category: DiscoveryCategory, token: String): DiscoveryResult {
+        require(token.isNotBlank() && token.length <= 4096 && token.none { it == '\r' || it == '\n' })
         require(url.protocol == "https" && url.host == API_HOST && url.port == -1)
         var conn: HttpsURLConnection? = null
         try {

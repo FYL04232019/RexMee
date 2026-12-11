@@ -26,10 +26,10 @@ check('no auto retry on error',
       'if (disposed || loading || autoLoadPaused || page < 2 ||' in panel and
       'autoLoadPaused = true' in panel)
 check('prevents duplicate and oversized requests',
-      'if (disposed || loading || !store.configured() || page > maxPage || page > 20) return' in panel)
+      'if (disposed || loading || page > maxPage || page > 20) return' in panel)
 check('stale response gate', 'if (!valid(id)) return@runOnUiThread' in panel)
 check('category resets request and scroll',
-      'ticket++; loading = false; autoLoadPaused = false' in panel and
+      'ticket++' in panel and 'autoLoadPaused = false' in panel and 'resetResults()' in panel and
       'viewport.scrollTo(0, 0)' in panel)
 check('same page append', 'append(uniqueTitles)' in panel)
 check('queues after layout',

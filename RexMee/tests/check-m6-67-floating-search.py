@@ -29,7 +29,7 @@ assert 'if (expanded) execute() else {' not in floating
 assert 'choicesOpen = !choicesOpen' in floating
 assert 'spec.submit(value)' in floating
 assert 'fun collapse(): Boolean' in floating
-assert 'fun configure(spec: Spec?)' in floating
+assert 'fun configure(spec: Spec?, keepExpanded: Boolean = false)' in floating
 assert 'hideSoftInputFromWindow' in floating
 
 # One overlay in the same contentHost as the floating AI nav.

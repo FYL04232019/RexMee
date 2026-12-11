@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-74: Discover's search and poster action both launch a real resource query once."""
+"""M6-74: Discover defaults to TMDB and hands a selected source to resource search once."""
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -20,7 +20,18 @@ for token in ("val query = keyword.trim()", "siteQuery = query",
 screen = main.split("private fun showSearch() {", 1)[1].split(
     "private fun configureOrganizeFloatingSearch(", 1)[0]
 discover = screen.split("if (discoveryMode) {", 1)[1].split("siteDetailId = null", 1)[0]
-assert "submit = { keyword -> launchDiscoveryResourceSearch(keyword) }" in discover
+assert "configureDiscoverySearch(panel)" in discover
+picker = main.split("private fun configureDiscoverySearch(", 1)[1].split(
+    "/** Discover is the main destination", 1)[0]
+assert 'Choice("TMDB", selected = source == null)' in picker
+assert "choices = listOf(tmdb) + alternatives" in picker
+assert "panel.searchTitles(query)" in picker and "launchDiscoveryResourceSearch(query)" in picker
+assert "onCollapse = source?.let" in picker and "active?.onCollapse?.invoke()" in floating
+assert "configureDiscoverySearch(panel, keyword = floatingSearch.currentQuery())" in picker
+assert "providerPreferences.select" not in picker
+assert "restoreDiscoveryResourceSelection()" in main
+assert "MetadataCapabilityHost.searchTitles(query, p, token)" in poster
+assert "append(uniqueTitles)" in poster and "fun clearTitleSearch(): Boolean" in poster
 assert "searchResource = { title -> launchDiscoveryResourceSearch(title) }" in discover
 assert ".setPositiveButton(\"搜索\") { _, _ -> searchResource(movie.title) }" in poster
 assert ".setPositiveButton(\"搜索资源\")" not in poster
@@ -44,4 +55,4 @@ assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "python3 tests/check-m6-74-discovery-search-handoff.py" in workflow
-print("PASS M6-74: both Discover actions begin native resource search exactly once")
+print("PASS M6-74: Discover searches TMDB by default, or the temporarily selected source")

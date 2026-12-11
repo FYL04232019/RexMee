@@ -49,6 +49,9 @@ internal class DiscoveryPanel(private val activity: Activity,
     private var page = 1
     private var maxPage = 1
     private var category = DiscoveryCategory.TRENDING
+    private var titleQuery: String? = null
+    private lateinit var searchHeader: LinearLayout
+    private lateinit var searchTitle: TextView
     private lateinit var status: TextView
     private lateinit var results: LinearLayout
     private lateinit var more: View
@@ -154,19 +157,13 @@ internal class DiscoveryPanel(private val activity: Activity,
         chips.forEachIndexed { index, (chip, _) ->
             chip.setOnClickListener {
                 val item = DiscoveryCategory.entries[index]
-                if (category != item) {
+                if (category != item || titleQuery != null) {
                     category = item
-                    page = 1; maxPage = 1
-                    ticket++; loading = false; autoLoadPaused = false
-                    posterGeneration++
-                    seenTitles.clear()
-                    openRow = null
-                    openRowCount = 0
-                    paginationLoading.visibility = View.GONE
-                    viewport.scrollTo(0, 0)
-                    results.removeAllViews()
+                    val wasSearching = titleQuery != null
+                    titleQuery = null
                     updateSelectedCategory()
-                    fetch()
+                    resetResults()
+                    if (wasSearching && !store.configured()) setup() else fetch()
                 }
             }
         }
@@ -175,6 +172,15 @@ internal class DiscoveryPanel(private val activity: Activity,
         panel.addView(strip, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(10)
         })
+        searchTitle = ui.text("", 16f, true)
+        searchHeader = ui.row().apply {
+            visibility = View.GONE
+            addView(searchTitle, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(flatActionButton(activity, "返回榜单", colors.accent, Color.TRANSPARENT) {
+                clearTitleSearch()
+            })
+        }
+        panel.addView(searchHeader)
         status = ui.caption("").apply { visibility = View.GONE }
         panel.addView(status, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(10); bottomMargin = dp(8)
@@ -204,6 +210,42 @@ internal class DiscoveryPanel(private val activity: Activity,
         if (store.configured()) fetch() else setup()
     }
 
+    private fun resetResults() {
+        page = 1
+        maxPage = 1
+        ticket++
+        posterGeneration++
+        loading = false
+        autoLoadPaused = false
+        seenTitles.clear()
+        openRow = null
+        openRowCount = 0
+        paginationLoading.visibility = View.GONE
+        more.visibility = View.GONE
+        status.visibility = View.GONE
+        onBusyChanged(false)
+        searchHeader.visibility = if (titleQuery == null) View.GONE else View.VISIBLE
+        searchTitle.text = titleQuery.orEmpty()
+        viewport.scrollTo(0, 0)
+        results.removeAllViews()
+    }
+
+    fun searchTitles(keyword: String) {
+        val query = keyword.trim()
+        if (disposed || query.isEmpty()) return
+        titleQuery = query
+        resetResults()
+        fetch()
+    }
+
+    fun clearTitleSearch(): Boolean {
+        if (titleQuery == null) return false
+        titleQuery = null
+        resetResults()
+        if (store.configured()) fetch() else setup()
+        return true
+    }
+
     private fun setup() {
         // No configuration controls in Discover: all TMDB management is under drawer Settings.
         status.text = ""
@@ -215,8 +257,28 @@ internal class DiscoveryPanel(private val activity: Activity,
     }
 
     private fun fetch() {
-        if (disposed || loading || !store.configured() || page > maxPage || page > 20) return
-        val token = try { store.token() } catch (_: Exception) { setup(); return }
+        if (disposed || loading || page > maxPage || page > 20) return
+        val query = titleQuery
+        if (query != null && query.length > 180) {
+            status.text = "搜索关键词不能超过 180 个字符"
+            status.visibility = View.VISIBLE
+            return
+        }
+        if (!store.configured()) {
+            if (query != null) {
+                status.text = "请先在设置中配置 TMDB 读取令牌"
+                status.visibility = View.VISIBLE
+            }
+            return
+        }
+        val token = try { store.token() } catch (_: Exception) {
+            if (query == null) setup()
+            else {
+                status.text = "无法读取 TMDB 令牌，请检查设置"
+                status.visibility = View.VISIBLE
+            }
+            return
+        }
         val p = page; val c = category; val id = ++ticket
         val firstPage = p == 1
         loading = true
@@ -228,7 +290,8 @@ internal class DiscoveryPanel(private val activity: Activity,
         more.visibility = View.GONE
         Thread {
             try {
-                val response = MetadataCapabilityHost.discover(c, p, token)
+                val response = if (query == null) MetadataCapabilityHost.discover(c, p, token)
+                    else MetadataCapabilityHost.searchTitles(query, p, token)
                 activity.runOnUiThread {
                     if (!valid(id)) return@runOnUiThread
                     loading = false
@@ -238,8 +301,9 @@ internal class DiscoveryPanel(private val activity: Activity,
                         seenTitles.add("${it.mediaType}:${it.id}")
                     }
                     append(uniqueTitles)
-                    status.text = ""
-                    status.visibility = View.GONE
+                    val emptySearch = query != null && seenTitles.isEmpty() && page > maxPage
+                    status.text = if (emptySearch) "没有找到匹配的影视条目" else ""
+                    status.visibility = if (emptySearch) View.VISIBLE else View.GONE
                     // A fully duplicate response must not trigger an auto-loop.
                     autoLoadPaused = uniqueTitles.isEmpty() && page <= maxPage
                     more.visibility = if (autoLoadPaused) View.VISIBLE else View.GONE
