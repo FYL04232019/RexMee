@@ -81,11 +81,18 @@ entries = ['entry("插件管理")', 'entry("设置")', 'entry("关于")']
 assert all(e in drawer for e in entries),drawer
 assert [drawer.index(e) for e in entries] == sorted(drawer.index(e) for e in entries)
 assert 'entry("关于 RexMee")' not in main
-assert 'setTitle("关于")' in main
-assert 'packageManager.getPackageInfo(packageName, 0)' in main
-assert 'Resources × Media' in main
-assert 'setNeutralButton("版本更新")' in main
-assert 'github.com/FYL04232019/RexMee/releases' in main
+about = main.split('private fun showAbout()', 1)[1].split('private fun showPreviousCrash()', 1)[0]
+assert 'setTitle("关于")' in about
+assert 'packageManager.getPackageInfo(packageName, 0)' in about
+assert 'R.drawable.ic_rexmee_adaptive_art' in about
+assert "version.substringBefore('-')" in about
+assert '版本详情' in about and 'visibility = View.GONE' in about
+assert '完整版本：$version ($code)' in about and '更新渠道：GitHub' in about
+assert 'ui.action("检查更新")' in about
+assert 'github.com/FYL04232019/RexMee/releases' in about
+assert 'RexMeeDialogs.showBottomReview(this, dialog, heading, detailsScroll, footer)' in about
+assert 'versionLine.setOnClickListener' in about and 'versionTapCount >= 5' in about
+assert 'Resources × Media' not in about
 
 # Release only, same app ID / signing identity; scope documented.
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
