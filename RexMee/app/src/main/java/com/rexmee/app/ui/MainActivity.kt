@@ -1057,34 +1057,81 @@ class MainActivity : Activity() {
         val type = if ((applicationInfo.flags and
                 android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0)
             "Debug" else "Release"
-        val box = LinearLayout(this).apply {
+        val ui = HubWidgets(this, palette)
+        val dialog = RexMeeDialogs.bottomDialog(this).apply { setTitle("关于") }
+        val versionLine = ui.text("版本 " + version.substringBefore('-'), 14f, secondary = true)
+            .apply {
+                minHeight = dp(32)
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+            }
+        val brand = ui.row().apply {
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(com.rexmee.app.R.drawable.ic_rexmee_adaptive_art)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(68), dp(68)).apply { marginEnd = dp(14) })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(ui.text(getString(com.rexmee.app.R.string.app_name), 25f, bold = true))
+                addView(versionLine)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        val heading = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(10), dp(22), dp(12))
+            setPadding(0, dp(14), 0, 0)
+            addView(brand)
+            addView(ui.text("资源发现、网盘管理与媒体整理", 14f, secondary = true),
+                LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = dp(14)
+                    bottomMargin = dp(16)
+                })
         }
-        val intro = TextView(this).apply {
-            text = "RexMee\nResources × Media\n\n资源发现、网盘管理与媒体整理。"
-            setPadding(0, dp(4), 0, dp(12))
+        val details = ui.text(
+            "完整版本：$version ($code)\n应用标识：$packageName\n构建类型：$type\n更新渠道：GitHub",
+            13f, secondary = true
+        ).apply {
+            visibility = View.GONE
+            setPadding(0, 0, 0, dp(12))
         }
-        box.addView(intro)
-        val versionLine = TextView(this).apply {
-            text = "版本：" + version + " (" + code + ")"
-            setPadding(0, dp(8), 0, dp(8))
-            isClickable = true
+        val indicator = materialSymbolView(this, com.rexmee.app.R.drawable.ms_chevron_right,
+            palette.secondaryText).apply {
+                rotation = 90f
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        val detailRow = ui.row().apply {
+            minimumHeight = dp(48)
             isFocusable = true
+            addView(ui.text("版本详情", 15f), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(indicator, LinearLayout.LayoutParams(dp(20), dp(20)))
+            contentDescription = "版本详情，已折叠"
+            setOnClickListener {
+                val expand = details.visibility == View.GONE
+                details.visibility = if (expand) View.VISIBLE else View.GONE
+                indicator.rotation = if (expand) -90f else 90f
+                contentDescription = if (expand) "版本详情，已展开" else "版本详情，已折叠"
+            }
         }
-        box.addView(versionLine)
-        box.addView(TextView(this).apply {
-            text = "应用标识：" + packageName + "\n构建类型：" + type +
-                "\n更新渠道：GitHub"
-            setPadding(0, dp(6), 0, dp(4))
-        })
-        val dialog = RexMeeAlertBuilder(this).setTitle("关于")
-            .setView(box)
-            .setNeutralButton("版本更新") { _, _ ->
+        val detailsScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            defaultFocusHighlightEnabled = false
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+                addView(detailRow)
+                addView(details)
+            })
+        }
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, 0)
+            addView(ui.action("检查更新") {
+                dialog.dismiss()
                 startActivity(Intent(Intent.ACTION_VIEW,
                     android.net.Uri.parse("https://github.com/FYL04232019/RexMee/releases")))
-            }
-            .create()
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
         versionLine.setOnClickListener {
             val now = android.os.SystemClock.elapsedRealtime()
             versionTapCount = if (now - lastVersionTapAt <= 2000) versionTapCount + 1 else 1
@@ -1100,7 +1147,7 @@ class MainActivity : Activity() {
                 else showDiagnostics()
             }
         }
-        dialog.show()
+        RexMeeDialogs.showBottomReview(this, dialog, heading, detailsScroll, footer)
     }
 
     /** Crash details stay hidden until the version-tap gate is unlocked. */
