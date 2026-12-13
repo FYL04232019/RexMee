@@ -37,6 +37,7 @@ import com.rexmee.app.core.MediaAutoObjectProgress
 import com.rexmee.app.core.MediaResultFormatter
 import com.rexmee.app.core.MediaAutoOrganize
 import com.rexmee.app.core.MediaAutoPreview
+import com.rexmee.app.core.MediaAutoOutcome
 import com.rexmee.app.core.EmptyFolderReview
 import com.rexmee.app.core.QuarkMediaEmptyFolderCleaner
 import com.rexmee.app.core.ScanScope
@@ -204,7 +205,17 @@ internal class OrganizeWorkbenchPanel(
         batchProgress.progress = 0
         batchStop.isEnabled = true
         batchStop.visibility = View.VISIBLE
-        batchBar.visibility = if (!atHome && activeArea == "Media")
+        val publishing = activeArea == "Library" && phase == BatchPhase.EXECUTE &&
+            selected?.area == "Library"
+        if (publishing) {
+            batchTitle.text = "复核来源、目标与素材"
+            batchStop.contentDescription = "停止电影上架（完成当前核验后）"
+            batchBar.post {
+                if (!disposed && batchBar.isShown && activeArea == "Library")
+                    batchBar.requestRectangleOnScreen(android.graphics.Rect(0, 0, batchBar.width, batchBar.height), true)
+            }
+        }
+        batchBar.visibility = if (!atHome && (activeArea == "Media" || publishing))
             View.VISIBLE else View.GONE
     }
 
@@ -261,6 +272,10 @@ internal class OrganizeWorkbenchPanel(
 
     private fun hideBatchProgress() {
         batchPhase = BatchPhase.IDLE
+        if (activeArea == "Library") {
+            batchTitle.text = ""
+            batchStop.contentDescription = "停止自动整理（完成当前核验后）"
+        }
         batchBar.visibility = View.GONE
         batchStop.visibility = View.GONE
     }
@@ -357,6 +372,7 @@ internal class OrganizeWorkbenchPanel(
     fun dispose() {
         batchCancel = true
         disposed = true
+        if (activeArea == "Library") hideBatchProgress()
         candidatePosterRows.dispose()
         scanner.dispose()
         maintenance.dispose()
@@ -1637,6 +1653,30 @@ internal class OrganizeWorkbenchPanel(
         }.start()
     }
 
+    private fun showPublicationResult(outcome: MediaAutoOutcome) {
+        val pending = hasPending()
+        val title = when {
+            pending -> "上架结果未决"
+            !outcome.stopped && outcome.finished == 1 -> "上架全部完成"
+            outcome.writes > 0 -> "上架部分完成 · 已核实"
+            else -> "上架未写入"
+        }
+        val lines = outcome.reportLines.toMutableList()
+        if (outcome.stopped && lines.none { it.contains(outcome.message) }) lines.add(outcome.message)
+        when {
+            pending -> lines.add("请先使用「核实未决操作（只读）」，不要重复上架。")
+            outcome.finished == 1 && outcome.stopped ->
+                lines.add("正片已在 Media，请在作品页补全缺失资料，不要再次上架。")
+            outcome.stopped && outcome.writes > 0 ->
+                lines.add("请刷新并核对已完成的步骤。")
+        }
+        RexMeeAlertBuilder(activity).setTitle(title)
+            .setMessage(lines.joinToString("\n"))
+            .setOnDismissListener {
+                if (!disposed && !atHome && operation == Operation.NONE) scanner.openCurrentFolder()
+            }.show()
+    }
+
     private fun startAutoMovies(preview: MediaAutoPreview) {
         val review = preview.publication
         val area = if (review == null) "Media" else "Library"
@@ -1675,15 +1715,17 @@ internal class OrganizeWorkbenchPanel(
                 { message -> activity.runOnUiThread { updateExecutionMessage(message) } }, token)
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
-                if (!outcome.stopped) {
-                    batchProgress.isIndeterminate = false
-                    batchProgress.setProgress(1000, false)
+                if (review == null) {
+                    if (!outcome.stopped) {
+                        batchProgress.isIndeterminate = false
+                        batchProgress.setProgress(1000, false)
+                    }
                 }
                 batchBusy = false
                 hideBatchProgress()
                 if (review != null) {
                     if (outcome.needsReview) {
-                        RexMeeAlertBuilder(activity).setTitle("上架审核已失效")
+                        RexMeeAlertBuilder(activity).setTitle("上架未写入 · 审核已失效")
                             .setMessage(outcome.message)
                             .setNegativeButton("取消", null)
                             .setPositiveButton("重新审核") { _, _ ->
@@ -1692,6 +1734,8 @@ internal class OrganizeWorkbenchPanel(
                         return@runOnUiThread
                     }
                     invalidateAfterCloudAction()
+                    showPublicationResult(outcome)
+                    return@runOnUiThread
                 }
                 val details = MediaResultFormatter.compact(outcome.reportLines)
                 val report = buildString {
@@ -1705,8 +1749,6 @@ internal class OrganizeWorkbenchPanel(
                 }
                 RexMeeAlertBuilder(activity)
                     .setTitle(when {
-                        review != null && outcome.stopped -> "上架未完成"
-                        review != null -> "上架结果"
                         outcome.stopped -> "整理未完成"
                         MediaResultFormatter.hasIssue(details) -> "整理完成 · 部分待补全"
                         else -> "整理完成"

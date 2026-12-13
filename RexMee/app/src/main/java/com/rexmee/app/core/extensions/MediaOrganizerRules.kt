@@ -133,7 +133,8 @@ internal class MediaOrganizerRules private constructor(
 
     /** Execute a confirmed v1 recipe with the authorized drive adapter. */
     fun execute(ctx: Context, draft: LibraryPublishDraft,
-                cookie: String?, ua: String?, authorizationIsCurrent: () -> Boolean): LibraryPublishResult {
+                cookie: String?, ua: String?, onReadback: (() -> Unit)? = null,
+                authorizationIsCurrent: () -> Boolean): LibraryPublishResult {
         if (draft.organizerPackageHash != packageHash || !authorizationIsCurrent())
             return LibraryPublishResult(false, "上架插件状态已变化，请重新预览并确认")
         if (QuarkLibraryPublisher.hasConflictingMove(ctx))
@@ -152,6 +153,8 @@ internal class MediaOrganizerRules private constructor(
         if (reservationFailure != null) return reservationFailure
         try {
             val issue = QuarkFileMove.moveAndWait(draft.source.fid, draft.target.fid, cookie, ua)
+            // Reporting must never interrupt the GET after a submitted move.
+            runCatching { onReadback?.invoke() }
             val outcome = try { QuarkLibraryPublisher.inspect(draft, cookie, ua, after = true) }
                 catch (_: Exception) {
                     LibraryPublishResult(false, "未能完整回读两个目录")

@@ -1,0 +1,31 @@
+// Wall time per executed task. Sums may overlap, so report graph elapsed separately.
+// Never print paths, task inputs, command lines or environment values.
+def starts = new java.util.concurrent.ConcurrentHashMap()
+def sums = [test: new java.util.concurrent.atomic.AtomicLong(),
+            lint: new java.util.concurrent.atomic.AtomicLong(),
+            compile: new java.util.concurrent.atomic.AtomicLong()]
+def graphStart = new java.util.concurrent.atomic.AtomicLong()
+gradle.taskGraph.whenReady { graphStart.set(System.nanoTime()) }
+gradle.taskGraph.beforeTask { task ->
+    try {
+        if (task.project.path != ':app') return
+        def name = task.name.toLowerCase(java.util.Locale.ROOT)
+        def group = name == 'testreleaseunittest' ? 'test' :
+            name.contains('lint') ? 'lint' : name.startsWith('compile') ? 'compile' : null
+        if (group) starts.put(task, [group, System.nanoTime()])
+    } catch (Exception ignored) { }
+}
+gradle.taskGraph.afterTask { task, state ->
+    try {
+        def entry = starts.remove(task)
+        if (entry && !state.skipped) sums[entry[0]].addAndGet(System.nanoTime() - entry[1])
+    } catch (Exception ignored) { }
+}
+gradle.buildFinished { result ->
+    try {
+        def ms = { value -> value > 0 ? String.valueOf(value.intdiv(1000000L)) : 'n/a' }
+        def elapsed = graphStart.get() ? System.nanoTime() - graphStart.get() : 0L
+        def total = sums.values().sum { it.get() }
+        println "RexMee timing (ms) test=${ms(sums.test.get())} lint=${ms(sums.lint.get())} compile=${ms(sums.compile.get())} sum=${ms(total)} graph=${ms(elapsed)}"
+    } catch (Exception ignored) { println 'RexMee timing unavailable' }
+}

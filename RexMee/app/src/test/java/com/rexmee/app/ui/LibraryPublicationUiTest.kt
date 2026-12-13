@@ -103,7 +103,7 @@ class LibraryPublicationUiTest {
         every { QuarkFileMove.moveAndWait(any(), any(), any(), any()) } answers {
             writes.add("move")
             val i = files.indexOfFirst { it.fid == firstArg<String>() }
-            files[i] = files[i].copy(parentFid = secondArg())
+            if (mode != "pending") files[i] = files[i].copy(parentFid = secondArg())
             ""
         }
         every { QuarkScrapeAssetUploader.upload(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
@@ -111,17 +111,29 @@ class LibraryPublicationUiTest {
             val data = arg<ByteArray>(4)
             if (name == "movie.nfo") check(String(data).contains("Arrival"))
             writes.add(name)
+            if (mode == "partial" && name == "movie.nfo")
+                return@answers ScrapeUploadResult(false, "测试上传失败")
             files.add(QuarkDriveEntry(name, name, false, data.size.toLong(), null, arg<ScannedCloudItem>(2).fid))
             ScrapeUploadResult(true, "verified")
         }
+        val stages = listOf("复核来源、目标与素材", "创建并核实作品目录", "改名并核实文件名",
+            "移动正片至作品目录", "回读来源与最终位置", "补全 海报.jpg", "补全 背景图.jpg",
+            "生成 NFO", "收尾核验 · 汇总回读结果")
+        val resume = java.util.concurrent.Semaphore(0)
         val organizer = mockk<MediaOrganizerProvider>()
         every { organizer.unavailableReason() } returns null
         every { organizer.reviewMovie(any(), any(), any()) } answers {
             rules.reviewMovie(firstArg(), secondArg(), thirdArg(), 1L, 1L)
         }
         every { organizer.publishMovie(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            val deliver = arg<(String) -> Unit>(8)
+            val cancelled = arg<() -> Boolean>(7)
             rules.publishMovie(ctx, secondArg(), thirdArg(), "fixture", "fixture", "fixture", reader,
-                conflicts, { true }, {})
+                conflicts, { !cancelled() }, { message ->
+                    deliver(message)
+                    if (mode in setOf("execute", "partial", "pending", "stop") && message in stages)
+                        check(resume.tryAcquire(15, java.util.concurrent.TimeUnit.SECONDS))
+                })
         }
         val existing = mode in setOf("retain", "cancelExisting", "lateImage", "lateNfo")
         if (existing) {
@@ -134,10 +146,44 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.add(QuarkDriveEntry("other", finalName, false, 42L, null, "work"))
         }
+        if (mode == "media") {
+            files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
+            files.removeAll { it.fid == "film" }
+            files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
+            val organized = source.copy(area = "Media", parentFid = "work", name = finalName,
+                path = "/Media/Movies/$folder/$finalName")
+            com.rexmee.app.storage.MediaMovieBindingStore(ctx).save(organized, movie)
+            every { MediaScrapeNaming.propose(finalName, "Arrival", 2016, movie.id) } returns
+                ScrapeReadyMovieName(folder, finalName, null, movie.id, finalName, packageHash = "fixture")
+        }
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(false),
             readFolder = reader, onSuggestFilename = { error("manual search") },
             onCheckConflicts = conflicts, mediaOrganizer = organizer)
         activity.setContentView(panel.view)
+        fun visibleText(value: String) = panel.view.tree().filterIsInstance<TextView>()
+            .any { it.isShown && it.text.toString() == value }
+        if (mode == "media") {
+            panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+            fun select(name: String): View {
+                fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
+                await { control() != null && !panel.isRunning() }
+                return control()!!
+            }
+            (select("Movies").parent as View).performClick()
+            (select(folder).parent as View).performClick()
+            select(finalName).performClick()
+            panel.organizeSelectedResources()
+            await { "确认" in labels() }
+            button().performClick()
+            await { "确认执行" in labels() }
+            button().performClick()
+            await { labels().any { it.startsWith("整理完成") } }
+            assertEquals(listOf("poster.jpg", "fanart.jpg", "movie.nfo"), writes)
+            assertTrue(files.any { it.fid == "film" && it.parentFid == "work" && it.name == finalName })
+            verify(exactly = 0) { organizer.publishMovie(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+            panel.dispose()
+            return
+        }
         panel.view.tree().first { it.contentDescription == "Library，进入资源库" }.performClick()
         fun circle() = panel.view.tree().find { it.contentDescription == "选择资源：$raw" }
         await { circle() != null }
@@ -206,7 +252,7 @@ class LibraryPublicationUiTest {
                     assertTrue(writes.isEmpty())
                 }
             }
-        } else if (mode != "execute") {
+        } else if (mode in setOf("cancel", "conflict")) {
             if (mode == "conflict") assertFalse(button().isEnabled)
             dialog().cancel()
             shadowOf(Looper.getMainLooper()).idle()
@@ -214,7 +260,53 @@ class LibraryPublicationUiTest {
         } else {
             assertTrue(button().isEnabled)
             button().performClick()
+            val expected = when (mode) {
+                "pending" -> stages.take(5)
+                "stop" -> stages.take(1)
+                else -> stages
+            }
+            for (stage in expected) {
+                await { visibleText(stage) }
+                assertTrue(panel.isRunning())
+                val bar = panel.view.tree().filterIsInstance<android.widget.ProgressBar>()
+                    .first { it.isShown && it.max == 1000 }
+                assertTrue(bar.isIndeterminate)
+                if (stage == stages.first()) {
+                    assertTrue(writes.isEmpty())
+                    panel.showMoreActions()
+                    if (mode == "stop") panel.view.tree().first {
+                        it.contentDescription == "停止电影上架（完成当前核验后）"
+                    }.performClick()
+                }
+                resume.release()
+            }
             await { !panel.isRunning() }
+            assertFalse(panel.view.tree().filterIsInstance<android.widget.ProgressBar>()
+                .any { it.isShown && it.max == 1000 })
+            verify(exactly = 1) { organizer.publishMovie(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+            val result = labels().joinToString("\n")
+            when (mode) {
+                "stop" -> {
+                    assertTrue(result, result.contains("上架未写入"))
+                    assertTrue(writes.isEmpty())
+                }
+                "pending" -> {
+                    assertTrue(result, result.contains("上架结果未决") && result.contains("不要重复上架"))
+                    assertTrue(QuarkLibraryPublisher.hasPending(ctx))
+                    assertEquals(listOf(folder, finalName, "move"), writes)
+                }
+                "partial" -> {
+                    assertTrue(result, result.contains("上架部分完成") && result.contains("movie.nfo") &&
+                        result.contains("/Media/Movies/$folder/$finalName") && result.contains("不要再次上架"))
+                    assertEquals(1, writes.count { it == "move" })
+                    assertFalse(files.any { it.name == "movie.nfo" })
+                }
+                else -> assertTrue(result, result.contains("上架全部完成"))
+            }
+            if (mode != "execute") {
+                panel.dispose()
+                return
+            }
             assertEquals(listOf(folder, finalName, "move", "poster.jpg", "fanart.jpg", "movie.nfo"), writes)
             assertEquals(setOf(finalName, "poster.jpg", "fanart.jpg", "movie.nfo"),
                 files.filter { it.parentFid == "work" }.map { it.name }.toSet())
@@ -223,6 +315,13 @@ class LibraryPublicationUiTest {
         }
         panel.dispose()
     }
+    @Test fun mediaStillOrganizesInPlace() = exercise(false, true, "media")
+    @Test fun overflowPartial() = exercise(false, true, "partial")
+    @Test fun longPressPartial() = exercise(true, true, "partial")
+    @Test fun overflowPending() = exercise(false, true, "pending")
+    @Test fun longPressPending() = exercise(true, true, "pending")
+    @Test fun overflowStopsBeforeWrite() = exercise(false, true, "stop")
+    @Test fun longPressStopsBeforeWrite() = exercise(true, true, "stop")
     @Test fun overflowKeepsAssets() = exercise(false, true, "retain")
     @Test fun longPressKeepsAssets() = exercise(true, true, "retain")
     @Test fun overflowCancelsWithAssets() = exercise(false, true, "cancelExisting")
