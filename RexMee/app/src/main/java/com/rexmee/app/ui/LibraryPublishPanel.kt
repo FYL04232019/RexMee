@@ -32,6 +32,7 @@ import com.rexmee.app.core.QuarkMediaReturner
 import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.core.ScannedCloudItem
 import com.rexmee.app.storage.LibraryMovieBindingStore
+import com.rexmee.app.core.plugins.MediaOrganizerProvider
 
 /**
  * One selected Library VIDEO FILE -> existing Media movie/series directory.
@@ -42,6 +43,7 @@ internal class LibraryPublishPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
+    private val mediaOrganizer: MediaOrganizerProvider,
     private val onCloudMutation: () -> Unit = {},
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
@@ -68,6 +70,7 @@ internal class LibraryPublishPanel(
     private val namingText = ui.caption("命名：未生成")
     private val organizeText = ui.caption("整理：未生成")
     private val status = ui.caption("")
+    private val publicationStatus = ui.caption("")
     private val typeButton = ui.action("选择电影 / 剧集分类") { chooseCategory() }
     private val targetButton = ui.action("选择 Media 目标文件夹") { chooseTarget() }
     private val organizeButton = ui.action("执行单步正式整理", true) { confirmOrganize() }
@@ -112,6 +115,7 @@ internal class LibraryPublishPanel(
         view.addView(organizeRecovery, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8); bottomMargin = dp(12)
         })
+        workflowBody.addView(publicationStatus, LinearLayout.LayoutParams(-1, -2))
         workflowBody.addView(approved, LinearLayout.LayoutParams(-1, -2))
         workflowBody.addView(publishButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(10)
@@ -181,6 +185,11 @@ internal class LibraryPublishPanel(
         if (disposed || busy) return
         val file = source ?: return
         val kind = category ?: return
+        val publishTarget = runCatching { mediaOrganizer.targetFilter(kind) }.getOrNull()
+        if (publishTarget == null && kind == PublishMediaType.SERIES) {
+            status.text = mediaOrganizer.unavailableReason() ?: "Media Organizer 无法读取上架规则"
+            return
+        }
         val (cookie, ua) = session()
         ScopedOrganizeDestinationPicker(activity, "Media", cookie, ua,
             valid = { !disposed && source == file && category == kind &&
@@ -188,7 +197,7 @@ internal class LibraryPublishPanel(
             busy = { setWriteBusy(it); refresh() },
             allowed = { item ->
                 (kind == PublishMediaType.MOVIE && QuarkMovieOrganizer.categoryParent(item)) ||
-                    QuarkLibraryPublisher.targetForNewPublication(kind, item.path)
+                    publishTarget?.invoke(item.path) == true
             },
             onError = { status.text = it; refresh() },
             selected = { candidate -> loadTargetScope(file, candidate, kind) }
@@ -250,7 +259,7 @@ internal class LibraryPublishPanel(
         if (!LibraryResourcePolicy.canPublish(activity.applicationContext, a)) return null
         val b = target ?: return null
         val t = category ?: return null
-        return try { QuarkLibraryPublisher.plan(s, a, b, t) }
+        return try { mediaOrganizer.plan(s, a, b, t) }
             catch (_: Exception) { null }
     }
 
@@ -298,6 +307,9 @@ internal class LibraryPublishPanel(
             View.VISIBLE else View.GONE
         approved.visibility = if (t == null) View.GONE else View.VISIBLE
         publishButton.visibility = approved.visibility
+        val publicationProblem = if (t == null) null else mediaOrganizer.unavailableReason()
+        publicationStatus.text = publicationProblem.orEmpty()
+        publicationStatus.visibility = if (publicationProblem == null) View.GONE else View.VISIBLE
         namingText.text = if (s == null || kind == null) "命名建议：等待选择"
         else when (kind) {
             PublishMediaType.MOVIE -> movieMatch.previewFor(s) ?: MediaNaming.movieIdentity(s.name)?.let {
@@ -342,7 +354,7 @@ internal class LibraryPublishPanel(
         organizeRecovery.isEnabled = !disposed && !busy && pending
         typeButton.isEnabled = !disposed && !busy && s != null
         targetButton.isEnabled = !disposed && !busy && s != null && kind != null
-        publishButton.isEnabled = !disposed && !busy && approved.isChecked &&
+        publishButton.isEnabled = !disposed && !busy && approved.isChecked && publicationProblem == null &&
             currentDraft()?.let {
                 QuarkMovieOrganizer.readyForPublication(activity.applicationContext, it)
             } == true &&
@@ -490,8 +502,7 @@ internal class LibraryPublishPanel(
         status.text = "重新检查源文件与 Media 目录，准备执行一次原生 Move…"
         val (cookie, ua) = session()
         Thread {
-            val result = QuarkLibraryPublisher.execute(activity.applicationContext,
-                draft, approvedByUser = true, cookie = cookie, ua = ua)
+            val result = mediaOrganizer.execute(activity.applicationContext, draft, cookie, ua)
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread

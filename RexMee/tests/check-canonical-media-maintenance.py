@@ -23,7 +23,7 @@ for token in ['const val MOVIES = "/Media/Movies"','const val SHOWS = "/Media/TV
 for token in ['LEGACY_MOVIE','LEGACY_SERIES','MISSING_STANDARD_MOVIES',
               'MISSING_STANDARD_SHOWS']:
     assert token in inventory,token
-assert 'targetForNewPublication(type, target.path)' in publisher
+assert 'acceptsDestination(type, target.path)' in read('core/extensions/MediaOrganizerRules.kt')
 assert 'targetMatches(type: PublishMediaType, path: String)' in publisher
 for token in ['fun rootStep(', 'fun prepare(', 'fun executeMovie(', 'fun executeRoot(',
               'fun reconcile(', 'fun verify(', 'fun postOnce(', 'requestMethod = "POST"',

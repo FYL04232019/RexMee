@@ -11,6 +11,7 @@ import com.rexmee.app.core.extensions.ExtensionMediaEngine
 import com.rexmee.app.core.extensions.MovieNamingRuleEngine
 import com.rexmee.app.core.ScrapeReadyMovieName
 import com.rexmee.app.core.ScannedArea
+import com.rexmee.app.core.extensions.MediaOrganizerRules
 import com.rexmee.app.core.extensions.OrganizeConflictRules
 import com.rexmee.app.core.extensions.OrganizeConflictStatus
 import com.rexmee.app.core.extensions.OrganizeConflictTarget
@@ -511,6 +512,14 @@ class ExtensionPackageStore(
             OrganizeConflictRules.CAPABILITY, OrganizeConflictRules.ENTRY)
         require(inspected.packageSha256 == packageHash) { "插件内容发生变化" }
         return OrganizeConflictRules.evaluate(rules, targets, inventory)
+    }
+
+    @Synchronized internal fun publicationRules(packageHash: String): MediaOrganizerRules {
+        val (inspected, rules) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
+            MediaOrganizerRules.CAPABILITY, MediaOrganizerRules.ENTRY)
+        require(inspected.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
+            inspected.packageSha256 == packageHash) { "Media Organizer 插件身份或内容发生变化" }
+        return MediaOrganizerRules.parse(rules, packageHash)
     }
 
     private fun verifiedDeclarativeRules(id: String, capability: String, implementation: String):

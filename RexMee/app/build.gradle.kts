@@ -46,8 +46,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 240
-        versionName = "0.7.91-m6-142-about-sheet"
+        versionCode = 241
+        versionName = "0.7.92-m6-143-media-organizer"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

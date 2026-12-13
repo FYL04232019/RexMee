@@ -58,7 +58,7 @@ jobs:
           python3 RexMee/tests/build-u4c-online-feed.py --verify --out "$RUNNER_TEMP/rexmee-public-feed"
           sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt
           javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
-          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 9
 
       - name: Validate reviewed plugin request without signing credentials
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'
@@ -68,6 +68,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/MediaOrganizer.json" ]]; then
+            test "$PLUGIN_REQUEST_SHA256" = "be5efa568255ac93319f4d30a5f03ff387ccf4b74f97327a47d43c6c6a9430f5"
+            cat > "$RUNNER_TEMP/media-organizer.json" <<'MANIFEST'
+          {"packageType":"rexmee.extension","formatVersion":1,"id":"org.rexmee.media-organizer","name":"Media Organizer","version":"1.0.0","hostApi":{"min":1,"max":1},"publisherKeyId":"7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61","runtime":{"type":"declarative","rulesPath":"rules/publication.json"},"capabilities":[{"id":"organize.library.publish","version":1,"entry":"publishLibraryFile"}],"permissions":{"networkDomains":[],"mediaBytes":false,"cloudWrite":false}}
+          MANIFEST
+            cat > "$RUNNER_TEMP/media-organizer-rules.json" <<'RULES'
+          {"schemaVersion":1,"sourceArea":"Library","targetArea":"Media","driveProvider":"quark","extensions":["avi","m2ts","m4v","mkv","mov","mp4","mpeg","mpg","mts","ts","webm","wmv"],"destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},"steps":["verifySourceAndDestination","recordPending","moveFile","verifyMove","recordPublished"]}
+          RULES
+            python3 - "$RUNNER_TEMP" <<'PYTHON'
+          from pathlib import Path
+          from sys import argv
+          from zipfile import ZipFile, ZipInfo
+
+          folder = Path(argv[1])
+          with ZipFile(folder / "media-organizer.unsigned.zip", "w") as archive:
+              for name, filename in (
+                  ("manifest.json", "media-organizer.json"),
+                  ("rules/publication.json", "media-organizer-rules.json"),
+              ):
+                  entry = ZipInfo(name)
+                  entry.external_attr = 0o100644 << 16
+                  archive.writestr(entry, (folder / filename).read_bytes())
+          PYTHON
+            printf '%s  %s\n' "$PLUGIN_REQUEST_SHA256" "$RUNNER_TEMP/media-organizer.unsigned.zip" | sha256sum -c -
+            exit 0
+          fi
           if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/OrganizeConflictCheck.json" ]]; then
             test "$PLUGIN_REQUEST_SHA256" = "e576c708a01abe8bfe10a3d3dc22e1259d6293faf543417de037c60cff453fab"
             printf '%s' 'UEsDBBQAAAAIAAAAIQC3pwA5PQEAAO4BAAANAAAAbWFuaWZlc3QuanNvbl1Qu1LDMBD8lYzqxPjt2B2EhqGAgoEiQ3GWzrGIJXkkJcR4/O9IiU1BpdPd3t7ujqQHeoQDvg09kopovAjEAC8WpeFKkjVplBZg31Ff/1W0Jpw5pNKHYEa7EiT/wQ1Vsuk4tRvaIj26XQnCs77MgNVuBqx2M+C80JIoCIPQdfpT3XHTon7G4ckfKuIob1iCLM6LMiqThLESyjRNcpolRVJmaVqnDOuwDinNsxSLbVxmUQhxui1oHjnOVhl733NSjUTwmwcBF/dOa6JP0nKvciT2lgFD2oEGy89I/LxD8wq29en4+m5xaYIv46Q7Dgo91LzjlqMh1X78S+jqOlgWAvrftROC0urBoa+zJaglJ0OmTxcJasGN3zBepkT7rfTxUQngvrN3EIGMw8Ng/f0GOoNOVKdO7ENzi3Nrmn4BUEsDBBQAAAAIAAAAIQB0vsm/YwAAAHEAAAAUAAAAcnVsZXMvY29uZmxpY3RzLmpzb24VybsKwzAMRuF30eylq9dAXqCQpXRQlD9Y4BuWkqX03etu3+F8yCSh8IZh2irFR6A2DgyKL9rZJS2tnlnFaQ6RqyuOSa3SSs9wzDAuWDX/yTdr5n36HUjY8EQ1db1B0ceF7w9QSwECFAMUAAAACAAAACEAt6cAOT0BAADuAQAADQAAAAAAAAAAAAAAgAEAAAAAbWFuaWZlc3QuanNvblBLAQIUAxQAAAAIAAAAIQB0vsm/YwAAAHEAAAAUAAAAAAAAAAAAAACAAWgBAABydWxlcy9jb25mbGljdHMuanNvblBLBQYAAAAAAgACAH0AAAD9AQAAAAA=' | base64 --decode > "$RUNNER_TEMP/organize-conflict-check.unsigned.zip"
@@ -91,6 +117,20 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir "$RUNNER_TEMP/rexmee-plugin-output"
+          if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/MediaOrganizer.json" ]]; then
+            test "$PLUGIN_REQUEST_SHA256" = "be5efa568255ac93319f4d30a5f03ff387ccf4b74f97327a47d43c6c6a9430f5"
+            unsigned="$RUNNER_TEMP/media-organizer.unsigned.zip"
+            printf '%s  %s\n' "$PLUGIN_REQUEST_SHA256" "$unsigned" | sha256sum -c -
+            key="$(mktemp "$RUNNER_TEMP/rexmee-media-organizer-publisher.XXXXXX")"
+            trap 'rm -f "$key"' EXIT
+            printf '%s' "$REXMEE_PLUGIN_PUBLISHER_KEY_BASE64" | base64 --decode > "$key"
+            python3 -B RexMee/tools/sign-extension-package.py --input "$unsigned" --key "$key" \
+              --expected-publisher "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61" \
+              --output "$RUNNER_TEMP/MediaOrganizer.rxp" \
+              > "$RUNNER_TEMP/rexmee-plugin-output/release-result.json"
+            python3 -m zipfile -c "$RUNNER_TEMP/rexmee-plugin-output/release.zip" "$RUNNER_TEMP/MediaOrganizer.rxp"
+            exit 0
+          fi
           if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/OrganizeConflictCheck.json" ]]; then
             test "$PLUGIN_REQUEST_SHA256" = "e576c708a01abe8bfe10a3d3dc22e1259d6293faf543417de037c60cff453fab"
             unsigned="$RUNNER_TEMP/organize-conflict-check.unsigned.zip"
@@ -173,7 +213,7 @@ jobs:
             "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.json" \
             "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
           test -s "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
-          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 9
       - name: Mint a token restricted to the public plugin repository
         if: vars.REXMEE_FEED_PUBLISH_APP_CLIENT_ID != ''
         id: feed-app
@@ -274,7 +314,7 @@ jobs:
           root="$RUNNER_TEMP/rexmee-public-feed"
           for attempt in $(seq 1 60); do
             ok=1
-            for item in feed/catalog-v1.json feed/catalog-v1.sig plugins/metadata/MediaIntelligence.rxp plugins/metadata/OrganizeConflictCheck.rxp; do
+            for item in feed/catalog-v1.json feed/catalog-v1.sig plugins/drives/Quark.rxp plugins/metadata/MediaIntelligence.rxp plugins/metadata/MediaOrganizer.rxp plugins/metadata/OrganizeConflictCheck.rxp; do
               fetched="$RUNNER_TEMP/rexmee-anonymous-$(basename "$item")"
               status="$(curl --silent --show-error --max-time 20 --output "$fetched" --write-out '%{http_code}' "$base/$item")" || status="000"
               if [[ "$status" != "200" ]] || ! cmp -s "$fetched" "$root/$item"; then

@@ -18,8 +18,30 @@ internal object QuarkFileMove {
         if (!condition) throw QuarkFileMoveRejected(message)
     }
 
-    fun submit(fid: String, destination: String,
-                           cookie: String?, ua: String?): String? {
+    fun moveAndWait(fid: String, destination: String, cookie: String?, ua: String?): String {
+        return try {
+            val task = submit(fid, destination, cookie, ua)
+            if (task != null) {
+                repeat(10) {
+                    val state = try { QuarkShareTransfer.task(task, cookie, ua).state }
+                        catch (_: Exception) { QuarkTransferState.UNKNOWN }
+                    if (state != QuarkTransferState.PENDING && state != QuarkTransferState.RUNNING) return ""
+                    try {
+                        Thread.sleep(700)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        return ""
+                    }
+                }
+            }
+            ""
+        } catch (error: Exception) {
+            (error as? QuarkFileMoveRejected)?.message ?: "请求状态未知"
+        }
+    }
+
+    private fun submit(fid: String, destination: String,
+                       cookie: String?, ua: String?): String? {
         need(QuarkDriveBrowser.validFolderId(fid) &&
             QuarkDriveBrowser.validFolderId(destination) && destination != "0",
             "无效的文件 ID 或目标 ID")
