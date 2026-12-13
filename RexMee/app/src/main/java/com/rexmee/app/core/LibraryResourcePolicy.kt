@@ -112,8 +112,17 @@ object LibraryResourcePolicy {
             "此文件存在已下架历史，禁止更名破坏回库追踪")
     }
 
+    fun publicationBlockReason(ctx: Context, file: ScannedCloudItem): String? = try {
+        requirePublishable(ctx, file)
+        null
+    } catch (error: LibraryCareBlocked) {
+        error.detail
+    } catch (_: Exception) {
+        "无法读取这份文件的本地管理记录，暂时无法上架。"
+    }
+
     fun canPublish(ctx: Context, file: ScannedCloudItem): Boolean =
-        try { requirePublishable(ctx, file); true } catch (_: Exception) { false }
+        publicationBlockReason(ctx, file) == null
 
     /** Bounded audit history, shared preference transaction with the status change. */
     fun history(ctx: Context, fid: String): List<String> {

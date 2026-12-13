@@ -1673,6 +1673,15 @@ internal class OrganizeWorkbenchPanel(
         val file = selected
         if (next != Operation.NONE && next != Operation.ROOTS &&
             next != Operation.RECOVERY && file == null) return
+        if (next == Operation.PUBLISH) {
+            val blocker = mediaOrganizer.unavailableReason()
+            if (blocker != null) {
+                RexMeeAlertBuilder(activity).setTitle("暂时无法上架")
+                    .setMessage(blocker)
+                    .show()
+                return
+            }
+        }
         operation = next
         when (next) {
             Operation.PUBLISH -> file?.let { publisher.selectSource(it) }

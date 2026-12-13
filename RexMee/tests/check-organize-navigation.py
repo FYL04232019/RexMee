@@ -71,6 +71,13 @@ for src in (maint,pub,ret):
 assert 'QuarkMediaMaintainer.executeMovie(' in maint
 assert 'QuarkMovieOrganizer.execute(' in pub
 assert 'mediaOrganizer.execute(' in pub
+# Both single-file publication entries share an immediate plugin prerequisite check.
+assert 'selectAndOpen(item, Operation.PUBLISH)' in wb
+assert 'option("上架至 Media") { openOperation(Operation.PUBLISH) }' in wb
+open_operation = wb.split('private fun openOperation(', 1)[1].split('private fun openRoots(', 1)[0]
+assert open_operation.index('mediaOrganizer.unavailableReason()') < open_operation.index('operation = next')
+assert 'setTitle("暂时无法上架")' in open_operation and 'setMessage(blocker)' in open_operation
+assert 'val publicationProblem = s?.let' in pub
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'LibraryResourcePolicy.change(' in care
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

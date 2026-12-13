@@ -30,12 +30,21 @@ internal class MediaOrganizerProvider(
         timeoutMillis = 600_000L
     )
 
-    fun unavailableReason(): String? = when {
-        !dispatcher.state(requireNotNull(publication.providerKey), publication.capability).callable ->
-            "请从官方目录安装并启用 Media Organizer"
-        !dispatcher.state(requireNotNull(move.providerKey), move.capability).enabled ->
-            "请更新并启用官方夸克网盘插件"
-        else -> null
+    fun unavailableReason(): String? {
+        val organizer = dispatcher.state(requireNotNull(publication.providerKey), publication.capability)
+        if (!organizer.declared)
+            return "请在官方插件目录安装并启用 Media Organizer。"
+        if (!organizer.enabled)
+            return "Media Organizer 未启用。请在插件管理中启用后重新上架。"
+        if (!organizer.callable)
+            return "Media Organizer 无法通过身份校验。请在官方插件目录检查该插件。"
+
+        val driver = dispatcher.state(requireNotNull(move.providerKey), move.capability)
+        if (!driver.declared)
+            return "请在官方插件目录安装或更新夸克网盘插件至 1.4.0，再重新上架。"
+        if (!driver.enabled)
+            return "夸克网盘插件未启用。请在插件管理中启用后重新上架。"
+        return null
     }
 
     fun targetFilter(type: PublishMediaType): (String) -> Boolean {
