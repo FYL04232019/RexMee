@@ -18,7 +18,7 @@ assert "commit()" in store
 assert "movieMatch.selectSource(item)" in publish
 assert "movieMatch.dispose()" in publish
 assert "movieMatch.previewFor(s)" in publish
-assert "QuarkLibraryPublisher.execute" in publish
+assert "mediaOrganizer.execute" in publish
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert version_match and int(version_match.group(1)) >= 83

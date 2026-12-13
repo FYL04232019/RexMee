@@ -28,8 +28,12 @@ for s in ['enum class LibraryCareState { NORMAL, PROTECTED, RESTRICTED }',
           'putString(HISTORY, next.toString())', '.commit()',
           'j.optString("fid") != fid', 'j.optString("name") != name']:
     assert s in core, s
-assert 'LibraryResourcePolicy.requirePublishable(ctx, draft.source)' in pub
-assert pub.count('LibraryResourcePolicy.requirePublishable(ctx, draft.source)') == 2
+recipe=(r/'app/src/main/java/com/rexmee/app/core/extensions/MediaOrganizerRules.kt').read_text()
+assert 'LibraryResourcePolicy.requirePublishable(ctx, draft.source)' in recipe
+assert recipe.count('checkPublication(ctx, draft)') == 2
+assert recipe.index('checkPublication(ctx, draft)') < recipe.index('QuarkLibraryPublisher.inspect(')
+assert 'QuarkLibraryPublisher.reserveMove(ctx, draft, authorizationIsCurrent) {\n            checkPublication(ctx, draft)' in recipe
+assert pub.index('checkPublication()') < pub.index('putString(PENDING')
 assert 'LibraryResourcePolicy.canPublish(activity.applicationContext, a)' in pubui
 assert 'fun refreshLibraryPolicy()' in pubui
 workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
