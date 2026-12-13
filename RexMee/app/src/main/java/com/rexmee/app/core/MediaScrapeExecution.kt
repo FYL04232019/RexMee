@@ -67,7 +67,8 @@ internal object MediaScrapeExecution {
                         RegexOption.IGNORE_CASE))
             }
             if (existing.isNotEmpty()) {
-                if (publishing || chosenUrl == null) {
+                if (publishing && chosenUrl != null) return fail("上架不替换已有图片：" + base)
+                if (chosenUrl == null) {
                     progress("跳过 " + base + "：已有图片，未选择替换")
                     assetResults.add(label + "：原有文件已保留（" + existing.first().name + "）")
                     continue

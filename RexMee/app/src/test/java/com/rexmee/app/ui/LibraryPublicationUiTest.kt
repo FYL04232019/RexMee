@@ -90,7 +90,7 @@ class LibraryPublicationUiTest {
         every { QuarkDriveBrowser.listFolder(any(), any(), any(), any()) } answers {
             reader(firstArg(), 1, null, null)
         }
-        every { QuarkMovieOrganizer["post"](any<String>(), any<JSONObject>(), isNull<String>(), isNull<String>()) } answers {
+        every { QuarkMovieOrganizer["post"](any<String>(), any<JSONObject>(), any<String>(), any<String>()) } answers {
             val request = secondArg<JSONObject>()
             val name = request.getString("file_name")
             writes.add(name)
@@ -120,7 +120,7 @@ class LibraryPublicationUiTest {
             rules.reviewMovie(firstArg(), secondArg(), thirdArg(), 1L, 1L)
         }
         every { organizer.publishMovie(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
-            rules.publishMovie(ctx, secondArg(), thirdArg(), null, null, "fixture", reader,
+            rules.publishMovie(ctx, secondArg(), thirdArg(), "fixture", "fixture", "fixture", reader,
                 conflicts, { true }, {})
         }
         if (mode == "conflict") {
