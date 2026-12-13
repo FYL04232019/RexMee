@@ -71,18 +71,20 @@ internal class MediaOrganizerProvider(
 
     fun publishMovie(ctx: Context, review: PublicationReview, item: MediaAutoItem,
         cookie: String?, agent: String?, token: String?, conflicts: PublicationConflicts,
-        cancelled: () -> Boolean, progress: (String) -> Unit): MediaAutoOutcome = try {
-        withMovieRules { rules, organizer, driver ->
-            require(review.organizerEpoch == organizer.epoch && review.driveEpoch == driver.epoch) {
-                "插件已变化，请重新审核"
+        cancelled: () -> Boolean, progress: (String) -> Unit): MediaAutoOutcome {
+        val trace = PublicationTrace()
+        return try {
+            withMovieRules { rules, organizer, driver ->
+                require(review.organizerEpoch == organizer.epoch && review.driveEpoch == driver.epoch) {
+                    "插件已变化，请重新审核"
+                }
+                rules.publishMovie(ctx, review, item, cookie, agent, token, readFolder, conflicts,
+                    { !cancelled() && dispatcher.isCurrent(organizer) && dispatcher.isCurrent(driver) },
+                    progress, trace)
             }
-            rules.publishMovie(ctx, review, item, cookie, agent, token, readFolder, conflicts,
-                { !cancelled() && dispatcher.isCurrent(organizer) && dispatcher.isCurrent(driver) },
-                progress)
+        } catch (e: Exception) {
+            trace.failed(e)
         }
-    } catch (e: Exception) {
-        MediaAutoOutcome(0, 0, 0, true, (e as? LibraryPublishBlocked)?.description
-            ?: (e as? LibraryCareBlocked)?.detail ?: e.message ?: "上架中止，请核实当前状态")
     }
 
     fun targetFilter(type: PublishMediaType): (String) -> Boolean {

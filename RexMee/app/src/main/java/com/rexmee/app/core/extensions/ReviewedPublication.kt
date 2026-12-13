@@ -66,12 +66,42 @@ internal fun MediaOrganizerRules.reviewMovie(item: MediaAutoItem, library: Scann
         PublicationAssets.read(media, matches.singleOrNull()?.fid))
 }
 
+/** Per-confirmation evidence, including verified steps before a later failure. */
+internal class PublicationTrace {
+    val verified = mutableListOf<String>()
+    var placementWrites = 0
+    var moved = false
+    var stage = "复核来源、目标与素材"
+    fun failed(error: Exception): MediaAutoOutcome {
+        val detail = (error as? LibraryPublishBlocked)?.description
+            ?: (error as? LibraryCareBlocked)?.detail ?: error.message ?: "操作中止"
+        return MediaAutoOutcome(if (moved) 1 else 0, 0, placementWrites, true,
+            "$stage：$detail", verified.toList())
+    }
+}
+
 /** Each mutation has its own durable guard and independent readback. Never retry an unknown result. */
 internal fun MediaOrganizerRules.publishMovie(ctx: Context, review: PublicationReview,
     item: MediaAutoItem, cookie: String?, agent: String?, token: String?,
     reader: (String, Int, String?, String?) -> QuarkDrivePage,
-    conflicts: PublicationConflicts, current: () -> Boolean, progress: (String) -> Unit
+    conflicts: PublicationConflicts, current: () -> Boolean, progress: (String) -> Unit,
+    trace: PublicationTrace = PublicationTrace()
+): MediaAutoOutcome = try {
+    publishReviewed(ctx, review, item, cookie, agent, token, reader, conflicts, current, trace) {
+        trace.stage = it.substringBefore("：")
+        progress(it)
+    }
+} catch (e: Exception) {
+    trace.failed(e)
+}
+
+private fun MediaOrganizerRules.publishReviewed(ctx: Context, review: PublicationReview,
+    item: MediaAutoItem, cookie: String?, agent: String?, token: String?,
+    reader: (String, Int, String?, String?) -> QuarkDrivePage,
+    conflicts: PublicationConflicts, current: () -> Boolean, trace: PublicationTrace,
+    progress: (String) -> Unit
 ): MediaAutoOutcome {
+    progress("复核来源、目标与素材")
     val name = review.naming
     require(item.source == review.source && item.approvedNaming == name &&
         item.tmdbId == name.metadataId && item.scrape?.id == item.tmdbId &&
@@ -136,33 +166,47 @@ internal fun MediaOrganizerRules.publishMovie(ctx: Context, review: PublicationR
         val result = QuarkMovieOrganizer.execute(ctx, snapshot, source, review.parent,
             true, cookie, agent, step, current)
         check(result.verified) { result.message }
+        trace.placementWrites++
     }
     if (review.work == null) {
         progress("创建并核实作品目录")
         prepare("mkdir")
+        trace.verified.add("目录已核实：" + review.path)
         snapshot = scan()
     }
     val folder = work()
     if (source.name != name.filename) {
-        progress("应用已审核的文件名")
+        progress("改名并核实文件名")
         prepare("rename")
         source = source.copy(name = name.filename,
             path = MediaDirectoryRules.parentPath(source.path) + "/" + name.filename)
+        trace.verified.add("改名已核实：" + source.path)
         snapshot = scan()
         check(work() == folder) { "作品目录身份已变化" }
     }
     guard()
     val draft = plan(snapshot, source, folder, PublishMediaType.MOVIE, name)
-    progress("上架并核实最终位置")
-    val move = execute(ctx, draft, cookie, agent, current)
+    progress("移动正片至作品目录")
+    val move = execute(ctx, draft, cookie, agent, { progress("回读来源与最终位置") }, current)
     check(move.published) { move.message }
     val moved = source.copy(area = targetArea, parentFid = folder.fid,
         path = review.path + "/" + name.filename)
+    trace.moved = true
+    trace.placementWrites++
+    trace.verified.clear()
+    trace.verified.add("正片已核实：" + moved.path)
     check(MediaMovieBindingStore(ctx).chooseNaming(moved, item.tmdbId, item.year,
         item.title, item.selectedLocale)) { "正片已上架，命名语言保存失败" }
     val assets = MediaScrapeExecution.complete(ctx, item.copy(source = moved), cookie,
-        agent, token, { !current() }, progress, review.path, publicationAssets = review.assets)
-    return MediaAutoOutcome(1, 0, 1 + assets.verifiedWrites, assets.stoppedReason != null,
-        assets.stoppedReason ?: move.message, listOf("正片已核实：" + moved.path) +
-            assets.assetResults + assets.missing)
+        agent, token, { !current() }, { message ->
+            // The scanner reports the same directory for every asset. Keep its actual stage visible.
+            if (!message.startsWith("核验云端目录：")) progress(message.substringBefore("：")
+                .replace("poster", "海报").replace("fanart", "背景图").replace("movie.nfo", "NFO"))
+        }, review.path, publicationAssets = review.assets)
+    trace.verified.addAll(assets.assetResults)
+    progress("收尾核验 · 汇总回读结果")
+    val incomplete = assets.stoppedReason != null || assets.missing.isNotEmpty()
+    val lines = trace.verified.toList()
+    return MediaAutoOutcome(1, 0, trace.placementWrites + assets.verifiedWrites, incomplete,
+        assets.stoppedReason ?: if (incomplete) "部分资料未补全" else move.message, lines)
 }
