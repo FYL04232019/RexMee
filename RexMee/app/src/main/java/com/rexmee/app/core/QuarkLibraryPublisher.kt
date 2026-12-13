@@ -5,9 +5,6 @@ import com.rexmee.app.storage.LibraryMovieBindingStore
 import com.rexmee.app.storage.MediaMovieBindingStore
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
 /** Cross-feature lock to prevent simultaneous experimental and production Move. */
 internal object QuarkMoveGate {
@@ -37,10 +34,7 @@ internal class LibraryPublishBlocked(val description: String) : Exception()
 object QuarkLibraryPublisher {
     private const val PREF = "rexmee_quark_publication_v1"
     private const val PENDING = "pending"
-    private const val POST_URL = "https://drive-pc.quark.cn/1/clouddrive/file/move?pr=ucpro&fr=pc"
-    private const val API_HOST = "drive-pc.quark.cn"
     private const val MAX_PAGE = 100
-    private const val MAX_RESPONSE = 64 * 1024
     private val movieExtensions = setOf("mkv", "mp4", "avi", "mov", "m4v",
         "webm", "wmv", "m2ts", "mts", "ts", "mpg", "mpeg")
     @Volatile private var moving = false
@@ -211,64 +205,6 @@ object QuarkLibraryPublisher {
         }
     }
 
-    private fun submitMove(fid: String, destination: String,
-                           cookie: String?, ua: String?): String? {
-        need(QuarkDriveBrowser.validFolderId(fid) &&
-            QuarkDriveBrowser.validFolderId(destination) && destination != "0",
-            "无效的文件 ID 或目标 ID")
-        need(!cookie.isNullOrBlank() && cookie.length <= 16_384 &&
-            cookie.none { it == '\r' || it == '\n' } &&
-            !ua.isNullOrBlank() && ua.contains("X11; Linux x86_64"),
-            "网盘登录会话无效")
-        val url = URL(POST_URL)
-        need(url.protocol == "https" && url.host == API_HOST && url.port == -1,
-            "非法文件接口主机")
-        val payload = JSONObject()
-            .put("action_type", 1)
-            .put("to_pdir_fid", destination)
-            .put("filelist", JSONArray().put(fid))
-            .put("exclude_fids", JSONArray())
-            .toString().toByteArray(Charsets.UTF_8)
-        var conn: HttpsURLConnection? = null
-        try {
-            conn = (url.openConnection() as HttpsURLConnection).apply {
-                instanceFollowRedirects = false
-                requestMethod = "POST"
-                connectTimeout = 12_000
-                readTimeout = 12_000
-                useCaches = false
-                doOutput = true
-                setRequestProperty("Cookie", cookie)
-                setRequestProperty("User-Agent", ua)
-                setRequestProperty("Origin", "https://pan.quark.cn")
-                setRequestProperty("Referer", "https://pan.quark.cn/")
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
-            conn.outputStream.use { it.write(payload) }
-            need(conn.responseCode == 200, "Move HTTP 状态不确定，禁止重试")
-            val body = conn.inputStream.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(4096)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    need(output.size() + n <= MAX_RESPONSE, "Move 返回数据超限")
-                    output.write(buffer, 0, n)
-                }
-                output.toString("UTF-8")
-            }
-            val json = try { JSONObject(body) }
-                catch (_: Exception) { throw LibraryPublishBlocked("Move 响应格式未知") }
-            need(json.opt("code")?.toString() == "0",
-                "网盘未确认 Move 成功，需要核实状态")
-            val id = json.optJSONObject("data")?.optString("task_id").orEmpty()
-            return id.takeIf { QuarkDriveBrowser.validFolderId(it) }
-        } finally {
-            conn?.disconnect()
-        }
-    }
-
     private fun serialize(draft: LibraryPublishDraft): String = JSONObject()
         .put("source", draft.source.fid)
         .put("name", draft.source.name)
@@ -394,7 +330,7 @@ object QuarkLibraryPublisher {
         var issue = ""
         try {
             try {
-                val task = submitMove(draft.source.fid, draft.target.fid, cookie, ua)
+                val task = QuarkFileMove.submit(draft.source.fid, draft.target.fid, cookie, ua)
                 if (task != null) {
                     for (i in 0 until 10) {
                         val state = try { QuarkShareTransfer.task(task, cookie, ua).state }
@@ -408,7 +344,7 @@ object QuarkLibraryPublisher {
                     }
                 }
             } catch (e: Exception) {
-                issue = (e as? LibraryPublishBlocked)?.description
+                issue = (e as? QuarkFileMoveRejected)?.message
                     ?: "请求状态未知"
             }
             val outcome = try { inspect(draft, cookie, ua, after = true) }

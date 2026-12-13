@@ -477,6 +477,12 @@ internal class LibraryPublishPanel(
 
     private fun submit(draft: LibraryPublishDraft) {
         if (disposed || busy || !approved.isChecked) return
+        if (currentDraft() != draft) {
+            approved.isChecked = false
+            refresh()
+            status.text = "上架选择已变化，请重新预览并确认"
+            return
+        }
         onCloudMutation()
         val ticket = ++generation
         setWriteBusy(true)
@@ -485,7 +491,7 @@ internal class LibraryPublishPanel(
         val (cookie, ua) = session()
         Thread {
             val result = QuarkLibraryPublisher.execute(activity.applicationContext,
-                draft, approved.isChecked, cookie, ua)
+                draft, approvedByUser = true, cookie = cookie, ua = ua)
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isFinishing || activity.isDestroyed) return@runOnUiThread

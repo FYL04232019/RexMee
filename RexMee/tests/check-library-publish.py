@@ -3,6 +3,7 @@
 from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 core=(r/'app/src/main/java/com/rexmee/app/core/QuarkLibraryPublisher.kt').read_text()
+transport=(r/'app/src/main/java/com/rexmee/app/core/QuarkFileMove.kt').read_text()
 panel=(r/'app/src/main/java/com/rexmee/app/ui/LibraryPublishPanel.kt').read_text()
 scanner=(r/'app/src/main/java/com/rexmee/app/ui/LibraryMediaScanPanel.kt').read_text()
 main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
@@ -20,20 +21,26 @@ for s in ['snapshot.coversOperation(source, target)',
           'origin.any { it.name == name && it.fid != id }',
           'destination.any { it.name == name && it.fid != id }',
           '!atOrigin && atTarget && !conflict',
-          '.put("action_type", 1)', '.put("filelist", JSONArray().put(fid))',
-          'requestMethod = "POST"', 'putString(PENDING',
+          'QuarkFileMove.submit(draft.source.fid, draft.target.fid, cookie, ua)',
+          'putString(PENDING',
           'fun reconcile(', 'if (!approvedByUser)',
           '"state", "MEDIA_PUBLISHED_VERIFIED"',
           '.remove(PENDING).commit()', 'QuarkMoveGate.monitor',
           'QuarkMoveProbe.hasPending(ctx)']:
     assert s in core, s
+for s in ['.put("action_type", 1)', '.put("filelist", JSONArray().put(fid))',
+          'requestMethod = "POST"', '/file/move?', 'instanceFollowRedirects = false']:
+    assert s in transport, s
+assert 'requestMethod = "POST"' not in core and 'QuarkFileMove.submit(' not in core.split('fun reconcile(', 1)[1]
+assert core.index('putString(PENDING') < core.index('QuarkFileMove.submit(')
 for s in ['/file/delete', '/file/rename', '/file/copy',
           'requestMethod = "DELETE"', 'removeSessionCookies', 'removeAllCookies', 'saveBatch(']:
-    assert s not in core, s
+    assert s not in core and s not in transport, s
 for s in ['approved.isChecked', 'setPositiveButton("确认真实上架")',
           'QuarkLibraryPublisher.execute(activity.applicationContext',
           'QuarkLibraryPublisher.reconcile(activity.applicationContext',
-          'targetForNewPublication(kind, item.path)', 'draft, approved.isChecked, cookie, ua)']:
+          'targetForNewPublication(kind, item.path)', 'if (currentDraft() != draft)',
+          'draft, approvedByUser = true, cookie = cookie, ua = ua)']:
     assert s in panel, s
 assert 'onScan: (DualScanResult) -> Unit' in scanner
 assert 'onLibraryFileTap: (ScannedCloudItem) -> Unit' in scanner
