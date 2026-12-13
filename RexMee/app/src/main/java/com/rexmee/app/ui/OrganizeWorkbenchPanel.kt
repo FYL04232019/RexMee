@@ -1925,8 +1925,8 @@ internal class OrganizeWorkbenchPanel(
         val publishing = !atHome && operation == Operation.PUBLISH
         val selectedVisible = selected != null && operation != Operation.RECOVERY &&
             operation != Operation.ROOTS && !publishing
-        val inDetail = selected != null || operation == Operation.ROOTS ||
-            operation == Operation.RECOVERY
+        val inDetail = publishing || selected != null ||
+            operation == Operation.ROOTS || operation == Operation.RECOVERY
         homeList.visibility = if (atHome) View.VISIBLE else View.GONE
         if (atHome) batchBar.visibility = View.GONE
         browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE

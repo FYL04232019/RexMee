@@ -81,6 +81,7 @@ assert 'val publicationProblem = s?.let' in pub
 assert 'operation != Operation.PUBLISH &&' in open_operation
 assert 'showActivePanel(revealPublication = next == Operation.PUBLISH)' in open_operation
 assert 'operation != Operation.ROOTS && !publishing' in wb
+assert 'val inDetail = publishing || selected != null' in wb
 assert 'toolbarTitle.text = if (publishing) "上架至 Media" else "Library"' in main
 assert 'if (publishing) homeScroll.scrollTo(0, 0)' in main
 assert 'sourceText.text = s?.name.orEmpty()' in pub
