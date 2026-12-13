@@ -5,11 +5,31 @@ import com.rexmee.app.core.*
 import com.rexmee.app.storage.LibraryMovieBindingStore
 import com.rexmee.app.storage.MediaMovieBindingStore
 
+/** Only direct children consumed by the movie scraper belong to the approval. */
+internal data class PublicationAssets(val files: Set<ScannedCloudItem>) {
+    private fun entries(slot: String) = files.filter { it.name.substringBeforeLast('.').equals(slot, true) }.toSet()
+    fun matches(area: ScannedArea, owner: ScannedCloudItem, slot: String): Boolean =
+        try { entries(slot) == read(area, owner.parentFid).entries(slot) }
+        catch (_: IllegalArgumentException) { false }
+    fun names(slot: String) = entries(slot)
+        .map { it.name }.sorted()
+    companion object {
+        private val managed = Regex("""(?:(?:poster|fanart)\.(?:jpg|jpeg|png|webp)|movie\.nfo)""",
+            RegexOption.IGNORE_CASE)
+        fun read(area: ScannedArea, folderId: String?): PublicationAssets {
+            val assets = area.entries.filter { it.parentFid == folderId && managed.matches(it.name) }
+            require(assets.none { it.folder }) { "素材路径被同名文件夹占用，请处理后重新审核" }
+            return PublicationAssets(assets.toSet())
+        }
+    }
+}
+
 internal data class PublicationReview(
     val source: ScannedCloudItem, val libraryRoot: String, val mediaRoot: String,
     val parent: ScannedCloudItem, val work: ScannedCloudItem?,
     val naming: ScrapeReadyMovieName, val packageHash: String,
-    val organizerEpoch: Long, val driveEpoch: Long
+    val organizerEpoch: Long, val driveEpoch: Long,
+    val assets: PublicationAssets, val keepExisting: Boolean = false
 ) {
     val path get() = parent.path + "/" + naming.folder
 }
@@ -42,7 +62,8 @@ internal fun MediaOrganizerRules.reviewMovie(item: MediaAutoItem, library: Scann
     require(library.entries.none { it.parentFid == source.parentFid &&
         it.fid != source.fid && it.name.equals(naming.filename, true) }) { "来源目录已有同名文件" }
     return PublicationReview(source, requireNotNull(library.rootFid), requireNotNull(media.rootFid),
-        parent, matches.singleOrNull(), naming, packageHash, organizerEpoch, driveEpoch)
+        parent, matches.singleOrNull(), naming, packageHash, organizerEpoch, driveEpoch,
+        PublicationAssets.read(media, matches.singleOrNull()?.fid))
 }
 
 /** Each mutation has its own durable guard and independent readback. Never retry an unknown result. */
@@ -75,12 +96,29 @@ internal fun MediaOrganizerRules.publishMovie(ctx: Context, review: PublicationR
         val target = OrganizeConflictTarget(review.path + "/" + name.filename, source.fid)
         check(conflicts(listOf(target), to)?.singleOrNull() == OrganizeConflictStatus.AVAILABLE &&
             to.entries.none { it.path.equals(target.path, true) }) { "目标冲突或冲突检查未完成" }
+        val workId = to.entries.singleOrNull { it.path == review.path && it.folder }?.fid
+        check(PublicationAssets.read(to, workId) == review.assets) {
+            "目标海报、背景图或 NFO 已变化"
+        }
         guard()
         return DualScanResult(from, to, operationScoped = true)
     }
-    var snapshot = scan()
-    check(reviewMovie(item, snapshot.library, snapshot.media, review.organizerEpoch,
-        review.driveEpoch) == review) { "目标目录已变化，请重新审核" }
+    // Only this read-only phase may request a new review. Never replay a write.
+    var snapshot = try {
+        check(review.assets.files.isEmpty() || review.keepExisting) { "请先确认保留已有素材" }
+        check((review.assets.names("poster").isEmpty() || item.selectedPosterUrl == null) &&
+            (review.assets.names("fanart").isEmpty() || item.selectedBackdropUrl == null)) {
+            "新选图片与已有素材冲突，上架不会覆盖原图"
+        }
+        scan().also {
+            check(reviewMovie(item, it.library, it.media, review.organizerEpoch,
+                review.driveEpoch) == review.copy(keepExisting = false)) { "目标目录已变化" }
+        }
+    } catch (e: Exception) {
+        if (!current()) throw e
+        return MediaAutoOutcome(0, 0, 0, true,
+            (e.message ?: "无法核实目标") + "，未写入网盘，请重新审核。", needsReview = true)
+    }
     LibraryResourcePolicy.requirePublishable(ctx, source)
     val bound = bindings.read(source)
     if (bound == null) {
@@ -123,7 +161,7 @@ internal fun MediaOrganizerRules.publishMovie(ctx: Context, review: PublicationR
     check(MediaMovieBindingStore(ctx).chooseNaming(moved, item.tmdbId, item.year,
         item.title, item.selectedLocale)) { "正片已上架，命名语言保存失败" }
     val assets = MediaScrapeExecution.complete(ctx, item.copy(source = moved), cookie,
-        agent, token, { !current() }, progress, review.path, publishing = true)
+        agent, token, { !current() }, progress, review.path, publicationAssets = review.assets)
     return MediaAutoOutcome(1, 0, 1 + assets.verifiedWrites, assets.stoppedReason != null,
         assets.stoppedReason ?: move.message, listOf("正片已核实：" + moved.path) +
             assets.assetResults + assets.missing)

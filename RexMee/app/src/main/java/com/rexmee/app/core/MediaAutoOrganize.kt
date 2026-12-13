@@ -46,7 +46,8 @@ internal data class MediaAutoOutcome(
     val writes: Int,
     val stopped: Boolean,
     val message: String,
-    val reportLines: List<String> = emptyList()
+    val reportLines: List<String> = emptyList(),
+    val needsReview: Boolean = false
 )
 
 internal data class MediaAutoObjectProgress(

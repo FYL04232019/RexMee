@@ -1326,6 +1326,9 @@ internal class OrganizeWorkbenchPanel(
                         "未取得匹配的 TMDB 资料，请检查配置后重试"
                     else -> null
                 }
+                val assets = publication?.getOrNull()?.assets
+                val requireRetention = assets?.files?.isNotEmpty() == true
+                var retained = false
                 var confirmButton: Button? = null
                 fun refreshReview() {
                     val lines = mutableListOf<String>()
@@ -1340,7 +1343,8 @@ internal class OrganizeWorkbenchPanel(
                     reviewStatus.text = lines.joinToString("\n")
                     reviewStatus.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
                     confirmButton?.apply {
-                        isEnabled = publicationError == null && !checkingConflicts && skippedIds.size < enriched.size
+                        isEnabled = publicationError == null && (!requireRetention || retained) &&
+                            !checkingConflicts && skippedIds.size < enriched.size
                         alpha = if (isEnabled) 1f else 0.5f
                     }
                     itemUpdates.forEach { it() }
@@ -1436,10 +1440,34 @@ internal class OrganizeWorkbenchPanel(
                         !it.folder && it.path.startsWith(folder + "/")
                     }?.map { it.name }.orEmpty() +
                         item.companions.map { it.targetName }
-                    val hasPoster = known.any { it.startsWith("poster.", true) }
-                    val hasFanart = known.any { it.startsWith("fanart.", true) }
+                    val hasPoster = assets?.names("poster")?.isNotEmpty() ?: known.any { it.startsWith("poster.", true) }
+                    val hasFanart = assets?.names("fanart")?.isNotEmpty() ?: known.any { it.startsWith("fanart.", true) }
                     val hasNfo = known.any { it.equals("movie.nfo", true) }
-                    if (snapshot == null) body.addView(ui.caption("目标资料将在执行时重新读取；当前未核实。"))
+                    if (publishing && assets != null) {
+                        fun action(slot: String, missing: String): String {
+                            val names = assets.names(slot)
+                            return if (names.isEmpty()) missing else "保留 " + names.joinToString("、")
+                        }
+                        body.addView(ui.subheading("上架资料"))
+                        body.addView(ui.caption(listOf(
+                            "海报：" + action("poster", if (item.scrape?.posterUrl != null)
+                                "从 TMDB 补全" else "无默认图片，可选择候选"),
+                            "背景图：" + action("fanart", if (item.scrape?.backdropUrl != null)
+                                "从 TMDB 补全" else "无默认图片，可选择候选"),
+                            "NFO：" + action("movie", if (item.scrape != null)
+                                "生成 movie.nfo" else "未取得资料，无法生成")
+                        ).joinToString("\n")))
+                        if (requireRetention) body.addView(CheckBox(activity).apply {
+                            text = "保留以上已有素材，不替换"
+                            setTextColor(colors.text)
+                            setOnCheckedChangeListener { _, checked ->
+                                retained = checked
+                                refreshReview()
+                            }
+                        })
+                    } else if (publishing) {
+                        body.addView(ui.caption("未能核实目标资料，无法上架。"))
+                    } else if (snapshot == null) body.addView(ui.caption("目标资料将在执行时重新读取；当前未核实。"))
                     else scrapeDetails.addView(ui.caption(
                         "封面：" + (if (hasPoster) "保留已有" else if (item.scrape?.posterUrl != null)
                             "从 TMDB 补全" else "无可用来源") +
@@ -1449,9 +1477,9 @@ internal class OrganizeWorkbenchPanel(
                         " · NFO：" + (if (hasNfo) "保留已有"
                             else if (item.scrape != null) "生成 movie.nfo"
                             else "未获取 TMDB 详情，待补全")))
-                    if (item.scrape == null)
+                    if (!publishing && item.scrape == null)
                         body.addView(ui.caption("TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
-                    scrapeDetails.addView(ui.caption("字幕、外挂音轨、截图仅处理已有资源，不伪造缺失文件。"))
+                    if (!publishing) scrapeDetails.addView(ui.caption("字幕、外挂音轨、截图仅处理已有资源，不伪造缺失文件。"))
                     // Load image candidates only when this movie's picker is opened.
                     // A collapsed picker has no effect on the verified M6-95 flow.
                     val host = LinearLayout(activity).apply {
@@ -1488,7 +1516,7 @@ internal class OrganizeWorkbenchPanel(
                                     val picker = TmdbArtworkPicker(activity, ui, gallery,
                                         item.selectedLocale,
                                         item.scrape?.originalLanguage.orEmpty(),
-                                        hasPoster, hasFanart)
+                                        hasPoster, hasFanart, missingOnly = publishing)
                                     artworkPickers[item.source.fid] = picker
                                     host.addView(picker.view)
                                     host.visibility = View.VISIBLE
@@ -1499,7 +1527,8 @@ internal class OrganizeWorkbenchPanel(
                     }
                     scrapeDetails.addView(openChoices)
                     scrapeDetails.addView(host)
-                    body.addView(ui.collapsible("刮削资料", scrapeDetails, compact = true))
+                    if (!publishing || !hasPoster || !hasFanart)
+                        body.addView(ui.collapsible("刮削资料", scrapeDetails, compact = true))
                     // Keep review rows in the scroll body's vertical layout.
                     val reviewRows = (firstRow until body.childCount).map(body::getChildAt)
                     val skippedLabel = ui.caption("已跳过 · " + item.source.path)
@@ -1553,8 +1582,8 @@ internal class OrganizeWorkbenchPanel(
                     .setView(scroll).setNegativeButton("取消", null)
                     .setPositiveButton("确认执行") { _, _ ->
                         try {
-                            val review = publication?.getOrThrow()
-                            check(publicationError == null)
+                            val review = publication?.getOrThrow()?.copy(keepExisting = retained)
+                            check(publicationError == null && (!requireRetention || retained))
                             startAutoMovies(preview.copy(items = includedItems().map { item ->
                                 val picker = artworkPickers[item.source.fid]
                                 item.copy(selectedPosterUrl = picker?.selectedPosterUrl(),
@@ -1628,7 +1657,7 @@ internal class OrganizeWorkbenchPanel(
         showBatchProgress(BatchPhase.EXECUTE)
         // Same scan invalidation as manual writes. No previous snapshot can
         // authorize another cloud write.
-        invalidateAfterCloudAction()
+        if (review == null) invalidateAfterCloudAction()
         val ctx = activity.applicationContext
         val cookie = CookieManager.getInstance().getCookie(
             QuarkWebSessionReader.COOKIE_ORIGIN)
@@ -1652,6 +1681,18 @@ internal class OrganizeWorkbenchPanel(
                 }
                 batchBusy = false
                 hideBatchProgress()
+                if (review != null) {
+                    if (outcome.needsReview) {
+                        RexMeeAlertBuilder(activity).setTitle("上架审核已失效")
+                            .setMessage(outcome.message)
+                            .setNegativeButton("取消", null)
+                            .setPositiveButton("重新审核") { _, _ ->
+                                previewMovies(listOf(review.source), publishing = true)
+                            }.show()
+                        return@runOnUiThread
+                    }
+                    invalidateAfterCloudAction()
+                }
                 val details = MediaResultFormatter.compact(outcome.reportLines)
                 val report = buildString {
                     append(if (details.isEmpty()) "暂无可核实的结果"

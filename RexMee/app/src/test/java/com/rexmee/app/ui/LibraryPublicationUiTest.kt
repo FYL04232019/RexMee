@@ -123,6 +123,13 @@ class LibraryPublicationUiTest {
             rules.publishMovie(ctx, secondArg(), thirdArg(), "fixture", "fixture", "fixture", reader,
                 conflicts, { true }, {})
         }
+        val existing = mode in setOf("retain", "cancelExisting", "lateImage", "lateNfo")
+        if (existing) {
+            files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
+            if (mode != "lateImage") files.add(QuarkDriveEntry("oldP", "Poster.PNG", false, 21L, null, "work"))
+            files.add(QuarkDriveEntry("oldF", "fanart.webp", false, 22L, null, "work"))
+            if (mode != "lateNfo") files.add(QuarkDriveEntry("oldN", "movie.nfo", false, 23L, null, "work"))
+        }
         if (mode == "conflict") {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.add(QuarkDriveEntry("other", finalName, false, 42L, null, "work"))
@@ -152,9 +159,54 @@ class LibraryPublicationUiTest {
         button().performClick()
         await { "确认执行" in labels() }
         check(labels().any { "/Media/Movies/$folder/$finalName" in it })
-        check(labels().any { "movie.nfo" in it })
+        check(labels().any { "movie.nfo" in it.lowercase() })
         assertTrue(writes.isEmpty())
-        if (mode != "execute") {
+        if (existing) {
+            val before = files.toList()
+            val summary = labels().first { "背景图：保留 fanart.webp" in it }
+            check((if (mode == "lateImage") "海报：从 TMDB 补全" else "海报：保留 Poster.PNG") in summary)
+            check((if (mode == "lateNfo") "生成 movie.nfo" else "保留 movie.nfo") in summary)
+            assertFalse(button().isEnabled)
+            val keep = contents().filterIsInstance<android.widget.CheckBox>().single {
+                it.text.toString() == "保留以上已有素材，不替换"
+            }
+            keep.performClick()
+            assertTrue(button().isEnabled)
+            assertTrue(writes.isEmpty())
+            when (mode) {
+                "cancelExisting" -> {
+                    dialog().cancel()
+                    shadowOf(Looper.getMainLooper()).idle()
+                    assertTrue(writes.isEmpty())
+                    assertEquals(before, files)
+                }
+                "retain" -> {
+                    button().performClick()
+                    await { !panel.isRunning() }
+                    assertEquals(listOf(finalName, "move"), writes)
+                    assertEquals(before.filter { it.parentFid == "work" },
+                        files.filter { it.parentFid == "work" && it.fid != "film" })
+                    assertEquals("work", files.single { it.fid == "film" }.parentFid)
+                }
+                else -> {
+                    val added = if (mode == "lateImage") "poster.jpg" else "MOVIE.NFO"
+                    files.add(QuarkDriveEntry("late", added, false, 77L, null, "work"))
+                    val changed = files.toList()
+                    button().performClick()
+                    await { "重新审核" in labels() }
+                    assertTrue(writes.isEmpty())
+                    assertEquals(changed, files)
+                    button().performClick()
+                    await { "查看上架预览" in labels() }
+                    button().performClick()
+                    await { "确认执行" in labels() }
+                    check(labels().any { "保留 $added" in it })
+                    assertFalse(button().isEnabled)
+                    dialog().cancel()
+                    assertTrue(writes.isEmpty())
+                }
+            }
+        } else if (mode != "execute") {
             if (mode == "conflict") assertFalse(button().isEnabled)
             dialog().cancel()
             shadowOf(Looper.getMainLooper()).idle()
@@ -171,6 +223,14 @@ class LibraryPublicationUiTest {
         }
         panel.dispose()
     }
+    @Test fun overflowKeepsAssets() = exercise(false, true, "retain")
+    @Test fun longPressKeepsAssets() = exercise(true, true, "retain")
+    @Test fun overflowCancelsWithAssets() = exercise(false, true, "cancelExisting")
+    @Test fun longPressCancelsWithAssets() = exercise(true, true, "cancelExisting")
+    @Test fun overflowLateImage() = exercise(false, true, "lateImage")
+    @Test fun longPressLateImage() = exercise(true, true, "lateImage")
+    @Test fun overflowLateNfo() = exercise(false, true, "lateNfo")
+    @Test fun longPressLateNfo() = exercise(true, true, "lateNfo")
     @Test fun overflowExecutes() = exercise(false, false, "execute")
     @Test fun longPressExecutes() = exercise(true, true, "execute")
     @Test fun overflowCancels() = exercise(false, true, "cancel")
