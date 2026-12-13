@@ -30,7 +30,7 @@ for phrase in (
     "MediaAutoMovieQuery.rank(byId.values, hints)",
     "return MediaAutoPreview(choices, skipped, limited.size, false, reviews)",
     "bindings.save(file, item.candidate,",
-    "if (QuarkMediaMaintainer.hasPending(ctx))",
+    "if (cancelled())",
     "QuarkMediaMaintainer.executeMovie(ctx, area, file,",
     "if (!outcome.verified) return",
 ):

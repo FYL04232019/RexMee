@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """M6-21 source regression: independently scoped read-only browsing, no stitched Move permit."""
 from pathlib import Path
-
 r = Path(__file__).resolve().parents[1]
 app = r / "app/src/main/java/com/rexmee/app"
 scanner = (app / "core/QuarkDualLibraryScanner.kt").read_text()
@@ -14,7 +13,6 @@ policy = (app / "core/LibraryResourcePolicy.kt").read_text()
 retui = (app / "ui/MediaReturnPanel.kt").read_text()
 gradle = (r / "app/build.gradle.kts").read_text()
 workflow = (r.parent / ".github/workflows/build.yml").read_text()
-
 for needle in [
     "enum class ScanScope { LIBRARY, MEDIA, BOTH }",
     "fun scanSelected(scope: ScanScope",
@@ -45,10 +43,10 @@ assert "QuarkDualLibraryScanner.scanPaths(targetArea, setOf(target.path), emptyS
 assert "operationScoped: Boolean = false" in scanner
 assert "if (!operationScoped" in scanner
 assert "movieMatch.selectSource(item)" in pubui
-assert "if (!current.library.readable(file) ||" in care
-assert "deny(snapshot.library.readable(file)," in policy
-assert "val fresh = QuarkDualLibraryScanner.scanPaths(\"Library\"," in policy
-assert "deny(fresh.complete && fresh.rootFid == snapshot.library.rootFid" in policy
+assert "!area.readable(file)" in care
+assert "fun guard(" in policy
+rules=next(r.rglob("MediaOrganizerRules.kt")).read_text()
+assert "QuarkDualLibraryScanner.scanPaths(file.area" in rules and "check(area.complete)" in rules
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert version_match and int(version_match.group(1)) >= 84

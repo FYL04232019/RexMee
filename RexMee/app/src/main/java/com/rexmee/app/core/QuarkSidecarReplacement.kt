@@ -16,41 +16,22 @@ import javax.net.ssl.HttpsURLConnection
  * non-overwriting: stage the chosen image, GET-verify, delete the exact old
  * FID once, then rename the staged FID to exactly the old filename.
  *
- * No retained backup/copy. Every destructive POST has a persisted phase;
- * ambiguous outcomes are GET-only until the user explicitly resumes.
+ * No retained backup or local journal. A lost response triggers observation only.
  */
 internal object QuarkSidecarReplacement {
-    private const val PREF = "rexmee.scrape.image.replacement.v1"
-    private const val PENDING = "pending"
     private const val HOST = "drive-pc.quark.cn"
     private const val API = "https://drive-pc.quark.cn/1/clouddrive/file/"
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-    fun hasPending(ctx: Context): Boolean =
-        !prefs(ctx).getString(PENDING, null).isNullOrBlank()
-    /** Internal staged writes require a matching explicit, durable wash intent. */
+    private val intent = ThreadLocal<JSONObject>()
     fun matchesStagedIntent(ctx: Context, parent: String, name: String, size: Int): Boolean {
-        val raw = prefs(ctx).getString(PENDING, null) ?: return false
+        val j = intent.get() ?: return false
         return try {
-            val j = JSONObject(raw)
             j.optString("stage") == "uploading" && j.optString("parent") == parent &&
                 j.optString("stageName") == name && j.optLong("newSize") == size.toLong()
         } catch (_: Exception) { false }
     }
 
-    fun pendingSummary(ctx: Context): String? {
-        val raw = prefs(ctx).getString(PENDING, null) ?: return null
-        return try {
-            val j = JSONObject(raw)
-            "图片同名洗版未决：" + j.optString("folder") + "/" +
-                j.optString("oldName") + "\n阶段：" + j.optString("stage")
-        } catch (_: Exception) { "图片洗版记录无法解析，必须人工核实" }
-    }
-
     private fun save(ctx: Context, record: JSONObject, stage: String) {
         record.put("stage", stage)
-        check(prefs(ctx).edit().putString(PENDING, record.toString()).commit()) {
-            "洗版阶段记录保存失败，必须只读核实"
-        }
     }
 
     private fun snapshot(record: JSONObject, cookie: String?, agent: String?): ScannedArea {
@@ -209,12 +190,12 @@ internal object QuarkSidecarReplacement {
     fun replace(ctx: Context, area: ScannedArea, owner: ScannedCloudItem,
                 original: ScannedCloudItem, chosenUrl: String,
                 cookie: String?, agent: String?, cancelled: () -> Boolean): ScrapeUploadResult {
-        if (hasPending(ctx) || QuarkScrapeAssetUploader.hasPending(ctx) ||
-            QuarkMediaMaintainer.hasPending(ctx) || QuarkLibraryPublisher.hasPending(ctx) ||
-            QuarkMediaReturner.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx) || QuarkMoveProbe.hasPending(ctx) ||
-            QuarkOrganizeProbe.hasPending(ctx) || QuarkMoveGate.active)
-            return ScrapeUploadResult(false, "存在未决网盘操作，请先核对")
+        try { LibraryResourcePolicy.guard(ctx, owner.path, original.path) }
+        catch (e: LibraryCareBlocked) { return ScrapeUploadResult(false, e.detail) }
+        if (area.entries.any { it.parentFid == owner.parentFid && it.name.startsWith("__rexmee_swap_") })
+            return ScrapeUploadResult(false, "目录中有上次洗版候选图，请先查看网盘现状")
+        if (QuarkMoveGate.active)
+            return ScrapeUploadResult(false, "网盘操作正在进行")
         val kind = original.name.substringBefore('.', "").lowercase(Locale.ROOT)
         if (owner.size == null || original.size == null ||
             kind !in setOf("poster", "fanart") ||
@@ -250,25 +231,32 @@ internal object QuarkSidecarReplacement {
             .put("oldName", original.name).put("oldSize", original.size)
             .put("stageName", stageName).put("newFid", "")
             .put("newSize", prepared.first.size).put("startedAt", System.currentTimeMillis())
+        var acquired = false
         return try {
             synchronized(QuarkMoveGate.monitor) {
-                check(!hasPending(ctx) && !QuarkMoveGate.active) { "已有洗版正在进行" }
+                check(!QuarkMoveGate.active) { "已有网盘操作正在进行" }
+                acquired = true
+                QuarkMoveGate.active = true
+                intent.set(record)
                 save(ctx, record, "uploading")
             }
             val upload = QuarkScrapeAssetUploader.upload(ctx, area, folder, stageName,
                 prepared.first, prepared.second, cookie, agent, staged = true)
             if (!upload.verified) return ScrapeUploadResult(false,
-                "候选图片上传尚未核实，保留洗版记录：" + upload.message)
+                "候选图片上传尚未核实，请刷新查看网盘现状：" + upload.message)
             val fresh = snapshot(record, cookie, agent)
             checkArea(fresh, record)
             val staged = stageFile(fresh, record)
-                ?: return ScrapeUploadResult(false, "新图片已上传但暂未找到对应 FID，保留恢复记录")
+                ?: return ScrapeUploadResult(false, "新图片已上传但暂未找到对应 FID，请刷新查看网盘现状")
             record.put("newFid", staged.fid)
             save(ctx, record, "staged")
             finish(ctx, record, cookie, agent, cancelled)
         } catch (e: Exception) {
-            ScrapeUploadResult(false, "洗版未完成，保留恢复记录：" +
+            ScrapeUploadResult(false, "洗版未完成，请刷新查看网盘现状：" +
                 (e.message ?: "云端操作不确定"))
+        } finally {
+            intent.remove()
+            if (acquired) synchronized(QuarkMoveGate.monitor) { QuarkMoveGate.active = false }
         }
     }
 
@@ -276,13 +264,15 @@ internal object QuarkSidecarReplacement {
     private fun finish(ctx: Context, record: JSONObject, cookie: String?,
                        agent: String?, cancelled: () -> Boolean): ScrapeUploadResult {
         try {
-            if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，保留恢复记录")
+            if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，请刷新查看网盘现状")
             var area = snapshot(record, cookie, agent)
             checkArea(area, record)
             val stage = record.getString("stage")
             if (stage == "staged") {
                 check(find(area, record, staged = true) != null) { "新图片尚未核实" }
                 check(find(area, record, staged = false) != null) { "原图片 FID 已变化" }
+                check(area.entries.count { it.parentFid == record.getString("parent") &&
+                    it.name.equals(record.getString("oldName"), true) } == 1) { "原图存在同名冲突" }
                 save(ctx, record, "deleting_old")
                 val id = postOnce("delete", JSONObject().put("action_type", 2)
                     .put("filelist", JSONArray().put(record.getString("oldFid")))
@@ -295,11 +285,11 @@ internal object QuarkSidecarReplacement {
                         updated.entries.none { it.fid == record.getString("oldFid") }
                 }
                 if (!absent) return ScrapeUploadResult(false,
-                    "原图删除结果尚未核实，保留恢复记录；不重复 DELETE")
+                    "原图删除结果尚未核实，请刷新查看网盘现状；不重复 DELETE")
                 area = snapshot(record, cookie, agent)
                 checkArea(area, record)
                 check(find(area, record, staged = true) != null) { "新图片身份变化" }
-                check(area.entries.none { !it.folder &&
+                check(area.entries.none {
                     it.parentFid == record.getString("parent") &&
                     it.name.equals(record.getString("oldName"), true) }) {
                     "同名文件已出现，请重新核对"
@@ -325,10 +315,7 @@ internal object QuarkSidecarReplacement {
                             it.name == record.getString("stageName") }
                 }
                 if (!done) return ScrapeUploadResult(false,
-                    "新图同名重命名尚未核实，保留恢复记录；不重复 RENAME")
-                check(prefs(ctx).edit().remove(PENDING).commit()) {
-                    "已核实同名替换，但本机恢复记录尚未解除"
-                }
+                    "新图同名重命名尚未核实，请刷新查看网盘现状；不重复 RENAME")
                 RexMeeDiagnostics.record("sidecar-replace", "get-verified",
                     "asset=" + record.getString("oldName"))
                 return ScrapeUploadResult(true, "图片已按原文件名完成洗版："+
@@ -338,38 +325,28 @@ internal object QuarkSidecarReplacement {
         } catch (e: Exception) {
             RexMeeDiagnostics.record("sidecar-replace", "pending",
                 "reason=" + e.javaClass.simpleName)
-            return ScrapeUploadResult(false, "洗版状态仍待核实：" +
-                (e.message ?: "网盘响应不确定") + "；不会重复写入")
-        }
-    }
-
-    /** GET-only reconciliation. No new destructive requests. */
-    fun reconcile(ctx: Context, cookie: String?, agent: String?): ScrapeUploadResult {
-        val raw = prefs(ctx).getString(PENDING, null)
-            ?: return ScrapeUploadResult(false, "没有未决洗版")
-        return try {
-            val record = JSONObject(raw)
-            val area = snapshot(record, cookie, agent)
-            checkArea(area, record)
-            val stage = record.getString("stage")
-            if (stage == "renaming_new" &&
-                findFinal(area, record)) {
-                check(prefs(ctx).edit().remove(PENDING).commit())
-                return ScrapeUploadResult(true, "洗版已在云端 GET 核实，原文件名保留")
+            val cloud = runCatching {
+                snapshot(record, cookie, agent).also { checkArea(it, record) }
+            }.getOrNull()
+            if (cloud != null && findFinal(cloud, record))
+                return ScrapeUploadResult(true, "已回读核实新图片：" + record.getString("oldName"))
+            val evidence = when {
+                cloud == null -> "未能读取作品目录"
+                find(cloud, record, false) != null -> "原图片仍在"
+                cloud.entries.any { it.fid == record.getString("oldFid") } -> "原图片位置或属性已变化"
+                else -> "作品目录中未见原图片"
             }
-            val old = find(area, record, false) != null
-            val staged = stageFile(area, record) != null
-            ScrapeUploadResult(false, "未决阶段：" + stage +
-                "\n原图片还在：" + old + "；新图片暂存：" + staged +
-                "\n只能核实或经再次明确确认继续；不会盲目重传")
-        } catch (e: Exception) {
-            ScrapeUploadResult(false, "洗版只读核实失败：" + (e.message ?: "云端状态未知"))
+            val candidate = cloud?.let { find(it, record, true) }?.path
+            return ScrapeUploadResult(false, evidence + (candidate?.let { "；候选图：" + it } ?: "") +
+                "；洗版未完成，不会重复写入")
         }
     }
 
     private fun findFinal(area: ScannedArea, record: JSONObject): Boolean =
         area.rootFid == record.optString("root") &&
             area.entries.none { it.fid == record.optString("oldFid") } &&
+            area.entries.count { it.parentFid == record.optString("parent") &&
+                it.name.equals(record.optString("oldName"), true) } == 1 &&
             area.entries.count { !it.folder && it.fid == record.optString("newFid") &&
                 it.parentFid == record.optString("parent") &&
                 it.name == record.optString("oldName") &&
@@ -377,62 +354,4 @@ internal object QuarkSidecarReplacement {
             area.entries.none { !it.folder &&
                 it.parentFid == record.optString("parent") &&
                 it.name == record.optString("stageName") }
-
-    /** Explicit reauthorization after GET; neither DELETE nor RENAME is retried. */
-    fun resume(ctx: Context, cookie: String?, agent: String?): ScrapeUploadResult {
-        val raw = prefs(ctx).getString(PENDING, null)
-            ?: return ScrapeUploadResult(false, "没有待恢复的洗版")
-        return try {
-            val record = JSONObject(raw)
-            if (QuarkScrapeAssetUploader.hasPending(ctx))
-                return ScrapeUploadResult(false, "先核实未决的候选图片上传")
-            val area = snapshot(record, cookie, agent)
-            checkArea(area, record)
-            when (record.getString("stage")) {
-                "uploading" -> {
-                    val uploaded = stageFile(area, record)
-                        ?: return ScrapeUploadResult(false, "候选图片尚未在网盘发现，不能继续")
-                    record.put("newFid", uploaded.fid)
-                    save(ctx, record, "staged")
-                }
-                "staged" -> check(find(area, record, true) != null)
-                "deleting_old" -> check(area.entries.none {
-                    it.fid == record.getString("oldFid") }) {
-                    "原图可能还在，不能重复发送删除请求"
-                }
-                "renaming_new" -> return reconcile(ctx, cookie, agent)
-                else -> return ScrapeUploadResult(false, "洗版阶段不支持继续")
-            }
-            finish(ctx, record, cookie, agent, { false })
-        } catch (e: Exception) {
-            ScrapeUploadResult(false, "洗版不能继续：" + (e.message ?: "请先核实"))
-        }
-    }
-
-    /** Clear a failed pre-upload journal only if the old image remains intact
-     * and two complete GET scans show that no staged file was ever created. */
-    fun abandonBeforeDelete(ctx: Context, cookie: String?,
-                            agent: String?): ScrapeUploadResult {
-        val raw = prefs(ctx).getString(PENDING, null)
-            ?: return ScrapeUploadResult(false, "没有待核实洗版")
-        if (QuarkScrapeAssetUploader.hasPending(ctx))
-            return ScrapeUploadResult(false, "先核实候选图片上传")
-        return try {
-            val record = JSONObject(raw)
-            check(record.getString("stage") == "uploading") {
-                "已有实际云端洗版步骤，不可直接放弃"
-            }
-            repeat(2) {
-                val area = snapshot(record, cookie, agent)
-                checkArea(area, record)
-                check(find(area, record, false) != null) { "原图不完整" }
-                check(stageFile(area, record) == null) { "发现暂存新图，不可直接放弃" }
-            }
-            check(prefs(ctx).getString(PENDING, null) == raw)
-            check(prefs(ctx).edit().remove(PENDING).commit())
-            ScrapeUploadResult(true, "已核实原图未变且未创建新图，解除未决洗版记录")
-        } catch (e: Exception) {
-            ScrapeUploadResult(false, "不能放弃洗版记录：" + (e.message ?: "状态不确定"))
-        }
-    }
 }

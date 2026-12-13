@@ -42,6 +42,8 @@ class MediaOrganizerRulesTest {
             store.setEnabled(installed.manifest.id, true)
             val rules = store.publicationRules(installed.packageHash)
             val draft = rules.plan(scan, source, target, PublishMediaType.MOVIE)
+            assertEquals(installed.packageHash, store.markRules().packageHash)
+            assertEquals("[受限] Sample.mkv", store.markRules().markedName("Sample.mkv", com.rexmee.app.core.LibraryCareState.RESTRICTED))
 
             assertEquals(source, draft.source)
             assertEquals(target, draft.target)
@@ -56,6 +58,7 @@ class MediaOrganizerRulesTest {
                 store.publicationRules("0".repeat(64))
             }
             store.setEnabled(installed.manifest.id, false)
+            assertThrows(IllegalArgumentException::class.java) { store.markRules() }
             assertThrows(IllegalArgumentException::class.java) {
                 store.publicationRules(installed.packageHash)
             }

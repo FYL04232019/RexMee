@@ -12,7 +12,6 @@ auto=(r/"app/src/main/java/com/rexmee/app/core/MediaAutoOrganize.kt").read_text(
 manual=(ui/"MediaMaintenancePanel.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 wf=(r.parent/".github/workflows/build.yml").read_text()
-
 selected=wb.split("fun selectedActions(): List<SelectionAction> {",1)[1].split("return choices",1)[0]
 more=wb.split("fun showMoreActions() {",1)[1].split("private fun previewAutoMovies(",1)[0]
 assert '"规范整理"' not in selected
@@ -28,17 +27,15 @@ assert 'option("扫描全部（只读）") { scanBoth() }' in more
 assert 'RexMeeDialogs.actions(activity, if (file == null) "整理 · 更多操作" else file.name, actions)' in more
 assert selected.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > selected.index('add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)')
 assert 'if (returner.canReturn(item))' in selected
-
 # Internals remain for pending write recovery and confirmed single operations;
 # do not change or delete the cloud maintainer, TMDB binding, or scan safeguards.
 assert "private val maintenance = MediaMaintenancePanel(activity, ui, colors," in wb
-assert 'Operation.RECOVERY && maintenancePending' in wb
+assert 'Operation.RECOVERY && maintenancePending' not in wb
 assert 'Operation.ORGANIZE -> file?.let { maintenance.selectSource(it) }' in wb
 assert 'QuarkMediaMaintainer.prepare(' in manual
 assert 'QuarkMediaMaintainer.executeMovie(' in manual
 assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in auto
 assert 'selectedResources == null || selectedResources.any' in auto
-
 sheet=sheets.split('fun options(activity: Activity, title: String, choices: Array<String>,',1)[1]
 assert 'sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))' in sheet
 assert 'text = "取消"' not in sheet
@@ -65,10 +62,9 @@ for source in ui.glob("*.kt"):
     assert not dismiss_button.search(source.read_text()), source.name
 assert '.setOnDismissListener { RexMeeDiagnostics.markCrashSeen() }' in main
 assert '.setMessage(report).setOnDismissListener {' in wb
-assert 'setPositiveButton("再次只读核实")' in wb
+assert 'setPositiveButton("再次只读核实")' not in wb
 assert 'RexMeeDialogs.options(this,' in main
 assert 'fun toggleSelectAllCurrent()' in scanner
-
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle

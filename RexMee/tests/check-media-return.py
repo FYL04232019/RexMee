@@ -20,19 +20,19 @@ for s in ['"MEDIA_PUBLISHED_VERIFIED"', 'publishedItems(ctx)', 'snapshot.coversO
           'targetRows.any', 'sourceRows.none', 'put("action_type", 1)',
           'put("to_pdir_fid", destination)', 'put("filelist", JSONArray().put(id))',
           'requestMethod = "POST"', 'instanceFollowRedirects = false',
-          '"MEDIA_REVOKED_PENDING_RETURN"', 'putString(PENDING, makePending(plan))',
-          'fun reconcile(', '"LIBRARY_RETURNED_VERIFIED"', '.remove("published:" + plan.record.fileId)',
+          'verify(plan, cookie, ua, after = false)',
+          '"LIBRARY_RETURNED_VERIFIED"', '.remove("published:" + plan.record.fileId)',
           'QuarkMoveGate.monitor', 'if (!userConfirmed)',
-          'QuarkLibraryPublisher.hasPending(ctx)', 'QuarkMoveProbe.hasPending(ctx)']:
+          'verify(plan, cookie, ua, after = true)']:
     assert s in core, s
 for bad in ['/file/delete', '/file/rename', '/file/copy', 'requestMethod = "DELETE"',
             'removeAllCookies', 'removeSessionCookies', 'deleteFile(', 'saveBatch(']:
     assert bad not in core, bad
 for s in ['QuarkMediaReturner.publishedItems(', 'QuarkMediaReturner.plan(',
-          'QuarkMediaReturner.execute(', 'QuarkMediaReturner.reconcile(',
+          'QuarkMediaReturner.execute(',
           'setPositiveButton("确认下架并回库")', 'ScopedOrganizeDestinationPicker(activity, "Library"',
           'fresh.library.rootFid == candidate.fid', 'fresh.coversOperation(file, candidate)',
-          'QuarkMediaReturner.hasPending(']:
+          'LibraryResourcePolicy.guard(']:
     assert s in panel, s
 picker=(r/'app/src/main/java/com/rexmee/app/ui/ScopedOrganizeDestinationPicker.kt').read_text()
 assert 'ScannedCloudItem(area, root, "0", rootPath, area, true, null)' in picker
@@ -44,8 +44,8 @@ assert 'returner.dispose()' in workbench and 'workbench = OrganizeWorkbenchPanel
 assert '.put("originalLibraryPath"' in publisher
 assert '.put("originalLibraryFolderId"' in publisher
 assert '.put("sizeBytes"' in publisher
-assert 'QuarkMediaReturner.hasPending(ctx)' in publisher
-assert 'QuarkMediaReturner.hasPending(ctx)' in probe
+assert 'QuarkMediaReturner.hasPending(ctx)' not in publisher
+assert 'QuarkMediaReturner.hasPending(ctx)' not in probe
 # Version checks must survive subsequent nonbreaking releases.
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', build)

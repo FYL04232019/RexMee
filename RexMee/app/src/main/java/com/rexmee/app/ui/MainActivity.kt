@@ -284,6 +284,7 @@ class MainActivity : Activity() {
         sitePluginStore = SitePluginStore(this)
         drivePluginStore = DrivePluginStore(this)
         extensionPackageStore = ExtensionPackageStore(java.io.File(filesDir, "extension_packages_v1"))
+        com.rexmee.app.core.LibraryResourcePolicy.store = extensionPackageStore
         bootstrapTmdbPlugin()
         sitePluginRuntime = SitePluginRuntime { sitePluginStore.registry() }
         val choicePrefs = getSharedPreferences("rexmee_host_provider_choices_v1", MODE_PRIVATE)
@@ -1207,7 +1208,7 @@ class MainActivity : Activity() {
                 }
                 RexMeeAlertBuilder(this).setTitle("确认清空？")
                     .setMessage("将永久清空" + summary +
-                        "。不会清理网盘未决操作、上传恢复审计或应用配置。此操作不可撤销。")
+                        "。不会清理应用配置。此操作不可撤销。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("确认清空") { _, _ ->
                         val success = RexMeeDiagnostics.clearHistory(runs, crashes)
@@ -1943,6 +1944,7 @@ class MainActivity : Activity() {
                 when (it) {
                     com.rexmee.app.core.DrivePluginCapability.SHARE_TRANSFER -> "分享转存（写入网盘）"
                     com.rexmee.app.core.DrivePluginCapability.FILE_MOVE -> "移动单个文件（写入网盘）"
+                    com.rexmee.app.core.DrivePluginCapability.FILE_RENAME -> "重命名单个文件或目录（写入网盘）"
                     else -> it.name
                 }
             }

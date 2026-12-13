@@ -19,19 +19,19 @@ for token in [
     'const val TEST_CHILD = "RexMee-Organize-Probe"',
     'const val ORIGINAL = "RexMee-organize-test-original.txt"',
     'const val RENAMED = "RexMee-organize-test-renamed.txt"',
-    'MAX_SIZE = 1_048_576L', '"pending"', 'hasPending(ctx)',
+    'MAX_SIZE = 1_048_576L',
     '/1/clouddrive/file?pr=ucpro&fr=pc',
     '/1/clouddrive/file/rename?pr=ucpro&fr=pc',
     'requestMethod = "POST"', 'sendOnce(url, body, cookie, ua)',
     'synchronized(QuarkMoveGate.monitor)',
-    'putString(PENDING, json).commit()', 'fun reconcile(', 'fun inspect(',
+    'fun inspect(', 'verify(ctx, json, cookie, ua)',
     'file.sizeBytes', 'it.fid == fid', 'env.items.none { it.name == old }',
     'QuarkMoveGate.active = true', 'QuarkMoveGate.active = false',
 ]:
     assert token in probe, token
 for token in ['"确认创建测试目录"', '"确认测试 Rename"',
               'QuarkOrganizeProbe.createTestFolder', 'QuarkOrganizeProbe.renameTestFile',
-              'QuarkOrganizeProbe.reconcile']:
+              'if (disposed || busy) return']:
     assert token in panel, token
 for text in (probe, panel, naming):
     for forbidden in ['/file/delete', '/file/copy', '/file/move',
@@ -46,8 +46,8 @@ assert 'MediaOrganizePlan.englishTitle(it, file)' in publish
 assert 'source.name != finalName' in naming
 assert 'parentFid == existing.fid' in naming
 for old in (pubcore, returner, moveprobe, policy):
-    assert 'QuarkOrganizeProbe.hasPending(ctx)' in old
-assert 'QuarkOrganizeProbe.hasPending(activity.applicationContext)' in publish
+    assert 'QuarkOrganizeProbe.hasPending(ctx)' not in old
+assert 'QuarkOrganizeProbe.hasPending(activity.applicationContext)' not in publish
 assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 assert "QuarkOrganizeProbePanel(this, ui, palette)" not in main
 assert 'fun showOrganize()' in main

@@ -26,24 +26,24 @@ for token in ['LEGACY_MOVIE','LEGACY_SERIES','MISSING_STANDARD_MOVIES',
 assert 'acceptsDestination(type, target.path)' in read('core/extensions/MediaOrganizerRules.kt')
 assert 'targetMatches(type: PublishMediaType, path: String)' in publisher
 for token in ['fun rootStep(', 'fun prepare(', 'fun executeMovie(', 'fun executeRoot(',
-              'fun reconcile(', 'fun verify(', 'fun postOnce(', 'requestMethod = "POST"',
+              'fun verify(', 'fun postOnce(', 'requestMethod = "POST"',
               '"mkdir_root"', '"mkdir_work"', '"move"', '"rename"',
               'QuarkDualLibraryScanner.scanPaths(', 'sourceParents',
-              'putString(PENDING, r.toString()).commit()', 'QuarkMoveGate.monitor',
+              'verify(ctx, r, cookie, agent)', 'QuarkMoveGate.monitor',
               'migratePublication(ctx, record', 'pubPrefs(ctx).edit().putString',
               'MediaDirectoryRules.MOVIES', 'MediaDirectoryRules.SHOWS',
               'data = JSONObject().put("action_type", 1)',
               '.put("filelist", JSONArray().put(fileForMove.fid))',
               'data = JSONObject().put("fid", fileForRename.fid)',
               'QuarkDriveBrowser.validFolderId', 'area.rootFid == freshArea.rootFid',
-              'return verify(ctx, json, cookie, agent)']:
+              'var outcome = verify(ctx, r, cookie, agent)']:
     assert token in engine,token
 assert engine.count('postOnce(url, data, cookie, agent)')==1
 for forbidden in ['requestMethod = "DELETE"', '/file/delete',
                   '/file/copy','saveBatch(', 'deleteAll(']:
     assert forbidden not in engine,forbidden
 for token in ['QuarkMediaMaintainer.executeMovie(', 'QuarkMediaMaintainer.executeRoot(',
-              'QuarkMediaMaintainer.reconcile(', 'setPositiveButton("确认当前一步")',
+              'execute.isEnabled = !disposed && !busy', 'setPositiveButton("确认当前一步")',
               'MediaDirectoryRules.video(it.name)', 'English', 'title',
               'MediaCollectionType.SERIES']:
     if token=='English': continue
@@ -55,9 +55,9 @@ assert 'maintenance.acceptScan(newResult.media)' in workbench
 assert 'maintenance.dispose()' in workbench
 assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 for text in other:
-    assert 'QuarkMediaMaintainer.hasPending(ctx)' in text
+    assert 'QuarkMediaMaintainer.hasPending(ctx)' not in text
 for name in ('LibraryCarePanel','MediaReturnPanel','LibraryPublishPanel'):
-    assert 'QuarkMediaMaintainer.hasPending(' in read('ui/'+name+'.kt')
+    assert 'QuarkMediaMaintainer.hasPending(' not in read('ui/'+name+'.kt')
 import re
 version = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert version and int(version.group(1)) >= 88

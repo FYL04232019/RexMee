@@ -18,7 +18,7 @@ assert 'reviews.add(MediaAutoReview(file, hints,' in auto
 assert '(approvedNaming ?: MediaScrapeNaming.propose(file.name, title,' in writer
 assert 'MediaMovieBindingStore(ctx).read(file)' in writer
 assert 'need(!conflictAtWork && !newNameConflict,' in writer
-assert 'putString(PENDING, r.toString()).commit()' in writer
+assert 'putString(PENDING, r.toString()).commit()' not in writer
 assert '仅供核对，不阻断 TMDB 匹配和整理' in companion
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)

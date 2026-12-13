@@ -18,9 +18,8 @@ for must in ('RexMee-Move-Test', 'RexMee-move-test-', 'MAX_FILE_BYTES',
              'target.none { it.fid == id || it.name == name }',
              'target.count { it.fid == id && it.name == name } == 1',
              'source.none { it.fid == id || it.name == name }',
-             'putString(PENDING', '.commit()', 'hasPending(ctx)',
-             'if (posting || hasPending(ctx) || QuarkMoveGate.active', 'fun reconcile(',
-             'if (checked.confirmed) record(ctx).edit().remove(PENDING).commit()'):
+             'if (posting || QuarkMoveGate.active', 'QuarkMoveGate.active = true',
+             'QuarkMoveGate.active = false'):
     assert must in src, must
 for forbidden in ('/file/delete', '/file/rename', '/file/copy',
                   'requestMethod = "DELETE"', 'removeAllCookies',
@@ -28,9 +27,9 @@ for forbidden in ('/file/delete', '/file/rename', '/file/copy',
     assert forbidden not in src and forbidden not in ui, forbidden
 assert 'QuarkMoveProbe.inspect(cookie, ua)' in ui
 assert 'QuarkMoveProbe.execute(activity.applicationContext' in ui
-assert 'QuarkMoveProbe.reconcile(activity.applicationContext' in ui
+assert 'QuarkMoveProbe.reconcile(activity.applicationContext' not in ui
 assert 'setPositiveButton("确认移动测试")' in ui
-assert 'QuarkMoveProbe.hasPending(activity.applicationContext)' in (root/'app/src/main/java/com/rexmee/app/ui/LibraryPublishPanel.kt').read_text()
+assert 'QuarkMoveProbe.hasPending(activity.applicationContext)' not in (root/'app/src/main/java/com/rexmee/app/ui/LibraryPublishPanel.kt').read_text()
 assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 assert 'QuarkMoveProbePanel(this, ui, palette)' not in main
 assert 'fun showOrganize()' in main

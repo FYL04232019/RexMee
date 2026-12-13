@@ -18,14 +18,11 @@ import com.rexmee.app.core.QuarkMoveProbe
 import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.core.ScannedCloudItem
 
-/**
- * Manual Library care management, no file/cloud mutation.
- * A complete live Quark scan is repeated before any persistent status change.
- */
 internal class LibraryCarePanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
+    private val organizer: com.rexmee.app.core.plugins.MediaOrganizerProvider,
     private val onStatusChanged: () -> Unit = {},
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
@@ -42,17 +39,15 @@ internal class LibraryCarePanel(
     private val selectedText = ui.caption("未选择文件")
     private val stateText = ui.caption("资源状态：未选中")
     private val statusText = ui.caption("")
-    private val audit = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val stateButton = ui.action("修改保全 / 受限状态", true) { selectState() }
+    private val stateButton = ui.action("设置或解除标记", true) { selectState() }
     private fun dp(value: Int) = activity.rexDp(value.toFloat()).toInt()
 
     init {
-        view.addView(ui.subheading("Library · 保全与限制"))
+        view.addView(ui.subheading("网盘名称标记"))
         view.addView(selectedText)
         view.addView(stateText.apply { setPadding(0, dp(8), 0, dp(8)) })
         view.addView(stateButton, LinearLayout.LayoutParams(-1, dp(48)))
         view.addView(statusText.apply { setPadding(0, dp(8), 0, dp(10)) })
-        view.addView(ui.collapsible("最近状态审计", audit, initiallyExpanded = false))
         refresh()
     }
 
@@ -63,143 +58,66 @@ internal class LibraryCarePanel(
         disposed = true
         onBusyChanged(false)
     }
-
     fun acceptScan(scan: DualScanResult) {
-        if (disposed || busy) return
-        snapshot = scan
-        selected = null
-        statusText.text = if (scan.library.complete) "" else "Library 扫描未完成"
-        refresh()
+        if (!disposed && !busy) {
+            snapshot = scan
+            selected = null
+            refresh()
+        }
     }
 
     fun selectSource(file: ScannedCloudItem) {
-        if (disposed || busy) return
-        val current = snapshot ?: return
-        if (!current.library.readable(file) || file.area != "Library" || file.folder) {
-            statusText.text = "文件不在已读取的 Library 目录中，请刷新。"
-            return
-        }
+        val scan = snapshot ?: return
+        val area = if (file.area == "Library") scan.library else scan.media
+        if (disposed || busy || !area.readable(file)) return
         selected = file
-        statusText.text = "已选择真实 Library 文件，可查看或变更本机状态。"
+        statusText.text = ""
         refresh()
-    }
-
-    private fun label(state: LibraryCareState): String = when (state) {
-        LibraryCareState.NORMAL -> "普通（可申请上架）"
-        LibraryCareState.PROTECTED -> "保全（禁止直接上架）"
-        LibraryCareState.RESTRICTED -> "受限（禁止直接上架）"
     }
 
     private fun refresh() {
-        val file = selected
-        selectedText.text = "Library 文件：" + (file?.path ?: "未选择")
-        audit.removeAllViews()
-        if (file == null) {
-            stateText.text = "资源状态：未选中"
-        } else {
-            try {
-                val info = LibraryResourcePolicy.inspect(activity.applicationContext, file)
-                stateText.text = "当前：" + label(info.state) +
-                    (if (info.returned) " · 已核实回库历史" else "") +
-                    (if (info.reason.isNotBlank()) " · 原因：" + info.reason else "")
-            } catch (_: Exception) {
-                stateText.text = "本机状态记录不一致或损坏：禁止上架与修改"
-            }
-            for (row in LibraryResourcePolicy.history(activity.applicationContext, file.fid))
-                audit.addView(ui.caption(row).apply { setPadding(0, dp(3), 0, dp(3)) })
-        }
-        stateButton.isEnabled = !busy && !disposed && file != null &&
-            snapshot?.library?.readable(file) == true &&
-            !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
-            !QuarkMediaReturner.hasPending(activity.applicationContext) &&
-            !QuarkMoveProbe.hasPending(activity.applicationContext) &&
-            !com.rexmee.app.core.QuarkOrganizeProbe.hasPending(activity.applicationContext) &&
-            !com.rexmee.app.core.QuarkMovieOrganizer.hasPending(activity.applicationContext) &&
-            !com.rexmee.app.core.QuarkMediaMaintainer.hasPending(activity.applicationContext)
+        val item = selected
+        selectedText.text = item?.path.orEmpty()
+        stateText.text = if (item == null) "" else runCatching {
+            LibraryResourcePolicy.inspect(activity.applicationContext, item).reason
+        }.getOrElse { it.message.orEmpty() }
+        stateButton.isEnabled = !disposed && !busy && item != null
     }
 
     private fun selectState() {
-        if (disposed || busy || selected == null) return
         val item = selected ?: return
-        val current = try { LibraryResourcePolicy.inspect(activity.applicationContext, item) }
-            catch (_: Exception) {
-                statusText.text = "本机记录异常；为了避免解除限制，拒绝编辑"
-                return
-            }
-        val labels = arrayOf("普通（解除保全或限制）", "保全", "受限")
-        RexMeeDialogs.options(activity, "选择 Library 管理状态", labels) { which ->
-            val next = when (which) {
-                0 -> LibraryCareState.NORMAL
-                1 -> LibraryCareState.PROTECTED
-                else -> LibraryCareState.RESTRICTED
-            }
-            if (next == current.state) {
-                statusText.text = "状态没有变化，无需重复操作。"
-                return@options
-            }
-            showReason(item, current.state, next)
+        if (disposed || busy) return
+        RexMeeDialogs.options(activity, "只修改当前项名称", arrayOf("解除自身标记", "保全", "受限")) { i ->
+            runMark(item, LibraryCareState.entries[i], false)
         }
     }
 
-    private fun showReason(file: ScannedCloudItem, old: LibraryCareState,
-                           next: LibraryCareState) {
-        val reason = EditText(activity).apply {
-            hint = "填写状态变更原因（1–200 字）"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            setSingleLine(false)
-            minLines = 2
-            maxLines = 4
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-        }
-        val warning = "文件：" + file.path + "\n" +
-            "原状态：" + label(old) + "\n新状态：" + label(next) +
-            "\n\n状态只影响 RexMee 内的上架授权，不修改云盘文件。" +
-            "\n必须写明原因，状态变更将在本机留存审计记录。"
-        RexMeeAlertBuilder(activity).setTitle("审核资源状态变更")
-            .setMessage(warning).setView(reason)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("继续") { _, _ ->
-                val explanation = reason.text.toString().trim()
-                if (explanation.isBlank() || explanation.length > 200) {
-                    statusText.text = "原因不能为空且不能超过 200 字；本次未修改。"
-                    return@setPositiveButton
-                }
-                if (old == LibraryCareState.RESTRICTED && next != LibraryCareState.RESTRICTED) {
-                    RexMeeAlertBuilder(activity).setTitle("再次确认解除受限")
-                        .setMessage("你正在解除受限文件的上架封锁。\n" +
-                            file.path + "\n原因：" + explanation +
-                            "\n\n解除后文件仍需经过人工上架审核，不能自动发布。")
-                        .setNegativeButton("保持受限", null)
-                        .setPositiveButton("确认解除限制") { _, _ ->
-                            save(file, next, explanation, explicitlyClear = true)
-                        }.show()
-                } else {
-                    save(file, next, explanation, explicitlyClear = false)
-                }
-            }.show()
-    }
-
-    private fun save(file: ScannedCloudItem, next: LibraryCareState,
-                     explanation: String, explicitlyClear: Boolean) {
-        val scan = snapshot ?: return
-        if (disposed || busy || selected != file) return
+    private fun runMark(item: ScannedCloudItem, next: LibraryCareState, confirmed: Boolean) {
+        if (disposed || busy || selected != item) return
         val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
-        val ticket = ++generation
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         setWriteBusy(true)
-        statusText.text = "正在重新核对真实网盘 ID 与完整目录，尚未修改状态…"
-        refresh()
+        stateButton.isEnabled = false
+        statusText.text = if (confirmed) "正在核对并改名…" else "正在读取网盘…"
         Thread {
-            val outcome = LibraryResourcePolicy.change(activity.applicationContext, scan, file,
-                next, explanation, explicitlyClear, cookie, agent)
+            val result = runCatching { organizer.mark(item, next, confirmed, cookie, agent) }
             activity.runOnUiThread {
-                if (disposed || ticket != generation ||
-                    activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                setWriteBusy(false)
-                statusText.text = outcome.message
-                refresh()
-                if (outcome.saved) onStatusChanged()
+                if (!disposed) {
+                    setWriteBusy(false)
+                    val message = result.getOrElse { it.message ?: "请检查官方 Media Organizer 和夸克插件版本并刷新网盘" }
+                    statusText.text = message
+                    refresh()
+                    if (confirmed) {
+                        selected = null
+                        refresh()
+                        onStatusChanged()
+                        RexMeeAlertBuilder(activity).setTitle("网盘标记结果").setMessage(message).show()
+                    } else if (result.isSuccess) {
+                        RexMeeAlertBuilder(activity).setTitle("确认网盘改名").setMessage(message)
+                            .setNegativeButton("取消", null)
+                            .setPositiveButton("确认改名") { _, _ -> runMark(item, next, true) }.show()
+                    }
+                }
             }
         }.start()
     }

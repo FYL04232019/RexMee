@@ -28,8 +28,7 @@ data class QuarkMoveTestResult(val confirmed: Boolean, val message: String)
 /**
  * Unofficial Quark PC file/move probe, with a strict TEST FILE allowlist.
  * No arbitrary destination, no directory move, copy, rename, deletion or retry.
- * A persisted pending record is written BEFORE the only POST; unknown outcomes
- * stay locked across activity restarts until a readback actually confirms move.
+ * One user-confirmed move, followed by live readback.
  */
 internal class QuarkMoveProbeError(val detail: String) : Exception()
 object QuarkMoveProbe {
@@ -38,8 +37,6 @@ object QuarkMoveProbe {
         "https://drive-pc.quark.cn/1/clouddrive/file/move?pr=ucpro&fr=pc"
     const val FOLDER = "RexMee-Move-Test"
     const val FILE_PREFIX = "RexMee-move-test-"
-    private const val PREF = "rexmee_quark_move_probe"
-    private const val PENDING = "pending_move"
     private const val MAX_PAGE = 20
     private const val MAX_FILE_BYTES = 1_048_576L
     private const val MAX_RESPONSE = 64 * 1024
@@ -112,26 +109,11 @@ object QuarkMoveProbe {
             gone && arrived && !duplicate ->
                 QuarkMoveTestResult(true, "移动已核实：来源无该文件，目标存在同一文件 ID，未发现同名副本")
             !gone && !arrived ->
-                QuarkMoveTestResult(false, "来源仍有文件，目标未见同一 ID：移动可能尚未完成，锁定待复核")
+                QuarkMoveTestResult(false, "来源仍有文件，目标未见同一 ID：移动可能尚未完成，请刷新两侧目录")
             else ->
                 QuarkMoveTestResult(false, "文件位置或 ID 不一致，不能确认移动；禁止重试或清理文件")
         }
     }
-
-    private fun record(ctx: Context) =
-        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-
-    fun hasPending(ctx: Context): Boolean =
-        !record(ctx).getString(PENDING, null).isNullOrEmpty()
-
-    private fun pendingJson(fromLibrary: Boolean, sourceId: String, targetId: String,
-                            file: QuarkDriveEntry): JSONObject = JSONObject()
-        .put("fromLibrary", fromLibrary)
-        .put("sourceId", sourceId)
-        .put("targetId", targetId)
-        .put("fileId", file.fid)
-        .put("fileName", file.name)
-        .put("createdAt", System.currentTimeMillis())
 
     private fun moveOne(fid: String, targetId: String, cookie: String?, ua: String?): String? {
         if (!QuarkDriveBrowser.validFolderId(fid) ||
@@ -190,18 +172,12 @@ object QuarkMoveProbe {
     }
 
     /**
-     * One explicit user-confirmed POST. In doubt, keep the pending lock persisted.
+     * An uncertain POST is never repeated automatically.
      * The app DOES NOT auto-repeat a POST for timeouts, rejects or crashes.
      */
     fun execute(ctx: Context, fromLibrary: Boolean, fileId: String, name: String,
                 cookie: String?, ua: String?): QuarkMoveTestResult {
-        if (hasPending(ctx) || QuarkLibraryPublisher.hasPending(ctx) ||
-            QuarkMediaReturner.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
-            QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
-            QuarkSidecarReplacement.hasPending(ctx))
-            return QuarkMoveTestResult(false,
-                "仍有未核实的移动操作，请先完成核实；禁止再次提交")
+        val readEpoch = QuarkMoveGate.epoch
         val env = try { inspect(cookie, ua) } catch (e: Exception) {
             return QuarkMoveTestResult(false, "提交前检查失败：" +
                 (e as? QuarkMoveProbeError)?.detail.orEmpty())
@@ -213,22 +189,10 @@ object QuarkMoveProbe {
         val sourceId = env.sourceId(fromLibrary)
         val targetId = env.destinationId(fromLibrary)
         synchronized(QuarkMoveGate.monitor) {
-            if (posting || hasPending(ctx) || QuarkMoveGate.active ||
-                QuarkLibraryPublisher.hasPending(ctx) ||
-                QuarkMediaReturner.hasPending(ctx) ||
-                QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
-            QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
-            QuarkSidecarReplacement.hasPending(ctx)) return QuarkMoveTestResult(false,
+            if (posting || QuarkMoveGate.active || readEpoch != QuarkMoveGate.epoch) return QuarkMoveTestResult(false,
                 "已有尚未核实的测试操作，不能重复提交")
             posting = true
             QuarkMoveGate.active = true
-            if (!record(ctx).edit().putString(PENDING,
-                    pendingJson(fromLibrary, sourceId, targetId, file).toString()).commit()) {
-                posting = false
-                QuarkMoveGate.active = false
-                return QuarkMoveTestResult(false, "无法保存防重状态；未发起移动")
-            }
         }
         var responseNote = ""
         try {
@@ -261,7 +225,6 @@ object QuarkMoveProbe {
             } catch (_: Exception) {
                 QuarkMoveTestResult(false, "两侧目录未能完整回读，不能核实移动")
             }
-            if (checked.confirmed) record(ctx).edit().remove(PENDING).commit()
             return if (responseNote.isBlank() || checked.confirmed) checked else
                 checked.copy(message = responseNote + "；" + checked.message)
         } finally {
@@ -272,28 +235,4 @@ object QuarkMoveProbe {
         }
     }
 
-    /** No write request: resume a pending operation by exact FID and location. */
-    fun reconcile(ctx: Context, cookie: String?, ua: String?): QuarkMoveTestResult {
-        val raw = record(ctx).getString(PENDING, null)
-            ?: return QuarkMoveTestResult(false, "当前没有未核实的移动操作")
-        val operation = try { JSONObject(raw) } catch (_: Exception) {
-            return QuarkMoveTestResult(false, "防重复操作记录异常，已锁定；不执行重试")
-        }
-        val fromLib = operation.optBoolean("fromLibrary")
-        val originalSource = operation.optString("sourceId")
-        val originalTarget = operation.optString("targetId")
-        val fileId = operation.optString("fileId")
-        val fileName = operation.optString("fileName")
-        val env = try { inspect(cookie, ua) } catch (_: Exception) {
-            return QuarkMoveTestResult(false, "目录暂不可读取；保留防重复提交锁")
-        }
-        if (env.sourceId(fromLib) != originalSource ||
-            env.destinationId(fromLib) != originalTarget ||
-            !QuarkDriveBrowser.validFolderId(fileId) ||
-            !fileName.startsWith(FILE_PREFIX))
-            return QuarkMoveTestResult(false, "记录与现有测试目录不匹配，保留锁定")
-        val outcome = readback(env, fromLib, fileId, fileName)
-        if (outcome.confirmed) record(ctx).edit().remove(PENDING).commit()
-        return outcome
-    }
 }

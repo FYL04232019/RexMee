@@ -38,10 +38,11 @@ class LibraryPublicationUiTest {
         QuarkDriveEntry("movies", "Movies", true, null, null, "media"),
         QuarkDriveEntry("film", raw, false, source.size, null, "lib"))
     private val writes = mutableListOf<String>()
-    private val rules = MediaOrganizerRules.parse("""{"schemaVersion":1,"sourceArea":"Library",
+    private val rules = MediaOrganizerRules.parse("""{"schemaVersion":2,"sourceArea":"Library",
         "targetArea":"Media","driveProvider":"quark","extensions":["mkv"],
         "destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},
-        "steps":["verifySourceAndDestination","recordPending","moveFile","verifyMove","recordPublished"]}""", "test")
+        "markers":{"preserve":"[保全] ","restrict":"[受限] ","inherit":true,"precedence":["restrict","preserve"],"guard":["source","destination"],"rename":"drive.file.rename"},
+        "steps":["verifySourceAndDestination","moveFile","verifyMove","recordPublished"]}""", "test")
     private val reader: (String, Int, String?, String?) -> QuarkDrivePage = { id, _, _, _ ->
         val rows = files.filter { it.parentFid == id }
         QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ, rows, rows.size)
@@ -67,10 +68,80 @@ class LibraryPublicationUiTest {
     private fun button() = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
 
     @After fun clean() = unmockkAll()
+    @Test fun afterLostMoveResponseUseLiveDestination() {
+        val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
+        val target = ScannedCloudItem("Media", "work", "movies", "/Media/Movies/$folder", folder, true, null)
+        files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
+        files.removeAll { it.fid == "film" }
+        files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
+        val draft = LibraryPublishDraft(source.copy(name = finalName, path = "/Library/$finalName"),
+            target, PublishMediaType.MOVIE, listOf(PublishFolder("lib", "Library")),
+            listOf(PublishFolder("media", "Media"), PublishFolder("movies", "Movies"),
+                PublishFolder("work", folder)), finalName, "test")
+        mockkObject(QuarkDriveBrowser, QuarkFileMove, QuarkMovieOrganizer)
+        every { QuarkDriveBrowser.listFolder(any(), any(), any(), any()) } answers {
+            reader(firstArg(), 1, null, null)
+        }
+        every { QuarkMovieOrganizer.readyForPublication(any(), any()) } returns true
+        every { QuarkFileMove.moveAndWait(any(), any(), any(), any()) } answers { error("duplicate move") }
+        assertTrue(rules.execute(ctx, draft, "fixture", "fixture") { true }.published)
+        files.add(QuarkDriveEntry("other", finalName, false, source.size, null, "work"))
+        assertFalse(rules.execute(ctx, draft, "fixture", "fixture") { true }.published)
+        verify(exactly = 0) { QuarkFileMove.moveAndWait(any(), any(), any(), any()) }
+    }
+    @Test fun retire097OnlyOnce() {
+        val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
+        val stores = mapOf(
+            "rexmee_library_resource_policy_v1" to listOf("audit","audit_seq","policy:normal","policy:restricted","policy:kept"),
+            "rexmee_quark_publication_v1" to listOf("pending","pending_return"),
+            "rexmee.quark.movie-organize.v1" to listOf("pending"),
+            "rexmee.media.maintenance.v1" to listOf("pending"),
+            "rexmee.media.empty.cleanup.v1" to listOf("pending_delete"),
+            "rexmee.scrape.upload.v1" to listOf("pending"),
+            "rexmee.scrape.image.replacement.v1" to listOf("pending"),
+            "rexmee_quark_move_probe" to listOf("pending_move"),
+            "rexmee_quark_organize_probe_v1" to listOf("pending")
+        )
+        val keep = listOf("returned:film","published:done","login","plugin","tmdb")
+        for ((store, keys) in stores) {
+            val edit = ctx.getSharedPreferences(store, 0).edit()
+            keys.forEach { edit.putString(it, "old") }
+            keep.forEach { edit.putString(it, "untouched") }
+            edit.commit()
+        }
+        val pub = ctx.getSharedPreferences("rexmee_quark_publication_v1", 0)
+        pub.edit().putString("published:film", """{"state":"MEDIA_REVOKED_PENDING_RETURN","fileId":"film","revokedAt":123}""").commit()
+        LibraryMovieBindingStore(ctx).save(source, movie)
+        repeat(2) {
+            com.rexmee.app.RetiredCloudState.clean(ctx)
+            for ((store, keys) in stores) {
+                val prefs = ctx.getSharedPreferences(store, 0)
+                keys.forEach { assertFalse(prefs.contains(it)) }
+                keep.forEach { assertEquals("untouched", prefs.getString(it, null)) }
+            }
+            val row = JSONObject(pub.getString("published:film", null)!!)
+            assertEquals("MEDIA_PUBLISHED_VERIFIED", row.getString("state"))
+            assertFalse(row.has("revokedAt"))
+            assertNotNull(LibraryMovieBindingStore(ctx).read(source))
+        }
+    }
+
+    @Test fun inheritedRestrictionWins() {
+        val path = "/Library/[受限] parent/[保全] child/[保全] clip.mp4"
+        assertEquals(LibraryCareState.RESTRICTED, rules.effective(path).state)
+        assertTrue(rules.effective(path).reason.endsWith("/Library/[受限] parent"))
+        assertEquals("clip.mp4", rules.markedName("[保全] [受限] clip.mp4", LibraryCareState.NORMAL))
+        assertTrue(runCatching { rules.guardPath(path) }.isFailure)
+    }
+
+    @Test fun markLibraryFile() = exercise(true, false, "markFile")
+    @Test fun markMediaFolder() = exercise(true, false, "markFolder")
 
     private fun exercise(longPress: Boolean, bound: Boolean, mode: String) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
+        mockkObject(LibraryResourcePolicy)
+        every { LibraryResourcePolicy.rules(any()) } returns rules
         if (bound) LibraryMovieBindingStore(ctx).save(source, movie)
         mockkConstructor(DiscoverySettingsStore::class)
         every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
@@ -97,6 +168,7 @@ class LibraryPublicationUiTest {
             if (request.has("fid")) {
                 val i = files.indexOfFirst { it.fid == request.getString("fid") }
                 files[i] = files[i].copy(name = name)
+                if (mode.startsWith("mark")) throw java.io.IOException("response lost after rename")
             } else files.add(QuarkDriveEntry("work", name, true, null, null, request.getString("pdir_fid")))
             Unit
         }
@@ -122,6 +194,9 @@ class LibraryPublicationUiTest {
         val resume = java.util.concurrent.Semaphore(0)
         val organizer = mockk<MediaOrganizerProvider>()
         every { organizer.unavailableReason() } returns null
+        every { organizer.mark(any(), any(), any(), any(), any()) } answers {
+            rules.markCloudName(firstArg(), secondArg(), thirdArg(), "fixture", "fixture", reader) { true }
+        }
         every { organizer.reviewMovie(any(), any(), any()) } answers {
             rules.reviewMovie(firstArg(), secondArg(), thirdArg(), 1L, 1L)
         }
@@ -160,6 +235,43 @@ class LibraryPublicationUiTest {
             readFolder = reader, onSuggestFilename = { error("manual search") },
             onCheckConflicts = conflicts, mediaOrganizer = organizer)
         activity.setContentView(panel.view)
+        if (mode.startsWith("mark")) {
+            val folderMode = mode == "markFolder"
+            val area = if (folderMode) "Media" else "Library"
+            val name = if (folderMode) "Movies" else raw
+            val item = if (folderMode) ScannedCloudItem("Media", "movies", "media", "/Media/Movies", name, true, null) else source
+            panel.view.tree().first { it.contentDescription == area + "，进入资源库" }.performClick()
+            fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
+            await { control() != null && !panel.isRunning() }
+            control()!!.performClick()
+            panel.selectedActions().single { it.label == "保全／限制" }.run()
+            panel.view.tree().filterIsInstance<TextView>().first { it.text.toString() == "设置或解除标记" }.performClick()
+            (contents().filterIsInstance<TextView>().first { it.text.toString() == "保全" }.parent as View).performClick()
+            await { "确认改名" in labels() }
+            assertTrue(writes.isEmpty())
+            button().performClick()
+            await { !panel.isRunning() }
+            val marked = "[保全] " + name
+            assertEquals(listOf(marked), writes)
+            fun applyMark(file: ScannedCloudItem, state: LibraryCareState) =
+                rules.markCloudName(file, state, true, "fixture", "fixture", reader) { true }
+            assertTrue(applyMark(item, LibraryCareState.PROTECTED).contains("未重复"))
+            val changed = item.copy(name = marked, path = "/$area/$marked")
+            files.add(QuarkDriveEntry("conflict", name, folderMode, null, null, item.parentFid))
+            assertTrue(runCatching { applyMark(changed, LibraryCareState.NORMAL) }.isFailure)
+            assertEquals(1, writes.size)
+            files.removeAll { it.fid == "conflict" }
+            assertTrue(applyMark(changed, LibraryCareState.NORMAL).contains("已回读核实"))
+            assertEquals(listOf(marked, name), writes)
+            assertTrue(applyMark(item, LibraryCareState.RESTRICTED).contains("已回读核实"))
+            val restricted = "[受限] " + name
+            assertTrue(applyMark(item.copy(name = restricted, path = "/$area/$restricted"),
+                LibraryCareState.NORMAL).contains("已回读核实"))
+            assertEquals(listOf(marked, name, restricted, name), writes)
+            assertFalse(QuarkMoveGate.active)
+            assertFalse(ctx.getSharedPreferences("rexmee_quark_publication_v1", 0).contains("pending"))
+            return
+        }
         fun visibleText(value: String) = panel.view.tree().filterIsInstance<TextView>()
             .any { it.isShown && it.text.toString() == value }
         if (mode == "media") {
@@ -292,7 +404,6 @@ class LibraryPublicationUiTest {
                 }
                 "pending" -> {
                     assertTrue(result, result.contains("上架结果未决") && result.contains("不要重复上架"))
-                    assertTrue(QuarkLibraryPublisher.hasPending(ctx))
                     assertEquals(listOf(folder, finalName, "move"), writes)
                 }
                 "partial" -> {
@@ -310,8 +421,6 @@ class LibraryPublicationUiTest {
             assertEquals(listOf(folder, finalName, "move", "poster.jpg", "fanart.jpg", "movie.nfo"), writes)
             assertEquals(setOf(finalName, "poster.jpg", "fanart.jpg", "movie.nfo"),
                 files.filter { it.parentFid == "work" }.map { it.name }.toSet())
-            assertFalse(QuarkLibraryPublisher.hasPending(ctx))
-            assertFalse(QuarkMovieOrganizer.hasPending(ctx))
         }
         panel.dispose()
     }

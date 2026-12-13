@@ -43,6 +43,7 @@ internal object MediaScrapeRecovery {
     /** GET + TMDB only. Caller must display the exact plan for manual approval. */
     fun preview(ctx: Context, chosen: ScannedCloudItem, cookie: String?,
                 agent: String?, tmdbToken: String?): ScrapeResumePreview {
+        LibraryResourcePolicy.guard(ctx, chosen.path)
         require(!tmdbToken.isNullOrBlank()) { "请先在设置中配置 TMDB 凭据" }
         val area = QuarkDualLibraryScanner.scanPaths("Media",
             setOf(MediaDirectoryRules.parentPath(chosen.path)), emptySet(), cookie, agent)
@@ -91,9 +92,6 @@ internal object MediaScrapeRecovery {
                 cookie: String?, agent: String?,
                 cancelled: () -> Boolean,
                 progress: (String) -> Unit): MediaScrapeOutcome {
-        if (QuarkScrapeAssetUploader.hasPending(ctx) ||
-            QuarkMediaMaintainer.hasPending(ctx))
-            return MediaScrapeOutcome(stoppedReason = "存在未决网盘操作，禁止补全")
         val area = QuarkDualLibraryScanner.scanPaths("Media",
             setOf(approved.folderPath), emptySet(), cookie, agent, cancelled)
         val (movie, folder) = try { currentMovie(area, approved.item.source) }

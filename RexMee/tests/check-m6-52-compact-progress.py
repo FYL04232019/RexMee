@@ -7,7 +7,6 @@ wb = (ui / "OrganizeWorkbenchPanel.kt").read_text()
 engine = (root / "app/src/main/java/com/rexmee/app/core/MediaAutoOrganize.kt").read_text()
 gradle = (root / "app/build.gradle.kts").read_text()
 workflow = (root.parent / ".github/workflows/build.yml").read_text()
-
 for obsolete in ('batchCard', 'batchStatus', 'ui.subheading("电影自动整理")',
                  'ui.action("停止自动整理（完成当前核验后）")',
                  '"准备整理计划 " + (index + 1)'):
@@ -15,7 +14,6 @@ for obsolete in ('batchCard', 'batchStatus', 'ui.subheading("电影自动整理"
         assert obsolete not in wb
     else:
         assert obsolete not in wb, obsolete
-
 for marker in (
     'private enum class BatchPhase { IDLE, PREVIEW, EXECUTE, STOPPING }',
     'private val batchBar = LinearLayout(activity).apply',
@@ -44,12 +42,10 @@ for marker in (
     'if (atHome) batchBar.visibility = View.GONE',
 ):
     assert marker in wb, marker
-
 # Number labels reflect the engine's real work item counts, not fabricated estimates.
 assert 'progress("准备整理计划 " + (index + 1) + "/" + limited.size' in engine
 assert 'progress("自动整理 " + (index + 1) + "/" + preview.items.size' in engine
 assert r'Regex("""\b(\d{1,3})/(\d{1,3})\b""")' in wb
-
 preview = wb.split('private fun previewAutoMovies(', 1)[1].split(
     'private fun showAutoPosterConfirmation(', 1)[0]
 execution = wb.split('private fun startAutoMovies(', 1)[1].split(
@@ -62,13 +58,12 @@ assert '.setTitle("预览失败")' in preview
 assert 'batchStop.visibility = View.GONE' in wb
 assert execution.count('hideBatchProgress()') == 1
 assert execution.index('hideBatchProgress()') < execution.index('val report =')
-assert 'if (hasPending())' in execution
+assert 'if (hasPending())' not in execution
 assert 'MediaAutoOrganize.run(ctx, preview, cookie, agent,' in execution
 assert 'invalidateAfterCloudAction()' in execution
 assert 'RexMeeAlertBuilder(activity)' in execution
 assert 'MediaAutoOrganize.preview(ctx, media, token,' in preview
 assert 'requestMethod = "POST"' not in wb
-
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle

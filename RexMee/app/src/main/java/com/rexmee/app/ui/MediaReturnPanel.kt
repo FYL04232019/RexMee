@@ -48,7 +48,6 @@ internal class MediaReturnPanel(
     private val status = ui.caption("未选择下架资源。")
     private val targetButton = ui.action("选择 Library 回库目录") { chooseTarget() }
     private val returnButton = ui.action("核对并下架回库", true) { confirm() }
-    private val reconcileButton = ui.action("核实未决回库（只读）") { reconcile() }
     private val reason = EditText(activity).apply {
         hint = "下架原因（必填）"
         setSingleLine(true)
@@ -79,7 +78,6 @@ internal class MediaReturnPanel(
             topMargin = dp(8)
         })
         view.addView(status.apply { setPadding(0, dp(8), 0, dp(8)) })
-        view.addView(reconcileButton, LinearLayout.LayoutParams(-1, dp(48)))
         refresh()
     }
 
@@ -89,7 +87,6 @@ internal class MediaReturnPanel(
         generation++
         disposed = true
         onBusyChanged(false)
-        // The worker continues its single request; pending lock remains persistent.
     }
 
     fun acceptScan(scanned: DualScanResult) {
@@ -216,6 +213,7 @@ internal class MediaReturnPanel(
         val media = source ?: return null
         val library = target ?: return null
         return try {
+            com.rexmee.app.core.LibraryResourcePolicy.guard(activity, media.path, library.path)
             QuarkMediaReturner.plan(s, record, media, library, reason.text.toString())
         } catch (_: Exception) { null }
     }
@@ -225,15 +223,7 @@ internal class MediaReturnPanel(
         sourceText.text = "来源：" + (source?.path ?: "未选择")
         targetText.text = "回库目录：" + (target?.path ?: "未选择")
         targetButton.isEnabled = !disposed && !busy && selected != null
-        returnButton.isEnabled = !disposed && !busy && prepare() != null &&
-            !QuarkMediaReturner.hasPending(activity.applicationContext) &&
-            !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
-            !QuarkMoveProbe.hasPending(activity.applicationContext) &&
-            !com.rexmee.app.core.QuarkOrganizeProbe.hasPending(activity.applicationContext) &&
-            !com.rexmee.app.core.QuarkMovieOrganizer.hasPending(activity.applicationContext) &&
-            !com.rexmee.app.core.QuarkMediaMaintainer.hasPending(activity.applicationContext)
-        reconcileButton.isEnabled = !disposed && !busy &&
-            QuarkMediaReturner.hasPending(activity.applicationContext)
+        returnButton.isEnabled = !disposed && !busy && prepare() != null
     }
 
     private fun session(): Pair<String?, String?> {
@@ -285,35 +275,10 @@ internal class MediaReturnPanel(
                 }
                 status.text = outcome.message +
                     if (outcome.verified) "；本地已记录下架，文件不可作为 RexMee 已发布资源。"
-                    else "；如处于未决状态，请使用只读核实，切勿重复提交。"
+                    else "；请刷新查看网盘现状"
                 refresh()
             }
         }.start()
     }
 
-    private fun reconcile() {
-        if (disposed || busy || !QuarkMediaReturner.hasPending(activity)) return
-        val ticket = ++generation
-        setWriteBusy(true)
-        refresh()
-        status.text = "只读核实上次回库；不会再发 Move 请求。"
-        val (cookie, ua) = session()
-        Thread {
-            val outcome = QuarkMediaReturner.reconcile(activity.applicationContext, cookie, ua)
-            activity.runOnUiThread {
-                if (disposed || ticket != generation ||
-                    activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                setWriteBusy(false)
-                if (outcome.verified) {
-                    snapshot = null
-                    selected = null
-                    source = null
-                    target = null
-                    list.removeAllViews()
-                }
-                status.text = outcome.message
-                refresh()
-            }
-        }.start()
-    }
 }

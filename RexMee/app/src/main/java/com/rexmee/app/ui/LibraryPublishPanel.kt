@@ -81,9 +81,7 @@ internal class LibraryPublishPanel(
     private val typeButton = ui.action("选择电影 / 剧集分类") { chooseCategory() }
     private val targetButton = ui.action("选择 Media 目标文件夹", true) { chooseTarget() }
     private val organizeButton = ui.action("执行单步正式整理", true) { confirmOrganize() }
-    private val organizeRecovery = ui.action("只读核实未决正式整理") { reconcileOrganize() }
     private val publishButton = ui.action("确认单资源上架", true) { confirm() }
-    private val recoveryButton = ui.action("核实未决上架（只读）") { reconcile() }
     private val approved = CheckBox(activity).apply {
         text = "我已核对资源身份、现有文件名及发布资格，确认可以上架"
         textSize = 13f
@@ -117,15 +115,11 @@ internal class LibraryPublishPanel(
         workflowBody.addView(organizeButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(6)
         })
-        view.addView(organizeRecovery, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            topMargin = dp(8); bottomMargin = dp(12)
-        })
         workflowBody.addView(approved, LinearLayout.LayoutParams(-1, -2))
         workflowBody.addView(publishButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(10)
         })
         view.addView(status.apply { setPadding(0, dp(10), 0, dp(10)) })
-        view.addView(recoveryButton, LinearLayout.LayoutParams(-1, dp(48)))
         refresh()
     }
 
@@ -137,8 +131,6 @@ internal class LibraryPublishPanel(
         movieMatch.dispose()
         matchBusy = false
         onBusyChanged(false)
-        // A submitted cloud request completes on its worker. The persistent pending
-        // record prevents a second POST even if the activity is recreated.
     }
 
     fun acceptScan(snapshot: DualScanResult) {
@@ -338,8 +330,6 @@ internal class LibraryPublishPanel(
         publicationStatus.text = publicationProblem
         publicationStatus.visibility = if (publicationProblem.isEmpty()) View.GONE else View.VISIBLE
         val prep = currentOrganize()
-        val pending = QuarkMovieOrganizer.hasPending(activity.applicationContext)
-        val publicationPending = QuarkLibraryPublisher.hasPending(activity.applicationContext)
         val draft = if (publicationProblem.isEmpty()) currentDraft() else null
         val ready = draft != null && QuarkMovieOrganizer.readyForPublication(activity.applicationContext, draft)
         val atMovieRoot = kind == PublishMediaType.MOVIE && t != null &&
@@ -359,29 +349,13 @@ internal class LibraryPublishPanel(
         organizeText.visibility = if (organizeText.text.isEmpty()) View.GONE else View.VISIBLE
         organizeButton.text = if (prep?.operation == "mkdir") "创建作品目录" else "规范文件名"
         organizeButton.visibility = if (prep?.operation == null) View.GONE else View.VISIBLE
-        approved.visibility = if (ready && !pending && !publicationPending) View.VISIBLE else View.GONE
+        approved.visibility = if (ready) View.VISIBLE else View.GONE
         publishButton.visibility = approved.visibility
-        organizeRecovery.visibility = if (pending) View.VISIBLE else View.GONE
-        recoveryButton.visibility = if (publicationPending) View.VISIBLE else View.GONE
-        organizeButton.isEnabled = !disposed && !busy && !pending &&
-            prep?.operation != null &&
-            !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
-            !QuarkMediaReturner.hasPending(activity.applicationContext) &&
-            !QuarkMoveProbe.hasPending(activity.applicationContext) &&
-            !QuarkOrganizeProbe.hasPending(activity.applicationContext) &&
-            !QuarkMediaMaintainer.hasPending(activity.applicationContext)
-        organizeRecovery.isEnabled = !disposed && !busy && pending
+        organizeButton.isEnabled = !disposed && !busy &&
+            prep?.operation != null
         typeButton.isEnabled = !disposed && !busy && s != null
         targetButton.isEnabled = !disposed && !busy && s != null && kind != null
-        publishButton.isEnabled = !disposed && !busy && approved.isChecked && ready &&
-            !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
-            !QuarkMoveProbe.hasPending(activity.applicationContext) &&
-            !QuarkMediaReturner.hasPending(activity.applicationContext) &&
-            !QuarkOrganizeProbe.hasPending(activity.applicationContext) &&
-            !QuarkMovieOrganizer.hasPending(activity.applicationContext) &&
-            !QuarkMediaMaintainer.hasPending(activity.applicationContext)
-        recoveryButton.isEnabled = !disposed && !busy &&
-            QuarkLibraryPublisher.hasPending(activity.applicationContext)
+        publishButton.isEnabled = !disposed && !busy && approved.isChecked && ready
     }
 
     private fun confirmOrganize() {
@@ -438,36 +412,7 @@ internal class LibraryPublishPanel(
                 approved.isChecked = false
                 status.text = result.message + if (result.verified)
                     "；刷新当前目录，再选择资源和目标目录。" else
-                    "；如存在未决防重锁，请使用下方只读核实。"
-                refresh()
-            }
-        }.start()
-    }
-
-    private fun reconcileOrganize() {
-        if (disposed || busy || !QuarkMovieOrganizer.hasPending(activity.applicationContext))
-            return
-        val ticket = ++generation
-        setWriteBusy(true)
-        refresh()
-        status.text = "只读 GET 核实正式整理中断状态，不会再发 POST…"
-        val (cookie, ua) = session()
-        Thread {
-            val result = QuarkMovieOrganizer.reconcile(
-                activity.applicationContext, cookie, ua)
-            activity.runOnUiThread {
-                if (disposed || generation != ticket || activity.isFinishing ||
-                    activity.isDestroyed) return@runOnUiThread
-                setWriteBusy(false)
-                scanned = null
-                source = null
-                movieMatch.selectSource(null)
-                target = null
-                category = null
-                approved.isChecked = false
-                status.text = result.message + if (result.verified)
-                    "；防重锁已解除，请刷新当前目录。" else
-                    "；保留锁定，禁止重复提交。"
+                    "；请刷新来源和目标。"
                 refresh()
             }
         }.start()
@@ -484,15 +429,6 @@ internal class LibraryPublishPanel(
         }
         val draft = currentDraft() ?: run {
             status.text = "文件名、类型或目标路径不符合本版条件，请重新检查"
-            return
-        }
-        if (QuarkLibraryPublisher.hasPending(activity) ||
-            QuarkMoveProbe.hasPending(activity) ||
-            QuarkOrganizeProbe.hasPending(activity) ||
-            QuarkMovieOrganizer.hasPending(activity) ||
-            QuarkMediaMaintainer.hasPending(activity)) {
-            status.text = "存在未决操作，不能重复上架"
-            refresh()
             return
         }
         if (!QuarkMovieOrganizer.readyForPublication(activity, draft)) {
@@ -543,39 +479,10 @@ internal class LibraryPublishPanel(
                 }
                 status.text = result.message + if (result.published)
                     "；请重新扫描两库。播放器和 STRM 发布仍未接通。"
-                else "；若存在待核实记录，请点击下方只读核实，不要重复移动。"
+                else "；请刷新来源和目标，不要重复移动。"
                 refresh()
             }
         }.start()
     }
 
-    private fun reconcile() {
-        if (disposed || busy || !QuarkLibraryPublisher.hasPending(activity)) return
-        val ticket = ++generation
-        setWriteBusy(true)
-        refresh()
-        status.text = "仅执行 GET 回读，核实上一次上架；不会重发 Move…"
-        val (cookie, ua) = session()
-        Thread {
-            val result = QuarkLibraryPublisher.reconcile(activity.applicationContext,
-                cookie, ua)
-            activity.runOnUiThread {
-                if (disposed || generation != ticket ||
-                    activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                setWriteBusy(false)
-                if (result.published) {
-                    scanned = null
-                    source = null
-                    movieMatch.selectSource(null)
-                    target = null
-                    category = null
-                    approved.isChecked = false
-                }
-                status.text = result.message + if (result.published)
-                    "；上架结果已核实，重新扫描后继续。"
-                else "；继续保留防重锁，请核实云盘实际状态。"
-                refresh()
-            }
-        }.start()
-    }
 }

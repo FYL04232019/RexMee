@@ -30,13 +30,11 @@ internal class ReturnBlocked(val explanation: String) : Exception()
 /**
  * M6-18: only local published records, one real cloud file per operation.
  *
- * Persist local REVOKED_PENDING_RETURN in one transaction before POST.
  * Never delete, copy, rename, create directories, retry POST or claim that
  * external player direct-link caches were revoked.
  */
 object QuarkMediaReturner {
     private const val PREF = "rexmee_quark_publication_v1"
-    private const val PENDING = "pending_return"
     private const val MOVE_URL = "https://drive-pc.quark.cn/1/clouddrive/file/move?pr=ucpro&fr=pc"
     private const val HOST = "drive-pc.quark.cn"
     private const val MAX_PAGES = 100
@@ -44,8 +42,6 @@ object QuarkMediaReturner {
     @Volatile private var running = false
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-    fun hasPending(ctx: Context): Boolean =
-        !prefs(ctx).getString(PENDING, null).isNullOrBlank()
 
     private fun requireSafe(ok: Boolean, error: String) {
         if (!ok) throw ReturnBlocked(error)
@@ -192,6 +188,8 @@ object QuarkMediaReturner {
             (it.fid == id && it.name != name) ||
             (it.fid != id && it.name == name)
         }
+        if (!after && afterwards && !conflicts && sourceRows.none { it.fid == id || it.name == name })
+            return ReturnOutcome(true, "已核实文件在回库目标，未重复移动")
         return if (!after) {
             requireSafe(before && !afterwards && !conflicts,
                 "Media 来源文件变化，或 Library 目标已有同名／ID 冲突")
@@ -199,7 +197,7 @@ object QuarkMediaReturner {
         } else if (!before && afterwards && !conflicts &&
             sourceRows.none { it.fid == id || it.name == name }) {
             ReturnOutcome(true, "回库已核实：Media 来源消失，Library 目标存在同一文件 ID")
-        } else ReturnOutcome(false, "两侧文件位置、文件 ID 或同名冲突未能核实，保留锁定")
+        } else ReturnOutcome(false, "两侧文件位置、文件 ID 或同名冲突未能核实，请刷新查看网盘现状")
     }
 
     private fun move(id: String, destination: String, cookie: String?, ua: String?) {
@@ -250,7 +248,7 @@ object QuarkMediaReturner {
                 throw ReturnBlocked("Move 响应无法解析")
             }
             requireSafe(obj.opt("code")?.toString() == "0",
-                "云盘未确认 Move 成功；保持待核实状态")
+                "云盘未确认 Move 成功；请刷新两侧目录")
             val taskId = obj.optJSONObject("data")?.optString("task_id").orEmpty()
             if (QuarkDriveBrowser.validFolderId(taskId)) {
                 for (attempt in 0 until 10) {
@@ -267,58 +265,6 @@ object QuarkMediaReturner {
         } finally { connection?.disconnect() }
     }
 
-    private fun makePending(plan: ReturnPlan): String = JSONObject()
-        .put("id", plan.record.fileId).put("name", plan.record.name)
-        .put("size", plan.source.size)
-        .put("mediaPath", plan.record.mediaFolderPath)
-        .put("type", plan.record.mediaType.name)
-        .put("reason", plan.reason)
-        .put("target", plan.target.path)
-        .put("sourceChain", JSONArray().apply { plan.mediaChain.forEach {
-            put(JSONObject().put("id", it.id).put("name", it.name))
-        } })
-        .put("targetChain", JSONArray().apply { plan.libraryChain.forEach {
-            put(JSONObject().put("id", it.id).put("name", it.name))
-        } })
-        .put("createdAt", System.currentTimeMillis())
-        .toString()
-
-    private fun readPending(raw: String): ReturnPlan {
-        val obj = JSONObject(raw)
-        fun chain(key: String): List<PublishFolder> {
-            val arr = obj.getJSONArray(key)
-            requireSafe(arr.length() in 1..33, "待核实目录深度异常")
-            return (0 until arr.length()).map { i ->
-                val part = arr.getJSONObject(i)
-                val id = part.getString("id")
-                val name = part.getString("name")
-                requireSafe(QuarkDriveBrowser.validFolderId(id) && name.isNotBlank() &&
-                    !name.contains('/'), "操作记录中目录不合法")
-                PublishFolder(id, name)
-            }
-        }
-        val media = chain("sourceChain")
-        val library = chain("targetChain")
-        requireSafe(media.first().name == "Media" && library.first().name == "Library" &&
-            render(media) == obj.getString("mediaPath") &&
-            render(library) == obj.getString("target"), "下架操作记录方向异常")
-        val fid = obj.getString("id")
-        val name = obj.getString("name")
-        requireSafe(QuarkDriveBrowser.validFolderId(fid) && name.isNotBlank() &&
-            !name.contains('/'), "下架文件标识无效")
-        val type = PublishMediaType.valueOf(obj.getString("type"))
-        requireSafe(QuarkLibraryPublisher.targetMatches(type, render(media)),
-            "待核实 Media 分类异常")
-        val size = if (obj.isNull("size")) null else obj.getLong("size")
-        val record = PublishedResource(fid, name, render(media), type, size, null)
-        val source = ScannedCloudItem("Media", fid, media.last().id,
-            render(media) + "/" + name, name, false, size)
-        val target = ScannedCloudItem("Library", library.last().id,
-            if (library.size == 1) "0" else library[library.lastIndex - 1].id,
-            render(library), library.last().name, true, null)
-        return ReturnPlan(record, source, target, media, library, obj.getString("reason"))
-    }
-
     private fun recordReturned(ctx: Context, plan: ReturnPlan): Boolean {
         val record = JSONObject().put("fileId", plan.record.fileId)
             .put("fileName", plan.record.name)
@@ -330,55 +276,32 @@ object QuarkMediaReturner {
         return prefs(ctx).edit()
             .putString("returned:" + plan.record.fileId, record.toString())
             .remove("published:" + plan.record.fileId)
-            .remove(PENDING).commit()
+            .commit()
     }
 
     /** Explicit user-confirmed single POST, never an automatic move/retry. */
     fun execute(ctx: Context, plan: ReturnPlan, userConfirmed: Boolean,
                 cookie: String?, ua: String?): ReturnOutcome {
+        val readEpoch = QuarkMoveGate.epoch
         if (!userConfirmed) return ReturnOutcome(false, "没有用户确认，拒绝下架")
-        if (hasPending(ctx) || QuarkLibraryPublisher.hasPending(ctx) ||
-            QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
-            QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
-            QuarkSidecarReplacement.hasPending(ctx))
-            return ReturnOutcome(false, "存在未核实的 Move 任务，禁止继续")
         val current = publishedItems(ctx).singleOrNull {
             it.fileId == plan.record.fileId && it == plan.record
         } ?: return ReturnOutcome(false, "本机没有匹配的已发布记录，禁止移动")
-        try { verify(plan, cookie, ua, after = false) }
+        try { LibraryResourcePolicy.guard(ctx, plan.source.path, plan.target.path) }
+        catch (e: LibraryCareBlocked) { return ReturnOutcome(false, e.detail) }
+        try {
+            val before = verify(plan, cookie, ua, after = false)
+            if (before.verified) return before
+        }
         catch (e: Exception) {
             return ReturnOutcome(false, "下架预检查失败：" +
                 (e as? ReturnBlocked)?.explanation.orEmpty())
         }
         synchronized(QuarkMoveGate.monitor) {
-            if (running || QuarkMoveGate.active || hasPending(ctx) ||
-                QuarkLibraryPublisher.hasPending(ctx) || QuarkMoveProbe.hasPending(ctx) ||
-                QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
-            QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
-            QuarkSidecarReplacement.hasPending(ctx))
+            if (running || QuarkMoveGate.active || readEpoch != QuarkMoveGate.epoch)
                 return ReturnOutcome(false, "当前还有 Move 操作，禁止并发")
             running = true
             QuarkMoveGate.active = true
-            val existing = prefs(ctx).getString("published:" + current.fileId, null)
-            val stored = try { JSONObject(existing.orEmpty()) } catch (_: Exception) { null }
-            if (stored == null || stored.optString("state") != "MEDIA_PUBLISHED_VERIFIED") {
-                running = false
-                QuarkMoveGate.active = false
-                return ReturnOutcome(false, "发布状态已改变，拒绝下架")
-            }
-            stored.put("state", "MEDIA_REVOKED_PENDING_RETURN")
-                .put("revokedAt", System.currentTimeMillis())
-            // Atomic pending + revocation; fail closed if disk cannot commit.
-            val committed = prefs(ctx).edit()
-                .putString("published:" + current.fileId, stored.toString())
-                .putString(PENDING, makePending(plan)).commit()
-            if (!committed) {
-                running = false
-                QuarkMoveGate.active = false
-                return ReturnOutcome(false, "无法保存撤销发布状态，未发出 Move")
-            }
         }
         var issue = ""
         try {
@@ -390,7 +313,7 @@ object QuarkMediaReturner {
                 catch (_: Exception) { ReturnOutcome(false, "两侧目录无法完整回读") }
             if (outcome.verified) {
                 return if (recordReturned(ctx, plan)) outcome
-                    else ReturnOutcome(false, "回库已核实，但本机记录写入失败；保留待核实状态")
+                    else ReturnOutcome(false, "回库已核实，但本机记录写入失败；请刷新目录")
             }
             return outcome.copy(message = outcome.message +
                 (if (issue.isNotBlank()) "；" + issue else "") +
@@ -401,26 +324,5 @@ object QuarkMediaReturner {
                 QuarkMoveGate.active = false
             }
         }
-    }
-
-    /** GET-only recovery. Never sends another POST or clears an uncertain lock. */
-    fun reconcile(ctx: Context, cookie: String?, ua: String?): ReturnOutcome {
-        val pending = prefs(ctx).getString(PENDING, null)
-            ?: return ReturnOutcome(false, "没有待核实的下架操作")
-        val plan = try { readPending(pending) } catch (_: Exception) {
-            return ReturnOutcome(false, "无法解析待核实操作记录；保持撤销和锁定")
-        }
-        val status = try {
-            JSONObject(prefs(ctx).getString("published:" + plan.record.fileId, "") ?: "")
-                .optString("state")
-        } catch (_: Exception) { "" }
-        if (status != "MEDIA_REVOKED_PENDING_RETURN")
-            return ReturnOutcome(false, "本地发布状态不一致；保持锁定以便人工检查")
-        val outcome = try { verify(plan, cookie, ua, after = true) }
-            catch (_: Exception) { ReturnOutcome(false, "无法完整重读来源与目标目录") }
-        return if (outcome.verified && recordReturned(ctx, plan)) outcome
-        else ReturnOutcome(false,
-            if (outcome.verified) "云端回库已核实，但本地写入失败，保持锁定"
-            else outcome.message + "；操作依然未决，不重试")
     }
 }

@@ -15,8 +15,7 @@ assert 'for (attempt in 0 until 18)' in src
 assert 'state == QuarkTransferState.DONE' in src
 assert 'state == QuarkTransferState.FAILED' in src
 assert 'val taskId = sendOnce(folder.fid, cookie, agent)' in src
-assert 'JSONObject(record).put("task_id", taskId).toString()' in src
-assert 'prefs(ctx).edit().putString(PENDING, update).commit()' in src
+assert 'getSharedPreferences' not in src
 assert 'awaitDeleteTask(taskId, cookie, agent, cancelled)' in src
 assert 'QuarkTransferState.FAILED ->' in src
 assert 'QuarkTransferState.PENDING, QuarkTransferState.RUNNING ->' in src
@@ -30,18 +29,12 @@ assert src.count('requestMethod = "POST"') == 1
 assert 'fun task(taskId: String, cookie: String?, ua: String?): QuarkTransferTask' in tasks
 assert '2 -> QuarkTransferState.DONE' in tasks
 assert '3 -> QuarkTransferState.FAILED' in tasks
-# Old M6-81 records have no task_id. Never repeat POST or clear merely on DONE.
-assert 'record.optString("task_id").takeIf' in src
-assert 'val taskState = taskId?.let {' in src
-assert 'awaitDeleteTask(it, cookie, agent, { false })' in src
-assert 'val absent = current.entries.none { it.fid == fid } &&' in src
-assert 'readAll(parent, cookie, agent).none { it.fid == fid }' in src
-assert 'need(absent, when (taskState)' in src
-assert 'prefs(ctx).edit().remove(PENDING).commit()' in src
-assert 'QuarkMediaEmptyFolderCleaner.recover(' in ui
+assert 'absence(folder.fid, folder.parentFid, cookie, agent)' in src
+assert 'readAll(parent, cookie, agent)' in src
+assert 'QuarkMediaEmptyFolderCleaner.recover(' not in ui
 # Media screen is not invalidated until the network response; then scan again.
 proc=ui.split('private fun executeEmptyFolderCleanup(',1)[1].split(
-     'private fun recoverEmptyFolderCleanup()',1)[0]
+     'private fun previewAutoMovies(',1)[0]
 assert proc.count('invalidateAfterCloudAction()') == 1
 assert proc.index('val outcome = QuarkMediaEmptyFolderCleaner.clean(') < proc.index(
        'invalidateAfterCloudAction()') < proc.index('scanner.scanActiveArea()')

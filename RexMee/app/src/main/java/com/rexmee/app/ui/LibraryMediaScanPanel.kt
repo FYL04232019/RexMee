@@ -586,22 +586,11 @@ internal class LibraryMediaScanPanel(
     }
 
     private fun rowStatus(item: ScannedCloudItem): String {
+        val info = try { LibraryResourcePolicy.inspect(activity.applicationContext, item) }
+            catch (e: LibraryCareBlocked) { return "上架状态待核对 · " + e.detail }
+        if (info.state != LibraryCareState.NORMAL) return info.reason
         if (item.folder) return "文件夹"
-        if (item.area == "Library") {
-            return try {
-                when (LibraryResourcePolicy.inspect(activity.applicationContext, item).state) {
-                    LibraryCareState.NORMAL -> "普通"
-                    LibraryCareState.PROTECTED -> "保全"
-                    LibraryCareState.RESTRICTED -> "受限"
-                }
-            } catch (e: LibraryCareBlocked) {
-                // A local publication-policy inconsistency is independent of
-                // the explicitly requested, read-only media plugin operation.
-                "上架状态待核对 · " + e.detail.take(60)
-            } catch (_: Exception) {
-                "本地上架状态无法确认"
-            }
-        }
+        if (item.area == "Library") return "普通"
         if (!MediaDirectoryRules.video(item.name)) return "其他文件"
         if (item.path in problemPaths) return "待核对"
         val parent = MediaDirectoryRules.parentPath(item.path)

@@ -11,7 +11,6 @@ wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 auth=(ui/"SourceAuthDialog.kt").read_text()
 workflow=(r.parent/".github/workflows/build.yml").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
-
 # All app-owned centered alerts share one builder without overriding caller's
 # OnShowListener (credential validation) or explicit confirmation callbacks.
 assert "class RexMeeAlertBuilder" in builder
@@ -27,7 +26,6 @@ assert "dialog.isShowing" in dialog
 assert "addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))" in dialog
 assert "setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)" in dialog
 assert "contentBottom + if (keyboard) 0 else bars.bottom" in dialog
-
 files=list(ui.glob("*.kt"))
 assert len(files) >= 25
 for p in files:
@@ -37,7 +35,6 @@ for p in files:
     assert "android.app.AlertDialog.Builder(" not in content,p.name
 assert sum(p.read_text().count("RexMeeAlertBuilder(") for p in files
            if p.name != "RexMeeAlertBuilder.kt") >= 57
-
 # UI copy is functional data, controls, outcomes, validation and errors only.
 # No tutorial paragraphs or detached guidance cards may re-enter app pages.
 ui_source="\n".join(p.read_text() for p in files)
@@ -69,17 +66,15 @@ for forbidden in (
 assert 'setTitle("预览审核")' in wb
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")' in wb
 assert "showScrapeReview(preview.copy(items = approvedItems), token," in wb
-assert "hasPending()" in wb
+assert "hasPending()" not in wb
 assert "candidatePosterRows.addRow(body, movie, item.year," in wb
 assert "sourcePath = item.source.path" in wb
-
 # The official website WebView must keep its high, keyboard-adaptive dialog.
 assert "RexMeeDialogs.showBottomForm(activity, dialog, content)" in auth
 assert "SOFT_INPUT_ADJUST_RESIZE" in auth
 assert "setAcceptThirdPartyCookies(site, false)" in auth
 assert "handler.cancel()" in auth
 assert "site.loadUrl(target)" in auth
-
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle

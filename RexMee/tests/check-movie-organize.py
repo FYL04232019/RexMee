@@ -18,11 +18,11 @@ returnui = (app/'ui/MediaReturnPanel.kt').read_text()
 build = (root/'app/build.gradle.kts').read_text()
 wf = (root.parent/'.github/workflows/build.yml').read_text()
 for s in [
-    'fun prepare(', 'fun execute(', 'fun reconcile(', 'fun readyForPublication(',
+    'fun prepare(', 'fun execute(', 'fun readyForPublication(',
     'snapshot.coversOperation(source, mediaParent)',
     'LibraryResourcePolicy.requireRenameSafe(ctx, source)',
     'QuarkDualLibraryScanner.scanPaths(', 'actual.media.rootFid',
-    'QuarkMoveGate.monitor', 'putString(PENDING, record.toString()).commit()',
+    'QuarkMoveGate.monitor', 'verify(ctx, record, cookie, ua)',
     'sendOnce', # deliberately not in production, exact one POST in post()
 ]:
     if s == 'sendOnce': continue
@@ -31,7 +31,7 @@ for s in [
     'fun categoryParent(', 'MediaDirectoryRules.collectionRoot(parent.path', 'fun post(', 'requestMethod = "POST"',
     'fun verify(', 'matchingSource(actual, source)',
     'migrateVerifiedRename(', 'same FID', 'type == "mkdir" || type == "rename"',
-    'return verify(ctx, record, cookie, ua)',
+    'val outcome = verify(ctx, record, cookie, ua)',
     'check(checked.operation == operation',
     'if (operation == "mkdir")', 'else "',
 ]:
@@ -45,15 +45,15 @@ for forbidden in ['/file/delete', '/file/copy', '/file/move',
 assert 'internal fun englishTitle(' in planning
 assert 'fun migrateVerifiedRename(' in store and 'prefs.edit().putString(key(before)' in store
 assert 'fun requireRenameSafe(' in policy
-assert 'contains(POLICY + file.fid)' in policy and 'contains("returned:" + file.fid)' in policy
+assert 'contains(POLICY + file.fid)' not in policy and 'contains("returned:" + file.fid)' not in policy
 assert 'QuarkMovieOrganizer.readyForPublication(ctx, draft)' in (app/'core/extensions/MediaOrganizerRules.kt').read_text()
 assert 'QuarkMovieOrganizer.readyForPublication(activity.applicationContext, draft)' in ui
 for text in [publisher, returner, moveprobe, testprobe, policy]:
-    assert 'QuarkMovieOrganizer.hasPending(ctx)' in text
+    assert 'QuarkMovieOrganizer.hasPending(ctx)' not in text
 for text in [careui, returnui]:
-    assert 'QuarkMovieOrganizer.hasPending(activity.applicationContext)' in text
-for s in ['confirmOrganize()', 'submitOrganize(', 'reconcileOrganize()',
-          'QuarkMovieOrganizer.execute(', 'QuarkMovieOrganizer.reconcile(',
+    assert 'QuarkMovieOrganizer.hasPending(activity.applicationContext)' not in text
+for s in ['confirmOrganize()', 'submitOrganize(',
+          'QuarkMovieOrganizer.execute(',
           'setPositiveButton("确认执行当前一步")', 'currentOrganize()',
           '"创建作品目录"', '"规范文件名"']:
     assert s in ui, s
