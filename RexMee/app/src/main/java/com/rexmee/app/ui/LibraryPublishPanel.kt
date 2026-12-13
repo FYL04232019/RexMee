@@ -210,8 +210,9 @@ internal class LibraryPublishPanel(
         val ticket = ++generation
         setWriteBusy(true)
         val (cookie, ua) = session()
-        val optional = if (kind == PublishMediaType.MOVIE &&
-            QuarkMovieOrganizer.categoryParent(candidate)) {
+        val formalTarget = kind == PublishMediaType.MOVIE &&
+            QuarkMovieOrganizer.categoryParent(candidate)
+        val optional = if (formalTarget) {
             val binding = LibraryMovieBindingStore(activity.applicationContext).read(file)
             val title = binding?.let { MediaOrganizePlan.englishTitle(it, file) }
             val path = if (binding != null && title != null) runCatching {
@@ -222,7 +223,11 @@ internal class LibraryPublishPanel(
         } else emptySet()
         Thread {
             val result = runCatching {
-                QuarkDualLibraryScanner.scanOperation(file, candidate, optional, cookie, ua)
+                if (formalTarget)
+                    QuarkDualLibraryScanner.scanOperation(file, candidate, optional, cookie, ua)
+                else mediaOrganizer.readScope(file, candidate, kind, cookie, ua) {
+                    disposed || generation != ticket
+                }
             }
             activity.runOnUiThread {
                 if (disposed || generation != ticket || activity.isFinishing ||

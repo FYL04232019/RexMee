@@ -5,13 +5,15 @@ import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.LibraryPublishDraft
 import com.rexmee.app.core.LibraryPublishResult
 import com.rexmee.app.core.PublishMediaType
+import com.rexmee.app.core.QuarkDrivePage
 import com.rexmee.app.core.ScannedCloudItem
 import com.rexmee.app.core.extensions.MediaOrganizerRules
 import com.rexmee.app.storage.ExtensionPackageStore
 
 internal class MediaOrganizerProvider(
     private val store: ExtensionPackageStore,
-    private val dispatcher: HostCapabilityDispatcher
+    private val dispatcher: HostCapabilityDispatcher,
+    private val readFolder: (String, Int, String?, String?) -> QuarkDrivePage
 ) {
     private val publication = HostCapabilityRequest(
         capability = UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY),
@@ -43,6 +45,19 @@ internal class MediaOrganizerProvider(
             dispatcher.complete(ticket, rules)
             val accepts: (String) -> Boolean = { path -> rules.acceptsDestination(type, path) }
             accepts
+        } finally {
+            dispatcher.cancel(ticket)
+        }
+    }
+
+    fun readScope(source: ScannedCloudItem, target: ScannedCloudItem, type: PublishMediaType,
+                  cookie: String?, ua: String?, cancelled: () -> Boolean): DualScanResult {
+        val ticket = dispatcher.begin(publication)
+        return try {
+            val rules = store.publicationRules(requireNotNull(ticket.packageEvidence))
+            val result = rules.readScope(source, target, type, cookie, ua,
+                { cancelled() || !dispatcher.isCurrent(ticket) }, readFolder)
+            dispatcher.complete(ticket, result)
         } finally {
             dispatcher.cancel(ticket)
         }

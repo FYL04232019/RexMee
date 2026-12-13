@@ -4298,7 +4298,7 @@ class MainActivity : Activity() {
         val catalog by lazy { runCatching { readTrustedPluginCatalog() } }
         workbench = OrganizeWorkbenchPanel(this, palette,
             mediaOrganizer = com.rexmee.app.core.plugins.MediaOrganizerProvider(
-                extensionPackageStore, capabilityDispatcher),
+                extensionPackageStore, capabilityDispatcher, currentDrive.readFolder),
             readFolder = currentDrive.readFolder,
             onSuggestFilename = { name ->
                 filenameSuggestions.suggest(name, catalog.getOrThrow())

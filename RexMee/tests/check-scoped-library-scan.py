@@ -39,6 +39,9 @@ assert "snapshot.coversOperation(source, target)" in pub
 assert "snapshot.coversOperation(source, target)" in ret
 assert "QuarkDualLibraryScanner.scanOperation(file, candidate" in retui
 assert "QuarkDualLibraryScanner.scanOperation(file, candidate" in pubui
+assert "else mediaOrganizer.readScope(file, candidate" in pubui
+assert "QuarkDualLibraryScanner.scanPaths(sourceArea" in pub
+assert "QuarkDualLibraryScanner.scanPaths(targetArea, setOf(target.path), emptySet()," in pub
 assert "operationScoped: Boolean = false" in scanner
 assert "if (!operationScoped" in scanner
 assert "movieMatch.selectSource(item)" in pubui

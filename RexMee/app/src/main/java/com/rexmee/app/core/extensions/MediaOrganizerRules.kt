@@ -10,6 +10,8 @@ import com.rexmee.app.core.LibraryResourcePolicy
 import com.rexmee.app.core.MediaNaming
 import com.rexmee.app.core.PublishFolder
 import com.rexmee.app.core.QuarkDriveBrowser
+import com.rexmee.app.core.QuarkDrivePage
+import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.QuarkFileMove
 import com.rexmee.app.core.QuarkLibraryPublisher
 import com.rexmee.app.core.QuarkMoveProbe
@@ -64,6 +66,20 @@ internal class MediaOrganizerRules private constructor(
         }
         route.reverse()
         return listOf(PublishFolder(root, area.name)) + route
+    }
+
+    fun readScope(source: ScannedCloudItem, target: ScannedCloudItem, type: PublishMediaType,
+                  cookie: String?, ua: String?, cancelled: () -> Boolean,
+                  reader: (String, Int, String?, String?) -> QuarkDrivePage): DualScanResult {
+        need(source.area == sourceArea && !source.folder &&
+            target.area == targetArea && target.folder && acceptsDestination(type, target.path),
+            "上架只读取选中文件和现有目标目录")
+        val from = QuarkDualLibraryScanner.scanPaths(sourceArea,
+            setOf(MediaDirectoryRules.parentPath(source.path)), emptySet(),
+            cookie, ua, cancelled, reader)
+        val to = QuarkDualLibraryScanner.scanPaths(targetArea, setOf(target.path), emptySet(),
+            cookie, ua, cancelled, reader)
+        return DualScanResult(from, to, operationScoped = from.complete && to.complete)
     }
 
     /** All selected IDs must belong to the same COMPLETE scanner snapshot. */
