@@ -1678,7 +1678,6 @@ internal class OrganizeWorkbenchPanel(
             if (blocker != null) {
                 RexMeeAlertBuilder(activity).setTitle("暂时无法上架")
                     .setMessage(blocker)
-                    .setPositiveButton("知道了", null)
                     .show()
                 return
             }
