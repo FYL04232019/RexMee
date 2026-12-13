@@ -37,7 +37,8 @@ internal data class MediaAutoPreview(
     val skipped: List<String>,
     val inspected: Int,
     val truncated: Boolean,
-    val reviews: List<MediaAutoReview> = emptyList()
+    val reviews: List<MediaAutoReview> = emptyList(),
+    val publication: com.rexmee.app.core.extensions.PublicationReview? = null
 )
 internal data class MediaAutoOutcome(
     val finished: Int,
@@ -132,7 +133,7 @@ internal object MediaAutoOrganize {
                 continue
             }
             // Companion inventory is descriptive, never a TMDB matching precondition.
-            val bound: MediaMovieMatch? = if (!publishing) bindings.read(file) else
+            val bound: MediaMovieMatch? = bindings.read(file) ?: if (!publishing) null else
                 com.rexmee.app.storage.LibraryMovieBindingStore(ctx).read(file)?.let {
                     MediaMovieMatch(it.id, it.title, it.originalTitle, it.year.toInt(),
                         it.originalTitle.ifBlank { it.title }, "original")

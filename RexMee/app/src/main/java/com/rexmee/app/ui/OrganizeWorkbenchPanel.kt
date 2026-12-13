@@ -1555,14 +1555,12 @@ internal class OrganizeWorkbenchPanel(
                         try {
                             val review = publication?.getOrThrow()
                             check(publicationError == null)
-                            val approved = preview.copy(items = includedItems().map { item ->
+                            startAutoMovies(preview.copy(items = includedItems().map { item ->
                                 val picker = artworkPickers[item.source.fid]
                                 item.copy(selectedPosterUrl = picker?.selectedPosterUrl(),
                                     selectedBackdropUrl = picker?.selectedBackdropUrl(),
                                     gallery = picker?.candidateGallery ?: item.gallery)
-                            })
-                            if (review == null) startAutoMovies(approved)
-                            else executeReviewedMovies(approved, review)
+                            }, publication = review))
                         } catch (e: Exception) {
                             android.util.Log.e("RexMeeOrganize",
                                 "M6-87 confirmed review action failed", e)
@@ -1611,10 +1609,7 @@ internal class OrganizeWorkbenchPanel(
     }
 
     private fun startAutoMovies(preview: MediaAutoPreview) {
-        executeReviewedMovies(preview, null)
-    }
-
-    private fun executeReviewedMovies(preview: MediaAutoPreview, review: PublicationReview?) {
+        val review = preview.publication
         val area = if (review == null) "Media" else "Library"
         if (review != null && (selected != review.source || preview.items.singleOrNull()?.source != selected)) return
         if (!guardIdle() || atHome || activeArea != area ||
