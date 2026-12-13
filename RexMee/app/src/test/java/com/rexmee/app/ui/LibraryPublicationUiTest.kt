@@ -243,7 +243,7 @@ class LibraryPublicationUiTest {
             panel.view.tree().first { it.contentDescription == area + "，进入资源库" }.performClick()
             fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
             await { control() != null && !panel.isRunning() }
-            (control()!!.parent as View).performLongClick()
+            control()!!.performClick()
             panel.selectedActions().single { it.label == "保全／限制" }.run()
             panel.view.tree().filterIsInstance<TextView>().first { it.text.toString() == "设置或解除标记" }.performClick()
             (contents().filterIsInstance<TextView>().first { it.text.toString() == "保全" }.parent as View).performClick()
@@ -263,6 +263,11 @@ class LibraryPublicationUiTest {
             files.removeAll { it.fid == "conflict" }
             assertTrue(applyMark(changed, LibraryCareState.NORMAL).contains("已回读核实"))
             assertEquals(listOf(marked, name), writes)
+            assertTrue(applyMark(item, LibraryCareState.RESTRICTED).contains("已回读核实"))
+            val restricted = "[受限] " + name
+            assertTrue(applyMark(item.copy(name = restricted, path = "/$area/$restricted"),
+                LibraryCareState.NORMAL).contains("已回读核实"))
+            assertEquals(listOf(marked, name, restricted, name), writes)
             assertFalse(QuarkMoveGate.active)
             assertFalse(ctx.getSharedPreferences("rexmee_quark_publication_v1", 0).contains("pending"))
             return

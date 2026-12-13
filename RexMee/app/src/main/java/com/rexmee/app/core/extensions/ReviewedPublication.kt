@@ -40,6 +40,7 @@ internal typealias PublicationConflicts =
 internal fun MediaOrganizerRules.reviewMovie(item: MediaAutoItem, library: ScannedArea,
     media: ScannedArea, organizerEpoch: Long, driveEpoch: Long): PublicationReview {
     val source = item.source
+    guardPath(source.path)
     require(library.complete && library.readable(source) && source.area == sourceArea &&
         !source.folder && source.name.substringAfterLast('.').lowercase() in extensions) {
         "Library 来源已变化或上架插件不支持该格式"
@@ -50,6 +51,7 @@ internal fun MediaOrganizerRules.reviewMovie(item: MediaAutoItem, library: Scann
     val naming = requireNotNull(item.approvedNaming)
     MediaScrapeNaming.requireCurrent(naming)
     val path = parent.path + "/" + naming.folder
+    guardPath(path)
     require(acceptsDestination(PublishMediaType.MOVIE, path) &&
         naming.originalFilename == source.name && naming.metadataId == item.tmdbId) {
         "Media Organizer 无法确认命名插件给出的电影目标 $path"

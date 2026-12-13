@@ -17,7 +17,7 @@ assert 'verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID' in store
 assert 'pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER' in store
 for token in ['fun effective(', 'prefix.key.ordinal >= result.state.ordinal', 'fun markedName(',
               'guardPath(draft.source.path)', 'guardPath(draft.target.path)', 'if (arrived(rows))',
-              'rows.none { it.name.equals(name, true) }', 'if (arrived(read()))']:
+              'rows.none { it.name.equals(name, true) }', 'if (arrived(observed))']:
     assert token in rules, token
 assert rules.index('if (!confirmed) return summary') < rules.index('QuarkMovieOrganizer.renameOne(')
 assert rules.count('QuarkMovieOrganizer.renameOne(') == 1

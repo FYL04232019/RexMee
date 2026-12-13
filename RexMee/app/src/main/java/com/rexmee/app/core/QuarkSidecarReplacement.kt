@@ -16,8 +16,7 @@ import javax.net.ssl.HttpsURLConnection
  * non-overwriting: stage the chosen image, GET-verify, delete the exact old
  * FID once, then rename the staged FID to exactly the old filename.
  *
- * No retained backup/copy. Every destructive POST has a persisted phase;
- * ambiguous outcomes are GET-only until the user explicitly resumes.
+ * No retained backup or local journal. A lost response triggers observation only.
  */
 internal object QuarkSidecarReplacement {
     private const val HOST = "drive-pc.quark.cn"
@@ -272,6 +271,8 @@ internal object QuarkSidecarReplacement {
             if (stage == "staged") {
                 check(find(area, record, staged = true) != null) { "新图片尚未核实" }
                 check(find(area, record, staged = false) != null) { "原图片 FID 已变化" }
+                check(area.entries.count { it.parentFid == record.getString("parent") &&
+                    it.name.equals(record.getString("oldName"), true) } == 1) { "原图存在同名冲突" }
                 save(ctx, record, "deleting_old")
                 val id = postOnce("delete", JSONObject().put("action_type", 2)
                     .put("filelist", JSONArray().put(record.getString("oldFid")))
@@ -288,7 +289,7 @@ internal object QuarkSidecarReplacement {
                 area = snapshot(record, cookie, agent)
                 checkArea(area, record)
                 check(find(area, record, staged = true) != null) { "新图片身份变化" }
-                check(area.entries.none { !it.folder &&
+                check(area.entries.none {
                     it.parentFid == record.getString("parent") &&
                     it.name.equals(record.getString("oldName"), true) }) {
                     "同名文件已出现，请重新核对"
@@ -324,14 +325,28 @@ internal object QuarkSidecarReplacement {
         } catch (e: Exception) {
             RexMeeDiagnostics.record("sidecar-replace", "pending",
                 "reason=" + e.javaClass.simpleName)
-            return ScrapeUploadResult(false, "洗版状态仍待核实：" +
-                (e.message ?: "网盘响应不确定") + "；不会重复写入")
+            val cloud = runCatching {
+                snapshot(record, cookie, agent).also { checkArea(it, record) }
+            }.getOrNull()
+            if (cloud != null && findFinal(cloud, record))
+                return ScrapeUploadResult(true, "已回读核实新图片：" + record.getString("oldName"))
+            val evidence = when {
+                cloud == null -> "未能读取作品目录"
+                find(cloud, record, false) != null -> "原图片仍在"
+                cloud.entries.any { it.fid == record.getString("oldFid") } -> "原图片位置或属性已变化"
+                else -> "作品目录中未见原图片"
+            }
+            val candidate = cloud?.let { find(it, record, true) }?.path
+            return ScrapeUploadResult(false, evidence + (candidate?.let { "；候选图：" + it } ?: "") +
+                "；洗版未完成，不会重复写入")
         }
     }
 
     private fun findFinal(area: ScannedArea, record: JSONObject): Boolean =
         area.rootFid == record.optString("root") &&
             area.entries.none { it.fid == record.optString("oldFid") } &&
+            area.entries.count { it.parentFid == record.optString("parent") &&
+                it.name.equals(record.optString("oldName"), true) } == 1 &&
             area.entries.count { !it.folder && it.fid == record.optString("newFid") &&
                 it.parentFid == record.optString("parent") &&
                 it.name == record.optString("oldName") &&

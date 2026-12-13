@@ -1796,7 +1796,7 @@ internal class OrganizeWorkbenchPanel(
 
     private fun showActivePanel(revealPublication: Boolean = false) {
         val publishing = !atHome && operation == Operation.PUBLISH
-        val selectedVisible = selected != null && 
+        val selectedVisible = selected != null &&
             operation != Operation.ROOTS && !publishing
         val inDetail = publishing || selected != null ||
             operation == Operation.ROOTS

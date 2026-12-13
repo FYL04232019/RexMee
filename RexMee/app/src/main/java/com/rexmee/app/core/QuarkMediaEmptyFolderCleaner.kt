@@ -306,7 +306,7 @@ internal object QuarkMediaEmptyFolderCleaner {
                               catch (_: Exception) { false }
                 if (!removed) throw Blocked(
                     (if (postError.isBlank()) "" else postError + "；") +
-                    "目录是否删除无法确认，已停止；请执行只读核实，禁止再次 POST")
+                    "目录是否删除无法确认，已停止；请刷新父目录，不要重复提交")
                 done++
             }
         } catch (e: Exception) {

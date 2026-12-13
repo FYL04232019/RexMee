@@ -125,6 +125,13 @@ internal object MediaAutoOrganize {
         for ((index, file) in limited.withIndex()) {
             if (cancelled()) break
             progress("准备整理计划 " + (index + 1) + "/" + limited.size + "：" + file.name)
+            if (!publishing) {
+                val blocked = LibraryResourcePolicy.publicationBlockReason(ctx, file)
+                if (blocked != null) {
+                    skipped.add(file.path + "：" + blocked)
+                    continue
+                }
+            }
             if (publishing) {
                 require(file.area == "Library" && media.readable(file) && file.path.startsWith("/Library/") &&
                     file.size != null && file.size >= 0 && file.path.split('/').none { it.startsWith("RexMee-") })

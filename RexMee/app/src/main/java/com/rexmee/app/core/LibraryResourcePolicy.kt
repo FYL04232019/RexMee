@@ -3,7 +3,6 @@ package com.rexmee.app.core
 import android.content.Context
 import com.rexmee.app.core.extensions.MediaOrganizerRules
 import com.rexmee.app.storage.ExtensionPackageStore
-import java.io.File
 
 enum class LibraryCareState { NORMAL, PROTECTED, RESTRICTED }
 data class LibraryCareInfo(val state: LibraryCareState, val reason: String)
@@ -12,6 +11,7 @@ internal class LibraryCareBlocked(val detail: String) : Exception(detail)
 /** Read the enabled signed recipe. Never infer permission from a stored file status. */
 internal object LibraryResourcePolicy {
     @Volatile var store: ExtensionPackageStore? = null
+    @Suppress("UNUSED_PARAMETER")
     fun rules(ctx: Context): MediaOrganizerRules = try {
         requireNotNull(store).markRules()
     } catch (_: Exception) {

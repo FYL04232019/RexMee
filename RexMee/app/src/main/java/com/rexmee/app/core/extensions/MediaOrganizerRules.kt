@@ -92,8 +92,12 @@ internal class MediaOrganizerRules private constructor(
             val summary = file.path + "\n→ " + target + "\n" + effective(target).reason
             if (!confirmed) return summary
             check(current()) { "授权已变化，请重新确认" }
-            runCatching { QuarkMovieOrganizer.renameOne(file.fid, name, cookie, agent) }
-            return if (arrived(read())) "已回读核实：" + target + "\n" + effective(target).reason
+            try { QuarkMovieOrganizer.renameOne(file.fid, name, cookie, agent) }
+            catch (_: Exception) { /* Read back the exact FID even after losing the response. */ }
+            val observed = try { read() } catch (_: Exception) {
+                return "改名结果未核实，请刷新父目录，不要重复提交：" + parent
+            }
+            return if (arrived(observed)) "已回读核实：" + target + "\n" + effective(target).reason
                 else "改名未核实，请刷新父目录，不要重复提交"
         } finally { synchronized(gate.monitor) { gate.active = false } }
     }

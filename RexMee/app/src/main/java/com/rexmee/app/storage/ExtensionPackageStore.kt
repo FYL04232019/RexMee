@@ -514,11 +514,21 @@ class ExtensionPackageStore(
         return OrganizeConflictRules.evaluate(rules, targets, inventory)
     }
 
+    private var verifiedMarks: MediaOrganizerRules? = null
     @Synchronized internal fun markRules(): MediaOrganizerRules {
+        val id = MediaOrganizerRules.PLUGIN_ID
+        val state = requireNotNull(readState(id))
+        require(state.enabled && state.publisherTrusted && state.fingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER)
+        verifiedMarks?.takeIf { it.packageHash == state.active }?.let { rules ->
+            val file = objectFile(id, state.active)
+            require(file.isFile && file.length() in 1..ExtensionPackageInspector.MAX_PACKAGE_BYTES.toLong())
+            require(ExtensionPackageInspector.sha256(file.readBytes()) == state.active)
+            return rules
+        }
         val (pkg, json) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
             "organize.name.mark", "markCloudName")
         require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER)
-        return MediaOrganizerRules.parse(json, pkg.packageSha256)
+        return MediaOrganizerRules.parse(json, pkg.packageSha256).also { verifiedMarks = it }
     }
 
     @Synchronized internal fun publicationRules(packageHash: String): MediaOrganizerRules {
