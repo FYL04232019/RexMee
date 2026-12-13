@@ -36,7 +36,9 @@ for text in [
     assert text in main,text
 assert 'setText("✓")' not in scan+main
 assert 'text = "✓"' not in scan+main
-assert 'row.setOnLongClickListener' not in scan
+assert scan.count("row.setOnLongClickListener") == 1
+assert "if (workbenchMode && MediaDirectoryRules.video(item.name))" in scan
+assert 'RexMeeDialogs.Action("上架") { onLibraryPublish(item) }' in scan
 assert 'ms_more_horiz' not in scan
 assert 'setOnClickListener { action.run() }' in main
 assert 'fun selectedActions(): List<SelectionAction>' in wb

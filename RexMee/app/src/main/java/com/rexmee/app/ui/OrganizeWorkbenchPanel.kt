@@ -802,8 +802,12 @@ internal class OrganizeWorkbenchPanel(
      * Start from a complete Media scan. The preview only looks up TMDB metadata;
      * the single approval dialog enumerates every eligible FID/title/target.
      */
-    private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null,
-                                  publishing: Boolean = false) {
+    private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null) {
+        if (!guardIdle() || atHome || activeArea != "Media") return
+        previewMovies(selectedTargets, publishing = false)
+    }
+
+    private fun previewMovies(selectedTargets: List<ScannedCloudItem>?, publishing: Boolean) {
         val area = if (publishing) "Library" else "Media"
         if (!guardIdle() || atHome || activeArea != area) return
         if (publishing && (selected == null || selectedTargets?.singleOrNull() != selected)) return
@@ -995,7 +999,8 @@ internal class OrganizeWorkbenchPanel(
         if (preview.items.isNotEmpty() || preview.reviews.isNotEmpty()) {
             // Use an explicit click listener so invalid/unselected IDs cannot
             // dismiss the review dialog or start a partial cloud batch.
-            dialog.setButton(AlertDialog.BUTTON_POSITIVE, if (publishing) "查看上架预览" else "确认") { _, _ -> }
+            if (publishing) dialog.setButton(AlertDialog.BUTTON_POSITIVE, "查看上架预览") { _, _ -> }
+            else dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认") { _, _ -> }
             dialog.setOnShowListener {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
                     if (!valid()) return@setOnClickListener
@@ -1550,12 +1555,14 @@ internal class OrganizeWorkbenchPanel(
                         try {
                             val review = publication?.getOrThrow()
                             check(publicationError == null)
-                            startAutoMovies(preview.copy(items = includedItems().map { item ->
+                            val approved = preview.copy(items = includedItems().map { item ->
                                 val picker = artworkPickers[item.source.fid]
                                 item.copy(selectedPosterUrl = picker?.selectedPosterUrl(),
                                     selectedBackdropUrl = picker?.selectedBackdropUrl(),
                                     gallery = picker?.candidateGallery ?: item.gallery)
-                            }), review)
+                            })
+                            if (review == null) startAutoMovies(approved)
+                            else executeReviewedMovies(approved, review)
                         } catch (e: Exception) {
                             android.util.Log.e("RexMeeOrganize",
                                 "M6-87 confirmed review action failed", e)
@@ -1603,7 +1610,11 @@ internal class OrganizeWorkbenchPanel(
         }.start()
     }
 
-    private fun startAutoMovies(preview: MediaAutoPreview, review: PublicationReview? = null) {
+    private fun startAutoMovies(preview: MediaAutoPreview) {
+        executeReviewedMovies(preview, null)
+    }
+
+    private fun executeReviewedMovies(preview: MediaAutoPreview, review: PublicationReview?) {
         val area = if (review == null) "Media" else "Library"
         if (review != null && (selected != review.source || preview.items.singleOrNull()?.source != selected)) return
         if (!guardIdle() || atHome || activeArea != area ||
@@ -1708,7 +1719,7 @@ internal class OrganizeWorkbenchPanel(
                 return
             }
             if (file != null && com.rexmee.app.core.MediaNaming.episodeIdentity(file.name) == null) {
-                previewAutoMovies(listOf(file), publishing = true)
+                previewMovies(listOf(file), publishing = true)
                 return
             }
         }
