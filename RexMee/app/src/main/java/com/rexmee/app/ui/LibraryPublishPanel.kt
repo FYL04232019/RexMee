@@ -95,6 +95,7 @@ internal class LibraryPublishPanel(
     init {
         view.addView(ui.subheading("单资源上架 · Library → Media"))
         view.addView(sourceText)
+        view.addView(publicationStatus.apply { setPadding(0, dp(8), 0, dp(4)) })
         view.addView(workflowBody)
         workflowBody.addView(movieMatch.view, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(10); bottomMargin = dp(10)
@@ -115,7 +116,6 @@ internal class LibraryPublishPanel(
         view.addView(organizeRecovery, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8); bottomMargin = dp(12)
         })
-        workflowBody.addView(publicationStatus, LinearLayout.LayoutParams(-1, -2))
         workflowBody.addView(approved, LinearLayout.LayoutParams(-1, -2))
         workflowBody.addView(publishButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(10)
@@ -161,11 +161,7 @@ internal class LibraryPublishPanel(
         target = null
         category = null
         approved.isChecked = false
-        status.text = if (!LibraryResourcePolicy.canPublish(activity.applicationContext, item))
-            "文件受保全、受限或记录异常拦截；禁止上架，但可检查 TMDB 元数据。"
-        else if (snapshot.jointlyScanned)
-            "已选择来源。请核对分类和现有 Media 目录。"
-        else "已选择 Library 文件。确认分类后按目录选择 Media 目标。 "
+        status.text = ""
         refresh()
     }
 
@@ -271,12 +267,7 @@ internal class LibraryPublishPanel(
     fun refreshLibraryPolicy() {
         if (disposed || busy) return
         approved.isChecked = false
-        val item = source
-        if (item != null) {
-            status.text = if (LibraryResourcePolicy.canPublish(activity.applicationContext, item))
-                "当前 Library 状态允许继续人工上架审核。请重新确认发布资格。"
-            else "该资源受到保全、受限或状态异常拦截；不能进行上架 Move。"
-        }
+        status.text = ""
         refresh()
     }
 
@@ -312,9 +303,14 @@ internal class LibraryPublishPanel(
             View.VISIBLE else View.GONE
         approved.visibility = if (t == null) View.GONE else View.VISIBLE
         publishButton.visibility = approved.visibility
-        val publicationProblem = if (t == null) null else mediaOrganizer.unavailableReason()
-        publicationStatus.text = publicationProblem.orEmpty()
-        publicationStatus.visibility = if (publicationProblem == null) View.GONE else View.VISIBLE
+        val publicationProblem = s?.let { file ->
+            listOfNotNull(
+                mediaOrganizer.unavailableReason(),
+                LibraryResourcePolicy.publicationBlockReason(activity.applicationContext, file)
+            ).joinToString("\n")
+        }.orEmpty()
+        publicationStatus.text = publicationProblem
+        publicationStatus.visibility = if (publicationProblem.isEmpty()) View.GONE else View.VISIBLE
         namingText.text = if (s == null || kind == null) "命名建议：等待选择"
         else when (kind) {
             PublishMediaType.MOVIE -> movieMatch.previewFor(s) ?: MediaNaming.movieIdentity(s.name)?.let {
@@ -359,7 +355,7 @@ internal class LibraryPublishPanel(
         organizeRecovery.isEnabled = !disposed && !busy && pending
         typeButton.isEnabled = !disposed && !busy && s != null
         targetButton.isEnabled = !disposed && !busy && s != null && kind != null
-        publishButton.isEnabled = !disposed && !busy && approved.isChecked && publicationProblem == null &&
+        publishButton.isEnabled = !disposed && !busy && approved.isChecked && publicationProblem.isEmpty() &&
             currentDraft()?.let {
                 QuarkMovieOrganizer.readyForPublication(activity.applicationContext, it)
             } == true &&
@@ -464,6 +460,13 @@ internal class LibraryPublishPanel(
 
     private fun confirm() {
         if (disposed || busy || !approved.isChecked) return
+        val file = source ?: return
+        val blocker = mediaOrganizer.unavailableReason()
+            ?: LibraryResourcePolicy.publicationBlockReason(activity.applicationContext, file)
+        if (blocker != null) {
+            refresh()
+            return
+        }
         val draft = currentDraft() ?: run {
             status.text = "文件名、类型或目标路径不符合本版条件，请重新检查"
             return
@@ -472,10 +475,13 @@ internal class LibraryPublishPanel(
             QuarkMoveProbe.hasPending(activity) ||
             QuarkOrganizeProbe.hasPending(activity) ||
             QuarkMovieOrganizer.hasPending(activity) ||
-            QuarkMediaMaintainer.hasPending(activity) ||
-            !QuarkMovieOrganizer.readyForPublication(activity, draft) ||
-            !LibraryResourcePolicy.canPublish(activity.applicationContext, draft.source)) {
+            QuarkMediaMaintainer.hasPending(activity)) {
             status.text = "存在未决操作，不能重复上架"
+            refresh()
+            return
+        }
+        if (!QuarkMovieOrganizer.readyForPublication(activity, draft)) {
+            status.text = "请先完成电影的 TMDB 绑定、规范命名和作品目录核对。"
             refresh()
             return
         }
