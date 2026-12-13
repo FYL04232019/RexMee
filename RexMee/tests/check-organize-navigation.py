@@ -70,7 +70,7 @@ for src in (maint,pub,ret):
     assert 'onCloudMutation()' in src
 assert 'QuarkMediaMaintainer.executeMovie(' in maint
 assert 'QuarkMovieOrganizer.execute(' in pub
-assert 'QuarkLibraryPublisher.execute(' in pub
+assert 'mediaOrganizer.execute(' in pub
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'LibraryResourcePolicy.change(' in care
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

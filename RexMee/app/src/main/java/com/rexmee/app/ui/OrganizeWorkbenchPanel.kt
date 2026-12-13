@@ -75,6 +75,7 @@ internal class OrganizeWorkbenchPanel(
     private val onSuggestFilename: (String) -> FilenameAnalysis,
     private val onCheckConflicts: (List<OrganizeConflictTarget>, ScannedArea) ->
         List<OrganizeConflictStatus>?,
+    private val mediaOrganizer: com.rexmee.app.core.plugins.MediaOrganizerProvider,
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private val ui = HubWidgets(activity, colors)
@@ -110,6 +111,7 @@ internal class OrganizeWorkbenchPanel(
         embedded = true, onBusyChanged = readBusySink(),
         onAnalyzeFilename = onSuggestFilename)
     private val publisher = LibraryPublishPanel(activity, ui, colors,
+        mediaOrganizer = mediaOrganizer,
         onCloudMutation = { invalidateAfterCloudAction() },
         onBusyChanged = readBusySink())
     private val returner = MediaReturnPanel(activity, ui, colors,

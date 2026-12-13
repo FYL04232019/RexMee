@@ -3,7 +3,7 @@ package com.rexmee.app.core
 import java.net.URI
 
 /** Data-only drive manifest. Login, directory listing and cloud search are declared separately. */
-enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST, CLOUD_SEARCH, SHARE_TRANSFER }
+enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST, CLOUD_SEARCH, SHARE_TRANSFER, FILE_MOVE }
 
 data class DrivePluginSpec(
     val id: String,
@@ -33,7 +33,9 @@ data class DrivePluginSpec(
             require(id == "quark" && baseUrl == "https://pan.quark.cn/" &&
                 folderPageSize in 1..50 && (searchPageSize == null || searchPageSize in 1..50) &&
                 (capabilities == expected || searchPageSize != null &&
-                    capabilities == expected + DrivePluginCapability.SHARE_TRANSFER)) {
+                    (capabilities == expected + DrivePluginCapability.SHARE_TRANSFER ||
+                    capabilities == expected + setOf(DrivePluginCapability.SHARE_TRANSFER,
+                        DrivePluginCapability.FILE_MOVE)))) {
                 "网盘目录规则不受支持"
             }
         }
@@ -41,12 +43,16 @@ data class DrivePluginSpec(
     fun versionNumbers() = version.split('.').map { it.toInt() }
     fun sameIdentity(other: DrivePluginSpec) = id == other.id && baseUrl == other.baseUrl && capabilities == other.capabilities
 
-    /** The official catalog may migrate the existing Quark provider to its share capability. */
+    /** Official Quark updates can add sharing and moving while retaining its installed identity. */
     fun canReplace(other: DrivePluginSpec): Boolean = sameIdentity(other) ||
         id == "quark" && other.id == id && baseUrl == other.baseUrl &&
         searchPageSize != null && other.searchPageSize != null &&
-        capabilities.minus(DrivePluginCapability.SHARE_TRANSFER) ==
-            other.capabilities.minus(DrivePluginCapability.SHARE_TRANSFER)
+        capabilities.minus(upgradableCapabilities) == other.capabilities.minus(upgradableCapabilities)
+
+    private companion object {
+        val upgradableCapabilities =
+            setOf(DrivePluginCapability.SHARE_TRANSFER, DrivePluginCapability.FILE_MOVE)
+    }
 }
 
 /** User-reported website usability; not a server authentication proof. */

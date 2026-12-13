@@ -66,14 +66,20 @@ def build() -> bytes:
                             for item in manifest["capabilities"]]
             declared_permissions = manifest["permissions"]
         elif drive:
-            assert plugin_id == "quark" and manifest["schemaVersion"] == 4
-            assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER"]
+            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5)
+            drive_capabilities = {
+                "WEB_LOGIN": "drive.website.login", "FOLDER_LIST": "drive.folder.list",
+                "CLOUD_SEARCH": "drive.file.search", "SHARE_TRANSFER": "drive.share.transfer",
+            }
+            if manifest["schemaVersion"] == 5:
+                drive_capabilities["FILE_MOVE"] = "drive.file.move"
+            assert manifest["capabilities"] == list(drive_capabilities)
             assert all(type(manifest[k]) is int and 1 <= manifest[k] <= 50
                        for k in ("folderPageSize", "searchPageSize"))
             fingerprint = None
             host_api = {"min": 1, "max": 1}
             capabilities = [{"id": capability, "apiVersion": 1} for capability in
-                            ("drive.website.login", "drive.folder.list", "drive.file.search", "drive.share.transfer")]
+                            drive_capabilities.values()]
             declared_permissions = {}
         else:
             assert manifest["schemaVersion"] in range(1, 8)
@@ -115,7 +121,7 @@ def main():
         assert REPO_INDEX.read_bytes() == result, "Repo catalog must match exact plugin bytes"
         assert APP_INDEX.read_bytes() == result, "APK-pinned catalog must equal repo snapshot"
         assert TEST_INDEX.read_bytes() == result, "JVM fixture must equal app/repo catalog"
-        print("PASS U4a: 8 pinned plugin archives, hash, identity and app/repo catalog parity")
+        print("PASS U4a: pinned plugin archives, hash, identity and app/repo catalog parity")
     else:
         print("U4A_CATALOG_BEGIN")
         print(result.decode(), end="")

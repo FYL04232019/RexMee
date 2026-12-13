@@ -33,4 +33,4 @@ with ZipFile(apk) as package:
     assert len(published) == len(catalog["entries"]) - 1, published
     assert not any(name.lower().endswith("/quark.rxp") for name in all_files)
     assert "assets/extensions/TMDB.rxp" in all_files
-print("PASS U4a APK: trusted index and seven pinned packages present; Quark package absent")
+print("PASS U4a APK: trusted index and eight pinned packages present; Quark package absent")

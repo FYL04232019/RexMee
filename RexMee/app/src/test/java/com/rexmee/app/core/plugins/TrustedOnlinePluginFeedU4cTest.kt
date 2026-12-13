@@ -58,7 +58,7 @@ class TrustedOnlinePluginFeedU4cTest {
             val (raw, signature) = signedEnvelope(pair)
             val feed = TrustedOnlinePluginFeed.verify(raw, signature, pair.public)
             assertEquals(1L, feed.sequence)
-            assertEquals(8, feed.catalog.entries.size)
+            assertEquals(9, feed.catalog.entries.size)
             assertEquals(raw.toList(), feed.signedBytes.toList())
             assertEquals(signature, feed.signatureText)
             assertEquals("https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/" +

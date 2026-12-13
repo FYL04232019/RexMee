@@ -4,7 +4,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** U3: permissions are issued by RexMee host code, never loaded from a .rxp manifest. */
 enum class HostPermission {
-    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN, DRIVE_FOLDER_READ, DRIVE_SEARCH_READ, DRIVE_SHARE_TRANSFER,
+    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN, DRIVE_FOLDER_READ, DRIVE_SEARCH_READ, DRIVE_SHARE_TRANSFER, DRIVE_FILE_MOVE,
     METADATA_HOST_READ, LOCAL_FILENAME_RULES, LOCAL_ORGANIZE_RULES, SELECTED_MEDIA_READ, ISOLATED_WASM
 }
 
@@ -36,7 +36,8 @@ object HostCapabilityPolicy {
         "drive.website.login" to HostPermission.DRIVE_WEB_LOGIN,
         "drive.folder.list" to HostPermission.DRIVE_FOLDER_READ,
         "drive.file.search" to HostPermission.DRIVE_SEARCH_READ,
-        "drive.share.transfer" to HostPermission.DRIVE_SHARE_TRANSFER
+        "drive.share.transfer" to HostPermission.DRIVE_SHARE_TRANSFER,
+        "drive.file.move" to HostPermission.DRIVE_FILE_MOVE
     )
     private val extension = mapOf(
         "metadata.catalog.discover" to HostPermission.METADATA_HOST_READ,
@@ -49,6 +50,7 @@ object HostCapabilityPolicy {
         "media.naming.suggest" to HostPermission.LOCAL_FILENAME_RULES,
         "media.naming.plan" to HostPermission.LOCAL_FILENAME_RULES,
         com.rexmee.app.core.extensions.OrganizeConflictRules.CAPABILITY to HostPermission.LOCAL_ORGANIZE_RULES,
+        com.rexmee.app.core.extensions.MediaOrganizerRules.CAPABILITY to HostPermission.LOCAL_ORGANIZE_RULES,
         "compute.i32.binary" to HostPermission.ISOLATED_WASM
     )
 
@@ -64,7 +66,7 @@ object HostCapabilityPolicy {
     /** Every network login, post or Wasm execution needs a gesture. */
     fun requiresGesture(permission: HostPermission): Boolean = permission in setOf(
         HostPermission.SITE_REPLY, HostPermission.DRIVE_WEB_LOGIN, HostPermission.DRIVE_SHARE_TRANSFER,
-        HostPermission.SELECTED_MEDIA_READ, HostPermission.ISOLATED_WASM
+        HostPermission.DRIVE_FILE_MOVE, HostPermission.SELECTED_MEDIA_READ, HostPermission.ISOLATED_WASM
     )
 }
 
@@ -163,7 +165,7 @@ class HostCapabilityDispatcher(
             )
             enabled.single()
         }
-        if (request.capability.id in setOf("drive.folder.list", "drive.file.search", "drive.share.transfer") &&
+        if (request.capability.id in setOf("drive.folder.list", "drive.file.search", "drive.share.transfer", "drive.file.move") &&
             entry.registryKey != "drives:quark") {
             fail(HostDispatchError.UNVERIFIED, "网盘能力提供者未验证")
         }

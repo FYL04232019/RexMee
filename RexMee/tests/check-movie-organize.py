@@ -46,7 +46,7 @@ assert 'internal fun englishTitle(' in planning
 assert 'fun migrateVerifiedRename(' in store and 'prefs.edit().putString(key(before)' in store
 assert 'fun requireRenameSafe(' in policy
 assert 'contains(POLICY + file.fid)' in policy and 'contains("returned:" + file.fid)' in policy
-assert 'QuarkMovieOrganizer.readyForPublication(ctx, draft)' in publisher
+assert 'QuarkMovieOrganizer.readyForPublication(ctx, draft)' in (app/'core/extensions/MediaOrganizerRules.kt').read_text()
 assert 'QuarkMovieOrganizer.readyForPublication(activity.applicationContext, it)' in ui
 for text in [publisher, returner, moveprobe, testprobe, policy]:
     assert 'QuarkMovieOrganizer.hasPending(ctx)' in text

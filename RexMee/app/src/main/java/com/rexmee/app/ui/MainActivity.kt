@@ -1940,8 +1940,11 @@ class MainActivity : Activity() {
             is UnifiedInstallPreview.Site ->
                 proposal.preview.newCapabilities.map { it.name }
             is UnifiedInstallPreview.Drive -> proposal.addedCapabilities.map {
-                if (it == com.rexmee.app.core.DrivePluginCapability.SHARE_TRANSFER) "分享转存（写入网盘）"
-                else it.name
+                when (it) {
+                    com.rexmee.app.core.DrivePluginCapability.SHARE_TRANSFER -> "分享转存（写入网盘）"
+                    com.rexmee.app.core.DrivePluginCapability.FILE_MOVE -> "移动单个文件（写入网盘）"
+                    else -> it.name
+                }
             }
             is UnifiedInstallPreview.Extension ->
                 proposal.preview.newCapabilities.toList()
@@ -4294,6 +4297,8 @@ class MainActivity : Activity() {
         val filenameSuggestions = OrganizeFilenameSuggestions(extensionPackageStore, capabilityDispatcher)
         val catalog by lazy { runCatching { readTrustedPluginCatalog() } }
         workbench = OrganizeWorkbenchPanel(this, palette,
+            mediaOrganizer = com.rexmee.app.core.plugins.MediaOrganizerProvider(
+                extensionPackageStore, capabilityDispatcher, currentDrive.readFolder),
             readFolder = currentDrive.readFolder,
             onSuggestFilename = { name ->
                 filenameSuggestions.suggest(name, catalog.getOrThrow())

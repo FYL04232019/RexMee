@@ -6,7 +6,7 @@ r = Path(__file__).resolve().parents[1]
 app = r / "app/src/main/java/com/rexmee/app"
 scanner = (app / "core/QuarkDualLibraryScanner.kt").read_text()
 panel = (app / "ui/LibraryMediaScanPanel.kt").read_text()
-pub = (app / "core/QuarkLibraryPublisher.kt").read_text()
+pub = (app / "core/extensions/MediaOrganizerRules.kt").read_text()
 ret = (app / "core/QuarkMediaReturner.kt").read_text()
 pubui = (app / "ui/LibraryPublishPanel.kt").read_text()
 care = (app / "ui/LibraryCarePanel.kt").read_text()
@@ -39,6 +39,9 @@ assert "snapshot.coversOperation(source, target)" in pub
 assert "snapshot.coversOperation(source, target)" in ret
 assert "QuarkDualLibraryScanner.scanOperation(file, candidate" in retui
 assert "QuarkDualLibraryScanner.scanOperation(file, candidate" in pubui
+assert "else mediaOrganizer.readScope(file, candidate" in pubui
+assert "QuarkDualLibraryScanner.scanPaths(sourceArea" in pub
+assert "QuarkDualLibraryScanner.scanPaths(targetArea, setOf(target.path), emptySet()," in pub
 assert "operationScoped: Boolean = false" in scanner
 assert "if (!operationScoped" in scanner
 assert "movieMatch.selectSource(item)" in pubui

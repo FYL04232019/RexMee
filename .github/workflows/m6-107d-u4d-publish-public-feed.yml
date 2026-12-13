@@ -58,7 +58,7 @@ jobs:
           python3 RexMee/tests/build-u4c-online-feed.py --verify --out "$RUNNER_TEMP/rexmee-public-feed"
           sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt
           javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
-          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 9
 
       - name: Validate reviewed plugin request without signing credentials
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'
@@ -213,7 +213,7 @@ jobs:
             "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.json" \
             "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
           test -s "$RUNNER_TEMP/rexmee-public-feed/feed/catalog-v1.sig"
-          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 8
+          test "$(find "$RUNNER_TEMP/rexmee-public-feed/plugins" -type f -name '*.rxp' | wc -l)" -eq 9
       - name: Mint a token restricted to the public plugin repository
         if: vars.REXMEE_FEED_PUBLISH_APP_CLIENT_ID != ''
         id: feed-app
@@ -314,7 +314,7 @@ jobs:
           root="$RUNNER_TEMP/rexmee-public-feed"
           for attempt in $(seq 1 60); do
             ok=1
-            for item in feed/catalog-v1.json feed/catalog-v1.sig plugins/metadata/MediaIntelligence.rxp plugins/metadata/OrganizeConflictCheck.rxp; do
+            for item in feed/catalog-v1.json feed/catalog-v1.sig plugins/drives/Quark.rxp plugins/metadata/MediaIntelligence.rxp plugins/metadata/MediaOrganizer.rxp plugins/metadata/OrganizeConflictCheck.rxp; do
               fetched="$RUNNER_TEMP/rexmee-anonymous-$(basename "$item")"
               status="$(curl --silent --show-error --max-time 20 --output "$fetched" --write-out '%{http_code}' "$base/$item")" || status="000"
               if [[ "$status" != "200" ]] || ! cmp -s "$fetched" "$root/$item"; then
