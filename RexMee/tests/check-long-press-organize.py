@@ -28,7 +28,12 @@ for token in [
     'MediaDirectoryRules.parentPath(it.path) == browsingFolder',
 ]:
     assert token in scan, token
-assert 'row.setOnLongClickListener' not in scan
+assert scan.count('row.setOnLongClickListener') == 1
+library_row = scan.split('} else if (item.area == "Library" && result?.library?.readable(item) == true) {')[1].split('} else if (item.area == "Media"')[0]
+assert 'if (workbenchMode && MediaDirectoryRules.video(item.name))' in library_row
+assert 'row.setOnLongClickListener' in library_row and 'onLibraryPublish(item)' in library_row
+assert 'RexMeeDialogs.Action("上架")' in library_row
+assert 'onLibraryPublish = { selectAndOpen(it, Operation.PUBLISH) }' in wb
 assert 'ui.action("选择")' not in scan
 assert 'R.drawable.ms_chevron_right' not in scan
 assert 'onItemMore(item)' not in scan

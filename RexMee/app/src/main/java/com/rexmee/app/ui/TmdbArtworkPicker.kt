@@ -27,7 +27,8 @@ internal class TmdbArtworkPicker(
     initialLocale: String,
     private val originalLanguage: String,
     private val existingPoster: Boolean,
-    private val existingBackdrop: Boolean
+    private val existingBackdrop: Boolean,
+    private val missingOnly: Boolean = false
 ) {
     private val executor = Executors.newFixedThreadPool(3)
     private val bitmapCache = ConcurrentHashMap<String, Bitmap>()
@@ -143,6 +144,7 @@ internal class TmdbArtworkPicker(
     private fun section(backdrop: Boolean) {
         val items = gallery?.visible(backdrop, locale, originalLanguage).orEmpty()
         val existing = if (backdrop) existingBackdrop else existingPoster
+        if (existing && missingOnly) return
         val selected = if (backdrop) backdropPath else posterPath
         val label = if (backdrop) "背景图" else "海报"
         view.addView(ui.subheading("${label}候选（最多${TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES}张）"))

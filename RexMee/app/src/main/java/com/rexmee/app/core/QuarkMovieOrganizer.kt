@@ -27,7 +27,7 @@ object QuarkMovieOrganizer {
     private const val RENAME = "https://drive-pc.quark.cn/1/clouddrive/file/rename?pr=ucpro&fr=pc"
     private const val MAX_BODY = 64 * 1024
     @Volatile private var writing = false
-    private class Block(val why: String) : Exception()
+    private class Block(val why: String) : Exception(why)
     private fun check(value: Boolean, explanation: String) {
         if (!value) throw Block(explanation)
     }
@@ -200,7 +200,7 @@ object QuarkMovieOrganizer {
             } == 1, "Media 分类目录已改变")
             val workName = j.getString("movieFolder")
             check(workName.length in 1..200 &&
-                workName.none { it.code !in 32..126 || it in "<>:\"/\\|?*" } &&
+                workName.none { it.isISOControl() || it in "<>:\"/\\|?*" } &&
                 !workName.endsWith('.') && !workName.endsWith(' '),
                 "作品文件夹名称不合法")
             val children = actual.media.entries.filter {
@@ -251,6 +251,13 @@ object QuarkMovieOrganizer {
             LibraryResourcePolicy.requirePublishable(ctx, draft.source)
             val match = LibraryMovieBindingStore(ctx).read(draft.source) ?: return false
             val title = MediaOrganizePlan.englishTitle(match, draft.source) ?: return false
+            draft.reviewedName?.let { reviewed ->
+                MediaScrapeNaming.requireCurrent(reviewed)
+                return reviewed.metadataId == match.id && reviewed.filename == draft.source.name &&
+                    draft.target.path == MediaDirectoryRules.MOVIES + "/" + reviewed.folder &&
+                    draft.target.folder && draft.target.name == reviewed.folder &&
+                    draft.to.lastOrNull()?.id == draft.target.fid
+            }
             val naming = MediaOrganizePlan.preview(draft.source, title,
                 match.year.toInt(), ScannedArea("Media", null, emptyList(), false, ""),
                 null, match.id)
@@ -268,7 +275,8 @@ object QuarkMovieOrganizer {
     /** At most one POST; stage choice is derived fresh, never caller-picked. */
     fun execute(ctx: Context, selected: DualScanResult, source: ScannedCloudItem,
                 mediaParent: ScannedCloudItem, userConfirmed: Boolean,
-                cookie: String?, ua: String?, approved: MovieOrganizePreparation): MovieOrganizeOutcome {
+                cookie: String?, ua: String?, approved: MovieOrganizePreparation,
+                current: () -> Boolean = { true }): MovieOrganizeOutcome {
         if (!userConfirmed) return MovieOrganizeOutcome(false, "缺少明确的人工确认")
         if (hasPending(ctx) || otherPending(ctx))
             return MovieOrganizeOutcome(false, "存在未决云端操作，禁止新提交")
@@ -328,7 +336,7 @@ object QuarkMovieOrganizer {
                     ?: (e as? LibraryCareBlocked)?.detail ?: "数据或登录状态异常"))
         }
         synchronized(QuarkMoveGate.monitor) {
-            if (writing || QuarkMoveGate.active || hasPending(ctx) || otherPending(ctx))
+            if (!current() || writing || QuarkMoveGate.active || hasPending(ctx) || otherPending(ctx))
                 return MovieOrganizeOutcome(false, "其他网盘写入尚未完成")
             try { LibraryResourcePolicy.requireRenameSafe(ctx, source) }
             catch (_: Exception) { return MovieOrganizeOutcome(false, "资源管理状态已经改变") }

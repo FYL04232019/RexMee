@@ -1,6 +1,7 @@
 package com.rexmee.app.core
 
 import android.content.Context
+import com.rexmee.app.core.extensions.PublicationAssets
 import java.util.Locale
 
 internal data class MediaScrapeOutcome(
@@ -14,7 +15,8 @@ internal data class MediaScrapeOutcome(
 internal object MediaScrapeExecution {
     fun complete(ctx: Context, item: MediaAutoItem, cookie: String?, agent: String?,
                  tmdbToken: String?, cancelled: () -> Boolean,
-                 progress: (String) -> Unit, workPath: String): MediaScrapeOutcome {
+                 progress: (String) -> Unit, workPath: String,
+                 publicationAssets: PublicationAssets? = null): MediaScrapeOutcome {
         val missing = mutableListOf<String>()
         val assetResults = mutableListOf<String>()
         var writes = 0
@@ -60,12 +62,16 @@ internal object MediaScrapeExecution {
             val owner = media.entries.singleOrNull {
                 !it.folder && it.fid == item.source.fid && it.size == item.source.size
             } ?: return fail("刮削时正片文件身份发生变化")
+            if (publicationAssets != null && (owner != item.source ||
+                !publicationAssets.matches(media, owner, base)))
+                return fail("上架后正片或图片发生变化，已停止补全")
             val existing = media.entries.filter {
                 it.parentFid == owner.parentFid && !it.folder &&
                     it.name.matches(Regex("^" + base + "\\.(jpg|jpeg|png|webp)$",
                         RegexOption.IGNORE_CASE))
             }
             if (existing.isNotEmpty()) {
+                if (publicationAssets != null && chosenUrl != null) return fail("上架不替换已有图片：" + base)
                 if (chosenUrl == null) {
                     progress("跳过 " + base + "：已有图片，未选择替换")
                     assetResults.add(label + "：原有文件已保留（" + existing.first().name + "）")
@@ -124,6 +130,9 @@ internal object MediaScrapeExecution {
         val owner = media.entries.singleOrNull {
             !it.folder && it.fid == item.source.fid && it.size == item.source.size
         } ?: return fail("生成 NFO 前正片身份变化")
+        if (publicationAssets != null && (owner != item.source ||
+            !publicationAssets.matches(media, owner, "movie")))
+            return fail("上架后正片或 NFO 发生变化，已停止补全")
         val siblings = media.entries.filter {
             !it.folder && it.parentFid == owner.parentFid
         }

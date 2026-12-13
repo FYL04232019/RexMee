@@ -42,7 +42,9 @@ for x in [
 ]:
     assert x in scan,x
 assert 'selectionBar' not in scan
-assert 'row.setOnLongClickListener' not in scan
+assert scan.count("row.setOnLongClickListener") == 1
+assert "if (workbenchMode && MediaDirectoryRules.video(item.name))" in scan
+assert 'RexMeeDialogs.Action("上架") { onLibraryPublish(item) }' in scan
 assert 'ms_more_horiz' not in scan
 for x in [
     'fun toggleSelectAllCurrentFolder() = scanner.toggleSelectAllCurrent()',

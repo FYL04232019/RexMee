@@ -42,12 +42,13 @@ androidComponents {
 android {
     namespace = "com.rexmee.app"
     compileSdk = 35
+    testOptions.unitTests.isIncludeAndroidResources = true
     defaultConfig {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 244
-        versionName = "0.7.95-m6-146-publish-review"
+        versionCode = 245
+        versionName = "0.7.96-m6-147-publish-organize"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -70,6 +71,8 @@ dependencies {
     implementation("io.github.biezhi:TinyPinyin:2.0.3.RELEASE")
     // Pure-Java interpreter used by the Android isolatedProcess runtime.
     implementation("com.dylibso.chicory:runtime:1.5.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("io.mockk:mockk:1.13.16")
     testImplementation("junit:junit:4.13.2")
     // Use a real JSON implementation for local JVM tests of the Android org.json API.
     testImplementation("org.json:json:20240303")
