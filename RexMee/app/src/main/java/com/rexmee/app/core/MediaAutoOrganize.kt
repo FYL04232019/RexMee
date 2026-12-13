@@ -47,7 +47,7 @@ internal data class MediaAutoOutcome(
     val stopped: Boolean,
     val message: String,
     val reportLines: List<String> = emptyList(),
-    val needsReview: Boolean = false
+    val needsReview: Boolean = false, val uncertain: Boolean = false
 )
 
 internal data class MediaAutoObjectProgress(
@@ -230,9 +230,6 @@ internal object MediaAutoOrganize {
                 MediaScrapeNaming.requireCurrent(naming)
                 if (cancelled()) return reported(finished, unchanged, writes,
                     true, "已停止；未继续提交下一项写入")
-                if (QuarkMediaMaintainer.hasPending(ctx))
-                    return reported(finished, unchanged, writes, true,
-                        "有未决云端操作，已停止。只允许 GET 核实")
                 var completedThisFile = false
                 var plannedWrites: Int? = null
                 var verifiedWrites = 0

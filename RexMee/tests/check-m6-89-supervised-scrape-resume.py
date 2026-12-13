@@ -8,32 +8,26 @@ r=(src/"core/MediaScrapeRecovery.kt").read_text()
 ui=(src/"ui/OrganizeWorkbenchPanel.kt").read_text()
 scrape=(src/"core/MediaScrapeExecution.kt").read_text()
 build=(p/"app/build.gradle.kts").read_text()
-assert "fun hasLegacyStageUnknown(ctx: Context)" in u
-assert "private fun legacySafe(record: JSONObject)" in u
-assert "return stage.isBlank()" in u
-assert "fun inspectLegacyRelease(" in u
-assert "fun abandonLegacyAfterReview(" in u
-assert "val first = legacyMissingInCompleteGet(record, cookie, agent)" in u
-assert "val second = legacyMissingInCompleteGet(record, cookie, agent)" in u
-assert u.count("Thread.sleep(1000)") >= 2
+assert 'fun inspectLegacyRelease(' not in u
+assert 'fun abandonLegacyAfterReview(' not in u
+assert 'getSharedPreferences' not in u
+assert 'verify(ctx, record, cookie, agent)' in u
 assert "media.rootFid == record.getString(\"root\")" in u
-assert "folder.path + \"/\" + targetName" in u
-assert "check(names.isEmpty())" in u
-assert "pendingFingerprint(raw) != fingerprint" in u
-assert ".putString(auditKey, audit.toString())" in u
-assert ".remove(PENDING).commit()" in u
+assert 'folder.path + "/" + name' in u
+assert 'fresh.entries.count { it == folder } != 1' in u
+assert 'if (!staged) synchronized(QuarkMoveGate.monitor)' in u
 assert "QuarkMoveGate.active = true" in u
-body=u.split("fun abandonLegacyAfterReview(",1)[1].split("fun reconcile(",1)[0]
+body=u.split("private fun verify(",1)[1].split("fun upload(",1)[0]
 assert all(x not in body for x in ['quark("upload/pre"', 'quark("upload/finish"', 'oss(', 'QuarkScrapeAssetUploader.upload('])
 assert 'if (!f.delete()) return' in (src/"core/RexMeeDiagnostics.kt").read_text()
 assert "MediaScrapeRecovery.preview(ctx, file," in ui
 assert "MediaScrapeRecovery.execute(ctx, review," in ui
-assert "QuarkScrapeAssetUploader.inspectLegacyRelease(ctx, cookie, agent)" in ui
-assert "QuarkScrapeAssetUploader.abandonLegacyAfterReview(" in ui
-assert "setPositiveButton(\"确认放弃记录\")" in ui
+assert "QuarkScrapeAssetUploader.inspectLegacyRelease(ctx, cookie, agent)" not in ui
+assert "QuarkScrapeAssetUploader.abandonLegacyAfterReview(" not in ui
+assert "setPositiveButton(\"确认放弃记录\")" not in ui
 assert "setPositiveButton(\"确认补全/洗版\")" in ui
-assert "if (result.verified) invalidateAfterCloudAction()" in ui
-assert "QuarkScrapeAssetUploader.hasPending(ctx)" in r
+assert 'MediaScrapeRecovery.execute(' in ui
+assert "QuarkScrapeAssetUploader.hasPending(ctx)" not in r
 assert "val (movie, folder) = currentMovie(area, chosen)" in r
 assert "MediaDirectoryRules.movieWorkFolder(folder.path)" in r
 assert "MediaDirectoryRules.movieVideoMatchesFolder(movie.name, folder.name)" in r

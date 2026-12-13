@@ -27,8 +27,8 @@ assert 'activeQuarkBrowser?.dispose()' in ui
 assert not (root / "app/src/main/assets/drive_plugins/quark.rxp").exists()
 with ZipFile(root.parent / "plugins/drives/Quark.rxp") as archive:
     manifest = json.loads(archive.read("manifest.json"))
-assert manifest["schemaVersion"] == 5 and manifest["version"] == "1.4.0"
-assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE"]
+assert manifest["schemaVersion"] == 6 and manifest["version"] == "1.5.0"
+assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME"]
 assert manifest["folderPageSize"] == 50 and manifest["searchPageSize"] == 50
 store = (root / "app/src/main/java/com/rexmee/app/storage/DrivePluginStore.kt").read_text()
 assert "catalogSha256 == hash" in store and "official-quark:$hash" in store

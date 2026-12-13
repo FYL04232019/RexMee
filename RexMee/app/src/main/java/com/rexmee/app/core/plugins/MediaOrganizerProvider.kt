@@ -32,6 +32,24 @@ internal class MediaOrganizerProvider(
         timeoutMillis = 600_000L
     )
 
+    fun mark(file: ScannedCloudItem, state: LibraryCareState, confirmed: Boolean,
+             cookie: String?, agent: String?): String {
+        val organizer = dispatcher.begin(publication.copy(capability = UnifiedPluginCapability("organize.name.mark")))
+        try {
+            val rules = store.markRules()
+            require(rules.packageHash == organizer.packageEvidence)
+            val driver = dispatcher.begin(move.copy(capability = UnifiedPluginCapability("drive.file.rename"),
+                hostPermissions = setOf(HostPermission.DRIVE_FILE_RENAME)))
+            try {
+                val result = rules.markCloudName(file, state, confirmed, cookie, agent, readFolder) {
+                    dispatcher.isCurrent(organizer) && dispatcher.isCurrent(driver)
+                }
+                dispatcher.complete(driver, result)
+                return dispatcher.complete(organizer, result)
+            } finally { dispatcher.cancel(driver) }
+        } finally { dispatcher.cancel(organizer) }
+    }
+
     fun unavailableReason(): String? {
         val organizer = dispatcher.state(requireNotNull(publication.providerKey), publication.capability)
         if (!organizer.declared)
@@ -43,7 +61,7 @@ internal class MediaOrganizerProvider(
 
         val driver = dispatcher.state(requireNotNull(move.providerKey), move.capability)
         if (!driver.declared)
-            return "请在官方插件目录安装或更新夸克网盘插件至 1.4.0，再重新上架。"
+            return "请在官方插件目录安装或更新夸克网盘插件至 1.5.0，再重新上架。"
         if (!driver.enabled)
             return "夸克网盘插件未启用。请在插件管理中启用后重新上架。"
         return null

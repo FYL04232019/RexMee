@@ -17,27 +17,12 @@ internal data class ScrapeUploadResult(val verified: Boolean, val message: Strin
 
 /**
  * Small TMDB artwork / NFO upload to Quark's PC service.
- * All uploads need an explicit reviewed batch, one persistent pending journal,
+ * All uploads need an explicit reviewed batch, one in-memory intent,
  * and a fresh complete GET proving the new file. Unknown responses NEVER retry POST.
  */
 internal object QuarkScrapeAssetUploader {
-    private const val PREF = "rexmee.scrape.upload.v1"
-    private const val PENDING = "pending"
     private const val OSS_USER_AGENT = "aliyun-sdk-js/6.18.0 Chrome/134.0.0.0 on Windows 10 64-bit"
     private const val QUARK = "https://drive-pc.quark.cn/1/clouddrive/file/"
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-    fun hasPending(ctx: Context) = !prefs(ctx).getString(PENDING, null).isNullOrBlank()
-    fun hasManuallyReviewable(ctx: Context): Boolean {
-        val raw = prefs(ctx).getString(PENDING, null) ?: return false
-        return try { manuallyReviewable(JSONObject(raw)) }
-            catch (_: Exception) { false }
-    }
-
-    fun hasLegacyStageUnknown(ctx: Context): Boolean {
-        val raw = prefs(ctx).getString(PENDING, null) ?: return false
-        return try { legacySafe(JSONObject(raw)) } catch (_: Exception) { false }
-    }
-
     private fun digest(algorithm: String, bytes: ByteArray): ByteArray =
         MessageDigest.getInstance(algorithm).digest(bytes)
     private fun hex(bytes: ByteArray): String = bytes.joinToString("") {
@@ -92,7 +77,7 @@ internal object QuarkScrapeAssetUploader {
         Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT") }.format(Date())
 
     private fun capped(conn: HttpsURLConnection, limit: Int = 256 * 1024): ByteArray {
-        check(conn.responseCode == 200) { "接口未确认成功，保留待核验记录" }
+        check(conn.responseCode == 200) { "接口未确认成功，请刷新目录核验" }
         val result = ByteArrayOutputStream()
         conn.inputStream.use { input ->
             val chunk = ByteArray(8192)
@@ -209,7 +194,7 @@ internal object QuarkScrapeAssetUploader {
         check(media.complete && !media.rootFid.isNullOrBlank()) { media.message }
         return media
     }
-    /** GET-only pending upload reconciliation; no repeat POST or blind unlock. */
+    /** GET-only verification for the current upload. */
     private fun verify(ctx: Context, record: JSONObject,
                        cookie: String?, agent: String?): ScrapeUploadResult {
         val stage = record.optString("stage").ifBlank { "旧版记录（阶段未知）" }
@@ -235,7 +220,7 @@ internal object QuarkScrapeAssetUploader {
             val exact = siblings.filter {
                 it.name == name && it.path == path && it.size == bytes
             }
-            check(exact.size == 1) {
+            check(exact.size == 1 && siblings.size == 1) {
                 when {
                     siblings.isEmpty() -> "目标目录 GET 未发现同名文件（并不证明上传请求未发生）"
                     siblings.any { it.size != bytes } ->
@@ -249,9 +234,6 @@ internal object QuarkScrapeAssetUploader {
             check(expectedFid.isBlank() || exact.single().fid == expectedFid) {
                 "GET 发现同名同大小文件，但 FID 与上传完成记录不同"
             }
-            check(prefs(ctx).edit().remove(PENDING).commit()) {
-                "云端文件已找到，但清除本地未决记录失败"
-            }
             RexMeeDiagnostics.record("scrape-upload", "get-verified", "asset=" + name)
             ScrapeUploadResult(true,
                 "云端 GET 已核对目录、文件名、FID 和大小：" + name + "（未逐字节回读）")
@@ -261,202 +243,23 @@ internal object QuarkScrapeAssetUploader {
             ScrapeUploadResult(false,
                 "未决文件：" + path.take(350) + "\n上传阶段：" + stage +
                     "\n核实结果：" + (e.message ?: "云端读取或本地状态异常") +
-                    "\n保留记录，仅允许再次只读核实；不自动重传、清锁或覆盖")
+                    "\n请刷新作品目录，不自动重传或覆盖")
         }
     }
 
-
-    /**
-     * M6-89: only legacy stage-less records may be considered for manual release.
-     * This is NOT proof that a historical upload request was never accepted.
-     * All paths, root and parent FIDs are grounded by independent complete GETs.
-     */
-    internal data class LegacyReleaseReview(
-        val eligible: Boolean,
-        val fingerprint: String,
-        val message: String
-    )
-
-    private fun pendingFingerprint(raw: String): String =
-        hex(digest("SHA-256", raw.toByteArray(Charsets.UTF_8)))
-
-    private fun legacySafe(record: JSONObject): Boolean {
-        val stage = record.optString("stage")
-        val name = record.optString("name")
-        val path = record.optString("path")
-        return stage.isBlank() &&
-            name in setOf("poster.jpg", "poster.png", "poster.webp",
-                "fanart.jpg", "fanart.png", "fanart.webp", "movie.nfo") &&
-            path.startsWith(MediaDirectoryRules.MOVIES + "/") &&
-            path.endsWith("/" + name) &&
-            record.optString("root").isNotBlank() &&
-            record.optString("parent").isNotBlank() &&
-            record.optLong("size", -1L) > 0
-    }
-
-    /**
-     * A pre_accepted record can survive a failed/unknown first OSS PUT even
-     * though no finish was sent. It is reviewable only after a cooling period.
-     * A read-only GET is not proof that no upload request was ever accepted.
-     */
-    private fun manuallyReviewable(record: JSONObject): Boolean {
-        if (legacySafe(record)) return true
-        val stage = record.optString("stage")
-        val startedAt = record.optLong("startedAt", 0L)
-        val elapsed = System.currentTimeMillis() - startedAt
-        if (stage != "pre_accepted" || startedAt <= 0 ||
-            elapsed < 10L * 60 * 1000 || record.optString("task_id").isBlank())
-            return false
-        val clone = JSONObject(record.toString()).put("stage", "")
-        return legacySafe(clone)
-    }
-
-    private fun legacyMissingInCompleteGet(record: JSONObject,
-                                           cookie: String?, agent: String?): String {
-        val media = snapshot(MediaDirectoryRules.parentPath(record.getString("path")), cookie, agent) // complete target-directory GET
-        check(media.rootFid == record.getString("root")) {
-            "Media 根目录已变化，不允许解除旧记录"
-        }
-        val folderId = record.getString("parent")
-        val folder = media.entries.singleOrNull {
-            it.folder && it.fid == folderId
-        } ?: throw IllegalStateException("旧版上传目录 FID 不存在")
-        val targetName = record.getString("name")
-        check(record.getString("path") == folder.path + "/" + targetName) {
-            "旧版目标路径与云端目录不一致"
-        }
-        check(MediaDirectoryRules.movieWorkFolder(folder.path)) {
-            "目标不是规范电影作品目录"
-        }
-        // Same-name with changed casing or size is an ambiguity, not absence.
-        val names = media.entries.filter { !it.folder && it.parentFid == folderId &&
-            it.name.equals(targetName, ignoreCase = true) }
-        check(names.isEmpty()) {
-            "发现同名或大小写不同文件；必须保留旧记录并人工核实"
-        }
-        return folder.path
-    }
-
-    /**
-     * GET-only, bounded preflight for a stage-less legacy pending upload.
-     * A new-stage record is never released through this legacy escape route.
-     */
-    fun inspectLegacyRelease(ctx: Context, cookie: String?, agent: String?): LegacyReleaseReview {
-        val raw = prefs(ctx).getString(PENDING, null)
-            ?: return LegacyReleaseReview(false, "", "没有旧版未决上传记录")
-        val record = try { JSONObject(raw) } catch (_: Exception) {
-            return LegacyReleaseReview(false, "", "旧记录损坏，必须保留待核验")
-        }
-        if (!manuallyReviewable(record)) return LegacyReleaseReview(false, "",
-            "仅阶段未知的旧记录或至少 10 分钟前的 pre_accepted 上传可进入人工审核；"
-                + "其余上传阶段继续保持核验锁")
-        if (QuarkMoveGate.active || QuarkMediaMaintainer.hasPending(ctx))
-            return LegacyReleaseReview(false, "", "存在其他正在执行或未决的云端操作")
-        return try {
-            val first = legacyMissingInCompleteGet(record, cookie, agent)
-            Thread.sleep(1000)
-            val second = legacyMissingInCompleteGet(record, cookie, agent)
-            check(first == second) { "两次完整 GET 的目标路径不一致" }
-            check(prefs(ctx).getString(PENDING, null) == raw) {
-                "审核时未决记录已变化，请重新核对"
-            }
-            RexMeeDiagnostics.record("scrape-upload", "legacy-release-review-ready",
-                "asset=" + record.optString("name"))
-            LegacyReleaseReview(true, pendingFingerprint(raw),
-                "上传阶段：" + record.optString("stage").ifBlank { "旧版记录（未知）" } +
-                "\n未决文件：" + record.optString("path") +
-                "\n两次完整 Media GET 均未在原目标目录发现同名文件。" +
-                "\n这不证明旧上传从未发生。确认后仅放弃本机旧未决记录，" +
-                "不会删除云端文件，也不会立即上传；后续补全必须重新扫描、重新审核。" +
-                "\n若云端仍有上传操作进行中，请取消。")
-        } catch (e: Exception) {
-            RexMeeDiagnostics.record("scrape-upload", "legacy-release-review-blocked",
-                "reason=" + e.javaClass.simpleName)
-            LegacyReleaseReview(false, "",
-                "无法安全解除旧上传记录：" + (e.message ?: "云端状态未知"))
-        }
-    }
-
-    /**
-     * Explicit human approval only. Revalidates fresh complete GETs after the
-     * approval, then atomically archives the old record and removes its lock.
-     * Never calls upload/pre, upload/finish or OSS writes.
-     */
-    fun abandonLegacyAfterReview(ctx: Context, fingerprint: String,
-                                 cookie: String?, agent: String?): ScrapeUploadResult {
-        if (!Regex("^[0-9a-f]{64}$").matches(fingerprint))
-            return ScrapeUploadResult(false, "审核票据无效，禁止解除")
-        val raw = prefs(ctx).getString(PENDING, null)
-            ?: return ScrapeUploadResult(false, "未决记录已变化，请重新扫描")
-        val record = try { JSONObject(raw) } catch (_: Exception) {
-            return ScrapeUploadResult(false, "旧记录损坏，禁止解除")
-        }
-        if (!manuallyReviewable(record) || pendingFingerprint(raw) != fingerprint)
-            return ScrapeUploadResult(false, "审核对象已变化，必须重新核实")
-        synchronized(QuarkMoveGate.monitor) {
-            if (QuarkMoveGate.active || QuarkMediaMaintainer.hasPending(ctx))
-                return ScrapeUploadResult(false, "其他云端操作仍未结束")
-            // Reserve the cloud write gate until the audit transaction is committed.
-            QuarkMoveGate.active = true
-        }
-        return try {
-            val first = legacyMissingInCompleteGet(record, cookie, agent)
-            Thread.sleep(1000)
-            val second = legacyMissingInCompleteGet(record, cookie, agent)
-            check(first == second) { "复核过程中目标目录发生变化" }
-            check(prefs(ctx).getString(PENDING, null) == raw) {
-                "未决记录已变化，禁止解除"
-            }
-            val audit = JSONObject()
-                .put("kind", "user-abandoned-legacy-upload")
-                .put("at", System.currentTimeMillis())
-                .put("original", record)
-                .put("fingerprint", fingerprint)
-                .put("reason", "owner approval after two additional complete GETs")
-            val auditKey = "manual-review:" + System.currentTimeMillis() +
-                ":" + fingerprint.take(12)
-            // Same SharedPreferences transaction: keep the old record if audit fails.
-            check(prefs(ctx).edit().putString(auditKey, audit.toString())
-                .remove(PENDING).commit()) {
-                "恢复审计保存失败，原记录不应解除"
-            }
-            RexMeeDiagnostics.record("scrape-upload", "legacy-record-abandoned",
-                "asset=" + record.optString("name"))
-            ScrapeUploadResult(true,
-                "已保存人工审核记录并解除旧版上传锁。" +
-                "\n没有删除或上传任何云端文件。请重新扫描作品目录并审核缺失资料补全。")
-        } catch (e: Exception) {
-            RexMeeDiagnostics.record("scrape-upload", "legacy-release-rejected",
-                "reason=" + e.javaClass.simpleName)
-            ScrapeUploadResult(false,
-                "未解除旧记录：" + (e.message ?: "云端无法确认"))
-        } finally {
-            synchronized(QuarkMoveGate.monitor) { QuarkMoveGate.active = false }
-        }
-    }
-
-    fun reconcile(ctx: Context, cookie: String?, agent: String?): ScrapeUploadResult {
-        val raw = prefs(ctx).getString(PENDING, null)
-            ?: return ScrapeUploadResult(false, "没有未决刮削文件")
-        val record = try { JSONObject(raw) } catch (_: Exception) {
-            return ScrapeUploadResult(false, "上传记录损坏，禁止再次创建")
-        }
-        return verify(ctx, record, cookie, agent)
-    }
 
     fun upload(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
                name: String, data: ByteArray, mime: String,
                cookie: String?, agent: String?, staged: Boolean = false): ScrapeUploadResult {
-        if (hasPending(ctx) || QuarkMediaMaintainer.hasPending(ctx) ||
-            (!staged && QuarkSidecarReplacement.hasPending(ctx)))
-            return ScrapeUploadResult(false, "存在未决网盘操作，请先核对")
+        val readEpoch = QuarkMoveGate.epoch
+        LibraryResourcePolicy.publicationBlockReason(ctx, folder)?.let { return ScrapeUploadResult(false, it) }
         val ordinary = name in setOf("movie.nfo", "poster.jpg", "poster.jpeg", "poster.png",
             "poster.webp", "fanart.jpg", "fanart.jpeg", "fanart.png", "fanart.webp")
         val stageName = staged && Regex("^__rexmee_swap_[a-f0-9]{12}_(poster|fanart)\\.(jpg|jpeg|png|webp)$")
             .matches(name) && QuarkSidecarReplacement.matchesStagedIntent(
                 ctx, folder.fid, name, data.size)
         if (data.isEmpty() || data.size > 15 * 1024 * 1024 ||
-            !(ordinary || stageName) ||
+            !(if (staged) stageName else ordinary) ||
             mime !in setOf("application/xml", "image/jpeg", "image/png", "image/webp"))
             return ScrapeUploadResult(false, "刮削文件不符合限定格式")
         if (!area.complete || area.name != "Media" || !folder.folder ||
@@ -478,16 +281,9 @@ internal object QuarkScrapeAssetUploader {
             .put("size", data.size).put("startedAt", System.currentTimeMillis())
             .put("stage", "upload_intent")
         synchronized(QuarkMoveGate.monitor) {
-            if (QuarkMoveGate.active || hasPending(ctx) ||
-                QuarkMediaMaintainer.hasPending(ctx))
+            if (QuarkMoveGate.active && !staged || readEpoch != QuarkMoveGate.epoch)
                 return ScrapeUploadResult(false, "有另一项网盘写入正在执行")
-            QuarkMoveGate.active = true
-            if (!prefs(ctx).edit().putString(PENDING, record.toString()).commit()) {
-                QuarkMoveGate.active = false
-                return ScrapeUploadResult(false, "无法持久化防重记录")
-            }
-            RexMeeDiagnostics.record("scrape-upload", "intent-persisted",
-                "asset=" + name + " size=" + data.size)
+            if (!staged) QuarkMoveGate.active = true
         }
         try {
             val now = System.currentTimeMillis()
@@ -516,14 +312,12 @@ internal object QuarkScrapeAssetUploader {
             if (QuarkDriveBrowser.validFolderId(fileId))
                 record.put("pre_fid", fileId)
             record.put("task_id", task).put("stage", "pre_accepted")
-            check(prefs(ctx).edit().putString(PENDING, record.toString()).commit())
             val fast = quark("update/hash", JSONObject().put("task_id", task)
                 .put("md5", hex(digest("MD5", data)))
                 .put("sha1", hex(digest("SHA-1", data))), cookie, agent)
                 .optJSONObject("data")?.optBoolean("finish") == true
             if (fast) {
                 record.put("stage", "hash_accepted")
-                check(prefs(ctx).edit().putString(PENDING, record.toString()).commit())
             }
             if (!fast) {
                 val partSize = pre.optJSONObject("metadata")?.optInt("part_size", 4194304)
@@ -569,7 +363,6 @@ internal object QuarkScrapeAssetUploader {
                     "POST", xml, "application/xml", signature.key, signature.time,
                     xmlMd5, callback)
                 record.put("stage", "oss_accepted")
-                check(prefs(ctx).edit().putString(PENDING, record.toString()).commit())
             }
             val finish = quark("upload/finish", JSONObject()
                 .put("task_id", task).put("obj_key", objectKey), cookie, agent)
@@ -579,7 +372,6 @@ internal object QuarkScrapeAssetUploader {
             if (QuarkDriveBrowser.validFolderId(finalId))
                 record.put("fid", finalId)
             record.put("stage", "finish_accepted")
-            check(prefs(ctx).edit().putString(PENDING, record.toString()).commit())
             RexMeeDiagnostics.record("scrape-upload", "finish-accepted", "asset=" + name)
             for (attempt in 0..2) {
                 val verified = verify(ctx, record, cookie, agent)
@@ -587,23 +379,22 @@ internal object QuarkScrapeAssetUploader {
                 if (attempt < 2) Thread.sleep(800)
             }
             RexMeeDiagnostics.record("scrape-upload", "get-not-verified", "asset=" + name)
-            return ScrapeUploadResult(false, "上传返回成功，但尚未在云端读取到文件；保留核验记录")
+            return ScrapeUploadResult(false, "上传返回成功，但尚未在云端读取到文件；请刷新查看网盘现状")
         } catch (e: Exception) {
             if (e is OssRejected) {
                 // Persist an evidence-only server rejection; do not retry this task.
                 record.put("lastFailureKind", "oss_http_rejected")
                     .put("lastHttpStatus", e.httpStatus)
                     .put("lastOssCode", e.ossCode)
-                prefs(ctx).edit().putString(PENDING, record.toString()).commit()
                 RexMeeDiagnostics.record("scrape-upload", "oss-http-rejected",
                     "status=" + e.httpStatus + " code=" + e.ossCode +
                     " stage=" + record.optString("stage"))
             }
             RexMeeDiagnostics.error("scrape-upload", "upload-exception", e)
-            return ScrapeUploadResult(false, "上传未能核实：" +
-                (e.message ?: "网络或接口响应不确定") + "；保留防重锁，不重复 POST")
+            val result = verify(ctx, record, cookie, agent)
+            return if (result.verified) result else ScrapeUploadResult(false, result.message + "；" + e.message)
         } finally {
-            synchronized(QuarkMoveGate.monitor) { QuarkMoveGate.active = false }
+            if (!staged) synchronized(QuarkMoveGate.monitor) { QuarkMoveGate.active = false }
         }
     }
 }

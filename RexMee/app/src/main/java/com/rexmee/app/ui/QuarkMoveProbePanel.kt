@@ -30,7 +30,6 @@ internal class QuarkMoveProbePanel(
     private val checkButton = ui.action("检查测试目录", true) { inspect() }
     private val forward = ui.action("Library → Media") { choose(true) }
     private val reverse = ui.action("Media → Library") { choose(false) }
-    private val recheck = ui.action("核实上次移动（只读）") { reconcile() }
     val view = ui.panel()
 
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
@@ -50,9 +49,6 @@ internal class QuarkMoveProbePanel(
         })
         view.addView(status.apply { setPadding(0, dp(10), 0, dp(10)) })
         view.addView(candidates)
-        view.addView(recheck, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            topMargin = dp(6)
-        })
         refreshButtons()
     }
 
@@ -60,7 +56,6 @@ internal class QuarkMoveProbePanel(
         checkButton.isEnabled = !busy && !disposed
         forward.isEnabled = !busy && !disposed
         reverse.isEnabled = !busy && !disposed
-        recheck.isEnabled = !busy && !disposed
         forward.alpha = if (fromLibrary) 1f else 0.56f
         reverse.alpha = if (fromLibrary) 0.56f else 1f
     }
@@ -68,8 +63,6 @@ internal class QuarkMoveProbePanel(
     fun dispose() {
         generation++
         disposed = true
-        // Submitted operations continue to resolve on worker; persistent pending
-        // record prevents a second POST after navigation, recreation or process exit.
     }
 
     private fun session(): Pair<String?, String?> {
@@ -110,9 +103,7 @@ internal class QuarkMoveProbePanel(
                     status.text = "未能完整核实两个测试目录，请检查登录、路径或分页后重试"
                 } else {
                     val ready = env.source(fromLibrary).filter(QuarkMoveProbe::eligible)
-                    status.text = if (QuarkMoveProbe.hasPending(activity))
-                        "存在未核实的移动操作，禁止新提交；请点击“核实上次移动”"
-                    else "已核实两个真实测试目录 · " + ready.size + " 个合规测试文件"
+                    status.text = "已核实两个真实测试目录 · " + ready.size + " 个合规测试文件"
                     for (file in ready) addCandidate(file, env, ticket)
                     if (ready.isEmpty())
                         candidates.addView(ui.caption("当前方向没有符合规则的测试 .txt 文件。"))
@@ -128,10 +119,6 @@ internal class QuarkMoveProbePanel(
         val target = if (direction) "Media" else "Library"
         val btn = ui.action("测试移动：" + file.name) {
             if (busy || disposed || generation != ticket || inspected !== env) return@action
-            if (QuarkMoveProbe.hasPending(activity)) {
-                status.text = "已有未核实请求，请先核实，不允许重复移动"
-                return@action
-            }
             RexMeeAlertBuilder(activity).setTitle("确认真实文件移动（实验性）")
                 .setMessage("来源：/" + source + "/" + QuarkMoveProbe.FOLDER +
                     "/" + file.name +
@@ -151,7 +138,7 @@ internal class QuarkMoveProbePanel(
     }
 
     private fun submit(file: QuarkDriveEntry, direction: Boolean) {
-        if (disposed || busy || QuarkMoveProbe.hasPending(activity)) return
+        if (disposed || busy) return
         val ticket = ++generation
         busy = true
         candidates.removeAllViews()
@@ -168,35 +155,10 @@ internal class QuarkMoveProbePanel(
                 inspected = null
                 status.text = outcome.message + if (outcome.confirmed)
                     "。可重新检查测试目录进行反向移动。" else
-                    "。后续请点击“核实上次移动”；不要重复提交。"
+                    "。请刷新两侧目录；不要重复提交。"
                 refreshButtons()
             }
         }.start()
     }
 
-    private fun reconcile() {
-        if (disposed || busy) return
-        if (!QuarkMoveProbe.hasPending(activity)) {
-            status.text = "当前没有需要核实的移动请求"
-            return
-        }
-        val ticket = ++generation
-        busy = true
-        candidates.removeAllViews()
-        refreshButtons()
-        status.text = "仅 GET 核实上一次操作的来源与目标位置…"
-        val (cookie, ua) = session()
-        Thread {
-            val outcome = QuarkMoveProbe.reconcile(activity.applicationContext, cookie, ua)
-            activity.runOnUiThread {
-                if (disposed || generation != ticket ||
-                    activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                busy = false
-                inspected = null
-                status.text = outcome.message + if (outcome.confirmed)
-                    "。测试防重复锁已解除。" else "。保留锁定，禁止重复移动。"
-                refreshButtons()
-            }
-        }.start()
-    }
 }

@@ -27,7 +27,6 @@ internal class QuarkOrganizeProbePanel(
     private val files = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val inspectButton = ui.action("检查整理测试环境", true) { inspect() }
     private val mkdirButton = ui.action("真实创建测试子文件夹") { confirmCreate() }
-    private val reconcileButton = ui.action("只读核实未决整理操作") { reconcile() }
 
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
 
@@ -39,9 +38,6 @@ internal class QuarkOrganizeProbePanel(
         })
         view.addView(status.apply { setPadding(0, dp(10), 0, dp(10)) })
         view.addView(files)
-        view.addView(reconcileButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            topMargin = dp(8)
-        })
         refresh()
     }
 
@@ -52,11 +48,9 @@ internal class QuarkOrganizeProbePanel(
     }
 
     private fun refresh() {
-        val pending = QuarkOrganizeProbe.hasPending(activity.applicationContext)
         inspectButton.isEnabled = !disposed && !busy
-        mkdirButton.isEnabled = !disposed && !busy && !pending && inspected != null &&
+        mkdirButton.isEnabled = !disposed && !busy && inspected != null &&
             inspected?.items?.none { it.name == QuarkOrganizeProbe.TEST_CHILD } == true
-        reconcileButton.isEnabled = !disposed && !busy && pending
     }
 
     private fun session(): Pair<String?, String?> {
@@ -86,8 +80,6 @@ internal class QuarkOrganizeProbePanel(
                 inspected = env
                 if (env == null) {
                     status.text = "无法读取唯一测试父目录；请确认网盘已登录且手工建立该目录。"
-                } else if (QuarkOrganizeProbe.hasPending(activity.applicationContext)) {
-                    status.text = "存在未核实的整理写入；请先点击「只读核实」。"
                 } else {
                     val children = env.items.filter { it.name == QuarkOrganizeProbe.TEST_CHILD }
                     val available = env.items.filter(QuarkOrganizeProbe::eligible)
@@ -100,8 +92,7 @@ internal class QuarkOrganizeProbePanel(
                     for (item in available) {
                         val selectedName = item.name
                         val button = ui.action("重命名测试文件：" + item.name) {
-                            if (busy || disposed || generation != ticket || inspected !== env ||
-                                QuarkOrganizeProbe.hasPending(activity.applicationContext))
+                            if (busy || disposed || generation != ticket || inspected !== env)
                                 return@action
                             confirmRename(item.fid, selectedName)
                         }
@@ -117,7 +108,7 @@ internal class QuarkOrganizeProbePanel(
 
     private fun confirmCreate() {
         val env = inspected ?: return
-        if (busy || disposed || QuarkOrganizeProbe.hasPending(activity.applicationContext) ||
+        if (busy || disposed ||
             env.items.any { it.name == QuarkOrganizeProbe.TEST_CHILD }) return
         RexMeeAlertBuilder(activity).setTitle("确认真实创建测试文件夹")
             .setMessage("目标：/Library/" + QuarkOrganizeProbe.TEST_PARENT +
@@ -133,8 +124,7 @@ internal class QuarkOrganizeProbePanel(
     private fun confirmRename(fid: String, name: String) {
         val env = inspected ?: return
         val file = env.items.singleOrNull { it.fid == fid && it.name == name } ?: return
-        if (busy || disposed || !QuarkOrganizeProbe.eligible(file) ||
-            QuarkOrganizeProbe.hasPending(activity.applicationContext)) return
+        if (busy || disposed || !QuarkOrganizeProbe.eligible(file)) return
         val target = if (name == QuarkOrganizeProbe.ORIGINAL)
             QuarkOrganizeProbe.RENAMED else QuarkOrganizeProbe.ORIGINAL
         if (env.items.any { it.name == target }) {
@@ -146,7 +136,7 @@ internal class QuarkOrganizeProbePanel(
                 "/" + name + "\n目标名称：" + target +
                 "\nFID：" + fid +
                 "\n\n仅允许该小型测试文件；单次 POST 后重新读取并验证 FID 和大小。" +
-                "\n未知结果保持防重锁，不自动反向重命名。")
+                "\n未知结果请刷新，不自动反向重命名。")
             .setNegativeButton("取消", null)
             .setPositiveButton("确认测试 Rename") { _, _ ->
                 startWrite("rename", fid)
@@ -154,13 +144,13 @@ internal class QuarkOrganizeProbePanel(
     }
 
     private fun startWrite(action: String, fileId: String?) {
-        if (disposed || busy || QuarkOrganizeProbe.hasPending(activity.applicationContext)) return
+        if (disposed || busy) return
         val ticket = ++generation
         busy = true
         inspected = null
         files.removeAllViews()
         refresh()
-        status.text = "重新 GET 校验并持久化防重记录，然后只提交一次测试 POST…"
+        status.text = "重新 GET 校验来源和目标，然后只提交一次测试 POST…"
         val (cookie, ua) = session()
         Thread {
             val outcome = if (action == "mkdir")
@@ -173,30 +163,10 @@ internal class QuarkOrganizeProbePanel(
                 busy = false
                 status.text = outcome.message +
                     if (outcome.verified) "。可重新检查测试环境。" else
-                        "。若有未决记录，只使用只读核实。"
+                        "。请刷新查看网盘现状"
                 refresh()
             }
         }.start()
     }
 
-    private fun reconcile() {
-        if (disposed || busy || !QuarkOrganizeProbe.hasPending(activity.applicationContext)) return
-        val ticket = ++generation
-        busy = true
-        inspected = null
-        files.removeAllViews()
-        refresh()
-        status.text = "正在 GET-only 核实原测试请求；不会发出 POST…"
-        val (cookie, ua) = session()
-        Thread {
-            val outcome = QuarkOrganizeProbe.reconcile(activity.applicationContext, cookie, ua)
-            activity.runOnUiThread {
-                if (disposed || ticket != generation || activity.isFinishing ||
-                    activity.isDestroyed) return@runOnUiThread
-                busy = false
-                status.text = outcome.message
-                refresh()
-            }
-        }.start()
-    }
 }

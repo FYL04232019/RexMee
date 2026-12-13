@@ -71,12 +71,13 @@ internal class PublicationTrace {
     val verified = mutableListOf<String>()
     var placementWrites = 0
     var moved = false
+    var uncertain = false
     var stage = "复核来源、目标与素材"
     fun failed(error: Exception): MediaAutoOutcome {
         val detail = (error as? LibraryPublishBlocked)?.description
             ?: (error as? LibraryCareBlocked)?.detail ?: error.message ?: "操作中止"
         return MediaAutoOutcome(if (moved) 1 else 0, 0, placementWrites, true,
-            "$stage：$detail", verified.toList())
+            "$stage：$detail", verified.toList(), uncertain = uncertain)
     }
 }
 
@@ -188,6 +189,7 @@ private fun MediaOrganizerRules.publishReviewed(ctx: Context, review: Publicatio
     val draft = plan(snapshot, source, folder, PublishMediaType.MOVIE, name)
     progress("移动正片至作品目录")
     val move = execute(ctx, draft, cookie, agent, { progress("回读来源与最终位置") }, current)
+    trace.uncertain = move.uncertain
     check(move.published) { move.message }
     val moved = source.copy(area = targetArea, parentFid = folder.fid,
         path = review.path + "/" + name.filename)

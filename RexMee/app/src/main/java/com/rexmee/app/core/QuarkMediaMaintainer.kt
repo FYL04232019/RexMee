@@ -35,8 +35,6 @@ internal class MediaMaintainBlocked(val reason: String) : Exception()
  * Never delete/copy/overwrite/rename a folder or automatically continue a POST.
  */
 object QuarkMediaMaintainer {
-    private const val PREF = "rexmee.media.maintenance.v1"
-    private const val PENDING = "pending"
     private const val PUBLISHED_PREF = "rexmee_quark_publication_v1"
     private const val API = "drive-pc.quark.cn"
     private const val CREATE = "https://drive-pc.quark.cn/1/clouddrive/file?pr=ucpro&fr=pc"
@@ -50,36 +48,8 @@ object QuarkMediaMaintainer {
     private fun need(pass: Boolean, reason: String) {
         if (!pass) throw MediaMaintainBlocked(reason)
     }
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     private fun pubPrefs(ctx: Context) =
         ctx.getSharedPreferences(PUBLISHED_PREF, Context.MODE_PRIVATE)
-    fun hasPending(ctx: Context): Boolean = !prefs(ctx).getString(PENDING, null).isNullOrBlank()
-
-    /** Safe local-only explanation of the persisted pending operation. Never retries writes. */
-    fun pendingSummary(ctx: Context): String? {
-        val raw = prefs(ctx).getString(PENDING, null) ?: return null
-        return try {
-            val pending = JSONObject(raw)
-            val operation = when (pending.optString("operation")) {
-                "mkdir_root" -> "创建电影／剧集分类目录"
-                "mkdir_work" -> "创建电影作品文件夹"
-                "move" -> "移动同一个视频文件"
-                "rename" -> "重命名视频文件"
-                else -> "未知云端操作"
-            }
-            val target = pending.optString("to").take(280)
-            operation + (if (target.isNotBlank()) "\n目标：" + target else "")
-        } catch (_: Exception) {
-            "云端操作记录无法解析，必须人工核实，禁止重新提交"
-        }
-    }
-    private fun otherPending(ctx: Context): Boolean =
-        QuarkLibraryPublisher.hasPending(ctx) || QuarkMediaReturner.hasPending(ctx) ||
-            QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) ||
-            QuarkMovieOrganizer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
-            QuarkScrapeAssetUploader.hasPending(ctx) ||
-        QuarkSidecarReplacement.hasPending(ctx)
 
     /** Only source parents and the exact canonical destination chain are read. */
     internal fun movieArea(source: ScannedCloudItem,
@@ -134,6 +104,7 @@ object QuarkMediaMaintainer {
                 englishTitle: String, releaseYear: Int,
                 approvedNaming: ScrapeReadyMovieName? = null): MediaMaintainStep {
         common(area)
+        LibraryResourcePolicy.guard(ctx, file.path)
         need(area.entries.count { it.fid == file.fid && it == file } == 1 &&
             file.area == "Media" && !file.folder &&
             QuarkDriveBrowser.validFolderId(file.fid) &&
@@ -232,6 +203,7 @@ object QuarkMediaMaintainer {
                          targetName: String, title: String, year: Int,
                          approvedNaming: ScrapeReadyMovieName): MediaMaintainStep {
         common(area)
+        LibraryResourcePolicy.guard(ctx, owner.path, source.path)
         need(area.entries.count { it == owner } == 1 &&
             area.entries.count { it == source } == 1 && owner.fid != source.fid &&
             !owner.folder && !source.folder && source.area == "Media" &&
@@ -295,16 +267,14 @@ object QuarkMediaMaintainer {
         val raw = pubPrefs(ctx).getString("published:" + file.fid, null)
             ?: return false
         val json = try { JSONObject(raw) } catch (_: Exception) {
-            throw MediaMaintainBlocked("发布记录损坏，禁止改动云端文件")
+            return false
         }
-        need(json.optString("fileId") == file.fid &&
+        return json.optString("fileId") == file.fid &&
             json.optString("state") == "MEDIA_PUBLISHED_VERIFIED" &&
             json.optString("fileName") == file.name &&
             json.optString("location") == MediaDirectoryRules.parentPath(file.path) &&
             (!json.has("sizeBytes") || json.isNull("sizeBytes") ||
-                json.optLong("sizeBytes") == file.size),
-            "本机 Media 发布记录与真实文件不一致，不允许迁移")
-        return true
+                json.optLong("sizeBytes") == file.size)
     }
 
     /** Idempotent across process death after a verified cloud write. */
@@ -421,7 +391,7 @@ object QuarkMediaMaintainer {
         return try {
             val action = record.getString("operation")
             need(action in setOf("mkdir_root", "mkdir_work", "move", "rename"),
-                "防重记录中存在未知操作")
+                "操作类型无法识别")
             val oldPath = record.optString("oldPath")
             val required = setOf("/Media") +
                 listOfNotNull(oldPath.takeIf { it.isNotBlank() }
@@ -499,14 +469,12 @@ object QuarkMediaMaintainer {
                 if (!record.optBoolean("companion")) {
                     need(MediaMovieBindingStore(ctx).migrateVerified(
                         before, result, record.getInt("tmdbId")),
-                        "云端已完成操作，但 TMDB 文件身份无法同步，继续锁定")
+                        "云端已完成操作，但 TMDB 文件身份无法同步，请刷新查看网盘现状")
                 }
                 need(migratePublication(ctx, record,
                     MediaDirectoryRules.parentPath(result.path), result.name),
-                    "云端已完成操作，但本机发布记录无法同步，继续锁定")
+                    "云端已完成操作，但本机发布记录无法同步，请刷新查看网盘现状")
             }
-            need(prefs(ctx).edit().remove(PENDING).commit(),
-                "操作已核实但本地防重锁无法解除")
             MediaMaintainResult(true, "已通过云端 GET 核实：" + when (action) {
                 "mkdir_root" -> "标准分类目录创建成功"
                 "mkdir_work" -> "电影作品目录创建成功"
@@ -516,7 +484,7 @@ object QuarkMediaMaintainer {
         } catch (e: Exception) {
             MediaMaintainResult(false,
                 ((e as? MediaMaintainBlocked)?.reason ?: "读取、文件身份或记录异常") +
-                "；保留未决防重锁，仅允许 GET 核实，禁止重复写入")
+                "；请刷新查看网盘现状，仅允许 GET 核实，禁止重复写入")
         }
     }
 
@@ -524,9 +492,10 @@ object QuarkMediaMaintainer {
                             step: MediaMaintainStep, confirmed: Boolean,
                             cookie: String?, agent: String?,
                             companionOwner: ScannedCloudItem? = null): MediaMaintainResult {
+        val readEpoch = QuarkMoveGate.epoch
         if (!confirmed) return MediaMaintainResult(false, "缺少真实文件操作授权")
-        if (hasPending(ctx) || otherPending(ctx))
-            return MediaMaintainResult(false, "已有未核实云端操作，禁止再提交")
+        try { LibraryResourcePolicy.guard(ctx, step.from, step.to, source?.path.orEmpty(), companionOwner?.path.orEmpty()) }
+        catch (e: LibraryCareBlocked) { return MediaMaintainResult(false, e.detail) }
         val r: JSONObject
         val url: String
         val data: JSONObject
@@ -589,7 +558,7 @@ object QuarkMediaMaintainer {
                 ((e as? MediaMaintainBlocked)?.reason ?: "选中资源、目录或会话已变化"))
         }
         synchronized(QuarkMoveGate.monitor) {
-            if (writing || QuarkMoveGate.active || hasPending(ctx) || otherPending(ctx))
+            if (writing || QuarkMoveGate.active || readEpoch != QuarkMoveGate.epoch)
                 return MediaMaintainResult(false, "已有云端文件写入正在执行")
             try {
                 step.approvedNaming?.let(MediaScrapeNaming::requireCurrent)
@@ -598,11 +567,6 @@ object QuarkMediaMaintainer {
             }
             writing = true
             QuarkMoveGate.active = true
-            if (!prefs(ctx).edit().putString(PENDING, r.toString()).commit()) {
-                writing = false
-                QuarkMoveGate.active = false
-                return MediaMaintainResult(false, "防重记录持久化失败，未发写入请求")
-            }
         }
         var issue = ""
         try {
@@ -617,7 +581,6 @@ object QuarkMediaMaintainer {
             var outcome = verify(ctx, r, cookie, agent)
             if (!outcome.verified && step.operation in setOf("mkdir_root", "mkdir_work")) {
                 for (attempt in 1..2) {
-                    if (!hasPending(ctx)) break
                     try { Thread.sleep(750) } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
                         break
@@ -658,15 +621,5 @@ object QuarkMediaMaintainer {
                 ?: "分类根目录状态异常")
         } ?: return MediaMaintainResult(false, "标准分类根目录已经存在，无需创建")
         return executeStep(ctx, area, null, step, confirmed, cookie, agent)
-    }
-
-    /** Recovery after process death: GET only, never another POST. */
-    fun reconcile(ctx: Context, cookie: String?, agent: String?): MediaMaintainResult {
-        val raw = prefs(ctx).getString(PENDING, null)
-            ?: return MediaMaintainResult(false, "没有等待核验的 Media 整理记录")
-        val json = try { JSONObject(raw) } catch (_: Exception) {
-            return MediaMaintainResult(false, "防重记录损坏；继续锁定，不允许重试")
-        }
-        return verify(ctx, json, cookie, agent)
     }
 }

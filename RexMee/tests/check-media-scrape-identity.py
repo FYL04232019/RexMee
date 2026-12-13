@@ -29,7 +29,7 @@ for token in ['fun inspect(', 'safeForSingleVideoWrite', 'srt', 'ass', 'mka',
 for token in ['MediaMovieBindingStore(ctx).read(file)',
               'MediaScrapeNaming.propose(', 'record.getInt("tmdbId")',
               'migrateVerified(', '"tmdbId", tmdbId',
-              'QuarkDualLibraryScanner.scanPaths(', 'putString(PENDING, r.toString()).commit()']:
+              'QuarkDualLibraryScanner.scanPaths(', 'verify(ctx, r, cookie, agent)']:
     assert token in maint,token
 assert 'MediaCompanionInspector.inspect(area, file)' not in maint
 assert 'companions.safeForSingleVideoWrite' not in maint

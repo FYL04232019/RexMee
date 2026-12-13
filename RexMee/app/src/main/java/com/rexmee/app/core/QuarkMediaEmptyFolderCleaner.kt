@@ -27,26 +27,25 @@ internal object QuarkMediaEmptyFolderCleaner {
     private const val HOST = "drive-pc.quark.cn"
     private const val DELETE_URL =
         "https://drive-pc.quark.cn/1/clouddrive/file/delete?pr=ucpro&fr=pc&uc_param_str="
-    private const val PREF = "rexmee.media.empty.cleanup.v1"
-    private const val PENDING = "pending_delete"
     private class Blocked(val reason: String) : Exception(reason)
     @Volatile private var running = false
 
     private fun need(ok: Boolean, message: String) {
         if (!ok) throw Blocked(message)
     }
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-    fun hasPending(ctx: Context) = !prefs(ctx).getString(PENDING, null).isNullOrBlank()
-    fun pendingSummary(ctx: Context): String? {
-        val raw = prefs(ctx).getString(PENDING, null) ?: return null
-        return try { "待核实的空目录清理：" + JSONObject(raw).getString("path") }
-        catch (_: Exception) { "空目录清理记录异常，禁止重复发送删除请求" }
-    }
 
     /**
      * A folder is empty iff it contains no file at any depth. Ancestors which
      * contain only other empty folders are also candidates. All file types count.
      */
+    fun review(ctx: Context, area: ScannedArea): EmptyFolderReview {
+        val rules = LibraryResourcePolicy.rules(ctx)
+        val review = review(area)
+        return review.copy(candidates = review.candidates.filter {
+            rules.effective(it.path).state == LibraryCareState.NORMAL
+        })
+    }
+
     fun review(area: ScannedArea): EmptyFolderReview {
         need(area.name == "Media" && area.complete && area.recursive &&
             area.rootFid != null && QuarkDriveBrowser.validFolderId(area.rootFid),
@@ -237,18 +236,10 @@ internal object QuarkMediaEmptyFolderCleaner {
         return false
     }
 
-    private fun otherPending(ctx: Context) =
-        QuarkLibraryPublisher.hasPending(ctx) ||
-        QuarkMediaReturner.hasPending(ctx) ||
-        QuarkMediaMaintainer.hasPending(ctx) ||
-        QuarkMovieOrganizer.hasPending(ctx) ||
-        QuarkMoveProbe.hasPending(ctx) ||
-        QuarkOrganizeProbe.hasPending(ctx) ||
-        QuarkSidecarReplacement.hasPending(ctx)
 
     /**
      * Exactly one batch authorization, but each POST deletes only one folder,
-     * with a durable pending record before POST and verified absence after it.
+     * after checking the parent and with verified absence after POST.
      */
     fun clean(ctx: Context, review: EmptyFolderReview,
               selectedIds: Set<String>, confirmed: Boolean,
@@ -261,9 +252,9 @@ internal object QuarkMediaEmptyFolderCleaner {
                 (e as? Blocked)?.reason ?: "登录状态无效")
         }
         synchronized(QuarkMoveGate.monitor) {
-            if (running || QuarkMoveGate.active || hasPending(ctx) || otherPending(ctx))
+            if (running || QuarkMoveGate.active)
                 return EmptyFolderCleanResult(0, 0, true,
-                    "存在未完成的网盘写入或待核实操作，请先核实")
+                    "已有网盘操作正在执行")
             running = true
             QuarkMoveGate.active = true
         }
@@ -285,28 +276,17 @@ internal object QuarkMediaEmptyFolderCleaner {
             for ((index, folder) in candidates.withIndex()) {
                 if (cancelled()) { stopped = true; break }
                 progress(index + 1, candidates.size, folder.path)
+                if (LibraryResourcePolicy.publicationBlockReason(ctx, folder) != null) { skipped++; continue }
                 // Never skip the live read: a now-nonempty folder must be left alone.
                 checkAncestry(fresh, folder, cookie, agent)
                 if (readAll(folder.fid, cookie, agent).isNotEmpty()) {
                     skipped++
                     continue
                 }
-                val record = JSONObject().put("fid", folder.fid)
-                    .put("parent", folder.parentFid)
-                    .put("root", fresh.rootFid)
-                    .put("path", folder.path)
-                    .put("name", folder.name)
-                    .put("startedAt", System.currentTimeMillis()).toString()
-                need(prefs(ctx).edit().putString(PENDING, record).commit(),
-                    "清理防重复记录无法保存，未发送删除请求")
                 var postError = ""
                 try {
                     val taskId = sendOnce(folder.fid, cookie, agent)
                     if (taskId != null) {
-                        // Save this accepted task for read-only recovery after restart.
-                        val update = JSONObject(record).put("task_id", taskId).toString()
-                        if (!prefs(ctx).edit().putString(PENDING, update).commit())
-                            postError = "删除任务已受理，但任务 ID 保存失败"
                         val state = awaitDeleteTask(taskId, cookie, agent, cancelled)
                         when (state) {
                             QuarkTransferState.FAILED ->
@@ -327,8 +307,6 @@ internal object QuarkMediaEmptyFolderCleaner {
                 if (!removed) throw Blocked(
                     (if (postError.isBlank()) "" else postError + "；") +
                     "目录是否删除无法确认，已停止；请执行只读核实，禁止再次 POST")
-                need(prefs(ctx).edit().remove(PENDING).commit(),
-                    "删除已核实，但清理防重复记录解除失败；请只读核实")
                 done++
             }
         } catch (e: Exception) {
@@ -342,73 +320,6 @@ internal object QuarkMediaEmptyFolderCleaner {
         }
         return EmptyFolderCleanResult(done, skipped, stopped,
             (if (issue.isNotBlank()) issue else if (stopped) "已按要求停止"
-             else "审核范围清理结束") +
-            (if (hasPending(ctx)) "；有待核实的删除记录，不能重复提交" else ""))
-    }
-
-    /** Resume only GET verification after an uncertain POST or app restart. */
-    fun recover(ctx: Context, cookie: String?, agent: String?): EmptyFolderCleanResult {
-        val raw = prefs(ctx).getString(PENDING, null)
-            ?: return EmptyFolderCleanResult(0, 0, false, "没有未决空目录清理")
-        synchronized(QuarkMoveGate.monitor) {
-            if (running || QuarkMoveGate.active)
-                return EmptyFolderCleanResult(0, 0, true, "其他网盘操作执行中")
-            running = true
-            QuarkMoveGate.active = true
-        }
-        return try {
-            session(cookie, agent)
-            val record = JSONObject(raw)
-            val fid = record.getString("fid")
-            val parent = record.getString("parent")
-            val root = record.getString("root")
-            val path = record.getString("path")
-            need(QuarkDriveBrowser.validFolderId(fid) &&
-                QuarkDriveBrowser.validFolderId(parent) &&
-                QuarkDriveBrowser.validFolderId(root) &&
-                path.startsWith("/Media/") && path !in protectedPaths,
-                "未决记录不合法")
-            val current = QuarkDualLibraryScanner.scanSelected(
-                ScanScope.MEDIA, cookie, agent, { false }, {}).media
-            need(current.complete && current.rootFid == root,
-                "Media 云端扫描不完整或根目录发生变化")
-            val parentPath = MediaDirectoryRules.parentPath(path)
-            val actualParent = if (parent == root && parentPath == "/Media") true
-                else current.entries.any {
-                    it.fid == parent && it.path == parentPath && it.folder
-                }
-            need(actualParent, "原父目录无法核实，保留待核实记录")
-            // Old M6-81 records have no task ID: still recoverable by proof
-            // of absence, but never by replaying the original delete.
-            val taskId = record.optString("task_id").takeIf {
-                QuarkDriveBrowser.validFolderId(it)
-            }
-            val taskState = taskId?.let {
-                awaitDeleteTask(it, cookie, agent, { false })
-            }
-            val absent = current.entries.none { it.fid == fid } &&
-                readAll(parent, cookie, agent).none { it.fid == fid }
-            need(absent, when (taskState) {
-                QuarkTransferState.PENDING, QuarkTransferState.RUNNING ->
-                    "原删除任务仍在进行；保留记录，不得重复提交"
-                QuarkTransferState.FAILED ->
-                    "原删除任务报告失败，目录仍存在；保留记录，不能自动重试"
-                QuarkTransferState.DONE ->
-                    "原任务已完成，但目录仍存在；保留记录，需人工排查"
-                else ->
-                    "原目录仍存在或删除状态不明；保留记录，不能重复提交"
-            })
-            need(prefs(ctx).edit().remove(PENDING).commit(),
-                "只读核实成功，但清除防重锁失败")
-            EmptyFolderCleanResult(1, 0, false, "已通过完整 Media 扫描核实原目录不存在")
-        } catch (e: Exception) {
-            EmptyFolderCleanResult(0, 0, true,
-                (e as? Blocked)?.reason ?: "云端状态不确定；保留防重记录")
-        } finally {
-            synchronized(QuarkMoveGate.monitor) {
-                running = false
-                QuarkMoveGate.active = false
-            }
-        }
+             else "审核范围清理结束"))
     }
 }

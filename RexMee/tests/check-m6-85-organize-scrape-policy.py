@@ -29,7 +29,7 @@ assert "require(!editions.containsMatchIn" not in name
 assert "require(ids.all" not in name
 assert "MediaMovieBindingStore(ctx).read(file)" in work
 assert "need(!conflictAtWork && !newNameConflict" in work
-assert "if (hasPending(ctx) || otherPending(ctx))" in work
+assert "if (hasPending(ctx) || otherPending(ctx))" not in work
 assert "fun executeCompanion(" in work
 assert "fun prepareCompanion(" in work
 assert "fun addCompanionChoices" in ui
@@ -38,9 +38,9 @@ assert "MetadataCapabilityHost.movieDetail(" in ui
 assert "fun candidates(" in sidecars
 assert "fun movieNfo(" in scrape and "uniqueid type=" in scrape
 assert "QuarkScrapeAssetUploader.upload(" in runner
-assert "QuarkScrapeAssetUploader.reconcile(" in ui
-assert "putString(PENDING, record.toString()).commit()" in upload
-assert "return verify(ctx, record, cookie, agent)" in upload
+assert "QuarkScrapeAssetUploader.reconcile(" not in ui
+assert "putString(PENDING, record.toString()).commit()" not in upload
+assert "val result = verify(ctx, record, cookie, agent)" in upload
 assert "applicationId = \"com.rexmee.app\"" in (r/"app/build.gradle.kts").read_text()
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", (r/"app/build.gradle.kts").read_text()).group(1)) >= 173
 print("PASS M6-85: matching intact, no business sidecar veto, plugin search hints, reviewed groups and scrape recovery")

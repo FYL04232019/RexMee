@@ -15,7 +15,7 @@ data class OrganizeTestOutcome(val verified: Boolean, val message: String)
 /**
  * M6-22 isolated Quark PC Create Folder / Rename proof.
  * Not a production organizer. Only writes under /Library/RexMee-Organize-Test.
- * All POSTs are single-shot; a pending record is committed before network I/O.
+ * Each approved request is submitted once and verified against the drive.
  */
 object QuarkOrganizeProbe {
     const val TEST_PARENT = "RexMee-Organize-Test"
@@ -25,8 +25,6 @@ object QuarkOrganizeProbe {
     private const val HOST = "drive-pc.quark.cn"
     private const val FOLDER_URL = "https://drive-pc.quark.cn/1/clouddrive/file?pr=ucpro&fr=pc"
     private const val RENAME_URL = "https://drive-pc.quark.cn/1/clouddrive/file/rename?pr=ucpro&fr=pc"
-    private const val PREF = "rexmee_quark_organize_probe_v1"
-    private const val PENDING = "pending"
     private const val MAX_PAGE = 20
     private const val MAX_BODY = 64 * 1024
     private const val MAX_SIZE = 1_048_576L
@@ -36,8 +34,6 @@ object QuarkOrganizeProbe {
     private fun need(ok: Boolean, message: String) {
         if (!ok) throw Blocked(message)
     }
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-    fun hasPending(ctx: Context) = !prefs(ctx).getString(PENDING, null).isNullOrBlank()
 
     private fun list(fid: String, cookie: String?, ua: String?): List<QuarkDriveEntry> {
         need(QuarkDriveBrowser.validFolderId(fid), "无效文件夹 ID")
@@ -79,14 +75,6 @@ object QuarkOrganizeProbe {
         file.sizeBytes != null && file.sizeBytes in 0..MAX_SIZE &&
         QuarkDriveBrowser.validFolderId(file.fid)
 
-    private fun noOtherWrites(ctx: Context) = !QuarkSidecarReplacement.hasPending(ctx) &&
-        !hasPending(ctx) &&
-        !QuarkMoveProbe.hasPending(ctx) &&
-        !QuarkLibraryPublisher.hasPending(ctx) &&
-        !QuarkMediaReturner.hasPending(ctx) &&
-        !QuarkMovieOrganizer.hasPending(ctx) &&
-        !QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx)
 
     private fun session(cookie: String?, ua: String?) {
         need(!cookie.isNullOrBlank() && cookie.length <= 16_384 &&
@@ -173,22 +161,19 @@ object QuarkOrganizeProbe {
             need(op in setOf("mkdir", "rename"), "待核实动作无效")
             val env = inspect(cookie, ua)
             val proved = if (op == "mkdir") created(env, record) else renamed(env, record)
-            if (!proved) OrganizeTestOutcome(false, "云端尚未满足预期状态；保留防重记录，不自动重试")
-            else if (!prefs(ctx).edit().remove(PENDING).commit())
-                OrganizeTestOutcome(false, "云端结果已核实但本机解除防重记录失败；保留锁定")
+            if (!proved) OrganizeTestOutcome(false, "云端尚未满足预期状态；请刷新查看网盘现状，不自动重试")
             else OrganizeTestOutcome(true,
                 if (op == "mkdir") "已核实测试子文件夹真实创建，名称与唯一 FID 正确"
                 else "已核实测试文件真实重命名，同一 FID、相同大小，旧名称已消失")
         } catch (e: Exception) {
             OrganizeTestOutcome(false, "只读核验未通过：" +
-                ((e as? Blocked)?.reason ?: "网盘响应异常") + "；保留防重记录")
+                ((e as? Blocked)?.reason ?: "网盘响应异常") + "；请刷新查看网盘现状")
         }
     }
 
     private fun execute(ctx: Context, type: String, fileId: String?,
                         cookie: String?, ua: String?): OrganizeTestOutcome {
-        if (!noOtherWrites(ctx)) return OrganizeTestOutcome(false,
-            "存在未核实操作；请先使用各自核实入口，不能重复提交")
+        val readEpoch = QuarkMoveGate.epoch
         val env: OrganizeTestEnvironment
         val record: JSONObject
         val body: JSONObject
@@ -229,15 +214,10 @@ object QuarkOrganizeProbe {
         }
         val json = record.toString()
         synchronized(QuarkMoveGate.monitor) {
-            if (active || QuarkMoveGate.active || !noOtherWrites(ctx))
+            if (active || QuarkMoveGate.active || readEpoch != QuarkMoveGate.epoch)
                 return OrganizeTestOutcome(false, "正在执行其他文件操作，拒绝并发提交")
             active = true
             QuarkMoveGate.active = true
-            if (!prefs(ctx).edit().putString(PENDING, json).commit()) {
-                active = false
-                QuarkMoveGate.active = false
-                return OrganizeTestOutcome(false, "防重复记录无法保存，未发送写入请求")
-            }
         }
         var issue = ""
         try {
@@ -262,10 +242,4 @@ object QuarkOrganizeProbe {
     fun renameTestFile(ctx: Context, fileId: String, cookie: String?, ua: String?) =
         execute(ctx, "rename", fileId, cookie, ua)
 
-    /** GET-only, never repeats POST. */
-    fun reconcile(ctx: Context, cookie: String?, ua: String?): OrganizeTestOutcome {
-        val raw = prefs(ctx).getString(PENDING, null)
-            ?: return OrganizeTestOutcome(false, "没有等待核验的整理测试请求")
-        return verify(ctx, raw, cookie, ua)
-    }
 }

@@ -12,7 +12,6 @@ care=(ui/"LibraryCarePanel.kt").read_text()
 ret=(ui/"MediaReturnPanel.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 wf=(r.parent/".github/workflows/build.yml").read_text()
-
 for item in [
     'workbench = OrganizeWorkbenchPanel(this, palette,',
     'onPageChanged = { area ->',
@@ -34,7 +33,7 @@ for item in [
     'maintenance.acceptScan(newResult.media)', 'publisher.acceptScan(newResult)',
     'care.acceptScan(newResult)', 'returner.acceptScan(newResult)',
     'scanner.scanBothAreas()', 'scanner.invalidateSnapshot()',
-    'if (isRunning())', 'private fun hasPending(): Boolean',
+    'if (isRunning())', 'private fun guardIdle()',
     'onCloudMutation = { invalidateAfterCloudAction() }',
     'fun selectedActions(): List<SelectionAction>',
     'picked.any { file -> !area.readable(file) }',
@@ -85,10 +84,10 @@ assert 'val inDetail = publishing || selected != null' in wb
 assert 'toolbarTitle.text = if (publishing) "上架至 Media" else "Library"' in main
 assert 'if (publishing) homeScroll.scrollTo(0, 0)' in main
 assert 'sourceText.text = s?.name.orEmpty()' in pub
-assert 'organizeRecovery.visibility = if (pending) View.VISIBLE else View.GONE' in pub
-assert 'recoveryButton.visibility = if (publicationPending) View.VISIBLE else View.GONE' in pub
+assert 'organizeRecovery.visibility = if (pending) View.VISIBLE else View.GONE' not in pub
+assert 'recoveryButton.visibility = if (publicationPending) View.VISIBLE else View.GONE' not in pub
 assert 'QuarkMediaReturner.execute(' in ret
-assert 'LibraryResourcePolicy.change(' in care
+assert 'organizer.mark(' in care
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle

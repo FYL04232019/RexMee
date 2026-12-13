@@ -9,7 +9,13 @@ import org.json.JSONObject
 /** Cross-feature lock to prevent simultaneous experimental and production Move. */
 internal object QuarkMoveGate {
     val monitor = Any()
-    var active = false
+    @Volatile var epoch = 0L
+        private set
+    @Volatile var active = false
+        set(value) {
+            if (!value && field) epoch++
+            field = value
+        }
 }
 
 /** Manual classification is required; TMDB and actual cloud renaming are not claimed. */
@@ -29,23 +35,20 @@ data class LibraryPublishDraft(
     // Only used by the live, confirmed review. Recovery never issues another write.
     val reviewedName: ScrapeReadyMovieName? = null
 )
-data class LibraryPublishResult(val published: Boolean, val message: String)
+data class LibraryPublishResult(val published: Boolean, val message: String, val uncertain: Boolean = false)
 internal class LibraryPublishBlocked(val description: String) : Exception()
 
 /**
- * Live location checks and the persisted pending/publication records shared with recovery.
  * Media Organizer owns the plan and invokes these operations after confirmation.
  */
 object QuarkLibraryPublisher {
     private const val PREF = "rexmee_quark_publication_v1"
-    private const val PENDING = "pending"
     private const val MAX_PAGE = 100
     @Volatile private var moving = false
 
     private fun prefs(ctx: Context) =
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
 
-    fun hasPending(ctx: Context): Boolean = !prefs(ctx).getString(PENDING, null).isNullOrEmpty()
 
     private fun need(condition: Boolean, message: String) {
         if (!condition) throw LibraryPublishBlocked(message)
@@ -124,68 +127,20 @@ object QuarkLibraryPublisher {
         } == 1
         val conflict = origin.any { it.name == name && it.fid != id } ||
             destination.any { it.name == name && it.fid != id }
+        if (!after && atTarget && !conflict && origin.none { it.fid == id })
+            return LibraryPublishResult(true, "已核实正片在目标位置，未重复移动")
         return if (!after) {
-            need(atOrigin && !atTarget && !conflict,
+            need(atOrigin && !atTarget && !conflict && destination.none { it.fid == id },
                 "来源文件属性已变化、目标存在同名资源或 ID 冲突")
             LibraryPublishResult(false, "提交前已核实")
-        } else if (!atOrigin && atTarget && !conflict) {
+        } else if (!atOrigin && atTarget && !conflict && origin.none { it.fid == id }) {
             LibraryPublishResult(true, "文件已上架核实：Library 来源消失，Media 目标存在同一 ID")
         } else {
             LibraryPublishResult(false,
-                "移动状态未核实或存在重复项；保留防重锁，不能再次上架")
+                "移动状态未核实或存在重复项；请刷新查看网盘现状，不能再次上架")
         }
     }
 
-    private fun serialize(draft: LibraryPublishDraft): String = JSONObject()
-        .put("source", draft.source.fid)
-        .put("name", draft.source.name)
-        .put("size", draft.source.size)
-        .put("path", draft.source.path)
-        .put("destination", draft.target.path)
-        .put("category", draft.type.name)
-        .put("suggestion", draft.namingPreview)
-        .put("from", JSONArray().apply { draft.from.forEach {
-            put(JSONObject().put("id", it.id).put("name", it.name))
-        } })
-        .put("to", JSONArray().apply { draft.to.forEach {
-            put(JSONObject().put("id", it.id).put("name", it.name))
-        } })
-        .put("createdAt", System.currentTimeMillis())
-        .toString()
-
-    private fun fromJson(raw: String): LibraryPublishDraft {
-        val j = JSONObject(raw)
-        fun route(key: String): List<PublishFolder> {
-            val arr = j.getJSONArray(key)
-            need(arr.length() in 1..33, "操作记录目录深度异常")
-            return (0 until arr.length()).map {
-                val node = arr.getJSONObject(it)
-                val id = node.getString("id")
-                val name = node.getString("name")
-                need(QuarkDriveBrowser.validFolderId(id) && name.isNotBlank(),
-                    "操作记录目录 ID 无效")
-                PublishFolder(id, name)
-            }
-        }
-        val from = route("from")
-        val to = route("to")
-        val name = j.getString("name")
-        val fid = j.getString("source")
-        need(from.first().name == "Library" && to.first().name == "Media" &&
-            QuarkDriveBrowser.validFolderId(fid), "操作记录不是合法的出库方向")
-        val type = PublishMediaType.valueOf(j.getString("category"))
-        val mediaPath = pathOf(to)
-        need(targetMatches(type, mediaPath), "待核实目标已脱离标准媒体分类")
-        val sourcePath = pathOf(from) + "/" + name
-        need(sourcePath == j.getString("path") && mediaPath == j.getString("destination"),
-            "记录路径发生冲突")
-        val size = if (j.isNull("size")) null else j.getLong("size")
-        return LibraryPublishDraft(
-            ScannedCloudItem("Library", fid, from.last().id, sourcePath, name, false, size),
-            ScannedCloudItem("Media", to.last().id, "", mediaPath, to.last().name, true, null),
-            type, from, to, j.getString("suggestion")
-        )
-    }
 
     internal fun publishRecord(ctx: Context, draft: LibraryPublishDraft): Boolean {
         // The same confirmed TMDB ID accompanies the FID from Library to Media.
@@ -210,23 +165,16 @@ object QuarkLibraryPublisher {
             .put("verifiedAt", System.currentTimeMillis())
         return prefs(ctx).edit()
             .putString("published:" + draft.source.fid, summary.toString())
-            .remove(PENDING).commit()
+            .commit()
     }
 
-    internal fun hasConflictingMove(ctx: Context): Boolean =
-        hasPending(ctx) || QuarkMoveProbe.hasPending(ctx) || QuarkMediaReturner.hasPending(ctx) ||
-            QuarkOrganizeProbe.hasPending(ctx) || QuarkMovieOrganizer.hasPending(ctx) ||
-            QuarkMediaMaintainer.hasPending(ctx) || QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
-            QuarkSidecarReplacement.hasPending(ctx)
 
-    internal fun reserveMove(ctx: Context, draft: LibraryPublishDraft,
+    internal fun reserveMove(expectedEpoch: Long,
                              authorizationIsCurrent: () -> Boolean,
                              checkPublication: () -> Unit): LibraryPublishResult? =
         synchronized(QuarkMoveGate.monitor) {
-            if (moving || QuarkMoveGate.active || hasConflictingMove(ctx))
-                return@synchronized LibraryPublishResult(false, "已有 Move 操作在进行或等待核实")
-            if (prefs(ctx).contains("published:" + draft.source.fid))
-                return@synchronized LibraryPublishResult(false, "此文件已有发布记录，禁止重复发布")
+            if (moving || QuarkMoveGate.active || expectedEpoch != QuarkMoveGate.epoch)
+                return@synchronized LibraryPublishResult(false, "已有 Move 操作在进行或网盘状态已变化")
             try {
                 checkPublication()
             } catch (_: Exception) {
@@ -234,8 +182,6 @@ object QuarkLibraryPublisher {
             }
             if (!authorizationIsCurrent())
                 return@synchronized LibraryPublishResult(false, "上架插件状态已变化，请重新预览并确认")
-            if (!prefs(ctx).edit().putString(PENDING, serialize(draft)).commit())
-                return@synchronized LibraryPublishResult(false, "无法持久化防重复记录；未提交")
             moving = true
             QuarkMoveGate.active = true
             null
@@ -246,20 +192,4 @@ object QuarkLibraryPublisher {
         QuarkMoveGate.active = false
     }
 
-    /** Read-only recovery of the one persisted pending move; never repeats POST. */
-    fun reconcile(ctx: Context, cookie: String?, ua: String?): LibraryPublishResult {
-        val raw = prefs(ctx).getString(PENDING, null)
-            ?: return LibraryPublishResult(false, "没有等待核实的上架任务")
-        val draft = try { fromJson(raw) } catch (_: Exception) {
-            return LibraryPublishResult(false, "本地防重记录不可解析，保持锁定")
-        }
-        val result = try { inspect(draft, cookie, ua, after = true) }
-            catch (_: Exception) {
-                LibraryPublishResult(false, "网络或目录变化，无法重新确认移动")
-            }
-        return if (result.published && publishRecord(ctx, draft)) result
-            else result.copy(published = false,
-                message = if (result.published) "核实位置通过，但发布记录写入失败；保持锁定"
-                else result.message + "；保留锁定，不自动再次移动")
-    }
 }

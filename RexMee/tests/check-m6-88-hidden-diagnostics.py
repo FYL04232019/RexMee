@@ -35,7 +35,7 @@ assert 'if (RexMeeDiagnostics.unlocked() && RexMeeDiagnostics.hasUnseenCrash())'
 assert 'Intent.ACTION_CREATE_DOCUMENT' in main
 assert 'RexMeeDiagnostics.exportTo(it)' in main
 assert 'if (resultCode == RESULT_OK && uri != null &&' in main
-assert 'RexMeeDiagnostics.record("scrape-upload", "intent-persisted"' in uploader
+assert 'RexMeeDiagnostics.record("scrape-upload", "intent-persisted"' not in uploader
 assert 'RexMeeDiagnostics.record("scrape-upload", "get-pending"' in uploader
 assert 'RexMeeDiagnostics.record("scrape", "stopped"' in scrape
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

@@ -28,9 +28,9 @@ assert 'gallery = try { MetadataCapabilityHost.movieImages' in recovery
 assert 'titleChoices: List<MovieTitleChoice>' in recovery
 assert 'item.copy(selectedPosterUrl = picker?.selectedPosterUrl()' in panel
 assert 'review.item.copy(' in panel and 'selectedPosterUrl = picker.selectedPosterUrl()' in panel
-assert 'QuarkSidecarReplacement.hasPending(' in panel
-assert 'hasPending(ctx)' in replace and 'fun reconcile(' in replace
-assert 'fun resume(' in replace and 'fun abandonBeforeDelete(' in replace
+assert 'QuarkSidecarReplacement.hasPending(' not in panel
+assert 'hasPending(ctx)' not in replace and 'fun reconcile(' not in replace
+assert 'fun resume(' not in replace and 'fun abandonBeforeDelete(' not in replace
 assert 'save(ctx, record, "deleting_old")' in replace
 assert 'save(ctx, record, "renaming_new")' in replace
 assert 'it.fid == record.getString("newFid")' in replace

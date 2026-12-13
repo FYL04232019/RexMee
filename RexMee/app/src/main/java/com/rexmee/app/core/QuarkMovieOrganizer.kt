@@ -17,11 +17,9 @@ data class MovieOrganizePreparation(
 /**
  * M6-23: ONE user-confirmed production movie write per invocation.
  * A completed Create Folder / Rename never triggers Move automatically.
- * Every POST gets a durable pending ticket first. Recovery performs only GET.
+ * Single-shot writes are checked against the cloud immediately.
  */
 object QuarkMovieOrganizer {
-    private const val PREF = "rexmee.quark.movie-organize.v1"
-    private const val PENDING = "pending"
     private const val HOST = "drive-pc.quark.cn"
     private const val MKDIR = "https://drive-pc.quark.cn/1/clouddrive/file?pr=ucpro&fr=pc"
     private const val RENAME = "https://drive-pc.quark.cn/1/clouddrive/file/rename?pr=ucpro&fr=pc"
@@ -31,14 +29,6 @@ object QuarkMovieOrganizer {
     private fun check(value: Boolean, explanation: String) {
         if (!value) throw Block(explanation)
     }
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-    fun hasPending(ctx: Context): Boolean = !prefs(ctx).getString(PENDING, null).isNullOrBlank()
-    private fun otherPending(ctx: Context): Boolean =
-        QuarkLibraryPublisher.hasPending(ctx) || QuarkMediaReturner.hasPending(ctx) ||
-            QuarkMoveProbe.hasPending(ctx) || QuarkOrganizeProbe.hasPending(ctx) ||
-            QuarkMediaMaintainer.hasPending(ctx) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(ctx) ||
-        QuarkSidecarReplacement.hasPending(ctx)
 
     /** Only the canonical /Media/Movies category root is a write destination. */
     fun categoryParent(parent: ScannedCloudItem): Boolean =
@@ -112,8 +102,6 @@ object QuarkMovieOrganizer {
     private fun matchingSource(snapshot: DualScanResult, source: ScannedCloudItem): Boolean =
         snapshot.library.entries.count { it == source } == 1
 
-    private fun pending(ctx: Context): JSONObject? =
-        prefs(ctx).getString(PENDING, null)?.let { JSONObject(it) }
 
     private fun sourceOf(j: JSONObject): ScannedCloudItem {
         val name = j.getString("oldName")
@@ -127,6 +115,9 @@ object QuarkMovieOrganizer {
             "记录中的 Library 文件身份异常")
         return ScannedCloudItem("Library", id, parent, path, name, false, size)
     }
+
+    internal fun renameOne(fid: String, name: String, cookie: String?, agent: String?) =
+        post(RENAME, JSONObject().put("fid", fid).put("file_name", name), cookie, agent)
 
     private fun post(urlText: String, payload: JSONObject, cookie: String?, ua: String?) {
         check(!cookie.isNullOrBlank() && cookie.length <= 16_384 &&
@@ -179,7 +170,7 @@ object QuarkMovieOrganizer {
     /**
      * Verify the EXACT recorded parent and one FID, without sending another POST.
      * If rename verification succeeds, move the TMDB binding within the same FID
-     * before clearing the durable pending ticket; can replay after a process death.
+     * using only the current operation and fresh listings.
      */
     private fun verify(ctx: Context, j: JSONObject,
                        cookie: String?, ua: String?): MovieOrganizeOutcome {
@@ -207,7 +198,7 @@ object QuarkMovieOrganizer {
                 it.parentFid == mediaParentId && it.name == workName
             }
             check(children.size == 1 && children.single().folder,
-                "目标作品目录未唯一确认，保留锁定")
+                "目标作品目录未唯一确认，请刷新查看网盘现状")
             if (type == "mkdir") {
                 check(children.single().fid != mediaParentId &&
                     matchingSource(actual, source), "文件状态或新目录发生变化")
@@ -231,8 +222,6 @@ object QuarkMovieOrganizer {
                     source, newName, j.getInt("tmdbId")),
                     "云端已重命名，但 TMDB 本机绑定未能迁移")
             }
-            check(prefs(ctx).edit().remove(PENDING).commit(),
-                "操作已核实，但防重状态持久化未完成")
             MovieOrganizeOutcome(true,
                 if (type == "mkdir")
                     "真实电影作品目录已创建并核实；请扫描全部，继续下一步"
@@ -240,7 +229,7 @@ object QuarkMovieOrganizer {
         } catch (e: Exception) {
             MovieOrganizeOutcome(false,
                 ((e as? Block)?.why ?: "读取／本地记录不一致") +
-                "；保留未决防重锁，不会自动重试")
+                "；请刷新查看网盘现状，不会自动重试")
         }
     }
 
@@ -277,14 +266,14 @@ object QuarkMovieOrganizer {
                 mediaParent: ScannedCloudItem, userConfirmed: Boolean,
                 cookie: String?, ua: String?, approved: MovieOrganizePreparation,
                 current: () -> Boolean = { true }): MovieOrganizeOutcome {
+        val readEpoch = QuarkMoveGate.epoch
         if (!userConfirmed) return MovieOrganizeOutcome(false, "缺少明确的人工确认")
-        if (hasPending(ctx) || otherPending(ctx))
-            return MovieOrganizeOutcome(false, "存在未决云端操作，禁止新提交")
         val operation: String
         val record: JSONObject
         val request: JSONObject
         val url: String
         try {
+            LibraryResourcePolicy.guard(ctx, source.path, mediaParent.path, approved.plan.suggestedFolder)
             val initial = prepare(ctx, selected, source, mediaParent, approved.plan.approvedNaming)
             check(initial == approved, "整理计划已变化，请重新审核")
             operation = initial.operation
@@ -336,7 +325,7 @@ object QuarkMovieOrganizer {
                     ?: (e as? LibraryCareBlocked)?.detail ?: "数据或登录状态异常"))
         }
         synchronized(QuarkMoveGate.monitor) {
-            if (!current() || writing || QuarkMoveGate.active || hasPending(ctx) || otherPending(ctx))
+            if (!current() || writing || QuarkMoveGate.active || readEpoch != QuarkMoveGate.epoch)
                 return MovieOrganizeOutcome(false, "其他网盘写入尚未完成")
             try { LibraryResourcePolicy.requireRenameSafe(ctx, source) }
             catch (_: Exception) { return MovieOrganizeOutcome(false, "资源管理状态已经改变") }
@@ -347,11 +336,6 @@ object QuarkMovieOrganizer {
             }
             writing = true
             QuarkMoveGate.active = true
-            if (!prefs(ctx).edit().putString(PENDING, record.toString()).commit()) {
-                writing = false
-                QuarkMoveGate.active = false
-                return MovieOrganizeOutcome(false, "持久化防重记录失败，未发出 POST")
-            }
         }
         var issue = ""
         try {
@@ -368,13 +352,5 @@ object QuarkMovieOrganizer {
                 QuarkMoveGate.active = false
             }
         }
-    }
-
-    /** Strictly GET-only recovery. No repeat POST, rollback, overwrite or deletion. */
-    fun reconcile(ctx: Context, cookie: String?, ua: String?): MovieOrganizeOutcome {
-        val record = try { pending(ctx) } catch (_: Exception) {
-            return MovieOrganizeOutcome(false, "防重复记录无法解析；保持锁定")
-        } ?: return MovieOrganizeOutcome(false, "当前不存在待核实的正式整理操作")
-        return verify(ctx, record, cookie, ua)
     }
 }

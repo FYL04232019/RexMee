@@ -99,7 +99,7 @@ internal class OrganizeWorkbenchPanel(
     private var atHome = true
     private var scanResult: DualScanResult? = null
     private var selected: ScannedCloudItem? = null
-    private enum class Operation { NONE, PUBLISH, CARE, ORGANIZE, RETURN, ROOTS, RECOVERY }
+    private enum class Operation { NONE, PUBLISH, CARE, ORGANIZE, RETURN, ROOTS }
     private var operation = Operation.NONE
     private var publicationPageVisible = false
 
@@ -122,11 +122,8 @@ internal class OrganizeWorkbenchPanel(
     private val returner = MediaReturnPanel(activity, ui, colors,
         onCloudMutation = { invalidateAfterCloudAction() }, embedded = true,
         onBusyChanged = readBusySink())
-    private val care = LibraryCarePanel(activity, ui, colors,
-        onStatusChanged = {
-            publisher.refreshLibraryPolicy()
-            scanResult?.let { scanner.acceptScan(it) } // read-only policy labels refresh
-        }, onBusyChanged = readBusySink())
+    private val care = LibraryCarePanel(activity, ui, colors, mediaOrganizer,
+        onStatusChanged = { invalidateAfterCloudAction() }, onBusyChanged = readBusySink())
 
     private val scanner = LibraryMediaScanPanel(activity, ui, colors, readFolder,
         onScan = { acceptScan(it) },
@@ -432,15 +429,15 @@ internal class OrganizeWorkbenchPanel(
         }
         if (picked.size == 1) {
             val item = picked.single()
+            add("保全／限制", com.rexmee.app.R.drawable.ms_policy) {
+                if (guardIdle()) selectAndOpen(item, Operation.CARE)
+            }
             if (!item.folder) {
                 if (activeArea == "Library") {
                     if (MediaDirectoryRules.video(item.name))
                         add("上架", com.rexmee.app.R.drawable.ms_publish) {
                             if (guardIdle()) selectAndOpen(item, Operation.PUBLISH)
                         }
-                    add("保全／限制", com.rexmee.app.R.drawable.ms_policy) {
-                        if (guardIdle()) selectAndOpen(item, Operation.CARE)
-                    }
                 } else {
                     if (MediaDirectoryRules.video(item.name)) {
                         add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) {
@@ -534,10 +531,6 @@ internal class OrganizeWorkbenchPanel(
             openArea(area, autoRead = false)
             scanBoth()
         })
-        if (hasPending()) options.add("核实未决操作（只读）" to {
-            openArea(area, autoRead = false)
-            openRecovery()
-        })
         showOptions(area, options)
     }
 
@@ -571,7 +564,7 @@ internal class OrganizeWorkbenchPanel(
         status.text = if (area.complete || area.browsedPaths.isNotEmpty()) "" else area.message
         if (selected != null) {
             showSelectedActions()
-            if (chosenOperation != Operation.RECOVERY && chosenOperation != Operation.ROOTS)
+            if (chosenOperation != Operation.ROOTS)
                 openOperation(chosenOperation)
         } else showActivePanel()
     }
@@ -623,10 +616,10 @@ internal class OrganizeWorkbenchPanel(
             option("扫描全部（只读）") { scanBoth() }
         } else {
             option("详情") { showResourceInfo(file) }
+            option("保全／限制状态") { openOperation(Operation.CARE) }
             if (file.area == "Library") {
                 if (MediaDirectoryRules.video(file.name))
                     option("上架至 Media") { openOperation(Operation.PUBLISH) }
-                option("保全／限制状态") { openOperation(Operation.CARE) }
             } else {
                 if (MediaDirectoryRules.video(file.name))
                     option("补全刮削资料／图片洗版（审核）") { previewMissingScrape(file) }
@@ -638,19 +631,12 @@ internal class OrganizeWorkbenchPanel(
                 operation == Operation.CARE)
                 option("扫描全部（跨库核对）") { scanBoth() }
         }
-        if (hasPending()) option("核实未决操作（只读）") { openRecovery() }
         RexMeeDialogs.actions(activity, if (file == null) "整理 · 更多操作" else file.name, actions)
     }
 
     /** Fresh independent Media scan; no cached snapshot authorizes deletion. */
     private fun previewEmptyFolders() {
         if (!guardIdle() || atHome || activeArea != "Media") return
-        if (hasPending()) {
-            RexMeeAlertBuilder(activity).setTitle("清理空目录")
-                .setMessage("存在待核实网盘操作，请先核实。")
-                .show()
-            return
-        }
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.PREVIEW)
@@ -663,7 +649,7 @@ internal class OrganizeWorkbenchPanel(
         Thread {
             val area = QuarkDualLibraryScanner.scanSelected(
                 ScanScope.MEDIA, cookie, agent, { batchCancel || disposed }, {}, reader = readFolder).media
-            val review = try { QuarkMediaEmptyFolderCleaner.review(area) }
+            val review = try { QuarkMediaEmptyFolderCleaner.review(activity.applicationContext, area) }
                          catch (_: Exception) { null }
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
@@ -790,29 +776,6 @@ internal class OrganizeWorkbenchPanel(
         }.start()
     }
 
-    private fun recoverEmptyFolderCleanup() {
-        if (!guardIdle()) return
-        batchBusy = true
-        batchCancel = false
-        showBatchProgress(BatchPhase.PREVIEW)
-        batchTitle.text = "核实空目录清理中"
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
-        Thread {
-            val outcome = QuarkMediaEmptyFolderCleaner.recover(
-                activity.applicationContext, cookie, agent)
-            activity.runOnUiThread {
-                if (disposed) return@runOnUiThread
-                batchBusy = false
-                hideBatchProgress()
-                RexMeeAlertBuilder(activity).setTitle("空目录清理 · 只读核实")
-                    .setMessage(outcome.message)
-                    .show()
-            }
-        }.start()
-    }
 
     /**
      * Start from a complete Media scan. The preview only looks up TMDB metadata;
@@ -1074,12 +1037,6 @@ internal class OrganizeWorkbenchPanel(
     private fun previewMissingScrape(file: ScannedCloudItem) {
         if (!guardIdle() || atHome || activeArea != "Media" || file.folder ||
             !MediaDirectoryRules.video(file.name)) return
-        if (hasPending()) {
-            RexMeeAlertBuilder(activity).setTitle("暂不能补全")
-                .setMessage("仍存在未决云端操作，先完成核实或人工审核。")
-                .show()
-            return
-        }
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.PREVIEW)
@@ -1164,7 +1121,7 @@ internal class OrganizeWorkbenchPanel(
     }
 
     private fun executeMissingScrape(review: ScrapeResumePreview) {
-        if (!guardIdle() || hasPending() || atHome || activeArea != "Media") return
+        if (!guardIdle() || atHome || activeArea != "Media") return
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.EXECUTE)
@@ -1654,7 +1611,7 @@ internal class OrganizeWorkbenchPanel(
     }
 
     private fun showPublicationResult(outcome: MediaAutoOutcome) {
-        val pending = hasPending()
+        val pending = outcome.uncertain
         val title = when {
             pending -> "上架结果未决"
             !outcome.stopped && outcome.finished == 1 -> "上架全部完成"
@@ -1664,7 +1621,7 @@ internal class OrganizeWorkbenchPanel(
         val lines = outcome.reportLines.toMutableList()
         if (outcome.stopped && lines.none { it.contains(outcome.message) }) lines.add(outcome.message)
         when {
-            pending -> lines.add("请先使用「核实未决操作（只读）」，不要重复上架。")
+            pending -> lines.add("请刷新来源与目标，确认网盘现状，不要重复上架。")
             outcome.finished == 1 && outcome.stopped ->
                 lines.add("正片已在 Media，请在作品页补全缺失资料，不要再次上架。")
             outcome.stopped && outcome.writes > 0 ->
@@ -1683,13 +1640,6 @@ internal class OrganizeWorkbenchPanel(
         if (review != null && (selected != review.source || preview.items.singleOrNull()?.source != selected)) return
         if (!guardIdle() || atHome || activeArea != area ||
             preview.items.isEmpty()) return
-        if (hasPending()) {
-            RexMeeDiagnostics.record("organize", "blocked-by-pending")
-            RexMeeAlertBuilder(activity).setTitle("整理未执行")
-                .setMessage("有未决云端操作，需先核实")
-                .show()
-            return
-        }
         batchCancel = false
         batchBusy = true
         RexMeeDiagnostics.record("organize", "confirmed-execution",
@@ -1777,7 +1727,12 @@ internal class OrganizeWorkbenchPanel(
     }
 
     private fun selectAndOpen(file: ScannedCloudItem, next: Operation) {
-        selectFile(file) // Existing complete-scan, identity and in-flight guards.
+        if (next == Operation.CARE && file.folder) {
+            if (!guardIdle()) return
+            scanner.clearSelection()
+            selected = file
+            showSelectedActions()
+        } else selectFile(file) // Existing complete-scan, identity and in-flight guards.
         val actual = selected
         if (actual != null && actual.fid == file.fid && actual.path == file.path &&
             actual.name == file.name && actual.area == file.area) openOperation(next)
@@ -1787,7 +1742,7 @@ internal class OrganizeWorkbenchPanel(
         if (!guardIdle()) return
         val file = selected
         if (next != Operation.NONE && next != Operation.ROOTS &&
-            next != Operation.RECOVERY && file == null) return
+            file == null) return
         if (next == Operation.PUBLISH) {
             val blocker = mediaOrganizer.unavailableReason()
             if (blocker != null) {
@@ -1838,233 +1793,21 @@ internal class OrganizeWorkbenchPanel(
         showActivePanel()
     }
 
-    private fun hasPending(): Boolean =
-        QuarkMediaMaintainer.hasPending(activity.applicationContext) ||
-            QuarkMediaEmptyFolderCleaner.hasPending(activity.applicationContext) ||
-            QuarkScrapeAssetUploader.hasPending(activity.applicationContext) ||
-            QuarkSidecarReplacement.hasPending(activity.applicationContext) ||
-            QuarkMovieOrganizer.hasPending(activity.applicationContext) ||
-            QuarkLibraryPublisher.hasPending(activity.applicationContext) ||
-            QuarkMediaReturner.hasPending(activity.applicationContext)
-
-    private fun openRecovery() {
-        if (!guardIdle() || !hasPending()) return
-        if (QuarkMediaEmptyFolderCleaner.hasPending(activity.applicationContext)) {
-            recoverEmptyFolderCleanup()
-            return
-        }
-        if (QuarkScrapeAssetUploader.hasPending(activity.applicationContext)) {
-            recoverScrapeUpload()
-            return
-        }
-        if (QuarkSidecarReplacement.hasPending(activity.applicationContext)) {
-            recoverSidecarReplacement()
-            return
-        }
-        operation = Operation.RECOVERY
-        selected = null
-        status.text = "仅执行旧操作的只读核实。未核实前禁止重复提交。"
-        showActivePanel()
-    }
-
-    /** GET-only wash recovery; resume requires explicit user confirmation. */
-    private fun recoverSidecarReplacement() {
-        if (!guardIdle()) return
-        batchBusy = true
-        showBatchProgress(BatchPhase.PREVIEW)
-        val ctx = activity.applicationContext
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
-        Thread {
-            val result = QuarkSidecarReplacement.reconcile(ctx, cookie, agent)
-            activity.runOnUiThread {
-                if (disposed) return@runOnUiThread
-                batchBusy = false
-                hideBatchProgress()
-                val dialog = RexMeeAlertBuilder(activity).setTitle(
-                    if (result.verified) "图片洗版已核实" else "图片洗版待核实")
-                    .setMessage(result.message)
-                if (!result.verified) {
-                    dialog.setPositiveButton("确认继续洗版") { _, _ ->
-                        continueSidecarReplacement()
-                    }
-                    dialog.setNeutralButton("放弃尚未写入的洗版") { _, _ ->
-                        abandonUnstartedSidecarReplacement()
-                    }
-                }
-                dialog.show()
-            }
-        }.start()
-    }
-
-    private fun continueSidecarReplacement() {
-        RexMeeAlertBuilder(activity).setTitle("确认继续同名替换")
-            .setMessage("只继续此前授权且经 GET 核对的同名图片洗版。可能删除旧图片并将新图片重命名为原文件名，不保留副本。未决 POST 不会重复发送。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("确认继续") { _, _ ->
-                performSidecarRecovery(false)
-            }.show()
-    }
-
-    private fun abandonUnstartedSidecarReplacement() {
-        RexMeeAlertBuilder(activity).setTitle("确认放弃尚未写入的洗版")
-            .setMessage("仅当两次完整 GET 均确认原图片完好且没有暂存新图时，才放弃本机未决记录。不会删除或修改云端文件。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("确认核实") { _, _ ->
-                performSidecarRecovery(true)
-            }.show()
-    }
-
-    private fun performSidecarRecovery(abandon: Boolean) {
-        if (!guardIdle()) return
-        batchBusy = true
-        showBatchProgress(BatchPhase.EXECUTE)
-        val ctx = activity.applicationContext
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
-        Thread {
-            val outcome = if (abandon)
-                QuarkSidecarReplacement.abandonBeforeDelete(ctx, cookie, agent)
-            else QuarkSidecarReplacement.resume(ctx, cookie, agent)
-            activity.runOnUiThread {
-                if (disposed) return@runOnUiThread
-                batchBusy = false
-                hideBatchProgress()
-                if (outcome.verified) invalidateAfterCloudAction()
-                RexMeeAlertBuilder(activity).setTitle(
-                    if (outcome.verified) "图片洗版记录已核实" else "图片洗版仍待核实")
-                    .setMessage(outcome.message).show()
-            }
-        }.start()
-    }
-
-    /** GET-only recovery of a partially completed NFO or artwork upload. */
-    private fun recoverScrapeUpload() {
-        batchBusy = true
-        showBatchProgress(BatchPhase.EXECUTE)
-        val ctx = activity.applicationContext
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
-        Thread {
-            val result = QuarkScrapeAssetUploader.reconcile(ctx, cookie, agent)
-            RexMeeDiagnostics.record("scrape-upload", "manual-reconcile",
-                "verified=" + result.verified)
-            activity.runOnUiThread {
-                if (disposed) return@runOnUiThread
-                batchBusy = false
-                hideBatchProgress()
-                val dialog = RexMeeAlertBuilder(activity).setTitle(
-                    if (result.verified) "刮削文件已核实" else "刮削上传仍待核实")
-                    .setMessage(result.message)
-                if (!result.verified &&
-                    QuarkScrapeAssetUploader.hasManuallyReviewable(ctx)) {
-                    dialog.setNeutralButton("人工审核记录") { _, _ ->
-                        inspectAbandonLegacyUpload()
-                    }
-                }
-                if (!result.verified) {
-                    dialog.setPositiveButton("再次只读核实") { _, _ -> recoverScrapeUpload() }
-                }
-                dialog.show()
-            }
-        }.start()
-    }
-
-    /** Two independent full GETs before exposing any abandon confirmation. */
-    private fun inspectAbandonLegacyUpload() {
-        if (!guardIdle()) return
-        // Use the same eligibility rule as the button: M6-92 also permits
-        // cooled pre_accepted uploads, not only stage-less legacy records.
-        if (!QuarkScrapeAssetUploader.hasManuallyReviewable(activity.applicationContext)) {
-            RexMeeAlertBuilder(activity).setTitle("审核条件未满足")
-                .setMessage("未决记录状态已变化或尚未达到人工审核条件。请重新只读核实。")
-                .show()
-            return
-        }
-        batchBusy = true
-        batchCancel = false
-        showBatchProgress(BatchPhase.PREVIEW)
-        val ctx = activity.applicationContext
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
-        Thread {
-            val review = QuarkScrapeAssetUploader.inspectLegacyRelease(ctx, cookie, agent)
-            activity.runOnUiThread {
-                if (disposed) return@runOnUiThread
-                batchBusy = false
-                hideBatchProgress()
-                if (batchCancel) return@runOnUiThread
-                val dialog = RexMeeAlertBuilder(activity)
-                    .setTitle(if (review.eligible) "放弃未决上传记录？" else "暂不能解除未决记录")
-                    .setMessage(review.message)
-                if (review.eligible) {
-                    dialog.setNegativeButton("取消", null)
-                    dialog.setPositiveButton("确认放弃记录") { _, _ ->
-                        approveAbandonLegacyUpload(review.fingerprint)
-                    }
-                }
-                dialog.show()
-            }
-        }.start()
-    }
-
-    /** Confirmed on device; repeat independent cloud scans before atomic audit+unlock. */
-    private fun approveAbandonLegacyUpload(fingerprint: String) {
-        if (!guardIdle() || fingerprint.isBlank()) return
-        batchBusy = true
-        batchCancel = false
-        showBatchProgress(BatchPhase.EXECUTE)
-        val ctx = activity.applicationContext
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
-        Thread {
-            val result = QuarkScrapeAssetUploader.abandonLegacyAfterReview(
-                ctx, fingerprint, cookie, agent)
-            activity.runOnUiThread {
-                if (disposed) return@runOnUiThread
-                batchBusy = false
-                hideBatchProgress()
-                if (result.verified) invalidateAfterCloudAction()
-                RexMeeAlertBuilder(activity).setTitle(
-                    if (result.verified) "旧记录已审核解除" else "旧记录继续保留")
-                    .setMessage(result.message)
-                    .show()
-            }
-        }.start()
-    }
 
     private fun showActivePanel(revealPublication: Boolean = false) {
         val publishing = !atHome && operation == Operation.PUBLISH
-        val selectedVisible = selected != null && operation != Operation.RECOVERY &&
+        val selectedVisible = selected != null && 
             operation != Operation.ROOTS && !publishing
         val inDetail = publishing || selected != null ||
-            operation == Operation.ROOTS || operation == Operation.RECOVERY
+            operation == Operation.ROOTS
         homeList.visibility = if (atHome) View.VISIBLE else View.GONE
         if (atHome) batchBar.visibility = View.GONE
         browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE
         selectionCard.visibility = if (!atHome && selectedVisible) View.VISIBLE else View.GONE
         currentAction.visibility = if (atHome || operation == Operation.NONE) View.GONE else View.VISIBLE
-        val maintenancePending = QuarkMediaMaintainer.hasPending(activity.applicationContext)
-        val publisherPending = QuarkMovieOrganizer.hasPending(activity.applicationContext) ||
-            QuarkLibraryPublisher.hasPending(activity.applicationContext)
-        val returnPending = QuarkMediaReturner.hasPending(activity.applicationContext)
-        maintenance.view.visibility = if (operation == Operation.ORGANIZE ||
-            operation == Operation.ROOTS ||
-            (operation == Operation.RECOVERY && maintenancePending)) View.VISIBLE else View.GONE
-        publisher.view.visibility = if (operation == Operation.PUBLISH ||
-            (operation == Operation.RECOVERY && publisherPending)) View.VISIBLE else View.GONE
-        returner.view.visibility = if (operation == Operation.RETURN ||
-            (operation == Operation.RECOVERY && returnPending)) View.VISIBLE else View.GONE
+        maintenance.view.visibility = if (operation == Operation.ORGANIZE || operation == Operation.ROOTS) View.VISIBLE else View.GONE
+        publisher.view.visibility = if (operation == Operation.PUBLISH) View.VISIBLE else View.GONE
+        returner.view.visibility = if (operation == Operation.RETURN) View.VISIBLE else View.GONE
         care.view.visibility = if (operation == Operation.CARE) View.VISIBLE else View.GONE
         if (publishing != publicationPageVisible || revealPublication) {
             publicationPageVisible = publishing

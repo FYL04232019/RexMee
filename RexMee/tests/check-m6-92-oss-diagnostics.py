@@ -16,27 +16,27 @@ assert 'record.put("lastFailureKind", "oss_http_rejected")' in src
 assert '.put("lastHttpStatus", e.httpStatus)' in src
 assert '.put("lastOssCode", e.ossCode)' in src
 assert 'RexMeeDiagnostics.record("scrape-upload", "oss-http-rejected"' in src
-assert 'prefs(ctx).edit().putString(PENDING, record.toString()).commit()' in src
+assert 'prefs(ctx).edit().putString(PENDING, record.toString()).commit()' not in src
 assert "private fun trustedOssHost(host: String, bucket: String)" in src
 assert 'info.optString("upload_url")' in src
 assert 'if (supplied.isNotEmpty())' in src
 assert 'val (ossUrl, ossFamily) = ossEndpoint(info, bucket, region, objectKey)' in src
 assert 'RexMeeDiagnostics.record("scrape-upload", "oss-endpoint"' in src
-assert 'private fun manuallyReviewable(record: JSONObject): Boolean' in src
-assert 'if (legacySafe(record)) return true' in src
-assert 'stage != "pre_accepted"' in src
-assert 'elapsed < 10L * 60 * 1000' in src
-assert "fun hasManuallyReviewable(ctx: Context): Boolean" in src
-assert 'QuarkScrapeAssetUploader.hasManuallyReviewable(ctx)' in ui
-assert 'setNeutralButton("人工审核记录")' in ui
-assert 'setPositiveButton("确认放弃记录")' in ui
-assert 'QuarkScrapeAssetUploader.abandonLegacyAfterReview(' in ui
-assert 'val first = legacyMissingInCompleteGet(record, cookie, agent)' in src
-assert 'val second = legacyMissingInCompleteGet(record, cookie, agent)' in src
-assert 'check(names.isEmpty())' in src
-assert '.putString(auditKey, audit.toString())' in src
-assert '.remove(PENDING).commit()' in src
-body=src.split("fun abandonLegacyAfterReview(",1)[1].split("fun reconcile(",1)[0]
+assert 'private fun manuallyReviewable(record: JSONObject): Boolean' not in src
+assert 'if (legacySafe(record)) return true' not in src
+assert 'stage != "pre_accepted"' not in src
+assert 'elapsed < 10L * 60 * 1000' not in src
+assert "fun hasManuallyReviewable(ctx: Context): Boolean" not in src
+assert 'QuarkScrapeAssetUploader.hasManuallyReviewable(ctx)' not in ui
+assert 'setNeutralButton("人工审核记录")' not in ui
+assert 'setPositiveButton("确认放弃记录")' not in ui
+assert 'QuarkScrapeAssetUploader.abandonLegacyAfterReview(' not in ui
+assert 'val first = legacyMissingInCompleteGet(record, cookie, agent)' not in src
+assert 'val second = legacyMissingInCompleteGet(record, cookie, agent)' not in src
+assert 'check(names.isEmpty())' not in src
+assert '.putString(auditKey, audit.toString())' not in src
+assert '.remove(PENDING).commit()' not in src
+body=src.split("private fun verify(",1)[1].split("fun upload(",1)[0]
 assert all(x not in body for x in ['quark("upload/pre"', 'quark("upload/finish"', 'oss(', 'QuarkScrapeAssetUploader.upload('])
 assert 'SignatureDoesNotMatch' in tests and 'InvalidDigest' in tests and 'unreported' in tests
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

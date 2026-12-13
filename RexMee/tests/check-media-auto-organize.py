@@ -21,7 +21,7 @@ for token in [
     'QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year, naming)',
     'QuarkMediaMaintainer.executeMovie(ctx, area, file,',
     'if (!outcome.verified) return',
-    'if (QuarkMediaMaintainer.hasPending(ctx))',
+    'if (cancelled())',
     'if (cancelled())',
     'bindings.save(file, item.candidate,',
     'MediaAutoOutcome(',
@@ -46,8 +46,8 @@ assert 'MediaCompanionInspector.inspect(media, file)' not in core
 assert 'requestMethod = "POST"' not in core
 assert '/file/move' not in core and '/file/rename' not in core
 assert 'private fun executeStep(' in writer and 'private fun verify(' in writer
-assert 'if (hasPending(ctx) || otherPending(ctx))' in writer
-assert 'fun reconcile(' in writer
+assert 'if (hasPending(ctx) || otherPending(ctx))' not in writer
+assert 'fun reconcile(' not in writer
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle

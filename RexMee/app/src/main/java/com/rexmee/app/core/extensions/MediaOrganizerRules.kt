@@ -1,6 +1,7 @@
 package com.rexmee.app.core.extensions
 
 import android.content.Context
+import com.rexmee.app.core.*
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.LibraryCareBlocked
 import com.rexmee.app.core.LibraryPublishBlocked
@@ -29,8 +30,75 @@ internal class MediaOrganizerRules private constructor(
     val targetArea: String,
     val driveProvider: String,
     val extensions: Set<String>,
-    private val destinations: Map<PublishMediaType, String>
+    private val destinations: Map<PublishMediaType, String>,
+    private val prefixes: Map<LibraryCareState, String>
 ) {
+    fun effective(path: String): LibraryCareInfo {
+        var result = LibraryCareInfo(LibraryCareState.NORMAL, "普通")
+        var position = ""
+        for (segment in path.split('/').filter { it.isNotEmpty() }) {
+            position += "/" + segment
+            var rest = segment
+            while (true) {
+                val prefix = prefixes.entries.firstOrNull { rest.startsWith(it.value) } ?: break
+                if (prefix.key.ordinal >= result.state.ordinal)
+                    result = LibraryCareInfo(prefix.key, prefix.value.trim() + " 生效于 " + position)
+                rest = rest.removePrefix(prefix.value)
+            }
+        }
+        return result
+    }
+
+    fun guardPath(path: String) {
+        val info = effective(path)
+        if (info.state != LibraryCareState.NORMAL) throw LibraryCareBlocked(info.reason)
+    }
+
+    fun markedName(name: String, state: LibraryCareState): String {
+        var body = name
+        while (true) {
+            val prefix = prefixes.values.firstOrNull { body.startsWith(it) } ?: break
+            body = body.removePrefix(prefix)
+        }
+        require(body.isNotBlank() && body !in setOf(".", "..") && '/' !in body && '\\' !in body)
+        return prefixes[state].orEmpty() + body
+    }
+
+    fun markCloudName(file: ScannedCloudItem, state: LibraryCareState, confirmed: Boolean,
+        cookie: String?, agent: String?, reader: (String, Int, String?, String?) -> QuarkDrivePage,
+        current: () -> Boolean): String {
+        val parent = MediaDirectoryRules.parentPath(file.path)
+        require(file.path == parent + "/" + file.name && parent.startsWith("/" + file.area))
+        val name = markedName(file.name, state)
+        val target = parent + "/" + name
+        fun read(): List<ScannedCloudItem> {
+            val area = QuarkDualLibraryScanner.scanPaths(file.area, setOf(parent), emptySet(),
+                cookie, agent, reader = reader)
+            check(area.complete) { "无法核实父目录，请刷新" }
+            return area.entries.filter { it.parentFid == file.parentFid }
+        }
+        fun arrived(rows: List<ScannedCloudItem>) = rows.singleOrNull { it.fid == file.fid } ==
+            file.copy(name = name, path = target) && rows.count { it.name.equals(name, true) } == 1
+        val gate = QuarkMoveGate
+        synchronized(gate.monitor) {
+            check(!gate.active) { "已有网盘操作正在执行" }
+            gate.active = true
+        }
+        try {
+            val rows = read()
+            if (arrived(rows)) return "已在目标位置，未重复改名：" + target
+            check(rows.singleOrNull { it.fid == file.fid } == file) { "来源已变化，请刷新" }
+            check(rows.none { it.name.equals(name, true) }) { "目标存在同名项，未改名" }
+            val summary = file.path + "\n→ " + target + "\n" + effective(target).reason
+            if (!confirmed) return summary
+            check(current()) { "授权已变化，请重新确认" }
+            runCatching { QuarkMovieOrganizer.renameOne(file.fid, name, cookie, agent) }
+            return if (arrived(read())) "已回读核实：" + target + "\n" + effective(target).reason
+                else "改名未核实，请刷新父目录，不要重复提交"
+        } finally { synchronized(gate.monitor) { gate.active = false } }
+    }
+
+
     fun acceptsDestination(type: PublishMediaType, path: String): Boolean =
         when (destinations.getValue(type)) {
             "movieWork" -> MediaDirectoryRules.movieWorkFolder(path)
@@ -85,6 +153,8 @@ internal class MediaOrganizerRules private constructor(
     /** All selected IDs must belong to the same COMPLETE scanner snapshot. */
     fun plan(snapshot: DualScanResult, source: ScannedCloudItem,
              target: ScannedCloudItem, type: PublishMediaType, reviewed: com.rexmee.app.core.ScrapeReadyMovieName? = null): LibraryPublishDraft {
+        guardPath(source.path)
+        guardPath(target.path)
         need(snapshot.coversOperation(source, target),
             "需要本次来源与目标目录的真实读取结果")
         need(source.area == sourceArea && !source.folder &&
@@ -131,23 +201,23 @@ internal class MediaOrganizerRules private constructor(
         return LibraryPublishDraft(source, target, type, from, to, suggested, packageHash, reviewedName = reviewed)
     }
 
-    /** Execute a confirmed v1 recipe with the authorized drive adapter. */
+    /** Execute the confirmed signed recipe with the authorized drive adapter. */
     fun execute(ctx: Context, draft: LibraryPublishDraft,
                 cookie: String?, ua: String?, onReadback: (() -> Unit)? = null,
                 authorizationIsCurrent: () -> Boolean): LibraryPublishResult {
+        val epoch = QuarkMoveGate.epoch
         if (draft.organizerPackageHash != packageHash || !authorizationIsCurrent())
             return LibraryPublishResult(false, "上架插件状态已变化，请重新预览并确认")
-        if (QuarkLibraryPublisher.hasConflictingMove(ctx))
-            return LibraryPublishResult(false, "仍有未核实的 Move 操作；请先处理后再上架")
         try {
             checkPublication(ctx, draft)
-            QuarkLibraryPublisher.inspect(draft, cookie, ua, after = false)
+            val before = QuarkLibraryPublisher.inspect(draft, cookie, ua, after = false)
+            if (before.published) return before
         } catch (error: Exception) {
             val detail = (error as? LibraryPublishBlocked)?.description
                 ?: (error as? LibraryCareBlocked)?.detail ?: "未知错误"
             return LibraryPublishResult(false, "未提交：状态／来源预检查未通过；" + detail)
         }
-        val reservationFailure = QuarkLibraryPublisher.reserveMove(ctx, draft, authorizationIsCurrent) {
+        val reservationFailure = QuarkLibraryPublisher.reserveMove(epoch, authorizationIsCurrent) {
             checkPublication(ctx, draft)
         }
         if (reservationFailure != null) return reservationFailure
@@ -161,18 +231,19 @@ internal class MediaOrganizerRules private constructor(
                 }
             if (outcome.published) {
                 return if (QuarkLibraryPublisher.publishRecord(ctx, draft)) outcome else
-                    LibraryPublishResult(false, "移动成功但本机发布记录未能保存，保留防重锁")
+                    LibraryPublishResult(false, "移动成功但本机发布记录未能保存，请刷新查看网盘现状")
             }
             return LibraryPublishResult(false, outcome.message +
                 (if (issue.isNotBlank()) "；" + issue else "") +
-                "；请使用只读核实功能，禁止重复提交")
+                "；请刷新网盘，不要重复提交", uncertain = true)
         } finally {
             QuarkLibraryPublisher.releaseMove()
         }
     }
 
     private fun checkPublication(ctx: Context, draft: LibraryPublishDraft) {
-        LibraryResourcePolicy.requirePublishable(ctx, draft.source)
+        guardPath(draft.source.path)
+        guardPath(draft.target.path)
         need(QuarkMovieOrganizer.readyForPublication(ctx, draft),
             "电影尚未完成 TMDB 绑定、规范命名和作品目录检查")
     }
@@ -188,8 +259,8 @@ internal class MediaOrganizerRules private constructor(
             val rules = JSONObject(json)
             require(rules.keys().asSequence().toSet() == setOf(
                 "schemaVersion", "sourceArea", "targetArea", "driveProvider",
-                "extensions", "destinations", "steps"
-            ) && rules.get("schemaVersion") == 1) { "Media Organizer 规则版本无效" }
+                "extensions", "destinations", "steps", "markers"
+            ) && rules.get("schemaVersion") == 2) { "Media Organizer 规则版本无效" }
             val sourceArea = rules.getString("sourceArea")
             val targetArea = rules.getString("targetArea")
             val provider = rules.getString("driveProvider")
@@ -208,9 +279,16 @@ internal class MediaOrganizerRules private constructor(
                 targetTypes.getValue(PublishMediaType.SERIES) == "seriesSeason")
             val steps = rules.getJSONArray("steps")
             require((0 until steps.length()).map(steps::getString) == listOf(
-                "verifySourceAndDestination", "recordPending", "moveFile", "verifyMove", "recordPublished"
+                "verifySourceAndDestination", "moveFile", "verifyMove", "recordPublished"
             )) { "Media Organizer 上架步骤无效" }
-            return MediaOrganizerRules(packageHash, sourceArea, targetArea, provider, formats.toSet(), targetTypes)
+            val marks = rules.getJSONObject("markers")
+            require(marks.getBoolean("inherit") && marks.getString("rename") == "drive.file.rename" &&
+                marks.getJSONArray("precedence").toString() == """["restrict","preserve"]""" &&
+                marks.getJSONArray("guard").toString() == """["source","destination"]""" &&
+                marks.getString("preserve") == "[保全] " && marks.getString("restrict") == "[受限] ")
+            return MediaOrganizerRules(packageHash, sourceArea, targetArea, provider, formats.toSet(), targetTypes,
+                mapOf(LibraryCareState.PROTECTED to marks.getString("preserve"),
+                    LibraryCareState.RESTRICTED to marks.getString("restrict")))
         }
     }
 }

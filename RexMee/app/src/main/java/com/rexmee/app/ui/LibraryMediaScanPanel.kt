@@ -586,6 +586,8 @@ internal class LibraryMediaScanPanel(
     }
 
     private fun rowStatus(item: ScannedCloudItem): String {
+        val effective = runCatching { LibraryResourcePolicy.inspect(activity, item) }.getOrNull()
+        if (effective != null && effective.state != LibraryCareState.NORMAL) return effective.reason
         if (item.folder) return "文件夹"
         if (item.area == "Library") {
             return try {
@@ -599,7 +601,7 @@ internal class LibraryMediaScanPanel(
                 // the explicitly requested, read-only media plugin operation.
                 "上架状态待核对 · " + e.detail.take(60)
             } catch (_: Exception) {
-                "本地上架状态无法确认"
+                "请更新并启用 Media Organizer"
             }
         }
         if (!MediaDirectoryRules.video(item.name)) return "其他文件"

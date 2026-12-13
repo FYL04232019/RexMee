@@ -514,6 +514,13 @@ class ExtensionPackageStore(
         return OrganizeConflictRules.evaluate(rules, targets, inventory)
     }
 
+    @Synchronized internal fun markRules(): MediaOrganizerRules {
+        val (pkg, json) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
+            "organize.name.mark", "markCloudName")
+        require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER)
+        return MediaOrganizerRules.parse(json, pkg.packageSha256)
+    }
+
     @Synchronized internal fun publicationRules(packageHash: String): MediaOrganizerRules {
         val (inspected, rules) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
             MediaOrganizerRules.CAPABILITY, MediaOrganizerRules.ENTRY)
