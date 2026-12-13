@@ -113,6 +113,7 @@ internal class OrganizeWorkbenchPanel(
         embedded = true, onBusyChanged = readBusySink(),
         onAnalyzeFilename = onSuggestFilename)
     private val publisher = LibraryPublishPanel(activity, ui, colors,
+        posterRows = candidatePosterRows, analyze = onSuggestFilename,
         mediaOrganizer = mediaOrganizer,
         onCloudMutation = { invalidateAfterCloudAction() },
         onBusyChanged = readBusySink())
@@ -911,16 +912,7 @@ internal class OrganizeWorkbenchPanel(
                 body.addView(ui.caption("Media Intelligence 未识别出片名或年份，请手动搜索"))
             }
             if (owner !in filenameReviewFiles) return
-            val details = buildString {
-                append("Media Intelligence · 文件名推断")
-                if (analysis.title.isNotBlank()) append("\n").append(analysis.title)
-                analysis.year?.let { append(" · ").append(it) }
-                val tags = analysis.tags.map { it.canonical }.distinct()
-                if (tags.isNotEmpty()) append("\n").append(tags.joinToString(" · ", limit = 6))
-                analysis.suggestedName?.takeIf { it != owner.name }?.let {
-                    append("\n命名建议：").append(it)
-                }
-            }
+            val details = reviewFilenameDetails(analysis, owner)
             body.addView(ui.caption(details).apply { setPadding(0, dp(4), 0, dp(8)) })
         }
         fun addCompanionChoices(owner: ScannedCloudItem) {
@@ -1691,6 +1683,7 @@ internal class OrganizeWorkbenchPanel(
                 .show()
             return
         }
+        val enteringPublish = next == Operation.PUBLISH && operation != Operation.PUBLISH
         operation = next
         when (next) {
             Operation.CARE -> file?.let { care.selectSource(it) }
@@ -1706,6 +1699,10 @@ internal class OrganizeWorkbenchPanel(
             else -> status.text.toString()
         }
         showActivePanel(revealPublication = next == Operation.PUBLISH)
+        if (next == Operation.PUBLISH) publisher.review {
+            if (enteringPublish && operation == Operation.PUBLISH && selected == file)
+                returnToResources()
+        }
     }
 
     private fun openRoots() {
@@ -1960,5 +1957,16 @@ internal class OrganizeWorkbenchPanel(
         // Leave the active operation pane visible so its success / pending feedback
         // and GET-only recovery button remain reachable after the worker completes.
         showActivePanel()
+    }
+}
+
+internal fun reviewFilenameDetails(analysis: FilenameAnalysis, owner: ScannedCloudItem) = buildString {
+    append("Media Intelligence · 文件名推断")
+    if (analysis.title.isNotBlank()) append("\n").append(analysis.title)
+    analysis.year?.let { append(" · ").append(it) }
+    val tags = analysis.tags.map { it.canonical }.distinct()
+    if (tags.isNotEmpty()) append("\n").append(tags.joinToString(" · ", limit = 6))
+    analysis.suggestedName?.takeIf { it != owner.name }?.let {
+        append("\n命名建议：").append(it)
     }
 }
