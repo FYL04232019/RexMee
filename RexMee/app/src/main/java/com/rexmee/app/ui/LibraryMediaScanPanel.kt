@@ -43,6 +43,7 @@ internal class LibraryMediaScanPanel(
     private val onScan: (DualScanResult) -> Unit = {},
     private val onMediaAreaScanned: (ScannedArea) -> Unit = {},
     private val onLibraryFileTap: (ScannedCloudItem) -> Unit = {},
+    private val onLibraryPublish: (ScannedCloudItem) -> Unit = {},
     private val primaryArea: String = "Library",
     private val onMediaFileTap: (ScannedCloudItem) -> Unit = {},
     private val workbenchMode: Boolean = false,
@@ -663,6 +664,15 @@ internal class LibraryMediaScanPanel(
         } else if (item.area == "Library" && result?.library?.readable(item) == true) {
             row.isClickable = true
             row.setOnClickListener { if (!scanning) onLibraryFileTap(item) }
+            if (workbenchMode && MediaDirectoryRules.video(item.name)) {
+                row.setOnLongClickListener {
+                    if (scanning || disposed || selecting || !canSelect()) false else {
+                        RexMeeDialogs.actions(activity, item.name, listOf(
+                            RexMeeDialogs.Action("上架") { onLibraryPublish(item) }))
+                        true
+                    }
+                }
+            }
         } else if (item.area == "Media" && result?.media?.readable(item) == true) {
             row.isClickable = true
             row.setOnClickListener { if (!scanning) onMediaFileTap(item) }

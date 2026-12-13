@@ -1,6 +1,8 @@
 package com.rexmee.app.core.plugins
 
 import android.content.Context
+import com.rexmee.app.core.*
+import com.rexmee.app.core.extensions.*
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.LibraryPublishDraft
 import com.rexmee.app.core.LibraryPublishResult
@@ -45,6 +47,42 @@ internal class MediaOrganizerProvider(
         if (!driver.enabled)
             return "夸克网盘插件未启用。请在插件管理中启用后重新上架。"
         return null
+    }
+
+    private fun <T> withMovieRules(action: (MediaOrganizerRules, HostInvocationTicket,
+        HostInvocationTicket) -> T): T {
+        val organizer = dispatcher.begin(publication)
+        try {
+            val rules = store.publicationRules(requireNotNull(organizer.packageEvidence))
+            require(move.providerKey == "drives:" + rules.driveProvider)
+            val driver = dispatcher.begin(move)
+            try {
+                val result = action(rules, organizer, driver)
+                dispatcher.complete(driver, result)
+                return dispatcher.complete(organizer, result)
+            } finally { dispatcher.cancel(driver) }
+        } finally { dispatcher.cancel(organizer) }
+    }
+
+    fun reviewMovie(item: MediaAutoItem, library: ScannedArea, media: ScannedArea) =
+        withMovieRules { rules, organizer, driver ->
+            rules.reviewMovie(item, library, media, organizer.epoch, driver.epoch)
+        }
+
+    fun publishMovie(ctx: Context, review: PublicationReview, item: MediaAutoItem,
+        cookie: String?, agent: String?, token: String?, conflicts: PublicationConflicts,
+        cancelled: () -> Boolean, progress: (String) -> Unit): MediaAutoOutcome = try {
+        withMovieRules { rules, organizer, driver ->
+            require(review.organizerEpoch == organizer.epoch && review.driveEpoch == driver.epoch) {
+                "插件已变化，请重新审核"
+            }
+            rules.publishMovie(ctx, review, item, cookie, agent, token, readFolder, conflicts,
+                { !cancelled() && dispatcher.isCurrent(organizer) && dispatcher.isCurrent(driver) },
+                progress)
+        }
+    } catch (e: Exception) {
+        MediaAutoOutcome(0, 0, 0, true, (e as? LibraryPublishBlocked)?.description
+            ?: (e as? LibraryCareBlocked)?.detail ?: e.message ?: "上架中止，请核实当前状态")
     }
 
     fun targetFilter(type: PublishMediaType): (String) -> Boolean {

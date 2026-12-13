@@ -14,7 +14,8 @@ internal data class MediaScrapeOutcome(
 internal object MediaScrapeExecution {
     fun complete(ctx: Context, item: MediaAutoItem, cookie: String?, agent: String?,
                  tmdbToken: String?, cancelled: () -> Boolean,
-                 progress: (String) -> Unit, workPath: String): MediaScrapeOutcome {
+                 progress: (String) -> Unit, workPath: String,
+                 publishing: Boolean = false): MediaScrapeOutcome {
         val missing = mutableListOf<String>()
         val assetResults = mutableListOf<String>()
         var writes = 0
@@ -66,7 +67,7 @@ internal object MediaScrapeExecution {
                         RegexOption.IGNORE_CASE))
             }
             if (existing.isNotEmpty()) {
-                if (chosenUrl == null) {
+                if (publishing || chosenUrl == null) {
                     progress("跳过 " + base + "：已有图片，未选择替换")
                     assetResults.add(label + "：原有文件已保留（" + existing.first().name + "）")
                     continue

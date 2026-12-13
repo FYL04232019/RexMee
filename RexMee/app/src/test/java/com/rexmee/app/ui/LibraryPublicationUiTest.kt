@@ -1,0 +1,180 @@
+package com.rexmee.app.ui
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import com.rexmee.app.core.*
+import com.rexmee.app.core.extensions.*
+import com.rexmee.app.core.plugins.MediaOrganizerProvider
+import com.rexmee.app.storage.DiscoverySettingsStore
+import com.rexmee.app.storage.LibraryMovieBindingStore
+import io.mockk.*
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
+class LibraryPublicationUiTest {
+    private val raw = "download_007.mkv"
+    private val folder = "Arrival (2016)"
+    private val finalName = "$folder.mkv"
+    private val movie = DiscoveryTitle(329865, "Arrival", "Arrival", "", "2016", null, null, "movie")
+    private val source = ScannedCloudItem("Library", "film", "lib", "/Library/$raw", raw, false, 1234L)
+    private val files = mutableListOf(
+        QuarkDriveEntry("lib", "Library", true, null, null, "0"),
+        QuarkDriveEntry("media", "Media", true, null, null, "0"),
+        QuarkDriveEntry("movies", "Movies", true, null, null, "media"),
+        QuarkDriveEntry("film", raw, false, source.size, null, "lib"))
+    private val writes = mutableListOf<String>()
+    private val rules = MediaOrganizerRules.parse("""{"schemaVersion":1,"sourceArea":"Library",
+        "targetArea":"Media","driveProvider":"quark","extensions":["mkv"],
+        "destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},
+        "steps":["verifySourceAndDestination","recordPending","moveFile","verifyMove","recordPublished"]}""", "test")
+    private val reader: (String, Int, String?, String?) -> QuarkDrivePage = { id, _, _, _ ->
+        val rows = files.filter { it.parentFid == id }
+        QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ, rows, rows.size)
+    }
+    private val conflicts: PublicationConflicts = { targets, inventory ->
+        OrganizeConflictRules.evaluate("""{"schemaVersion":1,"caseSensitive":false,
+            "order":["batchConflict","occupied","incomplete","sameFile","available"]}""", targets, inventory)
+    }
+
+    private fun View.tree(): List<View> = listOf(this) + if (this is ViewGroup)
+        (0 until childCount).flatMap { getChildAt(it).tree() } else emptyList()
+    private fun dialog() = ShadowDialog.getLatestDialog()
+    private fun contents() = dialog()?.window?.decorView?.tree().orEmpty()
+    private fun labels() = contents().filterIsInstance<TextView>().map { it.text.toString() }
+    private fun await(predicate: () -> Boolean) {
+        repeat(600) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (predicate()) return
+            Thread.sleep(10)
+        }
+        error("Timed out: " + labels() + " writes=" + writes)
+    }
+    private fun button() = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
+
+    @After fun clean() = unmockkAll()
+
+    private fun exercise(longPress: Boolean, bound: Boolean, mode: String) {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = activity.applicationContext
+        if (bound) LibraryMovieBindingStore(ctx).save(source, movie)
+        mockkConstructor(DiscoverySettingsStore::class)
+        every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+        mockkObject(MetadataCapabilityHost, QuarkDriveBrowser, QuarkFileMove,
+            QuarkScrapeAssetUploader, MediaScrapeNaming)
+        mockkObject(QuarkMovieOrganizer, recordPrivateCalls = true)
+        every { MetadataCapabilityHost.searchMovie(any(), any()) } returns listOf(movie)
+        every { MetadataCapabilityHost.movieTitles(any(), any(), any()) } returns emptyList()
+        every { MetadataCapabilityHost.movieDetail(any(), any()) } returns TmdbMovieMetadata(
+            movie.id, "Arrival", "Arrival", "plot", 2016, "2016-11-11", 8.0, 116, "",
+            emptyList(), emptyList(), emptyList(), null, "https://fixture.invalid/front.jpg",
+            "https://fixture.invalid/back.jpg")
+        every { MetadataCapabilityHost.downloadImage(any()) } returns byteArrayOf(1,2,3)
+        every { MediaScrapeNaming.propose(raw, "Arrival", 2016, movie.id) } returns
+            ScrapeReadyMovieName(folder, finalName, null, movie.id, raw, packageHash = "fixture")
+        every { MediaScrapeNaming.requireCurrent(any()) } just Runs
+        every { QuarkDriveBrowser.listFolder(any(), any(), any(), any()) } answers {
+            reader(firstArg(), 1, null, null)
+        }
+        every { QuarkMovieOrganizer["post"](any<String>(), any<JSONObject>(), isNull<String>(), isNull<String>()) } answers {
+            val request = secondArg<JSONObject>()
+            val name = request.getString("file_name")
+            writes.add(name)
+            if (request.has("fid")) {
+                val i = files.indexOfFirst { it.fid == request.getString("fid") }
+                files[i] = files[i].copy(name = name)
+            } else files.add(QuarkDriveEntry("work", name, true, null, null, request.getString("pdir_fid")))
+            Unit
+        }
+        every { QuarkFileMove.moveAndWait(any(), any(), any(), any()) } answers {
+            writes.add("move")
+            val i = files.indexOfFirst { it.fid == firstArg<String>() }
+            files[i] = files[i].copy(parentFid = secondArg())
+            ""
+        }
+        every { QuarkScrapeAssetUploader.upload(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            val name = arg<String>(3)
+            val data = arg<ByteArray>(4)
+            if (name == "movie.nfo") check(String(data).contains("Arrival"))
+            writes.add(name)
+            files.add(QuarkDriveEntry(name, name, false, data.size.toLong(), null, arg<ScannedCloudItem>(2).fid))
+            ScrapeUploadResult(true, "verified")
+        }
+        val organizer = mockk<MediaOrganizerProvider>()
+        every { organizer.unavailableReason() } returns null
+        every { organizer.reviewMovie(any(), any(), any()) } answers {
+            rules.reviewMovie(firstArg(), secondArg(), thirdArg(), 1L, 1L)
+        }
+        every { organizer.publishMovie(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            rules.publishMovie(ctx, secondArg(), thirdArg(), null, null, "fixture", reader,
+                conflicts, { true }, {})
+        }
+        if (mode == "conflict") {
+            files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
+            files.add(QuarkDriveEntry("other", finalName, false, 42L, null, "work"))
+        }
+        val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(false),
+            readFolder = reader, onSuggestFilename = { error("manual search") },
+            onCheckConflicts = conflicts, mediaOrganizer = organizer)
+        activity.setContentView(panel.view)
+        panel.view.tree().first { it.contentDescription == "Library，进入资源库" }.performClick()
+        fun circle() = panel.view.tree().find { it.contentDescription == "选择资源：$raw" }
+        await { circle() != null }
+        val row = circle()!!.parent as View
+        if (longPress) assertTrue(row.performLongClick()) else {
+            row.performClick()
+            panel.showMoreActions()
+        }
+        val action = if (longPress) "上架" else "上架至 Media"
+        val label = contents().filterIsInstance<TextView>().first { it.text.toString() == action }
+        (label.parent as View).performClick()
+        await { "查看上架预览" in labels() }
+        if (!bound) {
+            contents().filterIsInstance<EditText>().first().setText("Arrival")
+            contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
+            await { labels().any { "Arrival" in it && it != "Arrival" } ||
+                labels().count { it == "Arrival" } >= 2 }
+        } else verify(exactly = 0) { MetadataCapabilityHost.searchMovie(any(), any()) }
+        button().performClick()
+        await { "确认执行" in labels() }
+        check(labels().any { "/Media/Movies/$folder/$finalName" in it })
+        check(labels().any { "movie.nfo" in it })
+        assertTrue(writes.isEmpty())
+        if (mode != "execute") {
+            if (mode == "conflict") assertFalse(button().isEnabled)
+            dialog().cancel()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(writes.isEmpty())
+        } else {
+            assertTrue(button().isEnabled)
+            button().performClick()
+            await { !panel.isRunning() }
+            assertEquals(listOf(folder, finalName, "move", "poster.jpg", "fanart.jpg", "movie.nfo"), writes)
+            assertEquals(setOf(finalName, "poster.jpg", "fanart.jpg", "movie.nfo"),
+                files.filter { it.parentFid == "work" }.map { it.name }.toSet())
+            assertFalse(QuarkLibraryPublisher.hasPending(ctx))
+            assertFalse(QuarkMovieOrganizer.hasPending(ctx))
+        }
+        panel.dispose()
+    }
+    @Test fun overflowExecutes() = exercise(false, false, "execute")
+    @Test fun longPressExecutes() = exercise(true, true, "execute")
+    @Test fun overflowCancels() = exercise(false, true, "cancel")
+    @Test fun longPressCancels() = exercise(true, true, "cancel")
+    @Test fun overflowConflict() = exercise(false, true, "conflict")
+    @Test fun longPressConflict() = exercise(true, true, "conflict")
+}

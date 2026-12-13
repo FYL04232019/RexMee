@@ -1,0 +1,130 @@
+package com.rexmee.app.core.extensions
+
+import android.content.Context
+import com.rexmee.app.core.*
+import com.rexmee.app.storage.LibraryMovieBindingStore
+import com.rexmee.app.storage.MediaMovieBindingStore
+
+internal data class PublicationReview(
+    val source: ScannedCloudItem, val libraryRoot: String, val mediaRoot: String,
+    val parent: ScannedCloudItem, val work: ScannedCloudItem?,
+    val naming: ScrapeReadyMovieName, val packageHash: String,
+    val organizerEpoch: Long, val driveEpoch: Long
+) {
+    val path get() = parent.path + "/" + naming.folder
+}
+
+internal typealias PublicationConflicts =
+    (List<OrganizeConflictTarget>, ScannedArea) -> List<OrganizeConflictStatus>?
+
+internal fun MediaOrganizerRules.reviewMovie(item: MediaAutoItem, library: ScannedArea,
+    media: ScannedArea, organizerEpoch: Long, driveEpoch: Long): PublicationReview {
+    val source = item.source
+    require(library.complete && library.readable(source) && source.area == sourceArea &&
+        !source.folder && source.name.substringAfterLast('.').lowercase() in extensions) {
+        "Library 来源已变化或上架插件不支持该格式"
+    }
+    require(media.complete) { media.message }
+    val parent = MediaDirectoryRules.collectionRoots(media, MediaCollectionType.MOVIE)
+        .singleOrNull() ?: error("未找到唯一的 " + MediaDirectoryRules.MOVIES + " 分类目录")
+    val naming = requireNotNull(item.approvedNaming)
+    MediaScrapeNaming.requireCurrent(naming)
+    val path = parent.path + "/" + naming.folder
+    require(acceptsDestination(PublishMediaType.MOVIE, path) &&
+        naming.originalFilename == source.name && naming.metadataId == item.tmdbId) {
+        "Media Organizer 无法确认命名插件给出的电影目标 $path"
+    }
+    val matches = media.entries.filter { it.path.equals(path, true) }
+    require(matches.size <= 1 && matches.all { it.folder && it.path == path &&
+        it.parentFid == parent.fid }) { "目标作品目录存在歧义或同名文件" }
+    require(media.recursive || parent.path in media.listedPaths &&
+        (matches.isEmpty() || path in media.listedPaths)) { "未完整读取电影目标目录" }
+    require(library.entries.none { it.parentFid == source.parentFid &&
+        it.fid != source.fid && it.name.equals(naming.filename, true) }) { "来源目录已有同名文件" }
+    return PublicationReview(source, requireNotNull(library.rootFid), requireNotNull(media.rootFid),
+        parent, matches.singleOrNull(), naming, packageHash, organizerEpoch, driveEpoch)
+}
+
+/** Each mutation has its own durable guard and independent readback. Never retry an unknown result. */
+internal fun MediaOrganizerRules.publishMovie(ctx: Context, review: PublicationReview,
+    item: MediaAutoItem, cookie: String?, agent: String?, token: String?,
+    reader: (String, Int, String?, String?) -> QuarkDrivePage,
+    conflicts: PublicationConflicts, current: () -> Boolean, progress: (String) -> Unit
+): MediaAutoOutcome {
+    val name = review.naming
+    require(item.source == review.source && item.approvedNaming == name &&
+        item.tmdbId == name.metadataId && item.scrape?.id == item.tmdbId &&
+        item.companions.isEmpty() && packageHash == review.packageHash)
+    var source = review.source
+    val bindings = LibraryMovieBindingStore(ctx)
+    fun guard() {
+        check(current()) { "操作已取消或插件授权已变化，请重新核实" }
+        MediaScrapeNaming.requireCurrent(name)
+    }
+    fun scan(): DualScanResult {
+        guard()
+        val from = QuarkDualLibraryScanner.scanPaths(sourceArea,
+            setOf(MediaDirectoryRules.parentPath(source.path)), emptySet(), cookie, agent,
+            { !current() }, reader)
+        val to = QuarkDualLibraryScanner.scanPaths(targetArea, setOf(review.parent.path),
+            setOf(review.path), cookie, agent, { !current() }, reader)
+        check(from.complete && to.complete && from.rootFid == review.libraryRoot &&
+            to.rootFid == review.mediaRoot && from.readable(source) && to.readable(review.parent)) {
+            "来源或目标已变化，刷新后重新审核"
+        }
+        val target = OrganizeConflictTarget(review.path + "/" + name.filename, source.fid)
+        check(conflicts(listOf(target), to)?.singleOrNull() == OrganizeConflictStatus.AVAILABLE &&
+            to.entries.none { it.path.equals(target.path, true) }) { "目标冲突或冲突检查未完成" }
+        guard()
+        return DualScanResult(from, to, operationScoped = true)
+    }
+    var snapshot = scan()
+    check(reviewMovie(item, snapshot.library, snapshot.media, review.organizerEpoch,
+        review.driveEpoch) == review) { "目标目录已变化，请重新审核" }
+    LibraryResourcePolicy.requirePublishable(ctx, source)
+    val bound = bindings.read(source)
+    if (bound == null) {
+        val movie = requireNotNull(item.candidate) { "原绑定已变化" }
+        require(movie.id == item.tmdbId && movie.year == item.year.toString())
+        bindings.save(source, movie)
+    } else require(bound.id == item.tmdbId && bound.year == item.year.toString()) { "TMDB 绑定已变化" }
+    fun work() = snapshot.media.entries.singleOrNull { it.path == review.path &&
+        it.folder && it.parentFid == review.parent.fid } ?: error("未核实唯一作品目录")
+    fun prepare(operation: String) {
+        val step = QuarkMovieOrganizer.prepare(ctx, snapshot, source, review.parent, name)
+        check(step.operation == operation && step.plan.suggestedFolder == review.path &&
+            step.plan.suggestedName == name.filename) { "整理计划发生变化" }
+        guard()
+        val result = QuarkMovieOrganizer.execute(ctx, snapshot, source, review.parent,
+            true, cookie, agent, step, current)
+        check(result.verified) { result.message }
+    }
+    if (review.work == null) {
+        progress("创建并核实作品目录")
+        prepare("mkdir")
+        snapshot = scan()
+    }
+    val folder = work()
+    if (source.name != name.filename) {
+        progress("应用已审核的文件名")
+        prepare("rename")
+        source = source.copy(name = name.filename,
+            path = MediaDirectoryRules.parentPath(source.path) + "/" + name.filename)
+        snapshot = scan()
+        check(work() == folder) { "作品目录身份已变化" }
+    }
+    guard()
+    val draft = plan(snapshot, source, folder, PublishMediaType.MOVIE, name)
+    progress("上架并核实最终位置")
+    val move = execute(ctx, draft, cookie, agent, current)
+    check(move.published) { move.message }
+    val moved = source.copy(area = targetArea, parentFid = folder.fid,
+        path = review.path + "/" + name.filename)
+    check(MediaMovieBindingStore(ctx).chooseNaming(moved, item.tmdbId, item.year,
+        item.title, item.selectedLocale)) { "正片已上架，命名语言保存失败" }
+    val assets = MediaScrapeExecution.complete(ctx, item.copy(source = moved), cookie,
+        agent, token, { !current() }, progress, review.path, publishing = true)
+    return MediaAutoOutcome(1, 0, 1 + assets.verifiedWrites, assets.stoppedReason != null,
+        assets.stoppedReason ?: move.message, listOf("正片已核实：" + moved.path) +
+            assets.assetResults + assets.missing)
+}

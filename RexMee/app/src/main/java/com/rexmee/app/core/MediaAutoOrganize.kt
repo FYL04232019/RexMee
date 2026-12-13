@@ -90,7 +90,9 @@ internal object MediaAutoOrganize {
         selectedResources: List<ScannedCloudItem>? = null,
         filenameAnalysis: (String) -> FilenameAnalysis? = { null }
     ): MediaAutoPreview {
-        require(media.name == "Media" && media.complete && media.rootFid != null &&
+        val publishing = media.name == "Library" && selectedResources?.size == 1 &&
+            !selectedResources.single().folder
+        require((media.name == "Media" || publishing) && media.complete && media.rootFid != null &&
             (selectedResources != null || media.recursive)) {
             "必须完整读取本次整理范围"
         }
@@ -100,7 +102,7 @@ internal object MediaAutoOrganize {
         if (selectedResources != null) {
             require(selectedResources.isNotEmpty()) { "尚未选择资源" }
             require(selectedResources.all { picked ->
-                picked.area == "Media" &&
+                picked.area == media.name &&
                     media.entries.count { it == picked } == 1
             }) { "选中资源与当前完整扫描不一致，禁止扩大整理范围" }
             require(selectedResources.map { it.fid }.distinct().size ==
@@ -121,12 +123,20 @@ internal object MediaAutoOrganize {
         for ((index, file) in limited.withIndex()) {
             if (cancelled()) break
             progress("准备整理计划 " + (index + 1) + "/" + limited.size + "：" + file.name)
-            if (!eligibleFile(file)) {
+            if (publishing) {
+                require(file.area == "Library" && media.readable(file) && file.path.startsWith("/Library/") &&
+                    file.size != null && file.size >= 0 && file.path.split('/').none { it.startsWith("RexMee-") })
+                LibraryResourcePolicy.publicationBlockReason(ctx, file)?.let { error(it) }
+            } else if (!eligibleFile(file)) {
                 skipped.add(file.path + "：非安全单部电影，需人工处理")
                 continue
             }
             // Companion inventory is descriptive, never a TMDB matching precondition.
-            val bound: MediaMovieMatch? = bindings.read(file)
+            val bound: MediaMovieMatch? = if (!publishing) bindings.read(file) else
+                com.rexmee.app.storage.LibraryMovieBindingStore(ctx).read(file)?.let {
+                    MediaMovieMatch(it.id, it.title, it.originalTitle, it.year.toInt(),
+                        it.originalTitle.ifBlank { it.title }, "original")
+                }
             // Stale stored identity is reviewed again by the original TMDB selector.
             if (bound == null) {
                 val hints = filenameAnalysis(file.name)?.let(MediaAutoMovieQuery::fromPlugin)

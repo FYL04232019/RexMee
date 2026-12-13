@@ -84,7 +84,7 @@ internal class MediaOrganizerRules private constructor(
 
     /** All selected IDs must belong to the same COMPLETE scanner snapshot. */
     fun plan(snapshot: DualScanResult, source: ScannedCloudItem,
-             target: ScannedCloudItem, type: PublishMediaType): LibraryPublishDraft {
+             target: ScannedCloudItem, type: PublishMediaType, reviewed: com.rexmee.app.core.ScrapeReadyMovieName? = null): LibraryPublishDraft {
         need(snapshot.coversOperation(source, target),
             "需要本次来源与目标目录的真实读取结果")
         need(source.area == sourceArea && !source.folder &&
@@ -104,8 +104,15 @@ internal class MediaOrganizerRules private constructor(
         val movie = MediaNaming.movieIdentity(source.name)
         val suggested = when (type) {
             PublishMediaType.MOVIE -> {
+                if (reviewed != null) {
+                    com.rexmee.app.core.MediaScrapeNaming.requireCurrent(reviewed)
+                    need(source.name == reviewed.filename && target.name == reviewed.folder,
+                        "文件或作品目录与审核不符")
+                    reviewed.folder
+                } else {
                 need(movie != null && episode == null, "电影必须能从文件名提取标题与年份，且不能包含剧集标记")
                 MediaNaming.movieFolder(movie!!)
+                }
             }
             PublishMediaType.SERIES -> {
                 need(episode != null, "剧集必须能从文件名识别 SxxExx 季集信息")
@@ -121,7 +128,7 @@ internal class MediaOrganizerRules private constructor(
         need(from.none { it.name == QuarkMoveProbe.FOLDER } &&
             to.none { it.name == QuarkMoveProbe.FOLDER } &&
             source.parentFid != target.fid, "禁止测试目录或相同父目录")
-        return LibraryPublishDraft(source, target, type, from, to, suggested, packageHash)
+        return LibraryPublishDraft(source, target, type, from, to, suggested, packageHash, reviewedName = reviewed)
     }
 
     /** Execute a confirmed v1 recipe with the authorized drive adapter. */

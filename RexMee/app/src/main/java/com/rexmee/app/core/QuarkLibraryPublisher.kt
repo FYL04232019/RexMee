@@ -25,7 +25,9 @@ data class LibraryPublishDraft(
     val organizerPackageHash: String? = null,
     val drivePluginVersion: String? = null,
     val organizerEpoch: Long? = null,
-    val driveEpoch: Long? = null
+    val driveEpoch: Long? = null,
+    // Only used by the live, confirmed review. Recovery never issues another write.
+    val reviewedName: ScrapeReadyMovieName? = null
 )
 data class LibraryPublishResult(val published: Boolean, val message: String)
 internal class LibraryPublishBlocked(val description: String) : Exception()
