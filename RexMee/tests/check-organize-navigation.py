@@ -78,6 +78,14 @@ open_operation = wb.split('private fun openOperation(', 1)[1].split('private fun
 assert open_operation.index('mediaOrganizer.unavailableReason()') < open_operation.index('operation = next')
 assert 'setTitle("暂时无法上架")' in open_operation and 'setMessage(blocker)' in open_operation
 assert 'val publicationProblem = s?.let' in pub
+assert 'operation != Operation.PUBLISH &&' in open_operation
+assert 'showActivePanel(revealPublication = next == Operation.PUBLISH)' in open_operation
+assert 'operation != Operation.ROOTS && !publishing' in wb
+assert 'toolbarTitle.text = if (publishing) "上架至 Media" else "Library"' in main
+assert 'if (publishing) homeScroll.scrollTo(0, 0)' in main
+assert 'sourceText.text = s?.name.orEmpty()' in pub
+assert 'organizeRecovery.visibility = if (pending) View.VISIBLE else View.GONE' in pub
+assert 'recoveryButton.visibility = if (publicationPending) View.VISIBLE else View.GONE' in pub
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'LibraryResourcePolicy.change(' in care
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

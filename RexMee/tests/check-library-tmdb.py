@@ -17,7 +17,9 @@ for key in ('"fid"', '"parentFid"', '"path"', '"name"', '"size"', '"tmdbId"'):
 assert "commit()" in store
 assert "movieMatch.selectSource(item)" in publish
 assert "movieMatch.dispose()" in publish
-assert "movieMatch.previewFor(s)" in publish
+assert 'searchButton.visibility = if (inferred != null && match == null)' in panel
+assert 'manageButton.visibility = if (match != null)' in panel
+assert '"重新搜索电影"' in panel and '"解除本机 TMDB 绑定"' in panel
 assert "mediaOrganizer.execute" in publish
 import re
 version_match = re.search(r'versionCode\s*=\s*(\d+)', gradle)

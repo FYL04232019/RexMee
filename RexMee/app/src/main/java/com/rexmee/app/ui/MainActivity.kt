@@ -4324,6 +4324,10 @@ class MainActivity : Activity() {
                 }
             },
             onBusyChanged = loadingSink(),
+            onPublicationPageChanged = { publishing ->
+                toolbarTitle.text = if (publishing) "上架至 Media" else "Library"
+                if (publishing) homeScroll.scrollTo(0, 0)
+            },
             onPageChanged = { area ->
                 if (area == null) {
                     updateHomeToolbar()

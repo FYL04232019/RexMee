@@ -30,16 +30,25 @@ internal class LibraryMovieMatchPanel(
     private val info = ui.caption("未选择电影")
     private val feedback = ui.caption("").apply { visibility = View.GONE }
     private val searchButton = ui.action("TMDB · 搜索电影（只读）") { start() }
-    private val clearButton = ui.action("解除本机 TMDB 绑定") { clear() }
+    private val manageButton = ui.text("管理 TMDB 绑定", 13f).apply {
+        setTextColor(colors.accent)
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        minHeight = activity.rexDp(48f).toInt()
+        isFocusable = true
+        setOnClickListener {
+            val match = selected?.let { bindings.read(it) } ?: return@setOnClickListener
+            RexMeeDialogs.actions(activity, "TMDB #" + match.id, listOf(
+                RexMeeDialogs.Action("重新搜索电影") { start() },
+                RexMeeDialogs.Action("解除本机 TMDB 绑定") { clear() }
+            ))
+        }
+    }
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
 
     init {
-        view.addView(ui.subheading("作品识别 · TMDB"))
-        view.addView(info.apply { setPadding(0, dp(7), 0, dp(8)) })
+        view.addView(info.apply { setPadding(0, dp(5), 0, dp(4)) })
         view.addView(searchButton, LinearLayout.LayoutParams(-1, dp(48)))
-        view.addView(clearButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
-            topMargin = dp(8)
-        })
+        view.addView(manageButton, LinearLayout.LayoutParams(-1, -2))
         view.addView(feedback.apply { setPadding(0, dp(8), 0, dp(8)) })
         render()
     }
@@ -56,37 +65,21 @@ internal class LibraryMovieMatchPanel(
         render()
     }
 
-    fun previewFor(file: ScannedCloudItem): String? {
-        val match = bindings.read(file) ?: return null
-        val folder = try {
-            MediaScrapeNaming.propose(file.name,
-                match.originalTitle.ifBlank { match.title },
-                match.year.toInt(), match.id).folder
-        } catch (_: IllegalArgumentException) {
-            "源文件名需要人工复核，暂不允许正式整理"
-        }
-        return "TMDB 人工确认：#" + match.id + " · " + match.title + " (" + match.year +
-            ")\n整理预览：" + folder + "（仅预览，不修改网盘）"
-    }
-
     private fun render() {
         val file = selected
         val inferred = file?.let { MediaNaming.movieIdentity(it.name) }
         val match = file?.let { bindings.read(it) }
         info.text = when {
-            file == null -> "先扫描两库，再选择 Library 电影文件。"
-            inferred == null -> "文件名缺少电影标题和年份；本版不自动改名或猜测绑定。"
-            match == null -> "文件名推测：" + inferred.title + " (" + inferred.year + ") · 未绑定 TMDB"
-            else -> "已确认 TMDB #" + match.id + " · " + match.title + " (" + match.year + ")" +
-                "\n建议目录：" + (try {
-                    MediaScrapeNaming.propose(file.name,
-                        match.originalTitle.ifBlank { match.title },
-                        match.year.toInt(), match.id).folder
-                } catch (_: IllegalArgumentException) { "需人工复核原文件名" })
+            file == null -> ""
+            match != null -> match.title + "（" + match.year + "） · 已绑定 TMDB"
+            inferred == null -> ""
+            else -> "未绑定 TMDB"
         }
+        info.visibility = if (info.text.isEmpty()) View.GONE else View.VISIBLE
+        searchButton.visibility = if (inferred != null && match == null) View.VISIBLE else View.GONE
         searchButton.isEnabled = !disposed && !loading && inferred != null
-        clearButton.visibility = if (match != null) View.VISIBLE else View.GONE
-        clearButton.isEnabled = !disposed && !loading && match != null
+        manageButton.visibility = if (match != null) View.VISIBLE else View.GONE
+        manageButton.isEnabled = !disposed && !loading && match != null
     }
 
     private fun start() {

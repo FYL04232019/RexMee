@@ -37,12 +37,12 @@ for text in (probe, panel, naming):
     for forbidden in ['/file/delete', '/file/copy', '/file/move',
                       'requestMethod = "DELETE"', 'saveBatch(']:
         assert forbidden not in text, forbidden
-assert 'MediaOrganizePlan.preview(' in publish
-assert 'LibraryMovieBindingStore(activity.applicationContext).read(it)' in publish
-assert 'moviePlan.suggestedFolder' in publish
+assert 'QuarkMovieOrganizer.prepare(' in publish
+assert 'LibraryMovieBindingStore(activity.applicationContext).read(file)' in publish
+assert 'prep.plan.suggestedFolder' in publish
 assert 'MediaScrapeNaming.propose(' in naming
 assert 'tmdbId: Int' in naming
-assert 'MediaOrganizePlan.englishTitle(match, s)' in publish
+assert 'MediaOrganizePlan.englishTitle(it, file)' in publish
 assert 'source.name != finalName' in naming
 assert 'parentFid == existing.fid' in naming
 for old in (pubcore, returner, moveprobe, policy):
