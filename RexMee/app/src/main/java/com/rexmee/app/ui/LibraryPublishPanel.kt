@@ -30,13 +30,15 @@ import com.rexmee.app.core.plugins.MediaOrganizerProvider
 
 /**
  * One selected Library VIDEO FILE -> existing Media movie/series directory.
- * Manual category, naming and publication eligibility review are mandatory.
+ * Category, naming and publication eligibility review are mandatory.
  * The test Move panel and all existing cloud browsing remain independent.
  */
 internal class LibraryPublishPanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
+    posterRows: MovieCandidatePosterRows,
+    analyze: (String) -> com.rexmee.app.core.extensions.FilenameAnalysis,
     private val mediaOrganizer: MediaOrganizerProvider,
     private val onCloudMutation: () -> Unit = {},
     private val onBusyChanged: (Boolean) -> Unit = {}
@@ -54,7 +56,8 @@ internal class LibraryPublishPanel(
     private var target: ScannedCloudItem? = null
     private var category: PublishMediaType? = null
     private val movieMatch = LibraryMovieMatchPanel(activity, ui, colors,
-        onChanged = { refresh() }, onBusyChanged = { active ->
+        posterRows, analyze, onReviewed = ::reviewed, onChanged = ::resetBinding,
+        onBusyChanged = { active ->
             matchBusy = active
             onBusyChanged(busy || matchBusy)
         })
@@ -163,6 +166,27 @@ internal class LibraryPublishPanel(
         status.text = ""
         refresh()
         return true
+    }
+
+    private fun reviewed(movie: Boolean) {
+        val kind = if (movie) PublishMediaType.MOVIE else PublishMediaType.SERIES
+        if (category != kind) target = null
+        category = kind
+        approved.isChecked = false
+        status.text = ""
+        refresh()
+        if (target == null && publicationStatus.text.isEmpty()) chooseTarget()
+    }
+
+    private fun resetBinding() {
+        approved.isChecked = false
+        target = null
+        category = null
+        refresh()
+    }
+
+    fun review(cancel: () -> Unit) {
+        if (!disposed && !busy && source != null) movieMatch.start(cancel)
     }
 
     private fun chooseCategory() {
