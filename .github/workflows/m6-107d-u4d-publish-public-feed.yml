@@ -69,12 +69,12 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/MediaOrganizer.json" ]]; then
-            test "$PLUGIN_REQUEST_SHA256" = "be5efa568255ac93319f4d30a5f03ff387ccf4b74f97327a47d43c6c6a9430f5"
+            test "$PLUGIN_REQUEST_SHA256" = "0335f0c167aab4b400a4231f6a34a7bd7c1e5fceed34873abf3e071cfa2d9340"
             cat > "$RUNNER_TEMP/media-organizer.json" <<'MANIFEST'
-          {"packageType":"rexmee.extension","formatVersion":1,"id":"org.rexmee.media-organizer","name":"Media Organizer","version":"1.0.0","hostApi":{"min":1,"max":1},"publisherKeyId":"7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61","runtime":{"type":"declarative","rulesPath":"rules/publication.json"},"capabilities":[{"id":"organize.library.publish","version":1,"entry":"publishLibraryFile"}],"permissions":{"networkDomains":[],"mediaBytes":false,"cloudWrite":false}}
+          {"packageType":"rexmee.extension","formatVersion":1,"id":"org.rexmee.media-organizer","name":"Media Organizer","version":"1.1.0","hostApi":{"min":1,"max":1},"publisherKeyId":"7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61","runtime":{"type":"declarative","rulesPath":"rules/publication.json"},"capabilities":[{"id":"organize.library.publish","version":1,"entry":"publishLibraryFile"},{"id":"organize.name.mark","version":1,"entry":"markCloudName"}],"permissions":{"networkDomains":[],"mediaBytes":false,"cloudWrite":false}}
           MANIFEST
             cat > "$RUNNER_TEMP/media-organizer-rules.json" <<'RULES'
-          {"schemaVersion":1,"sourceArea":"Library","targetArea":"Media","driveProvider":"quark","extensions":["avi","m2ts","m4v","mkv","mov","mp4","mpeg","mpg","mts","ts","webm","wmv"],"destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},"steps":["verifySourceAndDestination","recordPending","moveFile","verifyMove","recordPublished"]}
+          {"schemaVersion":2,"sourceArea":"Library","targetArea":"Media","driveProvider":"quark","extensions":["avi","m2ts","m4v","mkv","mov","mp4","mpeg","mpg","mts","ts","webm","wmv"],"destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},"steps":["verifySourceAndDestination","moveFile","verifyMove","recordPublished"],"markers":{"preserve":"[保全] ","restrict":"[受限] ","inherit":true,"precedence":["restrict","preserve"],"guard":["source","destination"],"rename":"drive.file.rename"}}
           RULES
             python3 - "$RUNNER_TEMP" <<'PYTHON'
           from pathlib import Path
@@ -118,7 +118,7 @@ jobs:
           umask 077
           mkdir "$RUNNER_TEMP/rexmee-plugin-output"
           if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/MediaOrganizer.json" ]]; then
-            test "$PLUGIN_REQUEST_SHA256" = "be5efa568255ac93319f4d30a5f03ff387ccf4b74f97327a47d43c6c6a9430f5"
+            test "$PLUGIN_REQUEST_SHA256" = "0335f0c167aab4b400a4231f6a34a7bd7c1e5fceed34873abf3e071cfa2d9340"
             unsigned="$RUNNER_TEMP/media-organizer.unsigned.zip"
             printf '%s  %s\n' "$PLUGIN_REQUEST_SHA256" "$unsigned" | sha256sum -c -
             key="$(mktemp "$RUNNER_TEMP/rexmee-media-organizer-publisher.XXXXXX")"
