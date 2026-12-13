@@ -69,6 +69,7 @@ internal class OrganizeWorkbenchPanel(
     private val activity: Activity,
     private val colors: RexMeeColors,
     private val onPageChanged: (String?) -> Unit = {},
+    private val onPublicationPageChanged: (Boolean) -> Unit = {},
     private val onSearchContextChanged: (String?) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
     private val readFolder: (String, Int, String?, String?) -> com.rexmee.app.core.QuarkDrivePage,
@@ -98,6 +99,7 @@ internal class OrganizeWorkbenchPanel(
     private var selected: ScannedCloudItem? = null
     private enum class Operation { NONE, PUBLISH, CARE, ORGANIZE, RETURN, ROOTS, RECOVERY }
     private var operation = Operation.NONE
+    private var publicationPageVisible = false
 
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
     private val status = ui.caption("")
@@ -1682,22 +1684,28 @@ internal class OrganizeWorkbenchPanel(
                 return
             }
         }
+        if (next == Operation.PUBLISH && operation != Operation.PUBLISH &&
+            file?.let { publisher.selectSource(it) } != true) {
+            RexMeeAlertBuilder(activity).setTitle("需要刷新文件")
+                .setMessage("请刷新 Library 当前目录，再重新选择这个文件。")
+                .show()
+            return
+        }
         operation = next
         when (next) {
-            Operation.PUBLISH -> file?.let { publisher.selectSource(it) }
             Operation.CARE -> file?.let { care.selectSource(it) }
             Operation.ORGANIZE -> file?.let { maintenance.selectSource(it) }
             Operation.RETURN -> file?.let { returner.selectSource(it) }
             else -> {}
         }
         status.text = when (next) {
-            Operation.PUBLISH -> "上架：选择目标目录，核对来源和目标。"
+            Operation.PUBLISH -> ""
             Operation.CARE -> "保全／限制：修改前将重新核实真实资源。"
             Operation.ORGANIZE -> "整理：先确认 TMDB，再按顺序执行单文件操作。"
             Operation.RETURN -> "下架：选择回库目录，核对来源和目标。"
             else -> status.text.toString()
         }
-        showActivePanel()
+        showActivePanel(revealPublication = next == Operation.PUBLISH)
     }
 
     private fun openRoots() {
@@ -1913,11 +1921,12 @@ internal class OrganizeWorkbenchPanel(
         }.start()
     }
 
-    private fun showActivePanel() {
+    private fun showActivePanel(revealPublication: Boolean = false) {
+        val publishing = !atHome && operation == Operation.PUBLISH
         val selectedVisible = selected != null && operation != Operation.RECOVERY &&
-            operation != Operation.ROOTS
-        val inDetail = selected != null || operation == Operation.ROOTS ||
-            operation == Operation.RECOVERY
+            operation != Operation.ROOTS && !publishing
+        val inDetail = publishing || selected != null ||
+            operation == Operation.ROOTS || operation == Operation.RECOVERY
         homeList.visibility = if (atHome) View.VISIBLE else View.GONE
         if (atHome) batchBar.visibility = View.GONE
         browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE
@@ -1935,6 +1944,10 @@ internal class OrganizeWorkbenchPanel(
         returner.view.visibility = if (operation == Operation.RETURN ||
             (operation == Operation.RECOVERY && returnPending)) View.VISIBLE else View.GONE
         care.view.visibility = if (operation == Operation.CARE) View.VISIBLE else View.GONE
+        if (publishing != publicationPageVisible || revealPublication) {
+            publicationPageVisible = publishing
+            onPublicationPageChanged(publishing)
+        }
         onSearchContextChanged(searchContext())
     }
 

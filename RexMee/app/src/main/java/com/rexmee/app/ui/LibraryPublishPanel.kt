@@ -1,24 +1,18 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
-import android.widget.ArrayAdapter
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ListView
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.LibraryPublishDraft
 import com.rexmee.app.core.LibraryResourcePolicy
-import com.rexmee.app.core.MediaNaming
 import com.rexmee.app.core.MediaOrganizePlan
-import com.rexmee.app.core.MediaDirectoryRules
 import com.rexmee.app.core.QuarkMovieOrganizer
 import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.MediaScrapeNaming
@@ -64,15 +58,25 @@ internal class LibraryPublishPanel(
             matchBusy = active
             onBusyChanged(busy || matchBusy)
         })
-    private val sourceText = ui.caption("来源：未选择")
-    private val categoryText = ui.caption("分类：待确认")
+    private val sourceText = ui.text("", 15f, true).apply {
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
     private val targetText = ui.caption("目标：待选择现有 Media 目录")
-    private val namingText = ui.caption("命名：未生成")
     private val organizeText = ui.caption("整理：未生成")
-    private val status = ui.caption("")
+    private val status = ui.caption("").apply {
+        visibility = View.GONE
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+    }
     private val publicationStatus = ui.caption("")
     private val typeButton = ui.action("选择电影 / 剧集分类") { chooseCategory() }
-    private val targetButton = ui.action("选择 Media 目标文件夹") { chooseTarget() }
+    private val targetButton = ui.action("选择 Media 目标文件夹", true) { chooseTarget() }
     private val organizeButton = ui.action("执行单步正式整理", true) { confirmOrganize() }
     private val organizeRecovery = ui.action("只读核实未决正式整理") { reconcileOrganize() }
     private val publishButton = ui.action("确认单资源上架", true) { confirm() }
@@ -93,7 +97,6 @@ internal class LibraryPublishPanel(
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
 
     init {
-        view.addView(ui.subheading("单资源上架 · Library → Media"))
         view.addView(sourceText)
         view.addView(publicationStatus.apply { setPadding(0, dp(8), 0, dp(4)) })
         view.addView(workflowBody)
@@ -103,12 +106,10 @@ internal class LibraryPublishPanel(
         workflowBody.addView(typeButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })
-        workflowBody.addView(categoryText)
         workflowBody.addView(targetButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })
         workflowBody.addView(targetText)
-        workflowBody.addView(namingText.apply { setPadding(0, dp(8), 0, dp(8)) })
         workflowBody.addView(organizeText.apply { setPadding(0, dp(8), 0, dp(12)) })
         workflowBody.addView(organizeButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(6)
@@ -149,13 +150,11 @@ internal class LibraryPublishPanel(
         refresh()
     }
 
-    fun selectSource(item: ScannedCloudItem) {
-        if (disposed || busy) return
-        val snapshot = scanned ?: return
-        if (!snapshot.library.readable(item) || item.folder || item.area != "Library") {
-            status.text = "来源不属于已读取的 Library 文件，请刷新。"
-            return
-        }
+    fun selectSource(item: ScannedCloudItem): Boolean {
+        if (disposed || busy) return false
+        val snapshot = scanned ?: return false
+        if (!snapshot.library.readable(item) || item.folder || item.area != "Library")
+            return false
         source = item
         movieMatch.selectSource(item)
         target = null
@@ -163,6 +162,7 @@ internal class LibraryPublishPanel(
         approved.isChecked = false
         status.text = ""
         refresh()
+        return true
     }
 
     private fun chooseCategory() {
@@ -172,7 +172,7 @@ internal class LibraryPublishPanel(
             category = if (i == 0) PublishMediaType.MOVIE else PublishMediaType.SERIES
             target = null
             approved.isChecked = false
-            status.text = "分类已人工指定。下一步选择实际存在的 Media 文件夹。"
+            status.text = ""
             refresh()
         }
     }
@@ -239,7 +239,7 @@ internal class LibraryPublishPanel(
                         scanned = fresh
                         target = candidate
                         approved.isChecked = false
-                        status.text = "已核对来源及目标目录。"
+                        status.text = ""
                     }
                 }, onFailure = { status.text = it.message ?: "目录读取失败" })
                 refresh()
@@ -285,24 +285,26 @@ internal class LibraryPublishPanel(
     private fun refresh() {
         val s = source
         val t = target
-        sourceText.text = "来源：" + (s?.path ?: "未选择")
-        categoryText.text = "分类：" + when (category) {
-            PublishMediaType.MOVIE -> "电影 Movies · 人工确认"
-            PublishMediaType.SERIES -> "剧集 TV Shows · 人工确认"
-            null -> "待人工选择"
-        }
-        targetText.text = "目标：" + (t?.path ?: "尚未选择")
         val kind = category
-        // Only the current stage is expanded; recovery controls remain reachable.
+        sourceText.text = s?.name.orEmpty()
+        sourceText.visibility = if (s == null) View.GONE else View.VISIBLE
+        typeButton.text = when (kind) {
+            PublishMediaType.MOVIE -> "电影 · 更改分类"
+            PublishMediaType.SERIES -> "剧集 · 更改分类"
+            null -> "选择电影 / 剧集分类"
+        }
+        targetButton.text = if (t == null) "选择 Media 目标文件夹" else "更改目标文件夹"
+        typeButton.setTextColor(if (kind == null) colors.buttonText else colors.accent)
+        typeButton.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            if (kind == null) colors.accent else colors.selected)
+        targetButton.setTextColor(if (t == null) colors.buttonText else colors.accent)
+        targetButton.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            if (t == null) colors.accent else colors.selected)
+        targetText.text = t?.path.orEmpty()
         workflowBody.visibility = if (s == null) View.GONE else View.VISIBLE
+        movieMatch.view.visibility = if (kind == PublishMediaType.SERIES) View.GONE else View.VISIBLE
         targetButton.visibility = if (kind == null) View.GONE else View.VISIBLE
-        targetText.visibility = targetButton.visibility
-        namingText.visibility = if (kind == null) View.GONE else View.VISIBLE
-        organizeText.visibility = if (kind == null || t == null) View.GONE else View.VISIBLE
-        organizeButton.visibility = if (kind == PublishMediaType.MOVIE && t != null)
-            View.VISIBLE else View.GONE
-        approved.visibility = if (t == null) View.GONE else View.VISIBLE
-        publishButton.visibility = approved.visibility
+        targetText.visibility = if (t == null) View.GONE else View.VISIBLE
         val publicationProblem = s?.let { file ->
             listOfNotNull(
                 mediaOrganizer.unavailableReason(),
@@ -311,40 +313,32 @@ internal class LibraryPublishPanel(
         }.orEmpty()
         publicationStatus.text = publicationProblem
         publicationStatus.visibility = if (publicationProblem.isEmpty()) View.GONE else View.VISIBLE
-        namingText.text = if (s == null || kind == null) "命名建议：等待选择"
-        else when (kind) {
-            PublishMediaType.MOVIE -> movieMatch.previewFor(s) ?: MediaNaming.movieIdentity(s.name)?.let {
-                "建议作品目录：" + MediaNaming.movieFolder(it) + "（正式整理需要 TMDB 身份确认）"
-            } ?: "文件名缺少可靠电影标题和年份，不允许上架"
-            PublishMediaType.SERIES -> MediaNaming.episodeIdentity(s.name)?.let {
-                "建议剧集标记：" + MediaNaming.episodeBase(it) + "（本版不执行重命名）"
-            } ?: "文件名缺少 SxxExx 标记，不允许上架"
-        }
-        val match = s?.let { LibraryMovieBindingStore(activity.applicationContext).read(it) }
-        val englishTitle = if (s != null && match != null)
-            MediaOrganizePlan.englishTitle(match, s) else null
-        val moviePlan = if (s != null && match != null && scanned != null &&
-            englishTitle != null)
-            MediaOrganizePlan.preview(s, englishTitle, match.year.toInt(),
-                scanned!!.media, t, match.id)
-        else null
-        organizeText.text = when {
-            kind == PublishMediaType.MOVIE && t != null &&
-                MediaDirectoryRules.movieWorkFolder(t.path) ->
-                "已选择现有电影作品目录：" + t.path +
-                "\n正式整理需选择电影分类根目录；若名称已经规范，可审核后单独人工 Move。"
-            s == null -> "作品整理计划：未选择 Library 文件"
-            match == null -> "作品整理计划：尚无有效 TMDB 人工绑定，仅可按文件名建议；不能自动整理"
-            moviePlan == null -> "作品整理计划：英文作品名、年份或文件格式无法安全确认；请人工核对"
-            else -> "整理目标：" + moviePlan.suggestedFolder +
-                "/" + moviePlan.suggestedName +
-                "\n是否需要 Rename：" + (if (moviePlan.namingRequired) "是" else "否") +
-                " · 是否需要 Create Folder：" + (if (moviePlan.needsNewFolder) "是" else "否") +
-                "\n" + moviePlan.note +
-                "\n单次操作必须二次确认，完成后刷新当前目录；上架仍是独立的人工 Move。"
-        }
         val prep = currentOrganize()
         val pending = QuarkMovieOrganizer.hasPending(activity.applicationContext)
+        val publicationPending = QuarkLibraryPublisher.hasPending(activity.applicationContext)
+        val draft = if (publicationProblem.isEmpty()) currentDraft() else null
+        val ready = draft != null && QuarkMovieOrganizer.readyForPublication(activity.applicationContext, draft)
+        val atMovieRoot = kind == PublishMediaType.MOVIE && t != null &&
+            QuarkMovieOrganizer.categoryParent(t)
+        organizeText.text = when {
+            prep?.operation == "mkdir" -> "将创建：" + prep.plan.suggestedFolder
+            prep?.operation == "rename" -> "新文件名：" + prep.plan.suggestedName
+            prep != null -> "请选择该作品文件夹作为上架目标。"
+            atMovieRoot && publicationProblem.isEmpty() && s != null ->
+                if (LibraryMovieBindingStore(activity.applicationContext).read(s) == null)
+                    "请先确认 TMDB 绑定。" else "当前文件无法生成正式整理计划。"
+            t != null && draft == null && publicationProblem.isEmpty() ->
+                "请核对文件名、分类和目标目录。"
+            draft != null && !ready -> "请先完成 TMDB 绑定、规范命名和作品目录核对。"
+            else -> ""
+        }
+        organizeText.visibility = if (organizeText.text.isEmpty()) View.GONE else View.VISIBLE
+        organizeButton.text = if (prep?.operation == "mkdir") "创建作品目录" else "规范文件名"
+        organizeButton.visibility = if (prep?.operation == null) View.GONE else View.VISIBLE
+        approved.visibility = if (ready && !pending && !publicationPending) View.VISIBLE else View.GONE
+        publishButton.visibility = approved.visibility
+        organizeRecovery.visibility = if (pending) View.VISIBLE else View.GONE
+        recoveryButton.visibility = if (publicationPending) View.VISIBLE else View.GONE
         organizeButton.isEnabled = !disposed && !busy && !pending &&
             prep?.operation != null &&
             !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
@@ -355,10 +349,7 @@ internal class LibraryPublishPanel(
         organizeRecovery.isEnabled = !disposed && !busy && pending
         typeButton.isEnabled = !disposed && !busy && s != null
         targetButton.isEnabled = !disposed && !busy && s != null && kind != null
-        publishButton.isEnabled = !disposed && !busy && approved.isChecked && publicationProblem.isEmpty() &&
-            currentDraft()?.let {
-                QuarkMovieOrganizer.readyForPublication(activity.applicationContext, it)
-            } == true &&
+        publishButton.isEnabled = !disposed && !busy && approved.isChecked && ready &&
             !QuarkLibraryPublisher.hasPending(activity.applicationContext) &&
             !QuarkMoveProbe.hasPending(activity.applicationContext) &&
             !QuarkMediaReturner.hasPending(activity.applicationContext) &&

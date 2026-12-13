@@ -47,7 +47,7 @@ assert 'fun migrateVerifiedRename(' in store and 'prefs.edit().putString(key(bef
 assert 'fun requireRenameSafe(' in policy
 assert 'contains(POLICY + file.fid)' in policy and 'contains("returned:" + file.fid)' in policy
 assert 'QuarkMovieOrganizer.readyForPublication(ctx, draft)' in (app/'core/extensions/MediaOrganizerRules.kt').read_text()
-assert 'QuarkMovieOrganizer.readyForPublication(activity.applicationContext, it)' in ui
+assert 'QuarkMovieOrganizer.readyForPublication(activity.applicationContext, draft)' in ui
 for text in [publisher, returner, moveprobe, testprobe, policy]:
     assert 'QuarkMovieOrganizer.hasPending(ctx)' in text
 for text in [careui, returnui]:
@@ -55,7 +55,7 @@ for text in [careui, returnui]:
 for s in ['confirmOrganize()', 'submitOrganize(', 'reconcileOrganize()',
           'QuarkMovieOrganizer.execute(', 'QuarkMovieOrganizer.reconcile(',
           'setPositiveButton("确认执行当前一步")', 'currentOrganize()',
-          '"执行单步正式整理"']:
+          '"创建作品目录"', '"规范文件名"']:
     assert s in ui, s
 assert ui.count('import com.rexmee.app.core.MediaOrganizePlan') == 1
 m = re.search(r'versionCode\s*=\s*(\d+)', build)

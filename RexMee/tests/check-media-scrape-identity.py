@@ -12,7 +12,7 @@ publish=get('core/QuarkLibraryPublisher.kt')
 organ=get('core/QuarkMovieOrganizer.kt')
 plan=get('core/MediaOrganizePlan.kt')
 panel=get('ui/MediaMaintenancePanel.kt')
-libpanel=get('ui/LibraryMovieMatchPanel.kt')
+libpanel=get('ui/LibraryPublishPanel.kt')
 rules=get('core/MediaDirectoryRules.kt')
 for token in ['fun read(', 'fun save(', 'fun migrateVerified(',
               'fun importVerifiedPublication(', '"tmdbId"', '"parentFid"',
