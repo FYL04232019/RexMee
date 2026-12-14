@@ -3,7 +3,7 @@ package com.rexmee.app.core
 import java.net.URI
 
 /** Data-only drive manifest. Login, directory listing and cloud search are declared separately. */
-enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST, CLOUD_SEARCH, SHARE_TRANSFER, FILE_MOVE, FILE_RENAME }
+enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST, CLOUD_SEARCH, SHARE_TRANSFER, FILE_MOVE, FILE_RENAME, FOLDER_TRASH }
 
 data class DrivePluginSpec(
     val id: String,
@@ -35,7 +35,8 @@ data class DrivePluginSpec(
                 (capabilities == expected || searchPageSize != null &&
                     (capabilities == expected + DrivePluginCapability.SHARE_TRANSFER ||
                     capabilities == expected + setOf(DrivePluginCapability.SHARE_TRANSFER,
-                        DrivePluginCapability.FILE_MOVE) || capabilities == expected + upgradableCapabilities))) {
+                        DrivePluginCapability.FILE_MOVE) || capabilities == expected + (upgradableCapabilities - DrivePluginCapability.FOLDER_TRASH) ||
+                    capabilities == expected + upgradableCapabilities))) {
                 "网盘目录规则不受支持"
             }
         }
@@ -51,7 +52,7 @@ data class DrivePluginSpec(
 
     private companion object {
         val upgradableCapabilities =
-            setOf(DrivePluginCapability.SHARE_TRANSFER, DrivePluginCapability.FILE_MOVE, DrivePluginCapability.FILE_RENAME)
+            setOf(DrivePluginCapability.SHARE_TRANSFER, DrivePluginCapability.FILE_MOVE, DrivePluginCapability.FILE_RENAME, DrivePluginCapability.FOLDER_TRASH)
     }
 }
 

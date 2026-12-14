@@ -31,10 +31,10 @@ class DrivePluginStore(private val context: Context) {
         require(bytes.size <= 16384) { "网盘插件清单过大" }
         val j = JSONObject(bytes.toString(Charsets.UTF_8))
         val schema = j.getInt("schemaVersion")
-        require(schema in 1..6 && j.getString("kind") == "drive") { "网盘插件协议不兼容" }
+        require(schema in 1..7 && j.getString("kind") == "drive") { "网盘插件协议不兼容" }
         val keys = setOf("schemaVersion", "kind", "id", "name", "version", "baseUrl", "capabilities")
         val expectedKeys = when (schema) {
-            3, 4, 5, 6 -> keys + setOf("folderPageSize", "searchPageSize")
+            3, 4, 5, 6, 7 -> keys + setOf("folderPageSize", "searchPageSize")
             2 -> keys + "folderPageSize"
             else -> keys
         }
@@ -44,6 +44,7 @@ class DrivePluginStore(private val context: Context) {
         val array = j.getJSONArray("capabilities")
         val names = (0 until array.length()).map { array.getString(it) }
         val expectedCapabilities = when (schema) {
+            7 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH")
             6 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME")
             5 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE")
             4 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER")

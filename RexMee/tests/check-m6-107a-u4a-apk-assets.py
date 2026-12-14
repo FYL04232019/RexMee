@@ -18,8 +18,8 @@ with ZipFile(apk) as package:
     assert package.read(pinned_path) == expected.read_bytes() == signed_asset.read_bytes()
     for entry in catalog["entries"]:
         path = "assets/" + entry["path"].removeprefix("plugins/")
-        if entry["family"] == "drive" and entry["id"] == "quark":
-            assert path not in all_files, "Quark is distributed solely by the signed catalog"
+        if entry["id"] in ("quark", "org.rexmee.media-cleanup"):
+            assert path not in all_files, "Online-only plugin embedded"
             continue
         assert path in all_files, "Missing APK-pinned archive: " + path
         actual = package.read(path)
@@ -30,7 +30,7 @@ with ZipFile(apk) as package:
                  if any(name.startswith("assets/" + category + "/")
                         for category in ("sites", "drives", "metadata", "samples"))
                  and name.endswith(".rxp")}
-    assert len(published) == len(catalog["entries"]) - 1, published
-    assert not any(name.lower().endswith("/quark.rxp") for name in all_files)
+    assert len(published) == len(catalog["entries"]) - 2, published
+    assert not any(name.lower().endswith(("/quark.rxp", "/mediacleanup.rxp")) for name in all_files)
     assert "assets/extensions/TMDB.rxp" in all_files
-print("PASS U4a APK: trusted index and eight pinned packages present; Quark package absent")
+print("PASS U4a APK: trusted index and eight pinned packages present; Quark and Media Cleanup absent")

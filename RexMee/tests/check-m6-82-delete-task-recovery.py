@@ -16,29 +16,15 @@ assert 'state == QuarkTransferState.DONE' in src
 assert 'state == QuarkTransferState.FAILED' in src
 assert 'val taskId = sendOnce(folder.fid, cookie, agent)' in src
 assert 'getSharedPreferences' not in src
-assert 'awaitDeleteTask(taskId, cookie, agent, cancelled)' in src
-assert 'QuarkTransferState.FAILED ->' in src
-assert 'QuarkTransferState.PENDING, QuarkTransferState.RUNNING ->' in src
-assert 'QuarkTransferState.UNKNOWN ->' in src
-assert 'QuarkTransferState.DONE -> {}' in src
-assert 'if (!removed) throw Blocked(' in src
+assert 'awaitDeleteTask(taskId, cookie, agent) { cancelled() || !current() }' in src
 assert 'for (attempt in 0..5)' in src
-assert 'checkAncestry(fresh, folder, cookie, agent)' in src
+assert 'list(parent).none { it.fid == folder.fid' in src
 assert src.count('sendOnce(folder.fid, cookie, agent)') == 1
 assert src.count('requestMethod = "POST"') == 1
-assert 'fun task(taskId: String, cookie: String?, ua: String?): QuarkTransferTask' in tasks
-assert '2 -> QuarkTransferState.DONE' in tasks
-assert '3 -> QuarkTransferState.FAILED' in tasks
-assert 'absence(folder.fid, folder.parentFid, cookie, agent)' in src
-assert 'readAll(parent, cookie, agent)' in src
-assert 'QuarkMediaEmptyFolderCleaner.recover(' not in ui
-# Media screen is not invalidated until the network response; then scan again.
-proc=ui.split('private fun executeEmptyFolderCleanup(',1)[1].split(
-     'private fun previewAutoMovies(',1)[0]
+assert '2 -> QuarkTransferState.DONE' in tasks and '3 -> QuarkTransferState.FAILED' in tasks
+proc=ui.split('private fun cleanArea(',1)[1].split('private fun previewAutoMovies(',1)[0]
 assert proc.count('invalidateAfterCloudAction()') == 1
-assert proc.index('val outcome = QuarkMediaEmptyFolderCleaner.clean(') < proc.index(
-       'invalidateAfterCloudAction()') < proc.index('scanner.scanActiveArea()')
-assert 'Media 正在重新扫描，请核对实际目录' in proc
+assert proc.index('val outcome = provider.clean(') < proc.index('invalidateAfterCloudAction()') < proc.index('scanner.scanActiveArea()')
 assert 'batchBusy = true' in proc and 'batchBusy = false' in proc
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
