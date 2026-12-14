@@ -77,7 +77,7 @@ class DiscoveryDetailTest {
         val panel = DiscoveryPanel(activity, RexMeeColors.forDark(dark), DiscoverySettingsStore(activity),
             { queries.add(it) }, viewport = ScrollView(activity))
         panel.attach(root)
-        val movie = DiscoveryTitle(5, "泥面人", "Clayface", "简介".repeat(200),
+        val movie = DiscoveryTitle(5, "泥面人", "Clayface", "简介\n".repeat(200),
             "2026", 7.7, null, "movie")
         DiscoveryPanel::class.java.getDeclaredMethod("append", List::class.java).apply {
             isAccessible = true
@@ -101,7 +101,10 @@ class DiscoveryDetailTest {
         assertEquals(poster.width * 3, poster.height * 2)
         assertEquals(header.getChildAt(1).left - poster.right, overview.top - header.bottom)
         assertEquals(header.width, overview.width)
-        assertTrue(overview.lineCount > 5)
+        assertEquals(movie.overview, overview.text.toString())
+        assertNull(overview.ellipsize)
+        assertTrue(overview.maxLines < 0 || overview.maxLines >= 200)
+        assertTrue(body.parent is ScrollView)
         assertEquals(if (dark) Color.parseColor("#D1D1D1") else Color.parseColor("#555555"),
             overview.currentTextColor)
         val tags = listOf("电影", "2026", "TMDB 7.7").map { label(it) }
