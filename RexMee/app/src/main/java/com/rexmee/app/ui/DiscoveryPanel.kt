@@ -61,6 +61,8 @@ internal class DiscoveryPanel(private val activity: Activity,
         !activity.isFinishing && !activity.isDestroyed
     fun dispose() {
         disposed = true
+        details.close()
+        detailWorkers.shutdownNow()
         ticket++
         posterGeneration++
         if (scrollListenerAttached) {
@@ -443,24 +445,30 @@ internal class DiscoveryPanel(private val activity: Activity,
     private var previewSource: ImageView? = null
     private var previewTarget: ImageView? = null
 
+    private val details = DiscoverySession()
+    private val detailWorkers = Executors.newFixedThreadPool(2)
+
     private fun detail(movie: DiscoveryTitle, source: ImageView) {
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(8))
         }
         val header = LinearLayout(activity).apply { isBaselineAligned = false }
-        val width = dp((activity.resources.configuration.screenWidthDp / 4).coerceIn(64, 96)) / 2 * 2
+        val gap = dp(12)
+        val oldWidth = dp((activity.resources.configuration.screenWidthDp / 4).coerceIn(64, 96))
+        val width = ((oldWidth * .85f + 1) / 2).toInt() * 2
         val thumbnail = ImageView(activity).apply {
             background = roundedFill(activity, colors.subtle, 8f)
             clipToOutline = true
-            scaleType = ImageView.ScaleType.CENTER_CROP
+            scaleType = ImageView.ScaleType.FIT_CENTER
             setImageDrawable(source.drawable?.constantState?.newDrawable(resources))
         }
         previewSource = source
         previewTarget = thumbnail
         header.addView(thumbnail, LinearLayout.LayoutParams(width, width * 3 / 2))
         val info = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        info.addView(ui.text(movie.title, 18f, true))
+        val titleLink = ui.text(movie.title, 18f, true)
+        info.addView(titleLink, LinearLayout.LayoutParams(-2, -2))
         if (movie.originalTitle.isNotBlank()) {
             info.addView(ui.text(movie.originalTitle, 13f, secondary = true))
         }
@@ -470,22 +478,56 @@ internal class DiscoveryPanel(private val activity: Activity,
         tags.addView(badges.badge(if (series) "剧集" else "电影",
             if (series) HubWidgets.Tone.SERIES else HubWidgets.Tone.INFO))
         if (movie.year.isNotBlank()) tags.addView(badges.badge(movie.year, HubWidgets.Tone.YEAR))
-        movie.rating?.let { tags.addView(badges.badge(String.format(Locale.US, "%.1f", it),
+        movie.rating?.let { tags.addView(badges.badge(String.format(Locale.US, "TMDB %.1f", it),
             HubWidgets.Tone.SCORE)) }
         info.addView(tags, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        header.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
+        header.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = gap })
         body.addView(header)
-        if (movie.overview.isNotBlank()) body.addView(ui.text(movie.overview, 14f).apply {
-            setPadding(0, dp(14), 0, 0)
-        })
-        RexMeeAlertBuilder(activity).setView(body)
+        val dark = Color.luminance(colors.surface) < .5f
+        if (movie.overview.isNotBlank()) body.addView(ui.text(movie.overview, 16f).apply {
+            setTextColor(if (dark) 0xFFD1D1D1.toInt() else 0xFF555555.toInt())
+            includeFontPadding = false
+            val line = android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_SP, 24f, resources.displayMetrics)
+            setLineSpacing(line - paint.getFontMetricsInt(null), 1f)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
+        val dialog = RexMeeAlertBuilder(activity).setView(body)
             .setOnDismissListener {
                 if (previewTarget === thumbnail) {
+                    details.close()
                     previewSource = null
                     previewTarget = null
                 }
+            }.show()
+        // AlertController still inflates the themed positive button when hidden.
+        titleLink.setTextColor(dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+            ?.currentTextColor ?: colors.accent)
+        titleLink.isFocusable = true
+        titleLink.setOnClickListener {
+            dialog.dismiss()
+            searchResource(movie.title)
+        }
+
+        val key = DiscoveryKey(movie.mediaType, movie.id)
+        details.open(key, show = { facts ->
+            if (!disposed && dialog.isShowing && previewTarget === thumbnail) {
+                listOf(facts.summary, facts.countries).filter { it.isNotBlank() }
+                    .forEachIndexed { index, value ->
+                        info.addView(ui.text(value, 13f, secondary = true).apply {
+                            setTextColor(if (dark) 0xFFACB0B6.toInt() else 0xFF777B82.toInt())
+                        }, LinearLayout.LayoutParams(-1, -2).apply {
+                            topMargin = dp(if (index == 0) 8 else 2)
+                        })
+                    }
             }
-            .setPositiveButton("搜索") { _, _ -> searchResource(movie.title) }.show()
+        }) {
+            detailWorkers.execute {
+                val facts = try {
+                    MetadataCapabilityHost.discoveryDetail(key, store.token())
+                } catch (_: Exception) { null }
+                activity.runOnUiThread { if (!disposed) details.finish(key, facts) }
+            }
+        }
     }
 
     private class BadgeRows(host: Activity, private val gap: Int) : android.view.ViewGroup(host) {

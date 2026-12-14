@@ -33,7 +33,10 @@ assert "restoreDiscoveryResourceSelection()" in main
 assert "MetadataCapabilityHost.searchTitles(query, p, token)" in poster
 assert "append(uniqueTitles)" in poster and "fun clearTitleSearch(): Boolean" in poster
 assert "searchResource = { title -> launchDiscoveryResourceSearch(title) }" in discover
-assert ".setPositiveButton(\"搜索\") { _, _ -> searchResource(movie.title) }" in poster
+detail = poster.split("private fun detail(", 1)[1].split("private class BadgeRows", 1)[0]
+assert detail.count("setOnClickListener") == 1 and "titleLink.setOnClickListener" in detail
+assert detail.count("searchResource(movie.title)") == 1 and ".setPositiveButton(" not in detail
+assert poster.count("MetadataCapabilityHost.discoveryDetail(") == detail.count("MetadataCapabilityHost.discoveryDetail(") == 1
 assert ".setPositiveButton(\"搜索资源\")" not in poster
 
 assert "fun searchNow(keyword: String)" in screen

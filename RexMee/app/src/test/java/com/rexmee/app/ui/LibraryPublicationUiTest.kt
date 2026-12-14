@@ -102,9 +102,10 @@ class LibraryPublicationUiTest {
                 card.performClick()
                 val kind = if (i == 1) "剧集" else "电影"
                 val score = if (i == 0) "7.7" else "8.0"
-                assertTrue(labels().containsAll(listOf(title.title, kind, "搜索")))
+                assertTrue(labels().containsAll(listOf(title.title, kind)))
+                assertFalse(labels().contains("搜索"))
                 if (i < 2) {
-                    assertTrue(labels().containsAll(listOf(title.originalTitle, score, title.year, title.overview)))
+                    assertTrue(labels().containsAll(listOf(title.originalTitle, "TMDB $score", title.year, title.overview)))
                 } else {
                     assertFalse(labels().any { it == "2026" || it == "0.0" })
                 }
@@ -121,9 +122,9 @@ class LibraryPublicationUiTest {
                     assertTrue(child.width > 0 && child.right <= limit && child.bottom <= tags.height)
                     assertEquals(child.paddingTop, child.paddingRight)
                 }
-                assertFalse(labels().any { "TMDB" in it || "原名：" in it })
+                assertFalse(labels().any { "原名：" in it || (i == 2 && "TMDB" in it) })
                 assertTrue(contents().any { it is android.widget.ScrollView })
-                button().performClick()
+                contents().filterIsInstance<TextView>().single { it.text.toString() == title.title }.performClick()
                 shadowOf(Looper.getMainLooper()).idle()
                 assertEquals(title.title, searched)
                 assertFalse(dialog().isShowing)

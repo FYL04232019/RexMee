@@ -46,6 +46,7 @@ internal interface MetadataCapabilityProvider {
 /** Host-only TMDB provider, preserving original endpoints and response parsing. */
 internal object BuiltinTmdbMetadataProvider : MetadataCapabilityProvider {
     override val descriptor = MetadataProviderDescriptor("builtin.tmdb", MetadataCapabilityIds.ALL)
+    fun discoveryDetail(key: DiscoveryKey, token: String) = DiscoveryCatalog.detail(key, token)
     override fun discover(category: DiscoveryCategory, page: Int, token: String) =
         DiscoveryCatalog.load(category, page, token)
     override fun searchTitles(keyword: String, page: Int, token: String) =
@@ -112,6 +113,10 @@ internal object MetadataCapabilityHost {
         val after = store.metadataSnapshot()
         check(after.packageHash == before.packageHash) { "TMDB 插件在请求期间已变更" }
         return result
+    }
+
+    fun discoveryDetail(key: DiscoveryKey, token: String) = run(MetadataCapabilityIds.CATALOG) {
+        BuiltinTmdbMetadataProvider.discoveryDetail(key, token)
     }
 
     fun discover(category: DiscoveryCategory, page: Int, token: String): DiscoveryResult =
