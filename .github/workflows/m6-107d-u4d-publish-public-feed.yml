@@ -94,6 +94,12 @@ jobs:
             printf '%s  %s\n' "$PLUGIN_REQUEST_SHA256" "$RUNNER_TEMP/media-organizer.unsigned.zip" | sha256sum -c -
             exit 0
           fi
+          if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/MediaCleanup.json" ]]; then
+            test "$PLUGIN_REQUEST_SHA256" = "cf71bd73fd9382931ae0d167be32ddc28e26f128efbc742626bb3d4a8b63fef2"
+            printf '%s' 'UEsDBBQAAAAIAAAAIQDzBmfCMAEAAMsBAAANAAAAbWFuaWZlc3QuanNvbmVQy07EIBT9FcN6xL477c5HTIwxcWF0MXFxC7dTHCgN0HGapv8udEY3roBzD+dxZzIAO8Ae36YBSU0MnhQixZPD3grdkw1ptVHg3tGs7zreEME9U5s9vbAVcgHXTCL04+B/9KCC1kuAr+7/4OOvBIlpRCOPdNq620GQeiZKnLUVnPy5bMgwNlLYDs0zTk/BsEziouUp8qQoq7hKU84rqLIsLVielmmVZ1mTcWyiJmKsyDMst0mVxxEk2bZkRez9zNg7EbLNxJ37cmQSDDhxxHUu0b6C68Imwv3mUop+WR/cp2IwQCOkcAItqXfzeRfrAmirJUdD2f/Cvhf2zkyeuk4fV6Yly6fviUYJG3g25OrRfWtzeNAKREB2nrLK300uWLYgLfocUo/8wwiHF2hZfgBQSwMEFAAAAAgAAAAhAKaSolu8AAAAFAEAABIAAABydWxlcy9jbGVhbnVwLmpzb24djjtvwzAMhP8LZyNAgkweO2RKOtRAliIDbV1iwQ+6FKO2KPrfI3H5Drg7Pv4oDSMWvkJTlJXafUOs4ETtJ51jr6y/1NAFITLdGtpUcgxQaunryTqVDD+GtQ77DOdYvOVgqcoxV05OcW5HJx4uTq86vtEvVZZcbyXD5jvTwGuHGYMhfIhYqWySTLQ88i7X8o8Ua4yPEck6vuMkc4nqRkXmOQY2dM/eFChe0Jixu3tnZ8pp9CKHNx4muv2/AFBLAQIUAxQAAAAIAAAAIQDzBmfCMAEAAMsBAAANAAAAAAAAAAAAAACAAQAAAABtYW5pZmVzdC5qc29uUEsBAhQDFAAAAAgAAAAhAKaSolu8AAAAFAEAABIAAAAAAAAAAAAAAIABWwEAAHJ1bGVzL2NsZWFudXAuanNvblBLBQYAAAAAAgACAHsAAABHAgAAAAA=' | base64 --decode > "$RUNNER_TEMP/media-cleanup.unsigned.zip"
+            printf '%s  %s\n' "$PLUGIN_REQUEST_SHA256" "$RUNNER_TEMP/media-cleanup.unsigned.zip" | sha256sum -c -
+            exit 0
+          fi
           if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/OrganizeConflictCheck.json" ]]; then
             test "$PLUGIN_REQUEST_SHA256" = "e576c708a01abe8bfe10a3d3dc22e1259d6293faf543417de037c60cff453fab"
             printf '%s' 'UEsDBBQAAAAIAAAAIQC3pwA5PQEAAO4BAAANAAAAbWFuaWZlc3QuanNvbl1Qu1LDMBD8lYzqxPjt2B2EhqGAgoEiQ3GWzrGIJXkkJcR4/O9IiU1BpdPd3t7ujqQHeoQDvg09kopovAjEAC8WpeFKkjVplBZg31Ff/1W0Jpw5pNKHYEa7EiT/wQ1Vsuk4tRvaIj26XQnCs77MgNVuBqx2M+C80JIoCIPQdfpT3XHTon7G4ckfKuIob1iCLM6LMiqThLESyjRNcpolRVJmaVqnDOuwDinNsxSLbVxmUQhxui1oHjnOVhl733NSjUTwmwcBF/dOa6JP0nKvciT2lgFD2oEGy89I/LxD8wq29en4+m5xaYIv46Q7Dgo91LzjlqMh1X78S+jqOlgWAvrftROC0urBoa+zJaglJ0OmTxcJasGN3zBepkT7rfTxUQngvrN3EIGMw8Ng/f0GOoNOVKdO7ENzi3Nrmn4BUEsDBBQAAAAIAAAAIQB0vsm/YwAAAHEAAAAUAAAAcnVsZXMvY29uZmxpY3RzLmpzb24VybsKwzAMRuF30eylq9dAXqCQpXRQlD9Y4BuWkqX03etu3+F8yCSh8IZh2irFR6A2DgyKL9rZJS2tnlnFaQ6RqyuOSa3SSs9wzDAuWDX/yTdr5n36HUjY8EQ1db1B0ceF7w9QSwECFAMUAAAACAAAACEAt6cAOT0BAADuAQAADQAAAAAAAAAAAAAAgAEAAAAAbWFuaWZlc3QuanNvblBLAQIUAxQAAAAIAAAAIQB0vsm/YwAAAHEAAAAUAAAAAAAAAAAAAACAAWgBAABydWxlcy9jb25mbGljdHMuanNvblBLBQYAAAAAAgACAH0AAAD9AQAAAAA=' | base64 --decode > "$RUNNER_TEMP/organize-conflict-check.unsigned.zip"
@@ -129,6 +135,20 @@ jobs:
               --output "$RUNNER_TEMP/MediaOrganizer.rxp" \
               > "$RUNNER_TEMP/rexmee-plugin-output/release-result.json"
             python3 -m zipfile -c "$RUNNER_TEMP/rexmee-plugin-output/release.zip" "$RUNNER_TEMP/MediaOrganizer.rxp"
+            exit 0
+          fi
+          if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/MediaCleanup.json" ]]; then
+            test "$PLUGIN_REQUEST_SHA256" = "cf71bd73fd9382931ae0d167be32ddc28e26f128efbc742626bb3d4a8b63fef2"
+            unsigned="$RUNNER_TEMP/media-cleanup.unsigned.zip"
+            printf '%s  %s\n' "$PLUGIN_REQUEST_SHA256" "$unsigned" | sha256sum -c -
+            key="$(mktemp "$RUNNER_TEMP/rexmee-cleanup-publisher.XXXXXX")"
+            trap 'rm -f "$key"' EXIT
+            printf '%s' "$REXMEE_PLUGIN_PUBLISHER_KEY_BASE64" | base64 --decode > "$key"
+            python3 -B RexMee/tools/sign-extension-package.py --input "$unsigned" --key "$key" \
+              --expected-publisher "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61" \
+              --output "$RUNNER_TEMP/MediaCleanup.rxp" \
+              > "$RUNNER_TEMP/rexmee-plugin-output/release-result.json"
+            python3 -m zipfile -c "$RUNNER_TEMP/rexmee-plugin-output/release.zip" "$RUNNER_TEMP/MediaCleanup.rxp"
             exit 0
           fi
           if [[ "$PLUGIN_REQUEST_PATH" == "RexMee/publisher-requests/OrganizeConflictCheck.json" ]]; then
