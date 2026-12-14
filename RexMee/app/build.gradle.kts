@@ -48,8 +48,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 251
-        versionName = "0.7.102-m6-153-info-badges"
+        versionCode = 252
+        versionName = "0.7.103-m6-154-discovery-detail"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -78,4 +78,3 @@ dependencies {
     // Use a real JSON implementation for local JVM tests of the Android org.json API.
     testImplementation("org.json:json:20240303")
 }
-

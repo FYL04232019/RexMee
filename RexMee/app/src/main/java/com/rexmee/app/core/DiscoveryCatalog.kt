@@ -43,7 +43,32 @@ object DiscoveryCatalog {
         return fetch(url, DiscoveryCategory.TRENDING, token)
     }
 
-    private fun fetch(url: URL, category: DiscoveryCategory, token: String): DiscoveryResult {
+    private fun fetch(url: URL, category: DiscoveryCategory, token: String): DiscoveryResult =
+        parse(request(url, token), category)
+
+    internal fun detail(key: DiscoveryKey, token: String): DiscoveryFacts {
+        val url = URL("https://$API_HOST/3/${key.type}/${key.id}?language=zh-CN")
+        return parseDetail(key, JSONObject(request(url, token)))
+    }
+
+    internal fun parseDetail(key: DiscoveryKey, data: JSONObject): DiscoveryFacts {
+        require(data.opt("id") == key.id && !data.has("status_code"))
+        fun names(field: String): String {
+            val rows = data.optJSONArray(field) ?: return ""
+            return (0 until rows.length()).mapNotNull {
+                (rows.optJSONObject(it)?.opt("name") as? String)?.trim()?.takeUnless { name ->
+                    name.isBlank() || name.lowercase() in setOf("null", "unknown", "n/a", "未知")
+                }
+            }.distinct().joinToString(" / ")
+        }
+        val tv = key.type == "tv"
+        val count = data.opt(if (tv) "number_of_episodes" else "runtime") as? Int
+        val length = count?.takeIf { it > 0 }?.let { if (tv) "$it 集" else "$it 分钟" }
+        return DiscoveryFacts(listOfNotNull(names("genres").ifBlank { null }, length)
+            .joinToString(" · "), names("production_countries"))
+    }
+
+    private fun request(url: URL, token: String): String {
         require(token.isNotBlank() && token.length <= 4096 && token.none { it == '\r' || it == '\n' })
         require(url.protocol == "https" && url.host == API_HOST && url.port == -1)
         var conn: HttpsURLConnection? = null
@@ -75,7 +100,7 @@ object DiscoveryCatalog {
                 }
                 out.toString("UTF-8")
             }
-            return parse(body, category)
+            return body
         } catch (e: DiscoveryException) { throw e }
         catch (_: Exception) { throw DiscoveryException(DiscoveryFailure.NETWORK) }
         finally { conn?.disconnect() }
@@ -110,5 +135,39 @@ object DiscoveryCatalog {
                 row.optString("overview").take(1200), year, rating, poster, kind))
         }
         return DiscoveryResult(items, json.optInt("total_pages", 1).coerceIn(1, 20))
+    }
+}
+
+internal data class DiscoveryKey(val type: String, val id: Int) {
+    init { require((type == "movie" || type == "tv") && id > 0) }
+}
+
+internal data class DiscoveryFacts(val summary: String, val countries: String)
+
+// Confined to the UI thread. Reopening a pending entry replaces its consumer.
+internal class DiscoverySession {
+    private val cache = LinkedHashMap<DiscoveryKey, DiscoveryFacts>()
+    private val pending = mutableSetOf<DiscoveryKey>()
+    private var current: DiscoveryKey? = null
+    private var render: ((DiscoveryFacts) -> Unit)? = null
+
+    fun open(key: DiscoveryKey, show: (DiscoveryFacts) -> Unit, start: () -> Unit) {
+        current = key
+        render = show
+        val hit = cache[key]
+        if (hit != null) show(hit) else if (pending.add(key)) start()
+    }
+
+    fun finish(key: DiscoveryKey, result: DiscoveryFacts?) {
+        pending.remove(key)
+        if (result == null) return
+        cache[key] = result
+        if (cache.size > 32) cache.remove(cache.keys.first())
+        if (current == key) render?.invoke(result)
+    }
+
+    fun close() {
+        current = null
+        render = null
     }
 }
