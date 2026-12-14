@@ -1,7 +1,9 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
@@ -110,6 +112,13 @@ class DiscoveryDetailTest {
         assertTrue(grid.filterIsInstance<TextView>().any { it.text.toString() == "7.7" })
         val card = grid.first { it.contentDescription?.toString()?.startsWith(movie.title + "，") == true }
         assertEquals(3, (card.parent as ViewGroup).childCount)
+        val source = views(card).filterIsInstance<ImageView>().single()
+        assertEquals(ImageView.ScaleType.CENTER_CROP, source.scaleType)
+        fun bitmap(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+            density = activity.resources.displayMetrics.densityDpi
+        }
+        val initial = if (dark) bitmap(120, 180) else bitmap(160, 180)
+        source.setImageBitmap(initial)
         assertTrue(card.performClick())
         val dialog = ShadowDialog.getLatestDialog()
         val content = views(dialog.window!!.decorView)
@@ -157,8 +166,35 @@ class DiscoveryDetailTest {
             assertTrue(positions, info.bottom > poster.bottom)
             assertTrue(label(movie.title).lineCount > 1 && region.lineCount > 1)
         } else assertTrue(positions, info.bottom <= poster.bottom)
-        assertEquals(ImageView.ScaleType.FIT_CENTER, poster.scaleType)
+        assertEquals(ImageView.ScaleType.CENTER_CROP, poster.scaleType)
         assertEquals(poster.width * 3, poster.height * 2)
+        assertTrue(poster.clipToOutline)
+        fun checkCrop(image: Bitmap) {
+            val drawable = poster.drawable as android.graphics.drawable.BitmapDrawable
+            assertSame(image, drawable.bitmap)
+            val mapped = RectF(drawable.bounds)
+            poster.imageMatrix.mapRect(mapped)
+            val w = poster.width.toFloat()
+            val h = poster.height.toFloat()
+            val scale = maxOf(w / image.width, h / image.height)
+            assertTrue(w > 0 && h > 0)
+            assertEquals(image.width * scale, mapped.width(), 0.1f)
+            assertEquals(image.height * scale, mapped.height(), 0.1f)
+            assertEquals(w / 2, mapped.centerX(), 0.51f)
+            assertEquals(h / 2, mapped.centerY(), 0.51f)
+            assertTrue(mapped.left <= 0.1f && mapped.top <= 0.1f &&
+                mapped.right >= w - 0.1f && mapped.bottom >= h - 0.1f)
+        }
+        checkCrop(initial)
+        // Simulate delivery to the open preview after layout, without network I/O.
+        val target = DiscoveryPanel::class.java.getDeclaredField("previewTarget").apply {
+            isAccessible = true
+        }.get(panel) as ImageView
+        assertSame(poster, target)
+        val late = bitmap(90, 210)
+        source.setImageBitmap(late)
+        target.setImageBitmap(late)
+        checkCrop(late)
         assertEquals(header.getChildAt(1).left - poster.right, overview.top - header.bottom)
         assertEquals(header.width, overview.width)
         assertEquals(movie.overview, overview.text.toString())

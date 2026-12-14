@@ -460,7 +460,7 @@ internal class DiscoveryPanel(private val activity: Activity,
         val thumbnail = ImageView(activity).apply {
             background = roundedFill(activity, colors.subtle, 8f)
             clipToOutline = true
-            scaleType = ImageView.ScaleType.FIT_CENTER
+            scaleType = ImageView.ScaleType.CENTER_CROP
             setImageDrawable(source.drawable?.constantState?.newDrawable(resources))
         }
         previewSource = source
