@@ -133,7 +133,7 @@ class DiscoveryDetailTest {
         assertEquals((12 * metrics.density).toInt(), info.left - poster.right)
         assertEquals(maxOf(info.bottom, poster.bottom), header.height)
         assertEquals(region.bottom, info.height)
-        assertTrue(region.top >= summary.bottom)
+        assertSame(summary, info.getChildAt(3))
         assertEquals(5, info.childCount)
         fun ink(view: View, top: Boolean): Int {
             if (view !is TextView) return if (top) view.top else view.bottom
