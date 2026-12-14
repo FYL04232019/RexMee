@@ -48,8 +48,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 252
-        versionName = "0.7.103-m6-154-discovery-detail"
+        versionCode = 253
+        versionName = "0.7.104-m6-155-discovery-spacing"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

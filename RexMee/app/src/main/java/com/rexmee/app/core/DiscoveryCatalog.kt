@@ -4,6 +4,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 
 data class DiscoveryTitle(val id: Int, val title: String, val originalTitle: String,
@@ -51,6 +52,19 @@ object DiscoveryCatalog {
         return parseDetail(key, JSONObject(request(url, token)))
     }
 
+    private val regionCodes by lazy { Locale.getISOCountries().toSet() }
+
+    private fun productionRegions(data: JSONObject): String {
+        val rows = data.optJSONArray("production_countries") ?: return ""
+        return (0 until rows.length()).mapNotNull { index ->
+            val raw = rows.optJSONObject(index)?.opt("iso_3166_1") as? String
+            val code = raw?.trim()?.uppercase(Locale.ROOT) ?: return@mapNotNull null
+            if (code !in regionCodes) return@mapNotNull null
+            Locale("", code).getDisplayCountry(Locale.SIMPLIFIED_CHINESE)
+                .takeIf { name -> name.any { it in '一'..'鿿' } }
+        }.distinct().joinToString(" / ")
+    }
+
     internal fun parseDetail(key: DiscoveryKey, data: JSONObject): DiscoveryFacts {
         require(data.opt("id") == key.id && !data.has("status_code"))
         fun names(field: String): String {
@@ -65,7 +79,7 @@ object DiscoveryCatalog {
         val count = data.opt(if (tv) "number_of_episodes" else "runtime") as? Int
         val length = count?.takeIf { it > 0 }?.let { if (tv) "$it 集" else "$it 分钟" }
         return DiscoveryFacts(listOfNotNull(names("genres").ifBlank { null }, length)
-            .joinToString(" · "), names("production_countries"))
+            .joinToString(" · "), productionRegions(data))
     }
 
     private fun request(url: URL, token: String): String {
