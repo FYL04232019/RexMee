@@ -121,7 +121,7 @@ internal class LibraryCarePanel(
                 button.isSelected = choice == state
                 button.setTextColor(if (button.isSelected) colors.accent else colors.secondaryText)
                 button.background = if (button.isSelected) roundedFill(activity, colors.selected, 12f)
-                    .apply { setStroke(dp(1), colors.outline) } else null
+                    .apply { setStroke(dp(1), this@LibraryCarePanel.colors.outline) } else null
             }
             val warn = inherited.state != LibraryCareState.NORMAL
             hint.background = if (warn) roundedFill(activity, 0x28ffac20, 12f) else null

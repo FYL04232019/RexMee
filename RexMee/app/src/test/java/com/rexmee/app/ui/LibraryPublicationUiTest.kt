@@ -330,13 +330,30 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("conflict", name, folderMode, null, null, item.parentFid))
             assertTrue(runCatching { applyMark(changed, LibraryCareState.NORMAL) }.isFailure)
             assertEquals(1, writes.size)
+            fun selectMarked(current: String, state: String, next: String) {
+                val row = panel.view.tree().first { it.contentDescription == "选择资源：$current" }
+                row.performClick()
+                open()
+                assertTrue(option(state).isSelected)
+                option(next).performClick()
+                option("确认").performClick()
+                await { !panel.isRunning() }
+            }
+            selectMarked(marked, "保全", "普通")
+            assertTrue(dialog().isShowing && labels().any { "同名" in it })
+            assertEquals(1, writes.size)
+            option("取消").performClick()
             files.removeAll { it.fid == "conflict" }
-            assertTrue(applyMark(changed, LibraryCareState.NORMAL).message.contains("已回读核实"))
+            open()
+            option("普通").performClick()
+            option("确认").performClick()
+            await { !panel.isRunning() }
             assertEquals(listOf(marked, name), writes)
-            assertTrue(applyMark(item, LibraryCareState.RESTRICTED).message.contains("已回读核实"))
+            selectMarked(name, "普通", "限制")
             val restricted = "[受限] " + name
-            assertTrue(applyMark(item.copy(name = restricted, path = "/$area/$restricted"),
-                LibraryCareState.NORMAL).message.contains("已回读核实"))
+            assertEquals(listOf(marked, name, restricted), writes)
+            selectMarked(restricted, "限制", "普通")
+            assertEquals(name, files.single { it.fid == item.fid }.name)
             assertEquals(listOf(marked, name, restricted, name), writes)
             assertFalse(QuarkMoveGate.active)
             assertFalse(ctx.getSharedPreferences("rexmee_quark_publication_v1", 0).contains("pending"))
