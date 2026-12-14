@@ -21,10 +21,10 @@ assert 'add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)' in selected
 assert 'organizeSelectedResources()' in selected
 assert 'scanner.autoOrganizeSelected()' in wb
 assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
-assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in more
-assert 'option("刷新当前目录") { scanCurrent() }' in more
-assert 'option("扫描全部（只读）") { scanBoth() }' in more
-assert 'RexMeeDialogs.actions(activity, if (file == null) "清理将把 /$activeArea 下无视频目录及内容移入回收站" else file.name, actions)' in more
+assert 'option("批量整理") { previewAutoMovies() }' in more
+assert 'option("刷新") { scanCurrent() }' in more
+assert '扫描全部' not in wb and 'showHomeAreaMenu' not in wb
+assert 'RexMeeDialogs.actions(activity, "更多操作", actions)' in more
 assert selected.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > selected.index('add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)')
 assert 'if (returner.canReturn(item))' in selected
 # Internals remain for pending write recovery and confirmed single operations;

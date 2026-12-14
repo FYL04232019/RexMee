@@ -14,20 +14,18 @@ plugins/
 │   └── HMXZ.rxp
 ├── drives/
 │   └── Quark.rxp
-├── metadata/
-│   ├── MediaIntelligence.rxp
-│   └── TMDB.rxp
-└── samples/
-    ├── MediaIntelligenceDemo.rxp
-    ├── StreamIntelligence.rxp
-    └── WasmDemo.rxp
+└── metadata/
+    ├── MediaCleanup.rxp
+    ├── MediaIntelligence.rxp
+    ├── MediaOrganizer.rxp
+    ├── OrganizeConflictCheck.rxp
+    └── TMDB.rxp
 ```
 
 - `sites/`: website/source plugins, including FilmyHub and HMXZ.
 - `drives/`: cloud-drive plugins (Quark).
 - `metadata/`: official filename and movie metadata plugins, including Media Intelligence and TMDB.
-- `samples/`: demonstrators and experimental extension packages, NOT
-  implicitly approved as production providers.
+- The two retired demo packages have no production download or catalog entry.
 - Previous signed versions needed by regression tests belong under
   `RexMee/tests/fixtures/plugins/<PluginName>/<manifest-version>/<PluginName>.rxp`,
   never alongside a current distribution file in `plugins/`.

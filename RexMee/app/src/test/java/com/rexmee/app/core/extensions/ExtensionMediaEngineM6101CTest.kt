@@ -105,11 +105,11 @@ class ExtensionMediaEngineM6101CTest {
             val storage = ExtensionPackageStore(dir)
             fun fixture(version: String): ByteArray {
                 val stream = javaClass.getResourceAsStream(
-                    "/extensions/MediaIntelligenceDemo-" + version + ".rxp")
+                    "/extensions/MediaIntelligence-" + version + ".rxp")
                 requireNotNull(stream) { "missing signed test fixture " + version }
                 return stream!!.use { it.readBytes() }
             }
-            val id = "org.rexmee.demo-media"
+            val id = "org.rexmee.media-intelligence"
             val first = storage.preview(ByteArrayInputStream(fixture("1.0.0")))
             storage.install(first, approvePublisher = true)
             try {

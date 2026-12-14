@@ -67,6 +67,71 @@ class LibraryPublicationUiTest {
     }
     private fun button() = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
 
+    @Test fun discoveryCardsOpenScrollableDetailsAndKeepSearch() = discoveryCards(false)
+
+    @Config(qualifiers = "w320dp-h568dp-night")
+    @Test fun narrowDiscoveryWithLargeText() = discoveryCards(true)
+
+    private fun discoveryCards(dark: Boolean) {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        if (dark) {
+            val res = activity.resources
+            @Suppress("DEPRECATION")
+            res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
+                fontScale = 1.6f
+            }, res.displayMetrics)
+        }
+        val list = android.widget.LinearLayout(activity)
+        val viewport = android.widget.ScrollView(activity)
+        viewport.addView(list)
+        activity.setContentView(viewport)
+        var searched = ""
+        val panel = DiscoveryPanel(activity, RexMeeColors.forDark(dark),
+            DiscoverySettingsStore(activity), { searched = it }, viewport = viewport)
+        val rows = listOf(
+            DiscoveryTitle(1, "泥面人", "Clayface", "简介".repeat(300), "2026", 7.7, null, "movie"),
+            DiscoveryTitle(2, "青春共体", "The Body", "简介", "2026", 8.0, null, "tv"),
+            DiscoveryTitle(3, "片名".repeat(36), "", "", "", null, null, "movie"))
+        try {
+            panel.javaClass.getDeclaredField("results").apply { isAccessible = true }.set(panel, list)
+            panel.javaClass.getDeclaredMethod("append", List::class.java)
+                .apply { isAccessible = true }.invoke(panel, rows)
+            rows.forEachIndexed { i, title ->
+                val card = list.tree().single { it.contentDescription?.startsWith(title.title) == true }
+                val before = card.tree().filterIsInstance<TextView>().map { it.textSize to it.currentTextColor }
+                card.performClick()
+                val kind = if (i == 1) "剧集" else "电影"
+                val score = if (i == 0) "7.7" else "8.0"
+                assertTrue(labels().containsAll(listOf(title.title, kind, "搜索")))
+                if (i < 2) {
+                    assertTrue(labels().containsAll(listOf(title.originalTitle, score, title.year, title.overview)))
+                } else {
+                    assertFalse(labels().any { it == "2026" || it == "0.0" })
+                }
+                val badge = contents().filterIsInstance<TextView>().single { it.text.toString() == kind }
+                val tags = badge.parent as ViewGroup
+                val limit = (140 * activity.resources.displayMetrics.density).toInt()
+                tags.measure(View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                tags.layout(0, 0, limit, tags.measuredHeight)
+                assertEquals(if (i < 2) 3 else 1, tags.childCount)
+                for (index in 0 until tags.childCount) {
+                    val child = tags.getChildAt(index)
+                    assertFalse(child.isClickable)
+                    assertTrue(child.width > 0 && child.right <= limit && child.bottom <= tags.height)
+                    assertEquals(child.paddingTop, child.paddingRight)
+                }
+                assertFalse(labels().any { "TMDB" in it || "原名：" in it })
+                assertTrue(contents().any { it is android.widget.ScrollView })
+                button().performClick()
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals(title.title, searched)
+                assertFalse(dialog().isShowing)
+                assertEquals(before, card.tree().filterIsInstance<TextView>().map { it.textSize to it.currentTextColor })
+            }
+        } finally { panel.dispose() }
+    }
+
     @Test fun nativeDriveCardDropsLateChild() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val colors = RexMeeColors.forDark(true)
@@ -340,7 +405,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.add(QuarkDriveEntry("other", finalName, false, 42L, null, "work"))
         }
-        if (mode == "media") {
+        if (mode == "media" || mode == "batch") {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.removeAll { it.fid == "film" }
             files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
@@ -463,7 +528,7 @@ class LibraryPublicationUiTest {
         }
         fun visibleText(value: String) = panel.view.tree().filterIsInstance<TextView>()
             .any { it.isShown && it.text.toString() == value }
-        if (mode == "media") {
+        if (mode == "media" || mode == "batch") {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
             fun select(name: String): View {
                 fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
@@ -472,8 +537,14 @@ class LibraryPublicationUiTest {
             }
             (select("Movies").parent as View).performClick()
             (select(folder).parent as View).performClick()
-            select(finalName).performClick()
-            panel.organizeSelectedResources()
+            if (mode == "batch") {
+                select(finalName)
+                panel.showMoreActions()
+                contents().single { it.contentDescription == "批量整理" && it.isClickable }.performClick()
+            } else {
+                select(finalName).performClick()
+                panel.organizeSelectedResources()
+            }
             await { "确认" in labels() }
             button().performClick()
             await { "确认执行" in labels() }
@@ -632,6 +703,7 @@ class LibraryPublicationUiTest {
         }
         panel.dispose()
     }
+    @Test fun batchFromOverflow() = exercise(false, true, "batch")
     @Test fun mediaStillOrganizesInPlace() = exercise(false, true, "media")
     @Test fun overflowPartial() = exercise(false, true, "partial")
     @Test fun longPressPartial() = exercise(true, true, "partial")

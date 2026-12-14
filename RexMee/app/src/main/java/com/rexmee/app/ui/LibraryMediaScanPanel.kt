@@ -91,7 +91,6 @@ internal class LibraryMediaScanPanel(
     private val status = ui.caption("").apply { visibility = View.GONE }
     private val libraryButton = ui.action("扫描 Library") { start(ScanScope.LIBRARY) }
     private val mediaButton = ui.action("扫描 Media") { start(ScanScope.MEDIA) }
-    private val allButton = ui.action("扫描全部", true) { start(ScanScope.BOTH) }
     private val libCount = ui.caption("尚未读取")
     private val medCount = ui.caption("尚未读取")
     private val previewCount = ui.caption("尚未扫描")
@@ -146,9 +145,6 @@ internal class LibraryMediaScanPanel(
             buttons.addView(libraryButton, LinearLayout.LayoutParams(0, dp(48), 1f))
             buttons.addView(mediaButton, LinearLayout.LayoutParams(0, dp(48), 1f))
             top.addView(buttons)
-            top.addView(allButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
-                topMargin = dp(8)
-            })
             top.addView(status.apply { setPadding(0, dp(10), 0, 0) })
             view.addView(top)
             librarySection = section("Library · 资源库", libCount, libRows, moreLib)
@@ -478,7 +474,6 @@ internal class LibraryMediaScanPanel(
         updateSelectionBar()
         libraryButton.isEnabled = false
         mediaButton.isEnabled = false
-        allButton.isEnabled = false
         status.visibility = View.GONE
         status.text = ""
         // Android CookieManager must be consulted on the main thread.
@@ -507,7 +502,6 @@ internal class LibraryMediaScanPanel(
                 scanning = false
                 libraryButton.isEnabled = true
                 mediaButton.isEnabled = true
-                allButton.isEnabled = true
                 val prior = result
                 val stamp = System.currentTimeMillis()
                 // Other-side snapshots can be displayed, never authorize a transaction.

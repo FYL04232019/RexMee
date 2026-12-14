@@ -27,7 +27,7 @@ assert 'add("详情", com.rexmee.app.R.drawable.ms_info)' in actions
 assert actions.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > actions.index('add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)')
 assert 'if (guardIdle()) showResourceInfo(item)' in actions
 assert 'private fun selectFile(file: ScannedCloudItem)' in wb
-assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in wb
+assert 'option("批量整理") { previewAutoMovies() }' in wb
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle

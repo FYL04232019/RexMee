@@ -52,7 +52,7 @@ for x in [
     'fun leaveMultiSelection()', 'scanner.clearSelection()',
     'onSelectionChanged = { active, count, all, area ->',
     'onAutoSelected = { picked -> previewAutoMovies(picked) }',
-    'option("自动整理电影（全库预览）") { previewAutoMovies() }',
+    'option("批量整理") { previewAutoMovies() }',
 ]:
     assert x in wb,x
 assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in engine

@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 class ExtensionWasmM6101DTest {
     private lateinit var folder: java.io.File
     private lateinit var publisher: KeyPair
-    private val pluginId = "org.rexmee.wasm-demo"
+    private val pluginId = "org.rexmee.test-wasm"
     private val wasmPrefix =
         "0061736d0100000001070160027f7f017f030201000707010361646400000a0901070020002001"
 

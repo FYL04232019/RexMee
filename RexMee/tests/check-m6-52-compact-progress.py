@@ -49,7 +49,7 @@ assert r'Regex("""\b(\d{1,3})/(\d{1,3})\b""")' in wb
 preview = wb.split('private fun previewAutoMovies(', 1)[1].split(
     'private fun showAutoPosterConfirmation(', 1)[0]
 execution = wb.split('private fun startAutoMovies(', 1)[1].split(
-    'private fun showOptions(', 1)[0]
+    'private fun showResourceInfo(', 1)[0]
 assert preview.count('hideBatchProgress()') == 2  # failure and normal/cancel exit
 assert preview.index('hideBatchProgress()') < preview.index('showAutoPosterConfirmation(preview,')
 assert 'if (batchCancel) {' in preview

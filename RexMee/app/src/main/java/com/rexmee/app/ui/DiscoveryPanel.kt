@@ -426,7 +426,7 @@ internal class DiscoveryPanel(private val activity: Activity,
             }
             col.isClickable = true
             col.isFocusable = true
-            col.setOnClickListener { detail(movie) }
+            col.setOnClickListener { detail(movie, poster) }
             loadPoster(movie.posterPath, poster, posterGeneration)
             row.removeViewAt(i)
             row.addView(col, i, LinearLayout.LayoutParams(0, -2, 1f).apply {
@@ -440,17 +440,83 @@ internal class DiscoveryPanel(private val activity: Activity,
         }
     }
 
-    private fun detail(movie: DiscoveryTitle) {
-        val text = buildString {
-            append(if (movie.mediaType == "tv") "剧集" else "电影")
-            if (movie.year.isNotBlank()) append(" · ").append(movie.year)
-            movie.rating?.let { append(" · TMDB ").append(String.format(Locale.US, "%.1f", it)) }
-            if (movie.originalTitle.isNotBlank() && movie.originalTitle != movie.title)
-                append("\n原名：").append(movie.originalTitle)
-            if (movie.overview.isNotBlank()) append("\n\n").append(movie.overview)
+    private var previewSource: ImageView? = null
+    private var previewTarget: ImageView? = null
+
+    private fun detail(movie: DiscoveryTitle, source: ImageView) {
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(8))
         }
-        RexMeeAlertBuilder(activity).setTitle(movie.title).setMessage(text)
+        val header = LinearLayout(activity).apply { isBaselineAligned = false }
+        val width = dp((activity.resources.configuration.screenWidthDp / 4).coerceIn(64, 96)) / 2 * 2
+        val thumbnail = ImageView(activity).apply {
+            background = roundedFill(activity, colors.subtle, 8f)
+            clipToOutline = true
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageDrawable(source.drawable?.constantState?.newDrawable(resources))
+        }
+        previewSource = source
+        previewTarget = thumbnail
+        header.addView(thumbnail, LinearLayout.LayoutParams(width, width * 3 / 2))
+        val info = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        info.addView(ui.text(movie.title, 18f, true))
+        if (movie.originalTitle.isNotBlank()) {
+            info.addView(ui.text(movie.originalTitle, 13f, secondary = true))
+        }
+        val badges = HubWidgets(activity, colors)
+        val tags = BadgeRows(activity, dp(5))
+        val series = movie.mediaType == "tv"
+        tags.addView(badges.badge(if (series) "剧集" else "电影",
+            if (series) HubWidgets.Tone.SERIES else HubWidgets.Tone.INFO))
+        if (movie.year.isNotBlank()) tags.addView(badges.badge(movie.year, HubWidgets.Tone.YEAR))
+        movie.rating?.let { tags.addView(badges.badge(String.format(Locale.US, "%.1f", it),
+            HubWidgets.Tone.SCORE)) }
+        info.addView(tags, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        header.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
+        body.addView(header)
+        if (movie.overview.isNotBlank()) body.addView(ui.text(movie.overview, 14f).apply {
+            setPadding(0, dp(14), 0, 0)
+        })
+        RexMeeAlertBuilder(activity).setView(body)
+            .setOnDismissListener {
+                if (previewTarget === thumbnail) {
+                    previewSource = null
+                    previewTarget = null
+                }
+            }
             .setPositiveButton("搜索") { _, _ -> searchResource(movie.title) }.show()
+    }
+
+    private class BadgeRows(host: Activity, private val gap: Int) : android.view.ViewGroup(host) {
+        private val positions = mutableListOf<Pair<Int, Int>>()
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val limit = MeasureSpec.getSize(widthMeasureSpec)
+            positions.clear()
+            var x = 0
+            var y = 0
+            var height = 0
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                child.measure(MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                if (x > 0 && x + child.measuredWidth > limit) {
+                    y += height + gap
+                    x = 0
+                    height = 0
+                }
+                positions.add(x to y)
+                x += child.measuredWidth + gap
+                height = maxOf(height, child.measuredHeight)
+            }
+            setMeasuredDimension(limit, y + height)
+        }
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            positions.forEachIndexed { i, (x, y) ->
+                val child = getChildAt(i)
+                child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+            }
+        }
     }
 
     private fun validPoster(generation: Int) = !disposed &&
@@ -479,7 +545,10 @@ internal class DiscoveryPanel(private val activity: Activity,
                     BitmapFactory.decodeByteArray(data, 0, data.size)
                 }
                 if (bitmap != null) activity.runOnUiThread {
-                    if (validPoster(generation)) target.setImageBitmap(bitmap)
+                    if (validPoster(generation)) {
+                        target.setImageBitmap(bitmap)
+                        if (target === previewSource) previewTarget?.setImageBitmap(bitmap)
+                    }
                 }
             } catch (_: Exception) {} finally { conn?.disconnect() }
         }

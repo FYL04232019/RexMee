@@ -18,8 +18,6 @@ expected = {
     "metadata/MediaCleanup.rxp": ("org.rexmee.media-cleanup", "1.0.0"),
     "metadata/MediaOrganizer.rxp": ("org.rexmee.media-organizer", "1.1.0"),
     "metadata/OrganizeConflictCheck.rxp": ("org.rexmee.organize-conflict-check", "1.0.0"),
-    "samples/MediaIntelligenceDemo.rxp": ("org.rexmee.demo-media", "1.1.0"),
-    "samples/WasmDemo.rxp": ("org.rexmee.wasm-demo", "1.1.0"),
 }
 actual = {str(f.relative_to(plugins)) for f in plugins.rglob("*.rxp")}
 assert actual == set(expected), f"plugin catalog mismatch: {actual ^ set(expected)}"
@@ -63,4 +61,4 @@ workflow = (root / ".github/workflows/build.yml").read_text()
 assert "dist/*.rxp" not in workflow
 assert "Enforce APK-only Release inventory" in workflow
 assert "sha256sum -c RexMee/tests/fixtures/plugins/PUBLISHED-ORIGINAL-SHA256SUMS.txt" in workflow
-print("PASS: sites/drives/samples canonical stable names, signed payloads unchanged, APK-only Releases")
+print("PASS: sites/drives/metadata canonical stable names, signed payloads unchanged, APK-only Releases")

@@ -8,7 +8,7 @@ auto = (core / "MediaAutoOrganize.kt").read_text()
 scrape = (core / "MediaScrapeExecution.kt").read_text()
 gradle = (r / "app/build.gradle.kts").read_text()
 workflow = (r.parent / ".github/workflows/build.yml").read_text()
-execution_ui = ui.split("private fun startAutoMovies(", 1)[1].split("private fun showOptions(", 1)[0]
+execution_ui = ui.split("private fun startAutoMovies(", 1)[1].split("private fun showResourceInfo(", 1)[0]
 object_ui = ui.split("private fun updateObjectProgress(", 1)[1].split("private fun hideBatchProgress()", 1)[0]
 assert "private fun updateExecutionMessage(message: String)" in ui
 assert "batchTitle.text = message" in ui
