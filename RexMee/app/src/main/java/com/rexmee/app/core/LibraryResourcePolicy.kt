@@ -5,7 +5,7 @@ import com.rexmee.app.core.extensions.MediaOrganizerRules
 import com.rexmee.app.storage.ExtensionPackageStore
 
 enum class LibraryCareState { NORMAL, PROTECTED, RESTRICTED }
-data class LibraryCareInfo(val state: LibraryCareState, val reason: String)
+data class LibraryCareInfo(val state: LibraryCareState, val reason: String, val origin: String = "")
 internal class LibraryCareBlocked(val detail: String) : Exception(detail)
 
 /** Read the enabled signed recipe. Never infer permission from a stored file status. */

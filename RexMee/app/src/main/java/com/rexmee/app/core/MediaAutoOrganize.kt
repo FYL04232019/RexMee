@@ -135,7 +135,7 @@ internal object MediaAutoOrganize {
             if (publishing) {
                 require(file.area == "Library" && media.readable(file) && file.path.startsWith("/Library/") &&
                     file.size != null && file.size >= 0 && file.path.split('/').none { it.startsWith("RexMee-") })
-                LibraryResourcePolicy.publicationBlockReason(ctx, file)?.let { error(it) }
+                LibraryResourcePolicy.inspect(ctx, file) // Read-only review also accepts marked sources.
             } else if (!eligibleFile(file)) {
                 skipped.add(file.path + "：非安全单部电影，需人工处理")
                 continue

@@ -1,124 +1,170 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
-import android.app.AlertDialog
-import android.text.InputType
-import android.view.View
+import android.app.Dialog
+import android.text.TextUtils
+import android.view.Gravity
 import android.webkit.CookieManager
 import android.webkit.WebSettings
-import android.widget.EditText
 import android.widget.LinearLayout
-import com.rexmee.app.core.DriveWebLoginPolicy
-import com.rexmee.app.core.DualScanResult
-import com.rexmee.app.core.LibraryCareState
-import com.rexmee.app.core.LibraryResourcePolicy
-import com.rexmee.app.core.QuarkLibraryPublisher
-import com.rexmee.app.core.QuarkMediaReturner
-import com.rexmee.app.core.QuarkMoveProbe
-import com.rexmee.app.core.QuarkWebSessionReader
-import com.rexmee.app.core.ScannedCloudItem
+import android.widget.ScrollView
+import android.widget.Toast
+import com.rexmee.app.core.*
+import com.rexmee.app.core.plugins.MediaOrganizerProvider
+
+internal val LibraryCareState.label: String get() = when (this) {
+    LibraryCareState.NORMAL -> "普通"
+    LibraryCareState.PROTECTED -> "保全"
+    LibraryCareState.RESTRICTED -> "限制"
+}
+
+internal fun markNotice(activity: Activity, item: ScannedCloudItem): String? {
+    val state = LibraryResourcePolicy.inspect(activity.applicationContext, item).state
+    return if (state == LibraryCareState.NORMAL) null else
+        "此文件已${state.label}，仅可预览，解除后可上架。"
+}
 
 internal class LibraryCarePanel(
     private val activity: Activity,
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
-    private val organizer: com.rexmee.app.core.plugins.MediaOrganizerProvider,
-    private val onStatusChanged: () -> Unit = {},
-    private val onBusyChanged: (Boolean) -> Unit = {}
+    private val organizer: MediaOrganizerProvider,
+    private val onStatusChanged: (ScannedCloudItem) -> Unit,
+    private val onBusyChanged: (Boolean) -> Unit
 ) {
-    @Volatile private var disposed = false
-    @Volatile private var generation = 0
+    private var disposed = false
     private var busy = false
+    private var sheet: Dialog? = null
+    private var snapshot: DualScanResult? = null
+    private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
     private fun setWriteBusy(value: Boolean) {
         busy = value
         onBusyChanged(value)
     }
-    private var snapshot: DualScanResult? = null
-    private var selected: ScannedCloudItem? = null
-    val view = ui.panel()
-    private val selectedText = ui.caption("未选择文件")
-    private val stateText = ui.caption("资源状态：未选中")
-    private val statusText = ui.caption("")
-    private val stateButton = ui.action("设置或解除标记", true) { selectState() }
-    private fun dp(value: Int) = activity.rexDp(value.toFloat()).toInt()
-
-    init {
-        view.addView(ui.subheading("网盘名称标记"))
-        view.addView(selectedText)
-        view.addView(stateText.apply { setPadding(0, dp(8), 0, dp(8)) })
-        view.addView(stateButton, LinearLayout.LayoutParams(-1, dp(48)))
-        view.addView(statusText.apply { setPadding(0, dp(8), 0, dp(10)) })
-        refresh()
-    }
-
     fun isRunning() = busy
-
     fun dispose() {
-        generation++
         disposed = true
+        sheet?.dismiss()
         onBusyChanged(false)
     }
     fun acceptScan(scan: DualScanResult) {
-        if (!disposed && !busy) {
+        if (!busy) {
+            sheet?.dismiss()
             snapshot = scan
-            selected = null
-            refresh()
+        }
+    }
+
+    // Keep indivisible pixels outside the controls, even at fractional display densities.
+    private fun equalRow(count: Int, inset: Int, gap: Int) = object : LinearLayout(activity) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val available = (MeasureSpec.getSize(widthMeasureSpec) - 2 * inset - gap).coerceAtLeast(0)
+            setPadding(inset, paddingTop, inset + available % count, paddingBottom)
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
     }
 
     fun selectSource(file: ScannedCloudItem) {
         val scan = snapshot ?: return
         val area = if (file.area == "Library") scan.library else scan.media
-        if (disposed || busy || !area.readable(file)) return
-        selected = file
-        statusText.text = ""
-        refresh()
-    }
-
-    private fun refresh() {
-        val item = selected
-        selectedText.text = item?.path.orEmpty()
-        stateText.text = if (item == null) "" else runCatching {
-            LibraryResourcePolicy.inspect(activity.applicationContext, item).reason
-        }.getOrElse { it.message.orEmpty() }
-        stateButton.isEnabled = !disposed && !busy && item != null
-    }
-
-    private fun selectState() {
-        val item = selected ?: return
-        if (disposed || busy) return
-        RexMeeDialogs.options(activity, "只修改当前项名称", arrayOf("解除自身标记", "保全", "受限")) { i ->
-            runMark(item, LibraryCareState.entries[i], false)
-        }
-    }
-
-    private fun runMark(item: ScannedCloudItem, next: LibraryCareState, confirmed: Boolean) {
-        if (disposed || busy || selected != item) return
-        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
-        setWriteBusy(true)
-        stateButton.isEnabled = false
-        statusText.text = if (confirmed) "正在核对并改名…" else "正在读取网盘…"
-        Thread {
-            val result = runCatching { organizer.mark(item, next, confirmed, cookie, agent) }
-            activity.runOnUiThread {
-                if (!disposed) {
-                    setWriteBusy(false)
-                    val message = result.getOrElse { it.message ?: "请检查官方 Media Organizer 和夸克插件版本并刷新网盘" }
-                    statusText.text = message
-                    refresh()
-                    if (confirmed) {
-                        selected = null
-                        refresh()
-                        onStatusChanged()
-                        RexMeeAlertBuilder(activity).setTitle("网盘标记结果").setMessage(message).show()
-                    } else if (result.isSuccess) {
-                        RexMeeAlertBuilder(activity).setTitle("确认网盘改名").setMessage(message)
-                            .setNegativeButton("取消", null)
-                            .setPositiveButton("确认改名") { _, _ -> runMark(item, next, true) }.show()
-                    }
-                }
+        if (disposed || busy || sheet?.isShowing == true || !area.readable(file)) return
+        val rules = runCatching { LibraryResourcePolicy.rules(activity.applicationContext) }
+            .getOrElse {
+                Toast.makeText(activity, it.message, Toast.LENGTH_LONG).show()
+                return
             }
-        }.start()
+        val own = rules.effective(file.name).state
+        val parent = MediaDirectoryRules.parentPath(file.path)
+        val inherited = rules.effective(parent)
+        var choice = own
+        val dialog = RexMeeDialogs.bottomDialog(activity)
+        sheet = dialog
+        val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(ui.text(file.name, 14f, secondary = true).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(6), 0, dp(14))
+        })
+        val strip = equalRow(3, dp(4), 0).apply {
+            background = roundedFill(activity, colors.subtle, 15f)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        body.addView(strip, LinearLayout.LayoutParams(-1, -2))
+        val hint = ui.caption("").apply {
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        body.addView(hint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        if (inherited.state != LibraryCareState.NORMAL)
+            body.addView(ui.collapsible("查看上级来源", ui.caption(inherited.origin), compact = true))
+        fun control(title: String) = ui.text(title, 15f, true).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+            setPadding(0, dp(8), 0, dp(8))
+            isFocusable = true
+        }
+        val options = LibraryCareState.entries.associateWith { state ->
+            control(state.label).also { strip.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+        }
+        val footer = equalRow(2, 0, dp(8)).apply { setPadding(0, dp(18), 0, dp(4)) }
+        val cancel = control("取消").apply {
+            background = roundedFill(activity, colors.subtle, 14f)
+            setOnClickListener { if (!busy) dialog.dismiss() }
+        }
+        val confirm = control("确认").apply {
+            background = roundedFill(activity, colors.accent, 14f)
+            setTextColor(colors.buttonText)
+        }
+        footer.addView(cancel, LinearLayout.LayoutParams(0, -2, 1f))
+        footer.addView(confirm, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        fun render() {
+            for ((state, button) in options) {
+                button.isSelected = choice == state
+                button.setTextColor(if (button.isSelected) colors.accent else colors.secondaryText)
+                button.background = if (button.isSelected) roundedFill(activity, colors.selected, 12f)
+                    .apply { setStroke(dp(1), colors.outline) } else null
+            }
+            val warn = inherited.state != LibraryCareState.NORMAL
+            hint.background = if (warn) roundedFill(activity, 0x28ffac20, 12f) else null
+            hint.text = if (warn) {
+                val lead = if (choice == LibraryCareState.NORMAL && own != choice) "移除本项标记后，" else ""
+                lead + "上级${inherited.state.label}仍然有效。"
+            } else "仅修改网盘名称，不移动文件。"
+        }
+        options.forEach { (state, button) ->
+            button.setOnClickListener { if (!busy && confirm.isEnabled) { choice = state; render() } }
+        }
+        render()
+        confirm.setOnClickListener {
+            if (!confirm.isEnabled || busy || disposed || !dialog.isShowing || snapshot !== scan) return@setOnClickListener
+            val next = choice
+            if (next == own) {
+                dialog.dismiss()
+                return@setOnClickListener
+            }
+            val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+            val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+            setWriteBusy(true)
+            dialog.setCancelable(false)
+            hint.text = "正在核对并改名…"
+            confirm.isEnabled = false
+            Thread {
+                val result = runCatching { organizer.mark(file, next, true, cookie, agent) }
+                activity.runOnUiThread {
+                    if (disposed) return@runOnUiThread
+                    setWriteBusy(false)
+                    dialog.setCancelable(true)
+                    val updated = result.getOrNull()?.verified
+                    if (updated == null) {
+                        hint.text = result.exceptionOrNull()?.message ?: "改名未核实，请刷新父目录，不要重复提交"
+                        return@runOnUiThread
+                    }
+                    dialog.dismiss()
+                    onStatusChanged(updated)
+                    Toast.makeText(activity, "已设为" + next.label, Toast.LENGTH_SHORT).show()
+                }
+            }.start()
+        }
+        RexMeeDialogs.showBottomReview(activity, dialog, ui.heading("网盘标记"),
+            ScrollView(activity).apply { addView(body) }, footer)
     }
 }

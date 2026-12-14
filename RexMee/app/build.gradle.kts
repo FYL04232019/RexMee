@@ -47,8 +47,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 247
-        versionName = "0.7.98-m6-149-cloud-marks"
+        versionCode = 248
+        versionName = "0.7.99-m6-150-cloud-mark-sheet"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

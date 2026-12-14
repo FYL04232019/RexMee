@@ -134,12 +134,34 @@ class LibraryPublicationUiTest {
         assertTrue(runCatching { rules.guardPath(path) }.isFailure)
     }
 
+    @Test fun protectedOverflow() = exercise(false, true, "protected")
+    @Test fun protectedLongPress() = exercise(true, true, "protected")
+    @Test fun newlyRestrictedOverflow() = exercise(false, true, "lateMark")
+    @Test fun newlyRestrictedLongPress() = exercise(true, true, "lateMark")
+    @Test fun markInheritedDetail() = exercise(false, false, "inherited")
     @Test fun markLibraryFile() = exercise(true, false, "markFile")
     @Test fun markMediaFolder() = exercise(true, false, "markFolder")
 
     private fun exercise(longPress: Boolean, bound: Boolean, mode: String) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
+        val raw = when (mode) {
+            "protected" -> "[保全] " + this.raw
+            "inherited" -> "[保全] " + "大话西游之月光宝盒".repeat(12) + ".mkv"
+            else -> this.raw
+        }
+        val source = this.source.copy(name = raw, path = "/Library/$raw")
+        val filmIndex = files.indexOfFirst { it.fid == "film" }
+        files[filmIndex] = files[filmIndex].copy(name = raw)
+        if (mode == "inherited") {
+            files.add(QuarkDriveEntry("parent", "[受限] 上级目录", true, null, null, "lib"))
+            files[filmIndex] = files[filmIndex].copy(parentFid = "parent")
+            val res = activity.resources
+            @Suppress("DEPRECATION")
+            res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
+                fontScale = 1.5f
+            }, res.displayMetrics)
+        }
         mockkObject(LibraryResourcePolicy)
         every { LibraryResourcePolicy.rules(any()) } returns rules
         if (bound) LibraryMovieBindingStore(ctx).save(source, movie)
@@ -235,6 +257,45 @@ class LibraryPublicationUiTest {
             readFolder = reader, onSuggestFilename = { error("manual search") },
             onCheckConflicts = conflicts, mediaOrganizer = organizer)
         activity.setContentView(panel.view)
+        fun option(title: String) = contents().filterIsInstance<TextView>().single { it.text.toString() == title }
+        if (mode == "inherited") {
+            panel.view.tree().first { it.contentDescription == "Library，进入资源库" }.performClick()
+            fun circleFor(name: String) = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
+            await { circleFor("[受限] 上级目录") != null && !panel.isRunning() }
+            (circleFor("[受限] 上级目录")!!.parent as View).performClick()
+            await { circleFor(raw) != null && !panel.isRunning() }
+            (circleFor(raw)!!.parent as View).performClick()
+            fun detail() = panel.view.tree().filterIsInstance<TextView>()
+            assertTrue(detail().any { it.text.toString() == raw && it.maxLines == 2 })
+            detail().first { it.text.startsWith("网盘标记") && it.text.contains("上级限制") }.performClick()
+            assertTrue(option("保全").isSelected)
+            option("普通").performClick()
+            assertTrue(labels().any { "上级限制仍然有效" in it })
+            assertTrue(labels().any { "/Library/[受限] 上级目录" in it })
+            val decor = requireNotNull(dialog().window).decorView
+            fun px(dp: Int) = activity.rexDp(dp.toFloat()).toInt()
+            fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec(px(dp), View.MeasureSpec.EXACTLY)
+            decor.measure(exact(320), exact(560))
+            decor.layout(0, 0, px(320), px(560))
+            for (group in listOf(listOf("普通","保全","限制"), listOf("取消","确认"))) {
+                val controls = group.map { option(it) }
+                assertTrue(controls.all { it.width > 0 && it.height >= px(48) })
+                assertEquals(1, controls.map { it.height }.distinct().size)
+                assertEquals(1, controls.map { it.width }.distinct().size)
+            }
+            assertEquals(px(8), option("确认").left - option("取消").right)
+            val pos = IntArray(2)
+            option("确认").getLocationInWindow(pos)
+            assertTrue(pos[1] + option("确认").height <= decor.height)
+            assertEquals(2, option(raw).maxLines)
+            assertTrue(writes.isEmpty())
+            option("确认").performClick()
+            await { !panel.isRunning() && writes.isNotEmpty() }
+            assertEquals(listOf(raw.removePrefix("[保全] ")), writes)
+            assertTrue(detail().any { it.text.contains("上级限制") })
+            panel.dispose()
+            return
+        }
         if (mode.startsWith("mark")) {
             val folderMode = mode == "markFolder"
             val area = if (folderMode) "Media" else "Library"
@@ -244,29 +305,38 @@ class LibraryPublicationUiTest {
             fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
             await { control() != null && !panel.isRunning() }
             control()!!.performClick()
-            panel.selectedActions().single { it.label == "保全／限制" }.run()
-            panel.view.tree().filterIsInstance<TextView>().first { it.text.toString() == "设置或解除标记" }.performClick()
-            (contents().filterIsInstance<TextView>().first { it.text.toString() == "保全" }.parent as View).performClick()
-            await { "确认改名" in labels() }
+            fun open() = panel.selectedActions().single { it.label == "网盘标记" }.run()
+            open()
+            assertTrue(option("普通").isSelected)
+            option("限制").performClick()
+            assertTrue(option("限制").isSelected)
+            option("取消").performClick()
+            open()
+            option("确认").performClick()
+            open()
+            option("保全").performClick()
             assertTrue(writes.isEmpty())
-            button().performClick()
+            verify(exactly = 0) { organizer.mark(any(), any(), any(), any(), any()) }
+            val confirm = option("确认")
+            confirm.performClick()
+            confirm.performClick()
             await { !panel.isRunning() }
             val marked = "[保全] " + name
             assertEquals(listOf(marked), writes)
             fun applyMark(file: ScannedCloudItem, state: LibraryCareState) =
                 rules.markCloudName(file, state, true, "fixture", "fixture", reader) { true }
-            assertTrue(applyMark(item, LibraryCareState.PROTECTED).contains("未重复"))
+            assertTrue(applyMark(item, LibraryCareState.PROTECTED).message.contains("未重复"))
             val changed = item.copy(name = marked, path = "/$area/$marked")
             files.add(QuarkDriveEntry("conflict", name, folderMode, null, null, item.parentFid))
             assertTrue(runCatching { applyMark(changed, LibraryCareState.NORMAL) }.isFailure)
             assertEquals(1, writes.size)
             files.removeAll { it.fid == "conflict" }
-            assertTrue(applyMark(changed, LibraryCareState.NORMAL).contains("已回读核实"))
+            assertTrue(applyMark(changed, LibraryCareState.NORMAL).message.contains("已回读核实"))
             assertEquals(listOf(marked, name), writes)
-            assertTrue(applyMark(item, LibraryCareState.RESTRICTED).contains("已回读核实"))
+            assertTrue(applyMark(item, LibraryCareState.RESTRICTED).message.contains("已回读核实"))
             val restricted = "[受限] " + name
             assertTrue(applyMark(item.copy(name = restricted, path = "/$area/$restricted"),
-                LibraryCareState.NORMAL).contains("已回读核实"))
+                LibraryCareState.NORMAL).message.contains("已回读核实"))
             assertEquals(listOf(marked, name, restricted, name), writes)
             assertFalse(QuarkMoveGate.active)
             assertFalse(ctx.getSharedPreferences("rexmee_quark_publication_v1", 0).contains("pending"))
@@ -315,7 +385,26 @@ class LibraryPublicationUiTest {
                 labels().count { it == "Arrival" } >= 2 }
         } else verify(exactly = 0) { MetadataCapabilityHost.searchMovie(any(), any()) }
         button().performClick()
+        if (mode == "protected") {
+            await { "禁止上架" in labels() }
+            assertFalse(button().isEnabled)
+            assertTrue(labels().any { it.contains("此文件已保全") })
+            assertTrue(finalName in labels())
+            assertTrue(labels().any { "movie.nfo" in it.lowercase() })
+            dialog().cancel()
+            assertTrue(writes.isEmpty())
+            panel.dispose()
+            return
+        }
         await { "确认执行" in labels() }
+        if (mode == "lateMark") {
+            files[filmIndex] = files[filmIndex].copy(name = "[受限] " + raw)
+            button().performClick()
+            await { "重新审核" in labels() }
+            assertTrue(writes.isEmpty())
+            panel.dispose()
+            return
+        }
         check(labels().any { "/Media/Movies/$folder/$finalName" in it })
         check(labels().any { "movie.nfo" in it.lowercase() })
         assertTrue(writes.isEmpty())

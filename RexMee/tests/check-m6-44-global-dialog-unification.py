@@ -80,10 +80,11 @@ counts={
     "MainActivity.kt":12,
     "OrganizeWorkbenchPanel.kt":1,
     "LibraryMediaScanPanel.kt":1,
-    "LibraryCarePanel.kt":1,
+
     "LibraryMovieMatchPanel.kt":1,
     "LibraryPublishPanel.kt":1,
 }
+assert "RexMeeDialogs.showBottomReview(" in (ui/"LibraryCarePanel.kt").read_text()
 for name,count in counts.items():
     source = (ui/name).read_text()
     assert source.count("RexMeeDialogs.options(") + source.count("RexMeeDialogs.actions(") >= count, name

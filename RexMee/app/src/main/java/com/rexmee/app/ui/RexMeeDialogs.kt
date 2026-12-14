@@ -402,7 +402,13 @@ internal object RexMeeDialogs {
         override fun dispatchTouchEvent(event: MotionEvent): Boolean =
             closing || super.dispatchTouchEvent(event)
 
+        private var allowCancel = true
+        override fun setCancelable(flag: Boolean) {
+            allowCancel = flag
+            super.setCancelable(flag)
+        }
         override fun cancel() {
+            if (!allowCancel) return
             if (closing) return
             val panel = sheet
             if (!isShowing || panel == null || !panel.isLaidOut) {

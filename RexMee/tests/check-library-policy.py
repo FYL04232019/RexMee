@@ -19,9 +19,11 @@ for token in ['fun effective(', 'prefix.key.ordinal >= result.state.ordinal', 'f
               'guardPath(draft.source.path)', 'guardPath(draft.target.path)', 'if (arrived(rows))',
               'rows.none { it.name.equals(name, true) }', 'if (arrived(observed))']:
     assert token in rules, token
-assert rules.index('if (!confirmed) return summary') < rules.index('QuarkMovieOrganizer.renameOne(')
+assert rules.index('if (!confirmed) return MarkResult(summary)') < rules.index('QuarkMovieOrganizer.renameOne(')
 assert rules.count('QuarkMovieOrganizer.renameOne(') == 1
-assert 'setPositiveButton("确认改名")' in panel and 'setNegativeButton("取消"' in panel
+assert 'control("确认")' in panel and 'control("取消")' in panel
+assert panel.count("organizer.mark(") == 1 and "确认改名" not in panel
+assert panel.index("confirm.setOnClickListener") < panel.index("if (next == own)") < panel.index("organizer.mark(")
 assert 'requestMethod' not in panel and 'requestMethod' not in rules
 assert 'LibraryResourcePolicy.canPublish(' in pubui
 assert 'checkPublication()' in pub and 'putString(PENDING' not in pub
