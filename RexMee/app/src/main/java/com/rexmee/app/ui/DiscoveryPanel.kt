@@ -449,7 +449,7 @@ internal class DiscoveryPanel(private val activity: Activity,
             setPadding(dp(16), dp(12), dp(16), dp(8))
         }
         val header = LinearLayout(activity).apply { isBaselineAligned = false }
-        val width = dp((activity.resources.configuration.screenWidthDp / 4).coerceIn(64, 96))
+        val width = dp((activity.resources.configuration.screenWidthDp / 4).coerceIn(64, 96)) / 2 * 2
         val thumbnail = ImageView(activity).apply {
             background = roundedFill(activity, colors.subtle, 8f)
             clipToOutline = true

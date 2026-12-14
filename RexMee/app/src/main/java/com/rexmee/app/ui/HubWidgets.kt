@@ -89,7 +89,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         }
         includeFontPadding = false
         gravity = Gravity.CENTER
-        val inset = px(6)
+        val inset = (context.rexDp(6f) + 0.5f).toInt()
         setPadding(inset, inset, inset, inset)
         setTextColor(ink.toInt())
         background = object : android.graphics.drawable.GradientDrawable() {
@@ -142,7 +142,9 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             addView(threadLabel(name))
             addView(caption("v" + version).apply { setPadding(0, px(4), 0, 0) })
         }
-        line.addView(body, LinearLayout.LayoutParams(0, px(48), 1f))
+        body.minimumHeight = px(48)
+        line.isBaselineAligned = false
+        line.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
         line.addView(pill(if (enabled) "已启用" else "未启用", enabled))
         card.addView(line)
         return card
