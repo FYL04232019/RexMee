@@ -85,7 +85,9 @@ assert 'siteQuery = ""' in main
 assert 'panel.addView(strip, LinearLayout.LayoutParams(-1, -2).apply {' in panel
 assert 'bottomMargin = dp(10)' in panel
 assert 'col.addView(ui.caption(' not in panel
-assert 'TMDB %.1f' not in panel and ' · TMDB · ' not in panel
+grid, detail = panel.split("private fun detail(", 1)
+assert "TMDB %.1f" not in grid and " · TMDB · " not in panel
+assert detail.count('String.format(Locale.US, "TMDB %.1f", it)') == 1
 assert 'https://movie.douban.com' not in panel
 assert 'removed_tmdb_discover' not in main
 assert 'discoveryHost' not in main
