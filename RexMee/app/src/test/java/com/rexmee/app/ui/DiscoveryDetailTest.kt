@@ -140,8 +140,9 @@ class DiscoveryDetailTest {
             assertTrue(gap in 0..((if (i == 1 || i == 4) 4 else 8) * metrics.density).toInt())
         }
         val positions = "width=${body.width} poster=${poster.bottom} info=${info.bottom} " +
-            "intro=${overview.top} line=${overview.lineHeight} scale=${metrics.scaledDensity}"
-        println(positions)
+            "intro=${overview.top} line=${overview.lineHeight} scale=${activity.resources.configuration.fontScale} " +
+            (0 until info.childCount).joinToString { i -> info.getChildAt(i).let { "${it.top}-${it.bottom}" } }
+        println("DiscoveryLayout $positions")
         if (dark) {
             assertTrue(positions, info.bottom > poster.bottom)
             assertTrue(label(movie.title).lineCount > 1 && region.lineCount > 1)

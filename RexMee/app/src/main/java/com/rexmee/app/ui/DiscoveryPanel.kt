@@ -475,8 +475,9 @@ internal class DiscoveryPanel(private val activity: Activity,
             val bounds = android.graphics.Rect()
             paint.getTextBounds(text.toString(), 0, text.length, bounds)
             if (bounds.isEmpty) return 0
-            val metrics = paint.fontMetricsInt
-            return (if (above) bounds.top - metrics.ascent else metrics.descent - bounds.bottom)
+            // Fallback fonts can change the baseline and descent of the actual TextView.
+            measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            return (if (above) baseline + bounds.top else measuredHeight - baseline - bounds.bottom)
                 .coerceAtLeast(0)
         }
         fun addRow(view: View, spacing: Int) {
@@ -559,10 +560,19 @@ internal class DiscoveryPanel(private val activity: Activity,
             var x = 0
             var y = 0
             var height = 0
+            var badgeHeight = 0
             for (i in 0 until childCount) {
                 val child = getChildAt(i)
                 child.measure(MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                badgeHeight = maxOf(badgeHeight, child.measuredHeight)
+            }
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.measuredHeight != badgeHeight) {
+                    child.measure(MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(badgeHeight, MeasureSpec.EXACTLY))
+                }
                 if (x > 0 && x + child.measuredWidth > limit) {
                     y += height + gap
                     x = 0

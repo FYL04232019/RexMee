@@ -78,3 +78,10 @@ dependencies {
     // Use a real JSON implementation for local JVM tests of the Android org.json API.
     testImplementation("org.json:json:20240303")
 }
+
+// Retain only the discovery layout measurements in the unit test console.
+tasks.withType<Test>().configureEach {
+    addTestOutputListener(TestOutputListener { _, event ->
+        if (event.message.startsWith("DiscoveryLayout ")) logger.lifecycle(event.message.trim())
+    })
+}
