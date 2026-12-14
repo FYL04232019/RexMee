@@ -22,7 +22,7 @@ assert 'browserPath.setOnClickListener { showFolderNavigator() }' in scan
 # Global toolbar's physical and Android back use the same folder-scoped method.
 assert 'back = { workbench.navigateBack() }' in main
 assert 'activeOrganizeWorkbench?.navigateBack() == true' in main
-back=wb.split('fun navigateBack(): Boolean {',1)[1].split('private fun showHomeAreaMenu',1)[0]
+back=wb.split('fun navigateBack(): Boolean {',1)[1].split('private fun scanCurrent',1)[0]
 assert back.index('if (scanner.selectionActive())') < back.index('if (scanner.navigateUp())')
 assert back.index('if (scanner.navigateUp())') < back.index('returnHome()')
 assert 'scanner.clearSelection()' in back
@@ -36,7 +36,7 @@ assert 'view.addView(browserRows)' in scan
 # No change to selection and cloud write safety.
 assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in scan
 assert 'onAutoSelected(selectedResources.values.toList())' in scan
-assert 'option("自动整理电影（全库预览）") { previewAutoMovies() }' in wb
+assert 'option("批量整理") { previewAutoMovies() }' in wb
 for code in (scan, wb):
     assert 'requestMethod = "POST"' not in code
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

@@ -320,10 +320,6 @@ internal class OrganizeWorkbenchPanel(
             })
             row.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(ui.pill(if (area == "Library") "资源库" else "媒体库"))
-            row.addView(ui.iconAction(
-                com.rexmee.app.R.drawable.ms_more_horiz, "$area · 更多操作") {
-                showHomeAreaMenu(area)
-            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(8) })
             panel.addView(row)
             homeList.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(10)
@@ -412,7 +408,7 @@ internal class OrganizeWorkbenchPanel(
     }
 
     /** Enter the Library/Media detail page; only its file listing is scanned. */
-    private fun openArea(area: String, autoRead: Boolean = true) {
+    private fun openArea(area: String) {
         if (!guardIdle() || (area != "Library" && area != "Media")) return
         activeArea = area
         atHome = false
@@ -426,7 +422,7 @@ internal class OrganizeWorkbenchPanel(
         status.text = ""
         showActivePanel()
         onPageChanged(area)
-        if (autoRead && needsRead) view.post {
+        if (needsRead) view.post {
             if (!disposed && !atHome && activeArea == area && !scanner.isRunning())
                 scanner.openCurrentFolder()
         }
@@ -545,26 +541,9 @@ internal class OrganizeWorkbenchPanel(
         return true
     }
 
-    private fun showHomeAreaMenu(area: String) {
-        if (!guardIdle() || !atHome) return
-        val options = mutableListOf<Pair<String, () -> Unit>>()
-        options.add("打开 $area" to { openArea(area) })
-        options.add("扫描全部（只读）" to {
-            openArea(area, autoRead = false)
-            scanBoth()
-        })
-        showOptions(area, options)
-    }
-
     private fun scanCurrent() {
         if (!guardIdle()) return
         scanner.scanActiveArea()
-    }
-
-    private fun scanBoth() {
-        if (!guardIdle()) return
-        status.text = ""
-        scanner.scanBothAreas()
     }
 
     private fun acceptScan(newResult: DualScanResult) {
@@ -645,14 +624,10 @@ internal class OrganizeWorkbenchPanel(
         }
         val file = selected
         if (file == null) {
-            if (activeArea == "Media") {
-                // Preserve the original M6-34 all-Media automation as a separate entry.
-                option("自动整理电影（全库预览）") { previewAutoMovies() }
-            }
             val area = activeArea
-            option("清理") { cleanArea(area) }
-            option("刷新当前目录") { scanCurrent() }
-            option("扫描全部（只读）") { scanBoth() }
+            actions.add(RexMeeDialogs.Action("清理", "本库无视频目录移入回收站") { cleanArea(area) })
+            option("刷新") { scanCurrent() }
+            if (activeArea == "Media") option("批量整理") { previewAutoMovies() }
         } else {
             option("详情") { showResourceInfo(file) }
             option("状态") { if (guardIdle()) care.selectSource(file) }
@@ -665,11 +640,8 @@ internal class OrganizeWorkbenchPanel(
                 if (returner.canReturn(file))
                     option("下架回 Library") { openOperation(Operation.RETURN) }
             }
-            // Joint scanning is only a read, never permission to skip write-time GET checks.
-            if (operation == Operation.PUBLISH || operation == Operation.RETURN)
-                option("扫描全部（跨库核对）") { scanBoth() }
         }
-        RexMeeDialogs.actions(activity, if (file == null) "清理将把 /$activeArea 下无视频目录及内容移入回收站" else file.name, actions)
+        RexMeeDialogs.actions(activity, "更多操作", actions)
     }
 
     private fun cleanArea(area: String) {
@@ -1651,14 +1623,6 @@ internal class OrganizeWorkbenchPanel(
                     }.show()
             }
         }.start()
-    }
-
-    private fun showOptions(title: String, options: List<Pair<String, () -> Unit>>) {
-        if (options.isEmpty()) return
-        RexMeeDialogs.options(activity, title,
-            options.map { it.first }.toTypedArray()) { index ->
-            options[index].second.invoke()
-        }
     }
 
     private fun showResourceInfo(file: ScannedCloudItem) {

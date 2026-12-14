@@ -41,7 +41,7 @@ class TrustedPluginCatalogU4aTest {
         val historical = mutatingIndex { index ->
             val entries = index.getJSONArray("entries")
             val legacy = JSONObject((0 until entries.length()).map { entries.getJSONObject(it) }
-                .first { it.getString("category") == "samples" }.toString())
+                .first { it.getString("category") == "metadata" }.toString()).put("category", "samples")
             legacy.put("id", retiredId).put("name", "Stream Intelligence")
                 .put("path", "plugins/samples/StreamIntelligence.rxp")
             legacy.getJSONArray("capabilities").put(JSONObject().put("id", stream.id)
@@ -67,6 +67,10 @@ class TrustedPluginCatalogU4aTest {
                 approvePublisher = true)
             mediaStore.setEnabled(oldMedia.manifest.id, true)
 
+            for (id in HostCapabilityPolicy.retiredDemoIds) {
+                val objects = dir.resolve(id).resolve("objects").apply { mkdirs() }
+                objects.resolve("rollback.rxp").writeText("old")
+            }
             val pluginDir = dir.resolve(retiredId)
             val objects = pluginDir.resolve("objects").apply { mkdirs() }
             objects.resolve("active.rxp").writeText("previous active package")
@@ -74,6 +78,10 @@ class TrustedPluginCatalogU4aTest {
             pluginDir.resolve("state.json").writeText("""{"enabled":true}""")
             repeat(2) {
                 val reopened = ExtensionPackageStore(dir)
+                for (id in HostCapabilityPolicy.retiredDemoIds) {
+                    assertFalse(dir.resolve(id).exists())
+                    assertNull(reopened.find(id))
+                }
                 assertFalse(pluginDir.exists())
                 assertNull(reopened.find(retiredId))
                 assertEquals(oldMedia.packageHash, reopened.find(oldMedia.manifest.id)?.packageHash)
@@ -84,12 +92,12 @@ class TrustedPluginCatalogU4aTest {
 
     @Test fun approvedEntriesHaveExactIdentityAndImmutableSourceUrls() {
         val catalog = catalog()
-        assertEquals(10, catalog.entries.size)
+        assertEquals(8, catalog.entries.size)
         assertEquals(2, catalog.entries.count { it.family == PluginFamily.SITE })
         assertEquals(1, catalog.entries.count { it.family == PluginFamily.DRIVE })
-        assertEquals(7, catalog.entries.count { it.family == PluginFamily.EXTENSION })
-        assertEquals(2, catalog.entries.count { it.sample })
-        assertEquals(10, catalog.entries.map { it.registryKey }.distinct().size)
+        assertEquals(5, catalog.entries.count { it.family == PluginFamily.EXTENSION })
+        assertEquals(0, catalog.entries.count { it.sample })
+        assertEquals(8, catalog.entries.map { it.registryKey }.distinct().size)
         val trustedPrefix =
             "https://raw.githubusercontent.com/FYL04232019/RexMee/" +
                 TrustedPluginCatalog.SNAPSHOT_COMMIT + "/plugins/"
@@ -113,8 +121,8 @@ class TrustedPluginCatalogU4aTest {
         assertEquals("plugins/metadata/MediaIntelligence.rxp", media.path)
         assertEquals(CatalogVersionState.UPDATE_AVAILABLE, catalog.versionState(media, "1.1.0"))
         assertFalse(media.sample)
-        assertTrue(requireNotNull(catalog.find(PluginFamily.EXTENSION,
-            "org.rexmee.demo-media")).sample)
+        for (id in HostCapabilityPolicy.retiredDemoIds)
+            assertNull(catalog.find(PluginFamily.EXTENSION, id))
         assertFalse(requireNotNull(catalog.find(PluginFamily.EXTENSION,
             "org.rexmee.tmdb")).sample)
     }

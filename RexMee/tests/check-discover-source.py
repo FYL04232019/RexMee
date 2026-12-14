@@ -70,7 +70,7 @@ assert 'val year = ui.text(movie.year, 10f, secondary = true)' in panel
 assert '0xFF536579.toInt()' in panel
 assert panel.index('col.addView(posterFrame') < panel.index('col.addView(footer')
 assert 'posterFrame.addView(footer' not in panel
-assert 'append(if (movie.mediaType == "tv") "剧集" else "电影")' in panel
+assert 'if (series) "剧集" else "电影"' in panel
 assert 'android.R.drawable.btn_star_big_on' not in panel
 assert 'ui.caption("影视发现 · 点击海报可搜索对应资源站资源")' not in panel
 assert 'val searchButton = FrameLayout(activity)' not in panel

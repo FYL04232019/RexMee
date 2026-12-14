@@ -24,15 +24,15 @@ for item in [
     assert item in main,item
 for item in [
     'private val scanner = LibraryMediaScanPanel(activity, ui, colors,',
-    'private fun openArea(area: String, autoRead: Boolean = true)',
+    'private fun openArea(area: String)',
     'private fun selectFile(file: ScannedCloudItem)',
     'private fun openOperation(next: Operation)',
-    'option("自动整理电影（全库预览）") { previewAutoMovies() }',
+    'option("批量整理") { previewAutoMovies() }',
     'publisher.selectSource(it)', 'care.selectSource(it)',
     'maintenance.selectSource(it)', 'returner.selectSource(it)',
     'maintenance.acceptScan(newResult.media)', 'publisher.acceptScan(newResult)',
     'care.acceptScan(newResult)', 'returner.acceptScan(newResult)',
-    'scanner.scanBothAreas()', 'scanner.invalidateSnapshot()',
+    'scanner.scanActiveArea()', 'scanner.invalidateSnapshot()',
     'if (isRunning())', 'private fun guardIdle()',
     'onCloudMutation = { invalidateAfterCloudAction() }',
     'fun selectedActions(): List<SelectionAction>',

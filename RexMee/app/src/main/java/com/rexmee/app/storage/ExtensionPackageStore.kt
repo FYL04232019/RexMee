@@ -15,6 +15,7 @@ import com.rexmee.app.core.extensions.MediaOrganizerRules
 import com.rexmee.app.core.extensions.OrganizeConflictRules
 import com.rexmee.app.core.extensions.OrganizeConflictStatus
 import com.rexmee.app.core.extensions.OrganizeConflictTarget
+import com.rexmee.app.core.plugins.HostCapabilityPolicy.retiredDemoIds
 import com.rexmee.app.core.plugins.HostCapabilityPolicy.RETIRED_STREAM_EXTENSION_ID
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.core.extensions.MediaStreamFacts
@@ -91,7 +92,11 @@ class ExtensionPackageStore(
     private val hashPattern = Regex("[a-f0-9]{64}")
 
     init {
-        // Remove existing installs and rollback package bytes for this exact retired ID.
+        for (id in retiredDemoIds) {
+            if (!directory(id).deleteRecursively()) {
+                com.rexmee.app.core.RexMeeDiagnostics.record("plugins", "retired-demo-cleanup-incomplete")
+            }
+        }
         if (!directory(RETIRED_STREAM_EXTENSION_ID).deleteRecursively()) {
             com.rexmee.app.core.RexMeeDiagnostics.record("plugins", "retired-stream-cleanup-incomplete")
         }
@@ -123,7 +128,7 @@ class ExtensionPackageStore(
 
     private fun readState(id: String): State? {
         // Keep the retired ID unavailable even if a cleanup was interrupted.
-        if (id == RETIRED_STREAM_EXTENSION_ID) return null
+        if (id in retiredDemoIds || id == RETIRED_STREAM_EXTENSION_ID) return null
         val file = stateFile(id)
         if (!file.isFile) return null
         val obj = JSONObject(file.readText(Charsets.UTF_8))
@@ -262,6 +267,7 @@ class ExtensionPackageStore(
         require(inspected.publisherSignatureVerified) {
             "插件包没有可验证的发布者签名"
         }
+        require(inspected.manifest.id !in retiredDemoIds) { "示例插件已退役" }
         require(inspected.manifest.id != RETIRED_STREAM_EXTENSION_ID) { "媒体流分析插件已永久停用" }
         val old = find(inspected.manifest.id)
         var publisherChange: ExtensionPublisherChange? = null
@@ -309,6 +315,7 @@ class ExtensionPackageStore(
             "插件包内容已变化"
         }
         val id = inspected.manifest.id
+        require(id !in retiredDemoIds) { "示例插件已退役" }
         require(id != RETIRED_STREAM_EXTENSION_ID) { "媒体流分析插件已永久停用" }
         val priorState = readState(id)
         val old = priorState?.let { installed(id, it) }

@@ -67,6 +67,40 @@ class LibraryPublicationUiTest {
     }
     private fun button() = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
 
+    @Test fun discoveryCardsOpenScrollableDetailsAndKeepSearch() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val list = android.widget.LinearLayout(activity)
+        val viewport = android.widget.ScrollView(activity)
+        viewport.addView(list)
+        activity.setContentView(viewport)
+        var searched = ""
+        val panel = DiscoveryPanel(activity, RexMeeColors.forDark(false),
+            DiscoverySettingsStore(activity), { searched = it }, viewport = viewport)
+        val rows = listOf(
+            DiscoveryTitle(1, "泥面人", "Clayface", "简介".repeat(300), "2026", 7.7, null, "movie"),
+            DiscoveryTitle(2, "青春共体", "The Body", "简介", "2026", 8.0, null, "tv"))
+        try {
+            panel.javaClass.getDeclaredField("results").apply { isAccessible = true }.set(panel, list)
+            panel.javaClass.getDeclaredMethod("append", List::class.java)
+                .apply { isAccessible = true }.invoke(panel, rows)
+            rows.forEachIndexed { i, title ->
+                val card = list.tree().single { it.contentDescription?.startsWith(title.title) == true }
+                val before = card.tree().filterIsInstance<TextView>().map { it.textSize to it.currentTextColor }
+                card.performClick()
+                val kind = if (i == 0) "电影" else "剧集"
+                val score = if (i == 0) "7.7" else "8.0"
+                assertTrue(labels().containsAll(listOf(title.title, title.originalTitle, kind, score,
+                    title.year, title.overview, "搜索")))
+                assertFalse(labels().any { "TMDB" in it || "原名：" in it })
+                assertTrue(contents().any { it is android.widget.ScrollView })
+                button().performClick()
+                assertEquals(title.title, searched)
+                dialog().dismiss()
+                assertEquals(before, card.tree().filterIsInstance<TextView>().map { it.textSize to it.currentTextColor })
+            }
+        } finally { panel.dispose() }
+    }
+
     @Test fun nativeDriveCardDropsLateChild() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val colors = RexMeeColors.forDark(true)
@@ -340,7 +374,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.add(QuarkDriveEntry("other", finalName, false, 42L, null, "work"))
         }
-        if (mode == "media") {
+        if (mode == "media" || mode == "batch") {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.removeAll { it.fid == "film" }
             files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
@@ -463,7 +497,7 @@ class LibraryPublicationUiTest {
         }
         fun visibleText(value: String) = panel.view.tree().filterIsInstance<TextView>()
             .any { it.isShown && it.text.toString() == value }
-        if (mode == "media") {
+        if (mode == "media" || mode == "batch") {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
             fun select(name: String): View {
                 fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
@@ -472,8 +506,14 @@ class LibraryPublicationUiTest {
             }
             (select("Movies").parent as View).performClick()
             (select(folder).parent as View).performClick()
-            select(finalName).performClick()
-            panel.organizeSelectedResources()
+            if (mode == "batch") {
+                select(finalName)
+                panel.showMoreActions()
+                contents().single { it.contentDescription == "批量整理" && it.isClickable }.performClick()
+            } else {
+                select(finalName).performClick()
+                panel.organizeSelectedResources()
+            }
             await { "确认" in labels() }
             button().performClick()
             await { "确认执行" in labels() }
@@ -632,6 +672,7 @@ class LibraryPublicationUiTest {
         }
         panel.dispose()
     }
+    @Test fun batchFromOverflow() = exercise(false, true, "batch")
     @Test fun mediaStillOrganizesInPlace() = exercise(false, true, "media")
     @Test fun overflowPartial() = exercise(false, true, "partial")
     @Test fun longPressPartial() = exercise(true, true, "partial")

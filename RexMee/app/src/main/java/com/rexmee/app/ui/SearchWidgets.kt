@@ -37,18 +37,11 @@ internal class SearchWidgets(private val context: Context, private val colors: R
         setPadding(px(16), px(16), px(16), px(16))
     }
 
-    fun chip(value: String, highlighted: Boolean = false): TextView = text(value, 11f, highlighted).apply {
-        setTextColor(if (highlighted) colors.accent else colors.secondaryText)
-        background = roundedFill(context, if (highlighted) colors.selected else colors.subtle, 8f)
-        setPadding(px(9), px(6), px(9), px(6))
-        gravity = Gravity.CENTER_VERTICAL
-    }
-
     fun chips(values: List<String>): HorizontalScrollView = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
         val inner = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         values.distinct().filter { it.isNotBlank() }.take(6).forEach { value ->
-            inner.addView(chip(value), LinearLayout.LayoutParams(-2, px(30)).apply { rightMargin = px(6) })
+            inner.addView(HubWidgets(context, colors).badge(value, HubWidgets.Tone.NEUTRAL), LinearLayout.LayoutParams(-2, -2).apply { rightMargin = px(6) })
         }
         addView(inner)
     }

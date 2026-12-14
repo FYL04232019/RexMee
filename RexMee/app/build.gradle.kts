@@ -48,8 +48,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 250
-        versionName = "0.7.101-m6-152-media-cleanup"
+        versionCode = 251
+        versionName = "0.7.102-m6-153-info-badges"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

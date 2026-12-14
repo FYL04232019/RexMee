@@ -26,7 +26,7 @@ for needle in [
 ]:
     assert needle in scanner, needle
 for needle in [
-    '"扫描 Library"', '"扫描 Media"', '"扫描全部"',
+    '"扫描 Library"', '"扫描 Media"', 'fun scanBothAreas()',
     "QuarkDualLibraryScanner.scanSelected(scope",
     "lastLibraryAt", "lastMediaAt", "SimpleDateFormat",
     "scope == ScanScope.BOTH &&",

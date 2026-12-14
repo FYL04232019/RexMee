@@ -158,7 +158,10 @@ class TrustedPluginCatalog private constructor(val entries: List<TrustedCatalogE
                 entries.map { it.path }.distinct().size == entries.size) {
                 "目录存在重复身份或重复文件"
             }
-            return TrustedPluginCatalog(entries)
+            // Validate the entire signed snapshot before projecting old feeds for use.
+            return TrustedPluginCatalog(entries.filterNot {
+                it.family == PluginFamily.EXTENSION && it.id in HostCapabilityPolicy.retiredDemoIds
+            })
         }
     }
 

@@ -68,12 +68,38 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         cleanSurfaceShadow(context, 1.5f)
         setPadding(px(16), px(15), px(16), px(15))
     }
-    fun pill(value: String, selected: Boolean = false) = text(value, 11f, selected, !selected).apply {
-        if (selected) setTextColor(colors.accent)
-        background = roundedFill(context, if (selected) colors.selected else colors.subtle, 9f)
-        setPadding(px(9), px(5), px(9), px(5))
+    enum class Tone { NEUTRAL, SUCCESS, INFO, SERIES, YEAR, SCORE, WARNING }
+
+    fun pill(value: String, selected: Boolean = false) = badge(value, when (value) {
+        "已安装", "已启用", "已添加", "Key 已保存", "已安装较新版本" -> Tone.SUCCESS
+        "身份待核对" -> Tone.WARNING
+        else -> if (selected) Tone.INFO else Tone.NEUTRAL
+    })
+
+    fun badge(value: String, tone: Tone) = text(value, 11f, true).apply {
+        val dark = android.graphics.Color.luminance(colors.surface) < 0.5f
+        val (fill, ink) = when (tone) {
+            Tone.SUCCESS -> if (dark) 0xFF123E2B to 0xFFA0F4BD else 0xFFD7F9E3 to 0xFF096B36
+            Tone.NEUTRAL -> if (dark) 0xFF313B49 to 0xFFDDE5EF else 0xFFE9EDF3 to 0xFF475569
+            Tone.INFO -> if (dark) 0xFF18385C to 0xFFB4DAFF else 0xFFDBEBFF to 0xFF154E99
+            Tone.SERIES -> if (dark) 0xFF412C60 to 0xFFE0C7FF else 0xFFEFE3FF to 0xFF6834A3
+            Tone.YEAR -> if (dark) 0xFF284523 to 0xFFD2F7AD else 0xFFE2F6CE to 0xFF33671B
+            Tone.WARNING -> if (dark) 0xFF543516 to 0xFFFFD599 else 0xFFFFEAC5 to 0xFF854300
+            Tone.SCORE -> 0xFFFF8A00 to 0xFFFFFFFF
+        }
+        includeFontPadding = false
         gravity = Gravity.CENTER
+        val inset = px(6)
+        setPadding(inset, inset, inset, inset)
+        setTextColor(ink.toInt())
+        background = object : android.graphics.drawable.GradientDrawable() {
+            override fun onBoundsChange(bounds: android.graphics.Rect) {
+                super.onBoundsChange(bounds)
+                cornerRadius = bounds.height() / 2f
+            }
+        }.apply { setColor(fill.toInt()) }
     }
+
     fun action(value: String, primary: Boolean = false, onClick: () -> Unit): Button =
         flatActionButton(context, value,
             if (primary) colors.buttonText else colors.accent,

@@ -29,7 +29,7 @@ assert 'autoLoadPaused = uniqueTitles.isEmpty() && page <= maxPage' in panel
 # Poster requests from page N can finish after page N+1 starts.
 assert 'private var posterGeneration = 0' in panel
 assert 'loadPoster(movie.posterPath, poster, posterGeneration)' in panel
-assert 'if (validPoster(generation)) target.setImageBitmap(bitmap)' in panel
+assert 'if (validPoster(generation)) {\n                        target.setImageBitmap(bitmap)\n                        if (target === previewSource) previewTarget?.setImageBitmap(bitmap)' in panel
 assert 'generation == posterGeneration' in panel
 assert panel.count('posterGeneration++') == 2
 

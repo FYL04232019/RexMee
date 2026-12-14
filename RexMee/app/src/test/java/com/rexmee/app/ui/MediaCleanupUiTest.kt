@@ -147,10 +147,17 @@ class MediaCleanupUiTest {
         activity.setContentView(panel.view)
         panel.view.tree().first { it.contentDescription == area + "，进入资源库" }.performClick()
         await { !panel.isRunning() && panel.view.tree().any { it.contentDescription == "文件夹 大话西游" } }
+        panel.showMoreActions()
+        val expected = listOf("清理", "刷新") + if (area == "Media") listOf("批量整理") else emptyList()
+        assertTrue("更多操作" in labels())
+        assertEquals(expected, labels().filter { it in expected || it.startsWith("扫描全部") })
+        contents().single { it.contentDescription == "刷新" && it.isClickable }.performClick()
+        await { !panel.isRunning() }
+        assertTrue(writes.isEmpty())
         fun tap() {
             panel.showMoreActions()
             assertFalse("清理空目录" in labels())
-            contents().single { it.contentDescription == "清理" && it.isClickable }.performClick()
+            contents().single { it.contentDescription == "清理，本库无视频目录移入回收站" && it.isClickable }.performClick()
             await { !panel.isRunning() && dialog()?.isShowing == true }
             dialog()?.dismiss()
         }

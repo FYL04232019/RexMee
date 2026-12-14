@@ -71,25 +71,28 @@ internal object RexMeeDialogs {
         })
     }
 
-    data class Action(val label: String, val run: () -> Unit)
+    data class Action(val label: String, val hint: String?, val run: () -> Unit) {
+        constructor(label: String, run: () -> Unit) : this(label, null, run)
+    }
 
     fun actions(activity: Activity, title: String, choices: List<Action>) =
-        optionSheet(activity, title, choices.map { it.label }, selectedIndex = null) { choice ->
+        optionSheet(activity, title, choices.map { it.label }, selectedIndex = null, hints = choices.map { it.hint }) { choice ->
             choices[choice].run()
         }
 
     fun options(activity: Activity, title: String, choices: Array<String>,
                 selectedIndex: Int? = null, onSelected: (Int) -> Unit) =
-        optionSheet(activity, title, choices.asList(), selectedIndex, onSelected)
+        optionSheet(activity, title, choices.asList(), selectedIndex, onSelected = onSelected)
 
     private fun optionSheet(activity: Activity, title: String, choices: List<String>,
-                            selectedIndex: Int?, onSelected: (Int) -> Unit) {
+                            selectedIndex: Int?, hints: List<String?> = emptyList(), onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
         val colors = palette(activity)
         val dialog = bottomDialog(activity)
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         for (i in choices.indices) {
             val titleText = choices[i]
+            val hint = hints.getOrNull(i)
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -98,7 +101,7 @@ internal object RexMeeDialogs {
                     dp(activity, 14), dp(activity, 7))
                 isClickable = true
                 isFocusable = true
-                contentDescription = titleText
+                contentDescription = if (hint == null) titleText else "$titleText，$hint"
                 background = RippleDrawable(ColorStateList.valueOf(colors.selected),
                     roundedFill(activity, colors.surface, 12f), null)
                 setOnClickListener {
@@ -106,14 +109,25 @@ internal object RexMeeDialogs {
                     onSelected(i)
                 }
             }
-            row.addView(TextView(activity).apply {
+            val label = TextView(activity).apply {
                 text = titleText
                 textSize = 15f
                 setTextColor(colors.text)
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            val body = if (hint == null) label else LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label)
+                addView(TextView(activity).apply {
+                    text = hint
+                    textSize = 12f
+                    setTextColor(colors.secondaryText)
+                    setPadding(0, dp(activity, 3), 0, 0)
+                })
+            }
+            row.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
             if (selectedIndex == i) {
                 row.addView(materialSymbolView(activity,
                     com.rexmee.app.R.drawable.ms_check_circle_filled, colors.accent),

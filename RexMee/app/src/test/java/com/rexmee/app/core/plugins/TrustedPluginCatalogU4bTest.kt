@@ -34,7 +34,7 @@ class TrustedPluginCatalogU4bTest {
         val index = catalog()
         val media = media()
         val tmdb = requireNotNull(index.find(PluginFamily.EXTENSION, "org.rexmee.tmdb"))
-        val wasm = requireNotNull(index.find(PluginFamily.EXTENSION, "org.rexmee.wasm-demo"))
+        val organizer = requireNotNull(index.find(PluginFamily.EXTENSION, "org.rexmee.media-organizer"))
         fun installed(item: TrustedCatalogEntry, version: String) = UnifiedPluginEntry(
             item.family, item.id, item.name, version, true,
             publisherFingerprint = item.publisherFingerprint,
@@ -42,16 +42,16 @@ class TrustedPluginCatalogU4bTest {
         val local = UnifiedPluginRegistry(listOf(
             installed(media, "1.0.0"),
             installed(tmdb, tmdb.version),
-            installed(wasm, "99.0.0")))
+            installed(organizer, "99.0.0")))
         val result = index.updateSummary(local) { id ->
             if (id == tmdb.id) "0".repeat(64) else null
         }
         assertEquals(listOf(media), result.updates)
         assertEquals(listOf(tmdb), result.identityReviews)
-        assertEquals(listOf(wasm), result.localNewer)
-        assertFalse(result.updates.contains(wasm))
+        assertEquals(listOf(organizer), result.localNewer)
+        assertFalse(result.updates.contains(organizer))
         assertFalse(result.updates.contains(tmdb))
-        assertEquals(10, index.entries.size)
+        assertEquals(8, index.entries.size)
     }
 
     @Test fun exactPinnedOnlineArchiveUsesOriginalSignedPreviewWithoutEmbeddedFallback() {

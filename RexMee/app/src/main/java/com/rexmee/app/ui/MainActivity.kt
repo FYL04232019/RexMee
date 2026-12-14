@@ -1811,9 +1811,10 @@ class MainActivity : Activity() {
                         setPadding(0, dp(3), 0, 0)
                     })
                 }
-                line.addView(label, LinearLayout.LayoutParams(0, dp(48), 1f))
-                line.addView(ui.pill(status, state == CatalogVersionState.UPDATE_AVAILABLE),
-                    LinearLayout.LayoutParams(-2, -2))
+                label.minimumHeight = dp(48)
+                line.isBaselineAligned = false
+                line.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+                line.addView(ui.pill(status, state == CatalogVersionState.UPDATE_AVAILABLE), LinearLayout.LayoutParams(-2, -2))
                 card.addView(line)
                 content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
                     bottomMargin = dp(8)
@@ -3855,7 +3856,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(12), 0, dp(10))
         })
         if (item.tags.isNotEmpty()) {
-            hero.addView(ui.chips(item.tags), LinearLayout.LayoutParams(-1, dp(32)))
+            hero.addView(ui.chips(item.tags), LinearLayout.LayoutParams(-1, -2))
         }
         content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
@@ -4221,7 +4222,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(8), 0, dp(7))
             })
             if (item.tags.isNotEmpty()) panel.addView(ui.chips(item.tags),
-                LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(10) })
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
 

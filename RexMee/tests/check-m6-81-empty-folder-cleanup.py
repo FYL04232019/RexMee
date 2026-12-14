@@ -13,7 +13,7 @@ workflow=(root.parent/".github/workflows/build.yml").read_text()
 spec=(root.parent/"docs/architecture/LIBRARY_MEDIA_LIFECYCLE.md").read_text()
 ruleset=(root/"app/src/main/java/com/rexmee/app/core/extensions/MediaCleanupRules.kt").read_text()
 provider=(root/"app/src/main/java/com/rexmee/app/core/plugins/MediaCleanupProvider.kt").read_text()
-assert 'option("清理") { cleanArea(area) }' in ui
+assert 'RexMeeDialogs.Action("清理", "本库无视频目录移入回收站") { cleanArea(area) }' in ui
 assert '清理空目录' not in ui and 'showEmptyFolderReview' not in ui
 assert 'batchCancel || disposed' in ui and 'provider.clean(area' in ui
 assert 'requestMethod = "POST"' not in ui and '/file/delete' not in ui

@@ -334,7 +334,7 @@ jobs:
           root="$RUNNER_TEMP/rexmee-public-feed"
           for attempt in $(seq 1 60); do
             ok=1
-            for item in feed/catalog-v1.json feed/catalog-v1.sig plugins/drives/Quark.rxp plugins/metadata/MediaIntelligence.rxp plugins/metadata/MediaOrganizer.rxp plugins/metadata/MediaCleanup.rxp plugins/metadata/OrganizeConflictCheck.rxp; do
+            for item in feed/catalog-v1.json feed/catalog-v1.sig index.html plugins/sites/FilmyHub.rxp plugins/sites/HMXZ.rxp plugins/metadata/TMDB.rxp plugins/drives/Quark.rxp plugins/metadata/MediaIntelligence.rxp plugins/metadata/MediaOrganizer.rxp plugins/metadata/MediaCleanup.rxp plugins/metadata/OrganizeConflictCheck.rxp; do
               fetched="$RUNNER_TEMP/rexmee-anonymous-$(basename "$item")"
               status="$(curl --silent --show-error --max-time 20 --output "$fetched" --write-out '%{http_code}' "$base/$item")" || status="000"
               if [[ "$status" != "200" ]] || ! cmp -s "$fetched" "$root/$item"; then
@@ -343,7 +343,12 @@ jobs:
               fi
             done
             retired_status="$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' "$base/plugins/samples/StreamIntelligence.rxp")" || retired_status="000"
+            for demo in MediaIntelligenceDemo WasmDemo; do
+              status="$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' "$base/plugins/samples/$demo.rxp")" || status="000"
+              if [[ "$status" != 404 ]]; then ok=0; fi
+            done
             if [[ "$ok" = 1 && "$retired_status" = 404 ]]; then
+              echo "PASS: MediaIntelligenceDemo and WasmDemo anonymous raw downloads both returned 404"
               echo "PASS: anonymous public HTTPS catalog, detached signature and original .rxp bytes match"
               exit 0
             fi

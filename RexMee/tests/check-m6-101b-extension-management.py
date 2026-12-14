@@ -32,13 +32,13 @@ assert "class SitePluginStore" in legacy and "class DrivePluginStore" in drive
 build = (root / "app/build.gradle.kts").read_text()
 assert 'applicationId = "com.rexmee.app"' in build
 
-# Real signed archive samples for the phone import -> upgrade -> rollback smoke test.
+# Real signed archive samples for the private import -> upgrade -> rollback smoke test.
 import hashlib
 import json
 from zipfile import ZipFile
 samples = [
     (root / "tests/fixtures/plugins/MediaIntelligenceDemo/1.0.0/MediaIntelligenceDemo.rxp", "1.0.0", 1),
-    (root.parent / "plugins/samples/MediaIntelligenceDemo.rxp", "1.1.0", 2),
+    (root / "app/src/test/resources/extensions/MediaIntelligenceDemo-1.1.0.rxp", "1.1.0", 2),
 ]
 for path, version, capacity in samples:
     assert path.is_file()

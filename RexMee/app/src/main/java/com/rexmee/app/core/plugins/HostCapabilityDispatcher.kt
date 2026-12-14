@@ -22,6 +22,7 @@ class HostDispatchException(val code: HostDispatchError, reason: String) :
  * a new host capability, network permission, cookie access or cloud write.
  */
 object HostCapabilityPolicy {
+    internal val retiredDemoIds = setOf("org.rexmee.demo-media", "org.rexmee.wasm-demo")
     internal const val RETIRED_STREAM_EXTENSION_ID = "org.rexmee.stream-intelligence"
 
     private val site = mapOf(
