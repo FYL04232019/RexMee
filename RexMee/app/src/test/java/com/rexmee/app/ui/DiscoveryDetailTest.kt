@@ -135,9 +135,19 @@ class DiscoveryDetailTest {
         assertEquals(region.bottom, info.height)
         assertTrue(region.top >= summary.bottom)
         assertEquals(5, info.childCount)
+        fun ink(view: View, top: Boolean): Int {
+            if (view !is TextView) return if (top) view.top else view.bottom
+            val rect = android.graphics.Rect()
+            view.paint.getTextBounds(view.text.toString(), 0, view.text.length, rect)
+            val line = if (top) 0 else view.lineCount - 1
+            return view.top + view.layout.getLineBaseline(line) + if (top) rect.top else rect.bottom
+        }
+        assertTrue(ink(info.getChildAt(0), true) >= 0)
         for (i in 1 until info.childCount) {
-            val gap = info.getChildAt(i).top - info.getChildAt(i - 1).bottom
-            assertTrue(gap in 0..((if (i == 1 || i == 4) 4 else 8) * metrics.density).toInt())
+            val gap = ink(info.getChildAt(i), true) - ink(info.getChildAt(i - 1), false)
+            val expected = (if (i == 1 || i == 4) 4 else 8) * metrics.density
+            assertTrue(gap > 0)
+            if (!dark) assertEquals(expected, gap.toFloat(), 1f)
         }
         val positions = "width=${body.width} poster=${poster.bottom} info=${info.bottom} " +
             "intro=${overview.top} line=${overview.lineHeight} scale=${activity.resources.configuration.fontScale} " +

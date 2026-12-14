@@ -485,11 +485,15 @@ internal class DiscoveryPanel(private val activity: Activity,
             val bottom = previous?.inset(false) ?: 0
             val top = (view as? TextView)?.inset(true) ?: 0
             info.addView(view, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = (spacing - bottom - top).coerceAtLeast(0)
+                // Only blank portions of adjacent line boxes may overlap.
+                topMargin = spacing - bottom - top
             })
         }
         val titleLink = ui.text(movie.title, 18f, true).apply { includeFontPadding = false }
-        info.addView(titleLink, LinearLayout.LayoutParams(-2, -2))
+        info.addView(titleLink, LinearLayout.LayoutParams(-2, -2).apply {
+            // Align the first visible line to the poster, leaving a pixel for antialiasing.
+            topMargin = -(titleLink.inset(true) - 1).coerceAtLeast(0)
+        })
         if (movie.originalTitle.isNotBlank()) {
             addRow(ui.text(movie.originalTitle, 13f, secondary = true).apply {
                 includeFontPadding = false
