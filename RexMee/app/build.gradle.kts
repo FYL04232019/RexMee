@@ -48,8 +48,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 252
-        versionName = "0.7.103-m6-154-discovery-detail"
+        versionCode = 253
+        versionName = "0.7.104-m6-155-discovery-spacing"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -77,4 +77,11 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Use a real JSON implementation for local JVM tests of the Android org.json API.
     testImplementation("org.json:json:20240303")
+}
+
+// Retain only the discovery layout measurements in the unit test console.
+tasks.withType<Test>().configureEach {
+    addTestOutputListener(TestOutputListener { _, event ->
+        if (event.message.startsWith("DiscoveryLayout ")) logger.lifecycle(event.message.trim())
+    })
 }

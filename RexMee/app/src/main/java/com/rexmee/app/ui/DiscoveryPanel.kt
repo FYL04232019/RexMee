@@ -467,10 +467,37 @@ internal class DiscoveryPanel(private val activity: Activity,
         previewTarget = thumbnail
         header.addView(thumbnail, LinearLayout.LayoutParams(width, width * 3 / 2))
         val info = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val titleLink = ui.text(movie.title, 18f, true)
-        info.addView(titleLink, LinearLayout.LayoutParams(-2, -2))
+        val groupGap = dp(8)
+        val rowGap = dp(4)
+        // Count the blank space inside each line box towards the visible gap.
+        // Keep the entire line box so accents and wrapped lines remain intact.
+        fun TextView.inset(above: Boolean): Int {
+            val bounds = android.graphics.Rect()
+            paint.getTextBounds(text.toString(), 0, text.length, bounds)
+            if (bounds.isEmpty) return 0
+            // Fallback fonts can change the baseline and descent of the actual TextView.
+            measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            return (if (above) baseline + bounds.top else measuredHeight - baseline - bounds.bottom)
+                .coerceAtLeast(0)
+        }
+        fun addRow(view: View, spacing: Int) {
+            val previous = info.getChildAt(info.childCount - 1) as? TextView
+            val bottom = previous?.inset(false) ?: 0
+            val top = (view as? TextView)?.inset(true) ?: 0
+            info.addView(view, LinearLayout.LayoutParams(-1, -2).apply {
+                // Only blank portions of adjacent line boxes may overlap.
+                topMargin = spacing - bottom - top
+            })
+        }
+        val titleLink = ui.text(movie.title, 18f, true).apply { includeFontPadding = false }
+        info.addView(titleLink, LinearLayout.LayoutParams(-2, -2).apply {
+            // Align the first visible line to the poster, leaving a pixel for antialiasing.
+            topMargin = -(titleLink.inset(true) - 1).coerceAtLeast(0)
+        })
         if (movie.originalTitle.isNotBlank()) {
-            info.addView(ui.text(movie.originalTitle, 13f, secondary = true))
+            addRow(ui.text(movie.originalTitle, 13f, secondary = true).apply {
+                includeFontPadding = false
+            }, rowGap)
         }
         val badges = HubWidgets(activity, colors)
         val tags = BadgeRows(activity, dp(5))
@@ -480,15 +507,15 @@ internal class DiscoveryPanel(private val activity: Activity,
         if (movie.year.isNotBlank()) tags.addView(badges.badge(movie.year, HubWidgets.Tone.YEAR))
         movie.rating?.let { tags.addView(badges.badge(String.format(Locale.US, "TMDB %.1f", it),
             HubWidgets.Tone.SCORE)) }
-        info.addView(tags, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        addRow(tags, groupGap)
         header.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = gap })
         body.addView(header)
         val dark = Color.luminance(colors.surface) < .5f
-        if (movie.overview.isNotBlank()) body.addView(ui.text(movie.overview, 16f).apply {
+        if (movie.overview.isNotBlank()) body.addView(ui.text(movie.overview, 14f).apply {
             setTextColor(if (dark) 0xFFD1D1D1.toInt() else 0xFF555555.toInt())
             includeFontPadding = false
             val line = android.util.TypedValue.applyDimension(
-                android.util.TypedValue.COMPLEX_UNIT_SP, 24f, resources.displayMetrics)
+                android.util.TypedValue.COMPLEX_UNIT_SP, 21f, resources.displayMetrics)
             setLineSpacing(line - paint.getFontMetricsInt(null), 1f)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
         val dialog = RexMeeAlertBuilder(activity).setView(body)
@@ -513,11 +540,10 @@ internal class DiscoveryPanel(private val activity: Activity,
             if (!disposed && dialog.isShowing && previewTarget === thumbnail) {
                 listOf(facts.summary, facts.countries).filter { it.isNotBlank() }
                     .forEachIndexed { index, value ->
-                        info.addView(ui.text(value, 13f, secondary = true).apply {
+                        addRow(ui.text(value, 13f, secondary = true).apply {
+                            includeFontPadding = false
                             setTextColor(if (dark) 0xFFACB0B6.toInt() else 0xFF777B82.toInt())
-                        }, LinearLayout.LayoutParams(-1, -2).apply {
-                            topMargin = dp(if (index == 0) 8 else 2)
-                        })
+                        }, if (index == 0) groupGap else rowGap)
                     }
             }
         }) {
@@ -538,10 +564,19 @@ internal class DiscoveryPanel(private val activity: Activity,
             var x = 0
             var y = 0
             var height = 0
+            var badgeHeight = 0
             for (i in 0 until childCount) {
                 val child = getChildAt(i)
                 child.measure(MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST),
                     MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                badgeHeight = maxOf(badgeHeight, child.measuredHeight)
+            }
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.measuredHeight != badgeHeight) {
+                    child.measure(MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(badgeHeight, MeasureSpec.EXACTLY))
+                }
                 if (x > 0 && x + child.measuredWidth > limit) {
                     y += height + gap
                     x = 0
