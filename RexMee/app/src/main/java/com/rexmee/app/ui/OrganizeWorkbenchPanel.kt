@@ -79,6 +79,7 @@ internal class OrganizeWorkbenchPanel(
     private val onCheckConflicts: (List<OrganizeConflictTarget>, ScannedArea) ->
         List<OrganizeConflictStatus>?,
     private val mediaOrganizer: com.rexmee.app.core.plugins.MediaOrganizerProvider,
+    private val onRootAvailable: (Boolean) -> Unit = {},
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     private val ui = HubWidgets(activity, colors)
@@ -146,6 +147,7 @@ internal class OrganizeWorkbenchPanel(
         onSelectionChanged = { active, count, all, area ->
             onSelectionChanged(active, count, all, area)
         },
+        onRootAvailable = { available -> onRootAvailable(available && searchAllowed()) },
         canSelect = { !isRunning() },
         onBusyChanged = readBusySink())
     private val browserCard = ui.panel()
@@ -368,6 +370,13 @@ internal class OrganizeWorkbenchPanel(
         operation == Operation.NONE && !scanner.selectionActive() && !batchBusy)
         activeArea else null
     fun searchAllowed(): Boolean = searchContext() != null
+    fun canReturnToRoot() = !disposed && searchAllowed() && scanner.canReturnToRoot()
+    fun returnToRoot(): Boolean {
+        if (!canReturnToRoot() || maintenance.isRunning() || publisher.isRunning() ||
+            returner.isRunning() || care.isRunning()) return false
+        scanner.returnToRoot()
+        return true
+    }
     fun currentFileFilter(): String = scanner.floatingFilter()
     fun filterCurrentResources(keyword: String) {
         if (searchAllowed()) scanner.filterFromFloating(keyword)
@@ -440,7 +449,7 @@ internal class OrganizeWorkbenchPanel(
         }
         if (picked.size == 1) {
             val item = picked.single()
-            add("网盘标记", com.rexmee.app.R.drawable.ms_policy) {
+            add("状态", com.rexmee.app.R.drawable.ms_tune) {
                 if (guardIdle()) care.selectSource(item)
             }
             if (!item.folder) {
@@ -612,7 +621,7 @@ internal class OrganizeWorkbenchPanel(
         val origin = info?.origin?.takeIf { it.isNotEmpty() && it != file.path }
         val extra = if (origin == null) "" else "\n上级来源：" + origin
         details.addView(ui.collapsible("文件详情", ui.caption(file.name + "\n" + file.path + extra), compact = true))
-        markRow.text = "网盘标记     " + (if (origin != null) "上级" else "") +
+        markRow.text = "状态     " + (if (origin != null) "上级" else "") +
             (info?.state?.label ?: "待核对") + "  ›"
     }
 
@@ -643,7 +652,7 @@ internal class OrganizeWorkbenchPanel(
             option("扫描全部（只读）") { scanBoth() }
         } else {
             option("详情") { showResourceInfo(file) }
-            option("网盘标记") { if (guardIdle()) care.selectSource(file) }
+            option("状态") { if (guardIdle()) care.selectSource(file) }
             if (file.area == "Library") {
                 if (MediaDirectoryRules.video(file.name))
                     option("上架至 Media") { openOperation(Operation.PUBLISH) }
@@ -1318,7 +1327,7 @@ internal class OrganizeWorkbenchPanel(
                 var checkingConflicts = false
                 val blocked = if (!publishing) null else runCatching {
                     markNotice(activity, enriched.single().source)
-                }.getOrElse { it.message ?: "无法核实网盘标记" }
+                }.getOrElse { it.message ?: "无法核实状态" }
                 val publicationError = if (!publishing) null else when {
                     publication?.isSuccess != true -> publication?.exceptionOrNull()?.message
                         ?: "无法确定唯一作品目录"
@@ -1769,7 +1778,7 @@ internal class OrganizeWorkbenchPanel(
         val scroll = ScrollView(activity).apply {
             addView(ui.collapsible("查看完整详情", ui.caption(description), compact = true))
         }
-        val row = ui.text("网盘标记    " + (if (origin != null) "上级" else "") +
+        val row = ui.text("状态    " + (if (origin != null) "上级" else "") +
             (info?.state?.label ?: "待核对") + "  ›", 14f, true).apply {
             minimumHeight = dp(48)
             gravity = android.view.Gravity.CENTER_VERTICAL

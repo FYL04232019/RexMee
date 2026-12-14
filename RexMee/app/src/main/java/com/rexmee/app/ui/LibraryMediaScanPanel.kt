@@ -50,6 +50,7 @@ internal class LibraryMediaScanPanel(
     private val onAutoSelected: (List<ScannedCloudItem>) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
     private val canSelect: () -> Boolean = { true },
+    private val onRootAvailable: (Boolean) -> Unit = {},
     private val onBusyChanged: (Boolean) -> Unit = {}
 ) {
     @Volatile private var disposed = false
@@ -70,7 +71,7 @@ internal class LibraryMediaScanPanel(
     private lateinit var mediaSection: LinearLayout
     private lateinit var reviewSection: LinearLayout
     private var browsingFolder = "/Library"
-    private val pagers = mapOf("Library" to QuarkOrganizePager("Library"),
+    private val pagers = mutableMapOf("Library" to QuarkOrganizePager("Library"),
         "Media" to QuarkOrganizePager("Media"))
     private fun pager() = pagers.getValue(activeArea)
     private fun currentArea() = if (activeArea == "Library") result?.library else result?.media
@@ -295,6 +296,25 @@ internal class LibraryMediaScanPanel(
 
 
     /** Used by Organize's global back control before leaving the library detail. */
+    private var readingFolder = false
+
+    fun canReturnToRoot() = workbenchMode && !disposed && !selecting &&
+        searchField.text.isNullOrBlank() && browsingFolder != "/$activeArea" &&
+        (!scanning || readingFolder)
+
+    fun returnToRoot() {
+        if (!canReturnToRoot()) return
+        browsingFolder = "/$activeArea"
+        if (scanning) {
+            // Keep the worker's mutable page cursor isolated from the new request.
+            generation++
+            pagers[activeArea] = QuarkOrganizePager(activeArea)
+            scanning = false
+            displayRows()
+        }
+        loadBrowsingFolder()
+    }
+
     fun navigateUp(): Boolean {
         if (disposed || scanning || !workbenchMode) return false
         // Back clears a global search before leaving the library browser.
@@ -401,6 +421,7 @@ internal class LibraryMediaScanPanel(
             (if (searchField.text.toString().isNotBlank()) " · 搜索全部目录" else "")
         more(activeArea)
         updateEmptyState(filtered(area?.entries.orEmpty()).size, area?.complete == true)
+        onRootAvailable(canReturnToRoot())
         // Refresh the top select-all state when the breadcrumb changes folders.
         updateSelectionBar()
     }
@@ -467,9 +488,12 @@ internal class LibraryMediaScanPanel(
             WebSettings.getDefaultUserAgent(activity))
         val requestedPath = browsingFolder
         val requestedArea = activeArea
+        val requestedPager = pager()
+        readingFolder = folderRead
+        onRootAvailable(canReturnToRoot())
         Thread {
             val scanned = if (folderRead) {
-                val listing = pagers.getValue(requestedArea).load(requestedPath,
+                val listing = requestedPager.load(requestedPath,
                     cookie, ua, { disposed || ticket != generation },
                     refresh = refreshFolder, all = selectAllAfter, reader = readFolder)
                 DualScanResult(if (requestedArea == "Library") listing else notScanned("Library"),

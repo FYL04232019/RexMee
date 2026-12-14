@@ -24,7 +24,7 @@ assert 'updateDriveFolderToolbar(item, folderTitle, root)' in detail
 assert 'homeScroll.scrollTo(0, 0)' in detail
 
 # Shared top toolbar keeps current folder/back/overflow; search floats above AI.
-assert 'setToolbar(if (root) item.name else title,' in toolbar
+assert 'setToolbar(item.name,' in toolbar
 assert 'back = { navigateDriveBack() }' in toolbar
 assert 'actionIcon = com.rexmee.app.R.drawable.ms_more_horiz' in toolbar
 assert 'val searchAction = FrameLayout(this).apply' not in toolbar

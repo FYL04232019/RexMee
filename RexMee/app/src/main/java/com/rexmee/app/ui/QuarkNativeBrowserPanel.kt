@@ -242,6 +242,10 @@ internal class QuarkNativeBrowserPanel(
         submitSearch()
     }
 
+    fun returnToRoot() {
+        if (activeQuery == null && !searchExpanded && searchField.text.isNullOrBlank()) navigateTo(0)
+    }
+
     private fun navigateTo(index: Int) {
         if (disposed || index !in 0 until stack.lastIndex) return
         while (stack.lastIndex > index) stack.removeAt(stack.lastIndex)
