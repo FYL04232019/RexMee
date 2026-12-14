@@ -733,6 +733,7 @@ class MainActivity : Activity() {
         actionLabel: String = "",
         action: (() -> Unit)? = null
     ) {
+        toolbarTitle.rootAction(null)
         toolbarTitle.text = title
         toolbarTitle.gravity = Gravity.CENTER
         toolbarLeading.removeAllViews()
@@ -770,7 +771,7 @@ class MainActivity : Activity() {
         tabs.visibility = if (active) View.GONE else View.VISIBLE
         organizeSelectionDock.visibility = if (active) View.VISIBLE else View.GONE
         if (!active) {
-            setToolbar(area,
+            setToolbar(areaTitle(area),
                 back = { activeOrganizeWorkbench?.navigateBack() },
                 actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
                 actionLabel = "$area · 更多操作") {
@@ -778,6 +779,7 @@ class MainActivity : Activity() {
             }
             return
         }
+        toolbarTitle.rootAction(null)
         toolbarTitle.text = "已选择" + count + "项"
         toolbarTitle.gravity = Gravity.CENTER
         toolbarLeading.removeAllViews()
@@ -817,7 +819,7 @@ class MainActivity : Activity() {
         if (actions.isEmpty()) {
             organizeSelectionActionRow.addView(
                 muted(if (count > 1 && area == "Library")
-                    "当前不支持 Library 批量上架或保全，请选择单个资源"
+                    "当前不支持 Library 批量上架或修改状态，请选择单个资源"
                 else "当前所选资源没有适用操作").apply {
                     gravity = Gravity.CENTER
                     setPadding(dp(6), dp(14), dp(6), dp(14))
@@ -2204,10 +2206,13 @@ class MainActivity : Activity() {
 
     /** Keep the native folder stack, title and one-line search action in sync. */
     private fun updateDriveFolderToolbar(item: DriveHomeItem, title: String, root: Boolean) {
-        setToolbar(if (root) item.name else title,
+        setToolbar(item.name,
             back = { navigateDriveBack() },
             actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
             actionLabel = "网盘操作") { showDriveActions(item) }
+        if (!root) toolbarTitle.rootAction {
+            if (!floatingSearch.isExpanded) activeQuarkBrowser?.returnToRoot()
+        }
         floatingSearch.configure(RexMeeFloatingSearch.Spec(
             placeholder = "搜索整个网盘",
             initialQuery = activeQuarkBrowser?.floatingSearchQuery().orEmpty(),
@@ -4222,6 +4227,14 @@ class MainActivity : Activity() {
         if (!pendingQuery.isNullOrBlank()) searchNow(pendingQuery)
     }
 
+    private fun bindOrganizeRoot(available: Boolean) {
+        if (!available) toolbarTitle.rootAction(null)
+        else toolbarTitle.rootAction {
+            if (!floatingSearch.isExpanded && activeOrganizeWorkbench?.returnToRoot() == true)
+                homeScroll.scrollTo(0, 0)
+        }
+    }
+
     private fun configureOrganizeFloatingSearch(workbench: OrganizeWorkbenchPanel, area: String?) {
         if (area == null || !workbench.searchAllowed()) {
             floatingSearch.configure(null)
@@ -4256,7 +4269,7 @@ class MainActivity : Activity() {
             setToolbar("整理")
             return
         }
-        setToolbar("整理 · " + current.name,
+        setToolbar("整理",
             actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
             actionLabel = "接入的网盘") {
             RexMeeDialogs.options(this, "接入的网盘", drives.map { it.name }.toTypedArray(),
@@ -4326,22 +4339,28 @@ class MainActivity : Activity() {
                 }
             },
             onBusyChanged = loadingSink(),
+            onRootAvailable = { available ->
+                if (activeOrganizeWorkbench != null && activeOrganizeWorkbench === workbench) bindOrganizeRoot(available)
+            },
             onPublicationPageChanged = { publishing ->
-                toolbarTitle.text = if (publishing) "上架至 Media" else "Library"
+                toolbarTitle.text = if (publishing) "上架至 Media" else areaTitle("Library")
                 if (publishing) homeScroll.scrollTo(0, 0)
             },
             onPageChanged = { area ->
                 if (area == null) {
                     updateHomeToolbar()
                 } else {
-                    setToolbar(area,
+                    setToolbar(areaTitle(area),
                         back = { workbench.navigateBack() },
                         actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
                         actionLabel = "$area · 更多操作") { workbench.showMoreActions() }
                 }
+                bindOrganizeRoot(workbench.canReturnToRoot())
                 configureOrganizeFloatingSearch(workbench, area)
             },
             onSearchContextChanged = { area ->
+                if (activeOrganizeWorkbench != null && activeOrganizeWorkbench === workbench)
+                    bindOrganizeRoot(area != null && workbench.canReturnToRoot())
                 if (area == null) floatingSearch.configure(null)
                 else configureOrganizeFloatingSearch(workbench, area)
             },
@@ -4349,6 +4368,7 @@ class MainActivity : Activity() {
                 showOrganizeSelectionChrome(active, count, all, area)
                 if (active) floatingSearch.configure(null)
                 else activeOrganizeWorkbench?.let { current ->
+                    bindOrganizeRoot(current.canReturnToRoot())
                     configureOrganizeFloatingSearch(current, current.searchContext())
                 }
             })
@@ -4638,4 +4658,18 @@ class MainActivity : Activity() {
         if (!isFinishing && !isDestroyed) RexMeeAlertBuilder(this)
             .setMessage(value).show()
     }
+}
+
+internal fun areaTitle(area: String) = when (area) {
+    "Library" -> "资源库"
+    "Media" -> "媒体库"
+    else -> area
+}
+
+internal fun TextView.rootAction(action: (() -> Unit)?) {
+    setOnClickListener(null)
+    isClickable = action != null
+    isFocusable = action != null
+    contentDescription = if (action == null) null else "$text，返回卡片根目录"
+    if (action != null) setOnClickListener { action() }
 }

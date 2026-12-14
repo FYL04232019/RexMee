@@ -8,7 +8,7 @@ scan=(ui/"LibraryMediaScanPanel.kt").read_text()
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 main=(ui/"MainActivity.kt").read_text()
 for name in [
-    "info", "publish", "policy", "auto_mode", "drive_file_move", "rule_folder",
+    "info", "publish", "tune", "auto_mode", "drive_file_move", "rule_folder",
     "move_to_inbox", "radio_button_unchecked", "check_circle_filled",
     "close", "description",
 ]:
@@ -17,7 +17,7 @@ for name in [
 selected = wb.split("fun selectedActions(): List<SelectionAction> {", 1)[1].split("return choices", 1)[0]
 for icon,label in [
     ("ms_info","详情"),
-    ("ms_publish","上架"),("ms_policy","网盘标记"),
+    ("ms_publish","上架"),("ms_tune","状态"),
     ("ms_drive_file_move","整理"),
     ("ms_auto_mode","刮削"),
     ("ms_move_to_inbox","下架"),

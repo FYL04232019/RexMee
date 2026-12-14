@@ -164,7 +164,7 @@ internal class LibraryCarePanel(
                 }
             }.start()
         }
-        RexMeeDialogs.showBottomReview(activity, dialog, ui.heading("网盘标记"),
+        RexMeeDialogs.showBottomReview(activity, dialog, ui.heading("状态"),
             ScrollView(activity).apply { addView(body) }, footer)
     }
 }

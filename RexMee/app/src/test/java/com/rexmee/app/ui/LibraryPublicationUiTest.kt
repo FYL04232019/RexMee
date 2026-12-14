@@ -67,6 +67,103 @@ class LibraryPublicationUiTest {
     }
     private fun button() = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
 
+    @Test fun nativeDriveCardDropsLateChild() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val colors = RexMeeColors.forDark(true)
+        val title = TextView(activity)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val started = java.util.concurrent.CountDownLatch(1)
+        val finished = java.util.concurrent.CountDownLatch(1)
+        val card = "个人云盘"
+        lateinit var browser: QuarkNativeBrowserPanel
+        browser = QuarkNativeBrowserPanel(activity, HubWidgets(activity, colors), { true }, colors,
+            readFolder = { id, _, _, _ ->
+                if (id == "22") {
+                    started.countDown()
+                    gate.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    finished.countDown()
+                }
+                val name = when (id) { "0" -> "同名"; "11" -> "二层"; else -> "旧结果" }
+                val child = when (id) { "0" -> "11"; "11" -> "22"; else -> "33" }
+                QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ,
+                    listOf(QuarkDriveEntry(child, name, true, null, null, id)), 1)
+            }, searchDrive = reader, resolveSearchPath = { _, _, _ -> null },
+            rootTitle = card, onFolderChanged = { _, root ->
+                title.text = card
+                if (root) title.rootAction(null) else title.rootAction { browser.returnToRoot() }
+            })
+        activity.setContentView(browser.view)
+        fun row(name: String) = browser.view.tree().find { it.contentDescription == "文件夹 $name" }
+        browser.loadRoot()
+        await { row("同名") != null }
+        assertFalse(title.performClick())
+        row("同名")!!.performClick()
+        await { row("二层") != null }
+        assertTrue(browser.back())
+        await { row("同名") != null }
+        row("同名")!!.performClick()
+        await { row("二层") != null }
+        row("二层")!!.performClick()
+        await { started.count == 0L }
+        assertEquals(card, title.text.toString())
+        assertTrue(title.performClick())
+        gate.countDown()
+        await { finished.count == 0L && row("同名") != null }
+        assertNull(row("旧结果"))
+        assertFalse(browser.back())
+        assertFalse(title.performClick())
+        browser.dispose()
+        assertTrue(writes.isEmpty())
+    }
+
+    @Test fun bothCardsKeepTheirOwnRoots() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val title = TextView(activity)
+        val organizer = mockk<MediaOrganizerProvider>(relaxed = true)
+        lateinit var panel: OrganizeWorkbenchPanel
+        for ((id, parent) in listOf("a" to "lib", "b" to "media")) {
+            files.add(QuarkDriveEntry(id, "同名", true, null, null, parent))
+            files.add(QuarkDriveEntry(id+"2", "二层", true, null, null, id))
+        }
+        panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(false),
+            readFolder = reader, onSuggestFilename = { error("unexpected suggestion") },
+            onCheckConflicts = conflicts, mediaOrganizer = organizer,
+            onPageChanged = { title.text = it?.let(::areaTitle) ?: "整理" },
+            onRootAvailable = { enabled ->
+                if (enabled) title.rootAction { panel.returnToRoot() } else title.rootAction(null)
+            })
+        activity.setContentView(panel.view)
+        fun row(name: String) = panel.view.tree().find { it.contentDescription == "文件夹 $name" }
+        fun path(value: String) = await { !panel.isRunning() &&
+            panel.view.tree().filterIsInstance<TextView>().any { it.text.toString() == value } }
+        for ((area, label) in listOf("Library" to "资源库", "Media" to "媒体库")) {
+            panel.view.tree().first { it.contentDescription == area + "，进入资源库" }.performClick()
+            await { !panel.isRunning() && row("同名") != null }
+            assertFalse(title.performClick())
+            row("同名")!!.performClick()
+            path("/$area/同名")
+            row("二层")!!.performClick()
+            path("/$area/同名/二层")
+            assertTrue(panel.navigateBack())
+            path("/$area/同名")
+            panel.view.tree().first { it.contentDescription == "选择资源：二层" }.performClick()
+            assertFalse(panel.returnToRoot())
+            panel.leaveMultiSelection()
+            row("二层")!!.performClick()
+            path("/$area/同名/二层")
+            assertEquals(label, title.text.toString())
+            assertTrue(title.contentDescription.toString().contains("返回卡片根目录"))
+            assertTrue(title.performClick())
+            path("/$area")
+            assertFalse(title.performClick())
+            assertTrue(panel.navigateBack())
+            assertEquals("整理", title.text.toString())
+        }
+        verify(exactly = 0) { organizer.mark(any(), any(), any(), any(), any()) }
+        panel.dispose()
+        assertTrue(writes.isEmpty())
+    }
+
     @After fun clean() = unmockkAll()
     @Test fun afterLostMoveResponseUseLiveDestination() {
         val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
@@ -267,7 +364,7 @@ class LibraryPublicationUiTest {
             (circleFor(raw)!!.parent as View).performClick()
             fun detail() = panel.view.tree().filterIsInstance<TextView>()
             assertTrue(detail().any { it.text.toString() == raw && it.maxLines == 2 })
-            detail().first { it.text.startsWith("网盘标记") && it.text.contains("上级限制") }.performClick()
+            detail().first { it.text.startsWith("状态") && it.text.contains("上级限制") }.performClick()
             assertTrue(option("保全").isSelected)
             option("普通").performClick()
             assertTrue(labels().any { "上级限制仍然有效" in it })
@@ -305,7 +402,12 @@ class LibraryPublicationUiTest {
             fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
             await { control() != null && !panel.isRunning() }
             control()!!.performClick()
-            fun open() = panel.selectedActions().single { it.label == "网盘标记" }.run()
+            fun open() {
+                val action = panel.selectedActions().single { it.label == "状态" }
+                assertEquals(com.rexmee.app.R.drawable.ms_tune, action.iconRes)
+                action.run()
+                assertTrue(labels().contains("状态"))
+            }
             open()
             assertTrue(option("普通").isSelected)
             option("限制").performClick()
