@@ -588,7 +588,7 @@ internal class LibraryMediaScanPanel(
     private fun rowStatus(item: ScannedCloudItem): String {
         val info = try { LibraryResourcePolicy.inspect(activity.applicationContext, item) }
             catch (e: LibraryCareBlocked) { return "上架状态待核对 · " + e.detail }
-        if (info.state != LibraryCareState.NORMAL) return info.reason
+        if (info.state != LibraryCareState.NORMAL) return info.state.label
         if (item.folder) return "文件夹"
         if (item.area == "Library") return "普通"
         if (!MediaDirectoryRules.video(item.name)) return "其他文件"

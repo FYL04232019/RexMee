@@ -99,7 +99,7 @@ internal class OrganizeWorkbenchPanel(
     private var atHome = true
     private var scanResult: DualScanResult? = null
     private var selected: ScannedCloudItem? = null
-    private enum class Operation { NONE, PUBLISH, CARE, ORGANIZE, RETURN, ROOTS }
+    private enum class Operation { NONE, PUBLISH, ORGANIZE, RETURN, ROOTS }
     private var operation = Operation.NONE
     private var publicationPageVisible = false
 
@@ -107,7 +107,17 @@ internal class OrganizeWorkbenchPanel(
     private val status = ui.caption("")
     private val homeList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val selectionCard = ui.panel()
-    private val selectionText = ui.text("", 14f, true)
+    private val selectionText = ui.text("", 16f, true).apply {
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+    private val details = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val markRow = ui.text("", 14f, true).apply {
+        setSingleLine(true)
+        minimumHeight = dp(48)
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        setOnClickListener { if (guardIdle()) selected?.let { care.selectSource(it) } }
+    }
     private val currentAction = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
     private val maintenance = MediaMaintenancePanel(activity, ui, colors,
@@ -123,7 +133,7 @@ internal class OrganizeWorkbenchPanel(
         onCloudMutation = { invalidateAfterCloudAction() }, embedded = true,
         onBusyChanged = readBusySink())
     private val care = LibraryCarePanel(activity, ui, colors, mediaOrganizer,
-        onStatusChanged = { invalidateAfterCloudAction() }, onBusyChanged = readBusySink())
+        onStatusChanged = ::markUpdated, onBusyChanged = readBusySink())
 
     private val scanner = LibraryMediaScanPanel(activity, ui, colors, readFolder,
         onScan = { acceptScan(it) },
@@ -337,6 +347,8 @@ internal class OrganizeWorkbenchPanel(
             topMargin = dp(4)
         })
         selectionCard.addView(selectionText)
+        selectionCard.addView(details)
+        selectionCard.addView(markRow, LinearLayout.LayoutParams(-1, -2))
         selectionCard.addView(status.apply { setPadding(0, dp(7), 0, dp(5)) })
         view.addView(selectionCard, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(12)
@@ -347,7 +359,6 @@ internal class OrganizeWorkbenchPanel(
         currentAction.addView(maintenance.view)
         currentAction.addView(publisher.view)
         currentAction.addView(returner.view)
-        currentAction.addView(care.view)
         showActivePanel()
         // The home itself is read-only and requires no cloud requests.
     }
@@ -429,8 +440,8 @@ internal class OrganizeWorkbenchPanel(
         }
         if (picked.size == 1) {
             val item = picked.single()
-            add("保全／限制", com.rexmee.app.R.drawable.ms_policy) {
-                if (guardIdle()) selectAndOpen(item, Operation.CARE)
+            add("网盘标记", com.rexmee.app.R.drawable.ms_policy) {
+                if (guardIdle()) care.selectSource(item)
             }
             if (!item.folder) {
                 if (activeArea == "Library") {
@@ -595,7 +606,23 @@ internal class OrganizeWorkbenchPanel(
 
     private fun showSelectedActions() {
         val file = selected ?: return
-        selectionText.text = file.name + "\n" + file.path
+        selectionText.text = file.name
+        details.removeAllViews()
+        val info = runCatching { com.rexmee.app.core.LibraryResourcePolicy.inspect(activity, file) }.getOrNull()
+        val origin = info?.origin?.takeIf { it.isNotEmpty() && it != file.path }
+        val extra = if (origin == null) "" else "\n上级来源：" + origin
+        details.addView(ui.collapsible("文件详情", ui.caption(file.name + "\n" + file.path + extra), compact = true))
+        markRow.text = "网盘标记     " + (if (origin != null) "上级" else "") +
+            (info?.state?.label ?: "待核对") + "  ›"
+    }
+
+    private fun markUpdated(item: ScannedCloudItem) {
+        if (selected?.fid == item.fid) {
+            selected = item
+            showSelectedActions()
+        }
+        scanner.clearSelection()
+        scanner.scanActiveArea()
     }
 
     /** Same top-right overflow convention as the existing Drive detail screen. */
@@ -616,7 +643,7 @@ internal class OrganizeWorkbenchPanel(
             option("扫描全部（只读）") { scanBoth() }
         } else {
             option("详情") { showResourceInfo(file) }
-            option("保全／限制状态") { openOperation(Operation.CARE) }
+            option("网盘标记") { if (guardIdle()) care.selectSource(file) }
             if (file.area == "Library") {
                 if (MediaDirectoryRules.video(file.name))
                     option("上架至 Media") { openOperation(Operation.PUBLISH) }
@@ -627,8 +654,7 @@ internal class OrganizeWorkbenchPanel(
                     option("下架回 Library") { openOperation(Operation.RETURN) }
             }
             // Joint scanning is only a read, never permission to skip write-time GET checks.
-            if (operation == Operation.PUBLISH || operation == Operation.RETURN ||
-                operation == Operation.CARE)
+            if (operation == Operation.PUBLISH || operation == Operation.RETURN)
                 option("扫描全部（跨库核对）") { scanBoth() }
         }
         RexMeeDialogs.actions(activity, if (file == null) "整理 · 更多操作" else file.name, actions)
@@ -942,7 +968,7 @@ internal class OrganizeWorkbenchPanel(
                 item.year.toString(), null, null, "movie")
             candidatePosterRows.addRow(body, movie, item.year,
                 valid = valid,
-                sourcePath = item.source.path,
+                sourcePath = item.source.path.let { if (publishing) item.source.name else it },
                 posterToken = token,
                 initialNamingTitle = item.title,
                 initialNamingLocale = item.selectedLocale,
@@ -958,7 +984,7 @@ internal class OrganizeWorkbenchPanel(
         // An empty search result remains actionable using the inline TMDB search.
         for (review in preview.reviews) {
             val picker = TmdbCandidateReview(activity, ui, candidatePosterRows,
-                review.source.path, review.hints, review.candidates, token, valid)
+                (if (publishing) review.source.name else review.source.path), review.hints, review.candidates, token, valid)
             pickers.add(review to picker)
             body.addView(picker.view, LinearLayout.LayoutParams(-1, -2))
             addFilenameSuggestion(review.source, manualSearch = review.hints == null)
@@ -1290,6 +1316,9 @@ internal class OrganizeWorkbenchPanel(
                 val itemUpdates = mutableListOf<() -> Unit>()
                 var conflictResults = initialConflicts
                 var checkingConflicts = false
+                val blocked = if (!publishing) null else runCatching {
+                    markNotice(activity, enriched.single().source)
+                }.getOrElse { it.message ?: "无法核实网盘标记" }
                 val publicationError = if (!publishing) null else when {
                     publication?.isSuccess != true -> publication?.exceptionOrNull()?.message
                         ?: "无法确定唯一作品目录"
@@ -1297,7 +1326,7 @@ internal class OrganizeWorkbenchPanel(
                         "目标已占用或冲突检查未完成，不能上架"
                     enriched.single().scrape?.id != enriched.single().tmdbId ->
                         "未取得匹配的 TMDB 资料，请检查配置后重试"
-                    else -> null
+                    else -> blocked
                 }
                 val assets = publication?.getOrNull()?.assets
                 val requireRetention = assets?.files?.isNotEmpty() == true
@@ -1305,7 +1334,12 @@ internal class OrganizeWorkbenchPanel(
                 var confirmButton: Button? = null
                 fun refreshReview() {
                     val lines = mutableListOf<String>()
-                    publicationError?.let { lines.add(it) }
+                    blocked?.let {
+                        reviewStatus.background = roundedFill(activity, 0x28ffac20, 12f)
+                        reviewStatus.setPadding(dp(12), dp(10), dp(12), dp(10))
+                        lines.add(it)
+                    }
+                    publicationError?.takeIf { it != blocked }?.let { lines.add(it) }
                     if (skippedIds.isNotEmpty()) {
                         lines.add("将执行 ${enriched.size - skippedIds.size} 项 · 已跳过 ${skippedIds.size} 项")
                     }
@@ -1351,8 +1385,9 @@ internal class OrganizeWorkbenchPanel(
                         setPadding(dp(14), dp(8), dp(14), dp(10))
                         addNamingField("最终文件名", name.filename, primary = true)
                         addView(ui.gap(4))
-                        addNamingField("目标目录", folder)
-                        if (publishing) addNamingField("上架路径", "$folder/${name.filename}")
+                        if (blocked == null) addNamingField("目标目录", folder)
+                        else addNamingField("目标位置", "Media › … › " + name.folder)
+                        if (publishing && blocked == null) addNamingField("上架路径", "$folder/${name.filename}")
                     }
                     body.addView(result, LinearLayout.LayoutParams(-1, -2).apply {
                         topMargin = dp(3)
@@ -1542,6 +1577,7 @@ internal class OrganizeWorkbenchPanel(
                     }
                 }
                 val title = ui.text("整理与刮削审核", 24f, bold = true).apply {
+                    if (publishing) text = "上架预览"
                     if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
                     setPadding(dp(20), dp(20), dp(20), dp(9))
                 }
@@ -1579,6 +1615,7 @@ internal class OrganizeWorkbenchPanel(
                         }
                         dialog.show()
                         confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        if (blocked != null) confirmButton?.text = "禁止上架"
                         confirmButton?.apply {
                             val ink = if (android.graphics.Color.luminance(colors.accent) > 0.35f)
                                 colors.background else colors.buttonText
@@ -1720,19 +1757,33 @@ internal class OrganizeWorkbenchPanel(
     }
 
     private fun showResourceInfo(file: ScannedCloudItem) {
-        RexMeeAlertBuilder(activity).setTitle(file.name)
-            .setMessage((if (file.folder) "文件夹" else "文件") +
-                "\n路径：" + file.path + "\nFID：" + file.fid)
-            .show()
+        val dialog = RexMeeDialogs.bottomDialog(activity)
+        val heading = ui.subheading(file.name).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val info = runCatching { com.rexmee.app.core.LibraryResourcePolicy.inspect(activity, file) }.getOrNull()
+        val origin = info?.origin?.takeIf { it.isNotEmpty() && it != file.path }
+        val description = file.name + "\n路径：" + file.path + "\nFID：" + file.fid +
+            (origin?.let { "\n上级来源：" + it } ?: "")
+        val scroll = ScrollView(activity).apply {
+            addView(ui.collapsible("查看完整详情", ui.caption(description), compact = true))
+        }
+        val row = ui.text("网盘标记    " + (if (origin != null) "上级" else "") +
+            (info?.state?.label ?: "待核对") + "  ›", 14f, true).apply {
+            minimumHeight = dp(48)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setSingleLine(true)
+            setOnClickListener {
+                dialog.dismiss()
+                if (guardIdle()) care.selectSource(file)
+            }
+        }
+        RexMeeDialogs.showBottomReview(activity, dialog, heading, scroll, row)
     }
 
     private fun selectAndOpen(file: ScannedCloudItem, next: Operation) {
-        if (next == Operation.CARE && file.folder) {
-            if (!guardIdle()) return
-            scanner.clearSelection()
-            selected = file
-            showSelectedActions()
-        } else selectFile(file) // Existing complete-scan, identity and in-flight guards.
+        selectFile(file) // Existing complete-scan, identity and in-flight guards.
         val actual = selected
         if (actual != null && actual.fid == file.fid && actual.path == file.path &&
             actual.name == file.name && actual.area == file.area) openOperation(next)
@@ -1766,14 +1817,12 @@ internal class OrganizeWorkbenchPanel(
         val enteringPublish = next == Operation.PUBLISH && operation != Operation.PUBLISH
         operation = next
         when (next) {
-            Operation.CARE -> file?.let { care.selectSource(it) }
             Operation.ORGANIZE -> file?.let { maintenance.selectSource(it) }
             Operation.RETURN -> file?.let { returner.selectSource(it) }
             else -> {}
         }
         status.text = when (next) {
             Operation.PUBLISH -> ""
-            Operation.CARE -> "保全／限制：修改前将重新核实真实资源。"
             Operation.ORGANIZE -> "整理：先确认 TMDB，再按顺序执行单文件操作。"
             Operation.RETURN -> "下架：选择回库目录，核对来源和目标。"
             else -> status.text.toString()
@@ -1808,7 +1857,6 @@ internal class OrganizeWorkbenchPanel(
         maintenance.view.visibility = if (operation == Operation.ORGANIZE || operation == Operation.ROOTS) View.VISIBLE else View.GONE
         publisher.view.visibility = if (operation == Operation.PUBLISH) View.VISIBLE else View.GONE
         returner.view.visibility = if (operation == Operation.RETURN) View.VISIBLE else View.GONE
-        care.view.visibility = if (operation == Operation.CARE) View.VISIBLE else View.GONE
         if (publishing != publicationPageVisible || revealPublication) {
             publicationPageVisible = publishing
             onPublicationPageChanged(publishing)

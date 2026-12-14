@@ -42,7 +42,7 @@ internal class MediaOrganizerRules private constructor(
             while (true) {
                 val prefix = prefixes.entries.firstOrNull { rest.startsWith(it.value) } ?: break
                 if (prefix.key.ordinal >= result.state.ordinal)
-                    result = LibraryCareInfo(prefix.key, prefix.value.trim() + " 生效于 " + position)
+                    result = LibraryCareInfo(prefix.key, prefix.value.trim() + " 生效于 " + position, position)
                 rest = rest.removePrefix(prefix.value)
             }
         }
@@ -64,9 +64,11 @@ internal class MediaOrganizerRules private constructor(
         return prefixes[state].orEmpty() + body
     }
 
+    data class MarkResult(val message: String, val verified: ScannedCloudItem? = null)
+
     fun markCloudName(file: ScannedCloudItem, state: LibraryCareState, confirmed: Boolean,
         cookie: String?, agent: String?, reader: (String, Int, String?, String?) -> QuarkDrivePage,
-        current: () -> Boolean): String {
+        current: () -> Boolean): MarkResult {
         val parent = MediaDirectoryRules.parentPath(file.path)
         require(file.path == parent + "/" + file.name && parent.startsWith("/" + file.area))
         val name = markedName(file.name, state)
@@ -86,19 +88,19 @@ internal class MediaOrganizerRules private constructor(
         }
         try {
             val rows = read()
-            if (arrived(rows)) return "已在目标位置，未重复改名：" + target
+            if (arrived(rows)) return MarkResult("已在目标位置，未重复改名", rows.single { it.fid == file.fid })
             check(rows.singleOrNull { it.fid == file.fid } == file) { "来源已变化，请刷新" }
             check(rows.none { it.name.equals(name, true) }) { "目标存在同名项，未改名" }
             val summary = file.path + "\n→ " + target + "\n" + effective(target).reason
-            if (!confirmed) return summary
+            if (!confirmed) return MarkResult(summary)
             check(current()) { "授权已变化，请重新确认" }
             try { QuarkMovieOrganizer.renameOne(file.fid, name, cookie, agent) }
             catch (_: Exception) { /* Read back the exact FID even after losing the response. */ }
             val observed = try { read() } catch (_: Exception) {
-                return "改名结果未核实，请刷新父目录，不要重复提交：" + parent
+                return MarkResult("改名结果未核实，请刷新父目录，不要重复提交")
             }
-            return if (arrived(observed)) "已回读核实：" + target + "\n" + effective(target).reason
-                else "改名未核实，请刷新父目录，不要重复提交"
+            return if (arrived(observed)) MarkResult("已回读核实", observed.single { it.fid == file.fid })
+                else MarkResult("改名未核实，请刷新父目录，不要重复提交")
         } finally { synchronized(gate.monitor) { gate.active = false } }
     }
 

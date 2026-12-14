@@ -40,7 +40,6 @@ internal typealias PublicationConflicts =
 internal fun MediaOrganizerRules.reviewMovie(item: MediaAutoItem, library: ScannedArea,
     media: ScannedArea, organizerEpoch: Long, driveEpoch: Long): PublicationReview {
     val source = item.source
-    guardPath(source.path)
     require(library.complete && library.readable(source) && source.area == sourceArea &&
         !source.folder && source.name.substringAfterLast('.').lowercase() in extensions) {
         "Library 来源已变化或上架插件不支持该格式"
@@ -144,6 +143,7 @@ private fun MediaOrganizerRules.publishReviewed(ctx: Context, review: Publicatio
             "新选图片与已有素材冲突，上架不会覆盖原图"
         }
         scan().also {
+            guardPath(source.path)
             check(reviewMovie(item, it.library, it.media, review.organizerEpoch,
                 review.driveEpoch) == review.copy(keepExisting = false)) { "目标目录已变化" }
         }

@@ -17,7 +17,7 @@ for name in [
 selected = wb.split("fun selectedActions(): List<SelectionAction> {", 1)[1].split("return choices", 1)[0]
 for icon,label in [
     ("ms_info","详情"),
-    ("ms_publish","上架"),("ms_policy","保全／限制"),
+    ("ms_publish","上架"),("ms_policy","网盘标记"),
     ("ms_drive_file_move","整理"),
     ("ms_auto_mode","刮削"),
     ("ms_move_to_inbox","下架"),

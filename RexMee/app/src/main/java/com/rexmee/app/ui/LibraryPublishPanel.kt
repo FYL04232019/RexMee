@@ -324,7 +324,7 @@ internal class LibraryPublishPanel(
         val publicationProblem = s?.let { file ->
             listOfNotNull(
                 mediaOrganizer.unavailableReason(),
-                LibraryResourcePolicy.publicationBlockReason(activity.applicationContext, file)
+                runCatching { markNotice(activity, file) }.getOrElse { it.message ?: "无法核实网盘标记" }
             ).joinToString("\n")
         }.orEmpty()
         publicationStatus.text = publicationProblem

@@ -33,7 +33,7 @@ internal class MediaOrganizerProvider(
     )
 
     fun mark(file: ScannedCloudItem, state: LibraryCareState, confirmed: Boolean,
-             cookie: String?, agent: String?): String {
+             cookie: String?, agent: String?): MediaOrganizerRules.MarkResult {
         val organizer = dispatcher.begin(publication.copy(capability = UnifiedPluginCapability("organize.name.mark")))
         try {
             val rules = store.markRules()
