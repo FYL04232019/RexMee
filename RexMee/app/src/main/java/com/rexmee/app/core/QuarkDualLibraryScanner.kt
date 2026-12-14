@@ -81,12 +81,19 @@ object QuarkDualLibraryScanner {
         QuarkWebReadStatus.VERIFIED_READ -> "已完成"
     }
 
+    internal fun cleanupListing(id: String, cookie: String?, agent: String?, cancelled: () -> Boolean,
+        reader: (String, Int, String?, String?) -> QuarkDrivePage): List<QuarkDriveEntry> =
+        readFolder(id, cookie, agent, cancelled, Budget(), 20_000, strict = true, reader = reader)
+            .also { rows -> require(rows.distinctBy { it.name }.size == rows.size) }
+
     private fun readFolder(fid: String, cookie: String?, ua: String?,
                            cancelled: () -> Boolean, budget: Budget,
                            limit: Int, path: String = fid,
-                           reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder): List<QuarkDriveEntry> {
+                           reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder,
+                           strict: Boolean = false): List<QuarkDriveEntry> {
         val entries = ArrayList<QuarkDriveEntry>()
         val seen = HashSet<String>()
+        var expected: Int? = null
         var page = 1
         while (true) {
             if (cancelled()) throw Halt("扫描已取消")
@@ -108,6 +115,20 @@ object QuarkDualLibraryScanner {
             }
             if (response.status != QuarkWebReadStatus.VERIFIED_READ)
                 throw Halt(error(response.status) + " · " + path + " · 第 " + page + " 页")
+            if (strict) {
+                val count = requireNotNull(response.total)
+                require(response.reliableForCleanup && count >= 0 && (expected == null || expected == count))
+                expected = count
+                val loaded = entries.size + response.entries.size
+                require(loaded <= count && response.hasMore == (loaded < count))
+                require(!response.hasMore || response.entries.isNotEmpty())
+                require(response.entries.all { row ->
+                    row.parentFid == fid && row.fid != "0" && row.fid != fid &&
+                        QuarkDriveBrowser.validFolderId(row.fid) && row.name.isNotBlank() &&
+                        row.name !in setOf(".", "..") && '/' !in row.name &&
+                        row.name.none { it.isISOControl() }
+                })
+            }
             for (item in response.entries) {
                 if (!seen.add(item.fid)) throw Halt("分页出现重复文件 ID，结果不可靠")
                 if (entries.size >= limit) throw Halt("达到项目数量上限，结果不完整")

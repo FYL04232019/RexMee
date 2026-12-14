@@ -1885,6 +1885,10 @@ class MainActivity : Activity() {
                         manager.previewOfficialDrive(input, item.sha256)
                     }
                     TrustedCatalogAcquisition(proposal, TrustedCatalogPackageSource.PINNED_REMOTE)
+                } else if (item.family == PluginFamily.EXTENSION && item.id == "org.rexmee.media-cleanup") {
+                    requireNotNull(online) { "请联网刷新官方插件目录后再安装 Media Cleanup" }
+                    TrustedCatalogAcquisition(VerifiedOnlineCatalogInstaller(online).downloadAndPreview(item, previewer),
+                        TrustedCatalogPackageSource.PINNED_REMOTE)
                 } else if (online != null) {
                     val signedOnlineInstaller = VerifiedOnlineCatalogInstaller(online)
                     try {
@@ -1946,6 +1950,7 @@ class MainActivity : Activity() {
                 when (it) {
                     com.rexmee.app.core.DrivePluginCapability.SHARE_TRANSFER -> "分享转存（写入网盘）"
                     com.rexmee.app.core.DrivePluginCapability.FILE_MOVE -> "移动单个文件（写入网盘）"
+                    com.rexmee.app.core.DrivePluginCapability.FOLDER_TRASH -> "清理时将单个目录移入回收站"
                     com.rexmee.app.core.DrivePluginCapability.FILE_RENAME -> "重命名单个文件或目录（写入网盘）"
                     else -> it.name
                 }
@@ -4312,6 +4317,8 @@ class MainActivity : Activity() {
         val filenameSuggestions = OrganizeFilenameSuggestions(extensionPackageStore, capabilityDispatcher)
         val catalog by lazy { runCatching { readTrustedPluginCatalog() } }
         workbench = OrganizeWorkbenchPanel(this, palette,
+            cleanup = com.rexmee.app.core.plugins.MediaCleanupProvider(
+                extensionPackageStore, capabilityDispatcher, currentDrive.readFolder),
             mediaOrganizer = com.rexmee.app.core.plugins.MediaOrganizerProvider(
                 extensionPackageStore, capabilityDispatcher, currentDrive.readFolder),
             readFolder = currentDrive.readFolder,

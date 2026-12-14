@@ -22,7 +22,8 @@ data class QuarkDrivePage(
     val entries: List<QuarkDriveEntry> = emptyList(),
     val total: Int? = null,
     val hasMore: Boolean = false,
-    val httpStatus: Int? = null
+    val httpStatus: Int? = null,
+    val reliableForCleanup: Boolean = true
 )
 
 object QuarkDriveBrowser {
@@ -75,6 +76,7 @@ object QuarkDriveBrowser {
         val data = json.optJSONObject("data")
         val rows = data?.optJSONArray("list")
             ?: return QuarkDrivePage(QuarkWebReadStatus.UNEXPECTED_RESPONSE)
+        var reliable = true
         val parsed = ArrayList<QuarkDriveEntry>()
         val ids = HashSet<String>()
         for (i in 0 until rows.length()) {
@@ -84,6 +86,10 @@ object QuarkDriveBrowser {
             val name = item.optString("file_name")
             if (!validFolderId(fid) || name.isBlank() || !ids.add(fid))
                 return QuarkDrivePage(QuarkWebReadStatus.UNEXPECTED_RESPONSE)
+            if (item.opt("fid") !is String || item.opt("file_name") !is String ||
+                item.opt("dir")?.toString()?.lowercase() !in setOf("true", "false", "0", "1") ||
+                item.opt("pdir_fid") == JSONObject.NULL || item.opt("pdir_fid") == null)
+                reliable = false
             val directory = when (val d = item.opt("dir")) {
                 is Boolean -> d
                 is Number -> d.toInt() == 1
@@ -107,7 +113,8 @@ object QuarkDriveBrowser {
         val hasMore = if (rows.length() == 0 || page >= MAX_PAGE) false
             else if (total != null) page.toLong() * pageSize < total
             else rows.length() == pageSize
-        return QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ, parsed, total, hasMore)
+        return QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ, parsed, total, hasMore,
+            reliableForCleanup = reliable && metadata?.opt("_total")?.toString() == total?.toString())
     }
 
     /** On a worker thread; cookie is read by the caller from the API host's CookieManager scope. */

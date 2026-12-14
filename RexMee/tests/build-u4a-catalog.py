@@ -66,15 +66,17 @@ def build() -> bytes:
                             for item in manifest["capabilities"]]
             declared_permissions = manifest["permissions"]
         elif drive:
-            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6)
+            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7)
             drive_capabilities = {
                 "WEB_LOGIN": "drive.website.login", "FOLDER_LIST": "drive.folder.list",
                 "CLOUD_SEARCH": "drive.file.search", "SHARE_TRANSFER": "drive.share.transfer",
             }
             if manifest["schemaVersion"] >= 5:
                 drive_capabilities["FILE_MOVE"] = "drive.file.move"
-            if manifest["schemaVersion"] == 6:
+            if manifest["schemaVersion"] >= 6:
                 drive_capabilities["FILE_RENAME"] = "drive.file.rename"
+            if manifest["schemaVersion"] == 7:
+                drive_capabilities["FOLDER_TRASH"] = "drive.folder.trash"
             assert manifest["capabilities"] == list(drive_capabilities)
             assert all(type(manifest[k]) is int and 1 <= manifest[k] <= 50
                        for k in ("folderPageSize", "searchPageSize"))

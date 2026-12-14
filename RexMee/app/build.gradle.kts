@@ -19,6 +19,7 @@ abstract class PrepareCatalogAssets : DefaultTask() {
             from(catalogDir)
             into(outputDir)
             exclude("drives/Quark.rxp")
+            exclude("metadata/MediaCleanup.rxp")
         }
     }
 }
@@ -47,8 +48,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 249
-        versionName = "0.7.100-m6-151-card-root"
+        versionCode = 250
+        versionName = "0.7.101-m6-152-media-cleanup"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

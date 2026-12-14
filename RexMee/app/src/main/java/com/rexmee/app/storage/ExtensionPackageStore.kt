@@ -514,6 +514,14 @@ class ExtensionPackageStore(
         return OrganizeConflictRules.evaluate(rules, targets, inventory)
     }
 
+    @Synchronized internal fun cleanupRules(hash: String): com.rexmee.app.core.extensions.MediaCleanupRules {
+        val (pkg, json) = verifiedDeclarativeRules("org.rexmee.media-cleanup",
+            "media.folder.cleanup", "cleanFolders")
+        require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
+            pkg.packageSha256 == hash)
+        return com.rexmee.app.core.extensions.MediaCleanupRules.parse(json)
+    }
+
     private var verifiedMarks: MediaOrganizerRules? = null
     @Synchronized internal fun markRules(): MediaOrganizerRules {
         val id = MediaOrganizerRules.PLUGIN_ID

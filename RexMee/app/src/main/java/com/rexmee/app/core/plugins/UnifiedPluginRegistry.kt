@@ -118,6 +118,7 @@ object LegacyPluginCapabilities {
         "FOLDER_LIST" -> UnifiedPluginCapability("drive.folder.list")
         "CLOUD_SEARCH" -> UnifiedPluginCapability("drive.file.search")
         "FILE_MOVE" -> UnifiedPluginCapability("drive.file.move")
+        "FOLDER_TRASH" -> UnifiedPluginCapability("drive.folder.trash")
         "FILE_RENAME" -> UnifiedPluginCapability("drive.file.rename")
         "SHARE_TRANSFER" -> UnifiedPluginCapability("drive.share.transfer")
         else -> throw IllegalArgumentException("网盘能力不受支持")

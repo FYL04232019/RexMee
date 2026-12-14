@@ -4,7 +4,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** U3: permissions are issued by RexMee host code, never loaded from a .rxp manifest. */
 enum class HostPermission {
-    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN, DRIVE_FOLDER_READ, DRIVE_SEARCH_READ, DRIVE_SHARE_TRANSFER, DRIVE_FILE_MOVE, DRIVE_FILE_RENAME,
+    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN, DRIVE_FOLDER_READ, DRIVE_SEARCH_READ, DRIVE_SHARE_TRANSFER, DRIVE_FILE_MOVE, DRIVE_FILE_RENAME, DRIVE_FOLDER_TRASH, LOCAL_CLEANUP_RULES,
     METADATA_HOST_READ, LOCAL_FILENAME_RULES, LOCAL_ORGANIZE_RULES, SELECTED_MEDIA_READ, ISOLATED_WASM
 }
 
@@ -37,6 +37,7 @@ object HostCapabilityPolicy {
         "drive.folder.list" to HostPermission.DRIVE_FOLDER_READ,
         "drive.file.search" to HostPermission.DRIVE_SEARCH_READ,
         "drive.share.transfer" to HostPermission.DRIVE_SHARE_TRANSFER,
+        "drive.folder.trash" to HostPermission.DRIVE_FOLDER_TRASH,
         "drive.file.rename" to HostPermission.DRIVE_FILE_RENAME,
         "drive.file.move" to HostPermission.DRIVE_FILE_MOVE
     )
@@ -51,6 +52,7 @@ object HostCapabilityPolicy {
         "media.naming.suggest" to HostPermission.LOCAL_FILENAME_RULES,
         "media.naming.plan" to HostPermission.LOCAL_FILENAME_RULES,
         com.rexmee.app.core.extensions.OrganizeConflictRules.CAPABILITY to HostPermission.LOCAL_ORGANIZE_RULES,
+        "media.folder.cleanup" to HostPermission.LOCAL_CLEANUP_RULES,
         "organize.name.mark" to HostPermission.LOCAL_ORGANIZE_RULES,
         com.rexmee.app.core.extensions.MediaOrganizerRules.CAPABILITY to HostPermission.LOCAL_ORGANIZE_RULES,
         "compute.i32.binary" to HostPermission.ISOLATED_WASM
@@ -68,7 +70,8 @@ object HostCapabilityPolicy {
     /** Every network login, post or Wasm execution needs a gesture. */
     fun requiresGesture(permission: HostPermission): Boolean = permission in setOf(
         HostPermission.SITE_REPLY, HostPermission.DRIVE_WEB_LOGIN, HostPermission.DRIVE_SHARE_TRANSFER,
-        HostPermission.DRIVE_FILE_MOVE, HostPermission.DRIVE_FILE_RENAME, HostPermission.SELECTED_MEDIA_READ, HostPermission.ISOLATED_WASM
+        HostPermission.DRIVE_FILE_MOVE, HostPermission.DRIVE_FILE_RENAME, HostPermission.DRIVE_FOLDER_TRASH,
+        HostPermission.LOCAL_CLEANUP_RULES, HostPermission.SELECTED_MEDIA_READ, HostPermission.ISOLATED_WASM
     )
 }
 
@@ -167,7 +170,7 @@ class HostCapabilityDispatcher(
             )
             enabled.single()
         }
-        if (request.capability.id in setOf("drive.folder.list", "drive.file.search", "drive.share.transfer", "drive.file.move", "drive.file.rename") &&
+        if (request.capability.id in setOf("drive.folder.list", "drive.file.search", "drive.share.transfer", "drive.file.move", "drive.file.rename", "drive.folder.trash") &&
             entry.registryKey != "drives:quark") {
             fail(HostDispatchError.UNVERIFIED, "网盘能力提供者未验证")
         }

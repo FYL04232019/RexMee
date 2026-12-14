@@ -34,7 +34,15 @@ object PluginPackageFormat {
             }
             drive -> {
                 require(json.getString("kind") == "drive" &&
-                    json.getInt("schemaVersion") in 1..6) { "网盘协议不支持" }
+                    json.getInt("schemaVersion") in 1..7) { "网盘协议不支持" }
+                if (json.getInt("schemaVersion") == 7) {
+                    require(json.getString("id") == "quark" &&
+                        json.optString("baseUrl") == "https://pan.quark.cn/" &&
+                        json.optJSONArray("capabilities")?.toString() ==
+                            """["WEB_LOGIN","FOLDER_LIST","CLOUD_SEARCH","SHARE_TRANSFER","FILE_MOVE","FILE_RENAME","FOLDER_TRASH"]""") {
+                        "不支持的网盘回收站协议"
+                    }
+                }
                 if (json.getInt("schemaVersion") == 6) {
                     require(json.getString("id") == "quark" &&
                         json.optString("baseUrl") == "https://pan.quark.cn/" &&
