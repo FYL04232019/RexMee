@@ -80,8 +80,14 @@ val robolectricSdkArtifacts = robolectricSdkVersions.mapIndexed { index, version
     }
 }
 val robolectricSdkDirectory = layout.buildDirectory.dir("robolectric-sdk")
+// The release runner may supply only jars already verified against the pinned hashes.
+val verifiedRobolectricSdk = providers.environmentVariable("REXMEE_VERIFIED_ROBOLECTRIC_SDK")
 val prepareRobolectricSdk by tasks.registering(Sync::class) {
-    from(robolectricSdkArtifacts)
+    if (verifiedRobolectricSdk.isPresent) {
+        from(file(verifiedRobolectricSdk.get()))
+    } else {
+        from(robolectricSdkArtifacts)
+    }
     into(robolectricSdkDirectory)
 }
 
