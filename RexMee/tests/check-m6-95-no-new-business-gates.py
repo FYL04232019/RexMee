@@ -14,7 +14,7 @@ for banned in ["validSidecarPayload(", "刮削文件内容签名或格式无效"
 for banned in ["existingArtwork.size > 1", "existingNfo.size > 1"]:
     assert banned not in ex, banned
 assert "check(posterFiles.size <= 1" not in rec
-assert 'if (siblings.none { it.name.equals("movie.nfo", true) })' in ex
+assert 'if (siblings.none { it.name.equals("movie.nfo", true) || it.name.equals(stemNfo, true) })' in ex
 assert 'MediaAutoMovieQuery.rank(byId.values, hints)' in auto
 assert "禁止静默跳过" in policy and "安全校验与业务流程分离" in policy
 for needed in ["data.isEmpty()", "mime !in setOf(", "QuarkMoveGate.active", "it.name.equals(name, ignoreCase = true)", "fresh.rootFid != area.rootFid", "verify(ctx, record, cookie, agent)"]:
