@@ -43,7 +43,8 @@ assert 'ms_more_horiz' not in scan
 assert 'setOnClickListener { action.run() }' in main
 assert 'fun selectedActions(): List<SelectionAction>' in wb
 assert 'if (picked.size == 1)' in wb
-assert 'if (returner.canReturn(item))' in wb
+assert 'if (MediaDirectoryRules.video(item.name))' in wb
+assert "returner.canReturn(item)" not in wb and "Operation.RETURN" in wb
 assert 'picked.any { it.folder || MediaDirectoryRules.video(it.name) }' in wb
 assert 'onCloudMutation = { invalidateAfterCloudAction() }' in wb
 print("PASS M6-39: official vector resources map to the existing guarded resource operations")

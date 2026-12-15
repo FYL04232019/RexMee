@@ -1,6 +1,7 @@
 package com.rexmee.app.core
 
 import android.content.Context
+import com.rexmee.app.core.extensions.MovieOwnership
 import com.rexmee.app.storage.MediaMovieBindingStore
 
 /**
@@ -13,7 +14,9 @@ internal data class ScrapeResumePreview(
     val missing: List<String>,
     val unavailable: List<String>,
     val folderPath: String,
-    val titleChoices: List<MovieTitleChoice> = emptyList()
+    val titleChoices: List<MovieTitleChoice> = emptyList(),
+    val reviewedFiles: Set<ScannedCloudItem> = emptySet(),
+    val retained: List<String> = emptyList()
 )
 
 internal object MediaScrapeRecovery {
@@ -54,9 +57,12 @@ internal object MediaScrapeRecovery {
         val year = identity.groupValues[2].toInt()
         val id = identity.groupValues[3].toInt()
         require(id > 0 && year in 1900..2099) { "目录里的作品身份无效" }
-        val bound = MediaMovieBindingStore(ctx).read(movie)
-        require(bound == null || (bound.tmdbId == id && bound.year == year)) {
-            "已保存的电影身份与目录 TMDB ID 冲突，请先人工核对"
+        val reviewedFiles = area.entries.filter { it.parentFid == folder.fid }
+        val bundle = MovieOwnership.classify(movie, reviewedFiles, movie.name, id,
+            folder.name, false, emptyMap())
+        require(bundle.dedicated) { "当前目录有多部正片，不能确定共享资料归属" }
+        val bound = MediaMovieBindingStore(ctx).read(movie)?.takeIf {
+            it.tmdbId == id && it.year == year
         }
         val details = MetadataCapabilityHost.movieDetail(id, tmdbToken)
         check(details.id == id) { "TMDB 返回的身份与已审核目录不一致" }
@@ -84,7 +90,8 @@ internal object MediaScrapeRecovery {
         val choices = try { MetadataCapabilityHost.movieTitles(id,
             details.originalTitle.ifBlank { title }, tmdbToken) }
             catch (_: Exception) { emptyList() }
-        return ScrapeResumePreview(item, already, missing, unavailable, folder.path, choices)
+        return ScrapeResumePreview(item, already, missing, unavailable, folder.path, choices,
+            reviewedFiles.toSet(), bundle.retained.map { it.name })
     }
 
     /** Only approved missing sidecars; cloud inventory and FID are rechecked. */
@@ -101,6 +108,8 @@ internal object MediaScrapeRecovery {
             }
         if (movie != approved.item.source || folder.path != approved.folderPath)
             return MediaScrapeOutcome(stoppedReason = "审核时的目录身份已变化")
+        if (area.entries.filter { it.parentFid == folder.fid }.toSet() != approved.reviewedFiles)
+            return MediaScrapeOutcome(stoppedReason = "审核后目录内容已变化，请重新预览")
         // No source-video writer is reachable from this method.
         RexMeeDiagnostics.record("scrape-resume", "approved",
             "tmdb=" + approved.item.tmdbId)

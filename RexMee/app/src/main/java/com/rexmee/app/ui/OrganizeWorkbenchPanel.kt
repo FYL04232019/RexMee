@@ -32,6 +32,8 @@ import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.DiscoveryTitle
 import com.rexmee.app.core.MediaScrapeRecovery
 import com.rexmee.app.core.ScrapeResumePreview
+import com.rexmee.app.core.extensions.WorkTransfer
+import com.rexmee.app.core.extensions.WorkApproval
 import com.rexmee.app.core.MediaAutoItem
 import com.rexmee.app.core.MediaAutoObjectProgress
 import com.rexmee.app.core.MediaResultFormatter
@@ -465,7 +467,7 @@ internal class OrganizeWorkbenchPanel(
                             previewMissingScrape(item)
                         }
                     }
-                    if (returner.canReturn(item))
+                    if (MediaDirectoryRules.video(item.name))
                         add("下架", com.rexmee.app.R.drawable.ms_move_to_inbox) {
                             if (guardIdle()) selectAndOpen(item, Operation.RETURN)
                         }
@@ -637,7 +639,7 @@ internal class OrganizeWorkbenchPanel(
             } else {
                 if (MediaDirectoryRules.video(file.name))
                     option("补全刮削资料／图片洗版（审核）") { previewMissingScrape(file) }
-                if (returner.canReturn(file))
+                if (MediaDirectoryRules.video(file.name))
                     option("下架回 Library") { openOperation(Operation.RETURN) }
             }
         }
@@ -686,10 +688,13 @@ internal class OrganizeWorkbenchPanel(
      */
     private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null) {
         if (!guardIdle() || atHome || activeArea != "Media") return
-        previewMovies(selectedTargets, publishing = false)
+        workDirection = null
+        val single = selectedTargets?.singleOrNull()
+        if (single != null && !single.folder) reviewFolder(single, WorkTransfer.Action.ORGANIZE)
+        else previewMovies(selectedTargets, publishing = false)
     }
 
-    private fun previewMovies(selectedTargets: List<ScannedCloudItem>?, publishing: Boolean) {
+    private fun previewMovies(selectedTargets: List<ScannedCloudItem>?, publishing: Boolean, cloudId: Int? = null) {
         val area = if (publishing) "Library" else "Media"
         if (!guardIdle() || atHome || activeArea != area) return
         if (publishing && (selected == null || selectedTargets?.singleOrNull() != selected)) return
@@ -721,7 +726,9 @@ internal class OrganizeWorkbenchPanel(
                     descend = selectedTargets.filter { it.folder }.map { it.path }.toSet())
                 check(media.complete) { media.message }
                 reviewedArea = media
-                MediaAutoOrganize.preview(ctx, media, token,
+                if (cloudId != null) mediaOrganizer.identifiedMovie(media,
+                    requireNotNull(selectedTargets).single(), cloudId, token)
+                else MediaAutoOrganize.preview(ctx, media, token,
                     { batchCancel || disposed },
                     { message ->
                         activity.runOnUiThread {
@@ -971,6 +978,7 @@ internal class OrganizeWorkbenchPanel(
                         "\n电影：" + (details?.title ?: review.item.title) +
                         "\n已有资料（默认保留不覆盖）：" +
                         review.existing.joinToString("、").ifBlank { "无" } +
+                        "\n原位保留：" + review.retained.joinToString("、").ifBlank { "无" } +
                         "\n待补资料：" + review.missing.joinToString("、").ifBlank { "无" } +
                         (if (review.unavailable.isEmpty()) "" else
                             "\n无法补全：" + review.unavailable.joinToString("、")) +
@@ -1549,6 +1557,14 @@ internal class OrganizeWorkbenchPanel(
     }
 
     private fun startAutoMovies(preview: MediaAutoPreview) {
+        val single = preview.items.singleOrNull()
+        if (single != null) {
+            val direction = if (preview.publication != null) WorkTransfer.Action.PUBLISH
+                else workDirection ?: WorkTransfer.Action.ORGANIZE
+            workDirection = null
+            reviewFolder(single.source, direction, single)
+            return
+        }
         val review = preview.publication
         val area = if (review == null) "Media" else "Library"
         if (review != null && (selected != review.source || preview.items.singleOrNull()?.source != selected)) return
@@ -1658,11 +1674,72 @@ internal class OrganizeWorkbenchPanel(
             actual.name == file.name && actual.area == file.area) openOperation(next)
     }
 
+    private var workDirection: WorkTransfer.Action? = null
+
+    private fun reviewFolder(file: ScannedCloudItem, action: WorkTransfer.Action,
+                             item: MediaAutoItem? = null, approved: WorkApproval? = null) {
+        if (!guardIdle() || atHome || activeArea != file.area) return
+        batchBusy = true
+        batchCancel = false
+        showBatchProgress(if (approved == null) BatchPhase.PREVIEW else BatchPhase.EXECUTE)
+        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        val ctx = activity.applicationContext
+        Thread {
+            var cloudId: Int? = null
+            var outcome: WorkTransfer.Result? = null
+            val result = runCatching {
+                mediaOrganizer.work(file,action,item?.approvedNaming?.folder,cookie,agent,{ batchCancel || disposed },onCheckConflicts) { session ->
+                    if (approved == null) session.review(file,action,item).also { cloudId = session.recognizedId }
+                    else {
+                        outcome = session.execute(ctx,approved) { batchCancel || disposed }
+                        approved
+                    }
+                }
+            }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                if (approved != null) invalidateAfterCloudAction()
+                if (approved == null && (batchCancel || atHome || activeArea != file.area)) return@runOnUiThread
+                val review = result.getOrNull()
+                val done = outcome
+                when {
+                    result.isFailure -> RexMeeAlertBuilder(activity).setTitle("流程已停止")
+                        .setMessage(result.exceptionOrNull()?.message ?: "未核实，请重新预览").show()
+                    done != null -> RexMeeAlertBuilder(activity)
+                        .setTitle(if (done.issue == null) "回读通过" else "操作未全部完成")
+                        .setMessage("已核实 " + done.verified.size + " 步\n" +
+                            done.verified.joinToString("\n") { it.name } +
+                            (done.issue?.let { "\n$it" } ?: "") +
+                            if (done.uncertain) "\n最后一步未核实，请刷新后重新预览" else "").show()
+                    review == null -> {
+                        workDirection = action
+                        previewMovies(listOf(file), publishing = action == WorkTransfer.Action.PUBLISH, cloudId = cloudId)
+                    }
+                    else -> {
+                        val dialog = RexMeeAlertBuilder(activity).setTitle("作品目录审核")
+                            .setMessage(review.describe()).setNegativeButton("取消", null)
+                        if (review.plan.steps.isNotEmpty()) dialog.setPositiveButton("确认执行") { _, _ ->
+                            reviewFolder(file,action,item,review)
+                        }
+                        dialog.show()
+                    }
+                }
+            }
+        }.start()
+    }
+
     private fun openOperation(next: Operation) {
         if (!guardIdle()) return
         val file = selected
         if (next != Operation.NONE && next != Operation.ROOTS &&
             file == null) return
+        if (next == Operation.RETURN && file != null) {
+            reviewFolder(file, WorkTransfer.Action.RETURN)
+            return
+        }
         if (next == Operation.PUBLISH) {
             val blocker = mediaOrganizer.unavailableReason()
             if (blocker != null) {
@@ -1671,8 +1748,8 @@ internal class OrganizeWorkbenchPanel(
                     .show()
                 return
             }
-            if (file != null && com.rexmee.app.core.MediaNaming.episodeIdentity(file.name) == null) {
-                previewMovies(listOf(file), publishing = true)
+            if (file != null) {
+                reviewFolder(file, WorkTransfer.Action.PUBLISH)
                 return
             }
         }

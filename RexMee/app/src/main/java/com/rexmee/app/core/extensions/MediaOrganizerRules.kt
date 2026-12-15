@@ -25,6 +25,7 @@ import org.json.JSONObject
 
 /** Declarative single-file publication recipe. Cloud operations are dispatched by the host. */
 internal class MediaOrganizerRules private constructor(
+    val workEnabled: Boolean,
     val packageHash: String,
     val sourceArea: String,
     val targetArea: String,
@@ -263,10 +264,19 @@ internal class MediaOrganizerRules private constructor(
 
         fun parse(json: String, packageHash: String): MediaOrganizerRules {
             val rules = JSONObject(json)
+            val workEnabled = rules.getInt("schemaVersion") == 3
+            if (workEnabled) {
+                val work = rules.getJSONObject("work")
+                val expected = JSONObject("""{"actions":["organize","scrape","publish","return"],"identity":["sourceNfo","tmdbId","review"],"placement":["reuseDedicated","stageSibling","stageUnderRoot"],"steps":["verifyInventory","collectOwned","renameReviewed","supplyMissing","moveFolder","verifyBoth"],"scrape":["supplyMissing"],"unknown":"retain","overwrite":false,"delete":false}""")
+                require(work.length() == expected.length() &&
+                    expected.keys().asSequence().all { work.get(it).toString() == expected.get(it).toString() &&
+                        work.get(it).javaClass == expected.get(it).javaClass }) { "作品流转规则无效" }
+                rules.remove("work")
+            }
             require(rules.keys().asSequence().toSet() == setOf(
                 "schemaVersion", "sourceArea", "targetArea", "driveProvider",
                 "extensions", "destinations", "steps", "markers"
-            ) && rules.get("schemaVersion") == 2) { "Media Organizer 规则版本无效" }
+            ) && rules.get("schemaVersion") == (if (workEnabled) 3 else 2)) { "Media Organizer 规则版本无效" }
             val sourceArea = rules.getString("sourceArea")
             val targetArea = rules.getString("targetArea")
             val provider = rules.getString("driveProvider")
@@ -292,7 +302,7 @@ internal class MediaOrganizerRules private constructor(
                 marks.getJSONArray("precedence").toString() == """["restrict","preserve"]""" &&
                 marks.getJSONArray("guard").toString() == """["source","destination"]""" &&
                 marks.getString("preserve") == "[保全] " && marks.getString("restrict") == "[受限] ")
-            return MediaOrganizerRules(packageHash, sourceArea, targetArea, provider, formats.toSet(), targetTypes,
+            return MediaOrganizerRules(workEnabled, packageHash, sourceArea, targetArea, provider, formats.toSet(), targetTypes,
                 mapOf(LibraryCareState.PROTECTED to marks.getString("preserve"),
                     LibraryCareState.RESTRICTED to marks.getString("restrict")))
         }
