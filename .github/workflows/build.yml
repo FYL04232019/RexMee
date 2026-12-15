@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build:
@@ -92,6 +93,44 @@ jobs:
             fi
           done
           test "$REXMEE_KEY_ALIAS" = 'rexmee-release'
+
+
+      - name: Restore the verified Robolectric SDK cache
+        id: robolectric-sdk-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/rexmee-robolectric-sdk
+          key: rexmee-robolectric-sdk-v1-${{ hashFiles('RexMee/gradle/robolectric-sdk-cache.py') }}
+
+      - name: Prepare the release test SDK without changing the test suite
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cache="$RUNNER_TEMP/rexmee-robolectric-sdk"
+          guard=RexMee/gradle/robolectric-sdk-cache.py
+          if [[ ! -e "$cache" ]]; then
+            # Seed a cold main cache only from the successful validation of its merged PR.
+            heads="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | jq -r --arg commit "$GITHUB_SHA" --arg repository "$GITHUB_REPOSITORY" '.[] | select(.merged_at != null and .merge_commit_sha == $commit and .head.repo.full_name == $repository) | .head.sha')"
+            head="$(printf '%s\n' "$heads" | head -n 1)"
+            if [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
+              run="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/pr-full-validation.yml/runs" -f head_sha="$head" -f event=pull_request -f status=success -F per_page=10 | jq -r --arg head "$head" '[.workflow_runs[] | select(.head_sha == $head and .event == "pull_request" and .conclusion == "success")][0].id // empty')"
+              if [[ "$run" =~ ^[0-9]+$ ]]; then
+                artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" | jq -r '[.artifacts[] | select(.name == "rexmee-robolectric-sdk-seed" and .expired == false)][0].id // empty')"
+                if [[ "$artifact" =~ ^[0-9]+$ ]]; then
+                  archive="$RUNNER_TEMP/rexmee-robolectric-sdk-seed.zip"
+                  gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$archive"
+                  python3 "$guard" unpack "$archive" "$cache"
+                  rm -f "$archive"
+                fi
+              fi
+            fi
+          fi
+          if [[ -d "$cache" ]]; then
+            python3 "$guard" verify "$cache"
+            echo "REXMEE_VERIFIED_ROBOLECTRIC_SDK=$cache" >> "$GITHUB_ENV"
+          fi
 
       - name: Test release, lint release, build unsigned release
         shell: bash
@@ -228,6 +267,18 @@ jobs:
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
           python3 -B tests/check-m6-107a-u4a-apk-assets.py
           # Debug APK and unsigned APK are never deliverables.
+
+
+      - name: Stage validated SDK jars for future main builds
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache="$RUNNER_TEMP/rexmee-robolectric-sdk"
+          guard=RexMee/gradle/robolectric-sdk-cache.py
+          if [[ ! -d "$cache" ]]; then
+            python3 "$guard" stage RexMee/app/build/robolectric-sdk "$cache"
+          fi
+          python3 "$guard" verify "$cache"
 
       - name: Zipalign and sign with fixed RexMee certificate
         shell: bash
