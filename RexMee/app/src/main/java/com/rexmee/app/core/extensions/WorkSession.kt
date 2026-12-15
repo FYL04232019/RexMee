@@ -43,6 +43,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
             ?: error("无法核实剧集作品夹 ID，请核对季目录和作品名")
         require(show.id !in state.protectedRoots && season.id !in state.protectedRoots)
         val id = match.groupValues[2].toInt()
+        require(id > 0)
         val title = match.groupValues[1]
         val owned = mutableListOf<String>()
         val seen = mutableSetOf<Pair<Int,Int>>()
@@ -56,7 +57,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         val final = state.path(target) + "/" + show.name
         rules.guardPath(state.path(show.id))
         rules.guardPath(final)
-        require(state.children(target).none { it.name.equals(show.name,true) }) { "剧集目标同名冲突" }
+        require(state.children(target).none { it.name.equals(show.name,true) || it.name.contains("{tmdb-$id}",true) }) { "剧集目标同名冲突" }
         for (child in state.children(show.id)) {
             rules.guardPath(state.path(child.id))
             if (!child.directory) {
@@ -124,9 +125,12 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
             }
         }
         val match = Regex("""^(.+) \(((?:19|20)\d{2})\) \{tmdb-(\d+)\}$""").matchEntire(parent.name)
-        val ready = match != null && MediaDirectoryRules.movieVideoMatchesFolder(video.name,parent.name)
+        val ready = match != null && parent.id !in inventory.protectedRoots &&
+            MediaDirectoryRules.movieVideoMatchesFolder(video.name,parent.name)
         val hints = ids.values.toMutableSet()
-        if (ready) hints.add(requireNotNull(match).groupValues[3].toInt())
+        if (match != null && parent.id !in inventory.protectedRoots &&
+            siblings.count { MediaDirectoryRules.video(it.name) } == 1)
+            hints.add(match.groupValues[3].toInt())
         Regex("""\{tmdb-(\d+)\}""").findAll(video.name).forEach { hints.add(it.groupValues[1].toInt()) }
         require(hints.size <= 1) { "源文件与作品夹身份不一致" }
         recognizedId = hints.singleOrNull()
@@ -152,9 +156,17 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
             }
         })
         if (plan.steps.any { it.kind == Kind.SUPPLY } && item == null) return null
-        if (action == Action.PUBLISH) {
-            val target = OrganizeConflictTarget(plan.finalPath + "/" + plan.review.names.getValue(video.fid),video.fid)
-            check(conflict(listOf(target),scan.media)?.singleOrNull() == OrganizeConflictStatus.AVAILABLE) {
+        if (plan.steps.isNotEmpty()) {
+            val destination = if (action == Action.RETURN) scan.library else scan.media
+            val targets = plan.review.names.map { (fid,name) ->
+                OrganizeConflictTarget(plan.finalPath + "/" + name,fid)
+            } + plan.steps.filter { it.kind == Kind.SUPPLY }.map {
+                OrganizeConflictTarget(plan.finalPath + "/" + it.name,video.fid)
+            }
+            val verdict = conflict(targets,destination)
+            check(verdict != null && verdict.size == targets.size && verdict.all {
+                it == OrganizeConflictStatus.AVAILABLE || it == OrganizeConflictStatus.SAME_FILE
+            }) {
                 "目标已占用或冲突检查未通过"
             }
         }

@@ -10,6 +10,7 @@ import android.widget.TextView
 import com.rexmee.app.core.*
 import com.rexmee.app.core.extensions.*
 import com.rexmee.app.core.plugins.MediaOrganizerProvider
+import com.rexmee.app.core.plugins.*
 import com.rexmee.app.storage.DiscoverySettingsStore
 import com.rexmee.app.storage.LibraryMovieBindingStore
 import io.mockk.*
@@ -231,6 +232,71 @@ class LibraryPublicationUiTest {
     }
 
     @After fun clean() = unmockkAll()
+    @Test fun officialPackagesRoundTripThroughSelectedActions() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = activity.applicationContext
+        val store = com.rexmee.app.storage.ExtensionPackageStore(java.nio.file.Files.createTempDirectory("work").toFile())
+        val signed = java.io.File("../../plugins/metadata/MediaOrganizer.rxp").inputStream().use { store.preview(it) }
+        val installed = store.install(signed, approvePublisher=true)
+        store.setEnabled(installed.manifest.id,true)
+        val drive = com.rexmee.app.storage.DrivePluginStore(ctx)
+        val bytes = java.io.File("../../plugins/drives/Quark.rxp").readBytes()
+        val hash = ExtensionPackageInspector.sha256(bytes)
+        assertThrows(IllegalArgumentException::class.java) { drive.preview(bytes.inputStream()) }
+        val spec = drive.preview(bytes.inputStream(),hash).first
+        drive.install(spec,bytes,hash)
+        assertEquals("1.7.0",drive.find("quark")?.version)
+        val registry = UnifiedPluginRegistry(listOf(
+            UnifiedPluginEntry(PluginFamily.DRIVE,"quark",spec.name,spec.version,true,
+                capabilities=spec.capabilities.map { LegacyPluginCapabilities.drive(it.name) }),
+            UnifiedPluginEntry(PluginFamily.EXTENSION,installed.manifest.id,"Media Organizer","1.2.0",true,
+                capabilities=listOf(UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY)))))
+        val dispatcher = HostCapabilityDispatcher({registry},{ if (it.family == PluginFamily.EXTENSION) installed.packageHash else hash })
+        val organizer = MediaOrganizerProvider(store,dispatcher,reader)
+        files.removeAll { it.fid == "film" }
+        files.add(QuarkDriveEntry("work",folder,true,null,null,"lib"))
+        files.add(QuarkDriveEntry("film",finalName,false,1234L,null,"work"))
+        for (name in listOf("poster.jpg","fanart.jpg","movie.nfo","$folder.zh.srt"))
+            files.add(QuarkDriveEntry(name,name,false,42L,null,"work"))
+        mockkObject(QuarkNfoReader,QuarkFileMove,MetadataCapabilityHost,LibraryResourcePolicy)
+        every { LibraryResourcePolicy.rules(any()) } returns rules
+        every { QuarkNfoReader.read(any(),any(),any()) } returns "<movie><tmdbid>329865</tmdbid></movie>".toByteArray()
+        every { QuarkFileMove.moveAndWait(any(),any(),any(),any()) } answers {
+            check(firstArg<String>()=="work")
+            val i = files.indexOfFirst { it.fid=="work" }
+            val destination = secondArg<String>()
+            writes.add(destination)
+            files[i] = files[i].copy(parentFid=destination)
+            ""
+        }
+        val children = files.filter { it.parentFid=="work" }
+        for ((i, area) in listOf("Library","Media","Library").withIndex()) {
+            val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+                onSuggestFilename={ error("already identified") },onCheckConflicts=conflicts,mediaOrganizer=organizer)
+            activity.setContentView(panel.view)
+            panel.view.tree().first { it.contentDescription == "$area，进入资源库" }.performClick()
+            fun control(name:String):View {
+                fun row()=panel.view.tree().find { it.contentDescription=="选择资源：$name" }
+                await { row()!=null && !panel.isRunning() }
+                return row()!!
+            }
+            if (area=="Media") (control("Movies").parent as View).performClick()
+            (control(folder).parent as View).performClick()
+            control(finalName).performClick()
+            val label = if(area=="Media") "下架" else "上架"
+            panel.selectedActions().single { it.label==label }.run()
+            await { "作品目录审核" in labels() }
+            assertEquals(i,writes.size)
+            button().performClick()
+            await { "回读通过" in labels() }
+            assertEquals(children,files.filter { it.parentFid=="work" })
+            dialog().dismiss()
+            panel.dispose()
+        }
+        assertEquals(listOf("movies","lib","movies"),writes)
+        verify(exactly=0) { MetadataCapabilityHost.searchMovie(any(),any()) }
+        verify(exactly=0) { MetadataCapabilityHost.movieDetail(any(),any()) }
+    }
     @Test fun afterLostMoveResponseUseLiveDestination() {
         val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
         val target = ScannedCloudItem("Media", "work", "movies", "/Media/Movies/$folder", folder, true, null)

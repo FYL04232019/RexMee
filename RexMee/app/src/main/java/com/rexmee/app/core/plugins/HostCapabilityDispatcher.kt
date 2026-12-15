@@ -177,7 +177,8 @@ class HostCapabilityDispatcher(
             )
             enabled.single()
         }
-        if (request.capability.id in setOf("drive.folder.list", "drive.file.search", "drive.share.transfer", "drive.file.move", "drive.file.rename", "drive.folder.trash") &&
+        if (request.capability.id in setOf("drive.folder.list", "drive.file.search", "drive.share.transfer", "drive.file.move", "drive.file.rename", "drive.folder.trash",
+                "drive.folder.create", "drive.folder.move", "drive.folder.rename", "drive.nfo.read", "drive.sidecar.write") &&
             entry.registryKey != "drives:quark") {
             fail(HostDispatchError.UNVERIFIED, "网盘能力提供者未验证")
         }

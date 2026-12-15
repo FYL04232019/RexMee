@@ -690,7 +690,7 @@ internal class OrganizeWorkbenchPanel(
         if (!guardIdle() || atHome || activeArea != "Media") return
         workDirection = null
         val single = selectedTargets?.singleOrNull()
-        if (single != null) reviewFolder(single, WorkTransfer.Action.ORGANIZE)
+        if (single != null && !single.folder) reviewFolder(single, WorkTransfer.Action.ORGANIZE)
         else previewMovies(selectedTargets, publishing = false)
     }
 
