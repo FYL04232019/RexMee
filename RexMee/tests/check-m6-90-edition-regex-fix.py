@@ -6,6 +6,14 @@ r = Path(__file__).resolve().parents[1]
 from zipfile import ZipFile
 import json
 with ZipFile(r.parent / "plugins/metadata/MediaIntelligence.rxp") as archive:
+    current = json.loads(archive.read("rules/filename.json"))["movieNaming"]
+    assert current["editionIdPattern"] == current["editionPattern"] == "(?!)"
+    assert not current["preserveTokens"]
+    assert [spec["field"] for spec in current["orderedFields"]] == [
+        "source", "resolution", "videoCodec", "bitDepth", "hdr", "audio", "spatialAudio"]
+    assert current["orderedFields"][-1]["joinPrevious"] == "audio"
+# Continue checking the legacy ICU expression against the actual previous release.
+with ZipFile(r / "tests/fixtures/plugins/MediaIntelligence/1.5.0/MediaIntelligence.rxp") as archive:
     naming_rules = json.loads(archive.read("rules/filename.json"))["movieNaming"]
 ui = (r / "app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text()
 jvm = (r / "app/src/test/java/com/rexmee/app/core/MediaM690Test.kt").read_text()
