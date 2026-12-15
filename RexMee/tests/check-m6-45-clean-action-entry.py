@@ -26,7 +26,8 @@ assert 'option("刷新") { scanCurrent() }' in more
 assert '扫描全部' not in wb and 'showHomeAreaMenu' not in wb
 assert 'RexMeeDialogs.actions(activity, "更多操作", actions)' in more
 assert selected.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > selected.index('add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)')
-assert 'if (returner.canReturn(item))' in selected
+assert 'if (MediaDirectoryRules.video(item.name))' in selected
+assert "returner.canReturn(item)" not in selected and "Operation.RETURN" in selected
 # Internals remain for pending write recovery and confirmed single operations;
 # do not change or delete the cloud maintainer, TMDB binding, or scan safeguards.
 assert "private val maintenance = MediaMaintenancePanel(activity, ui, colors," in wb
