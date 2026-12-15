@@ -20,6 +20,7 @@ on:
 permissions:
   contents: write
   actions: read
+  pull-requests: read
 
 jobs:
   build:
@@ -112,7 +113,8 @@ jobs:
           guard=RexMee/gradle/robolectric-sdk-cache.py
           if [[ ! -e "$cache" ]]; then
             # Seed a cold main cache only from the successful validation of its merged PR.
-            heads="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | jq -r --arg commit "$GITHUB_SHA" --arg repository "$GITHUB_REPOSITORY" '.[] | select(.merged_at != null and .merge_commit_sha == $commit and .head.repo.full_name == $repository) | .head.sha')"
+            prs="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls")"
+            heads="$(jq -r --arg commit "$GITHUB_SHA" --arg repository "$GITHUB_REPOSITORY" '.[] | select(.merged_at != null and .merge_commit_sha == $commit and .head.repo.full_name == $repository) | .head.sha' <<< "$prs")"
             head="$(printf '%s\n' "$heads" | head -n 1)"
             if [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
               run="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/pr-full-validation.yml/runs" -f head_sha="$head" -f event=pull_request -f status=success -F per_page=10 | jq -r --arg head "$head" '[.workflow_runs[] | select(.head_sha == $head and .event == "pull_request" and .conclusion == "success")][0].id // empty')"
