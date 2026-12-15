@@ -971,6 +971,7 @@ internal class OrganizeWorkbenchPanel(
                         "\n电影：" + (details?.title ?: review.item.title) +
                         "\n已有资料（默认保留不覆盖）：" +
                         review.existing.joinToString("、").ifBlank { "无" } +
+                        "\n原位保留：" + review.retained.joinToString("、").ifBlank { "无" } +
                         "\n待补资料：" + review.missing.joinToString("、").ifBlank { "无" } +
                         (if (review.unavailable.isEmpty()) "" else
                             "\n无法补全：" + review.unavailable.joinToString("、")) +

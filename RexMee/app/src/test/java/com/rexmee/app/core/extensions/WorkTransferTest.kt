@@ -81,4 +81,23 @@ class WorkTransferTest {
         val scrape=organize.copy(action=Action.SCRAPE,missing=setOf("fanart.jpg"))
         assertEquals(Kind.SUPPLY,plan(raw,scrape).steps.single().kind)
     }
+    @Test fun sourceIdentityAndCompanions() {
+        fun id(xml: String) = SourceNfo.tmdb(xml.toByteArray(), true)
+        assertEquals(12,id("""<movie><uniqueid type="tmdb">12</uniqueid></movie>"""))
+        assertEquals(13,SourceNfo.tmdb("<tvshow><tmdbid>13</tmdbid></tvshow>".toByteArray(),false))
+        assertThrows(IllegalArgumentException::class.java) {
+            id("<movie><tmdbid>1</tmdbid><tmdbid>2</tmdbid></movie>")
+        }
+        assertThrows(IllegalArgumentException::class.java) { id("<!DOCTYPE movie><movie/>") }
+        fun file(name: String) = com.rexmee.app.core.ScannedCloudItem(
+            "Library",name,"w","/Library/raw/$name", name,false,42L)
+        val movie=file("Film.mkv")
+        val rows=listOf(movie,file("Film.zh.srt"),file("movie.nfo"),file("poster.jpg"),file("readme.txt"))
+        fun bundle(files: List<com.rexmee.app.core.ScannedCloudItem>) =
+            MovieOwnership.classify(movie,files,"New.mkv",12,"raw",false,mapOf("movie.nfo" to 12))
+        assertEquals(listOf("readme.txt"),bundle(rows).retained.map { it.name })
+        assertEquals("New.zh.srt",bundle(rows).names["Film.zh.srt"])
+        assertEquals(setOf("fanart"),bundle(rows).missing)
+        assertFalse("poster.jpg" in bundle(rows+file("Other.mkv")).names)
+    }
 }
