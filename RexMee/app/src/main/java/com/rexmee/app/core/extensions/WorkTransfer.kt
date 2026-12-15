@@ -92,7 +92,7 @@ internal object WorkTransfer {
                 steps.add(Step(Kind.RENAME, file.id, work, name))
             }
         }
-        for (name in r.missing.sorted()) {
+        for (name in r.missing.sortedWith(compareBy<String> { it.endsWith(".nfo") }.thenBy { it })) {
             require(occupied.put(name.lowercase(), video) == null) { "资料已存在：$name" }
             guard("$finalPath/$name")
             steps.add(Step(Kind.SUPPLY, "", work, name))
@@ -115,10 +115,12 @@ internal object WorkTransfer {
         var pending = false
         try {
             fun resolve(id: String) = if (id == NEW) created else id
+            check(!cancelled()) { "已取消" }
             plan.steps.forEach { drive.authorize(it) }
             check(drive.read() == expected) { "网盘已变化，请重新预览" }
             for (raw in plan.steps) {
                 val step = raw.copy(id = resolve(raw.id), parent = resolve(raw.parent))
+                check(!cancelled()) { "已取消" }
                 check(drive.read() == expected) { "目录已变化，请重新预览" }
                 drive.authorize(step)
                 check(!cancelled()) { "已取消" }

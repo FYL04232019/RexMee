@@ -37,7 +37,7 @@ for item in [
     'onCloudMutation = { invalidateAfterCloudAction() }',
     'fun selectedActions(): List<SelectionAction>',
     'picked.any { file -> !area.readable(file) }',
-    'if (returner.canReturn(item))',
+    'if (MediaDirectoryRules.video(item.name))', 'reviewFolder(file, WorkTransfer.Action.RETURN)',
     'fun organizeSelectedResources()',
     'onAutoSelected = { picked -> previewAutoMovies(picked) }',
     'row.addView(ui.pill(if (area == "Library") "资源库" else "媒体库"))',

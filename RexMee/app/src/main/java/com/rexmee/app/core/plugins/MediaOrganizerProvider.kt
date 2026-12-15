@@ -82,6 +82,50 @@ internal class MediaOrganizerProvider(
         } finally { dispatcher.cancel(organizer) }
     }
 
+    fun <T> work(cookie: String?, agent: String?, cancelled: () -> Boolean,
+                 conflicts: PublicationConflicts, run: (WorkSession) -> T): T =
+        withMovieRules { rules, organizer, driver ->
+            val permissions = mapOf("drive.folder.move" to HostPermission.DRIVE_FOLDER_MOVE,
+                "drive.folder.rename" to HostPermission.DRIVE_FOLDER_RENAME,
+                "drive.folder.create" to HostPermission.DRIVE_FOLDER_CREATE,
+                "drive.sidecar.write" to HostPermission.DRIVE_SIDECAR_WRITE,
+                "drive.nfo.read" to HostPermission.DRIVE_NFO_READ,
+                "drive.file.rename" to HostPermission.DRIVE_FILE_RENAME,
+                "drive.folder.list" to HostPermission.DRIVE_FOLDER_READ)
+            val tickets = mutableMapOf("drive.file.move" to driver)
+            fun authorize(key: String) {
+                tickets.getOrPut(key) {
+                    dispatcher.begin(move.copy(capability=UnifiedPluginCapability(key),
+                        hostPermissions=setOf(permissions.getValue(key))))
+                }
+                check(dispatcher.isCurrent(organizer) && tickets.values.all { dispatcher.isCurrent(it) }) {
+                    "插件授权已变化，请重新审核"
+                }
+            }
+            try {
+                val scan = {
+                    authorize("drive.folder.list")
+                    QuarkDualLibraryScanner.scanSelected(ScanScope.BOTH,cookie,agent,
+                        { false },{},readFolder)
+                }
+                check(!cancelled())
+                run(WorkSession(rules,organizer.epoch,driver.epoch,cookie,agent,scan,conflicts,::authorize))
+            } finally { tickets.values.filterNot { it == driver }.forEach { dispatcher.cancel(it) } }
+        }
+
+    fun identifiedMovie(area: ScannedArea, source: ScannedCloudItem, id: Int, token: String?) =
+        withMovieRules { rules, _, _ ->
+            require(rules.workEnabled && area.complete && source in area.entries)
+            rules.guardPath(source.path)
+            require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
+            val details = MetadataCapabilityHost.movieDetail(id,token)
+            require(details.id == id && details.year in 1900..2099)
+            val original = details.originalTitle.ifBlank { details.title }
+            val title = MediaScrapeNaming.safeTitle(original)
+            MediaAutoPreview(listOf(MediaAutoItem(source,title,details.year,id,null,original,
+                scrape=details)),emptyList(),1,false)
+        }
+
     fun reviewMovie(item: MediaAutoItem, library: ScannedArea, media: ScannedArea) =
         withMovieRules { rules, organizer, driver ->
             rules.reviewMovie(item, library, media, organizer.epoch, driver.epoch)

@@ -189,7 +189,7 @@ internal object QuarkScrapeAssetUploader {
     }
 
     private fun snapshot(folderPath: String, cookie: String?, agent: String?): ScannedArea {
-        val media = QuarkDualLibraryScanner.scanPaths("Media", setOf(folderPath),
+        val media = QuarkDualLibraryScanner.scanPaths(if (folderPath.startsWith("/Library/")) "Library" else "Media", setOf(folderPath),
             emptySet(), cookie, agent)
         check(media.complete && !media.rootFid.isNullOrBlank()) { media.message }
         return media
@@ -262,9 +262,10 @@ internal object QuarkScrapeAssetUploader {
             !(if (staged) stageName else ordinary) ||
             mime !in setOf("application/xml", "image/jpeg", "image/png", "image/webp"))
             return ScrapeUploadResult(false, "刮削文件不符合限定格式")
-        if (!area.complete || area.name != "Media" || !folder.folder ||
+        if (!area.complete || area.name !in setOf("Media","Library") || area.name != folder.area || !folder.folder ||
             area.entries.count { it == folder } != 1 ||
-            !folder.path.startsWith(MediaDirectoryRules.MOVIES + "/") ||
+            !(folder.path.startsWith(MediaDirectoryRules.MOVIES + "/") ||
+                (!staged && folder.path.startsWith("/Library/") && MediaDirectoryRules.movieFolderName(folder.name))) ||
             area.entries.any { it.parentFid == folder.fid &&
                 it.name.equals(name, ignoreCase = true) })
             return ScrapeUploadResult(false, "目标作品目录不存在或已有同名资料")

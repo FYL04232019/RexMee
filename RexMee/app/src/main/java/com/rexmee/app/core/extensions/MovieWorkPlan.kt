@@ -18,7 +18,7 @@ internal fun DualScanResult.workInventory(): Inventory {
         rows.add(Entry(id,"",area.name,true))
         for (item in area.entries) {
             require(item.area == area.name && item.name.isNotBlank() && '/' !in item.name)
-            if (item.folder && item.parentFid == id && item.name in setOf("Movies","TV Shows"))
+            if (item.folder && item.parentFid == id && item.name.lowercase() in setOf("movie","movies","films","tv shows","tv show","shows","series"))
                 roots.add(item.fid)
             rows.add(Entry(item.fid,item.parentFid,item.name,item.folder,
                 if (item.folder) null else item.size))
@@ -26,7 +26,8 @@ internal fun DualScanResult.workInventory(): Inventory {
     }
     require(rows.distinctBy { it.id }.size == rows.size) { "跨库 FID 重复" }
     val inventory = Inventory(rows.toSet(),true,roots)
-    for (row in rows) if (row.parent.isNotEmpty()) require(inventory.one(row.parent).directory)
+    val folders = rows.filter { it.directory }.map { it.id }.toSet()
+    for (row in rows) if (row.parent.isNotEmpty()) require(row.parent in folders)
     return inventory
 }
 

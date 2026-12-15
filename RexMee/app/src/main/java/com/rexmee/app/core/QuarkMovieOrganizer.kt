@@ -116,6 +116,10 @@ object QuarkMovieOrganizer {
         return ScannedCloudItem("Library", id, parent, path, name, false, size)
     }
 
+    internal fun createOne(parent: String, name: String, cookie: String?, agent: String?) =
+        post(MKDIR, JSONObject().put("pdir_fid",parent).put("file_name",name)
+            .put("dir_path","").put("dir_init_lock",false), cookie,agent)
+
     internal fun renameOne(fid: String, name: String, cookie: String?, agent: String?) =
         post(RENAME, JSONObject().put("fid", fid).put("file_name", name), cookie, agent)
 

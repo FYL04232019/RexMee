@@ -16,7 +16,8 @@ internal object MediaScrapeExecution {
     fun complete(ctx: Context, item: MediaAutoItem, cookie: String?, agent: String?,
                  tmdbToken: String?, cancelled: () -> Boolean,
                  progress: (String) -> Unit, workPath: String,
-                 publicationAssets: PublicationAssets? = null): MediaScrapeOutcome {
+                 publicationAssets: PublicationAssets? = null,
+                 onlyMissing: String? = null): MediaScrapeOutcome {
         val missing = mutableListOf<String>()
         val assetResults = mutableListOf<String>()
         var writes = 0
@@ -34,7 +35,7 @@ internal object MediaScrapeExecution {
         fun snapshot(): ScannedArea {
             progress("核验云端目录：" + workPath)
             return QuarkDualLibraryScanner.scanPaths(
-                "Media", setOf(workPath), emptySet(), cookie, agent, cancelled)
+                item.source.area, setOf(workPath), emptySet(), cookie, agent, cancelled)
         }
 
         fun fail(reason: String): MediaScrapeOutcome {
@@ -46,6 +47,7 @@ internal object MediaScrapeExecution {
 
         for ((base, defaultUrl) in listOf("poster" to details.posterUrl,
                 "fanart" to details.backdropUrl)) {
+            if (onlyMissing != null && onlyMissing.substringBefore('.') != base) continue
             val label = if (base == "poster") "封面" else "背景图"
             val selectedUrl = if (base == "poster") item.selectedPosterUrl
                 else item.selectedBackdropUrl
@@ -71,6 +73,7 @@ internal object MediaScrapeExecution {
                         RegexOption.IGNORE_CASE))
             }
             if (existing.isNotEmpty()) {
+                if (onlyMissing != null) return fail("已有同名图片，请重新预览")
                 if (publicationAssets != null && chosenUrl != null) return fail("上架不替换已有图片：" + base)
                 if (chosenUrl == null) {
                     progress("跳过 " + base + "：已有图片，未选择替换")
@@ -98,6 +101,7 @@ internal object MediaScrapeExecution {
                 if (it == "jpeg") "jpg" else it
             }
             val target = base + "." + ext
+            if (onlyMissing != null && onlyMissing != target) return fail("图片格式发生变化")
             progress("下载 " + target + "：" + item.source.name)
             val content = try { MetadataCapabilityHost.downloadImage(url) } catch (e: Exception) {
                 missing.add(item.source.name + "：" + base +
@@ -123,6 +127,7 @@ internal object MediaScrapeExecution {
             progress("图片已核验：" + target)
         }
 
+        if (onlyMissing != null && onlyMissing != "movie.nfo") return MediaScrapeOutcome(writes,missing,null,assetResults)
         if (cancelled()) return fail("刮削已取消，NFO 尚未生成")
         progress("核验 movie.nfo：" + item.source.name)
         val media = snapshot()
