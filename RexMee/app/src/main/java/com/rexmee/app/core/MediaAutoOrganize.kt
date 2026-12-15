@@ -1,6 +1,7 @@
 package com.rexmee.app.core
 
 import android.content.Context
+import com.rexmee.app.core.extensions.MovieOwnership
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.MediaMovieBindingStore
 import com.rexmee.app.storage.MediaMovieMatch
@@ -90,7 +91,8 @@ internal object MediaAutoOrganize {
         cancelled: () -> Boolean,
         progress: (String) -> Unit,
         selectedResources: List<ScannedCloudItem>? = null,
-        filenameAnalysis: (String) -> FilenameAnalysis? = { null }
+        filenameAnalysis: (String) -> FilenameAnalysis? = { null },
+        sourceMovie: (ScannedCloudItem) -> MediaAutoItem? = { null }
     ): MediaAutoPreview {
         val publishing = media.name == "Library" && selectedResources?.size == 1 &&
             !selectedResources.single().folder
@@ -114,7 +116,7 @@ internal object MediaAutoOrganize {
             !file.folder && MediaDirectoryRules.video(file.name) &&
                 (selectedResources == null || selectedResources.any { picked ->
                     if (picked.folder)
-                        file.path.startsWith(picked.path + "/")
+                        file.parentFid == picked.fid && file.path.startsWith(picked.path + "/")
                     else file == picked
                 })
         }.sortedBy { it.path.lowercase(Locale.ROOT) }
@@ -140,6 +142,11 @@ internal object MediaAutoOrganize {
                 skipped.add(file.path + "：非安全单部电影，需人工处理")
                 continue
             }
+            val identified = sourceMovie(file)
+            if (identified != null) {
+                choices.add(identified)
+                continue
+            }
             // Companion inventory is descriptive, never a TMDB matching precondition.
             val bound: MediaMovieMatch? = bindings.read(file) ?: if (!publishing) null else
                 com.rexmee.app.storage.LibraryMovieBindingStore(ctx).read(file)?.let {
@@ -148,7 +155,11 @@ internal object MediaAutoOrganize {
                 }
             // Stale stored identity is reviewed again by the original TMDB selector.
             if (bound == null) {
-                val hints = filenameAnalysis(file.name)?.let(MediaAutoMovieQuery::fromPlugin)
+                val parsed = filenameAnalysis(file.name)?.let(MediaAutoMovieQuery::fromPlugin)
+                val hints = if (parsed == null || parsed.primaryTitle.contains("][")) {
+                    MovieOwnership.workTitle(media,file)?.let { filenameAnalysis(it + ".mkv") }
+                        ?.let(MediaAutoMovieQuery::fromPlugin) ?: parsed
+                } else parsed
                 val byId = LinkedHashMap<Int, DiscoveryTitle>()
                 if (hints != null && !tmdbToken.isNullOrBlank()) {
                     for (query in hints.queries) {

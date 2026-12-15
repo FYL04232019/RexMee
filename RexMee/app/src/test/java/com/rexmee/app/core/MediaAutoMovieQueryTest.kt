@@ -75,7 +75,7 @@ class MediaAutoMovieQueryTest {
     }
 
     @Test fun noFakeIdentityWhenPluginDoesNotFindAYear() {
-        assertNull(MediaAutoMovieQuery.fromPlugin(analyze("红海龟.La.tortue.rouge.1080p.mkv")))
+        assertEquals(0, MediaAutoMovieQuery.fromPlugin(analyze("红海龟.La.tortue.rouge.1080p.mkv"))!!.year)
     }
 
 }

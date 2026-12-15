@@ -6,7 +6,7 @@ import kotlin.math.roundToInt
 
 /** Candidate search terms supplied by a verified filename plugin. */
 data class AutoMovieSearchHints(
-    val year: Int,
+    val year: Int, // 0 is the existing TMDB search-only sentinel for absent year.
     val primaryTitle: String,
     val queries: List<String>,
     val sourceFilename: String
@@ -60,6 +60,7 @@ object MediaAutoMovieQuery {
         } ?: 0.0
         val year = movie.year.toIntOrNull()
         val yearPoints = when {
+            hints.year == 0 -> 0
             year == hints.year -> 24
             year != null && kotlin.math.abs(year - hints.year) == 1 -> 10
             else -> 0
@@ -76,7 +77,7 @@ object MediaAutoMovieQuery {
     }
 
     fun isExact(movie: DiscoveryTitle, hints: AutoMovieSearchHints): Boolean =
-        movie.year == hints.year.toString() &&
+        hints.year != 0 && movie.year == hints.year.toString() &&
             hints.queries.any { query ->
                 listOf(movie.title, movie.originalTitle).any { title ->
                     canonical(query).isNotBlank() && canonical(query) == canonical(title)
@@ -91,9 +92,9 @@ object MediaAutoMovieQuery {
             .take(32).toList()
 
     internal fun fromPlugin(analysis: FilenameAnalysis): AutoMovieSearchHints? {
-        val year = analysis.year?.takeIf { it in 1900..2099 } ?: return null
+        val year = analysis.year?.takeIf { it in 1900..2099 } ?: 0
         val queries = analysis.searchTitles.asSequence()
-            .filter { it.length in 2..180 && it.any(Char::isLetter) && it.none(Char::isISOControl) }
+            .filter { it.length in 1..180 && it.any(Char::isLetter) && it.none(Char::isISOControl) }
             .distinctBy { it.lowercase(Locale.ROOT) }
             .take(4)
             .toList()

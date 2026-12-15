@@ -28,6 +28,8 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class LibraryPublicationUiTest {
+    private val sample = "[酷漫字幕组][黑亚当][Black.Adam][WEB][1080P][DDP5.1 Atmos][特效中英字幕][HEVC-10bit][MKV][V2].mkv"
+    private val reads = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val raw = "download_007.mkv"
     private val folder = "Arrival (2016) {tmdb-329865}"
     private val finalName = "$folder.mkv"
@@ -45,6 +47,7 @@ class LibraryPublicationUiTest {
         "markers":{"preserve":"[保全] ","restrict":"[受限] ","inherit":true,"precedence":["restrict","preserve"],"guard":["source","destination"],"rename":"drive.file.rename"},
         "steps":["verifySourceAndDestination","moveFile","verifyMove","recordPublished"]}""", "test")
     private val reader: (String, Int, String?, String?) -> QuarkDrivePage = { id, _, _, _ ->
+        reads.add(id)
         val rows = files.filter { it.parentFid == id }
         QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ, rows, rows.size)
     }
@@ -375,6 +378,7 @@ class LibraryPublicationUiTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
         val raw = when (mode) {
+            "adam","adamNfo" -> sample
             "protected" -> "[保全] " + this.raw
             "inherited" -> "[保全] " + "大话西游之月光宝盒".repeat(12) + ".mkv"
             else -> this.raw
@@ -504,8 +508,33 @@ class LibraryPublicationUiTest {
             every { QuarkNfoReader.read(any(),any(),any()) } returns
                 "<movie><tmdbid>329865</tmdbid></movie>".toByteArray()
         }
+        val adam = mode == "adam" || mode == "adamNfo"
+        if (adam) {
+            files[filmIndex] = files[filmIndex].copy(parentFid = "work")
+            files.add(QuarkDriveEntry("work","黑亚当",true,null,null,"media"))
+            files.add(QuarkDriveEntry("sup","SUP",true,null,null,"work"))
+            val sub = sample.substringBeforeLast('.') + ".zh.srt"
+            for (name in listOf("字幕组招募.jpg","unknown.jpg","poster.jpg",sub))
+                files.add(QuarkDriveEntry(name,name,false,10L,null,"work"))
+            files.add(QuarkDriveEntry("foreign",sub,false,10L,null,"sup"))
+            if (mode == "adamNfo") {
+                files.add(QuarkDriveEntry("n","movie.nfo",false,40L,null,"work"))
+                mockkObject(QuarkNfoReader)
+                every { QuarkNfoReader.read(any(),any(),any()) } returns
+                    "<movie><tmdbid>329865</tmdbid></movie>".toByteArray()
+            }
+            every { MetadataCapabilityHost.searchMovie(any(),any()) } returns listOf(
+                DiscoveryTitle(11,"黑亚当","Black Adam","","2022",null,null,"movie"),
+                DiscoveryTitle(12,"黑亚当","Black Adam","","1999",null,null,"movie"))
+        }
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(false),
-            readFolder = reader, onSuggestFilename = { error("manual search") },
+            readFolder = reader, onSuggestFilename = { name ->
+                if (!adam) error("manual search")
+                val profile = java.util.zip.ZipFile("../../plugins/metadata/MediaIntelligence.rxp").use { zip ->
+                    zip.getInputStream(zip.getEntry("rules/filename.json")).bufferedReader().use { it.readText() }
+                }
+                ExtensionMediaEngine.run(name,profile,"org.rexmee.media-intelligence","1.5.0",ExtensionMediaEngine.SUGGEST)
+            },
             onCheckConflicts = conflicts, mediaOrganizer = organizer)
         activity.setContentView(panel.view)
         fun option(title: String) = contents().filterIsInstance<TextView>().single { it.text.toString() == title }
@@ -617,6 +646,33 @@ class LibraryPublicationUiTest {
         }
         fun visibleText(value: String) = panel.view.tree().filterIsInstance<TextView>()
             .any { it.isShown && it.text.toString() == value }
+        if (adam) {
+            panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+            fun circleAdam() = panel.view.tree().find { it.contentDescription == "选择资源：黑亚当" }
+            await { circleAdam() != null && !panel.isRunning() }
+            circleAdam()!!.performClick()
+            panel.selectedActions().single { it.label == "整理" }.run()
+            await { "确认" in labels() }
+            if (mode == "adam") {
+                verify { MetadataCapabilityHost.searchMovie(MovieIdentity("黑亚当",0),"fixture") }
+                verify { MetadataCapabilityHost.searchMovie(MovieIdentity("Black Adam",0),"fixture") }
+                assertTrue("请选择 TMDB 作品" in labels())
+                assertTrue(labels().containsAll(listOf("2022 · TMDB #11","1999 · TMDB #12")))
+                button().performClick()
+                assertTrue(dialog().isShowing)
+            } else verify(exactly = 0) { MetadataCapabilityHost.searchMovie(any(),any()) }
+            val checks = contents().filterIsInstance<android.widget.CheckBox>()
+            assertEquals(1,checks.count { it.text.contains(".zh.srt") && it.isChecked })
+            assertTrue(checks.single { it.text.contains("poster.jpg") }.isChecked)
+            for (name in listOf("字幕组招募.jpg","unknown.jpg"))
+                assertTrue(checks.single { it.text.contains(name) }.let { !it.isChecked && !it.isEnabled })
+            assertFalse("sup" in reads)
+            option("取消").performClick()
+            assertTrue(writes.isEmpty())
+            assertEquals("work",files.single { it.fid == "film" }.parentFid)
+            panel.dispose()
+            return
+        }
         if (mode in setOf("media","batch","return","scrape")) {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
             fun select(name: String): View {
@@ -760,6 +816,8 @@ class LibraryPublicationUiTest {
         }
         panel.dispose()
     }
+    @Test fun yearlessFolderReview() = exercise(true,false,"adam")
+    @Test fun folderUsesCloudNfo() = exercise(true,false,"adamNfo")
     @Test fun liveReturnWithoutPublicationHistory() = exercise(true,false,"return")
     @Test fun scrapeOnlySuppliesMissing() = exercise(true,false,"scrape")
     @Test fun batchFromOverflow() = exercise(false, true, "batch")

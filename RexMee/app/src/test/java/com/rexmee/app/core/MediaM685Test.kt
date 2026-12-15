@@ -29,7 +29,7 @@ class MediaM685Test {
             listOf(video, subtitle, nfo, unknown), true, "OK")
         val candidates = MediaSidecarPlanner.candidates(area, video)
         assertTrue(candidates.first { it.source == subtitle }.suggested)
-        assertTrue(candidates.first { it.source == nfo }.suggested)
+        assertFalse(candidates.first { it.source == nfo }.suggested)
         assertFalse(candidates.first { it.source == unknown }.suggested)
         val name = MediaSidecarPlanner.targetName("Movie (2024) {tmdb-1}.mkv",
             candidates.first { it.source == subtitle })

@@ -81,6 +81,21 @@ class WorkTransferTest {
         val scrape=organize.copy(action=Action.SCRAPE,missing=setOf("fanart.jpg"))
         assertEquals(Kind.SUPPLY,plan(raw,scrape).steps.single().kind)
     }
+    @Test fun onlyDirectOwnedFilesLeaveMixedFolder() {
+        fun row(name: String) = com.rexmee.app.core.ScannedCloudItem(
+            "Media",name,"w","/Media/黑亚当/$name",name,false,42L)
+        val video = row("[黑亚当][Black.Adam].mkv")
+        val subtitle = row("[黑亚当][Black.Adam].zh.srt")
+        val retained = listOf(row("SUP").copy(folder=true,size=null),row("字幕组招募.jpg"),
+            row("unrelated.srt"),row("unknown.jpg"),row("other.nfo"))
+        val bundle = MovieOwnership.classify(video,retained + listOf(video,subtitle,row("poster.jpg")),
+            "New.mkv",12,"黑亚当",false,emptyMap())
+        assertEquals(retained,bundle.retained)
+        assertEquals("New.zh.srt",bundle.names[subtitle.fid])
+        assertTrue("poster.jpg" in bundle.names)
+        assertNull(MovieOwnership.subtitleSuffix(video,subtitle.copy(parentFid="sup")))
+    }
+
     @Test fun sourceIdentityAndCompanions() {
         fun id(xml: String) = SourceNfo.tmdb(xml.toByteArray(), true)
         assertEquals(12,id("""<movie><uniqueid type="tmdb">12</uniqueid></movie>"""))
