@@ -45,8 +45,6 @@ android {
     compileSdk = 35
     testOptions.unitTests.isIncludeAndroidResources = true
     testOptions.unitTests.all {
-        // Robolectric resolves its SDK jars in the test worker, outside Gradle's repositories.
-        it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
         it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
     defaultConfig {
@@ -69,6 +67,24 @@ android {
     }
 }
 
+// Resolve each SDK once via Gradle's Maven Central cache, before starting test workers.
+// Keep these coordinates aligned with Robolectric 4.14.1 DefaultSdkProvider:
+// API 34 is used by the UI fixtures; API 35 supplies compile-time resources.
+val robolectricSdkVersions = listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7")
+val robolectricSdkArtifacts = robolectricSdkVersions.mapIndexed { index, version ->
+    configurations.create("robolectricSdkJar${index + 34}") {
+        isCanBeResolved = true
+        isCanBeConsumed = false
+        isTransitive = false
+        dependencies.add(project.dependencies.create("org.robolectric:android-all-instrumented:$version@jar"))
+    }
+}
+val robolectricSdkDirectory = layout.buildDirectory.dir("robolectric-sdk")
+val prepareRobolectricSdk by tasks.registering(Sync::class) {
+    from(robolectricSdkArtifacts)
+    into(robolectricSdkDirectory)
+}
+
 // M2 uses Android WebView; no feed/WebDAV HTTP client dependency.
 
 dependencies {
@@ -86,6 +102,8 @@ dependencies {
 
 // Retain only the discovery layout measurements in the unit test console.
 tasks.withType<Test>().configureEach {
+    dependsOn(prepareRobolectricSdk)
+    systemProperty("robolectric.dependency.dir", robolectricSdkDirectory.get().asFile.absolutePath)
     addTestOutputListener(TestOutputListener { _, event ->
         if (event.message.startsWith("DiscoveryLayout ")) logger.lifecycle(event.message.trim())
     })
