@@ -82,7 +82,8 @@ internal class MediaOrganizerProvider(
         } finally { dispatcher.cancel(organizer) }
     }
 
-    fun <T> work(cookie: String?, agent: String?, cancelled: () -> Boolean,
+    fun <T> work(file: ScannedCloudItem, action: WorkTransfer.Action, approvedFolder: String?,
+                 cookie: String?, agent: String?, cancelled: () -> Boolean,
                  conflicts: PublicationConflicts, run: (WorkSession) -> T): T =
         withMovieRules { rules, organizer, driver ->
             val permissions = mapOf("drive.folder.move" to HostPermission.DRIVE_FOLDER_MOVE,
@@ -105,8 +106,7 @@ internal class MediaOrganizerProvider(
             try {
                 val scan = {
                     authorize("drive.folder.list")
-                    QuarkDualLibraryScanner.scanSelected(ScanScope.BOTH,cookie,agent,
-                        { false },{},readFolder)
+                    readMovieScope(file,action,approvedFolder,cookie,agent,readFolder) { false }
                 }
                 check(!cancelled())
                 run(WorkSession(rules,organizer.epoch,driver.epoch,cookie,agent,scan,conflicts,::authorize))

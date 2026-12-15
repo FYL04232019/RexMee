@@ -52,6 +52,8 @@ internal object MovieOwnership {
                 names[row.fid] = normalized + row.name.drop(stem.length)
             }
         }
-        return Bundle(names, slots, siblings.filterNot { it.fid in names }, dedicated)
+        val retained = siblings.filterNot { it.fid in names }
+        val exclusive = unique && retained.isEmpty() && folderIds.isEmpty()
+        return Bundle(names, slots, retained, dedicated || exclusive)
     }
 }

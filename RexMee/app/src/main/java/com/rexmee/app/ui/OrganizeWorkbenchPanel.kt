@@ -1689,7 +1689,7 @@ internal class OrganizeWorkbenchPanel(
             var cloudId: Int? = null
             var outcome: WorkTransfer.Result? = null
             val result = runCatching {
-                mediaOrganizer.work(cookie,agent,{ batchCancel || disposed },onCheckConflicts) { session ->
+                mediaOrganizer.work(file,action,item?.approvedNaming?.folder,cookie,agent,{ batchCancel || disposed },onCheckConflicts) { session ->
                     if (approved == null) session.review(file,action,item).also { cloudId = session.recognizedId }
                     else {
                         outcome = session.execute(ctx,approved) { batchCancel || disposed }

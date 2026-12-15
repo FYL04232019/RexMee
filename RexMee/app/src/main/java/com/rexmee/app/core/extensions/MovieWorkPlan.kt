@@ -6,19 +6,21 @@ import com.rexmee.app.core.extensions.WorkTransfer.Entry
 import com.rexmee.app.core.extensions.WorkTransfer.Inventory
 import com.rexmee.app.core.extensions.WorkTransfer.Review
 
+private val workCategoryNames = setOf("movie","movies","films","tv shows","tv show","shows","series")
+
 /** Never infer a parent from the on-screen page or a local publication record. */
 internal fun DualScanResult.workInventory(): Inventory {
-    require(jointlyScanned) { "需要同时核实两库" }
+    require(jointlyScanned || operationScoped) { "需要同时核实两库" }
     val roots = mutableSetOf<String>()
     val rows = mutableListOf<Entry>()
     for (area in listOf(library,media)) {
-        require(area.complete && area.recursive) { "未读全" + area.name + "：" + area.message }
+        require(area.complete && (area.recursive || operationScoped && ("/"+area.name) in area.listedPaths)) { "未读全" + area.name + "：" + area.message }
         val id = requireNotNull(area.rootFid)
         roots.add(id)
         rows.add(Entry(id,"",area.name,true))
         for (item in area.entries) {
             require(item.area == area.name && item.name.isNotBlank() && '/' !in item.name)
-            if (item.folder && item.parentFid == id && item.name.lowercase() in setOf("movie","movies","films","tv shows","tv show","shows","series"))
+            if (item.folder && item.parentFid == id && item.name.lowercase() in workCategoryNames)
                 roots.add(item.fid)
             rows.add(Entry(item.fid,item.parentFid,item.name,item.folder,
                 if (item.folder) null else item.size))
@@ -49,6 +51,34 @@ internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: Scan
         else -> null
     }
     val missing = bundle.missing.map { if (it == "movie.nfo") it else "$it.jpg" }.toSet()
+    if (target != null) require(state.children(target).none {
+        it.directory && it.name.contains("{tmdb-$workId}",ignoreCase=true)
+    }) { "目标已有相同作品 ID，不能自动合并版本" }
     return WorkTransfer.preview(state,Review(action,video.fid,folderName,bundle.names,missing,
         target,bundle.dedicated),::guardPath)
+}
+
+/** List both ends before and after rename or transfer, including every ancestor. */
+internal fun readMovieScope(file: ScannedCloudItem, action: Action, approvedFolder: String?,
+    cookie: String?, agent: String?, reader: (String,Int,String?,String?) -> QuarkDrivePage,
+    cancelled: () -> Boolean): DualScanResult {
+    if (MediaDirectoryRules.episode(file.name) != null)
+        return QuarkDualLibraryScanner.scanSelected(ScanScope.BOTH,cookie,agent,cancelled,{},reader)
+    val source = MediaDirectoryRules.parentPath(file.path)
+    val name = approvedFolder ?: source.substringAfterLast('/')
+    require(name.isNotBlank() && '/' !in name)
+    val root = source == "/" + file.area || (source.count { it == '/' } == 2 &&
+        source.substringAfterLast('/').lowercase() in workCategoryNames)
+    val staging = if (root) source else MediaDirectoryRules.parentPath(source)
+    val paths = mutableSetOf(source,staging,"$staging/$name")
+    when (action) {
+        Action.PUBLISH -> paths.add(MediaDirectoryRules.MOVIES + "/" + name)
+        Action.RETURN -> paths.add("/Library/$name")
+        else -> Unit
+    }
+    fun read(area: String) = QuarkDualLibraryScanner.scanPaths(area,setOf("/$area"),
+        paths.filter { it.startsWith("/$area/") }.toSet(),cookie,agent,cancelled,reader)
+    val library = read("Library")
+    val media = read("Media")
+    return DualScanResult(library,media,operationScoped=library.complete && media.complete)
 }

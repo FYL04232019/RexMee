@@ -380,11 +380,14 @@ class LibraryPublicationUiTest {
         val resume = java.util.concurrent.Semaphore(0)
         val organizer = mockk<MediaOrganizerProvider>()
         val signedRules = MediaOrganizerRules.parse("""{"schemaVersion":3,"sourceArea":"Library","targetArea":"Media","driveProvider":"quark","extensions":["avi","m2ts","m4v","mkv","mov","mp4","mpeg","mpg","mts","ts","webm","wmv"],"destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},"steps":["verifySourceAndDestination","moveFile","verifyMove","recordPublished"],"markers":{"preserve":"[保全] ","restrict":"[受限] ","inherit":true,"precedence":["restrict","preserve"],"guard":["source","destination"],"rename":"drive.file.rename"},"work":{"actions":["organize","scrape","publish","return"],"identity":["sourceNfo","tmdbId","review"],"placement":["reuseDedicated","stageSibling","stageUnderRoot"],"steps":["verifyInventory","collectOwned","renameReviewed","supplyMissing","moveFolder","verifyBoth"],"scrape":["supplyMissing"],"unknown":"retain","overwrite":false,"delete":false}}""", "test")
-        every { organizer.work<Any?>(any(),any(),any(),any(),any()) } answers {
+        every { organizer.work<Any?>(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+            val file = firstArg<ScannedCloudItem>()
+            val action = secondArg<WorkTransfer.Action>()
+            val targetFolder = args[2] as String?
             val session = WorkSession(signedRules,1L,1L,"fixture","fixture",
-                { QuarkDualLibraryScanner.scanSelected(ScanScope.BOTH,"fixture","fixture",{false},{},reader) },
+                { readMovieScope(file,action,targetFolder,"fixture","fixture",reader){ false } },
                 conflicts, { })
-            arg<(WorkSession) -> Any?>(4)(session)
+            arg<(WorkSession) -> Any?>(7)(session)
         }
         every { organizer.identifiedMovie(any(),any(),any(),any()) } answers {
             MediaAutoPreview(listOf(MediaAutoItem(secondArg(),"Arrival",2016,movie.id,null,"Arrival")),
@@ -558,9 +561,9 @@ class LibraryPublicationUiTest {
             (select("Movies").parent as View).performClick()
             (select(folder).parent as View).performClick()
             if (mode == "return" || mode == "scrape") {
-                val row = select(finalName).parent as View
-                assertTrue(row.performLongClick())
-                (option(if (mode == "return") "下架" else "刮削").parent as View).performClick()
+                select(finalName).performClick()
+                val label = if (mode == "return") "下架" else "刮削"
+                panel.selectedActions().single { it.label == label }.run()
                 await { (if (mode == "return") "作品目录审核" else "确认补全/洗版") in labels() }
                 assertTrue(writes.isEmpty())
                 button().performClick()
