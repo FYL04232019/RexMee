@@ -86,7 +86,7 @@ class HostCapabilityAcceptanceU3dTest {
             val porco = adapter.plan(
                 "[x265 高码]红猪.1992.H265.1080P.国粤日英韩五语.中日特效字幕" + promotion + ".mp4",
                 "红猪", 1992, 11621, catalog)
-            assertEquals("红猪 (1992) {tmdb-11621} - H265.1080P.mp4",
+            assertEquals("红猪 (1992) {tmdb-11621} - 1080P.H265.mp4",
                 porco.filename)
             val yamadaSource =
                 "[x265 高码]我的邻居山田君.1999.BluRay.1080P.H265.10bit.国日双语.中日特效字幕"
@@ -97,8 +97,23 @@ class HostCapabilityAcceptanceU3dTest {
             val mixed = adapter.plan(
                 "CD1.红猪.1992.1080p.H265.DDP5.1.Extended Cut.CHS.『珍藏版』" + promotion + ".mkv",
                 "红猪", 1992, 11621, catalog)
-            assertEquals("红猪 (1992) {tmdb-11621} {edition-Extended Cut} - 1080p.H265.DDP5.1.CD1.mkv",
+            assertEquals("红猪 (1992) {tmdb-11621} - 1080P.H265.DDP5.1.mkv",
                 mixed.filename)
+            fun checkName(raw: String, title: String, year: Int, id: Int, expected: String) {
+                val result = adapter.plan(raw, title, year, id, catalog)
+                assertEquals("$title ($year) {tmdb-$id}", result.folder)
+                assertEquals(expected, result.filename)
+                assertEquals(result.filename, adapter.plan(result.filename, title, year, id, catalog).filename)
+            }
+            val asura = "阿修罗 (2016) {tmdb-408620}"
+            checkName("$asura - 1080p.BluRay.DTS.x265-10bit-HDS.mkv", "阿修罗", 2016, 408620,
+                "$asura - BluRay.1080P.x265.10bit.DTS.mkv")
+            checkName("[WEB-DL][HEVC][HDR10][DDP5.1][PROPER][REPACK][V2].mkv", "Film", 2024, 99,
+                "Film (2024) {tmdb-99} - WEB-DL.H265.HDR10.DDP5.1.mkv")
+            checkName("The.Web.1080P.{tmdb-265}.V2.HDS.mkv", "The Web 1080P", 2024, 265,
+                "The Web 1080P (2024) {tmdb-265}.mkv")
+            checkName("Movie.2020.WEBster.NotHDR.1080Plus.mkv", "Movie", 2020, 1080,
+                "Movie (2020) {tmdb-1080}.mkv")
             val packageHash = requireNotNull(approved.packageHash)
             assertTrue(adapter.isCurrentPlan(packageHash))
             store.setEnabled(installed.manifest.id, false)

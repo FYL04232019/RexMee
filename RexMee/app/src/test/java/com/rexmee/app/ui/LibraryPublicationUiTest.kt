@@ -379,10 +379,13 @@ class LibraryPublicationUiTest {
         val ctx = activity.applicationContext
         val raw = when (mode) {
             "adam","adamNfo" -> sample
+            "publishVersion" -> "Arrival.DDP5.1.Atmos.HEVC.WEB.1080p.HDS.mkv"
             "protected" -> "[保全] " + this.raw
             "inherited" -> "[保全] " + "大话西游之月光宝盒".repeat(12) + ".mkv"
             else -> this.raw
         }
+        val finalName = if (mode == "publishVersion")
+            "$folder - WEB.1080P.H265.DDP5.1-Atmos.mkv" else this.finalName
         val source = this.source.copy(name = raw, path = "/Library/$raw")
         val filmIndex = files.indexOfFirst { it.fid == "film" }
         files[filmIndex] = files[filmIndex].copy(name = raw)
@@ -414,6 +417,18 @@ class LibraryPublicationUiTest {
         every { MediaScrapeNaming.propose(raw, "Arrival", 2016, movie.id) } returns
             ScrapeReadyMovieName(folder, finalName, null, movie.id, raw, packageHash = "fixture")
         every { MediaScrapeNaming.requireCurrent(any()) } just Runs
+        if (mode == "adam" || mode == "publishVersion") {
+            val store = com.rexmee.app.storage.ExtensionPackageStore(java.io.File(ctx.cacheDir, "naming-$mode"))
+            val preview = java.io.File("../../plugins/metadata/MediaIntelligence.rxp").inputStream().use { store.preview(it) }
+            val plugin = store.install(preview, approvePublisher = true)
+            store.setEnabled(plugin.manifest.id, true)
+            every { MediaScrapeNaming.propose(any(), any(), any(), any()) } answers {
+                store.runMovieNaming(plugin.manifest.id, firstArg(), secondArg(), thirdArg(), arg(3))
+            }
+            every { MediaScrapeNaming.requireCurrent(any()) } answers {
+                check(firstArg<ScrapeReadyMovieName>().packageHash == plugin.packageHash)
+            }
+        }
         every { QuarkDriveBrowser.listFolder(any(), any(), any(), any()) } answers {
             reader(firstArg(), 1, null, null)
         }
@@ -524,7 +539,7 @@ class LibraryPublicationUiTest {
                     "<movie><tmdbid>329865</tmdbid></movie>".toByteArray()
             }
             every { MetadataCapabilityHost.searchMovie(any(),any()) } returns listOf(
-                DiscoveryTitle(11,"黑亚当","Black Adam","","2022",null,null,"movie"),
+                DiscoveryTitle(436270,"黑亚当","黑亚当","","2022",null,null,"movie"),
                 DiscoveryTitle(12,"黑亚当","Black Adam","","1999",null,null,"movie"))
         }
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(false),
@@ -533,7 +548,7 @@ class LibraryPublicationUiTest {
                 val profile = java.util.zip.ZipFile("../../plugins/metadata/MediaIntelligence.rxp").use { zip ->
                     zip.getInputStream(zip.getEntry("rules/filename.json")).bufferedReader().use { it.readText() }
                 }
-                ExtensionMediaEngine.run(name,profile,"org.rexmee.media-intelligence","1.5.0",ExtensionMediaEngine.SUGGEST)
+                ExtensionMediaEngine.run(name,profile,"org.rexmee.media-intelligence","1.6.0",ExtensionMediaEngine.SUGGEST)
             },
             onCheckConflicts = conflicts, mediaOrganizer = organizer)
         activity.setContentView(panel.view)
@@ -657,7 +672,7 @@ class LibraryPublicationUiTest {
                 verify { MetadataCapabilityHost.searchMovie(MovieIdentity("黑亚当",0),"fixture") }
                 verify { MetadataCapabilityHost.searchMovie(MovieIdentity("Black Adam",0),"fixture") }
                 assertTrue("请选择 TMDB 作品" in labels())
-                assertTrue(labels().containsAll(listOf("2022 · TMDB #11","1999 · TMDB #12")))
+                assertTrue(labels().containsAll(listOf("2022 · TMDB #436270","1999 · TMDB #12")))
                 button().performClick()
                 assertTrue(dialog().isShowing)
             } else verify(exactly = 0) { MetadataCapabilityHost.searchMovie(any(),any()) }
@@ -667,7 +682,14 @@ class LibraryPublicationUiTest {
             for (name in listOf("字幕组招募.jpg","unknown.jpg"))
                 assertTrue(checks.single { it.text.contains(name) }.let { !it.isChecked && !it.isEnabled })
             assertFalse("sup" in reads)
-            option("取消").performClick()
+            if (mode == "adam") {
+                ((option("2022 · TMDB #436270").parent as View).parent as View).performClick()
+                button().performClick()
+                await { "确认执行" in labels() }
+                assertTrue("黑亚当 (2022) {tmdb-436270} - WEB.1080P.H265.10bit.DDP5.1-Atmos.mkv" in labels())
+                assertTrue(writes.isEmpty())
+                dialog().cancel()
+            } else option("取消").performClick()
             assertTrue(writes.isEmpty())
             assertEquals("work",files.single { it.fid == "film" }.parentFid)
             panel.dispose()
@@ -816,6 +838,7 @@ class LibraryPublicationUiTest {
         }
         panel.dispose()
     }
+    @Test fun publishWithSignedVersion() = exercise(true,true,"publishVersion")
     @Test fun yearlessFolderReview() = exercise(true,false,"adam")
     @Test fun folderUsesCloudNfo() = exercise(true,false,"adamNfo")
     @Test fun liveReturnWithoutPublicationHistory() = exercise(true,false,"return")

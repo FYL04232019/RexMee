@@ -85,21 +85,84 @@ internal object MovieNamingRuleEngine {
         }
     }
 
+    /** Match literal aliases at declared boundaries. Consume longest matches once,
+     * then render in profile order. No unmatched source text enters the output. */
+    private fun orderedPlan(policy: JSONObject, stem: String, title: String, folder: String,
+                            ext: String, source: String, id: Int, ids: Regex): ScrapeReadyMovieName {
+        val fields = policy.getJSONArray("orderedFields")
+        val boundaries = policy.getString("tokenSeparators")
+        require(fields.length() in 1..16 && boundaries.length in 1..64)
+        val notes = mutableListOf<String>()
+        if (ids.findAll(stem).any { it.groupValues.drop(1).firstOrNull { v -> v.isNotBlank() }?.toIntOrNull() != id })
+            notes.add("原文件名包含不同的 TMDB ID；以人工确认的身份为准，请核对")
+        val input = ids.replace(stem, " ")
+        val blocked = BooleanArray(input.length)
+        fun boundary(i: Int) = i !in input.indices || input[i] in boundaries
+        val words = title.split(Regex("[ ._-]+")).filter { it.isNotBlank() }
+        if (words.isNotEmpty()) {
+            val identity = Regex(words.joinToString("[ ._-]+") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
+            identity.findAll(input).firstOrNull { boundary(it.range.first - 1) && boundary(it.range.last + 1) }
+                ?.range?.forEach { blocked[it] = true }
+        }
+        data class Token(val group: Int, val rank: Int, val canonical: String)
+        val aliases = mutableMapOf<String, Token>()
+        var longest = 0
+        for (i in 0 until fields.length()) {
+            val values = fields.getJSONObject(i).getJSONArray("values")
+            require(values.length() in 1..256)
+            for (j in 0 until values.length()) {
+                val row = values.getJSONArray(j)
+                require(row.length() in 1..64)
+                val token = Token(i, j, row.getString(0))
+                for (k in 0 until row.length()) {
+                    val alias = row.getString(k)
+                    require(alias.length in 1..48 && aliases.size < 4096)
+                    aliases.putIfAbsent(alias.lowercase(Locale.ROOT), token)
+                    longest = maxOf(longest, alias.length)
+                }
+            }
+        }
+        val hits = List(fields.length()) { linkedMapOf<String, Token>() }
+        var start = 0
+        while (start < input.length) {
+            if (!blocked[start] && boundary(start - 1) && !boundary(start)) {
+                for (end in minOf(input.length, start + longest) downTo start + 1) {
+                    if (!boundary(end)) continue
+                    val token = aliases[input.substring(start, end).lowercase(Locale.ROOT)] ?: continue
+                    if ((start until end).any { blocked[it] }) continue
+                    hits[token.group].putIfAbsent(token.canonical, token)
+                    start = end - 1
+                    break
+                }
+            }
+            start++
+        }
+        val review = mutableListOf<MovieNamingReviewParameter>()
+        for (i in hits.indices) {
+            val spec = fields.getJSONObject(i)
+            val items = hits[i].values
+            val selected = if (spec.optBoolean("firstOnly")) listOfNotNull(items.minByOrNull { it.rank }) else items
+            for (item in selected) {
+                val previous = review.lastOrNull()
+                if (previous != null && spec.optString("joinPrevious") == previous.field) {
+                    review[review.lastIndex] = previous.copy(value = previous.value + spec.getString("separator") + item.canonical)
+                } else review.add(MovieNamingReviewParameter(spec.getString("field"), item.canonical))
+            }
+        }
+        val version = review.joinToString(policy.getString("fieldSeparator")) { it.value }
+        val filename = folder + (if (version.isEmpty()) "" else policy.getString("suffixPrefix") + version) + "." + ext
+        require(filename.length <= 240) { "文件名超过 240 字符，请人工调整" }
+        require(filename.none { it.isISOControl() || it in "<>:\"/\\|?*" })
+        return ScrapeReadyMovieName(folder, filename, version.ifEmpty { null }, id, source, notes,
+            reviewParameters = review)
+    }
+
     fun plan(rules: String, sourceName: String, tmdbTitle: String,
              year: Int, tmdbId: Int): ScrapeReadyMovieName {
         require(rules.length <= 256 * 1024)
         val profile = JSONObject(rules)
         val policy = profile.getJSONObject("movieNaming")
-        val releaseParameters = policy.optString("releaseParameterPattern")
-            .takeIf { it.isNotEmpty() }
-            ?.let { pattern(it, maxLength = 1024) }
-        val yearToken = pattern(policy.getString("yearPattern"))
         val idPattern = pattern(policy.getString("idPattern"), RegexOption.IGNORE_CASE)
-        val editionId = pattern(policy.getString("editionIdPattern"), RegexOption.IGNORE_CASE)
-        val editions = pattern(policy.getString("editionPattern"))
-        val preserve = policy.getJSONArray("preserveTokens")
-        require(preserve.length() <= 8)
-        val preserveTokens = (0 until preserve.length()).map { pattern(preserve.getString(it)) }
         val suffixPrefix = policy.getString("suffixPrefix")
         require(suffixPrefix.length in 1..12 && suffixPrefix.none { it.isISOControl() })
         require(year in 1900..2099 && tmdbId > 0) { "缺少已经确认的 TMDB 作品身份" }
@@ -110,6 +173,18 @@ internal object MovieNamingRuleEngine {
             mapOf("title" to title, "year" to year.toString(), "id" to tmdbId.toString()))
         require(folder.length <= 190) { "作品名称超过网盘允许长度，请人工选择短标题" }
         val sourceStem = sourceName.substringBeforeLast('.', sourceName)
+        if (policy.has("orderedFields"))
+            return orderedPlan(policy, sourceStem, title, folder, ext, sourceName, tmdbId, idPattern)
+
+        val releaseParameters = policy.optString("releaseParameterPattern")
+            .takeIf { it.isNotEmpty() }
+            ?.let { pattern(it, maxLength = 1024) }
+        val yearToken = pattern(policy.getString("yearPattern"))
+        val editionId = pattern(policy.getString("editionIdPattern"), RegexOption.IGNORE_CASE)
+        val editions = pattern(policy.getString("editionPattern"))
+        val preserve = policy.getJSONArray("preserveTokens")
+        require(preserve.length() <= 8)
+        val preserveTokens = (0 until preserve.length()).map { pattern(preserve.getString(it)) }
         // Older signed profiles have no cleanup rule. Apply a declared rule only at the end.
         val trailingNoise = policy.optString("trailingNoisePattern")
             .takeIf { it.isNotEmpty() }

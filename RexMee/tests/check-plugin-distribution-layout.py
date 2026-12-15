@@ -14,7 +14,7 @@ expected = {
     "sites/HMXZ.rxp": ("hmxz", None),
     "drives/Quark.rxp": (None, None),
     "metadata/TMDB.rxp": ("org.rexmee.tmdb", None),
-    "metadata/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.5.0"),
+    "metadata/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.6.0"),
     "metadata/MediaCleanup.rxp": ("org.rexmee.media-cleanup", "1.0.0"),
     "metadata/MediaOrganizer.rxp": ("org.rexmee.media-organizer", "1.2.0"),
     "metadata/OrganizeConflictCheck.rxp": ("org.rexmee.organize-conflict-check", "1.0.0"),
