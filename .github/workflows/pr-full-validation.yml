@@ -110,3 +110,17 @@ jobs:
           set -euo pipefail
           cd "$PROJECT_DIR"
           bash -euo pipefail "$RUNNER_TEMP/rexmee-pr-android-body.sh"
+
+      - name: Verify the Robolectric SDK seed
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        run: python3 RexMee/gradle/robolectric-sdk-cache.py verify RexMee/app/build/robolectric-sdk
+
+      - name: Save verified Robolectric SDK seed
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: rexmee-robolectric-sdk-seed
+          path: RexMee/app/build/robolectric-sdk/*.jar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
