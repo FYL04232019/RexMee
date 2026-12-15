@@ -15,14 +15,10 @@ assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", signing).group(1)
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', signing)
 assert 'applicationId = "com.rexmee.app"' in signing
 assert '网盘不允许读取此文件' not in resolver
-assert '业务码' in resolver
-assert 'HTTP $status' in resolver
-assert 'providerErrorCode' in resolver
+assert "providerErrorCode" not in resolver and "signedUrl" not in resolver
 assert 'LibraryCareBlocked' in browser
 assert '上架状态待核对' in browser
 assert 'LibraryResourcePolicy.inspect(activity.applicationContext, item)' in browser
-assert 'httpFailuresExposeSafeStatusWithoutClaimingTheFileIsBlocked' in tests
-assert 'providerBusinessCodeIsReportedWithoutDisplayingOpaqueServerText' in tests
 assert "openConnection" not in resolver
 assert "onInspectMedia" not in workbench
 assert "runCloudMediaInspector" not in main

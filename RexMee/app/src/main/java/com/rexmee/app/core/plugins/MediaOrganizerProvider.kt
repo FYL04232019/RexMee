@@ -90,7 +90,6 @@ internal class MediaOrganizerProvider(
                 "drive.folder.rename" to HostPermission.DRIVE_FOLDER_RENAME,
                 "drive.folder.create" to HostPermission.DRIVE_FOLDER_CREATE,
                 "drive.sidecar.write" to HostPermission.DRIVE_SIDECAR_WRITE,
-                "drive.nfo.read" to HostPermission.DRIVE_NFO_READ,
                 "drive.file.rename" to HostPermission.DRIVE_FILE_RENAME,
                 "drive.folder.list" to HostPermission.DRIVE_FOLDER_READ)
             val tickets = mutableMapOf("drive.file.move" to driver)

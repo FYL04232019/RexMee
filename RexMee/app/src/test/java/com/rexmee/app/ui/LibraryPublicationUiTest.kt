@@ -29,6 +29,7 @@ import org.robolectric.shadows.ShadowDialog
 @Config(sdk = [34], application = android.app.Application::class)
 class LibraryPublicationUiTest {
     private val sample = "[酷漫字幕组][黑亚当][Black.Adam][WEB][1080P][DDP5.1 Atmos][特效中英字幕][HEVC-10bit][MKV][V2].mkv"
+    private val contentAttempts = java.util.concurrent.atomic.AtomicInteger()
     private val reads = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val raw = "download_007.mkv"
     private val folder = "Arrival (2016) {tmdb-329865}"
@@ -47,6 +48,10 @@ class LibraryPublicationUiTest {
         "markers":{"preserve":"[保全] ","restrict":"[受限] ","inherit":true,"precedence":["restrict","preserve"],"guard":["source","destination"],"rename":"drive.file.rename"},
         "steps":["verifySourceAndDestination","moveFile","verifyMove","recordPublished"]}""", "test")
     private val reader: (String, Int, String?, String?) -> QuarkDrivePage = { id, _, _, _ ->
+        if (files.any { it.fid == id && !it.isDirectory }) {
+            contentAttempts.incrementAndGet()
+            error("File bytes forbidden")
+        }
         reads.add(id)
         val rows = files.filter { it.parentFid == id }
         QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ, rows, rows.size)
@@ -234,8 +239,68 @@ class LibraryPublicationUiTest {
         assertTrue(writes.isEmpty())
     }
 
-    @After fun clean() = unmockkAll()
-    @Test fun officialPackagesRoundTripThroughSelectedActions() {
+    private val previousProxy = java.net.ProxySelector.getDefault()
+
+    @org.junit.Before fun blockRealDriveTraffic() {
+        java.net.ProxySelector.setDefault(object : java.net.ProxySelector() {
+            override fun select(uri: java.net.URI): List<java.net.Proxy> {
+                if (uri.host?.endsWith(".quark.cn") == true || uri.host == "quark.cn") {
+                    contentAttempts.incrementAndGet()
+                    error("Only the simulated directory and write APIs are allowed")
+                }
+                return previousProxy?.select(uri) ?: listOf(java.net.Proxy.NO_PROXY)
+            }
+            override fun connectFailed(uri: java.net.URI, address: java.net.SocketAddress,
+                error: java.io.IOException) = Unit
+        })
+    }
+
+    @After fun clean() {
+        java.net.ProxySelector.setDefault(previousProxy)
+        unmockkAll()
+        assertEquals(0, contentAttempts.get())
+    }
+    @Test fun installedLegacyDriveOnlyLosesReadPermission() {
+        val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
+        val drive = com.rexmee.app.storage.DrivePluginStore(ctx)
+        val old = java.util.Base64.getDecoder().decode("UEsDBBQAAAAAAAAAIQBYtbAkXgEAAF4BAAANAAAAbWFuaWZlc3QuanNvbnsic2NoZW1hVmVyc2lvbiI6OCwia2luZCI6ImRyaXZlIiwiaWQiOiJxdWFyayIsIm5hbWUiOiLlpLjlhYvnvZHnm5giLCJ2ZXJzaW9uIjoiMS43LjAiLCJiYXNlVXJsIjoiaHR0cHM6Ly9wYW4ucXVhcmsuY24vIiwiY2FwYWJpbGl0aWVzIjpbIldFQl9MT0dJTiIsIkZPTERFUl9MSVNUIiwiQ0xPVURfU0VBUkNIIiwiU0hBUkVfVFJBTlNGRVIiLCJGSUxFX01PVkUiLCJGSUxFX1JFTkFNRSIsIkZPTERFUl9UUkFTSCIsIkZPTERFUl9NT1ZFIiwiRk9MREVSX1JFTkFNRSIsIkZPTERFUl9DUkVBVEUiLCJORk9fUkVBRCIsIlNJREVDQVJfV1JJVEUiXSwiZm9sZGVyUGFnZVNpemUiOjUwLCJzZWFyY2hQYWdlU2l6ZSI6NTB9UEsBAhQDFAAAAAAAAAAhAFi1sCReAQAAXgEAAA0AAAAAAAAAAAAAAIABAAAAAG1hbmlmZXN0Lmpzb25QSwUGAAAAAAEAAQA7AAAAiQEAAAAA")
+        val hash = ExtensionPackageInspector.sha256(old)
+        java.io.File(ctx.getDir("drive_plugins",0),"quark.rxp").writeBytes(old)
+        ctx.getSharedPreferences("rexmee_drive_plugins_v1",0).edit()
+            .putBoolean("official-quark:$hash", true).commit()
+        val before = requireNotNull(drive.find("quark"))
+        drive.setStage("quark",DriveSessionStage.WEB_REPORTED)
+        drive.setAdded("quark",true)
+        assertThrows(IllegalArgumentException::class.java) { drive.preview(old.inputStream(),hash) }
+        assertThrows(IllegalArgumentException::class.java) { LegacyPluginCapabilities.drive("NFO_READ") }
+        for (family in PluginFamily.values()) {
+            assertNull(HostCapabilityPolicy.permission(family,UnifiedPluginCapability("drive.nfo.read")))
+            assertNull(HostCapabilityPolicy.permission(family,UnifiedPluginCapability("media.stream.inspect")))
+        }
+        val fresh = java.io.File("../../plugins/drives/Quark.rxp").readBytes()
+        val digest = ExtensionPackageInspector.sha256(fresh)
+        val spec = drive.preview(fresh.inputStream(),digest).first
+        assertEquals(before.capabilities,spec.capabilities)
+        drive.install(spec,fresh,digest)
+        assertEquals(DriveSessionStage.WEB_REPORTED,drive.stage("quark"))
+        assertTrue("quark" in drive.addedIds())
+        assertEquals(spec,drive.find("quark"))
+    }
+
+    @Test fun legacyOrganizerRuleIsOnlyMigratedForOfficialHash() {
+        val old = java.io.File("../tests/fixtures/plugins/MediaOrganizer/1.2.0/MediaOrganizer.rxp")
+        val legacy = java.util.zip.ZipFile(old).use { z ->
+            z.getInputStream(z.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
+        }
+        assertThrows(IllegalArgumentException::class.java) { MediaOrganizerRules.parse(legacy,"other") }
+        assertTrue(MediaOrganizerRules.parse(legacy,
+            ExtensionPackageInspector.sha256(old.readBytes())).workEnabled)
+    }
+
+    @Test fun officialPackagesRoundTripThroughSelectedActions() = roundTrip(false)
+    @Test fun officialSeriesSeasonRoundTrip() = roundTrip(true)
+
+    private fun roundTrip(series: Boolean) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
         val store = com.rexmee.app.storage.ExtensionPackageStore(java.nio.file.Files.createTempDirectory("work").toFile())
@@ -248,22 +313,27 @@ class LibraryPublicationUiTest {
         assertThrows(IllegalArgumentException::class.java) { drive.preview(bytes.inputStream()) }
         val spec = drive.preview(bytes.inputStream(),hash).first
         drive.install(spec,bytes,hash)
-        assertEquals("1.7.0",drive.find("quark")?.version)
+        assertEquals("1.8.0",drive.find("quark")?.version)
         val registry = UnifiedPluginRegistry(listOf(
             UnifiedPluginEntry(PluginFamily.DRIVE,"quark",spec.name,spec.version,true,
                 capabilities=spec.capabilities.map { LegacyPluginCapabilities.drive(it.name) }),
-            UnifiedPluginEntry(PluginFamily.EXTENSION,installed.manifest.id,"Media Organizer","1.2.0",true,
+            UnifiedPluginEntry(PluginFamily.EXTENSION,installed.manifest.id,"Media Organizer","1.3.0",true,
                 capabilities=listOf(UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY)))))
         val dispatcher = HostCapabilityDispatcher({registry},{ if (it.family == PluginFamily.EXTENSION) installed.packageHash else hash })
         val organizer = MediaOrganizerProvider(store,dispatcher,reader)
         files.removeAll { it.fid == "film" }
         files.add(QuarkDriveEntry("work",folder,true,null,null,"lib"))
-        files.add(QuarkDriveEntry("film",finalName,false,1234L,null,"work"))
-        for (name in listOf("poster.jpg","fanart.jpg","movie.nfo","$folder.zh.srt"))
+        val selectedName = if (series) "Arrival S01E01.mkv" else finalName
+        if (series) {
+            files.add(QuarkDriveEntry("shows","TV Shows",true,null,null,"media"))
+            files.add(QuarkDriveEntry("season","Season 01",true,null,null,"work"))
+            files.add(QuarkDriveEntry("tv","tvshow.nfo",false,23L,null,"work"))
+            files.add(QuarkDriveEntry("episode","Arrival S01E01.nfo",false,31L,null,"season"))
+        } else for (name in listOf("poster.jpg","fanart.jpg","movie.nfo","$folder.zh.srt"))
             files.add(QuarkDriveEntry(name,name,false,42L,null,"work"))
-        mockkObject(QuarkNfoReader,QuarkFileMove,MetadataCapabilityHost,LibraryResourcePolicy)
+        files.add(QuarkDriveEntry("film",selectedName,false,1234L,null,if (series) "season" else "work"))
+        mockkObject(QuarkFileMove,MetadataCapabilityHost,LibraryResourcePolicy)
         every { LibraryResourcePolicy.rules(any()) } returns rules
-        every { QuarkNfoReader.read(any(),any(),any()) } returns "<movie><tmdbid>329865</tmdbid></movie>".toByteArray()
         every { QuarkFileMove.moveAndWait(any(),any(),any(),any()) } answers {
             check(firstArg<String>()=="work")
             val i = files.indexOfFirst { it.fid=="work" }
@@ -283,9 +353,10 @@ class LibraryPublicationUiTest {
                 await { row()!=null && !panel.isRunning() }
                 return row()!!
             }
-            if (area=="Media") (control("Movies").parent as View).performClick()
+            if (area=="Media") (control(if (series) "TV Shows" else "Movies").parent as View).performClick()
             (control(folder).parent as View).performClick()
-            control(finalName).performClick()
+            if (series) (control("Season 01").parent as View).performClick()
+            control(selectedName).performClick()
             val label = if(area=="Media") "下架" else "上架"
             panel.selectedActions().single { it.label==label }.run()
             await { "作品目录审核" in labels() }
@@ -296,7 +367,8 @@ class LibraryPublicationUiTest {
             dialog().dismiss()
             panel.dispose()
         }
-        assertEquals(listOf("movies","lib","movies"),writes)
+        val target = if (series) "shows" else "movies"
+        assertEquals(listOf(target,"lib",target),writes)
         verify(exactly=0) { MetadataCapabilityHost.searchMovie(any(),any()) }
         verify(exactly=0) { MetadataCapabilityHost.movieDetail(any(),any()) }
     }
@@ -378,7 +450,8 @@ class LibraryPublicationUiTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
         val raw = when (mode) {
-            "adam","adamNfo" -> sample
+            "adam" -> sample
+            "asuraFolder","asuraFile" -> "[阿修罗][Asura][BluRay][1080P][x265][10bit][DTS].mkv"
             "publishVersion" -> "Arrival.DDP5.1.Atmos.HEVC.WEB.1080p.HDS.mkv"
             "protected" -> "[保全] " + this.raw
             "inherited" -> "[保全] " + "大话西游之月光宝盒".repeat(12) + ".mkv"
@@ -417,7 +490,7 @@ class LibraryPublicationUiTest {
         every { MediaScrapeNaming.propose(raw, "Arrival", 2016, movie.id) } returns
             ScrapeReadyMovieName(folder, finalName, null, movie.id, raw, packageHash = "fixture")
         every { MediaScrapeNaming.requireCurrent(any()) } just Runs
-        if (mode == "adam" || mode == "publishVersion") {
+        if (mode == "adam" || mode.startsWith("asura") || mode == "publishVersion") {
             val store = com.rexmee.app.storage.ExtensionPackageStore(java.io.File(ctx.cacheDir, "naming-$mode"))
             val preview = java.io.File("../../plugins/metadata/MediaIntelligence.rxp").inputStream().use { store.preview(it) }
             val plugin = store.install(preview, approvePublisher = true)
@@ -464,7 +537,7 @@ class LibraryPublicationUiTest {
             "生成 NFO", "收尾核验 · 汇总回读结果")
         val resume = java.util.concurrent.Semaphore(0)
         val organizer = mockk<MediaOrganizerProvider>()
-        val signedRules = MediaOrganizerRules.parse("""{"schemaVersion":3,"sourceArea":"Library","targetArea":"Media","driveProvider":"quark","extensions":["avi","m2ts","m4v","mkv","mov","mp4","mpeg","mpg","mts","ts","webm","wmv"],"destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},"steps":["verifySourceAndDestination","moveFile","verifyMove","recordPublished"],"markers":{"preserve":"[保全] ","restrict":"[受限] ","inherit":true,"precedence":["restrict","preserve"],"guard":["source","destination"],"rename":"drive.file.rename"},"work":{"actions":["organize","scrape","publish","return"],"identity":["sourceNfo","tmdbId","review"],"placement":["reuseDedicated","stageSibling","stageUnderRoot"],"steps":["verifyInventory","collectOwned","renameReviewed","supplyMissing","moveFolder","verifyBoth"],"scrape":["supplyMissing"],"unknown":"retain","overwrite":false,"delete":false}}""", "test")
+        val signedRules = MediaOrganizerRules.parse("""{"schemaVersion":3,"sourceArea":"Library","targetArea":"Media","driveProvider":"quark","extensions":["avi","m2ts","m4v","mkv","mov","mp4","mpeg","mpg","mts","ts","webm","wmv"],"destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},"steps":["verifySourceAndDestination","moveFile","verifyMove","recordPublished"],"markers":{"preserve":"[保全] ","restrict":"[受限] ","inherit":true,"precedence":["restrict","preserve"],"guard":["source","destination"],"rename":"drive.file.rename"},"work":{"actions":["organize","scrape","publish","return"],"identity":["tmdbId","review"],"placement":["reuseDedicated","stageSibling","stageUnderRoot"],"steps":["verifyInventory","collectOwned","renameReviewed","supplyMissing","moveFolder","verifyBoth"],"scrape":["supplyMissing"],"unknown":"retain","overwrite":false,"delete":false}}""", "test")
         every { organizer.work<Any?>(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
             val file = firstArg<ScannedCloudItem>()
             val action = secondArg<WorkTransfer.Action>()
@@ -519,27 +592,24 @@ class LibraryPublicationUiTest {
         if (mode == "return") {
             for (name in listOf("poster.jpg","fanart.jpg","movie.nfo"))
                 files.add(QuarkDriveEntry(name,name,false,42L,null,"work"))
-            mockkObject(QuarkNfoReader)
-            every { QuarkNfoReader.read(any(),any(),any()) } returns
-                "<movie><tmdbid>329865</tmdbid></movie>".toByteArray()
         }
-        val adam = mode == "adam" || mode == "adamNfo"
+        val asura = mode.startsWith("asura")
+        val title = if (asura) "阿修罗" else "黑亚当"
+        val adam = mode == "adam" || asura
         if (adam) {
             files[filmIndex] = files[filmIndex].copy(parentFid = "work")
-            files.add(QuarkDriveEntry("work","黑亚当",true,null,null,"media"))
+            files.add(QuarkDriveEntry("work",title,true,null,null,"media"))
             files.add(QuarkDriveEntry("sup","SUP",true,null,null,"work"))
-            val sub = sample.substringBeforeLast('.') + ".zh.srt"
+            val sub = raw.substringBeforeLast('.') + ".zh.srt"
             for (name in listOf("字幕组招募.jpg","unknown.jpg","poster.jpg",sub))
                 files.add(QuarkDriveEntry(name,name,false,10L,null,"work"))
             files.add(QuarkDriveEntry("foreign",sub,false,10L,null,"sup"))
-            if (mode == "adamNfo") {
+            if (asura) {
                 files.add(QuarkDriveEntry("n","movie.nfo",false,40L,null,"work"))
-                mockkObject(QuarkNfoReader)
-                every { QuarkNfoReader.read(any(),any(),any()) } returns
-                    "<movie><tmdbid>329865</tmdbid></movie>".toByteArray()
             }
             every { MetadataCapabilityHost.searchMovie(any(),any()) } returns listOf(
-                DiscoveryTitle(436270,"黑亚当","黑亚当","","2022",null,null,"movie"),
+                if (asura) DiscoveryTitle(408620,title,title,"","2016",null,null,"movie")
+                else DiscoveryTitle(436270,"黑亚当","黑亚当","","2022",null,null,"movie"),
                 DiscoveryTitle(12,"黑亚当","Black Adam","","1999",null,null,"movie"))
         }
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(false),
@@ -663,9 +733,14 @@ class LibraryPublicationUiTest {
             .any { it.isShown && it.text.toString() == value }
         if (adam) {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
-            fun circleAdam() = panel.view.tree().find { it.contentDescription == "选择资源：黑亚当" }
+            fun circleAdam() = panel.view.tree().find { it.contentDescription == "选择资源：$title" }
             await { circleAdam() != null && !panel.isRunning() }
-            circleAdam()!!.performClick()
+            if (mode == "asuraFile") {
+                (circleAdam()!!.parent as View).performClick()
+                fun fileRow() = panel.view.tree().find { it.contentDescription == "选择资源：$raw" }
+                await { fileRow() != null && !panel.isRunning() }
+                fileRow()!!.performClick()
+            } else circleAdam()!!.performClick()
             panel.selectedActions().single { it.label == "整理" }.run()
             await { "确认" in labels() }
             if (mode == "adam") {
@@ -675,7 +750,18 @@ class LibraryPublicationUiTest {
                 assertTrue(labels().containsAll(listOf("2022 · TMDB #436270","1999 · TMDB #12")))
                 button().performClick()
                 assertTrue(dialog().isShowing)
-            } else verify(exactly = 0) { MetadataCapabilityHost.searchMovie(any(),any()) }
+            } else {
+                verify { MetadataCapabilityHost.searchMovie(any(),any()) }
+                ((option("2016 · TMDB #408620").parent as View).parent as View).performClick()
+                button().performClick()
+                await { "确认执行" in labels() }
+                assertTrue("阿修罗 (2016) {tmdb-408620} - BluRay.1080P.x265.10bit.DTS.mkv" in labels())
+                assertEquals("movie.nfo",files.single { it.fid == "n" }.name)
+                dialog().cancel()
+                assertTrue(writes.isEmpty())
+                panel.dispose()
+                return
+            }
             val checks = contents().filterIsInstance<android.widget.CheckBox>()
             assertEquals(1,checks.count { it.text.contains(".zh.srt") && it.isChecked })
             assertTrue(checks.single { it.text.contains("poster.jpg") }.isChecked)
@@ -840,7 +926,8 @@ class LibraryPublicationUiTest {
     }
     @Test fun publishWithSignedVersion() = exercise(true,true,"publishVersion")
     @Test fun yearlessFolderReview() = exercise(true,false,"adam")
-    @Test fun folderUsesCloudNfo() = exercise(true,false,"adamNfo")
+    @Test fun asuraFolderWithNfo() = exercise(true,false,"asuraFolder")
+    @Test fun asuraFileWithNfo() = exercise(true,false,"asuraFile")
     @Test fun liveReturnWithoutPublicationHistory() = exercise(true,false,"return")
     @Test fun scrapeOnlySuppliesMissing() = exercise(true,false,"scrape")
     @Test fun batchFromOverflow() = exercise(false, true, "batch")

@@ -20,6 +20,6 @@ assert "openConnection" not in resolver and "file/download" not in resolver
 assert resolver.count("permanently retired") == 2
 assert "setDataSource" not in extractor
 assert 'publisherSignatureVerified' in store
-assert 'QuarkResponseMustBeExactlyOneMatchingFile' in test
+assert "parseDownloadResponse" not in resolver and "download_url" not in resolver
 assert "retiredMediaRoutesFailBeforeAnyNetworkOrExtractorCall" in test
 print("PASS M6-123: no Quark stream acquisition or byte reading")

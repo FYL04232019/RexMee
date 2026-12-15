@@ -35,7 +35,7 @@ internal fun DualScanResult.workInventory(): Inventory {
 
 internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: ScannedCloudItem,
     action: Action, workId: Int, folderName: String, fileName: String,
-    nfoIds: Map<String,Int>, excluded: Set<String> = emptySet()): WorkTransfer.Plan {
+    excluded: Set<String> = emptySet()): WorkTransfer.Plan {
     val state = scan.workInventory()
     val area = if (video.area == sourceArea) scan.library else scan.media
     require(video in area.entries && video.path == state.path(video.fid))
@@ -43,7 +43,7 @@ internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: Scan
     require(MediaDirectoryRules.episode(video.name) == null) { "剧集不能套用电影目录规则" }
     val parent = state.one(video.parentFid)
     val bundle = MovieOwnership.classify(video,area.entries.filter { it.parentFid == parent.id },
-        fileName,workId,parent.name,parent.id in state.protectedRoots,nfoIds,excluded)
+        fileName,workId,parent.name,parent.id in state.protectedRoots,excluded)
     val target = when (action) {
         Action.PUBLISH -> MediaDirectoryRules.collectionRoots(scan.media,MediaCollectionType.MOVIE)
             .singleOrNull()?.fid ?: error("找不到唯一电影分类")
