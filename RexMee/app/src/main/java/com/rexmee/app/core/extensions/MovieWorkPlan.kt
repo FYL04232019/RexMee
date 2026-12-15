@@ -6,7 +6,7 @@ import com.rexmee.app.core.extensions.WorkTransfer.Entry
 import com.rexmee.app.core.extensions.WorkTransfer.Inventory
 import com.rexmee.app.core.extensions.WorkTransfer.Review
 
-private val workCategoryNames = setOf("movie","movies","films","tv shows","tv show","shows","series")
+internal val workCategoryNames = setOf("movie","movies","films","tv shows","tv show","shows","series")
 
 /** Never infer a parent from the on-screen page or a local publication record. */
 internal fun DualScanResult.workInventory(): Inventory {
@@ -35,7 +35,7 @@ internal fun DualScanResult.workInventory(): Inventory {
 
 internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: ScannedCloudItem,
     action: Action, workId: Int, folderName: String, fileName: String,
-    nfoIds: Map<String,Int>): WorkTransfer.Plan {
+    nfoIds: Map<String,Int>, excluded: Set<String> = emptySet()): WorkTransfer.Plan {
     val state = scan.workInventory()
     val area = if (video.area == sourceArea) scan.library else scan.media
     require(video in area.entries && video.path == state.path(video.fid))
@@ -43,7 +43,7 @@ internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: Scan
     require(MediaDirectoryRules.episode(video.name) == null) { "剧集不能套用电影目录规则" }
     val parent = state.one(video.parentFid)
     val bundle = MovieOwnership.classify(video,area.entries.filter { it.parentFid == parent.id },
-        fileName,workId,parent.name,parent.id in state.protectedRoots,nfoIds)
+        fileName,workId,parent.name,parent.id in state.protectedRoots,nfoIds,excluded)
     val target = when (action) {
         Action.PUBLISH -> MediaDirectoryRules.collectionRoots(scan.media,MediaCollectionType.MOVIE)
             .singleOrNull()?.fid ?: error("找不到唯一电影分类")

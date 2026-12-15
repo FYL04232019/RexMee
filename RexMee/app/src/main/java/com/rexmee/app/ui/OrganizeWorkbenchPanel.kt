@@ -721,9 +721,8 @@ internal class OrganizeWorkbenchPanel(
                     QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA, cookie, agent,
                         { batchCancel || disposed }, {}, reader = readFolder).media
                 else QuarkDualLibraryScanner.scanPaths(area,
-                    selectedTargets.map { MediaDirectoryRules.parentPath(it.path) }.toSet(),
-                    emptySet(), cookie, agent, { batchCancel || disposed }, reader = readFolder,
-                    descend = selectedTargets.filter { it.folder }.map { it.path }.toSet())
+                    selectedTargets.map { if (it.folder) it.path else MediaDirectoryRules.parentPath(it.path) }.toSet(),
+                    emptySet(), cookie, agent, { batchCancel || disposed }, reader = readFolder)
                 check(media.complete) { media.message }
                 reviewedArea = media
                 if (cloudId != null) mediaOrganizer.identifiedMovie(media,
@@ -735,7 +734,17 @@ internal class OrganizeWorkbenchPanel(
                             updateBatchProgress(BatchPhase.PREVIEW, message)
                         }
                     },
-                    selectedTargets, ::analyzeFilename)
+                    selectedTargets, ::analyzeFilename) { file ->
+                        // Direct files have already passed WorkSession.review.
+                        if (selectedTargets?.singleOrNull()?.folder == false) null
+                        else {
+                            val id = mediaOrganizer.work(file, WorkTransfer.Action.ORGANIZE, null,
+                                cookie, agent, { batchCancel || disposed }, onCheckConflicts) { session ->
+                                session.sourceIdentity(media, file)
+                            }
+                            id?.let { mediaOrganizer.identifiedMovie(media,file,it,token).items.single() }
+                        }
+                    }
             } catch (e: Exception) {
                 activity.runOnUiThread {
                     if (!disposed) {
@@ -808,7 +817,7 @@ internal class OrganizeWorkbenchPanel(
                 return
             }
             if (manualSearch) {
-                body.addView(ui.caption("Media Intelligence 未识别出片名或年份，请手动搜索"))
+                body.addView(ui.caption("Media Intelligence 未识别出片名，请手动搜索"))
             }
             if (owner !in filenameReviewFiles) return
             val details = reviewFilenameDetails(analysis, owner)

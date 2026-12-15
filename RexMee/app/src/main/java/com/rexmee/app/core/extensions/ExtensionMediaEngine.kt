@@ -129,6 +129,24 @@ object ExtensionMediaEngine {
 
     private fun searchTitles(rawHead: String, cfg: Config): List<String> {
         var head = rawHead.trimStart(' ', '.', '_', '-')
+        // The signed bilingual search option also applies to adjacent release fields.
+        // Recognize the pair only before a known technical tag. Keep [REC] intact.
+        if (cfg.separateLeadingHanTitle) {
+            val fields = Regex("""\[([^\[\]]{1,96})\]""").findAll(head).take(16).toList()
+            val boundary = fields.indexOfFirst { field ->
+                cfg.rules.any { rule -> rule.aliases.any { it.equals(field.groupValues[1], true) } }
+            }
+            if (boundary >= 2 && fields.first().range.first == 0 &&
+                fields.take(boundary + 1).zipWithNext().all { (a,b) -> a.range.last + 1 == b.range.first }) {
+                val pair = fields.take(boundary).map { it.groupValues[1].trim() }.windowed(2)
+                    .singleOrNull { (cn,en) ->
+                        cn.matches(Regex("""[\p{IsHan}·0-9 ]+""")) && !cn.endsWith("字幕组") &&
+                            en.matches(Regex("""[A-Za-z][A-Za-z0-9 ._'-]+""")) &&
+                            en.uppercase(Locale.ROOT) !in setOf("WEB","WEB-DL","BD","HDTV")
+                    }
+                if (pair != null) return pair.map { it.replace(Regex("[._ ]+"), " ") }
+            }
+        }
         while (cfg.leadingLabelTokens.isNotEmpty()) {
             val match = leadingLabel.find(head) ?: break
             val tokens = match.groupValues[1].trim().lowercase(Locale.ROOT).split(Regex("\\s+"))

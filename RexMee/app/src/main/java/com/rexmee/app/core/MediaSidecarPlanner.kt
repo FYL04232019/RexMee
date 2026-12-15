@@ -1,6 +1,7 @@
 package com.rexmee.app.core
 
 import java.util.Locale
+import com.rexmee.app.core.extensions.MovieOwnership
 
 /** One candidate is always shown; uncertain association is reviewed, never a reason to skip a movie. */
 internal enum class MediaSidecarKind(val label: String) {
@@ -20,68 +21,29 @@ internal data class MediaCompanionSelection(
 
 /** Source files are never discarded or guessed to be another movie. */
 internal object MediaSidecarPlanner {
-    private val subtitles = setOf("srt", "ass", "ssa", "vtt", "sub", "idx", "sup", "smi", "sami")
-    private val sounds = setOf("mka", "aac", "ac3", "eac3", "dts", "flac", "m4a", "mp3", "opus", "wav")
-    private val pics = setOf("jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff")
-    private val extras = Regex("(?i)(?:^|[ ._-])(trailer|sample|featurette|deletedscene|behindthescenes)(?=$|[ ._-])")
-    private val generic = setOf("poster", "cover", "folder", "movie", "fanart", "backdrop", "background",
-        "landscape", "banner", "clearlogo", "clearart", "logo", "thumb")
     private fun stem(value: String) = value.substringBeforeLast('.', value).lowercase(Locale.ROOT)
     private fun ext(value: String) = value.substringAfterLast('.', "").lowercase(Locale.ROOT)
-    private fun kind(row: ScannedCloudItem): MediaSidecarKind {
-        if (row.folder) return MediaSidecarKind.FOLDER
-        val base = stem(row.name)
-        val extension = ext(row.name)
-        return when {
-            extension in subtitles -> MediaSidecarKind.SUBTITLE
-            extension in sounds -> MediaSidecarKind.AUDIO
-            extension == "nfo" -> MediaSidecarKind.NFO
-            extension in pics && base in setOf("poster", "cover", "folder", "movie", "thumb") ->
-                MediaSidecarKind.POSTER
-            extension in pics && base in setOf("fanart", "backdrop", "background", "landscape") ->
-                MediaSidecarKind.BACKDROP
-            extension in pics && (base.startsWith("screenshot") || base.startsWith("screen") ||
-                base.startsWith("still")) -> MediaSidecarKind.SCREENSHOT
-            extension in pics -> MediaSidecarKind.POSTER
-            MediaDirectoryRules.video(row.name) && extras.containsMatchIn(base) -> MediaSidecarKind.EXTRA
-            else -> MediaSidecarKind.OTHER
-        }
-    }
 
     fun candidates(media: ScannedArea, video: ScannedCloudItem): List<MediaSidecarCandidate> {
         if (!media.complete || media.name != "Media" ||
             media.entries.count { it == video } != 1 || !MediaDirectoryRules.video(video.name))
             return emptyList()
         val siblings = media.entries.filter {
-            it.parentFid == video.parentFid && it.fid != video.fid
+            !it.folder && it.area == video.area && it.parentFid == video.parentFid && it.fid != video.fid
         }
-        val primary = siblings.filter { !it.folder && MediaDirectoryRules.video(it.name) &&
-            !extras.containsMatchIn(stem(it.name)) }
-        val singleMovie = primary.isEmpty()
-        val videoStem = stem(video.name)
-        val id = MediaNaming.movieIdentity(video.name)
+        val shared = siblings.any { MediaDirectoryRules.video(it.name) && stem(it.name) == stem(video.name) }
+        val dedicated = MovieOwnership.workTitle(media,video) != null
         return siblings.map { row ->
-            val rowStem = stem(row.name)
-            val category = kind(row)
-            val explicit = rowStem == videoStem ||
-                listOf(".", "_", "-", " ").any { rowStem.startsWith(videoStem + it) } ||
-                (id != null && rowStem.startsWith(
-                    (id.title + " (" + id.year + ")").lowercase(Locale.ROOT)))
-            val genericSidecar = rowStem in generic || category in setOf(
-                MediaSidecarKind.NFO, MediaSidecarKind.POSTER, MediaSidecarKind.BACKDROP,
-                MediaSidecarKind.SCREENSHOT, MediaSidecarKind.FOLDER)
-            val isOtherPrimary = !row.folder && MediaDirectoryRules.video(row.name) &&
-                category != MediaSidecarKind.EXTRA
-            val selected = !isOtherPrimary && category != MediaSidecarKind.OTHER &&
-                (explicit || singleMovie)
+            val category = when {
+                !shared && MovieOwnership.subtitleSuffix(video,row) != null -> MediaSidecarKind.SUBTITLE
+                dedicated && MovieOwnership.artwork.matches(row.name) ->
+                    if (stem(row.name) == "poster") MediaSidecarKind.POSTER else MediaSidecarKind.BACKDROP
+                else -> MediaSidecarKind.OTHER
+            }
+            val selected = category != MediaSidecarKind.OTHER
             MediaSidecarCandidate(row, category, selected,
-                when {
-                    isOtherPrimary -> "同目录其他视频，需单独匹配作品"
-                    explicit -> "文件名与正片相符"
-                    selected && genericSidecar -> "同目录唯一主视频，按配套项建议归组"
-                    selected -> "同目录唯一主视频，建议关联，请审核"
-                    else -> "归属未确定，请审核"
-                }, selectable = !row.folder && !isOtherPrimary)
+                if (selected) "与正片或专属作品目录相符" else "未确认归属，留在原位",
+                selectable = selected)
         }.sortedWith(compareBy<MediaSidecarCandidate> { it.kind.ordinal }
             .thenBy { it.source.name.lowercase(Locale.ROOT) })
     }

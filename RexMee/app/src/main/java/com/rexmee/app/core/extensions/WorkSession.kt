@@ -102,6 +102,43 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         return WorkApproval(plan,video,action,null,rules.packageHash,epoch,driverEpoch,id,emptyMap())
     }
 
+    private val canonicalFolder = Regex("""^(.+) \(((?:19|20)\d{2})\) \{tmdb-(\d+)\}$""")
+
+    fun sourceIdentity(area: ScannedArea, video: ScannedCloudItem): Int? {
+        val parent = area.entries.singleOrNull { it.folder && it.fid == video.parentFid }
+        val root = video.parentFid == area.rootFid || parent == null ||
+            (parent.parentFid == area.rootFid && parent.name.lowercase() in workCategoryNames)
+        return identity(area,video,parent?.name.orEmpty(),root).first
+    }
+
+    private fun identity(area: ScannedArea, video: ScannedCloudItem, folderName: String,
+                 root: Boolean): Pair<Int?, Map<String,Int>> {
+        require(rules.workEnabled && area.complete && video in area.entries)
+        rules.guardPath(video.path)
+        val siblings = area.entries.filter { it.parentFid == video.parentFid && !it.folder }
+        val nfos = siblings.filter { it.name.equals("movie.nfo",true) ||
+            it.name.equals(video.name.substringBeforeLast('.') + ".nfo",true) }
+        val ids = mutableMapOf<String,Int>()
+        if (siblings.count { MediaDirectoryRules.video(it.name) } == 1 &&
+            !root) {
+            for (file in nfos) {
+                rules.guardPath(file.path)
+                authorize("drive.nfo.read")
+                val id = SourceNfo.tmdb(QuarkNfoReader.read(file,cookie,agent),true)
+                if (id != null) ids[file.fid] = id
+            }
+        }
+        val match = canonicalFolder.matchEntire(folderName)
+        val hints = ids.values.toMutableSet()
+        if (match != null && !root &&
+            siblings.count { MediaDirectoryRules.video(it.name) } == 1)
+            hints.add(match.groupValues[3].toInt())
+        Regex("""\{tmdb-(\d+)\}""").findAll(video.name).forEach { hints.add(it.groupValues[1].toInt()) }
+        require(hints.size <= 1) { "源文件与作品夹身份不一致" }
+        require(hints.all { it > 0 }) { "无效作品 ID" }
+        return hints.singleOrNull() to ids
+    }
+
     fun review(video: ScannedCloudItem, action: Action, item: MediaAutoItem?): WorkApproval? {
         require(rules.workEnabled) { "请更新 Media Organizer 至 1.2.0" }
         val scan = read()
@@ -111,29 +148,11 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         check(video in area.entries) { "所选正片已变化" }
         rules.guardPath(video.path)
         if (MediaDirectoryRules.episode(video.name) != null) return series(scan,video,action)
-        val siblings = area.entries.filter { it.parentFid == parent.id && !it.folder }
-        val nfos = siblings.filter { it.name.equals("movie.nfo",true) ||
-            it.name.equals(video.name.substringBeforeLast('.') + ".nfo",true) }
-        val ids = mutableMapOf<String,Int>()
-        if (siblings.count { MediaDirectoryRules.video(it.name) } == 1 &&
-            parent.id !in inventory.protectedRoots) {
-            for (file in nfos) {
-                rules.guardPath(file.path)
-                authorize("drive.nfo.read")
-                val id = SourceNfo.tmdb(QuarkNfoReader.read(file,cookie,agent),true)
-                if (id != null) ids[file.fid] = id
-            }
-        }
-        val match = Regex("""^(.+) \(((?:19|20)\d{2})\) \{tmdb-(\d+)\}$""").matchEntire(parent.name)
+        val (sourceId, ids) = identity(area,video,parent.name,parent.id in inventory.protectedRoots)
+        recognizedId = sourceId
+        val match = canonicalFolder.matchEntire(parent.name)
         val ready = match != null && parent.id !in inventory.protectedRoots &&
             MediaDirectoryRules.movieVideoMatchesFolder(video.name,parent.name)
-        val hints = ids.values.toMutableSet()
-        if (match != null && parent.id !in inventory.protectedRoots &&
-            siblings.count { MediaDirectoryRules.video(it.name) } == 1)
-            hints.add(match.groupValues[3].toInt())
-        Regex("""\{tmdb-(\d+)\}""").findAll(video.name).forEach { hints.add(it.groupValues[1].toInt()) }
-        require(hints.size <= 1) { "源文件与作品夹身份不一致" }
-        recognizedId = hints.singleOrNull()
         val naming = item?.approvedNaming
         if (item == null && !ready) return null
         if (item != null) {
@@ -142,9 +161,13 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
             MediaScrapeNaming.requireCurrent(naming)
         }
         val id = item?.tmdbId ?: requireNotNull(match).groupValues[3].toInt()
-        require(hints.all { it == id }) { "源 NFO 与作品 ID 冲突" }
+        require(sourceId == null || sourceId == id) { "源 NFO 与作品 ID 冲突" }
+        val excluded = if (item != null && action == Action.ORGANIZE)
+            MediaSidecarPlanner.candidates(area,video).filter { it.selectable &&
+                item.companions.none { picked -> picked.source == it.source } }.map { it.source.fid }.toSet()
+        else emptySet()
         val initial = rules.movieWorkPlan(scan,video,action,id,naming?.folder ?: parent.name,
-            naming?.filename ?: video.name,ids)
+            naming?.filename ?: video.name,ids,excluded)
         val plan = initial.copy(steps = initial.steps.map { step ->
             if (step.kind != Kind.SUPPLY || step.name == "movie.nfo") step
             else {

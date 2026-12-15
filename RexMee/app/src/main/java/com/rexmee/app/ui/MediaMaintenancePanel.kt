@@ -254,10 +254,10 @@ internal class MediaMaintenancePanel(
                 lookupBusy = false
                 onBusyChanged(false)
                 englishName.setText(hints?.primaryTitle.orEmpty())
-                year.setText(hints?.year?.toString().orEmpty())
+                year.setText(hints?.year?.takeIf { it > 0 }?.toString().orEmpty())
                 when {
                     hints == null -> status.text = result.exceptionOrNull()?.let(::filenameAnalysisFailure)
-                        ?: "Media Intelligence 未识别出片名或年份，请手动搜索 TMDB"
+                        ?: "Media Intelligence 未识别出片名，请手动搜索 TMDB"
                     !discoverySettings.configured() ->
                         status.text = "已识别片名和年份，请到设置 → TMDB 配置 Token"
                     else -> {
@@ -320,7 +320,7 @@ internal class MediaMaintenancePanel(
     private fun searchQueries(file: ScannedCloudItem, queries: List<String>,
                               yearHint: Int, automatic: Boolean) {
         if (disposed || busy || lookupBusy || selected != file ||
-            queries.isEmpty() || yearHint !in 1900..2099) return
+            queries.isEmpty() || (yearHint !in 1900..2099 && !(automatic && yearHint == 0))) return
         if (!discoverySettings.configured()) {
             status.text = "未配置 TMDB Token，请先到设置 → TMDB"
             status.visibility = View.VISIBLE
@@ -436,7 +436,7 @@ internal class MediaMaintenancePanel(
             .setMessage("云端文件：" + file.path +
                 "\n电影：" + movie.title + " (" + movie.year + ")" +
                 "\n原名：" + movie.originalTitle +
-                (if (movie.year != hintYear.toString())
+                (if (hintYear > 0 && movie.year != hintYear.toString())
                     "\n警告：年份不一致" else "") +
                 "\n\n只保存本机 TMDB 绑定，不会执行 Create Folder、Move 或 Rename。")
             .setNegativeButton("取消", null)

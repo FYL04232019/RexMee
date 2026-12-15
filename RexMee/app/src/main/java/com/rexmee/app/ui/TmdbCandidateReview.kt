@@ -77,7 +77,8 @@ internal class TmdbCandidateReview(
 
     init {
         initialCandidates.forEach { byId[it.id] = it }
-        selected = ordered().firstOrNull()
+        selected = ordered().singleOrNull()
+        expanded = byId.size > 1
         val searchRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -130,9 +131,9 @@ internal class TmdbCandidateReview(
                 maxLines = 3
                 setPadding(dp(4), dp(8), dp(4), dp(8))
             })
-            selectedHost.addView(ui.caption("无匹配候选"))
+            selectedHost.addView(ui.caption(if (byId.isEmpty()) "无匹配候选" else "请选择 TMDB 作品"))
         } else {
-            posterRows.addRow(selectedHost, current, hints?.year ?: (current.year.toIntOrNull() ?: 0),
+            posterRows.addRow(selectedHost, current, hints?.year?.takeIf { it > 0 } ?: (current.year.toIntOrNull() ?: 0),
                 valid = { valid() && selected?.id == current.id },
                 sourcePath = sourcePath,
                 posterToken = token,
@@ -158,7 +159,7 @@ internal class TmdbCandidateReview(
         listHost.removeAllViews()
         listHost.visibility = if (expanded) View.VISIBLE else View.GONE
         if (!expanded) return
-        for (movie in alternatives.take(31)) {
+        for (movie in alternatives.take(32)) {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -213,7 +214,7 @@ internal class TmdbCandidateReview(
                     if (movie.mediaType == "movie" && movie.id > 0)
                         byId.putIfAbsent(movie.id, movie)
                 }
-                if (selected == null) selected = ordered().firstOrNull()
+                if (selected == null) selected = ordered().singleOrNull()
                 expanded = true
                 render()
                 if (results.isEmpty())
