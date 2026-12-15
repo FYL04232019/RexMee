@@ -81,7 +81,6 @@ def build() -> bytes:
                 drive_capabilities["FOLDER_MOVE"] = "drive.folder.move"
                 drive_capabilities["FOLDER_RENAME"] = "drive.folder.rename"
                 drive_capabilities["FOLDER_CREATE"] = "drive.folder.create"
-                drive_capabilities["NFO_READ"] = "drive.nfo.read"
                 drive_capabilities["SIDECAR_WRITE"] = "drive.sidecar.write"
             assert manifest["capabilities"] == list(drive_capabilities)
             assert all(type(manifest[k]) is int and 1 <= manifest[k] <= 50

@@ -267,7 +267,10 @@ internal class MediaOrganizerRules private constructor(
             val workEnabled = rules.getInt("schemaVersion") == 3
             if (workEnabled) {
                 val work = rules.getJSONObject("work")
-                val expected = JSONObject("""{"actions":["organize","scrape","publish","return"],"identity":["sourceNfo","tmdbId","review"],"placement":["reuseDedicated","stageSibling","stageUnderRoot"],"steps":["verifyInventory","collectOwned","renameReviewed","supplyMissing","moveFolder","verifyBoth"],"scrape":["supplyMissing"],"unknown":"retain","overwrite":false,"delete":false}""")
+                // Retire the first identity source only in the exact signed 1.2.0 package.
+                if (packageHash == "e95416897b782501c87f62105058be87c29b3a91c872defb7c894f4e2de70bdf")
+                    work.getJSONArray("identity").remove(0)
+                val expected = JSONObject("""{"actions":["organize","scrape","publish","return"],"identity":["tmdbId","review"],"placement":["reuseDedicated","stageSibling","stageUnderRoot"],"steps":["verifyInventory","collectOwned","renameReviewed","supplyMissing","moveFolder","verifyBoth"],"scrape":["supplyMissing"],"unknown":"retain","overwrite":false,"delete":false}""")
                 require(work.length() == expected.length() &&
                     expected.keys().asSequence().all { work.get(it).toString() == expected.get(it).toString() &&
                         work.get(it).javaClass == expected.get(it).javaClass }) { "作品流转规则无效" }

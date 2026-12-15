@@ -44,7 +44,7 @@ class DrivePluginStore(private val context: Context) {
         val array = j.getJSONArray("capabilities")
         val names = (0 until array.length()).map { array.getString(it) }
         val expectedCapabilities = when (schema) {
-            8 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH", "FOLDER_MOVE", "FOLDER_RENAME", "FOLDER_CREATE", "NFO_READ", "SIDECAR_WRITE")
+            8 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH", "FOLDER_MOVE", "FOLDER_RENAME", "FOLDER_CREATE", "SIDECAR_WRITE")
             7 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH")
             6 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME")
             5 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE")
@@ -88,7 +88,14 @@ class DrivePluginStore(private val context: Context) {
                 manifest.write(buffer, 0, count)
             }
             require(zip.nextEntry == null) { "插件包不允许附带其他文件或脚本" }
-            val spec = parseManifest(manifest.toByteArray())
+            // Only the previously trusted official 1.7.0 archive gets a reduced manifest.
+            val legacy = installed && ExtensionPackageInspector.sha256(bytes) ==
+                "7e572d93047e3bde4daddf37078878f876bd8ee88b68e6abcda9d6591efad68b"
+            val spec = parseManifest(if (legacy) {
+                val data = JSONObject(manifest.toString("UTF-8"))
+                data.getJSONArray("capabilities").remove(10)
+                data.toString().toByteArray()
+            } else manifest.toByteArray())
             if (spec.id == "quark") {
                 val hash = ExtensionPackageInspector.sha256(bytes)
                 val trusted = catalogSha256 == hash ||

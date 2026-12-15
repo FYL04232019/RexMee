@@ -27,8 +27,8 @@ assert 'activeQuarkBrowser?.dispose()' in ui
 assert not (root / "app/src/main/assets/drive_plugins/quark.rxp").exists()
 with ZipFile(root.parent / "plugins/drives/Quark.rxp") as archive:
     manifest = json.loads(archive.read("manifest.json"))
-assert manifest["schemaVersion"] == 8 and manifest["version"] == "1.7.0"
-assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH", "FOLDER_MOVE", "FOLDER_RENAME", "FOLDER_CREATE", "NFO_READ", "SIDECAR_WRITE"]
+assert manifest["schemaVersion"] == 8 and manifest["version"] == "1.8.0"
+assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH", "FOLDER_MOVE", "FOLDER_RENAME", "FOLDER_CREATE", "SIDECAR_WRITE"]
 assert manifest["folderPageSize"] == 50 and manifest["searchPageSize"] == 50
 store = (root / "app/src/main/java/com/rexmee/app/storage/DrivePluginStore.kt").read_text()
 assert "catalogSha256 == hash" in store and "official-quark:$hash" in store
@@ -51,3 +51,18 @@ for blocked in ['requestMethod = "POST"', 'requestMethod = "DELETE"', '/file/del
                 'removeAllCookies', 'removeSessionCookies']:
     assert blocked not in core and blocked not in panel
 print("PASS M6-13A read-only native file browsing and navigation")
+
+# The production host must have no file fetch or byte-probe surface, even behind a flag.
+import re
+production = root / "app/src/main/java"
+for source in production.rglob("*.kt"):
+    code = source.read_text()
+    for retired in ("QuarkNfoReader", "SourceNfo", "sourceNfo", "NFO_READ", "drive.nfo.read",
+                    "download_url", "file/download", "file/v2/download", "file/play",
+                    'setRequestProperty("Range"', "MediaExtractor(", ".setDataSource("):
+        assert retired not in code, (source, retired)
+    for endpoint in re.findall(r"/clouddrive/file/([a-zA-Z0-9_/-]+)", code):
+        assert endpoint in {"sort", "search", "move", "delete", "rename"}, (source, endpoint)
+with ZipFile(root.parent / "plugins/metadata/MediaOrganizer.rxp") as organizer:
+    assert json.loads(organizer.read("rules/publication.json"))["work"]["identity"] == ["tmdbId", "review"]
+print("PASS no drive file content or stream acquisition")

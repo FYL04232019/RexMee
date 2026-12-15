@@ -141,7 +141,8 @@ internal object MediaScrapeExecution {
         val siblings = media.entries.filter {
             !it.folder && it.parentFid == owner.parentFid
         }
-        if (siblings.none { it.name.equals("movie.nfo", true) }) {
+        val stemNfo = owner.name.substringBeforeLast('.') + ".nfo"
+        if (siblings.none { it.name.equals("movie.nfo", true) || it.name.equals(stemNfo, true) }) {
             val poster = siblings.map { it.name }.firstOrNull {
                 it.matches(Regex("^poster\\.(jpg|jpeg|png|webp)$", RegexOption.IGNORE_CASE))
             }

@@ -59,7 +59,7 @@ internal object MediaScrapeRecovery {
         require(id > 0 && year in 1900..2099) { "目录里的作品身份无效" }
         val reviewedFiles = area.entries.filter { it.parentFid == folder.fid }
         val bundle = MovieOwnership.classify(movie, reviewedFiles, movie.name, id,
-            folder.name, false, emptyMap())
+            folder.name, false)
         require(bundle.dedicated) { "当前目录有多部正片，不能确定共享资料归属" }
         val bound = MediaMovieBindingStore(ctx).read(movie)?.takeIf {
             it.tmdbId == id && it.year == year
@@ -70,7 +70,7 @@ internal object MediaScrapeRecovery {
             .map { it.name }
         val poster = siblings.any { artwork.matches(it) && it.startsWith("poster.", true) }
         val fanart = siblings.any { artwork.matches(it) && it.startsWith("fanart.", true) }
-        val nfo = siblings.any { it.equals("movie.nfo", true) }
+        val nfo = "movie.nfo" !in bundle.missing || siblings.any { it.equals("movie.nfo", true) }
         val already = listOfNotNull(if (poster) "poster" else null,
             if (fanart) "fanart" else null, if (nfo) "movie.nfo" else null)
         val missing = listOfNotNull(

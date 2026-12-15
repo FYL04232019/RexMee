@@ -3,7 +3,7 @@ package com.rexmee.app.core
 import java.net.URI
 
 /** Data-only drive manifest. Login, directory listing and cloud search are declared separately. */
-enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST, CLOUD_SEARCH, SHARE_TRANSFER, FILE_MOVE, FILE_RENAME, FOLDER_TRASH, FOLDER_MOVE, FOLDER_RENAME, FOLDER_CREATE, NFO_READ, SIDECAR_WRITE }
+enum class DrivePluginCapability { WEB_LOGIN, FOLDER_LIST, CLOUD_SEARCH, SHARE_TRANSFER, FILE_MOVE, FILE_RENAME, FOLDER_TRASH, FOLDER_MOVE, FOLDER_RENAME, FOLDER_CREATE, SIDECAR_WRITE }
 
 data class DrivePluginSpec(
     val id: String,
@@ -52,7 +52,7 @@ data class DrivePluginSpec(
         capabilities.minus(upgradableCapabilities + workCapabilities) == other.capabilities.minus(upgradableCapabilities + workCapabilities)
 
     private companion object {
-        val workCapabilities = setOf(DrivePluginCapability.FOLDER_MOVE, DrivePluginCapability.FOLDER_RENAME, DrivePluginCapability.FOLDER_CREATE, DrivePluginCapability.NFO_READ, DrivePluginCapability.SIDECAR_WRITE)
+        val workCapabilities = setOf(DrivePluginCapability.FOLDER_MOVE, DrivePluginCapability.FOLDER_RENAME, DrivePluginCapability.FOLDER_CREATE, DrivePluginCapability.SIDECAR_WRITE)
         val upgradableCapabilities =
             setOf(DrivePluginCapability.SHARE_TRANSFER, DrivePluginCapability.FILE_MOVE, DrivePluginCapability.FILE_RENAME, DrivePluginCapability.FOLDER_TRASH)
     }

@@ -39,7 +39,7 @@ object PluginPackageFormat {
                     require(json.getString("id") == "quark" &&
                         json.optString("baseUrl") == "https://pan.quark.cn/" &&
                         json.optJSONArray("capabilities")?.toString() ==
-                            """["WEB_LOGIN","FOLDER_LIST","CLOUD_SEARCH","SHARE_TRANSFER","FILE_MOVE","FILE_RENAME","FOLDER_TRASH","FOLDER_MOVE","FOLDER_RENAME","FOLDER_CREATE","NFO_READ","SIDECAR_WRITE"]""") {
+                            """["WEB_LOGIN","FOLDER_LIST","CLOUD_SEARCH","SHARE_TRANSFER","FILE_MOVE","FILE_RENAME","FOLDER_TRASH","FOLDER_MOVE","FOLDER_RENAME","FOLDER_CREATE","SIDECAR_WRITE"]""") {
                         "不支持的网盘作品目录协议"
                     }
                 }

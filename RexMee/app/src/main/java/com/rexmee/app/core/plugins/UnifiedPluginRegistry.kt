@@ -121,7 +121,6 @@ object LegacyPluginCapabilities {
             "FOLDER_RENAME" -> UnifiedPluginCapability("drive.folder.rename")
             "FOLDER_CREATE" -> UnifiedPluginCapability("drive.folder.create")
             "SIDECAR_WRITE" -> UnifiedPluginCapability("drive.sidecar.write")
-            "NFO_READ" -> UnifiedPluginCapability("drive.nfo.read")
             "FILE_MOVE" -> UnifiedPluginCapability("drive.file.move")
         "FOLDER_TRASH" -> UnifiedPluginCapability("drive.folder.trash")
         "FILE_RENAME" -> UnifiedPluginCapability("drive.file.rename")

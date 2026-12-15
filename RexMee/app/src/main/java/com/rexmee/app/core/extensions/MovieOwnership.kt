@@ -16,11 +16,24 @@ internal object MovieOwnership {
             !excluded.containsMatchIn(folder) && (folder.equals(stem,true) ||
                 stem.contains("[$folder]",true) || stem.startsWith("$folder (",true))
 
+    fun ids(name: String) = identity.findAll(name).map { it.groupValues[1].toInt() }.toSet()
+
     fun workTitle(area: ScannedArea, video: ScannedCloudItem): String? {
         val parent = area.entries.singleOrNull { it.folder && it.fid == video.parentFid } ?: return null
         if (area.entries.count { it.parentFid == video.parentFid && !it.folder &&
                 MediaDirectoryRules.video(it.name) } != 1) return null
         return parent.name.takeIf { titleEvidence(it,video.name.substringBeforeLast('.')) }
+    }
+
+    fun ownedNfo(video: ScannedCloudItem, rows: List<ScannedCloudItem>,
+                 dedicated: Boolean, sharedStem: Boolean): ScannedCloudItem? {
+        val name = video.name.substringBeforeLast('.') + ".nfo"
+        val candidate = rows.singleOrNull { !it.folder && it.area == video.area &&
+            it.parentFid == video.parentFid && (it.name.equals("movie.nfo",true) ||
+                it.name.equals(name,true)) } ?: return null
+        return candidate.takeIf {
+            if (it.name.equals("movie.nfo",true)) dedicated else !sharedStem
+        }
     }
 
     fun subtitleSuffix(video: ScannedCloudItem, row: ScannedCloudItem): String? {
@@ -35,7 +48,7 @@ internal object MovieOwnership {
 
     fun classify(video: ScannedCloudItem, siblings: List<ScannedCloudItem>,
                  canonicalName: String, workId: Int, folderName: String,
-                 root: Boolean, nfoIds: Map<String,Int>, excludedIds: Set<String> = emptySet()): Bundle {
+                 root: Boolean, excludedIds: Set<String> = emptySet()): Bundle {
         require(video in siblings && !video.folder && MediaDirectoryRules.video(video.name))
         require(siblings.all { it.parentFid == video.parentFid && it.area == video.area })
         require(siblings.distinctBy { it.fid }.size == siblings.size && workId > 0)
@@ -43,28 +56,22 @@ internal object MovieOwnership {
         val normalized = canonicalName.substringBeforeLast('.')
         val videos = siblings.filter { !it.folder && MediaDirectoryRules.video(it.name) }
         val unique = videos.size == 1 && !root
-        fun ids(name: String) = identity.findAll(name).map { it.groupValues[1].toInt() }.toSet()
         require(ids(video.name).all { it == workId }) { "正片身份冲突" }
         val folderIds = if (root) emptySet() else ids(folderName)
         val linked = unique && folderIds == setOf(workId)
         val names = mutableMapOf(video.fid to canonicalName)
         val slots = mutableSetOf("poster","fanart","movie.nfo")
-        val nfos = siblings.filter { !it.folder && (it.name.equals("movie.nfo",true) ||
-            it.name.equals("$stem.nfo",true)) }
-        val nfo = nfos.singleOrNull()
-        val verified = nfo != null && nfoIds[nfo.fid] == workId
-        if (unique && nfo != null && nfo.fid in nfoIds)
-            require(verified) { "源 NFO 与正片身份冲突" }
-        val dedicated = unique && folderIds.all { it == workId } &&
-            (linked || verified || folderName == stem || ids(video.name) == setOf(workId))
-        if (unique && nfo != null && (verified || (linked && nfo.name.equals("movie.nfo",true)))) {
+        require(!unique || folderIds.all { it == workId }) { "作品夹身份冲突" }
+        val dedicated = unique && (linked || titleEvidence(folderName,stem))
+        val shared = videos.count { it.name.substringBeforeLast('.').equals(stem,true) } > 1
+        val nfo = ownedNfo(video,siblings,dedicated,shared)
+        if (nfo != null && nfo.fid !in excludedIds) {
             names[nfo.fid] = "movie.nfo"
             slots.remove("movie.nfo")
         }
-        val shared = videos.count { it.name.substringBeforeLast('.').equals(stem,true) } > 1
         for (row in siblings.filterNot { it.folder || it.fid in names || it.fid in excludedIds }) {
             val match = artwork.matchEntire(row.name)
-            if (match != null && unique && (linked || verified || titleEvidence(folderName,stem))) {
+            if (match != null && dedicated) {
                 val key = match.groupValues[1].lowercase()
                 require(slots.remove(key)) { "同类图片存在多个版本：$key" }
                 names[row.fid] = row.name

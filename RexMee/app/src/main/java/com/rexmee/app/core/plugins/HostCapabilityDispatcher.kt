@@ -4,7 +4,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** U3: permissions are issued by RexMee host code, never loaded from a .rxp manifest. */
 enum class HostPermission {
-    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN, DRIVE_FOLDER_READ, DRIVE_SEARCH_READ, DRIVE_SHARE_TRANSFER, DRIVE_FILE_MOVE, DRIVE_FILE_RENAME, DRIVE_FOLDER_TRASH, DRIVE_FOLDER_MOVE, DRIVE_FOLDER_RENAME, DRIVE_FOLDER_CREATE, DRIVE_NFO_READ, DRIVE_SIDECAR_WRITE, LOCAL_CLEANUP_RULES,
+    SITE_BROWSE, SITE_REPLY, DRIVE_WEB_LOGIN, DRIVE_FOLDER_READ, DRIVE_SEARCH_READ, DRIVE_SHARE_TRANSFER, DRIVE_FILE_MOVE, DRIVE_FILE_RENAME, DRIVE_FOLDER_TRASH, DRIVE_FOLDER_MOVE, DRIVE_FOLDER_RENAME, DRIVE_FOLDER_CREATE, DRIVE_SIDECAR_WRITE, LOCAL_CLEANUP_RULES,
     METADATA_HOST_READ, LOCAL_FILENAME_RULES, LOCAL_ORGANIZE_RULES, SELECTED_MEDIA_READ, ISOLATED_WASM
 }
 
@@ -44,7 +44,6 @@ object HostCapabilityPolicy {
         "drive.folder.rename" to HostPermission.DRIVE_FOLDER_RENAME,
         "drive.folder.create" to HostPermission.DRIVE_FOLDER_CREATE,
         "drive.sidecar.write" to HostPermission.DRIVE_SIDECAR_WRITE,
-        "drive.nfo.read" to HostPermission.DRIVE_NFO_READ,
         "drive.file.move" to HostPermission.DRIVE_FILE_MOVE
     )
     private val extension = mapOf(
@@ -77,7 +76,7 @@ object HostCapabilityPolicy {
     fun requiresGesture(permission: HostPermission): Boolean = permission in setOf(
         HostPermission.SITE_REPLY, HostPermission.DRIVE_WEB_LOGIN, HostPermission.DRIVE_SHARE_TRANSFER,
         HostPermission.DRIVE_FILE_MOVE, HostPermission.DRIVE_FILE_RENAME, HostPermission.DRIVE_FOLDER_TRASH,
-        HostPermission.DRIVE_FOLDER_MOVE, HostPermission.DRIVE_FOLDER_RENAME, HostPermission.DRIVE_FOLDER_CREATE, HostPermission.DRIVE_NFO_READ, HostPermission.DRIVE_SIDECAR_WRITE,
+        HostPermission.DRIVE_FOLDER_MOVE, HostPermission.DRIVE_FOLDER_RENAME, HostPermission.DRIVE_FOLDER_CREATE, HostPermission.DRIVE_SIDECAR_WRITE,
         HostPermission.LOCAL_CLEANUP_RULES, HostPermission.SELECTED_MEDIA_READ, HostPermission.ISOLATED_WASM
     )
 }
@@ -178,7 +177,7 @@ class HostCapabilityDispatcher(
             enabled.single()
         }
         if (request.capability.id in setOf("drive.folder.list", "drive.file.search", "drive.share.transfer", "drive.file.move", "drive.file.rename", "drive.folder.trash",
-                "drive.folder.create", "drive.folder.move", "drive.folder.rename", "drive.nfo.read", "drive.sidecar.write") &&
+                "drive.folder.create", "drive.folder.move", "drive.folder.rename", "drive.sidecar.write") &&
             entry.registryKey != "drives:quark") {
             fail(HostDispatchError.UNVERIFIED, "网盘能力提供者未验证")
         }
