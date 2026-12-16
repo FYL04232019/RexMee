@@ -15,6 +15,7 @@ import android.view.View
  * Presentation only: all persistent data and side effects remain in their existing owners.
  */
 internal class HubWidgets(private val context: Context, private val colors: RexMeeColors) {
+    internal fun rowPalette() = colors
     private fun px(v: Int) = context.rexDp(v.toFloat()).toInt()
     fun text(value: String, size: Float = 14f, bold: Boolean = false, secondary: Boolean = false): TextView =
         TextView(context).apply {
@@ -129,7 +130,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         }
         val line = row()
         val iconBox = FrameLayout(context).apply {
-            background = roundedFill(context, colors.selected, 12f)
+            background = roundedFill(context, colors.selected, 24f)
             addView(materialSymbolView(context, iconRes, colors.accent),
                 FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER))
         }

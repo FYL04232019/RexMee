@@ -84,10 +84,7 @@ internal class LibraryCarePanel(
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, dp(6), 0, dp(14))
         })
-        val strip = equalRow(3, dp(4), 0).apply {
-            background = roundedFill(activity, colors.subtle, 15f)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }
+        val strip = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         body.addView(strip, LinearLayout.LayoutParams(-1, -2))
         val hint = ui.caption("").apply {
             setPadding(dp(10), dp(10), dp(10), dp(10))
@@ -103,11 +100,15 @@ internal class LibraryCarePanel(
             isFocusable = true
         }
         val options = LibraryCareState.entries.associateWith { state ->
-            control(state.label).also { strip.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+            control(state.label).also {
+                it.gravity = Gravity.CENTER_VERTICAL
+                it.setPadding(dp(16), dp(8), dp(16), dp(8))
+                strip.addView(it, ui.groupRow(it, state.ordinal, LibraryCareState.entries.size))
+            }
         }
         val footer = equalRow(2, 0, dp(8)).apply { setPadding(0, dp(18), 0, dp(4)) }
         val cancel = control("取消").apply {
-            background = roundedFill(activity, colors.subtle, 14f)
+            setTextColor(colors.accent)
             setOnClickListener { if (!busy) dialog.dismiss() }
         }
         val confirm = control("确认").apply {
@@ -120,8 +121,13 @@ internal class LibraryCarePanel(
             for ((state, button) in options) {
                 button.isSelected = choice == state
                 button.setTextColor(if (button.isSelected) colors.accent else colors.secondaryText)
-                button.background = if (button.isSelected) roundedFill(activity, colors.selected, 12f)
-                    .apply { setStroke(dp(1), this@LibraryCarePanel.colors.outline) } else null
+                val indicator = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setSize(dp(16), dp(16))
+                    if (button.isSelected) setColor(this@LibraryCarePanel.colors.accent)
+                    else setStroke(dp(1), this@LibraryCarePanel.colors.secondaryText)
+                }
+                button.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, indicator, null)
             }
             val warn = inherited.state != LibraryCareState.NORMAL
             hint.background = if (warn) roundedFill(activity, 0x28ffac20, 12f) else null

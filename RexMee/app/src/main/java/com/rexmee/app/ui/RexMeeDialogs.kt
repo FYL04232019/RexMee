@@ -43,7 +43,7 @@ internal object RexMeeDialogs {
         return RexMeeColors.forDark(luminance < 135)
     }
 
-    fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog) {
+    fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog, flow: Boolean = false) {
         val window = dialog.window ?: return
         configureBottomWindow(window)
         val softInput = window.attributes.softInputMode
@@ -58,6 +58,7 @@ internal object RexMeeDialogs {
                 if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) return true
                 val host = decor.findViewById<FrameLayout>(android.R.id.content) ?: return true
                 val panel = host.getChildAt(0) ?: return true
+                if (flow) styleFlowButtons(dialog, palette(activity))
                 val focused = panel.findFocus()
                 host.removeView(panel)
                 val sheet = bottomSheet(activity, dialog, palette(activity), contentPadding = 0)
@@ -90,6 +91,7 @@ internal object RexMeeDialogs {
         val colors = palette(activity)
         val dialog = bottomDialog(activity)
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val widgets = HubWidgets(activity, colors)
         for (i in choices.indices) {
             val titleText = choices[i]
             val hint = hints.getOrNull(i)
@@ -102,8 +104,6 @@ internal object RexMeeDialogs {
                 isClickable = true
                 isFocusable = true
                 contentDescription = if (hint == null) titleText else "$titleText，$hint"
-                background = RippleDrawable(ColorStateList.valueOf(colors.selected),
-                    roundedFill(activity, colors.surface, 12f), null)
                 setOnClickListener {
                     dialog.dismiss()
                     onSelected(i)
@@ -113,8 +113,6 @@ internal object RexMeeDialogs {
                 text = titleText
                 textSize = 15f
                 setTextColor(colors.text)
-                maxLines = 3
-                ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
             }
             val body = if (hint == null) label else LinearLayout(activity).apply {
@@ -133,7 +131,7 @@ internal object RexMeeDialogs {
                     com.rexmee.app.R.drawable.ms_check_circle_filled, colors.accent),
                     LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20)))
             }
-            rows.addView(row, LinearLayout.LayoutParams(-1, -2))
+            rows.addView(row, widgets.groupRow(row, i, choices.size))
         }
         showBottomMenu(activity, dialog, colors, title, rows)
     }
@@ -145,7 +143,8 @@ internal object RexMeeDialogs {
         val colors = palette(activity)
         val dialog = bottomDialog(activity)
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        choices.forEach { choice ->
+        val widgets = HubWidgets(activity, colors)
+        choices.forEachIndexed { index, choice ->
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -155,8 +154,6 @@ internal object RexMeeDialogs {
                 isClickable = true
                 isFocusable = true
                 contentDescription = choice.title + "，" + choice.label
-                background = RippleDrawable(ColorStateList.valueOf(colors.selected),
-                    roundedFill(activity, colors.surface, 12f), null)
                 setOnClickListener {
                     dialog.dismiss()
                     onSelected(choice)
@@ -184,7 +181,7 @@ internal object RexMeeDialogs {
                 setTextColor(colors.secondaryText)
             })
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-            rows.addView(row, LinearLayout.LayoutParams(-1, -2))
+            rows.addView(row, widgets.groupRow(row, index, choices.size))
         }
         showBottomMenu(activity, dialog, colors, title = null, rows = rows)
     }
