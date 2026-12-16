@@ -28,9 +28,11 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class LibraryPublicationUiTest {
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun groupedLight() = measureFlow(false)
 
     @Config(qualifiers = "w320dp-h568dp-night")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun groupedDarkLarge() = measureFlow(true)
 
     private fun measureFlow(dark: Boolean) {
@@ -70,7 +72,14 @@ class LibraryPublicationUiTest {
         decor.measure(exact(320), exact(568))
         decor.layout(0, 0, px(320), px(568))
         repeat(4) { assertTrue(list.getChildAt(it).height >= px(48)) }
+        val frame = android.graphics.Bitmap.createBitmap(decor.width, decor.height, android.graphics.Bitmap.Config.ARGB_8888)
+        decor.draw(android.graphics.Canvas(frame))
+        val pixels = IntArray(frame.width * frame.height)
+        frame.getPixels(pixels, 0, frame.width, 0, 0, frame.width, frame.height)
+        println("DiscoveryLayout RexMeeFlow native dark=$dark bitmap=${frame.width}x${frame.height} pixels=${pixels.contentHashCode()} filename=${filename.width}x${filename.height} lines=${filename.lineCount}")
         assertTrue(filename.lineCount > 1)
+        assertEquals(filename.text.length, filename.layout.getLineEnd(filename.lineCount - 1))
+        assertTrue((0 until filename.lineCount).all { filename.layout.getEllipsisCount(it) == 0 })
         assertTrue(list.height > scroll.height && scroll.height > 0)
         assertTrue(warning.visibility == View.VISIBLE && failure.visibility == View.VISIBLE)
         assertEquals(5, FlowTone.values().map { it.fill(palette) }.distinct().size)
