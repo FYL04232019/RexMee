@@ -42,6 +42,7 @@ class LibraryPublicationUiTest {
         res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
             fontScale = if (dark) 1.6f else 1f
         }, res.displayMetrics)
+        host.setTheme(if (dark) com.rexmee.app.R.style.RexMeeThemeDark else com.rexmee.app.R.style.RexMeeThemeLight)
         val palette = RexMeeColors.forDark(dark)
         val ui = HubWidgets(host, palette)
         fun px(dp: Int) = host.rexDp(dp.toFloat()).toInt()
@@ -73,20 +74,33 @@ class LibraryPublicationUiTest {
         decor.layout(0, 0, px(320), px(568))
         repeat(4) { assertTrue(list.getChildAt(it).height >= px(48)) }
         val frame = android.graphics.Bitmap.createBitmap(decor.width, decor.height, android.graphics.Bitmap.Config.ARGB_8888)
-        decor.draw(android.graphics.Canvas(frame))
+        // The window starts fully transparent during its entrance animation.
+        // Draw the actual sheet at its final layout coordinates.
+        val content = confirm.parent as ViewGroup
+        val sheet = content.parent as ViewGroup
+        sheet.clearAnimation()
+        val canvas = android.graphics.Canvas(frame)
+        val sheetY = decor.height - sheet.height
+        canvas.translate(0f, sheetY.toFloat())
+        sheet.draw(canvas)
         val pixels = IntArray(frame.width * frame.height)
         frame.getPixels(pixels, 0, frame.width, 0, 0, frame.width, frame.height)
         println("DiscoveryLayout RexMeeFlow native dark=$dark bitmap=${frame.width}x${frame.height} pixels=${pixels.contentHashCode()} filename=${filename.width}x${filename.height} lines=${filename.lineCount}")
+        assertTrue(pixels.count { android.graphics.Color.alpha(it) > 0 } > pixels.size / 2)
+        assertTrue(pixels.toSet().size > 5)
         assertTrue(filename.lineCount > 1)
         assertEquals(filename.text.length, filename.layout.getLineEnd(filename.lineCount - 1))
         assertTrue((0 until filename.lineCount).all { filename.layout.getEllipsisCount(it) == 0 })
         assertTrue(list.height > scroll.height && scroll.height > 0)
         assertTrue(warning.visibility == View.VISIBLE && failure.visibility == View.VISIBLE)
         assertEquals(5, FlowTone.values().map { it.fill(palette) }.distinct().size)
-        val pos = IntArray(2)
-        confirm.getLocationInWindow(pos)
-        assertTrue(confirm.height >= px(48) && pos[1] >= 0 && pos[1] + confirm.height <= decor.height)
-        println("DiscoveryLayout RexMeeFlow dark=$dark viewport=320x568 lines=${filename.lineCount} scroll=${scroll.height}/${list.height} footerY=${pos[1]} height=${confirm.height}")
+        val footerY = sheetY + content.top + confirm.top
+        assertTrue(confirm.top >= scroll.bottom && confirm.bottom <= content.height)
+        assertTrue(confirm.height >= px(48) && footerY > 0 && footerY + confirm.height <= decor.height)
+        scroll.scrollTo(0, list.height)
+        assertTrue(scroll.scrollY > 0)
+        assertEquals(footerY, sheetY + content.top + confirm.top)
+        println("DiscoveryLayout RexMeeFlow dark=$dark viewport=320x568 lines=${filename.lineCount} scroll=${scroll.height}/${list.height} footerY=$footerY height=${confirm.height}")
         dialog.dismiss()
     }
     private val sample = "[酷漫字幕组][黑亚当][Black.Adam][WEB][1080P][DDP5.1 Atmos][特效中英字幕][HEVC-10bit][MKV][V2].mkv"
