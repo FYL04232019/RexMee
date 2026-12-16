@@ -256,11 +256,14 @@ class PublisherTrustU5cTest {
 
     @Test fun oldStateMigratesWithoutRetainingHistory() {
         val store = ExtensionPackageStore(root)
-        store.install(store.preview(ByteArrayInputStream(pack())), approvePublisher = true)
+        val bytes = pack()
+        val old = store.install(store.preview(ByteArrayInputStream(bytes)), approvePublisher = true)
         store.install(store.preview(ByteArrayInputStream(pack(version = "1.1.0"))),
             approvePublisher = false)
         val file = File(root, "$pluginId/state.json")
-        val state = JSONObject(file.readText())
+        val backup = File(root, "$pluginId/objects/${old.packageHash}.rxp")
+        backup.writeBytes(bytes)
+        val state = JSONObject(file.readText()).put("previous", old.packageHash)
         for (field in listOf("origin", "publisherTrusted", "previousOrigin", "trustPin"))
             state.remove(field)
         file.writeText(state.toString())
@@ -268,6 +271,8 @@ class PublisherTrustU5cTest {
         assertEquals(ExtensionInstallOrigin.LEGACY_UNKNOWN,
             oldStore.find(pluginId)!!.installOrigin)
         assertTrue(oldStore.find(pluginId)!!.rollbackVersion == null)
+        assertFalse(backup.exists())
+        assertTrue(JSONObject(file.readText()).isNull("previous"))
         oldStore.setEnabled(pluginId, true) // Creates new-format JSON safely.
         val restarted = ExtensionPackageStore(root)
         assertTrue(restarted.find(pluginId)!!.rollbackVersion == null)

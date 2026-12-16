@@ -28,6 +28,45 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class LibraryPublicationUiTest {
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun flowButtonsFitTextAtLargeScale() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val res = host.resources
+        @Suppress("DEPRECATION")
+        res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
+            fontScale = 1.6f
+        }, res.displayMetrics)
+        host.setTheme(com.rexmee.app.R.style.RexMeeThemeLight)
+        fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
+        fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(px(n), View.MeasureSpec.EXACTLY)
+        val widths = listOf("下一步", "确认执行").map { label ->
+            val sheet = RexMeeAlertBuilder(host, FlowTone.PREVIEW).setTitle("预览审核")
+                .setNegativeButton("取消", null).setPositiveButton(label, null).show()
+            val decor = requireNotNull(sheet.window).decorView
+            repeat(3) {
+                decor.measure(exact(320), exact(568))
+                decor.layout(0, 0, px(320), px(568))
+                decor.viewTreeObserver.dispatchOnPreDraw()
+            }
+            val a = sheet.getButton(AlertDialog.BUTTON_NEGATIVE)
+            val b = sheet.getButton(AlertDialog.BUTTON_POSITIVE)
+            assertEquals(a.height, b.height)
+            assertEquals(a.top + a.baseline, b.top + b.baseline)
+            assertEquals(a.paddingLeft, b.paddingRight)
+            assertEquals(a.paddingRight, b.paddingLeft)
+            assertTrue(a.right <= b.left && b.right <= (b.parent as View).width)
+            listOf(a, b).forEach {
+                assertTrue(it.isClickable && it.height >= px(48) && it.width >= px(48))
+                assertEquals(it.text.length, it.layout.getLineEnd(it.lineCount - 1))
+                assertEquals(0, it.layout.getEllipsisCount(it.lineCount - 1))
+            }
+            sheet.dismiss()
+            b.width
+        }
+        assertTrue(widths.last() > widths.first())
+    }
+
     @Test fun settingsAndPluginMenusUseRealRows() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val decor = activity.window.decorView

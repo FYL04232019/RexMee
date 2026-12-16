@@ -20,10 +20,11 @@ for needle in ("LEGACY_SITE", "LEGACY_DRIVE", "SIGNED_EXTENSION",
                "identifyManifest", "fun detect(input: InputStream)"):
     assert needle in formats, needle
 for needle in ("sites.registry()", "drives.all()", "extensions.all()",
-               "rollbackVersion", "publisherFingerprint"):
+               "publisherFingerprint"):
     assert needle in catalog, needle
 assert "UnifiedPluginCatalog(" in screen
 assert "sitePluginStore, drivePluginStore, extensionPackageStore" in screen
 assert "showUnifiedPluginOverview(ui)" in screen
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", (root / "app/build.gradle.kts").read_text()).group(1)) >= 174
 print("PASS U1: read-only compatibility registry, three legacy formats, no data migration")
+assert "rollbackVersion" not in catalog

@@ -101,8 +101,8 @@ class ExtensionWasmM6101DTest {
         val next = storage.preview(ByteArrayInputStream(signed("1.1.0", "6b")))
         storage.install(next, approvePublisher = false)
         assertArrayEquals(module("6b"), storage.wasmSnapshot(pluginId).module)
-        storage.rollback(pluginId)
-        assertArrayEquals(module("6a"), storage.wasmSnapshot(pluginId).module)
+        assertTrue(runCatching { storage.install(first, approvePublisher = true) }.isFailure)
+        assertArrayEquals(module("6b"), storage.wasmSnapshot(pluginId).module)
         storage.setEnabled(pluginId, false)
         assertTrue(storage.capabilityIndex().providersFor("compute.i32.binary", 1).isEmpty())
     }
