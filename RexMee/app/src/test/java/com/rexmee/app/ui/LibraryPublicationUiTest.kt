@@ -451,6 +451,7 @@ class LibraryPublicationUiTest {
         val ctx = activity.applicationContext
         val raw = when (mode) {
             "adam" -> sample
+            "asuraTagged","asuraTaggedFile" -> "阿修罗 (2016) {tmdb-408620} - 1080p.BluRay.DTS.x265-10bit-HDS.mkv"
             "asuraFolder","asuraFile" -> "[阿修罗][Asura][BluRay][1080P][x265][10bit][DTS].mkv"
             "publishVersion" -> "Arrival.DDP5.1.Atmos.HEVC.WEB.1080p.HDS.mkv"
             "protected" -> "[保全] " + this.raw
@@ -547,8 +548,10 @@ class LibraryPublicationUiTest {
                 conflicts, { })
             arg<(WorkSession) -> Any?>(7)(session)
         }
-        every { organizer.identifiedMovie(any(),any(),any(),any()) } answers {
-            MediaAutoPreview(listOf(MediaAutoItem(secondArg(),"Arrival",2016,movie.id,null,"Arrival")),
+        every { organizer.identifiedMovie(any(),any(),any(),any(),any()) } answers {
+            if (mode.startsWith("asuraTagged")) com.rexmee.app.core.plugins.identifiedPreview(
+                ctx,secondArg(),thirdArg(),arg(3),"fixture")
+            else MediaAutoPreview(listOf(MediaAutoItem(thirdArg(),"Arrival",2016,movie.id,null,"Arrival")),
                 emptyList(),1,false)
         }
         every { organizer.unavailableReason() } returns null
@@ -594,11 +597,18 @@ class LibraryPublicationUiTest {
                 files.add(QuarkDriveEntry(name,name,false,42L,null,"work"))
         }
         val asura = mode.startsWith("asura")
-        val title = if (asura) "阿修罗" else "黑亚当"
+        val tagged = mode.startsWith("asuraTagged")
+        val title = if (tagged) "阿修罗 (2016) {tmdb-408620}" else if (asura) "阿修罗" else "黑亚当"
         val adam = mode == "adam" || asura
         if (adam) {
             files[filmIndex] = files[filmIndex].copy(parentFid = "work")
-            files.add(QuarkDriveEntry("work",title,true,null,null,"media"))
+            files.add(QuarkDriveEntry("work",title,true,null,null,if (tagged) "movies" else "media"))
+            if (tagged) {
+                files.add(QuarkDriveEntry("fanart","fanart.jpg",false,42L,null,"work"))
+                every { MetadataCapabilityHost.movieDetail(408620,any()) } returns TmdbMovieMetadata(
+                    408620,"阿修罗","아수라","",2016,"",7.0,120,"",emptyList(),emptyList(),
+                    emptyList(),null,null,null,"ko")
+            }
             files.add(QuarkDriveEntry("sup","SUP",true,null,null,"work"))
             val sub = raw.substringBeforeLast('.') + ".zh.srt"
             for (name in listOf("字幕组招募.jpg","unknown.jpg","poster.jpg",sub))
@@ -733,9 +743,14 @@ class LibraryPublicationUiTest {
             .any { it.isShown && it.text.toString() == value }
         if (adam) {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+            if (tagged) {
+                fun moviesRow() = panel.view.tree().find { it.contentDescription == "选择资源：Movies" }
+                await { moviesRow() != null && !panel.isRunning() }
+                (moviesRow()!!.parent as View).performClick()
+            }
             fun circleAdam() = panel.view.tree().find { it.contentDescription == "选择资源：$title" }
             await { circleAdam() != null && !panel.isRunning() }
-            if (mode == "asuraFile") {
+            if (mode == "asuraFile" || mode == "asuraTaggedFile") {
                 (circleAdam()!!.parent as View).performClick()
                 fun fileRow() = panel.view.tree().find { it.contentDescription == "选择资源：$raw" }
                 await { fileRow() != null && !panel.isRunning() }
@@ -743,6 +758,23 @@ class LibraryPublicationUiTest {
             } else circleAdam()!!.performClick()
             panel.selectedActions().single { it.label == "整理" }.run()
             await { "确认" in labels() }
+            if (tagged) {
+                verify(exactly=0) { MetadataCapabilityHost.searchMovie(any(),any()) }
+                assertTrue("阿修罗" in labels())
+                assertFalse("아수라" in labels())
+                val checks = contents().filterIsInstance<android.widget.CheckBox>()
+                for (name in listOf("movie.nfo","poster.jpg","fanart.jpg"))
+                    assertTrue(checks.single { it.text.contains(name) }.isChecked)
+                button().performClick()
+                await { "确认执行" in labels() }
+                assertTrue("$title - BluRay.1080P.x265.10bit.DTS.mkv" in labels())
+                assertTrue(labels().any { it.contains("封面：保留已有 · 背景图：保留已有 · NFO：保留已有") })
+                dialog().cancel()
+                assertTrue(writes.isEmpty())
+                assertEquals(0,contentAttempts.get())
+                panel.dispose()
+                return
+            }
             if (mode == "adam") {
                 verify { MetadataCapabilityHost.searchMovie(MovieIdentity("黑亚当",0),"fixture") }
                 verify { MetadataCapabilityHost.searchMovie(MovieIdentity("Black Adam",0),"fixture") }
@@ -926,6 +958,8 @@ class LibraryPublicationUiTest {
     }
     @Test fun publishWithSignedVersion() = exercise(true,true,"publishVersion")
     @Test fun yearlessFolderReview() = exercise(true,false,"adam")
+    @Test fun asuraTaggedFolder() = exercise(true,false,"asuraTagged")
+    @Test fun asuraTaggedFile() = exercise(true,false,"asuraTaggedFile")
     @Test fun asuraFolderWithNfo() = exercise(true,false,"asuraFolder")
     @Test fun asuraFileWithNfo() = exercise(true,false,"asuraFile")
     @Test fun liveReturnWithoutPublicationHistory() = exercise(true,false,"return")

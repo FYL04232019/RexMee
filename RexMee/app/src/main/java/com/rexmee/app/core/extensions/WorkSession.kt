@@ -133,6 +133,9 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         val match = canonicalFolder.matchEntire(parent.name)
         val ready = match != null && parent.id !in inventory.protectedRoots &&
             MediaDirectoryRules.movieVideoMatchesFolder(video.name,parent.name)
+        // A matching prefix can still carry an unreviewed edition suffix.
+        if (item == null && action == Action.ORGANIZE && ready &&
+            sourceId != null && MovieOwnership.ids(video.name) == setOf(sourceId)) return null
         val naming = item?.approvedNaming
         if (item == null && !ready) return null
         if (item != null) {

@@ -1,5 +1,8 @@
 package com.rexmee.app.core.extensions
 
+import com.rexmee.app.core.MediaSidecarPlanner
+import com.rexmee.app.core.ScannedArea
+import com.rexmee.app.core.ScannedCloudItem
 import com.rexmee.app.core.extensions.WorkTransfer.Action
 import com.rexmee.app.core.extensions.WorkTransfer.Inventory
 import com.rexmee.app.core.extensions.WorkTransfer.Entry
@@ -120,5 +123,41 @@ class WorkTransferTest {
         assertEquals("New.zh.srt",bundle(rows).names["Film.zh.srt"])
         assertEquals(setOf("fanart"),bundle(rows).missing)
         assertFalse("poster.jpg" in bundle(rows+file("Other.mkv")).names)
+    }
+
+    @Test fun identifiedMediaFolderKeepsTitleAndExistingAssets() {
+        val folder = "阿修罗 (2016) {tmdb-408620}"
+        val path = "/Media/Movies/$folder"
+        val parent = ScannedCloudItem("Media","w","c",path,folder,true,null)
+        fun row(name: String) = ScannedCloudItem("Media",name,"w","$path/$name",name,false,42L)
+        val video = row("$folder - 1080p.BluRay.DTS.x265-10bit-HDS.mkv")
+        val assets = listOf("movie.nfo","poster.jpg","fanart.jpg").map(::row)
+        val files = assets + video
+        val area = ScannedArea("Media","m",files + parent,true,"")
+        fun selected(scan: ScannedArea) = MediaSidecarPlanner.candidates(scan,video)
+            .filter { it.suggested }.map { it.source }.toSet()
+        assertEquals("阿修罗",MovieOwnership.existingTitle(area,video,408620,2016))
+        assertNull(MovieOwnership.existingTitle(area,video,408620,2017))
+        assertEquals(assets.toSet(),selected(area))
+        assertEquals(assets.toSet(),selected(area.copy(entries=area.entries +
+            listOf(row("random.png"),row("poster.png").copy(parentFid="other")))))
+        assertTrue(selected(area.copy(entries=area.entries + row("second.mkv"))).isEmpty())
+        assertTrue(selected(area.copy(entries=files + parent.copy(name="Film (2016) {tmdb-1}"))).isEmpty())
+        assertTrue(selected(area.copy(rootFid="w")).isEmpty())
+        assertFalse(assets[1] in selected(area.copy(entries=area.entries + row("poster.png"))))
+        val target = "$folder - BluRay.1080P.x265.10bit.DTS.mkv"
+        val bundle = MovieOwnership.classify(video,files,target,408620,folder,false)
+        assertTrue(bundle.missing.isEmpty())
+        val inventory = base.copy(rows=base.rows.filter { it.id in setOf("m","c") }.toSet() +
+            Entry("w","c",folder,true) + files.map { Entry(it.fid,"w",it.name,false,it.size) })
+        val review = Review(Action.ORGANIZE,video.fid,folder,bundle.names,bundle.missing,null,bundle.dedicated)
+        val preview = plan(inventory,review)
+        val drive = Fake(inventory)
+        WorkTransfer.execute(preview,drive,false) { false }
+        assertEquals(0,drive.calls)
+        assertEquals(Kind.RENAME,preview.steps.single().kind)
+        assertNull(WorkTransfer.execute(preview,drive,true) { false }.issue)
+        assertEquals(target,drive.state.one(video.fid).name)
+        assertEquals(1,drive.calls)
     }
 }
