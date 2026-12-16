@@ -11,7 +11,7 @@ assert 'entry("插件管理") { showSourcePluginManagement() }' in main
 assert 'entry("设置") { showSettings() }' in main
 assert 'entry("关于") { showAbout() }' in main
 settings=main.split("private fun showSettings()",1)[1].split("private fun showTmdbSettings()",1)[0]
-assert 'val entries = mutableListOf("导航布局与默认启动页", "外观主题",\n            "TMDB 数据源")' in settings
+assert 'val entries = mutableListOf("导航", "主题", "配置")' in settings
 assert '3 -> if (RexMeeDiagnostics.unlocked()) showDiagnostics()' in settings
 assert 'showAllFeatures()' not in settings
 assert 'showAbout()' not in settings

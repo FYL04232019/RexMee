@@ -19,6 +19,7 @@ abstract class PrepareCatalogAssets : DefaultTask() {
             from(catalogDir)
             into(outputDir)
             exclude("drives/Quark.rxp")
+            exclude("sites/HMXZ.rxp")
             exclude("metadata/MediaCleanup.rxp")
         }
     }
@@ -51,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 261
-        versionName = "0.7.112-m6-163-flow-review"
+        versionCode = 262
+        versionName = "0.7.113-m6-164-plugin-management"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

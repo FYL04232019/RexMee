@@ -39,7 +39,7 @@ assert 'This product uses the TMDB API but is not endorsed or certified by TMDB.
 assert 'TMDB 数据源设置' not in panel and '设置 TMDB 令牌' not in panel
 assert 'private fun showTmdbSettings()' in main
 assert 'TmdbSettingsDialog(this, palette, discoverySettings)' in main
-assert '"TMDB 数据源"' in main
+assert '"配置", arrayOf("TMDB")) { showTmdbSettings() }' in main and '"TMDB 数据源"' in tmdb_settings
 assert 'fun token()' in store and 'fun clear()' in store
 assert 'action("测试连接")' in tmdb_settings
 assert 'action("清除令牌")' in tmdb_settings

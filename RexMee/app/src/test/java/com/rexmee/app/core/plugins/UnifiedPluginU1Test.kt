@@ -102,10 +102,9 @@ class UnifiedPluginU1Test {
 
     @Test fun readOnlyRegistryCannotCreatePrivilegedExecutionGrants() {
         val entry = UnifiedPluginEntry(PluginFamily.EXTENSION, "org.rexmee.media",
-            "Media", "1.0.0", false, rollbackVersion = "0.9.0",
+            "Media", "1.0.0", false,
             publisherFingerprint = "a".repeat(64),
             capabilities = listOf(UnifiedPluginCapability("media.filename.parse")))
-        assertEquals("0.9.0", entry.rollbackVersion)
         assertFalse(entry.enabled)
         assertTrue(UnifiedPluginRegistry(listOf(entry)).enabledProviders("media.filename.parse", 1).isEmpty())
     }

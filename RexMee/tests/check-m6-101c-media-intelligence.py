@@ -24,7 +24,7 @@ assert "format(analysis)" in manager and "dispatcher.completeTyped(ticket," in m
 assert "仅文件名推断（不是视频流检测）" in manager
 assert "不会扫描或修改任何云端文件" in manager
 assert "extensionPackageStore = ExtensionPackageStore(" in main
-assert "realMediaIntelligenceSignedPluginTracksRuleChangesAndUnknownTagsAcrossRollback" in unit
+assert "realMediaIntelligenceSignedPluginTracksRuleChangesAndUnknownTagsAcrossUpgrade" in unit
 assert "unknownYearReturnsSafeOriginalFilenameWithoutFakeIdentity" in unit
 assert "noMatchingRuleDoesNotDiscardUnfamiliarTokens" in unit
 assert "class SitePluginStore" in (app/"storage/SitePluginStore.kt").read_text()

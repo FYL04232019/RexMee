@@ -31,15 +31,15 @@ for token in [
     "it.previousPublisherFingerprint == null && it.matches(inspected)",
     "if (samePackage) return old",
     "previousFingerprint",
-    "verified(id, previous, priorFingerprint)"
+    "state.copy(previous = null"
 ]:
     assert token in store, token
 for token in ["sameVersionRecovery", '"恢复官方身份"', '"确认同版本官方身份恢复"']:
     assert token in main, token
-assert "恢复迁移前发行包" in panel
+assert "恢复迁移前发行包" not in panel
 assert "officialPublisherRecoveryNeedsExactPinnedBytesAndSeparateApproval" in test
 assert "val migratedSameVersion" in test
-assert "sameVersionRestart.rollback(pluginId)" in test
+assert "sameVersionRestart.find(pluginId)!!" in test
 assert int(next(line.split("=", 1)[1].strip() for line in gradle.splitlines()
                 if line.strip().startswith("versionCode ="))) >= 179
 assert 'versionName = "0.7.' in gradle

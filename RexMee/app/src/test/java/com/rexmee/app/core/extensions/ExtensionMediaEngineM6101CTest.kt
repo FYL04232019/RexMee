@@ -136,18 +136,14 @@ class ExtensionMediaEngineM6101CTest {
             assertNotNull(storage.runMediaCapability(id, ExtensionMediaEngine.SUGGEST,
                 "Avatar.2009.H265.mkv").suggestedName)
 
-            val rollback = storage.rollback(id)
-            assertEquals("1.0.0", rollback.manifest.version)
-            val restored = storage.runMediaCapability(id, ExtensionMediaEngine.PARSE,
-                "Avatar.2009.H265.mkv")
-            assertNull(restored.fields()["videoCodec"])
-            assertEquals("1.0.0", restored.pluginVersion)
+            assertTrue(runCatching { storage.preview(ByteArrayInputStream(fixture("1.0.0"))) }.isFailure)
+            assertEquals("1.1.0", storage.find(id)!!.manifest.version)
         } finally {
             dir.deleteRecursively()
         }
     }
 
-    @Test fun realMediaIntelligenceSignedPluginTracksRuleChangesAndUnknownTagsAcrossRollback() {
+    @Test fun realMediaIntelligenceSignedPluginTracksRuleChangesAndUnknownTagsAcrossUpgrade() {
         val dir = Files.createTempDirectory("rexmee-m6-101c-media").toFile()
         try {
             val store = ExtensionPackageStore(dir)
@@ -171,7 +167,8 @@ class ExtensionMediaEngineM6101CTest {
             val update = store.preview(ByteArrayInputStream(load("1.1.0")))
             assertEquals(setOf(ExtensionMediaEngine.SUGGEST), update.newCapabilities)
             val next = store.install(update, approvePublisher = false)
-            assertEquals("1.0.0", next.rollbackVersion)
+            assertEquals(listOf(next.packageHash + ".rxp"),
+                dir.resolve(next.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
             assertEquals(2, next.manifest.capabilities.size)
             val parsed = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, name)
             assertEquals("1.1.0", parsed.pluginVersion)
@@ -187,10 +184,7 @@ class ExtensionMediaEngineM6101CTest {
             assertTrue(proposed.suggestedName!!.contains("WEIRD-NTb"))
             assertEquals(name, proposed.originalName)
 
-            store.rollback(id)
-            val rolledBack = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, name)
-            assertEquals("1.0.0", rolledBack.pluginVersion)
-            assertNull(rolledBack.fields()["videoCodec"])
+            assertEquals(next.packageHash, store.find(id)!!.packageHash)
         } finally {
             dir.deleteRecursively()
         }

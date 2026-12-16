@@ -82,13 +82,10 @@ class PublisherSigningU5dTest {
             val migrated = store.install(proposal, approvePublisher = true,
                 approvePublisherChange = true, approveSourceChange = true)
             assertEquals(recovered.packageSha256, migrated.packageHash)
-            assertEquals(version, migrated.rollbackVersion)
+            assertEquals(listOf(migrated.packageHash + ".rxp"),
+                java.io.File(root, version).resolve(migrated.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
             assertTrue(migrated.enabled)
-            val restored = store.rollback(tmdbId)
-            assertEquals(prior.packageHash, restored.packageHash)
-            assertEquals(prior.publisherFingerprint, restored.publisherFingerprint)
-            assertEquals(priorOrigin, restored.installOrigin)
-            assertTrue(restored.enabled)
+            assertEquals(migrated.packageHash, store.find(tmdbId)?.packageHash)
         }
     }
 
@@ -159,7 +156,7 @@ class PublisherSigningU5dTest {
         val active = store.install(second.inputStream().use { store.preview(it) }, approvePublisher = false)
         assertEquals("1.1.0", active.manifest.version)
         assertTrue(active.enabled)
-        assertEquals("1.0.0", store.rollback(id).manifest.version)
+        assertEquals("1.1.0", store.find(id)!!.manifest.version)
     }
 
     @Test fun rejectsWrongIdentityWrongCurvePreSignedPayloadAndExistingOutput() {
@@ -301,7 +298,7 @@ class PublisherSigningU5dTest {
         store.install(published.inputStream().use { store.preview(it) }, approvePublisher = true)
         store.setEnabled(id, true)
         assertTrue(store.install(output.inputStream().use { store.preview(it) }, approvePublisher = false).enabled)
-        assertEquals("1.0.0", store.rollback(id).manifest.version)
+        assertEquals("1.1.0", store.find(id)!!.manifest.version)
         val stagedBytes = output.readBytes()
         assertNotEquals(0, runStage(next).first)
         assertArrayEquals(stagedBytes, output.readBytes())
@@ -352,7 +349,7 @@ class PublisherSigningU5dTest {
             approvePublisher = false)
         assertEquals("1.1.0", delivered.manifest.version)
         assertTrue(delivered.enabled)
-        assertEquals("1.0.0", deliveryStore.rollback(id).manifest.version)
+        assertEquals("1.1.0", deliveryStore.find(id)!!.manifest.version)
         assertArrayEquals(original, published.readBytes())
         assertArrayEquals(catalogOriginal, catalog.readBytes())
     }

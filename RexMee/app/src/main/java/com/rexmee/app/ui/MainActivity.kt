@@ -282,6 +282,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         store = AccountStore(this)
         sitePluginStore = SitePluginStore(this)
+        sitePluginStore.prepareMigration()
         drivePluginStore = DrivePluginStore(this)
         extensionPackageStore = ExtensionPackageStore(java.io.File(filesDir, "extension_packages_v1"))
         com.rexmee.app.core.LibraryResourcePolicy.store = extensionPackageStore
@@ -339,6 +340,12 @@ class MainActivity : Activity() {
         buildShell()
         showTab(navigationConfig.startTab)
         RexMeeDiagnostics.record("activity", "created", "MainActivity")
+        if (savedInstanceState == null && sitePluginStore.needsCatalogMigration()) {
+            RexMeeAlertBuilder(this).setTitle("迁移海绵小站")
+                .setMessage("旧版规则仅随原安装包提供。请在官方目录安装海绵小站，沿用原有启用状态、登录和来源设置。")
+                .setNegativeButton("稍后", null)
+                .setPositiveButton("官方目录") { _, _ -> openTrustedPluginCatalog() }.show()
+        }
         if (RexMeeDiagnostics.unlocked() && RexMeeDiagnostics.hasUnseenCrash())
             showPreviousCrash()
     }
@@ -1351,15 +1358,14 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
-        val entries = mutableListOf("导航布局与默认启动页", "外观主题",
-            "TMDB 数据源")
+        val entries = mutableListOf("导航", "主题", "配置")
         if (RexMeeDiagnostics.unlocked()) entries.add("调试信息")
-        RexMeeDialogs.options(this, "RexMee 设置",
+        RexMeeDialogs.options(this, "设置",
             entries.toTypedArray()) { choice ->
             when (choice) {
                 0 -> showNavigationSettings()
                 1 -> showThemeSettings()
-                2 -> showTmdbSettings()
+                2 -> RexMeeDialogs.options(this, "配置", arrayOf("TMDB")) { showTmdbSettings() }
                 3 -> if (RexMeeDiagnostics.unlocked()) showDiagnostics()
             }
         }
@@ -1512,7 +1518,6 @@ class MainActivity : Activity() {
             val plugin = item.pluginId?.let { registry.find(it) }
             row.addView(ui.pill(when {
                 plugin == null -> "网页收藏"
-                plugin.builtin -> "内置"
                 registry.isEnabled(plugin.id) -> "已启用"
                 else -> "未启用"
             }))
@@ -1539,19 +1544,19 @@ class MainActivity : Activity() {
             actions.add(RexMeeDialogs.Action(label, action))
         }
         // The redundant detail screen has been removed. All functions are reachable here.
-        add("登录 / 授权") {
+        add("登录") {
             showSourceAuthentication(item.name, item.website, sourcePluginId = item.pluginId)
         }
         if (plugin != null && sitePluginStore.registry().isEnabled(plugin.id) &&
             SitePluginAction.SEARCH in sitePluginRuntime.supported(plugin.id)) {
-            add("前往搜索") {
+            add("搜索") {
                 if (chooseSearchProvider(plugin.id)) {
                     discoveryMode = false
                     showTab(RexMeeDestinations.SEARCH)
                 }
             }
         }
-        add("查看来源信息") {
+        add("详情") {
             val abilities = if (plugin == null) "网页收藏 · 尚无原生搜索适配器"
                 else buildList {
                     val supported = sitePluginRuntime.supported(plugin.id)
@@ -1566,7 +1571,7 @@ class MainActivity : Activity() {
                 append("网站：").append(item.domain).append("\n")
                 if (plugin != null) {
                     append("插件：v").append(plugin.version)
-                        .append(if (plugin.builtin) " · 内置" else " · 已安装").append("\n")
+                        .append(" · 已安装").append("\n")
                 }
                 append("能力：").append(abilities)
             }
@@ -1574,36 +1579,21 @@ class MainActivity : Activity() {
                 .setMessage(details).show()
         }
         if (plugin != null) {
-            if (plugin.builtin) add("恢复内置规则") {
-                try { sitePluginStore.resetBuiltinRules(plugin.id); onSitePluginChanged(plugin.id); showTab(RexMeeDestinations.SOURCES) }
-                catch (e: Exception) { notice(e.message ?: "恢复规则失败") }
-            } else {
-                val enabled = sitePluginStore.registry().isEnabled(plugin.id)
-                add(if (enabled) "停用插件" else "启用插件") {
-                    try {
-                        sitePluginStore.setEnabled(plugin.id, !sitePluginStore.registry().isEnabled(plugin.id))
-                        onSitePluginChanged(plugin.id)
-                        showTab(RexMeeDestinations.SOURCES)
-                    } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
-                }
-                add("卸载插件") {
-                    RexMeeAlertBuilder(this).setTitle("卸载来源插件")
-                        .setMessage("卸载 ${plugin.name} 的本地配置？不会清除网站 Cookie 或其他来源。")
-                        .setNegativeButton("取消", null)
-                        .setPositiveButton("卸载") { _, _ ->
-                            try { sitePluginStore.uninstall(plugin.id); onSitePluginChanged(plugin.id); showTab(RexMeeDestinations.SOURCES) }
-                            catch (e: Exception) { notice(e.message ?: "卸载失败") }
-                        }.show()
-                }
+            val enabled = sitePluginStore.registry().isEnabled(plugin.id)
+            add(if (enabled) "停用" else "启用") {
+                try {
+                    sitePluginStore.setEnabled(plugin.id, !sitePluginStore.registry().isEnabled(plugin.id))
+                    onSitePluginChanged(plugin.id)
+                    showTab(RexMeeDestinations.SOURCES)
+                } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
             }
-            val previous = sitePluginStore.rollbackVersion(plugin.id)
-            if (previous != null) add("回退插件 · v$previous") {
-                RexMeeAlertBuilder(this).setTitle("回退插件版本")
-                    .setMessage("将 ${plugin.name} 回退到 v$previous？现有 Cookie 和启用状态会保留。")
+            add("卸载") {
+                RexMeeAlertBuilder(this).setTitle("卸载来源插件")
+                    .setMessage("卸载 ${plugin.name} 的本地配置？不会清除网站 Cookie 或其他来源。")
                     .setNegativeButton("取消", null)
-                    .setPositiveButton("确认回退") { _, _ ->
-                        try { sitePluginStore.rollback(plugin.id); onSitePluginChanged(plugin.id); showTab(RexMeeDestinations.SOURCES) }
-                        catch (e: Exception) { notice(e.message ?: "回退失败") }
+                    .setPositiveButton("卸载") { _, _ ->
+                        try { sitePluginStore.uninstall(plugin.id); onSitePluginChanged(plugin.id); showTab(RexMeeDestinations.SOURCES) }
+                        catch (e: Exception) { notice(e.message ?: "卸载失败") }
                     }.show()
             }
         }
@@ -1671,13 +1661,13 @@ class MainActivity : Activity() {
             addView(ui.subheading("全部插件 · " + entries.size))
             setOnClickListener {
                 RexMeeDialogs.actions(this@MainActivity, "插件管理", listOf(
-                    RexMeeDialogs.Action("浏览插件目录") {
+                    RexMeeDialogs.Action("官方目录") {
                         openTrustedPluginCatalog()
                     },
                     RexMeeDialogs.Action("检查更新") {
                         checkTrustedCatalogUpdates()
                     },
-                    RexMeeDialogs.Action("导入本地 .rxp") {
+                    RexMeeDialogs.Action("导入插件") {
                         requestUnifiedPluginImport()
                     }
                 ))
@@ -1888,6 +1878,10 @@ class MainActivity : Activity() {
                     requireNotNull(online) { "请联网刷新官方插件目录后再安装 Media Cleanup" }
                     TrustedCatalogAcquisition(VerifiedOnlineCatalogInstaller(online).downloadAndPreview(item, previewer),
                         TrustedCatalogPackageSource.PINNED_REMOTE)
+                } else if (item.family == PluginFamily.SITE && item.id == "hmxz") {
+                    requireNotNull(online) { "请联网刷新官方目录后再安装海绵小站" }
+                    TrustedCatalogAcquisition(VerifiedOnlineCatalogInstaller(online).downloadAndPreview(item, previewer),
+                        TrustedCatalogPackageSource.PINNED_REMOTE)
                 } else if (online != null) {
                     val signedOnlineInstaller = VerifiedOnlineCatalogInstaller(online)
                     try {
@@ -2024,6 +2018,7 @@ class MainActivity : Activity() {
 
     /** One SAF entry; classify the selected package by verified manifest content. */
     private fun requestUnifiedPluginImport() {
+        notice("请选择 .rxp 插件文件")
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -2083,7 +2078,7 @@ class MainActivity : Activity() {
                                 proposal.preview.inspected.publisherRotation != null
                             append(if (crossSigned) "\n旧发布者已签署有效轮换授权。"
                                 else "\n此文件已通过 RexMee 内置官方发布包校验。")
-                            append("\n确认后原有启用状态不变，旧版可回退。")
+                            append("\n确认后原有启用状态不变。")
                             append("\n旧身份：").append(publisherRecovery.oldFingerprint.take(16))
                             append("\n新身份：").append(publisherRecovery.newFingerprint.take(16))
                         } else {
@@ -2148,7 +2143,7 @@ class MainActivity : Activity() {
             val panel = ui.panel()
             panel.addView(ui.subheading("还没有添加网盘"))
             if (drivePluginStore.find("quark") == null) {
-                panel.addView(ui.action("浏览插件目录") { openTrustedPluginCatalog() },
+                panel.addView(ui.action("官方目录") { openTrustedPluginCatalog() },
                     LinearLayout.LayoutParams(-1, dp(48)))
             }
             content.addView(panel, LinearLayout.LayoutParams(-1, -2))
@@ -2631,6 +2626,14 @@ class MainActivity : Activity() {
     private fun onSitePluginChanged(id: String) {
         capabilityDispatcher.invalidate("sites:" + id)
         sitePluginRuntime.invalidate(id)
+        if (id == "hmxz" && activeSearchPluginId.isEmpty() && sitePluginStore.registry().isEnabled(id)) {
+            val saved = providerPreferences.resolve(UnifiedPluginCapability("site.search.navigate"))
+            if (saved.registryKey == "sites:hmxz" && saved.status == HostProviderSelectionStatus.READY ||
+                saved.status == HostProviderSelectionStatus.NONE && sitePluginStore.defaultPluginId() == id) {
+                activeSearchPluginId = id
+                siteSelectionNeedsReview = false
+            }
+        }
         if (activeSearchPluginId == id) {
             stopSiteDetailCheck()
             closeBrowser()
@@ -2711,7 +2714,7 @@ class MainActivity : Activity() {
             actions.add(RexMeeDialogs.Action(label, action))
         }
 
-        add(if (enabled) "停用插件" else "启用插件") {
+        add(if (enabled) "停用" else "启用") {
             try {
                 manager.setEnabled(PluginFamily.DRIVE, id, !enabled)
                 capabilityDispatcher.invalidate("drives:" + id)
@@ -2724,20 +2727,7 @@ class MainActivity : Activity() {
                 showSourcePluginManagement()
             } catch (e: Exception) { notice(e.message ?: "网盘首页状态更新失败") }
         }
-        val previous = manager.rollbackVersion(PluginFamily.DRIVE, id)
-        if (previous != null) add("回退插件 · v" + previous) {
-            RexMeeAlertBuilder(this).setTitle("回退网盘插件")
-                .setMessage("将 " + spec.name + " 回退到 v" + previous + "？")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("确认回退") { _, _ ->
-                    try {
-                        manager.rollback(PluginFamily.DRIVE, id)
-                        capabilityDispatcher.invalidate("drives:" + id)
-                        showSourcePluginManagement()
-                    } catch (e: Exception) { notice(e.message ?: "网盘插件回退失败") }
-                }.show()
-        }
-        add("卸载插件") {
+        add("卸载") {
             RexMeeAlertBuilder(this).setTitle("卸载网盘插件")
                 .setMessage("卸载 " + spec.name + " 的本地插件？")
                 .setNegativeButton("取消", null)
@@ -2774,58 +2764,34 @@ class MainActivity : Activity() {
             actions.add(RexMeeDialogs.Action(label, action))
         }
 
-        add("登录 / 授权") { showSourceAuthentication(spec.name, spec.baseUrl, sourcePluginId = spec.id) }
+        add("登录") { showSourceAuthentication(spec.name, spec.baseUrl, sourcePluginId = spec.id) }
         if (registry.isEnabled(spec.id) &&
             com.rexmee.app.core.SitePluginAction.SEARCH in sitePluginRuntime.supported(spec.id)) {
-            add("前往搜索") {
+            add("搜索") {
                 if (chooseSearchProvider(spec.id)) {
                     discoveryMode = false
                     showTab(RexMeeDestinations.SEARCH)
                 }
             }
         }
-        if (spec.builtin) {
-            add("恢复内置规则") {
-                try {
-                    pluginManager().resetSiteBuiltin(spec.id)
-                    onSitePluginChanged(spec.id)
-                    showSourcePluginManagement()
-                } catch (e: Exception) { notice(e.message ?: "恢复失败") }
-            }
-        } else {
-            val enabled = registry.isEnabled(spec.id)
-            add(if (enabled) "停用插件" else "启用插件") {
-                try {
-                    pluginManager().setEnabled(PluginFamily.SITE, spec.id, !registry.isEnabled(spec.id))
-                    onSitePluginChanged(spec.id)
-                    showSourcePluginManagement()
-                } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
-            }
-            add("卸载插件") {
-                RexMeeAlertBuilder(this).setTitle("卸载来源插件")
-                    .setMessage("卸载 " + spec.name + " 的本地插件配置？不会清除网站 Cookie 和收藏网址。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("卸载") { _, _ ->
-                        try {
-                            pluginManager().uninstall(PluginFamily.SITE, spec.id)
-                            onSitePluginChanged(spec.id)
-                            showSourcePluginManagement()
-                        } catch (e: Exception) { notice(e.message ?: "卸载失败") }
-                    }.show()
-            }
+        val enabled = registry.isEnabled(spec.id)
+        add(if (enabled) "停用" else "启用") {
+            try {
+                pluginManager().setEnabled(PluginFamily.SITE, spec.id, !registry.isEnabled(spec.id))
+                onSitePluginChanged(spec.id)
+                showSourcePluginManagement()
+            } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
         }
-        val previous = pluginManager().rollbackVersion(PluginFamily.SITE, spec.id)
-        if (previous != null) add("回退插件 · v" + previous) {
-            RexMeeAlertBuilder(this).setTitle("回退插件版本")
-                .setMessage("将 " + spec.name + " 回退到 v" + previous +
-                    "？保留网站 Cookie 和启用状态。")
+        add("卸载") {
+            RexMeeAlertBuilder(this).setTitle("卸载来源插件")
+                .setMessage("卸载 " + spec.name + " 的本地插件配置？不会清除网站 Cookie 和收藏网址。")
                 .setNegativeButton("取消", null)
-                .setPositiveButton("确认回退") { _, _ ->
+                .setPositiveButton("卸载") { _, _ ->
                     try {
-                        pluginManager().rollback(PluginFamily.SITE, spec.id)
+                        pluginManager().uninstall(PluginFamily.SITE, spec.id)
                         onSitePluginChanged(spec.id)
                         showSourcePluginManagement()
-                    } catch (e: Exception) { notice(e.message ?: "插件回退失败") }
+                    } catch (e: Exception) { notice(e.message ?: "卸载失败") }
                 }.show()
         }
         RexMeeDialogs.actions(this, spec.name, actions)
@@ -4126,7 +4092,7 @@ class MainActivity : Activity() {
         }, actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
             actionLabel = "资源搜索 · 更多操作") {
             RexMeeDialogs.options(this, "资源搜索",
-                arrayOf("登录 / 授权", "来源管理")) { choice ->
+                arrayOf("登录", "来源管理")) { choice ->
                 when (choice) {
                     0 -> {
                         val url = activePluginBase()
@@ -4300,7 +4266,7 @@ class MainActivity : Activity() {
             val ui = HubWidgets(this, palette)
             content.addView(ui.caption("尚未接入可整理的网盘"))
             if (drivePluginStore.find("quark") == null) {
-                content.addView(ui.action("浏览插件目录") { openTrustedPluginCatalog() },
+                content.addView(ui.action("官方目录") { openTrustedPluginCatalog() },
                     LinearLayout.LayoutParams(-1, dp(48)))
             }
             return

@@ -173,7 +173,8 @@ class PublisherTrustU5cTest {
         val next = restarted.install(nextPreview, approvePublisher = false)
         assertFalse(next.publisherTrusted)
         assertFalse(next.enabled)
-        assertEquals("1.0.0", next.rollbackVersion)
+        assertEquals(listOf(next.packageHash + ".rxp"),
+                root.resolve(next.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         fails<IllegalArgumentException> {
             restarted.reauthorizePublisher(pluginId, next.publisherFingerprint,
                 next.packageHash, approved = false)
@@ -192,7 +193,7 @@ class PublisherTrustU5cTest {
         assertFalse(newlyTrusted.enabled) // Reauthorization never auto-enables.
         restarted.setEnabled(pluginId, true)
         assertTrue(restarted.find(pluginId)!!.enabled)
-        assertEquals("1.0.0", restarted.rollback(pluginId).manifest.version)
+        assertEquals(next.packageHash, restarted.find(pluginId)!!.packageHash)
         assertTrue(restarted.find(pluginId)!!.publisherTrusted)
     }
 
@@ -222,9 +223,9 @@ class PublisherTrustU5cTest {
         assertEquals("1.0.0", store.find(pluginId)?.manifest?.version)
         val accepted = store.install(local, approvePublisher = false, approveSourceChange = true)
         assertEquals(ExtensionInstallOrigin.LOCAL_IMPORT, accepted.installOrigin)
-        assertEquals("1.0.0", accepted.rollbackVersion)
-        assertEquals(ExtensionInstallOrigin.OFFICIAL_CATALOG,
-            ExtensionPackageStore(root).rollback(pluginId).installOrigin)
+        assertEquals(listOf(accepted.packageHash + ".rxp"),
+                root.resolve(accepted.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
+        assertEquals(accepted.installOrigin, ExtensionPackageStore(root).find(pluginId)!!.installOrigin)
     }
 
     @Test fun oldStateFilesRemainReadableButProvenanceIsNotInvented() {
@@ -251,35 +252,37 @@ class PublisherTrustU5cTest {
         val upgraded = legacy.install(upgrade, approvePublisher = false,
             approveSourceChange = true)
         assertEquals(ExtensionInstallOrigin.LOCAL_IMPORT, upgraded.installOrigin)
-        assertEquals(ExtensionInstallOrigin.LEGACY_UNKNOWN,
-            ExtensionPackageStore(root).rollback(pluginId).installOrigin)
+        assertEquals(upgraded.installOrigin, ExtensionPackageStore(root).find(pluginId)!!.installOrigin)
         assertEquals(installed.publisherFingerprint, upgraded.publisherFingerprint)
     }
 
-    @Test fun oldStateWithRetainedRollbackMigratesWithoutLosingHistory() {
+    @Test fun oldStateMigratesWithoutRetainingHistory() {
         val store = ExtensionPackageStore(root)
-        store.install(store.preview(ByteArrayInputStream(pack())), approvePublisher = true)
+        val bytes = pack()
+        val old = store.install(store.preview(ByteArrayInputStream(bytes)), approvePublisher = true)
         store.install(store.preview(ByteArrayInputStream(pack(version = "1.1.0"))),
             approvePublisher = false)
         val file = File(root, "$pluginId/state.json")
-        val state = JSONObject(file.readText())
+        val backup = File(root, "$pluginId/objects/${old.packageHash}.rxp")
+        backup.writeBytes(bytes)
+        val state = JSONObject(file.readText()).put("previous", old.packageHash)
         for (field in listOf("origin", "publisherTrusted", "previousOrigin", "trustPin"))
             state.remove(field)
         file.writeText(state.toString())
         val oldStore = ExtensionPackageStore(root)
         assertEquals(ExtensionInstallOrigin.LEGACY_UNKNOWN,
             oldStore.find(pluginId)!!.installOrigin)
-        assertEquals("1.0.0", oldStore.find(pluginId)!!.rollbackVersion)
+        assertEquals(listOf(oldStore.find(pluginId)!!.packageHash + ".rxp"),
+                root.resolve(oldStore.find(pluginId)!!.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
+        assertFalse(backup.exists())
+        assertTrue(JSONObject(file.readText()).isNull("previous"))
         oldStore.setEnabled(pluginId, true) // Creates new-format JSON safely.
         val restarted = ExtensionPackageStore(root)
-        assertEquals("1.0.0", restarted.find(pluginId)!!.rollbackVersion)
+        assertEquals(listOf(restarted.find(pluginId)!!.packageHash + ".rxp"),
+                root.resolve(restarted.find(pluginId)!!.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         val v11 = restarted.find(pluginId)!!
         restarted.revokePublisherTrust(pluginId, v11.publisherFingerprint, v11.packageHash)
-        val rolled = ExtensionPackageStore(root).rollback(pluginId)
-        assertEquals("1.0.0", rolled.manifest.version)
-        assertEquals(ExtensionInstallOrigin.LEGACY_UNKNOWN, rolled.installOrigin)
-        assertFalse(rolled.publisherTrusted)
-        assertFalse(rolled.enabled)
+        assertFalse(ExtensionPackageStore(root).find(pluginId)!!.publisherTrusted)
     }
 
     @Test fun revokedTrustSurvivesPublisherRotationAndRollback() {
@@ -300,20 +303,13 @@ class PublisherTrustU5cTest {
         assertFalse(accepted.enabled)
         assertEquals(sha(next.public.encoded), accepted.publisherFingerprint)
         val restarted = ExtensionPackageStore(root)
-        val rolledBack = restarted.rollback(pluginId)
-        assertFalse(rolledBack.publisherTrusted)
-        assertFalse(rolledBack.enabled)
-        assertEquals(first.publisherFingerprint, rolledBack.publisherFingerprint)
-        val backToNew = restarted.rollback(pluginId)
+        val backToNew = restarted.find(pluginId)!!
         assertFalse(backToNew.publisherTrusted)
         val reauthorizedNew = restarted.reauthorizePublisher(pluginId,
             backToNew.publisherFingerprint, backToNew.packageHash, approved = true)
         assertTrue(reauthorizedNew.publisherTrusted)
         assertFalse(reauthorizedNew.enabled)
-        val olderSigner = restarted.rollback(pluginId)
-        assertEquals(first.publisherFingerprint, olderSigner.publisherFingerprint)
-        assertFalse(olderSigner.publisherTrusted) // Consent for new signer isn't consent for old.
-        fails<IllegalArgumentException> { restarted.setEnabled(pluginId, true) }
+        assertEquals(accepted.publisherFingerprint, restarted.find(pluginId)!!.publisherFingerprint)
     }
 
     @Test fun revokingOnePluginDoesNotRevokeOtherPluginWithSameSigner() {

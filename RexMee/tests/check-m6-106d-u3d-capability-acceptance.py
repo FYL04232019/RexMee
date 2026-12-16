@@ -38,7 +38,7 @@ for token in (
     'archive("1.0.0")',
     'archive("1.1.0")',
     "store.runMediaCapability(id, ExtensionMediaEngine.PARSE, name)",
-    "store.rollback(id)",
+    "store.preview(ByteArrayInputStream(archive(",
     "store.setEnabled(id, false)",
     "gate.invalidate(\"extensions:\" + id)",
     "HostCapabilityOutput.FilenameResult(",
@@ -57,4 +57,4 @@ assert 'versionName = "0.7.' in gradle
 assert "python3 tests/check-m6-106d-u3d-capability-acceptance.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow
 assert "apksigner" in workflow
-print("PASS U3d: active typed permissions, site/drive adapters, P256 media upgrade/rollback and request retirement")
+print("PASS U3d: active typed permissions, site/drive adapters, P256 media upgrade/downgrade rejection and request retirement")

@@ -32,11 +32,11 @@ assert 'sourceSelector' not in search
 
 assert 'actionIcon = com.rexmee.app.R.drawable.ms_more_horiz' in search
 assert 'RexMeeDialogs.options(this, "资源搜索",' in search
-assert 'arrayOf("登录 / 授权", "来源管理")' in search
+assert 'arrayOf("登录", "来源管理")' in search
 assert 'showSourceAuthentication(activePluginName(), url, sourcePluginId = activeSearchPluginId)' in search
 assert 'showTab(RexMeeDestinations.SOURCES)' in search
 assert '"其他收藏站点"' not in search
-assert 'content.addView(ui.action("登录 / 授权")' not in search
+assert 'content.addView(ui.action("登录")' not in search
 
 assert 'beginAuthorizedSiteAction(plugin.id, SitePluginAction.SEARCH)' in search
 assert 'openBrowser(url, siteSearch = true)' in search

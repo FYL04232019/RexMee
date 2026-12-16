@@ -32,9 +32,9 @@ assert "ms_more_horiz" not in manager
 assert 'setOnClickListener {' in overview
 assert 'RexMeeDialogs.actions(this@MainActivity, "插件管理",' in overview
 for label, action in [
-    ("浏览插件目录", "openTrustedPluginCatalog"),
+    ("官方目录", "openTrustedPluginCatalog"),
     ("检查更新", "checkTrustedCatalogUpdates"),
-    ("导入本地 .rxp", "requestUnifiedPluginImport"),
+    ("导入插件", "requestUnifiedPluginImport"),
 ]:
     assert f'RexMeeDialogs.Action("{label}") {{' in overview
     assert f'{action}()' in overview
@@ -49,18 +49,18 @@ for token in ["ui.pluginCard(", "R.drawable.ms_cloud", "showDrivePluginActions",
               "RexMeeDialogs.actions(this, spec.name, actions)"]:
     assert token in drive, token
 for token in ["ui.pluginCard(", "R.drawable.ms_language", "showSitePluginActions",
-              "pluginManager().resetSiteBuiltin(", "pluginManager().setEnabled(",
-              "pluginManager().uninstall(", "pluginManager().rollback(",
+               "pluginManager().setEnabled(",
+              "pluginManager().uninstall(",
               "onSitePluginChanged(", "RexMeeDialogs.actions(this, spec.name, actions)"]:
     assert token in source, token
 for text in ["能力：WEB_LOGIN", "已添加至网盘首页", "尚未添加至网盘首页",
-             'ui.action("卸载")', 'ui.action("导入插件")', 'ui.action("登录 / 授权")']:
+             'ui.action("卸载")', 'ui.action("导入插件")', 'ui.action("登录")']:
     assert text not in drive + source, text
 extui = ext.split("fun show(", 1)[1].split("private fun showMediaTool(", 1)[0]
 for token in ["ui.pluginCard(", "R.drawable.ms_image", "R.drawable.ms_code",
               "R.drawable.ms_graphic_eq", "R.drawable.ms_rule_folder",
               "showMediaTool(", "showWasmTool(", "lifecycle.setEnabled(",
-              "lifecycle.uninstall(", "lifecycle.rollback(",
+              "lifecycle.uninstall(",
               "RexMeeDialogs.actions(activity, manifest.name,"]:
     assert token in extui, token
 for forbidden in ["panel.addView(ui.caption(", "声明能力：", "发布者公钥指纹", "运行状态：",

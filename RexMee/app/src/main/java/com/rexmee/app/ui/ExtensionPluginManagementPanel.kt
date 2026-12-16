@@ -89,7 +89,7 @@ internal class ExtensionPluginManagementPanel(
                         .show()
                 }
                 if (item.publisherTrusted) {
-                    if (!retiredStreamOnly) add(if (item.enabled) "停用插件" else "启用插件") {
+                    if (!retiredStreamOnly) add(if (item.enabled) "停用" else "启用") {
                         try {
                             lifecycle.setEnabled(PluginFamily.EXTENSION, manifest.id, !item.enabled)
                             refresh()
@@ -100,7 +100,7 @@ internal class ExtensionPluginManagementPanel(
                     add("撤销发布者信任") {
                         RexMeeAlertBuilder(activity).setTitle("撤销发布者信任")
                             .setMessage("停用 " + manifest.name +
-                                " 并阻止其能力运行？保留当前和回退插件包、发布者记录与 RexMee 业务数据。" +
+                                " 并阻止其能力运行？保留当前插件包、发布者记录与 RexMee 业务数据。" +
                                 "\n\n发布者指纹：\n" + item.publisherFingerprint)
                             .setNegativeButton("取消", null)
                             .setPositiveButton("撤销信任") { _, _ ->
@@ -132,10 +132,10 @@ internal class ExtensionPluginManagementPanel(
                             }.show()
                     }
                 }
-                add("卸载插件") {
+                add("卸载") {
                     RexMeeAlertBuilder(activity).setTitle("卸载扩展插件")
                         .setMessage("卸载 " + manifest.name +
-                            " 及本地规则与历史版本？不会清理 RexMee 电影、云盘文件、账号或来源插件。")
+                            " 及本地规则？不会清理 RexMee 电影、云盘文件、账号或来源插件。")
                         .setNegativeButton("取消", null)
                         .setPositiveButton("卸载") { _, _ ->
                             try {
@@ -145,29 +145,6 @@ internal class ExtensionPluginManagementPanel(
                                 showError(e.message ?: "卸载失败")
                             }
                         }.show()
-                }
-                val previous = item.rollbackVersion
-                if (previous != null) {
-                    val sameVersion = previous == manifest.version
-                    add(if (sameVersion) "恢复迁移前发行包 · v" + previous
-                        else "回退插件 · v" + previous) {
-                        RexMeeAlertBuilder(activity).setTitle(
-                            if (sameVersion) "恢复迁移前发行包" else "回退扩展插件")
-                            .setMessage(if (sameVersion)
-                                "恢复 " + manifest.name + " 的迁移前发行包（同为 v" +
-                                    previous + "，但签名身份不同）？插件启用状态不变。"
-                                else "将 " + manifest.name + " 从 v" + manifest.version +
-                                    " 回退到 v" + previous + "？插件启用状态不变。")
-                            .setNegativeButton("取消", null)
-                            .setPositiveButton("确认回退") { _, _ ->
-                                try {
-                                    lifecycle.rollback(PluginFamily.EXTENSION, manifest.id)
-                                    refresh()
-                                } catch (e: Exception) {
-                                    showError(e.message ?: "回退失败")
-                                }
-                            }.show()
-                    }
                 }
                 RexMeeDialogs.actions(activity, manifest.name, actions)
             }
