@@ -1659,7 +1659,8 @@ internal class OrganizeWorkbenchPanel(
                 hideBatchProgress()
                 if (review != null) {
                     if (outcome.needsReview) {
-                        RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("上架未写入 · 审核已失效")
+                        RexMeeAlertBuilder(activity).setCustomTitle(flowHeading(activity,
+                            "上架未写入 · 审核已失效", FlowTone.ERROR))
                             .setMessage(outcome.message)
                             .setNegativeButton("取消", null)
                             .setPositiveButton("重新审核") { _, _ ->
