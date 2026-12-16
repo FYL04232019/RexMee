@@ -26,7 +26,6 @@ class UnifiedPluginCatalog(
                 version = spec.version,
                 enabled = siteRegistry.isEnabled(spec.id),
                 builtIn = spec.builtin,
-                rollbackVersion = sites.rollbackVersion(spec.id),
                 capabilities = spec.capabilities.map { LegacyPluginCapabilities.site(it.name) }
                     .sortedBy { it.id }
             )
@@ -49,7 +48,6 @@ class UnifiedPluginCatalog(
                 name = manifest.name,
                 version = manifest.version,
                 enabled = installed.enabled,
-                rollbackVersion = installed.rollbackVersion,
                 publisherFingerprint = installed.publisherFingerprint,
                 capabilities = manifest.capabilities.map { cap ->
                     UnifiedPluginCapability(cap.id, cap.version)

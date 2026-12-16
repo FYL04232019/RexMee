@@ -13,7 +13,7 @@ assert "StandardCopyOption.ATOMIC_MOVE" in store
 assert 'ExtensionPackageInspector.inspect' in store
 assert "publisherSignatureVerified" in store
 assert "approvePublisher" in store
-assert "fun rollback(" in store and "fun uninstall(" in store
+assert "fun rollback(" not in store and "fun uninstall(" in store
 assert "fun capabilityIndex()" in store
 assert 'Signature.getInstance("SHA256withECDSA")' in inspector
 assert '"signatures/package.ecdsa"' in inspector
@@ -23,7 +23,7 @@ assert "is UnifiedInstallPreview.Extension" in ui and "approvedPublisherChange" 
 assert "ExtensionPluginManagementPanel(this, extensionPackageStore, pluginManager()," in ui
 assert "ui.pluginCard(" in panel and "RexMeeDialogs.actions(activity, manifest.name," in panel
 assert "lifecycle.setEnabled(PluginFamily.EXTENSION, manifest.id, !item.enabled)" in panel and "lifecycle.uninstall(PluginFamily.EXTENSION, manifest.id)" in panel
-assert "installsDisablesByDefaultEnablesUpgradesRollsBackAndRemoves" in unit
+assert "installsDisablesByDefaultEnablesUpgradesRejectsDowngradesAndRemoves" in unit
 assert "updatesRequireSameSigningKeyAndVersionMonotonicity" in unit
 assert "interruptedStagingDoesNotPromoteUncommittedPlugin" in unit
 legacy = (code / "storage/SitePluginStore.kt").read_text()

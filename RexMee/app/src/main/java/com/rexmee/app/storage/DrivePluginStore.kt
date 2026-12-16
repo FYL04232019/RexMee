@@ -124,36 +124,17 @@ class DrivePluginStore(private val context: Context) {
             StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
-    /** Finish only snapshots whose active swap already committed. Pending packages never run. */
+    // Both old swaps used atomic replacement. Only the active file is authoritative.
     private fun recoverInterruptedWrites() {
-        root.listFiles().orEmpty().filter { it.name.endsWith(".rollback.pending") }.forEach { file ->
-            val id = file.name.removeSuffix(".rollback.pending")
+        root.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".rxp") }.forEach { file ->
+            val id = file.name.removeSuffix(".rxp")
             if (!idPattern.matches(id)) return@forEach
-            try {
-                val prior = verified(file, id).first
-                val active = verified(activeFile(id), id).first
-                if (active.canReplace(prior) &&
-                    PluginVersionPolicy.compare(active.version, prior.version) > 0) {
-                    commitFile(file, backupFile(id))
-                }
-            } catch (_: Exception) { /* fail closed */ }
-            file.delete()
+            val active = runCatching { verified(file, id).first }.getOrNull() ?: return@forEach
+            listOf(backupFile(id), backupPending(id), switchPending(id)).forEach { prior ->
+                if (prior.isFile && runCatching { active.canReplace(verified(prior, id).first) }
+                        .getOrDefault(false)) prior.delete()
+            }
         }
-        root.listFiles().orEmpty().filter { it.name.endsWith(".rollback.switch") }.forEach { file ->
-            val id = file.name.removeSuffix(".rollback.switch")
-            if (!idPattern.matches(id)) return@forEach
-            try {
-                val oldActive = verified(file, id).first
-                val active = verified(activeFile(id), id).first
-                val backup = verified(backupFile(id), id).first
-                if (active.canReplace(oldActive) && active.version == backup.version &&
-                    active.version != oldActive.version) commitFile(file, backupFile(id))
-            } catch (_: Exception) { /* fail closed */ }
-            file.delete()
-        }
-        // A staged active file is never installed during recovery.
-        root.listFiles().orEmpty().filter { it.name.endsWith(".pending") &&
-            !it.name.endsWith(".rollback.pending") }.forEach { it.delete() }
     }
 
     @Synchronized fun all(): List<DrivePluginSpec> {
@@ -207,6 +188,7 @@ class DrivePluginStore(private val context: Context) {
         val checked = ByteArrayInputStream(bytes).use { extract(it, catalogSha256).first }
         require(checked == spec) { "插件内容变化，请重新导入" }
         val previous = find(spec.id)
+        require(previous != null || !activeFile(spec.id).exists()) { "现有插件无法校验，已保留原文件" }
         if (previous != null) {
             require(previous.canReplace(spec)) { "网盘站点或权限改变，拒绝静默升级" }
             val newer = PluginVersionPolicy.compare(spec.version, previous.version)
@@ -225,64 +207,17 @@ class DrivePluginStore(private val context: Context) {
         }
         val target = activeFile(spec.id)
         val staged = pendingFile(spec.id)
-        val backStaged = backupPending(spec.id)
         staged.delete()
-        backStaged.delete()
         try {
             writePending(staged, spec.id, bytes)
-            val previousBytes = if (previous != null) verified(target, spec.id).second else null
-            if (previousBytes != null) writePending(backStaged, spec.id, previousBytes)
             // Committing staged -> target never removes the old active on failure.
             commitFile(staged, target)
-            if (previousBytes != null) commitFile(backStaged, backupFile(spec.id))
             if (previous == null && spec.id != "quark") require(prefs.edit()
                 .putBoolean("enabled:" + spec.id, false).commit()) { "初次导入状态保存失败" }
             // Do NOT reset stage, added-home state or WebView cookies on upgrade.
         } finally {
             staged.delete()
-            // If the active swap succeeded, preserve the prior snapshot for the
-            // recovery routine to commit on the next read.
-            val committed = try { verified(target, spec.id).first.version == spec.version }
-                catch (_: Exception) { false }
-            if (!committed) backStaged.delete()
         }
-    }
-
-    @Synchronized fun rollbackVersion(id: String): String? {
-        val active = find(id) ?: return null
-        return try {
-            val previous = verified(backupFile(id), id).first
-            require(previous.canReplace(active) && previous.version != active.version)
-            previous.version
-        } catch (_: Exception) { null }
-    }
-
-    /** Swaps two complete verified versions while keeping session/home preference state. */
-    @Synchronized fun rollback(id: String): DrivePluginSpec {
-        val active = find(id) ?: throw IllegalArgumentException("网盘插件不存在")
-        val prior = verified(backupFile(id), id)
-        require(active.canReplace(prior.first) && active.version != prior.first.version) {
-            "没有可回退的网盘插件版本"
-        }
-        val currentBytes = verified(activeFile(id), id).second
-        val staged = pendingFile(id)
-        val switch = switchPending(id)
-        staged.delete()
-        switch.delete()
-        try {
-            writePending(staged, id, prior.second)
-            writePending(switch, id, currentBytes)
-            commitFile(staged, activeFile(id))
-            commitFile(switch, backupFile(id))
-        } finally {
-            staged.delete()
-            // If active was replaced, recovery will finalize the prior version;
-            // otherwise the old active+rollback remain untouched.
-            val committed = try { verified(activeFile(id), id).first.version == prior.first.version }
-                catch (_: Exception) { false }
-            if (!committed) switch.delete()
-        }
-        return requireNotNull(find(id))
     }
 
     /** No cloud, account, Cookie or other plugin data is deleted. */

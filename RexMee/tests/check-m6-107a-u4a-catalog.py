@@ -86,9 +86,9 @@ for token in (
 ):
     assert token in code, token
 for token in (
-    'RexMeeDialogs.Action("浏览插件目录")',
+    'RexMeeDialogs.Action("官方目录")',
     'RexMeeDialogs.Action("检查更新")',
-    'RexMeeDialogs.Action("导入本地 .rxp")',
+    'RexMeeDialogs.Action("导入插件")',
     "private fun showTrustedPluginCatalog()",
     "TrustedPluginCatalog.parse(input.readBytes())",
     "TrustedCatalogInstaller(catalog)",

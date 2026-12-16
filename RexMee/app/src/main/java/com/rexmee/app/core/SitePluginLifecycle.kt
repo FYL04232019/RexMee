@@ -44,7 +44,7 @@ object SitePluginLifecycle {
                        approvedAdditions: Set<SitePluginCapability> = emptySet()) {
         val added = addedCapabilities(previous, next)
         require(compareVersion(next.version, previous.version) > 0) {
-            "新插件版本必须高于当前版本；如需恢复旧版本请使用回退" }
+            "新插件版本必须高于当前版本" }
         require(added.isEmpty() || added == approvedAdditions) { "新增能力必须先经用户明确授权" }
     }
 }

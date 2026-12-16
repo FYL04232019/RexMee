@@ -32,70 +32,58 @@ class SitePluginStore(private val context: Context) {
     private val root = context.getDir("site_plugins", Context.MODE_PRIVATE)
     private val prefs = context.getSharedPreferences("rexmee_site_plugins_v1", Context.MODE_PRIVATE)
 
-    // The default site is defined by its bundled .rexplugin, not by a Kotlin adapter.
-    // A malformed or absent asset cannot grant permissions to external plugins.
-    private val builtins: List<SitePluginSpec> by lazy {
-        try { listOf(context.assets.open("plugins/hmxz.rexplugin").use {
-            parseManifest(extractManifest(it)).copy(builtin = true)
-        }) } catch (_: Exception) { emptyList() }
+    // Snapshot pre-upgrade evidence before MainActivity initializes other plugins.
+    // A pre-existing override is stronger evidence than a first-launch flag.
+    @Synchronized fun prepareMigration() {
+        recoverIncompleteWrites()
+        if (prefs.contains("hmxz_detached")) return
+        val prior = context.getSharedPreferences("rexmee.tmdb.bootstrap.v1", Context.MODE_PRIVATE)
+            .getBoolean("initialized", false)
+        val file = currentFile("hmxz")
+        val pending = prior && !file.exists() && !rollbackFile("hmxz").exists()
+        val edit = prefs.edit().putBoolean("hmxz_detached", true)
+            .putBoolean("hmxz_pending", pending)
+        if (valid(file, "hmxz") != null && !prefs.contains("enabled_hmxz"))
+            edit.putBoolean("enabled_hmxz", true)
+        check(edit.commit()) { "站点迁移状态保存失败" }
     }
-    private fun builtin(id: String): SitePluginSpec? = builtins.find { it.id == id }
 
-    // Crash recovery: after moving the old manifest aside, a process kill must
-    // never make an installed site vanish. Staged, uncommitted files are ignored.
+    fun needsCatalogMigration() = prefs.getBoolean("hmxz_pending", false) &&
+        !currentFile("hmxz").exists()
+
+    private fun valid(file: java.io.File, id: String): SitePluginSpec? = runCatching {
+        require(file.isFile && file.length() in 1L..16384L)
+        parseManifest(file.readText()).also { require(it.id == id) }
+    }.getOrNull()
+
     private fun recoverIncompleteWrites() {
-        root.listFiles()?.filter { it.isFile && it.name.endsWith(".rollback") }?.forEach { backup ->
+        root.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".rollback") }.forEach { backup ->
             val id = backup.name.removeSuffix(".rollback")
             if (!id.matches(Regex("[a-z][a-z0-9-]{2,47}"))) return@forEach
-            val target = java.io.File(root, "$id.json")
+            val prior = valid(backup, id) ?: return@forEach
+            val target = currentFile(id)
             if (!target.exists()) {
-                try { backup.renameTo(target) } catch (_: Exception) { /* never promote staging data */ }
+                backup.renameTo(target)
+            } else {
+                val active = valid(target, id) ?: return@forEach
+                if (active.baseUrl == prior.baseUrl) backup.delete()
             }
         }
     }
     private fun currentFile(id: String) = java.io.File(root, "$id.json")
     private fun rollbackFile(id: String) = java.io.File(root, "$id.rollback")
 
-    private fun overrideSpec(id: String): SitePluginSpec? {
-        val base = builtin(id) ?: return null
-        recoverIncompleteWrites()
-        val file = currentFile(id)
-        if (!file.isFile) return null
-        return try { parseManifest(file.readText(Charsets.UTF_8)).takeIf { candidate ->
-            candidate.id == base.id && candidate.baseUrl == base.baseUrl &&
-                candidate.searchUrlTemplate == base.searchUrlTemplate &&
-                candidate.searchFormRules == base.searchFormRules &&
-                candidate.readRules != null &&
-                candidate.capabilities.all { it in base.capabilities } &&
-                (candidate.replyRules == null) == (base.replyRules == null)
-        } } catch (_: Exception) { null }
-    }
-    private fun effective(id: String): SitePluginSpec? {
-        val base = builtin(id)
-        if (base != null) return overrideSpec(id) ?: base
-        return registry().find(id)?.takeIf { registry().isEnabled(id) }
-    }
+    private fun effective(id: String): SitePluginSpec? =
+        registry().let { if (it.isEnabled(id)) it.find(id) else null }
     fun readRules(id: String): SiteReadRules? = effective(id)?.readRules
     fun replyRules(id: String): SiteReplyRules? = effective(id)?.replyRules
-    @Synchronized fun resetBuiltinRules(id: String) {
-        recoverIncompleteWrites()
-        require(builtin(id) != null) { "不是内置站点插件" }
-        val previous = rollbackFile(id)
-        // Remove recovery material first: a crash after deleting the active file
-        // must not silently reinstall a plugin the user explicitly reset.
-        if (previous.exists()) require(previous.delete()) { "无法清除内置插件历史版本" }
-        val file = currentFile(id)
-        if (file.exists()) require(file.delete()) { "重置内置插件规则失败" }
-    }
     fun defaultPluginId(): String = registry().enabled().firstOrNull()?.id.orEmpty()
-    fun isBuiltin(id: String): Boolean = builtin(id) != null
 
     @Synchronized fun installed(): List<SitePluginSpec> {
         recoverIncompleteWrites()
         return (root.listFiles() ?: emptyArray())
         .filter { it.isFile && it.name.endsWith(".json") }
-        .mapNotNull { file -> try { parseManifest(file.readText(Charsets.UTF_8))
-            .takeUnless { isBuiltin(it.id) } } catch (_: Exception) { null } }
+        .mapNotNull { file -> valid(file, file.name.removeSuffix(".json")) }
         .sortedBy { it.name }
     }
 
@@ -106,44 +94,20 @@ class SitePluginStore(private val context: Context) {
     }
     fun registry(): SitePluginRegistry {
         val list = installed()
-        val effectiveBuiltins = builtins.map { overrideSpec(it.id)?.copy(builtin = true) ?: it }
-        return SitePluginRegistry(list, list.filter { isEnabled(it.id) }.map { it.id }.toSet(), effectiveBuiltins)
+        return SitePluginRegistry(list, list.filter { isEnabled(it.id) }.map { it.id }.toSet())
     }
 
-    /** Read-only recovery metadata, never promotes an untrusted backup without validation. */
-    @Synchronized fun rollbackVersion(id: String): String? {
-        require(id.matches(Regex("[a-z][a-z0-9-]{2,47}"))) { "无效插件 ID" }
-        recoverIncompleteWrites()
-        val previous = rollbackFile(id)
-        val current = currentFile(id)
-        if (!previous.isFile || !current.isFile) return null
-        return try {
-            val spec = parseManifest(previous.readText(Charsets.UTF_8))
-            val now = parseManifest(current.readText(Charsets.UTF_8))
-            SitePluginLifecycle.requireSameOrigin(now, spec)
-            if (builtin(id) != null) SitePluginLifecycle.requireSameIdentity(builtin(id)!!, spec)
-            spec.version
-        } catch (_: Exception) { null }
-    }
 
-    /** Exactly one prior version remains available for explicit user-initiated rollback. */
-    @Synchronized fun rollback(id: String): SitePluginSpec {
-        val version = rollbackVersion(id) ?: throw IllegalArgumentException("没有可回退的历史版本")
-        val previousText = rollbackFile(id).readText(Charsets.UTF_8)
-        val spec = parseManifest(previousText)
-        require(spec.version == version) { "回退记录已变化" }
-        replaceManifest(spec.id, previousText)
-        return spec
-    }
-
-    /** Inspect the exact bounded package bytes that will later be installed. */
     @Synchronized fun preview(stream: InputStream): SitePluginImportPreview {
+        recoverIncompleteWrites()
         val bytes = readBounded(stream, 128 * 1024)
         val manifest = extractManifest(ByteArrayInputStream(bytes))
         val spec = parseManifest(manifest)
         val old = currentFile(spec.id).takeIf { it.isFile }?.let {
             parseManifest(it.readText(Charsets.UTF_8))
-        } ?: builtin(spec.id)
+        }
+        if (old != null && old.version == spec.version)
+            require(currentFile(spec.id).readText() == manifest) { "同版本内容不一致" }
         val additions = if (old != null) SitePluginLifecycle.addedCapabilities(old, spec)
             else emptySet()
         if (old != null && old.version != spec.version)
@@ -166,7 +130,6 @@ class SitePluginStore(private val context: Context) {
         recoverIncompleteWrites()
         val manifest = extractManifest(stream)
         val spec = parseManifest(manifest)
-        val base = builtin(spec.id)
         // A malicious manifest cannot impersonate or erase a different-origin plugin.
         val legacyInstalled = spec.replacesPluginIds.mapNotNull { legacyId ->
             installed().find { it.id == legacyId }
@@ -179,21 +142,13 @@ class SitePluginStore(private val context: Context) {
         }
         val replacedIds = legacyInstalled.map { it.id }.toSet()
         require(replacedIds == approvedReplacements) { "旧插件合并必须经用户明确确认" }
-        if (base != null) {
-            // A built-in override cannot change site identity or gain new capabilities.
-            SitePluginLifecycle.requireSameIdentity(base, spec)
-        }
         val file = currentFile(spec.id)
         val existingText = if (file.isFile) file.readText(Charsets.UTF_8) else null
-        val old = existingText?.let { parseManifest(it) } ?: base
+        val old = existingText?.let { parseManifest(it) }
         if (old != null) {
-            // External upgrades may add capabilities only after the UI approval.
-            // The stricter built-in identity guard above still forbids escalation.
-            if (old.version == spec.version && (existingText == manifest ||
-                    (existingText == null && base != null && sameBundledManifest(spec.id, manifest)))) {
-                if (legacyInstalled.isEmpty()) return spec // idempotent reimport
-                // Continue to migrate explicitly approved legacy duplicates. Preserve rollback.
-            }
+            if (spec.id == "hmxz") SitePluginLifecycle.requireSameIdentity(old, spec)
+            if (old.version == spec.version && existingText == manifest && legacyInstalled.isEmpty())
+                return spec
             if (old.version != spec.version || existingText != manifest)
                 SitePluginLifecycle.requireUpgrade(old, spec, approvedAdditions)
         }
@@ -201,8 +156,14 @@ class SitePluginStore(private val context: Context) {
         // Preserve the current plugin's enabled state; only transfer the legacy state
         // when the canonical ID has never been installed.
         val migratedEnabled = legacyInstalled.any { isEnabled(it.id) }
+        if (spec.id == "hmxz" && needsCatalogMigration()) {
+            require(spec.version == "1.2.0") { "请先使用已核验的 1.2.0 规则迁移" }
+            if (!prefs.contains("enabled_hmxz")) require(prefs.edit().putBoolean("enabled_hmxz", true).commit())
+        }
         if (existingText != manifest) replaceManifest(spec.id, manifest)
-        if (old == null) require(prefs.edit().putBoolean("enabled_${spec.id}",
+        if (old == null && spec.id == "hmxz" && prefs.getBoolean("hmxz_pending", false)) {
+            require(prefs.edit().remove("hmxz_pending").commit()) { "迁移状态保存失败" }
+        } else if (old == null) require(prefs.edit().putBoolean("enabled_${spec.id}",
             if (legacyInstalled.isNotEmpty()) migratedEnabled else false).commit()) {
             "新插件默认停用状态保存失败"
         }
@@ -212,35 +173,25 @@ class SitePluginStore(private val context: Context) {
         return spec
     }
 
-    private fun sameBundledManifest(id: String, text: String): Boolean = try {
-        id == builtin(id)?.id && context.assets.open("plugins/hmxz.rexplugin").use {
-            extractManifest(it) == text
-        }
-    } catch (_: Exception) { false }
-
     /** Replacement transaction: either new manifest is active, or the prior one is restored. */
     private fun replaceManifest(id: String, manifest: String) {
         val target = currentFile(id)
-        val previous = rollbackFile(id)
         val staged = java.io.File(root, "$id.tmp")
         require(!staged.exists() || staged.delete()) { "旧临时文件无法清除" }
         try {
-            staged.writeText(manifest, Charsets.UTF_8)
+            java.io.FileOutputStream(staged).use {
+                it.write(manifest.toByteArray(Charsets.UTF_8))
+                it.fd.sync()
+            }
             // Reparse what was actually persisted before touching the active version.
             require(parseManifest(staged.readText(Charsets.UTF_8)).id == id) { "临时清单校验失败" }
-            if (target.exists()) {
-                require(!previous.exists() || previous.delete()) { "旧回退文件无法替换" }
-                require(target.renameTo(previous)) { "无法保存原有插件版本" }
-            }
-            if (!staged.renameTo(target)) {
-                if (!target.exists() && previous.exists()) previous.renameTo(target)
-                throw IllegalArgumentException("插件写入失败，原版本已恢复")
-            }
+            java.nio.file.Files.move(staged.toPath(), target.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         } finally { staged.delete() }
     }
 
     @Synchronized fun uninstall(id: String) {
-        require(!isBuiltin(id) && id.matches(Regex("[a-z][a-z0-9-]{2,47}"))) { "无效插件" }
+        require(id.matches(Regex("[a-z][a-z0-9-]{2,47}"))) { "无效插件" }
         val file = currentFile(id)
         require(file.isFile) { "插件不存在" }
         val previous = rollbackFile(id)
@@ -248,7 +199,9 @@ class SitePluginStore(private val context: Context) {
         if (previous.exists()) require(previous.delete()) { "无法清除插件历史版本" }
         require(file.delete()) { "插件删除失败" }
         java.io.File(root, "$id.tmp").delete()
-        require(prefs.edit().remove("enabled_$id").commit()) { "卸载状态保存失败" }
+        val edit = prefs.edit().remove("enabled_$id")
+        if (id == "hmxz") edit.remove("hmxz_pending")
+        require(edit.commit()) { "卸载状态保存失败" }
     }
 
     private fun extractManifest(stream: InputStream): String {
@@ -384,6 +337,22 @@ class SitePluginStore(private val context: Context) {
                 obj.getString("searchUrlTemplate") else null,
             capabilities = caps, builtin = false, readRules = rules, replyRules = reply,
             searchFormRules = form, replacesPluginIds = replaces, tabbedShares = tabs
-        )
+        ).also { spec ->
+            if (spec.id == "hmxz") {
+                require(spec.baseUrl == "https://www.hmxz.org" &&
+                    spec.searchUrlTemplate == "https://www.hmxz.org/search.htm?keyword={query}" &&
+                    spec.searchFormRules == null && spec.readRules != null && spec.replyRules != null &&
+                    SitePluginLifecycle.compareVersion(spec.version, "1.2.0") >= 0) {
+                    "海绵小站身份或版本不符合迁移要求"
+                }
+                if (SitePluginLifecycle.compareVersion(spec.version, "1.2.0") == 0) {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+                    require(digest == "c940f1e43d4b818cace508d3bfc79918c60b5ad9204b5a04dbbd784ce9f016f0") {
+                        "海绵小站同版本内容不一致"
+                    }
+                }
+            }
+        }
     }
 }

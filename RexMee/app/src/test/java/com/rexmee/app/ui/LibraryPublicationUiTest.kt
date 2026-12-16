@@ -28,6 +28,103 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class LibraryPublicationUiTest {
+    @Test fun settingsAndPluginMenusUseRealRows() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val decor = activity.window.decorView
+        fun tap(list: List<View>, name: String) {
+            assertTrue(name, list.first { it.contentDescription == name && it.isClickable }.performClick())
+        }
+        tap(decor.tree(), "打开侧边导航")
+        tap(decor.tree(), "设置")
+        assertTrue(labels().containsAll(listOf("导航", "主题", "配置")))
+        tap(contents(), "配置")
+        tap(contents(), "TMDB")
+        assertTrue("配置读取令牌" in labels())
+        dialog()?.dismiss()
+        tap(decor.tree(), "打开侧边导航")
+        tap(decor.tree(), "插件管理")
+        val title = decor.tree().filterIsInstance<TextView>().first { it.text.startsWith("全部插件") }
+        assertTrue((title.parent as View).performClick())
+        assertTrue(labels().containsAll(listOf("官方目录", "检查更新", "导入插件")))
+    }
+
+    private fun archiveOf(text: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out).use {
+            it.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+            it.write(text.toByteArray())
+            it.closeEntry()
+        }
+        return out.toByteArray()
+    }
+
+    @Test fun detachedSitePreservesEffectiveRulesAndRecoversBeforeCleanup() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val root = ctx.getDir("site_plugins", 0)
+        val active = root.resolve("hmxz.json")
+        val prior = root.resolve("hmxz.rollback")
+        val bytes = listOf("../../plugins", "../plugins", "plugins").map {
+            java.io.File(it, "sites/HMXZ.rxp")
+        }.first { it.isFile }.readBytes()
+        val original = java.util.zip.ZipInputStream(bytes.inputStream()).use {
+            requireNotNull(it.nextEntry)
+            it.readBytes().toString(Charsets.UTF_8)
+        }
+        fun store() = com.rexmee.app.storage.SitePluginStore(ctx).apply { prepareMigration() }
+        assertTrue(store().registry().all().none { it.id == "hmxz" })
+        ctx.getSharedPreferences("rexmee_site_plugins_v1", 0).edit().clear().commit()
+        ctx.getSharedPreferences("rexmee.tmdb.bootstrap.v1", 0).edit().putBoolean("initialized", true).commit()
+        val upgrade = store()
+        assertTrue(upgrade.needsCatalogMigration())
+        assertTrue(upgrade.installed().isEmpty())
+        upgrade.install(bytes.inputStream())
+        assertTrue(store().registry().isEnabled("hmxz"))
+        assertFalse(store().registry().find("hmxz")!!.builtin)
+        val newer = original.replace("1.2.0", "1.10.0")
+        ctx.getSharedPreferences("rexmee_site_plugins_v1", 0).edit().clear().commit()
+        prior.writeText(newer)
+        assertTrue(active.delete())
+        root.resolve("hmxz.tmp").writeText("{")
+        val restored = store()
+        assertEquals("1.10.0", restored.installed().single().version)
+        assertTrue(restored.isEnabled("hmxz"))
+        assertFalse(prior.exists())
+        prior.writeText(original)
+        restored.setEnabled("hmxz", false)
+        assertFalse(prior.exists())
+        assertTrue(runCatching { restored.preview(bytes.inputStream()) }.isFailure)
+        assertTrue(runCatching { restored.install(bytes.inputStream()) }.isFailure)
+        assertTrue(runCatching { restored.install(archiveOf(newer.replace("海绵小站", "changed")).inputStream()) }.isFailure)
+        assertEquals(newer, active.readText())
+        assertFalse(store().isEnabled("hmxz"))
+        active.writeText("{")
+        prior.writeText(newer)
+        assertTrue(store().installed().isEmpty())
+        assertEquals(newer, prior.readText())
+        assertEquals("{", active.readText())
+    }
+
+    @Test fun driveCommitRefusesStalePreviewAndCleansOnlyRecognizedBackups() {
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = com.rexmee.app.storage.DrivePluginStore(ctx)
+        val root = ctx.getDir("drive_plugins", 0)
+        fun pack(v: String) = archiveOf("""{"schemaVersion":1,"kind":"drive","id":"demo","baseUrl":"https://demo.example.org/","name":"Demo","version":"$v","capabilities":["WEB_LOGIN"]}""")
+        val old = store.preview(pack("1.9.9").inputStream())
+        val next = store.preview(pack("1.10.0").inputStream())
+        store.install(old.first, old.second)
+        store.setEnabled("demo", true)
+        store.install(next.first, next.second)
+        val backup = root.resolve("demo.rollback")
+        assertFalse(backup.exists())
+        backup.writeBytes(old.second)
+        root.resolve("user.rollback").writeText("custom")
+        assertTrue(runCatching { store.install(old.first, old.second) }.isFailure)
+        assertFalse(backup.exists())
+        assertEquals("custom", root.resolve("user.rollback").readText())
+        assertTrue(store.isEnabled("demo"))
+        assertEquals(next.first, store.find("demo"))
+    }
+
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun groupedLight() = measureFlow(false)
 
@@ -464,7 +561,7 @@ class LibraryPublicationUiTest {
             button().performClick()
             await { label + "完成" in labels() }
             assertEquals(children,files.filter { it.parentFid=="work" })
-            dialog().dismiss()
+            dialog()?.dismiss()
             panel.dispose()
         }
         val target = if (series) "shows" else "movies"
@@ -896,7 +993,7 @@ class LibraryPublicationUiTest {
                     assertEquals(label, ok.text.toString())
                     assertEquals("取消", cancel.text.toString())
                     assertEquals(cancel.textSize, ok.textSize, 0f)
-                    assertTrue(metrics, ok.width >= 2 * ok.height && ok.height >= px(48))
+                    assertTrue(metrics, ok.width >= px(48) && ok.paddingLeft == cancel.paddingLeft && ok.paddingRight == cancel.paddingRight && ok.height >= px(48))
                     assertTrue(metrics, cancel.width >= px(48) && cancel.height == ok.height)
                     assertTrue(metrics, cancel.right <= ok.left && ok.right <= (ok.parent as View).width)
                     assertEquals(cancel.top + cancel.baseline, ok.top + ok.baseline)

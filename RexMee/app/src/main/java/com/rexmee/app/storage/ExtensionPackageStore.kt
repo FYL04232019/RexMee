@@ -217,24 +217,33 @@ class ExtensionPackageStore(
 
     private fun installed(id: String, state: State): InstalledExtension {
         val current = verified(id, state.active, state.fingerprint)
-        val previousVersion = state.previous?.let {
-            try { verified(id, it, state.previousFingerprint ?: state.fingerprint).manifest.version }
-            catch (_: Exception) { null }
-        }
         return InstalledExtension(current.manifest, state.enabled && state.publisherTrusted &&
             !current.manifest.capabilities.all { it.id == MediaStreamComparisonEngine.INSPECT },
-            state.fingerprint, previousVersion, state.active, state.publisherTrusted, state.origin)
+            state.fingerprint, null, state.active, state.publisherTrusted, state.origin)
+    }
+
+    // Only retire an old pointer after validating the current object. Never prune unrelated data.
+    private fun activeState(id: String): State? {
+        val state = readState(id) ?: return null
+        val prior = state.previous ?: return state
+        verified(id, state.active, state.fingerprint)
+        val clean = state.copy(previous = null, previousFingerprint = null, previousOrigin = null)
+        return runCatching {
+            writeState(id, clean)
+            if (prior != state.active) objectFile(id, prior).delete()
+            clean
+        }.getOrDefault(state)
     }
 
     @Synchronized fun all(): List<InstalledExtension> =
         root.listFiles().orEmpty().filter { it.isDirectory && it.name.matches(idPattern) }
             .mapNotNull { folder ->
-                try { readState(folder.name)?.let { installed(folder.name, it) } }
+                try { activeState(folder.name)?.let { installed(folder.name, it) } }
                 catch (_: Exception) { null }
             }.sortedWith(compareBy<InstalledExtension> { it.manifest.name }.thenBy { it.manifest.id })
 
     @Synchronized fun find(id: String): InstalledExtension? =
-        readState(id)?.let { installed(id, it) }
+        activeState(id)?.let { installed(id, it) }
 
     /**
      * Normal transition: old installed publisher cryptographically signs the
@@ -290,7 +299,7 @@ class ExtensionPackageStore(
                     it.previousPublisherFingerprint == null && it.matches(inspected)
                 }
             require(versionCompare > 0 || samePackage || sameVersionPublisherRecovery) {
-                "版本必须递增；旧版本请使用回退"
+                "版本必须递增，禁止降级"
             }
         }
         val oldCapabilities = old?.manifest?.capabilities?.map { it.id }?.toSet().orEmpty()
@@ -317,7 +326,7 @@ class ExtensionPackageStore(
         val id = inspected.manifest.id
         require(id !in retiredDemoIds) { "示例插件已退役" }
         require(id != RETIRED_STREAM_EXTENSION_ID) { "媒体流分析插件已永久停用" }
-        val priorState = readState(id)
+        val priorState = activeState(id)
         val old = priorState?.let { installed(id, it) }
         require(old?.manifest?.version == preview.previousVersion) { "插件状态已变化，请重新预览" }
         val signer = requireNotNull(inspected.publisherFingerprint)
@@ -372,11 +381,11 @@ class ExtensionPackageStore(
             } finally { temporary.delete() }
         }
         verified(id, inspected.packageSha256, signer)
-        val next = State(inspected.packageSha256, priorState?.active, signer,
+        val next = State(inspected.packageSha256, null, signer,
             (priorState?.enabled ?: false) && (priorState?.publisherTrusted ?: true),
-            if (preview.publisherChange != null) old?.publisherFingerprint else null,
+            null,
             preview.installOrigin, priorState?.publisherTrusted ?: true,
-            priorState?.origin,
+            null,
             if (priorState?.publisherTrusted == true &&
                 preview.publisherChange != null && priorState.trustPin != null) signer
             else priorState?.trustPin)
@@ -397,7 +406,7 @@ class ExtensionPackageStore(
     }
 
     @Synchronized fun setEnabled(id: String, enabled: Boolean): InstalledExtension {
-        val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
+        val state = activeState(id) ?: throw IllegalArgumentException("插件不存在")
         val current = installed(id, state) // verify before changing state
         require(!enabled || !current.manifest.capabilities.all { it.id == MediaStreamComparisonEngine.INSPECT }) {
             "Media stream inspection permanently retired"
@@ -407,27 +416,12 @@ class ExtensionPackageStore(
         return requireNotNull(find(id))
     }
 
-    @Synchronized fun rollback(id: String): InstalledExtension {
-        val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
-        val previous = state.previous ?: throw IllegalArgumentException("没有可回退的插件版本")
-        verified(id, state.active, state.fingerprint)
-        val priorFingerprint = state.previousFingerprint ?: state.fingerprint
-        verified(id, previous, priorFingerprint)
-        val remainsTrusted = state.publisherTrusted &&
-            (state.trustPin == null || state.trustPin == priorFingerprint)
-        writeState(id, state.copy(active = previous, previous = state.active,
-            fingerprint = priorFingerprint, enabled = state.enabled && remainsTrusted,
-            publisherTrusted = remainsTrusted,
-            previousFingerprint = state.fingerprint.takeIf { it != priorFingerprint },
-            origin = state.previousOrigin ?: state.origin, previousOrigin = state.origin))
-        return requireNotNull(find(id))
-    }
 
-    /** Revocation is scoped to one plugin, retains both signed archives and all host data. */
+    /** Revocation is scoped to one plugin, retains the active archive and all host data. */
     @Synchronized fun revokePublisherTrust(
         id: String, expectedFingerprint: String, expectedPackageHash: String
     ): InstalledExtension {
-        val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
+        val state = activeState(id) ?: throw IllegalArgumentException("插件不存在")
         require(state.fingerprint == expectedFingerprint && state.active == expectedPackageHash) {
             "插件发布者或版本已变化，请重新确认"
         }
@@ -442,7 +436,7 @@ class ExtensionPackageStore(
         approved: Boolean
     ): InstalledExtension {
         require(approved) { "重新信任发布者必须明确确认" }
-        val state = readState(id) ?: throw IllegalArgumentException("插件不存在")
+        val state = activeState(id) ?: throw IllegalArgumentException("插件不存在")
         require(state.fingerprint == expectedFingerprint && state.active == expectedPackageHash) {
             "插件发布者或版本已变化，请重新确认"
         }
@@ -464,10 +458,10 @@ class ExtensionPackageStore(
     /**
      * Snapshot a signed, currently enabled, bound-publisher executable module.
      * The caller must verify packageHash + enabled status again before showing
-     * a result after a possibly concurrent rollback, upgrade or disable.
+     * a result after a possibly concurrent upgrade or disable.
      */
     @Synchronized fun wasmSnapshot(id: String): VerifiedWasmSnapshot {
-        val state = readState(id) ?: throw IllegalArgumentException("Wasm 插件不存在")
+        val state = activeState(id) ?: throw IllegalArgumentException("Wasm 插件不存在")
         require(state.enabled && state.publisherTrusted) { "请先启用已授权的 Wasm 插件" }
         val file = objectFile(id, state.active)
         require(file.isFile && file.length() in 1..ExtensionPackageInspector.MAX_PACKAGE_BYTES.toLong()) {
@@ -556,7 +550,7 @@ class ExtensionPackageStore(
 
     private fun verifiedDeclarativeRules(id: String, capability: String, implementation: String):
         Pair<InspectedExtensionPackage, String> {
-        val state = readState(id) ?: throw IllegalArgumentException("扩展插件不存在")
+        val state = activeState(id) ?: throw IllegalArgumentException("扩展插件不存在")
         require(state.enabled && state.publisherTrusted) { "请先启用已授权的扩展插件" }
         val path = objectFile(id, state.active)
         require(path.isFile && path.length() in 1..ExtensionPackageInspector.MAX_PACKAGE_BYTES.toLong()) {
@@ -587,7 +581,7 @@ class ExtensionPackageStore(
      */
     @Synchronized internal fun metadataSnapshot(): MetadataPluginSnapshot {
         val id = MetadataPluginPolicy.PLUGIN_ID
-        val state = readState(id) ?: throw IllegalStateException("请先安装 TMDB 插件")
+        val state = activeState(id) ?: throw IllegalStateException("请先安装 TMDB 插件")
         require(state.enabled && state.publisherTrusted) {
                 "TMDB 插件已停用或发布者信任已撤销"
             }

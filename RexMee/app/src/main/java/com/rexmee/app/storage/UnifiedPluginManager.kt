@@ -152,14 +152,6 @@ class UnifiedPluginManager(
         }
     }
 
-    fun rollback(family: PluginFamily, id: String) {
-        when (family) {
-            PluginFamily.SITE -> sites.rollback(id)
-            PluginFamily.DRIVE -> drives.rollback(id)
-            PluginFamily.EXTENSION -> extensions.rollback(id)
-        }
-    }
-
     fun uninstall(family: PluginFamily, id: String) {
         when (family) {
             PluginFamily.SITE -> sites.uninstall(id)
@@ -168,13 +160,6 @@ class UnifiedPluginManager(
         }
     }
 
-    fun rollbackVersion(family: PluginFamily, id: String): String? = when (family) {
-        PluginFamily.SITE -> sites.rollbackVersion(id)
-        PluginFamily.DRIVE -> drives.rollbackVersion(id)
-        PluginFamily.EXTENSION -> extensions.find(id)?.rollbackVersion
-    }
-
-    fun resetSiteBuiltin(id: String) = sites.resetBuiltinRules(id)
     fun setDriveHomeAdded(id: String, added: Boolean) = drives.setAdded(id, added)
 
     private fun readBounded(input: InputStream): ByteArray {

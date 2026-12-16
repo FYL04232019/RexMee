@@ -12,7 +12,7 @@ assert 'private fun showSourceDetail(' not in ui
 assert 'SourceHomeIndex.build(' in ui
 assert 'private fun showAddSourceMenu()' in ui
 assert 'showSitePluginManager(ui)' in ui and 'private fun showSourcePluginManagement()' in ui
-assert 'sitePluginStore.resetBuiltinRules(' in ui and 'sitePluginStore.rollback(' in ui
+assert 'sitePluginStore.resetBuiltinRules(' not in ui and 'sitePluginStore.rollback(' not in ui
 assert 'sitePluginStore.uninstall(' in ui and 'sitePluginStore.setEnabled(' in ui
 assert 'SOURCES -> "来源"' in nav
 assert '"全部功能"' not in ui

@@ -82,18 +82,18 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
             stateListAnimator = null
             elevation = 0f
             backgroundTintList = null
-            val ink = if (!primary) palette.accent else if (Color.luminance(palette.accent) > .35f)
+            val ink = if (!primary) Color.rgb(32, 52, 79) else if (Color.luminance(palette.accent) > .35f)
                 Color.BLACK else Color.WHITE
             setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
                 intArrayOf(Color.argb(140, Color.red(ink), Color.green(ink), Color.blue(ink)), ink)))
             background = RippleDrawable(ColorStateList.valueOf(palette.selected),
-                if (primary) roundedFill(context, palette.accent, 999f) else null,
+                roundedFill(context, if (primary) palette.accent else Color.rgb(228, 236, 247), 999f),
                 roundedFill(context, Color.WHITE, 999f))
-            val pad = px(if (primary) 20 else 10)
+            val pad = px(16)
             setPadding(pad, px(6), pad, px(6))
             minHeight = px(48)
             minimumHeight = minHeight
-            minWidth = px(if (primary) 112 else 48)
+            minWidth = px(48)
             minimumWidth = minWidth
         }
     }

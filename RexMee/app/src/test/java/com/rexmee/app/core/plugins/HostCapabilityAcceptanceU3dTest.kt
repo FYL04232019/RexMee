@@ -188,7 +188,7 @@ class HostCapabilityAcceptanceU3dTest {
             val upgraded = store.install(
                 store.preview(ByteArrayInputStream(archive("1.1.0"))), approvePublisher = false)
             assertEquals("1.1.0", upgraded.manifest.version)
-            assertEquals("1.0.0", upgraded.rollbackVersion)
+            assertTrue(upgraded.rollbackVersion == null)
             assertTrue(upgraded.enabled)
             rejects(HostDispatchError.STALE) {
                 gate.completeTyped(beforeUpgrade, HostCapabilityOutput.FilenameResult(
@@ -197,13 +197,9 @@ class HostCapabilityAcceptanceU3dTest {
             }
             assertEquals("1.1.0", receipt(store, gate, id, input.name).pluginVersion)
 
-            val beforeRollback = gate.beginTyped(request, input)
-            store.rollback(id)
-            assertEquals("1.0.0", store.find(id)?.manifest?.version)
-            rejects(HostDispatchError.STALE) {
-                gate.completeTyped(beforeRollback, HostCapabilityOutput.FilenameResult(
-                    id, "1.1.0", request.capability.id, input.name, 0, null))
-            }
+            assertTrue(runCatching {
+                store.preview(ByteArrayInputStream(archive("1.0.0")))
+            }.isFailure)
             val beforeDisable = gate.beginTyped(request, input)
             store.setEnabled(id, false)
             rejects(HostDispatchError.STALE) {
@@ -220,10 +216,10 @@ class HostCapabilityAcceptanceU3dTest {
                 gate.completeTyped(pending, HostCapabilityOutput.FilenameResult(
                     id, "1.0.0", request.capability.id, input.name, 0, null))
             }
-            assertEquals("1.0.0", receipt(store, gate, id, input.name).pluginVersion)
+            assertEquals("1.1.0", receipt(store, gate, id, input.name).pluginVersion)
             val restarted = ExtensionPackageStore(folder)
-            assertEquals("1.0.0", restarted.find(id)?.manifest?.version)
-            assertEquals("1.1.0", restarted.find(id)?.rollbackVersion)
+            assertEquals("1.1.0", restarted.find(id)?.manifest?.version)
+            assertTrue(restarted.find(id)?.rollbackVersion == null)
             assertTrue(restarted.find(id)?.enabled == true)
         } finally {
             folder.deleteRecursively()

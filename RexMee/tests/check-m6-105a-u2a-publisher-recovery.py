@@ -68,8 +68,8 @@ for token in [
     "return crossSigned || trustedRecoveryAnchors.any {",
     "preview.publisherChange == change",
     "previousFingerprint",
-    "verified(id, previous, priorFingerprint)",
-    "state.fingerprint.takeIf { it != priorFingerprint }",
+    "state.copy(previous = null",
+    "objectFile(id, prior).delete()",
 ]:
     assert token in store, token
 assert "approvedPublisherChange: Boolean = false" in manager

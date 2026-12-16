@@ -115,7 +115,7 @@ class TrustedPluginCatalogU4bTest {
                 (result.proposal.preview as UnifiedInstallPreview.Extension).preview,
                 approvePublisher = false, approvePublisherChange = true)
             assertEquals(item.sha256, upgraded.packageHash)
-            assertEquals("1.0.0", upgraded.rollbackVersion)
+            assertTrue(upgraded.rollbackVersion == null)
             assertTrue(upgraded.enabled)
             // Once private source is known, caller may skip further network attempts.
             val offline = unavailable.acquire(item,
