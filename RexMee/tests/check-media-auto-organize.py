@@ -31,7 +31,7 @@ for token in [
     'option("批量整理") { previewAutoMovies() }',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'private fun startAutoMovies(preview: MediaAutoPreview)',
-    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")',
+    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")',
     'MediaAutoOrganize.preview(',
     'MediaAutoOrganize.run(',
     'if (!guardIdle() || atHome || activeArea != "Media") return',
