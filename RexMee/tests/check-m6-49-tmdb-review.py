@@ -56,7 +56,7 @@ for phrase in (
 for phrase in (
     "for (review in preview.reviews)",
     "TmdbCandidateReview(activity, ui, candidatePosterRows,",
-    "dialog.setButton(AlertDialog.BUTTON_POSITIVE, \"确认\")",
+    "dialog.setButton(AlertDialog.BUTTON_POSITIVE, \"下一步\")",
     "dialog.setOnShowListener",
     "val movie = picker.selected",
     "item.copy(companions = associations, approvedNaming = naming)",
@@ -109,8 +109,8 @@ assert 'val reviewRows = (firstRow until body.childCount).map(body::getChildAt)'
 assert 'body.addView(conflictNotice)' in final_review
 assert 'body.addView(skip, LinearLayout.LayoutParams(-2, -2).apply { skip.minimumHeight = dp(48) })' in final_review
 flow = (ui / "FlowViews.kt").read_text()
-assert 'if (primary) palette.accent else Color.TRANSPARENT' in flow
-assert 'minimumHeight = context.rexDp(48f)' in flow
+assert 'if (primary) roundedFill(context, palette.accent, 999f) else null' in flow
+assert 'minHeight = px(48)' in flow
 assert 'textSize = 19f' in flow and 'flowBlock(tone, palette)' in flow
 assert "python3 tests/check-m6-49-tmdb-review.py" in workflow
 print("PASS M6-49: reviewable scored TMDB candidates, no search short-circuit, in-dialog search, guarded confirm")

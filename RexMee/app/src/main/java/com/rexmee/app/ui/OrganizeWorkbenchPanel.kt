@@ -847,6 +847,11 @@ internal class OrganizeWorkbenchPanel(
             "待审核 " + (preview.items.size + preview.reviews.size) +
             " 项 · 跳过 " + preview.skipped.size + " 项"
         ).apply { setPadding(0, dp(4), 0, dp(12)) })
+        if (!publishing && (preview.items.isNotEmpty() || preview.reviews.isNotEmpty())) {
+            body.addView(ui.caption("核对片名与配套文件，下一步查看新文件名和目标目录。").apply {
+                setPadding(0, 0, 0, dp(10))
+            })
+        }
         val scroll = ScrollView(activity).apply { addView(body) }
         val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
             .setTitle("预览审核")
@@ -869,11 +874,21 @@ internal class OrganizeWorkbenchPanel(
             val details = reviewFilenameDetails(analysis, owner)
             body.addView(ui.caption(details).apply { setPadding(0, dp(4), 0, dp(8)) })
         }
+        val multiple = preview.items.size + preview.reviews.size > 1
+        var ordinal = 0
+        fun startSource(owner: ScannedCloudItem) {
+            if (!publishing && multiple) {
+                body.addView(ui.subheading("作品 ${++ordinal} · " + owner.name).apply {
+                    setPadding(0, dp(12), 0, dp(6))
+                })
+            }
+        }
         fun addCompanionChoices(owner: ScannedCloudItem) {
             if (publishing) return
+            body.addView(ui.collapsible("原路径", ui.caption(owner.path), compact = true))
             val candidates = MediaSidecarPlanner.candidates(mediaSnapshot, owner)
             if (candidates.isEmpty()) return
-            body.addView(ui.subheading("配套文件 · " + owner.name))
+            body.addView(ui.subheading(if (multiple) "作品 $ordinal · 配套文件" else "配套文件"))
             val picked = mutableSetOf<String>()
             companionSelections[owner.fid] = picked
             for (candidate in candidates) {
@@ -906,9 +921,10 @@ internal class OrganizeWorkbenchPanel(
             val movie = item.candidate ?: DiscoveryTitle(
                 item.tmdbId, item.title, item.originalTitle, "",
                 item.year.toString(), null, null, "movie")
+            startSource(item.source)
             candidatePosterRows.addRow(body, movie, item.year,
                 valid = valid,
-                sourcePath = item.source.path.let { if (publishing) item.source.name else it },
+                sourcePath = if (publishing) item.source.name else null,
                 posterToken = token,
                 initialNamingTitle = item.title,
                 initialNamingLocale = item.selectedLocale,
@@ -923,8 +939,10 @@ internal class OrganizeWorkbenchPanel(
         // New IDs are only suggestions until this same dialog's Confirm action.
         // An empty search result remains actionable using the inline TMDB search.
         for (review in preview.reviews) {
+            startSource(review.source)
             val picker = TmdbCandidateReview(activity, ui, candidatePosterRows,
-                (if (publishing) review.source.name else review.source.path), review.hints, review.candidates, token, valid)
+                (if (publishing || !multiple) review.source.name else ""), review.hints, review.candidates, token, valid,
+                showSelectedSource = publishing)
             pickers.add(review to picker)
             body.addView(picker.view, LinearLayout.LayoutParams(-1, -2))
             addFilenameSuggestion(review.source, manualSearch = review.hints == null)
@@ -945,7 +963,7 @@ internal class OrganizeWorkbenchPanel(
             // Use an explicit click listener so invalid/unselected IDs cannot
             // dismiss the review dialog or start a partial cloud batch.
             if (publishing) dialog.setButton(AlertDialog.BUTTON_POSITIVE, "查看上架预览") { _, _ -> }
-            else dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认") { _, _ -> }
+            else dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步") { _, _ -> }
             dialog.setOnShowListener {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
                     if (!valid()) return@setOnClickListener
@@ -1332,10 +1350,16 @@ internal class OrganizeWorkbenchPanel(
                         orientation = LinearLayout.VERTICAL
                         background = roundedFill(activity, colors.subtle, 14f)
                         setPadding(dp(14), dp(8), dp(14), dp(10))
+                        if (!publishing) {
+                            addNamingField("目标目录", folder)
+                            addView(ui.gap(4))
+                        }
                         addNamingField("最终文件名", name.filename, primary = true)
                         addView(ui.gap(4))
-                        if (blocked == null) addNamingField("目标目录", folder)
-                        else addNamingField("目标位置", "Media › … › " + name.folder)
+                        if (publishing) {
+                            if (blocked == null) addNamingField("目标目录", folder)
+                            else addNamingField("目标位置", "Media › … › " + name.folder)
+                        }
                         if (publishing && blocked == null) addView(ui.collapsible("完整上架路径",
                             ui.caption("$folder/${name.filename}"), compact = true))
                     }

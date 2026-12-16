@@ -47,6 +47,31 @@ class LibraryPublicationUiTest {
         val ui = HubWidgets(host, palette)
         fun px(dp: Int) = host.rexDp(dp.toFloat()).toInt()
         fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec(px(dp), View.MeasureSpec.EXACTLY)
+        // Render the parent's actual paint pass, including nested catalog panels.
+        val shadowHost = RexMeeShadowHost(host).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        val rows = android.widget.LinearLayout(host).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        shadowHost.addView(rows)
+        for (count in listOf(1, 3)) repeat(count) { index ->
+            val card = if (count == 1) ui.panel().apply {
+                addView(ui.threadLabel("官方插件目录"))
+                addView(ui.pill("已安装"))
+            } else ui.pluginCard("插件 $index", "1.0", true, com.rexmee.app.R.drawable.ms_chevron_right) {}
+            rows.addView(card, ui.groupRow(card, index, count))
+        }
+        fun shadows(): android.graphics.Bitmap {
+            shadowHost.measure(exact(320), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            shadowHost.layout(0, 0, shadowHost.measuredWidth, shadowHost.measuredHeight)
+            val bitmap = android.graphics.Bitmap.createBitmap(shadowHost.width, shadowHost.height,
+                android.graphics.Bitmap.Config.ARGB_8888)
+            shadowHost.drawShadowsInto(android.graphics.Canvas(bitmap), shadowHost)
+            return bitmap
+        }
+        val grouped = shadows()
+        assertTrue(grouped.sameAs(android.graphics.Bitmap.createBitmap(grouped.width, grouped.height, grouped.config!!)))
+        val standalone = ui.panel().apply { minimumHeight = px(64) }
+        shadowHost.addView(standalone)
+        val separate = shadows()
+        assertTrue(android.graphics.Color.alpha(separate.getPixel(px(100), standalone.top + px(30))) > 0)
         val list = android.widget.LinearLayout(host).apply { orientation = android.widget.LinearLayout.VERTICAL }
         for (count in listOf(1, 3)) repeat(count) { i ->
             val row = ui.text("选项").apply { setOnClickListener { } }
@@ -524,7 +549,17 @@ class LibraryPublicationUiTest {
     private fun exercise(longPress: Boolean, bound: Boolean, mode: String) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
+        val berlin = mode == "berlinTagged"
+        if (berlin) {
+            val res = activity.resources
+            @Suppress("DEPRECATION")
+            res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
+                fontScale = 1.6f
+            }, res.displayMetrics)
+            activity.setTheme(com.rexmee.app.R.style.RexMeeThemeDark)
+        }
         val raw = when (mode) {
+            "berlinTagged" -> "柏林谍变 (2013) {tmdb-160704} - 1080p.BluRay.DTS.5.1.mkv"
             "adam" -> sample
             "asuraTagged","asuraTaggedFile" -> "阿修罗 (2016) {tmdb-408620} - 1080p.BluRay.DTS.x265-10bit-HDS.mkv"
             "asuraFolder","asuraFile" -> "[阿修罗][Asura][BluRay][1080P][x265][10bit][DTS].mkv"
@@ -566,7 +601,7 @@ class LibraryPublicationUiTest {
         every { MediaScrapeNaming.propose(raw, "Arrival", 2016, movie.id) } returns
             ScrapeReadyMovieName(folder, finalName, null, movie.id, raw, packageHash = "fixture")
         every { MediaScrapeNaming.requireCurrent(any()) } just Runs
-        if (mode == "adam" || mode.startsWith("asura") || mode == "publishVersion") {
+        if (mode == "adam" || berlin || mode.startsWith("asura") || mode == "publishVersion") {
             val store = com.rexmee.app.storage.ExtensionPackageStore(java.io.File(ctx.cacheDir, "naming-$mode"))
             val preview = java.io.File("../../plugins/metadata/MediaIntelligence.rxp").inputStream().use { store.preview(it) }
             val plugin = store.install(preview, approvePublisher = true)
@@ -624,7 +659,7 @@ class LibraryPublicationUiTest {
             arg<(WorkSession) -> Any?>(7)(session)
         }
         every { organizer.identifiedMovie(any(),any(),any(),any(),any()) } answers {
-            if (mode.startsWith("asuraTagged")) com.rexmee.app.core.plugins.identifiedPreview(
+            if ((mode.startsWith("asuraTagged") || berlin)) com.rexmee.app.core.plugins.identifiedPreview(
                 ctx,secondArg(),thirdArg(),arg(3),"fixture")
             else MediaAutoPreview(listOf(MediaAutoItem(thirdArg(),"Arrival",2016,movie.id,null,"Arrival")),
                 emptyList(),1,false)
@@ -671,15 +706,18 @@ class LibraryPublicationUiTest {
             for (name in listOf("poster.jpg","fanart.jpg","movie.nfo"))
                 files.add(QuarkDriveEntry(name,name,false,42L,null,"work"))
         }
-        val asura = mode.startsWith("asura")
-        val tagged = mode.startsWith("asuraTagged")
-        val title = if (tagged) "阿修罗 (2016) {tmdb-408620}" else if (asura) "阿修罗" else "黑亚当"
+        val asura = mode.startsWith("asura") || berlin
+        val tagged = (mode.startsWith("asuraTagged") || berlin)
+        val title = if (berlin) "柏林谍变 (2013) {tmdb-160704}" else if (tagged) "阿修罗 (2016) {tmdb-408620}" else if (asura) "阿修罗" else "黑亚当"
         val adam = mode == "adam" || asura
         if (adam) {
             files[filmIndex] = files[filmIndex].copy(parentFid = "work")
             files.add(QuarkDriveEntry("work",title,true,null,null,if (tagged) "movies" else "media"))
             if (tagged) {
                 files.add(QuarkDriveEntry("fanart","fanart.jpg",false,42L,null,"work"))
+                if (berlin) every { MetadataCapabilityHost.movieDetail(160704,any()) } returns TmdbMovieMetadata(
+                    160704,"柏林谍变","베를린","",2013,"",7.0,120,"",emptyList(),emptyList(),
+                    emptyList(),null,null,null,"ko")
                 every { MetadataCapabilityHost.movieDetail(408620,any()) } returns TmdbMovieMetadata(
                     408620,"阿修罗","아수라","",2016,"",7.0,120,"",emptyList(),emptyList(),
                     emptyList(),null,null,null,"ko")
@@ -697,7 +735,7 @@ class LibraryPublicationUiTest {
                 else DiscoveryTitle(436270,"黑亚当","黑亚当","","2022",null,null,"movie"),
                 DiscoveryTitle(12,"黑亚当","Black Adam","","1999",null,null,"movie"))
         }
-        val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(false),
+        val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(berlin),
             readFolder = reader, onSuggestFilename = { name ->
                 if (!adam) error("manual search")
                 val profile = java.util.zip.ZipFile("../../plugins/metadata/MediaIntelligence.rxp").use { zip ->
@@ -832,17 +870,57 @@ class LibraryPublicationUiTest {
                 fileRow()!!.performClick()
             } else circleAdam()!!.performClick()
             panel.selectedActions().single { it.label == "整理" }.run()
-            await { "确认" in labels() }
+            await { "下一步" in labels() }
             if (tagged) {
                 verify(exactly=0) { MetadataCapabilityHost.searchMovie(any(),any()) }
-                assertTrue("阿修罗" in labels())
+                assertTrue((if (berlin) "柏林谍变" else "阿修罗") in labels())
+                assertTrue("配套文件" in labels() && "原路径" in labels())
+                assertFalse("目标目录" in labels())
+                assertTrue(contents().any { it is android.widget.ImageView })
+                fun renderStep(label: String) {
+                    val decor = requireNotNull(dialog().window).decorView
+                    fun px(n: Int) = activity.rexDp(n.toFloat()).toInt()
+                    fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(px(n), View.MeasureSpec.EXACTLY)
+                    repeat(2) {
+                        decor.measure(exact(320), exact(568))
+                        decor.layout(0, 0, px(320), px(568))
+                        decor.viewTreeObserver.dispatchOnPreDraw()
+                    }
+                    val ok = button()
+                    val cancel = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE)
+                    val frame = android.graphics.Bitmap.createBitmap(decor.width, decor.height,
+                        android.graphics.Bitmap.Config.ARGB_8888)
+                    decor.draw(android.graphics.Canvas(frame))
+                    val metrics = "$label ${ok.width}x${ok.height} cancel=${cancel.width}x${cancel.height}"
+                    println("DiscoveryLayout $title $metrics")
+                    assertEquals(label, ok.text.toString())
+                    assertEquals("取消", cancel.text.toString())
+                    assertEquals(cancel.textSize, ok.textSize, 0f)
+                    assertTrue(metrics, ok.width >= 2 * ok.height && ok.height >= px(48))
+                    assertTrue(metrics, cancel.width >= px(48) && cancel.height == ok.height)
+                    assertTrue(metrics, cancel.right <= ok.left && ok.right <= (ok.parent as View).width)
+                    assertEquals(cancel.top + cancel.baseline, ok.top + ok.baseline)
+                    assertEquals(1, ok.lineCount)
+                    assertTrue(writes.isEmpty())
+                    assertEquals(0, contentAttempts.get())
+                }
+                if (berlin || mode == "asuraTagged") renderStep("下一步")
                 assertFalse("아수라" in labels())
                 val checks = contents().filterIsInstance<android.widget.CheckBox>()
                 for (name in listOf("movie.nfo","poster.jpg","fanart.jpg"))
                     assertTrue(checks.single { it.text.contains(name) }.isChecked)
                 button().performClick()
                 await { "确认执行" in labels() }
-                assertTrue("$title - BluRay.1080P.x265.10bit.DTS.mkv" in labels())
+                if (berlin || mode == "asuraTagged") renderStep("确认执行")
+                assertTrue("/Media/Movies/$title" in labels())
+                val target = (option("最终文件名").parent as ViewGroup).tree().filterIsInstance<TextView>().single { it.text.endsWith(".mkv") }.text.toString()
+                assertTrue(target.startsWith("$title - "))
+                if (!berlin) assertEquals("$title - BluRay.1080P.x265.10bit.DTS.mkv", target)
+                if (berlin || mode == "asuraTagged") {
+                    val field = option(target)
+                    assertTrue(field.lineCount > 1)
+                    assertEquals(target.length, field.layout.getLineEnd(field.lineCount - 1))
+                }
                 assertTrue(labels().any { it.contains("封面：保留已有 · 背景图：保留已有 · NFO：保留已有") })
                 dialog().cancel()
                 assertTrue(writes.isEmpty())
@@ -924,7 +1002,7 @@ class LibraryPublicationUiTest {
                 select(finalName).performClick()
                 panel.organizeSelectedResources()
             }
-            await { "确认" in labels() }
+            await { "下一步" in labels() }
             button().performClick()
             await { "确认执行" in labels() }
             button().performClick()
@@ -1037,6 +1115,11 @@ class LibraryPublicationUiTest {
     }
     @Test fun publishWithSignedVersion() = exercise(true,true,"publishVersion")
     @Test fun yearlessFolderReview() = exercise(true,false,"adam")
+    @Config(qualifiers = "w320dp-h568dp-night")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun berlinTaggedFolder() = exercise(true,false,"berlinTagged")
+    @Config(qualifiers = "w320dp-h568dp-notnight")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun asuraTaggedFolder() = exercise(true,false,"asuraTagged")
     @Test fun asuraTaggedFile() = exercise(true,false,"asuraTaggedFile")
     @Test fun asuraFolderWithNfo() = exercise(true,false,"asuraFolder")
