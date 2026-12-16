@@ -1579,24 +1579,22 @@ class MainActivity : Activity() {
                 .setMessage(details).show()
         }
         if (plugin != null) {
-            run {
-                val enabled = sitePluginStore.registry().isEnabled(plugin.id)
-                add(if (enabled) "停用" else "启用") {
-                    try {
-                        sitePluginStore.setEnabled(plugin.id, !sitePluginStore.registry().isEnabled(plugin.id))
-                        onSitePluginChanged(plugin.id)
-                        showTab(RexMeeDestinations.SOURCES)
-                    } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
-                }
-                add("卸载") {
-                    RexMeeAlertBuilder(this).setTitle("卸载来源插件")
-                        .setMessage("卸载 ${plugin.name} 的本地配置？不会清除网站 Cookie 或其他来源。")
-                        .setNegativeButton("取消", null)
-                        .setPositiveButton("卸载") { _, _ ->
-                            try { sitePluginStore.uninstall(plugin.id); onSitePluginChanged(plugin.id); showTab(RexMeeDestinations.SOURCES) }
-                            catch (e: Exception) { notice(e.message ?: "卸载失败") }
-                        }.show()
-                }
+            val enabled = sitePluginStore.registry().isEnabled(plugin.id)
+            add(if (enabled) "停用" else "启用") {
+                try {
+                    sitePluginStore.setEnabled(plugin.id, !sitePluginStore.registry().isEnabled(plugin.id))
+                    onSitePluginChanged(plugin.id)
+                    showTab(RexMeeDestinations.SOURCES)
+                } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
+            }
+            add("卸载") {
+                RexMeeAlertBuilder(this).setTitle("卸载来源插件")
+                    .setMessage("卸载 ${plugin.name} 的本地配置？不会清除网站 Cookie 或其他来源。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("卸载") { _, _ ->
+                        try { sitePluginStore.uninstall(plugin.id); onSitePluginChanged(plugin.id); showTab(RexMeeDestinations.SOURCES) }
+                        catch (e: Exception) { notice(e.message ?: "卸载失败") }
+                    }.show()
             }
         }
         if (item.recordId != null) add("移除网页收藏") {
@@ -2776,28 +2774,25 @@ class MainActivity : Activity() {
                 }
             }
         }
-        run {
-            val enabled = registry.isEnabled(spec.id)
-            add(if (enabled) "停用" else "启用") {
-                try {
-                    pluginManager().setEnabled(PluginFamily.SITE, spec.id, !registry.isEnabled(spec.id))
-                    onSitePluginChanged(spec.id)
-                    showSourcePluginManagement()
-                } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
-            }
-            add("卸载") {
-                RexMeeAlertBuilder(this).setTitle("卸载来源插件")
-                    .setMessage("卸载 " + spec.name + " 的本地插件配置？不会清除网站 Cookie 和收藏网址。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("卸载") { _, _ ->
-                        try {
-                            pluginManager().uninstall(PluginFamily.SITE, spec.id)
-                            onSitePluginChanged(spec.id)
-                            showSourcePluginManagement()
-                        } catch (e: Exception) { notice(e.message ?: "卸载失败") }
-                    }.show()
-            }
+        val enabled = registry.isEnabled(spec.id)
+        add(if (enabled) "停用" else "启用") {
+            try {
+                pluginManager().setEnabled(PluginFamily.SITE, spec.id, !registry.isEnabled(spec.id))
+                onSitePluginChanged(spec.id)
+                showSourcePluginManagement()
+            } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
         }
+        add("卸载") {
+            RexMeeAlertBuilder(this).setTitle("卸载来源插件")
+                .setMessage("卸载 " + spec.name + " 的本地插件配置？不会清除网站 Cookie 和收藏网址。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("卸载") { _, _ ->
+                    try {
+                        pluginManager().uninstall(PluginFamily.SITE, spec.id)
+                        onSitePluginChanged(spec.id)
+                        showSourcePluginManagement()
+                    } catch (e: Exception) { notice(e.message ?: "卸载失败") }
+                }.show()
         }
         RexMeeDialogs.actions(this, spec.name, actions)
     }
