@@ -329,7 +329,7 @@ class LibraryPublicationUiTest {
         println("DiscoveryLayout RexMeeFlow dark=$dark viewport=320x568 lines=${filename.lineCount} scroll=${scroll.height}/${list.height} footerY=$footerY height=${confirm.height}")
         dialog.dismiss()
     }
-    private val sample = "[酷漫字幕组][黑亚当][Black.Adam][WEB][1080P][DDP5.1 Atmos][特效中英字幕][HEVC-10bit][MKV][V2].mkv"
+    private var sample = "[酷漫字幕组][黑亚当][Black.Adam][WEB][1080P][DDP5.1 Atmos][特效中英字幕][HEVC-10bit][MKV][V2].mkv"
     private val contentAttempts = java.util.concurrent.atomic.AtomicInteger()
     private val reads = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val raw = "download_007.mkv"
@@ -770,7 +770,7 @@ class LibraryPublicationUiTest {
             else -> this.raw
         }
         val finalName = if (mode == "publishVersion")
-            "$folder - WEB.1080P.H265.DDP5.1-Atmos.mkv" else this.finalName
+            "$folder - WEB.1080p.H265.DDP5.1-Atmos.mkv" else this.finalName
         val source = this.source.copy(name = raw, path = "/Library/$raw")
         val filmIndex = files.indexOfFirst { it.fid == "film" }
         files[filmIndex] = files[filmIndex].copy(name = raw)
@@ -1117,7 +1117,7 @@ class LibraryPublicationUiTest {
                 assertTrue("/Media/Movies/$title" in labels())
                 val target = (option("最终文件名").parent as ViewGroup).tree().filterIsInstance<TextView>().single { it.text.endsWith(".mkv") }.text.toString()
                 assertTrue(target.startsWith("$title - "))
-                if (!berlin) assertEquals("$title - BluRay.1080P.x265.10bit.DTS.mkv", target)
+                if (!berlin) assertEquals("$title - BluRay.1080p.x265.10bit.DTS.mkv", target)
                 if (berlin || mode == "asuraTagged") {
                     val field = option(target)
                     assertTrue(field.lineCount > 1)
@@ -1142,7 +1142,7 @@ class LibraryPublicationUiTest {
                 ((option("2016 · TMDB #408620").parent as View).parent as View).performClick()
                 button().performClick()
                 await { "确认执行" in labels() }
-                assertTrue("阿修罗 (2016) {tmdb-408620} - BluRay.1080P.x265.10bit.DTS.mkv" in labels())
+                assertTrue("阿修罗 (2016) {tmdb-408620} - BluRay.1080p.x265.10bit.DTS.mkv" in labels())
                 assertEquals("movie.nfo",files.single { it.fid == "n" }.name)
                 dialog().cancel()
                 assertTrue(writes.isEmpty())
@@ -1159,9 +1159,14 @@ class LibraryPublicationUiTest {
                 ((option("2022 · TMDB #436270").parent as View).parent as View).performClick()
                 button().performClick()
                 await { "确认执行" in labels() }
-                assertTrue("黑亚当 (2022) {tmdb-436270} - WEB.1080P.H265.10bit.DDP5.1-Atmos.mkv" in labels())
+                assertTrue("黑亚当 (2022) {tmdb-436270} - $expectedSuffix.mkv" in labels())
+                assertEquals(1, labels().count { it == "音频" })
+                assertTrue(expectedAudio in labels())
+                assertEquals(if ("BluRay" in expectedSuffix || "WEB" in expectedSuffix) 1 else 0,
+                    labels().count { it == "片源" })
                 assertTrue(writes.isEmpty())
                 dialog().cancel()
+                assertEquals(0, contentAttempts.get())
             } else option("取消").performClick()
             assertTrue(writes.isEmpty())
             assertEquals("work",files.single { it.fid == "film" }.parentFid)
@@ -1316,6 +1321,23 @@ class LibraryPublicationUiTest {
         panel.dispose()
     }
     @Test fun publishWithSignedVersion() = exercise(true,true,"publishVersion")
+    private var expectedSuffix = "WEB.1080p.H265.10bit.DDP5.1-Atmos"
+    private var expectedAudio = "DDP5.1-Atmos"
+
+    @Test fun reviewCompoundSourceAndLosslessAudio() {
+        sample = "[黑亚当][Black.Adam][1080p.BluRay.Remux.AVC.DTS-HD.MA.6.1].mkv"
+        expectedSuffix = "BluRay-REMUX.1080p.H264.DTS-HD-MA6.1"
+        expectedAudio = "DTS-HD-MA6.1"
+        exercise(true,false,"adam")
+    }
+
+    @Test fun reviewMultipleAudioOnOneLine() {
+        sample = "[黑亚当][Black.Adam][HD2160P.X265.10Bit.AC3.DDP5.1.Mandarin&English.CHS-ENG].mkv"
+        expectedSuffix = "2160p.x265.10bit.AC3.DDP5.1"
+        expectedAudio = "AC3、DDP5.1"
+        exercise(true,false,"adam")
+    }
+
     @Test fun yearlessFolderReview() = exercise(true,false,"adam")
     @Config(qualifiers = "w320dp-h568dp-night")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)

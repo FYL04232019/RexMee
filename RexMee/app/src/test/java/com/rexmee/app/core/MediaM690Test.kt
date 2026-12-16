@@ -10,7 +10,7 @@ class MediaM690Test {
             "Film.2024.{edition-Extended-Cut}.BluRay.1080p.AC3-CMCT.mkv",
             "Film", 2024, 99)
         assertEquals(
-            "Film (2024) {tmdb-99} {edition-Extended-Cut} - BluRay.1080p.AC3-CMCT.mkv",
+            "Film (2024) {tmdb-99} - BluRay.1080p.AC3.mkv",
             first.filename)
         assertEquals(first.filename,
             SignedMovieNamingFixture.propose(first.filename, "Film", 2024, 99).filename)
@@ -20,15 +20,15 @@ class MediaM690Test {
         val first = SignedMovieNamingFixture.propose(
             "Film.2024.WEB-DL.2160p.x265.EAC3-Group.mkv", "Film", 2024, 99)
         assertEquals(
-            "Film (2024) {tmdb-99} - WEB-DL.2160p.x265.EAC3-Group.mkv",
+            "Film (2024) {tmdb-99} - WEB-DL.2160p.x265.DDP.mkv",
             first.filename)
     }
 
-    @Test fun namedEditionIsPromotedWithoutDroppingCodecOrGroup() {
+    @Test fun namedEditionAndGroupAreExcluded() {
         val first = SignedMovieNamingFixture.propose(
             "Film.2024.Extended.Cut.1080p.AC3-CMCT.mkv", "Film", 2024, 99)
-        assertTrue(first.filename.contains("{edition-Extended.Cut}"))
-        assertTrue(first.filename.contains("AC3-CMCT"))
+        assertFalse(first.filename.contains("edition"))
+        assertEquals("1080p.AC3", first.versionLabel)
         assertEquals(first.filename,
             SignedMovieNamingFixture.propose(first.filename, "Film", 2024, 99).filename)
     }

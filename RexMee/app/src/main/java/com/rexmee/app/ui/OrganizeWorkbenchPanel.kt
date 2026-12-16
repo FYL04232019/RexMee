@@ -1161,9 +1161,9 @@ internal class OrganizeWorkbenchPanel(
     }
 
     private fun namingParameterLabel(field: String): String = when (field) {
-        "source" -> "来源"
+        "source" -> "片源"
         "resolution" -> "分辨率"
-        "videoCodec" -> "编码"
+        "videoCodec" -> "视频编码"
         "bitDepth" -> "位深"
         "audio" -> "音频"
         "spatialAudio" -> "空间音频"

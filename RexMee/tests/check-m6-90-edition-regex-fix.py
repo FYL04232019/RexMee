@@ -28,7 +28,15 @@ assert not pattern.search('Film.2024.{edition-no-closing')
 assert 'MediaScrapeNaming.propose(' in ui
 assert 'editionTagDoesNotCrashInitializerAndRemainsStable' in jvm
 assert 'noEditionTagStillPreservesReleaseSuffix' in jvm
-assert 'namedEditionIsPromotedWithoutDroppingCodecOrGroup' in jvm
+assert 'namedEditionAndGroupAreExcluded' in jvm
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", (r/'app/build.gradle.kts').read_text()).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', (r/'app/build.gradle.kts').read_text())
 print("PASS M6-90: Android-compatible literal braces, no init crash, suffix preservation")
+
+doc = (r.parent / "docs/naming.md").read_text()
+assert "../plugins/metadata/MediaIntelligence.rxp" in doc
+for spec in current["orderedFields"]:
+    assert spec["field"] in doc
+    for row in spec["values"]:
+        if row[0] in ("DD", "DTS-HD-MA6.1", "x264", "x265", "H264", "H265", "Atmos"):
+            assert row[0] in doc
