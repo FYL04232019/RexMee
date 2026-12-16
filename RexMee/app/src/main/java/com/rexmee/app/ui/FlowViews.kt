@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import kotlin.math.roundToInt
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -50,28 +52,21 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int): LinearLayou
 }
 
 internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
-    for (id in intArrayOf(AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE)) {
-        val button = dialog.getButton(id) ?: continue
-        val primary = id == AlertDialog.BUTTON_POSITIVE
+    val buttons = listOfNotNull(dialog.getButton(AlertDialog.BUTTON_NEGATIVE),
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)).filter { it.visibility != View.GONE }
+    val original = buttons.firstOrNull()?.parent as? ViewGroup ?: return
+    if (original is FlowFooter || buttons.any { it.parent !== original } ||
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.visibility == View.VISIBLE) return
+    val container = original.parent as? ViewGroup ?: return
+    val index = container.indexOfChild(original)
+    val footer = FlowFooter(original.context).apply { id = original.id }
+    // Keep AlertController's actual buttons, including their listeners and enabled state.
+    for (button in buttons) {
+        val primary = button === dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        original.removeView(button)
+        footer.addView(button, -2, -2)
         button.apply {
-            fun px(dp: Int) = context.rexDp(dp.toFloat()).toInt()
-            // AlertController may impose a fixed height, weight and inset background.
-            (parent as? LinearLayout)?.apply {
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                isBaselineAligned = false
-                showDividers = LinearLayout.SHOW_DIVIDER_NONE
-                layoutParams = layoutParams.apply { height = -2 }
-            }
-            (layoutParams as? LinearLayout.LayoutParams)?.let {
-                it.width = -2
-                it.height = -2
-                it.weight = 0f
-                it.gravity = Gravity.CENTER_VERTICAL
-                it.setMargins(0, 0, 0, 0)
-                it.marginStart = if (primary) px(8) else 0
-                it.marginEnd = 0
-                layoutParams = it
-            }
+            fun px(dp: Int) = context.rexDp(dp.toFloat()).roundToInt()
             setSingleLine(false)
             maxLines = Int.MAX_VALUE
             ellipsize = null
@@ -95,6 +90,53 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
             minimumHeight = minHeight
             minWidth = px(48)
             minimumWidth = minWidth
+        }
+    }
+    container.removeViewAt(index)
+    container.addView(footer, index, original.layoutParams.apply {
+        width = -1
+        height = -2
+    })
+}
+
+/** Own the painted bounds independently of the platform button bar and its spacer. */
+private class FlowFooter(context: android.content.Context) : ViewGroup(context) {
+    private val gap = context.rexDp(8f).roundToInt()
+    private val side = context.rexDp(16f).roundToInt()
+    private var stacked = false
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val limit = MeasureSpec.getSize(widthMeasureSpec)
+        val available = (limit - 2 * side).coerceAtLeast(0)
+        val maxWidth = MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST)
+        val natural = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        var total = 0
+        var tallest = 0
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            child.measure(maxWidth, natural)
+            total += child.measuredWidth + if (i == 0) 0 else gap
+            tallest = maxOf(tallest, child.measuredHeight)
+        }
+        stacked = total > available
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            child.measure(MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(tallest, MeasureSpec.EXACTLY))
+        }
+        val height = 2 * gap + if (stacked) childCount * tallest + (childCount - 1) * gap else tallest
+        // AlertDialogLayout reserves this height before assigning space to the scroll body.
+        if (minimumHeight != height) minimumHeight = height
+        setMeasuredDimension(limit, resolveSize(height, heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        var end = width - side
+        var bottom = height - gap
+        for (i in childCount - 1 downTo 0) {
+            val child = getChildAt(i)
+            child.layout(end - child.measuredWidth, bottom - child.measuredHeight, end, bottom)
+            if (stacked) bottom = child.top - gap else end = child.left - gap
         }
     }
 }

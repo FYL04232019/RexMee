@@ -55,7 +55,19 @@ class LibraryPublicationUiTest {
             assertEquals(a.top + a.baseline, b.top + b.baseline)
             assertEquals(a.paddingLeft, b.paddingRight)
             assertEquals(a.paddingRight, b.paddingLeft)
-            assertTrue(a.right <= b.left && b.right <= (b.parent as View).width)
+            val footer = b.parent as ViewGroup
+            assertEquals(px(8), b.left - a.right)
+            assertTrue(a.left >= 0 && b.right <= footer.width)
+            val frame = android.graphics.Bitmap.createBitmap(footer.width, footer.height,
+                android.graphics.Bitmap.Config.ARGB_8888)
+            footer.draw(android.graphics.Canvas(frame))
+            val y = a.top + a.height / 2
+            fun painted(x: Int) = android.graphics.Color.alpha(frame.getPixel(x, y)) > 127
+            val last = (a.right - 1 downTo a.left).first { painted(it) }
+            val first = (b.left until b.right).first { painted(it) }
+            assertEquals(px(8), first - last - 1)
+            assertTrue((last + 1 until first).none { painted(it) })
+            println("DiscoveryLayout $label last=$last first=$first gap=${first - last - 1} density=${res.displayMetrics.density}")
             listOf(a, b).forEach {
                 assertTrue(it.isClickable && it.height >= px(48) && it.width >= px(48))
                 assertEquals(it.text.length, it.layout.getLineEnd(it.lineCount - 1))
@@ -65,6 +77,59 @@ class LibraryPublicationUiTest {
             b.width
         }
         assertTrue(widths.last() > widths.first())
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    fun singleActionAndLongPublicationLabel() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        host.setTheme(com.rexmee.app.R.style.RexMeeThemeLight)
+        fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
+        for (single in listOf(true, false)) {
+            val builder = RexMeeAlertBuilder(host, FlowTone.ERROR).setTitle("预览失败")
+            if (!single) builder.setNegativeButton("取消", null)
+            val sheet = builder.setPositiveButton(if (single) "知道了" else "查看上架预览", null).show()
+            val decor = requireNotNull(sheet.window).decorView
+            val ok = sheet.getButton(AlertDialog.BUTTON_POSITIVE)
+            ok.textSize = 30f
+            repeat(3) {
+                decor.measure(View.MeasureSpec.makeMeasureSpec(px(320), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(px(568), View.MeasureSpec.EXACTLY))
+                decor.layout(0, 0, px(320), px(568))
+                decor.viewTreeObserver.dispatchOnPreDraw()
+                if (!single) ok.textSize = 30f
+            }
+            val row = ok.parent as ViewGroup
+            assertEquals(if (single) 1 else 2, row.childCount)
+            assertEquals(px(16), row.width - ok.right)
+            assertTrue(ok.left >= 0 && ok.height >= px(48))
+            assertEquals(ok.text.length, ok.layout.getLineEnd(ok.lineCount - 1))
+            if (!single) {
+                val cancel = sheet.getButton(AlertDialog.BUTTON_NEGATIVE)
+                assertEquals(px(8), if (cancel.top == ok.top) ok.left - cancel.right else ok.top - cancel.bottom)
+            }
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun verifiedCatalogStatusKeepsReviewWarnings() {
+        val host = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        fun checkResult(updates: Int, reviews: Int, expected: String, tone: FlowTone?) {
+            host.showCatalogSummary(updates, reviews)
+            val label = contents().filterIsInstance<TextView>().single { it.text.toString() == expected }
+            if (tone == null) {
+                assertTrue(dialog() is AlertDialog)
+            } else {
+                assertFalse(dialog() is AlertDialog)
+                val fill = label.background as android.graphics.drawable.GradientDrawable
+                assertEquals(tone.fill(RexMeeDialogs.palette(host)), requireNotNull(fill.color).defaultColor)
+                assertFalse(contents().any { it is android.widget.Button })
+            }
+            dialog().dismiss()
+        }
+        checkResult(3, 0, "可更新 3 项", FlowTone.ACTIVE)
+        checkResult(0, 0, "已是最新", FlowTone.DONE)
+        checkResult(0, 1, "身份待核对 1 项", null)
+        checkResult(2, 1, "可更新 2 项 · 身份待核对 1 项", null)
     }
 
     @Test fun settingsAndPluginMenusUseRealRows() {
@@ -1027,14 +1092,15 @@ class LibraryPublicationUiTest {
                     val frame = android.graphics.Bitmap.createBitmap(decor.width, decor.height,
                         android.graphics.Bitmap.Config.ARGB_8888)
                     decor.draw(android.graphics.Canvas(frame))
-                    val metrics = "$label ${ok.width}x${ok.height} cancel=${cancel.width}x${cancel.height}"
+                    val metrics = "$label ${ok.width}x${ok.height} cancel=${cancel.width}x${cancel.height} edges=${cancel.right},${ok.left}"
                     println("DiscoveryLayout $title $metrics")
                     assertEquals(label, ok.text.toString())
                     assertEquals("取消", cancel.text.toString())
                     assertEquals(cancel.textSize, ok.textSize, 0f)
                     assertTrue(metrics, ok.width >= px(48) && ok.paddingLeft == cancel.paddingLeft && ok.paddingRight == cancel.paddingRight && ok.height >= px(48))
                     assertTrue(metrics, cancel.width >= px(48) && cancel.height == ok.height)
-                    assertTrue(metrics, cancel.right <= ok.left && ok.right <= (ok.parent as View).width)
+                    assertEquals(metrics, px(8), ok.left - cancel.right)
+                    assertTrue(metrics, cancel.left >= 0 && ok.right <= (ok.parent as View).width)
                     assertEquals(cancel.top + cancel.baseline, ok.top + ok.baseline)
                     assertEquals(1, ok.lineCount)
                     assertTrue(writes.isEmpty())

@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 262
-        versionName = "0.7.113-m6-164-plugin-management"
+        versionCode = 263
+        versionName = "0.7.114-m6-165-bottom-sheets"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

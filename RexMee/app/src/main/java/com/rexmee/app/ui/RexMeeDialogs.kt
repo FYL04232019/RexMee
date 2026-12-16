@@ -227,6 +227,22 @@ internal object RexMeeDialogs {
         showBottomSheet(activity, dialog, sheet, colors)
     }
 
+    fun showStatus(activity: Activity, message: String, tone: FlowTone) {
+        val colors = palette(activity)
+        val dialog = bottomDialog(activity)
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 16)
+        sheet.addView(TextView(activity).apply {
+            text = message
+            textSize = 16f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(colors.text)
+            flowBlock(tone, colors)
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(activity, 48)
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 6) })
+        showBottomSheet(activity, dialog, sheet, colors)
+    }
+
     fun showBottomForm(activity: Activity, dialog: Dialog, content: View) {
         val colors = palette(activity)
         val sheet = bottomSheet(activity, dialog, colors, contentPadding = 0, expanded = true)
