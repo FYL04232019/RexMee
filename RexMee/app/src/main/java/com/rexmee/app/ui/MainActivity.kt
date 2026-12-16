@@ -2687,14 +2687,17 @@ class MainActivity : Activity() {
         content.addView(ui.subheading("网盘插件"),
             LinearLayout.LayoutParams(-1, dp(48)))
         val added = drivePluginStore.addedIds()
-        val plugins = drivePluginStore.all().toList()
-        plugins.forEachIndexed { position, spec ->
+        val cards = mutableListOf<LinearLayout>()
+        drivePluginStore.all().forEach { spec ->
             val enabled = drivePluginStore.isEnabled(spec.id)
             val card = ui.pluginCard(spec.name, spec.version, enabled,
                 com.rexmee.app.R.drawable.ms_cloud) {
                 showDrivePluginActions(spec.id)
             }
-            content.addView(card, ui.groupRow(card, position, plugins.size))
+            cards.add(card)
+        }
+        cards.forEachIndexed { position, card ->
+            content.addView(card, ui.groupRow(card, position, cards.size))
         }
     }
 

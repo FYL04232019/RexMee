@@ -26,6 +26,7 @@ internal class RexMeeAlertBuilder(private val host: Activity, private val tone: 
     override fun create(): AlertDialog = super.create().also { dialog ->
         // This does not use OnShowListener: callers may own it to validate a
         // token, CAPTCHA, user input, or a pending write before enabling save.
-        RexMeeDialogs.installAlertSheet(host, dialog, tone != null)
+        if (tone == null) RexMeeDialogs.installAlertSheet(host, dialog)
+        else RexMeeDialogs.installAlertSheet(host, dialog, flow = true)
     }
 }

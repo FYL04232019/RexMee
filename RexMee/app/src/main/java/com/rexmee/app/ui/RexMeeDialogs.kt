@@ -43,7 +43,10 @@ internal object RexMeeDialogs {
         return RexMeeColors.forDark(luminance < 135)
     }
 
-    fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog, flow: Boolean = false) {
+    fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog) =
+        installAlertSheet(activity, dialog, flow = false)
+
+    fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog, flow: Boolean) {
         val window = dialog.window ?: return
         configureBottomWindow(window)
         val softInput = window.attributes.softInputMode

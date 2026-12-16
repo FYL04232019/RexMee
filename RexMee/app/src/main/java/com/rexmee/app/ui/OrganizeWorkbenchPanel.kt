@@ -1777,7 +1777,7 @@ internal class OrganizeWorkbenchPanel(
                         val conflict = listOf("冲突", "占用", "重名").any { it in reason }
                         RexMeeAlertBuilder(activity, if (conflict) FlowTone.WARNING else FlowTone.ERROR)
                             .setTitle(if (conflict) "发现冲突" else "流程已停止")
-                            .setMessage(reason).setPositiveButton("关闭", null).show()
+                            .setMessage(reason).show()
                     }
                     done != null -> {
                         val complete = done.issue == null && !done.uncertain
@@ -1798,7 +1798,7 @@ internal class OrganizeWorkbenchPanel(
                         }
                         RexMeeAlertBuilder(activity, tone)
                             .setTitle(if (complete) verb + "完成" else "操作未全部完成")
-                            .setView(body).setPositiveButton("完成", null).show()
+                            .setView(body).show()
                     }
                     review == null -> {
                         workDirection = action
