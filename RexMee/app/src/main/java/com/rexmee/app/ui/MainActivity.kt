@@ -1716,17 +1716,7 @@ class MainActivity : Activity() {
                         val summary = feed.catalog.updateSummary(pluginManager().snapshot()) { id ->
                             extensionPackageStore.find(id)?.packageHash
                         }
-                        notice(when {
-                            summary.updates.isNotEmpty() &&
-                                summary.identityReviews.isNotEmpty() ->
-                                "可更新 " + summary.updates.size + " 项 · 身份待核对 " +
-                                    summary.identityReviews.size + " 项"
-                            summary.updates.isNotEmpty() ->
-                                "可更新 " + summary.updates.size + " 项"
-                            summary.identityReviews.isNotEmpty() ->
-                                "身份待核对 " + summary.identityReviews.size + " 项"
-                            else -> "在线目录已验证，没有新版本"
-                        })
+                        showCatalogSummary(summary.updates.size, summary.identityReviews.size)
                     },
                     onFailure = {
                         // Never call a live feed "verified" after a failed signature
@@ -1742,6 +1732,17 @@ class MainActivity : Activity() {
                 )
             }
         }.start()
+    }
+
+    internal fun showCatalogSummary(updates: Int, reviews: Int) {
+        if (reviews > 0) {
+            val prefix = if (updates > 0) "可更新 $updates 项 · " else ""
+            notice("${prefix}身份待核对 $reviews 项")
+        } else if (updates > 0) {
+            RexMeeDialogs.showStatus(this, "可更新 $updates 项", FlowTone.ACTIVE)
+        } else {
+            RexMeeDialogs.showStatus(this, "已是最新", FlowTone.DONE)
+        }
     }
 
     private fun showTrustedPluginCatalog() {
