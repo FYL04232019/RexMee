@@ -39,6 +39,7 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int): LinearLayou
         setColor(palette.subtle)
         cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
     }
+    row.removeSurfaceShadow()
     row.elevation = 0f
     row.stateListAnimator = null
     row.minimumHeight = maxOf(row.minimumHeight, ctx.rexDp(48f).toInt())
@@ -53,20 +54,47 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
         val button = dialog.getButton(id) ?: continue
         val primary = id == AlertDialog.BUTTON_POSITIVE
         button.apply {
-            minimumHeight = context.rexDp(48f).toInt()
-            minimumWidth = minimumHeight
+            fun px(dp: Int) = context.rexDp(dp.toFloat()).toInt()
+            // AlertController may impose a fixed height, weight and inset background.
+            (parent as? LinearLayout)?.apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                isBaselineAligned = false
+                showDividers = LinearLayout.SHOW_DIVIDER_NONE
+                layoutParams = layoutParams.apply { height = -2 }
+            }
+            (layoutParams as? LinearLayout.LayoutParams)?.let {
+                it.width = -2
+                it.height = -2
+                it.weight = 0f
+                it.gravity = Gravity.CENTER_VERTICAL
+                it.setMargins(0, 0, 0, 0)
+                it.marginStart = if (primary) px(8) else 0
+                it.marginEnd = 0
+                layoutParams = it
+            }
             setSingleLine(false)
             maxLines = Int.MAX_VALUE
+            ellipsize = null
+            gravity = Gravity.CENTER
             textSize = 15f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            includeFontPadding = false
             stateListAnimator = null
             elevation = 0f
             backgroundTintList = null
-            setTextColor(if (!primary) palette.accent else if (Color.luminance(palette.accent) > .35f)
-                Color.BLACK else Color.WHITE)
-            val pad = context.rexDp(12f).toInt()
+            val ink = if (!primary) palette.accent else if (Color.luminance(palette.accent) > .35f)
+                Color.BLACK else Color.WHITE
+            setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(Color.argb(140, Color.red(ink), Color.green(ink), Color.blue(ink)), ink)))
             background = RippleDrawable(ColorStateList.valueOf(palette.selected),
-                roundedFill(context, if (primary) palette.accent else Color.TRANSPARENT, 14f), null)
-            setPadding(pad, pad / 2, pad, pad / 2)
+                if (primary) roundedFill(context, palette.accent, 999f) else null,
+                roundedFill(context, Color.WHITE, 999f))
+            val pad = px(if (primary) 20 else 10)
+            setPadding(pad, px(6), pad, px(6))
+            minHeight = px(48)
+            minimumHeight = minHeight
+            minWidth = px(if (primary) 112 else 48)
+            minimumWidth = minWidth
         }
     }
 }

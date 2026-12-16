@@ -64,11 +64,11 @@ for forbidden in (
 ):
     assert forbidden not in ui_source,forbidden
 assert 'setTitle("预览审核")' in wb
-assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")' in wb
+assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")' in wb
 assert "showScrapeReview(preview.copy(items = approvedItems), token," in wb
 assert "hasPending()" not in wb
 assert "candidatePosterRows.addRow(body, movie, item.year," in wb
-assert "sourcePath = item.source.path" in wb
+assert "sourcePath = if (publishing) item.source.name else null" in wb
 # The official website WebView must keep its high, keyboard-adaptive dialog.
 assert "RexMeeDialogs.showBottomForm(activity, dialog, content)" in auth
 assert "SOFT_INPUT_ADJUST_RESIZE" in auth

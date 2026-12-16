@@ -29,7 +29,8 @@ internal class TmdbCandidateReview(
     private val hints: AutoMovieSearchHints?,
     initialCandidates: List<DiscoveryTitle>,
     private val token: String?,
-    private val valid: () -> Boolean
+    private val valid: () -> Boolean,
+    private val showSelectedSource: Boolean = true
 ) {
     private fun dp(x: Int) = activity.rexDp(x.toFloat()).toInt()
     private val byId = LinkedHashMap<Int, DiscoveryTitle>()
@@ -127,7 +128,7 @@ internal class TmdbCandidateReview(
         selectedHost.removeAllViews()
         val current = selected
         if (current == null) {
-            selectedHost.addView(ui.caption("文件：" + sourcePath).apply {
+            if (sourcePath.isNotBlank()) selectedHost.addView(ui.caption("文件：" + sourcePath).apply {
                 maxLines = 3
                 setPadding(dp(4), dp(8), dp(4), dp(8))
             })
@@ -135,7 +136,7 @@ internal class TmdbCandidateReview(
         } else {
             posterRows.addRow(selectedHost, current, hints?.year?.takeIf { it > 0 } ?: (current.year.toIntOrNull() ?: 0),
                 valid = { valid() && selected?.id == current.id },
-                sourcePath = sourcePath,
+                sourcePath = sourcePath.takeIf { showSelectedSource },
                 posterToken = token,
                 initialNamingTitle = namingChoice?.title
                     ?: current.originalTitle.ifBlank { current.title },

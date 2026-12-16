@@ -57,6 +57,10 @@ private data class RexMeeShadowSpec(
 )
 private val rexmeeShadowSpecs = java.util.WeakHashMap<View, RexMeeShadowSpec>()
 
+internal fun View.removeSurfaceShadow() {
+    if (rexmeeShadowSpecs.remove(this) != null) (parent as? View)?.invalidate()
+}
+
 internal class RexMeeShadowHost(context: Context) : android.widget.LinearLayout(context) {
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val shadowRect = RectF()
