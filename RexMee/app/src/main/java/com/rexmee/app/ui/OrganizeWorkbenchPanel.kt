@@ -725,7 +725,7 @@ internal class OrganizeWorkbenchPanel(
                     emptySet(), cookie, agent, { batchCancel || disposed }, reader = readFolder)
                 check(media.complete) { media.message }
                 reviewedArea = media
-                if (cloudId != null) mediaOrganizer.identifiedMovie(media,
+                if (cloudId != null) mediaOrganizer.identifiedMovie(ctx,media,
                     requireNotNull(selectedTargets).single(), cloudId, token)
                 else MediaAutoOrganize.preview(ctx, media, token,
                     { batchCancel || disposed },
@@ -742,7 +742,7 @@ internal class OrganizeWorkbenchPanel(
                                 cookie, agent, { batchCancel || disposed }, onCheckConflicts) { session ->
                                 session.sourceIdentity(media, file)
                             }
-                            id?.let { mediaOrganizer.identifiedMovie(media,file,it,token).items.single() }
+                            id?.let { mediaOrganizer.identifiedMovie(ctx,media,file,it,token).items.single() }
                         }
                     }
             } catch (e: Exception) {
@@ -1339,7 +1339,7 @@ internal class OrganizeWorkbenchPanel(
                             }))
                     }
                     val known = snapshot?.entries?.filter {
-                        !it.folder && it.path.startsWith(folder + "/")
+                        !it.folder && MediaDirectoryRules.parentPath(it.path) == folder
                     }?.map { it.name }.orEmpty() +
                         item.companions.map { it.targetName }
                     val hasPoster = assets?.names("poster")?.isNotEmpty() ?: known.any { it.startsWith("poster.", true) }

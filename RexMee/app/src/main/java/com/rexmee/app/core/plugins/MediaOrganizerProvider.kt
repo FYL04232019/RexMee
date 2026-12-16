@@ -112,17 +112,12 @@ internal class MediaOrganizerProvider(
             } finally { tickets.values.filterNot { it == driver }.forEach { dispatcher.cancel(it) } }
         }
 
-    fun identifiedMovie(area: ScannedArea, source: ScannedCloudItem, id: Int, token: String?) =
+    fun identifiedMovie(ctx: Context, area: ScannedArea, source: ScannedCloudItem, id: Int, token: String?) =
         withMovieRules { rules, _, _ ->
             require(rules.workEnabled && area.complete && source in area.entries)
             rules.guardPath(source.path)
             require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
-            val details = MetadataCapabilityHost.movieDetail(id,token)
-            require(details.id == id && details.year in 1900..2099)
-            val original = details.originalTitle.ifBlank { details.title }
-            val title = MediaScrapeNaming.safeTitle(original)
-            MediaAutoPreview(listOf(MediaAutoItem(source,title,details.year,id,null,original,
-                scrape=details)),emptyList(),1,false)
+            identifiedPreview(ctx,area,source,id,token)
         }
 
     fun reviewMovie(item: MediaAutoItem, library: ScannedArea, media: ScannedArea) =
@@ -221,4 +216,20 @@ internal class MediaOrganizerProvider(
     } catch (error: Exception) {
         LibraryPublishResult(false, unavailableReason() ?: error.message ?: "上架插件无法执行")
     }
+}
+
+
+internal fun identifiedPreview(ctx: Context, area: ScannedArea, source: ScannedCloudItem,
+                               id: Int, token: String): MediaAutoPreview {
+    val details = MetadataCapabilityHost.movieDetail(id,token)
+    require(details.id == id && details.year in 1900..2099)
+    val original = details.originalTitle.ifBlank { details.title }
+    val saved = com.rexmee.app.storage.MediaMovieBindingStore(ctx).read(source)?.takeIf {
+        it.tmdbId == id && it.year == details.year && !it.namingLocale.startsWith("alt-")
+    }
+    val existing = MovieOwnership.existingTitle(area,source,id,details.year)
+    val title = MediaScrapeNaming.safeTitle(saved?.namingTitle ?: existing ?: original)
+    val locale = saved?.namingLocale ?: if (existing != null) "zh-CN" else "original"
+    return MediaAutoPreview(listOf(MediaAutoItem(source,title,details.year,id,null,original,
+        selectedLocale=locale, scrape=details)),emptyList(),1,false)
 }

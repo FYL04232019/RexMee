@@ -32,17 +32,15 @@ internal object MediaSidecarPlanner {
             !it.folder && it.area == video.area && it.parentFid == video.parentFid && it.fid != video.fid
         }
         val shared = siblings.any { MediaDirectoryRules.video(it.name) && stem(it.name) == stem(video.name) }
-        val dedicated = MovieOwnership.workTitle(media,video) != null
-        val parent = media.entries.singleOrNull { it.folder && it.fid == video.parentFid }
-        val identified = parent != null && parent.fid != media.rootFid &&
-            MovieOwnership.ids(parent.name).singleOrNull()?.let { it > 0 } == true &&
-            siblings.none { MediaDirectoryRules.video(it.name) }
-        val nfo = MovieOwnership.ownedNfo(video,siblings,dedicated || identified,shared)
+        val dedicated = MovieOwnership.mediaFolder(media,video) != null
+        val nfo = MovieOwnership.ownedNfo(video,siblings,dedicated,shared)
+        val artwork = siblings.filter { MovieOwnership.artwork.matches(it.name) }
+            .groupBy { stem(it.name) }
         return siblings.map { row ->
             val category = when {
                 row == nfo -> MediaSidecarKind.NFO
                 !shared && MovieOwnership.subtitleSuffix(video,row) != null -> MediaSidecarKind.SUBTITLE
-                dedicated && MovieOwnership.artwork.matches(row.name) ->
+                dedicated && artwork[stem(row.name)]?.singleOrNull() == row ->
                     if (stem(row.name) == "poster") MediaSidecarKind.POSTER else MediaSidecarKind.BACKDROP
                 else -> MediaSidecarKind.OTHER
             }
