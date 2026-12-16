@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 263
-        versionName = "0.7.114-m6-165-bottom-sheets"
+        versionCode = 264
+        versionName = "0.7.115-m6-166-movie-naming"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
