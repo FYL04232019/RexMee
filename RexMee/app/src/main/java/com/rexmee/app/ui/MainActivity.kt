@@ -1880,7 +1880,7 @@ class MainActivity : Activity() {
                     requireNotNull(online) { "请联网刷新官方插件目录后再安装 Media Cleanup" }
                     TrustedCatalogAcquisition(VerifiedOnlineCatalogInstaller(online).downloadAndPreview(item, previewer),
                         TrustedCatalogPackageSource.PINNED_REMOTE)
-                 } else if (item.family == PluginFamily.SITE && item.id == "hmxz") {
+                } else if (item.family == PluginFamily.SITE && item.id == "hmxz") {
                     requireNotNull(online) { "请联网刷新官方目录后再安装海绵小站" }
                     TrustedCatalogAcquisition(VerifiedOnlineCatalogInstaller(online).downloadAndPreview(item, previewer),
                         TrustedCatalogPackageSource.PINNED_REMOTE)
@@ -2628,6 +2628,14 @@ class MainActivity : Activity() {
     private fun onSitePluginChanged(id: String) {
         capabilityDispatcher.invalidate("sites:" + id)
         sitePluginRuntime.invalidate(id)
+        if (id == "hmxz" && activeSearchPluginId.isEmpty() && sitePluginStore.registry().isEnabled(id)) {
+            val saved = providerPreferences.resolve(UnifiedPluginCapability("site.search.navigate"))
+            if (saved.registryKey == "sites:hmxz" && saved.status == HostProviderSelectionStatus.READY ||
+                saved.status == HostProviderSelectionStatus.NONE && sitePluginStore.defaultPluginId() == id) {
+                activeSearchPluginId = id
+                siteSelectionNeedsReview = false
+            }
+        }
         if (activeSearchPluginId == id) {
             stopSiteDetailCheck()
             closeBrowser()

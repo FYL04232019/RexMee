@@ -173,7 +173,8 @@ class PublisherTrustU5cTest {
         val next = restarted.install(nextPreview, approvePublisher = false)
         assertFalse(next.publisherTrusted)
         assertFalse(next.enabled)
-        assertTrue(next.rollbackVersion == null)
+        assertEquals(listOf(next.packageHash + ".rxp"),
+                root.resolve(next.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         fails<IllegalArgumentException> {
             restarted.reauthorizePublisher(pluginId, next.publisherFingerprint,
                 next.packageHash, approved = false)
@@ -222,7 +223,8 @@ class PublisherTrustU5cTest {
         assertEquals("1.0.0", store.find(pluginId)?.manifest?.version)
         val accepted = store.install(local, approvePublisher = false, approveSourceChange = true)
         assertEquals(ExtensionInstallOrigin.LOCAL_IMPORT, accepted.installOrigin)
-        assertTrue(accepted.rollbackVersion == null)
+        assertEquals(listOf(accepted.packageHash + ".rxp"),
+                root.resolve(accepted.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         assertEquals(accepted.installOrigin, ExtensionPackageStore(root).find(pluginId)!!.installOrigin)
     }
 
@@ -270,12 +272,14 @@ class PublisherTrustU5cTest {
         val oldStore = ExtensionPackageStore(root)
         assertEquals(ExtensionInstallOrigin.LEGACY_UNKNOWN,
             oldStore.find(pluginId)!!.installOrigin)
-        assertTrue(oldStore.find(pluginId)!!.rollbackVersion == null)
+        assertEquals(listOf(oldStore.find(pluginId)!!.packageHash + ".rxp"),
+                root.resolve(oldStore.find(pluginId)!!.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         assertFalse(backup.exists())
         assertTrue(JSONObject(file.readText()).isNull("previous"))
         oldStore.setEnabled(pluginId, true) // Creates new-format JSON safely.
         val restarted = ExtensionPackageStore(root)
-        assertTrue(restarted.find(pluginId)!!.rollbackVersion == null)
+        assertEquals(listOf(restarted.find(pluginId)!!.packageHash + ".rxp"),
+                root.resolve(restarted.find(pluginId)!!.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         val v11 = restarted.find(pluginId)!!
         restarted.revokePublisherTrust(pluginId, v11.publisherFingerprint, v11.packageHash)
         assertFalse(ExtensionPackageStore(root).find(pluginId)!!.publisherTrusted)

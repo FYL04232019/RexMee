@@ -29,7 +29,6 @@ data class UnifiedPluginEntry(
     val version: String,
     val enabled: Boolean,
     val builtIn: Boolean = false,
-    val rollbackVersion: String? = null,
     val publisherFingerprint: String? = null,
     val capabilities: List<UnifiedPluginCapability>
 ) {

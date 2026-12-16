@@ -167,7 +167,8 @@ class ExtensionMediaEngineM6101CTest {
             val update = store.preview(ByteArrayInputStream(load("1.1.0")))
             assertEquals(setOf(ExtensionMediaEngine.SUGGEST), update.newCapabilities)
             val next = store.install(update, approvePublisher = false)
-            assertTrue(next.rollbackVersion == null)
+            assertEquals(listOf(next.packageHash + ".rxp"),
+                dir.resolve(next.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
             assertEquals(2, next.manifest.capabilities.size)
             val parsed = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, name)
             assertEquals("1.1.0", parsed.pluginVersion)

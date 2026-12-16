@@ -40,7 +40,10 @@ class SitePluginStore(private val context: Context) {
         val prior = context.getSharedPreferences("rexmee.tmdb.bootstrap.v1", Context.MODE_PRIVATE)
             .getBoolean("initialized", false)
         val file = currentFile("hmxz")
-        val pending = prior && !file.exists() && !rollbackFile("hmxz").exists()
+        val selected = context.getSharedPreferences("rexmee_host_provider_choices_v1", Context.MODE_PRIVATE)
+            .getString("selected:site.search.navigate@1", null)
+        val pending = (prior || selected == "sites:hmxz\n1.2.0\n-\n-") &&
+            !file.exists() && !rollbackFile("hmxz").exists()
         val edit = prefs.edit().putBoolean("hmxz_detached", true)
             .putBoolean("hmxz_pending", pending)
         if (valid(file, "hmxz") != null && !prefs.contains("enabled_hmxz"))

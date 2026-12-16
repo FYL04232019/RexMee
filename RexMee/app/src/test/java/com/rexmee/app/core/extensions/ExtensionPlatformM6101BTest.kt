@@ -121,7 +121,7 @@ class ExtensionPlatformM6101BTest {
         val v1 = storage.install(first, approvePublisher = true)
         assertEquals("1.0.0", v1.manifest.version)
         assertFalse(v1.enabled)
-        assertNull(v1.rollbackVersion)
+        assertEquals(64, v1.packageHash.length)
         assertEquals(1, v1.manifest.capabilities.size)
 
         storage.setEnabled(pluginId, true)
@@ -133,7 +133,8 @@ class ExtensionPlatformM6101BTest {
         val v11 = storage.install(upgraded, approvePublisher = false)
         assertTrue(v11.enabled)
         assertEquals("1.1.0", v11.manifest.version)
-        assertTrue(v11.rollbackVersion == null)
+        assertEquals(listOf(v11.packageHash + ".rxp"),
+                folder.resolve(v11.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         assertEquals(2, v11.manifest.capabilities.size)
         assertEquals(1, storage.capabilityIndex().providersFor("media.naming.suggest", 1).size)
 
@@ -238,7 +239,8 @@ class ExtensionPlatformM6101BTest {
         val migratedSameVersion = pinnedSameVersion.install(sameProposal, approvePublisher = true,
             approvePublisherChange = true)
         assertEquals("1.0.0", migratedSameVersion.manifest.version)
-        assertTrue(migratedSameVersion.rollbackVersion == null)
+        assertEquals(listOf(migratedSameVersion.packageHash + ".rxp"),
+                sameVersionFolder.resolve(migratedSameVersion.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         assertEquals(incomingFingerprint, migratedSameVersion.publisherFingerprint)
         assertTrue(migratedSameVersion.enabled)
         val sameVersionRestart = ExtensionPackageStore(sameVersionFolder,
@@ -268,7 +270,8 @@ class ExtensionPlatformM6101BTest {
             approvePublisherChange = true)
         assertEquals("1.1.0", upgraded.manifest.version)
         assertEquals(incomingFingerprint, upgraded.publisherFingerprint)
-        assertTrue(upgraded.rollbackVersion == null)
+        assertEquals(listOf(upgraded.packageHash + ".rxp"),
+                folder.resolve(upgraded.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         assertTrue(upgraded.enabled)
 
         val restarted = ExtensionPackageStore(folder, setOf(approvedAnchor))
@@ -279,7 +282,8 @@ class ExtensionPlatformM6101BTest {
         assertNull(nextNormal.publisherChange)
         val normal = restarted.install(nextNormal, approvePublisher = false)
         assertEquals("1.2.0", normal.manifest.version)
-        assertTrue(normal.rollbackVersion == null)
+        assertEquals(listOf(normal.packageHash + ".rxp"),
+                folder.resolve(normal.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         assertEquals(incomingFingerprint, normal.publisherFingerprint)
     }
 
@@ -302,7 +306,8 @@ class ExtensionPlatformM6101BTest {
         val secondId = "org.rexmee.other-plugin"
         storage.install(preview(storage, pack(id = secondId)), true)
         assertEquals("1.2.0", storage.find(pluginId)?.manifest?.version)
-        assertTrue(storage.find(pluginId)?.rollbackVersion == null)
+        assertEquals(listOf(storage.find(pluginId)!!.packageHash + ".rxp"),
+                folder.resolve(storage.find(pluginId)!!.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
         assertEquals("1.0.0", storage.find(secondId)?.manifest?.version)
         assertEquals(2, storage.all().size)
         val objects = File(File(folder, pluginId), "objects").listFiles().orEmpty()

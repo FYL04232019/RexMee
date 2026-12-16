@@ -188,7 +188,8 @@ class HostCapabilityAcceptanceU3dTest {
             val upgraded = store.install(
                 store.preview(ByteArrayInputStream(archive("1.1.0"))), approvePublisher = false)
             assertEquals("1.1.0", upgraded.manifest.version)
-            assertTrue(upgraded.rollbackVersion == null)
+            assertEquals(listOf(upgraded.packageHash + ".rxp"),
+                folder.resolve(upgraded.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
             assertTrue(upgraded.enabled)
             rejects(HostDispatchError.STALE) {
                 gate.completeTyped(beforeUpgrade, HostCapabilityOutput.FilenameResult(
@@ -219,7 +220,8 @@ class HostCapabilityAcceptanceU3dTest {
             assertEquals("1.1.0", receipt(store, gate, id, input.name).pluginVersion)
             val restarted = ExtensionPackageStore(folder)
             assertEquals("1.1.0", restarted.find(id)?.manifest?.version)
-            assertTrue(restarted.find(id)?.rollbackVersion == null)
+            assertEquals(listOf(restarted.find(id)!!.packageHash + ".rxp"),
+                folder.resolve(restarted.find(id)!!.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
             assertTrue(restarted.find(id)?.enabled == true)
         } finally {
             folder.deleteRecursively()

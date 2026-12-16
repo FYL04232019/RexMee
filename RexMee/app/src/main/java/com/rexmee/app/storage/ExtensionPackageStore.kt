@@ -63,7 +63,6 @@ data class InstalledExtension(
     val manifest: ExtensionManifest,
     val enabled: Boolean,
     val publisherFingerprint: String,
-    val rollbackVersion: String?,
     val packageHash: String,
     val publisherTrusted: Boolean = true,
     val installOrigin: ExtensionInstallOrigin = ExtensionInstallOrigin.LEGACY_UNKNOWN
@@ -219,7 +218,7 @@ class ExtensionPackageStore(
         val current = verified(id, state.active, state.fingerprint)
         return InstalledExtension(current.manifest, state.enabled && state.publisherTrusted &&
             !current.manifest.capabilities.all { it.id == MediaStreamComparisonEngine.INSPECT },
-            state.fingerprint, null, state.active, state.publisherTrusted, state.origin)
+            state.fingerprint, state.active, state.publisherTrusted, state.origin)
     }
 
     // Only retire an old pointer after validating the current object. Never prune unrelated data.
@@ -390,19 +389,10 @@ class ExtensionPackageStore(
                 preview.publisherChange != null && priorState.trustPin != null) signer
             else priorState?.trustPin)
         writeState(id, next)
-        pruneUnreferenced(id, next)
+        priorState?.active?.takeIf { it != next.active }?.let { oldHash ->
+            runCatching { objectFile(id, oldHash).delete() }
+        }
         return requireNotNull(find(id))
-    }
-
-    /** Best-effort housekeeping after durable commit; never affects business operations. */
-    private fun pruneUnreferenced(id: String, state: State) {
-        val keep = setOfNotNull(state.active, state.previous)
-        val objects = File(directory(id), "objects")
-        objects.listFiles().orEmpty().filter { file ->
-            file.isFile && file.name.endsWith(".rxp") &&
-                hashPattern.matches(file.name.removeSuffix(".rxp")) &&
-                file.name.removeSuffix(".rxp") !in keep
-        }.forEach { it.delete() }
     }
 
     @Synchronized fun setEnabled(id: String, enabled: Boolean): InstalledExtension {

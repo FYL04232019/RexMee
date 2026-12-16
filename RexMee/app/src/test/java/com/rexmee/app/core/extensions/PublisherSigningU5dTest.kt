@@ -82,7 +82,8 @@ class PublisherSigningU5dTest {
             val migrated = store.install(proposal, approvePublisher = true,
                 approvePublisherChange = true, approveSourceChange = true)
             assertEquals(recovered.packageSha256, migrated.packageHash)
-            assertTrue(migrated.rollbackVersion == null)
+            assertEquals(listOf(migrated.packageHash + ".rxp"),
+                java.io.File(root, version).resolve(migrated.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
             assertTrue(migrated.enabled)
             assertEquals(migrated.packageHash, store.find(tmdbId)?.packageHash)
         }

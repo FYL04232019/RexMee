@@ -204,7 +204,8 @@ class TrustedPluginCatalogU4aTest {
             assertEquals(before.packageHash, store.find(media.id)?.packageHash)
             val installed = store.install(change, approvePublisher = false, approvePublisherChange = true)
             assertEquals("1.6.0", installed.manifest.version)
-            assertTrue(installed.rollbackVersion == null)
+            assertEquals(listOf(installed.packageHash + ".rxp"),
+                dir.resolve(installed.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
             assertTrue(installed.enabled)
             assertEquals(installed.packageHash, store.find(media.id)?.packageHash)
             assertTrue(store.find(media.id)?.enabled == true)

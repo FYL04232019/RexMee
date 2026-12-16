@@ -164,7 +164,8 @@ class PublisherRotationU5bTest {
         assertEquals("1.1.0", upgraded.manifest.version)
         assertEquals(newFingerprint, upgraded.publisherFingerprint)
         assertTrue(upgraded.enabled)
-        assertTrue(upgraded.rollbackVersion == null)
+        assertEquals(listOf(upgraded.packageHash + ".rxp"),
+                root.resolve(upgraded.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
 
         val restarted = ExtensionPackageStore(root)
         assertEquals(newFingerprint, restarted.find(pluginId)?.publisherFingerprint)
