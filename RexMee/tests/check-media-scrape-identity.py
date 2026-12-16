@@ -21,7 +21,9 @@ for token in ['fun read(', 'fun save(', 'fun migrateVerified(',
 for token in ['fun propose(', 'fun safeTitle(', 'provider.plan(', 'requireCurrent(result)']:
     assert token in naming, token
 engine=get('core/extensions/MovieNamingRuleEngine.kt')
-for token in ['getJSONObject("movieNaming")', 'yearToken.find(withoutId)', 'preserveTokens']:
+for token in ['getJSONObject("movieNaming")',  'getJSONArray("orderedFields")',
+              'ids.findAll(stem)', 'return orderedPlan(policy, sourceStem, title, folder',
+              'groups.values.flatten()', 'reviewParameters = review' ]:
     assert token in engine, token
 for token in ['fun inspect(', 'safeForSingleVideoWrite', 'srt', 'ass', 'mka',
               'nfo', 'poster', 'BDMV', 'VIDEO_TS', 'parts']:

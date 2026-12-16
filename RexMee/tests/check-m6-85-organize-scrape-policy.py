@@ -23,7 +23,9 @@ assert "MediaCompanionInspector.inspect(media, file)" not in auto
 assert "bindings.replaceAfterReview" in auto
 assert "if (hints == null)" not in auto
 assert "name in" not in auto.split("fun preview(",1)[1].split("fun run(",1)[0]
-assert "val found = yearToken.find(withoutId)" in name
+assert 'require(policy.has("orderedFields"))' in name
+assert 'preserveTokens' not in name and 'yearToken.find' not in name
+assert 'mapOf("title" to title, "year" to year.toString(), "id" to tmdbId.toString())' in name
 assert "require(!parts.containsMatchIn" not in name
 assert "require(!editions.containsMatchIn" not in name
 assert "require(ids.all" not in name
