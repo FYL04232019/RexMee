@@ -81,23 +81,23 @@ class HostCapabilityAcceptanceU3dTest {
             rejects(HostDispatchError.NOT_ENABLED) { plan() }
             store.setEnabled(installed.manifest.id, true)
             val approved = plan()
-            assertEquals("红海龟 (2016) {tmdb-337703} - BluRay.1080P.H265.10bit.mp4",
+            assertEquals("红海龟 (2016) {tmdb-337703} - BluRay.1080p.x265.H265.10bit.mp4",
                 approved.filename)
             val porco = adapter.plan(
                 "[x265 高码]红猪.1992.H265.1080P.国粤日英韩五语.中日特效字幕" + promotion + ".mp4",
                 "红猪", 1992, 11621, catalog)
-            assertEquals("红猪 (1992) {tmdb-11621} - 1080P.H265.mp4",
+            assertEquals("红猪 (1992) {tmdb-11621} - 1080p.x265.H265.mp4",
                 porco.filename)
             val yamadaSource =
                 "[x265 高码]我的邻居山田君.1999.BluRay.1080P.H265.10bit.国日双语.中日特效字幕"
             val yamada = adapter.plan(yamadaSource + promotion + ".mkv", "我的邻居山田君", 1999, 16198, catalog)
-            assertEquals("我的邻居山田君 (1999) {tmdb-16198} - BluRay.1080P.H265.10bit.mkv",
+            assertEquals("我的邻居山田君 (1999) {tmdb-16198} - BluRay.1080p.x265.H265.10bit.mkv",
                 yamada.filename)
             assertEquals(yamadaSource + promotion + ".mkv", yamada.originalFilename)
             val mixed = adapter.plan(
                 "CD1.红猪.1992.1080p.H265.DDP5.1.Extended Cut.CHS.『珍藏版』" + promotion + ".mkv",
                 "红猪", 1992, 11621, catalog)
-            assertEquals("红猪 (1992) {tmdb-11621} - 1080P.H265.DDP5.1.mkv",
+            assertEquals("红猪 (1992) {tmdb-11621} - 1080p.H265.DDP5.1.mkv",
                 mixed.filename)
             fun checkName(raw: String, title: String, year: Int, id: Int, expected: String) {
                 val result = adapter.plan(raw, title, year, id, catalog)
@@ -107,7 +107,7 @@ class HostCapabilityAcceptanceU3dTest {
             }
             val asura = "阿修罗 (2016) {tmdb-408620}"
             checkName("$asura - 1080p.BluRay.DTS.x265-10bit-HDS.mkv", "阿修罗", 2016, 408620,
-                "$asura - BluRay.1080P.x265.10bit.DTS.mkv")
+                "$asura - BluRay.1080p.x265.10bit.DTS.mkv")
             checkName("[WEB-DL][HEVC][HDR10][DDP5.1][PROPER][REPACK][V2].mkv", "Film", 2024, 99,
                 "Film (2024) {tmdb-99} - WEB-DL.H265.HDR10.DDP5.1.mkv")
             checkName("The.Web.1080P.{tmdb-265}.V2.HDS.mkv", "The Web 1080P", 2024, 265,

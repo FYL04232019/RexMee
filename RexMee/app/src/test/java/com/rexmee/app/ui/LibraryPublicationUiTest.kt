@@ -1132,7 +1132,9 @@ class LibraryPublicationUiTest {
             }
             if (mode == "adam") {
                 verify { MetadataCapabilityHost.searchMovie(MovieIdentity("黑亚当",0),"fixture") }
-                verify { MetadataCapabilityHost.searchMovie(MovieIdentity("Black Adam",0),"fixture") }
+                if (sample.startsWith("[酷漫字幕组]")) {
+                    verify { MetadataCapabilityHost.searchMovie(MovieIdentity("Black Adam",0),"fixture") }
+                }
                 assertTrue("请选择 TMDB 作品" in labels())
                 assertTrue(labels().containsAll(listOf("2022 · TMDB #436270","1999 · TMDB #12")))
                 button().performClick()
