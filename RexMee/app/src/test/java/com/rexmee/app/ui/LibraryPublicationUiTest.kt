@@ -28,6 +28,81 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class LibraryPublicationUiTest {
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun groupedLight() = measureFlow(false)
+
+    @Config(qualifiers = "w320dp-h568dp-night")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun groupedDarkLarge() = measureFlow(true)
+
+    private fun measureFlow(dark: Boolean) {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val res = host.resources
+        @Suppress("DEPRECATION")
+        res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
+            fontScale = if (dark) 1.6f else 1f
+        }, res.displayMetrics)
+        host.setTheme(if (dark) com.rexmee.app.R.style.RexMeeThemeDark else com.rexmee.app.R.style.RexMeeThemeLight)
+        val palette = RexMeeColors.forDark(dark)
+        val ui = HubWidgets(host, palette)
+        fun px(dp: Int) = host.rexDp(dp.toFloat()).toInt()
+        fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec(px(dp), View.MeasureSpec.EXACTLY)
+        val list = android.widget.LinearLayout(host).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        for (count in listOf(1, 3)) repeat(count) { i ->
+            val row = ui.text("选项").apply { setOnClickListener { } }
+            val params = ui.groupRow(row, i, count)
+            list.addView(row, params)
+            val ripple = row.background as android.graphics.drawable.RippleDrawable
+            val radii = requireNotNull((ripple.getDrawable(0) as android.graphics.drawable.GradientDrawable).cornerRadii)
+            assertEquals(px(if (i == 0) 20 else 4), radii[0].toInt())
+            assertEquals(px(if (i == count - 1) 20 else 4), radii[4].toInt())
+            assertEquals(if (i == 0) 0 else px(2), params.topMargin)
+        }
+        val filename = ui.text("阿修罗 (2016) - " + "BluRay.1080P.x265.10bit.DTS.".repeat(8) + "mkv", 17f)
+        list.addView(filename)
+        val warning = ui.text("目标已占用").apply { flowBlock(FlowTone.WARNING, palette) }
+        val failure = ui.text("未核实").apply { flowBlock(FlowTone.ERROR, palette) }
+        list.addView(warning)
+        list.addView(failure)
+        repeat(20) { list.addView(ui.text("记录").apply { minimumHeight = px(48) }) }
+        val scroll = android.widget.ScrollView(host).apply { addView(list) }
+        val dialog = RexMeeDialogs.bottomDialog(host)
+        val confirm = ui.text("确认执行").apply { minimumHeight = px(48) }
+        RexMeeDialogs.showBottomReview(host, dialog, flowHeading(host, "整理预览", FlowTone.PREVIEW), scroll, confirm)
+        val decor = requireNotNull(dialog.window).decorView
+        decor.measure(exact(320), exact(568))
+        decor.layout(0, 0, px(320), px(568))
+        repeat(4) { assertTrue(list.getChildAt(it).height >= px(48)) }
+        val frame = android.graphics.Bitmap.createBitmap(decor.width, decor.height, android.graphics.Bitmap.Config.ARGB_8888)
+        // The window starts fully transparent during its entrance animation.
+        // Draw the actual sheet at its final layout coordinates.
+        val content = confirm.parent as ViewGroup
+        val sheet = content.parent as ViewGroup
+        sheet.clearAnimation()
+        val canvas = android.graphics.Canvas(frame)
+        val sheetY = decor.height - sheet.height
+        canvas.translate(0f, sheetY.toFloat())
+        sheet.draw(canvas)
+        val pixels = IntArray(frame.width * frame.height)
+        frame.getPixels(pixels, 0, frame.width, 0, 0, frame.width, frame.height)
+        println("DiscoveryLayout RexMeeFlow native dark=$dark bitmap=${frame.width}x${frame.height} pixels=${pixels.contentHashCode()} filename=${filename.width}x${filename.height} lines=${filename.lineCount}")
+        assertTrue(pixels.count { android.graphics.Color.alpha(it) > 0 } > pixels.size / 2)
+        assertTrue(pixels.toSet().size > 5)
+        assertTrue(filename.lineCount > 1)
+        assertEquals(filename.text.length, filename.layout.getLineEnd(filename.lineCount - 1))
+        assertTrue((0 until filename.lineCount).all { filename.layout.getEllipsisCount(it) == 0 })
+        assertTrue(list.height > scroll.height && scroll.height > 0)
+        assertTrue(warning.visibility == View.VISIBLE && failure.visibility == View.VISIBLE)
+        assertEquals(5, FlowTone.values().map { it.fill(palette) }.distinct().size)
+        val footerY = sheetY + content.top + confirm.top
+        assertTrue(confirm.top >= scroll.bottom && confirm.bottom <= content.height)
+        assertTrue(confirm.height >= px(48) && footerY > 0 && footerY + confirm.height <= decor.height)
+        scroll.scrollTo(0, list.height)
+        assertTrue(scroll.scrollY > 0)
+        assertEquals(footerY, sheetY + content.top + confirm.top)
+        println("DiscoveryLayout RexMeeFlow dark=$dark viewport=320x568 lines=${filename.lineCount} scroll=${scroll.height}/${list.height} footerY=$footerY height=${confirm.height}")
+        dialog.dismiss()
+    }
     private val sample = "[酷漫字幕组][黑亚当][Black.Adam][WEB][1080P][DDP5.1 Atmos][特效中英字幕][HEVC-10bit][MKV][V2].mkv"
     private val contentAttempts = java.util.concurrent.atomic.AtomicInteger()
     private val reads = java.util.concurrent.CopyOnWriteArrayList<String>()
@@ -362,7 +437,7 @@ class LibraryPublicationUiTest {
             await { "作品目录审核" in labels() }
             assertEquals(i,writes.size)
             button().performClick()
-            await { "回读通过" in labels() }
+            await { label + "完成" in labels() }
             assertEquals(children,files.filter { it.parentFid=="work" })
             dialog().dismiss()
             panel.dispose()
@@ -856,7 +931,7 @@ class LibraryPublicationUiTest {
             await { "作品目录审核" in labels() }
             assertTrue(writes.isEmpty())
             button().performClick()
-            await { "回读通过" in labels() }
+            await { "整理完成" in labels() }
             assertEquals(setOf("poster.jpg", "fanart.jpg", "movie.nfo"), writes.toSet())
             assertTrue(files.any { it.fid == "film" && it.parentFid == "work" && it.name == finalName })
             verify(exactly = 0) { organizer.publishMovie(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
@@ -922,7 +997,11 @@ class LibraryPublicationUiTest {
             assertTrue(writes.isEmpty())
             assertEquals(before,files.filterNot { it.fid=="late" })
         } else if (mode in setOf("cancel","conflict")) {
-            if (mode == "conflict") assertFalse(button().isEnabled)
+            if (mode == "conflict") {
+                assertFalse(button().isEnabled)
+                assertTrue(contents().filterIsInstance<TextView>().any { it.visibility == View.VISIBLE &&
+                    ("占用" in it.text || "冲突" in it.text || "重名" in it.text) })
+            }
             dialog().cancel()
             assertTrue(writes.isEmpty())
         } else {
@@ -934,7 +1013,7 @@ class LibraryPublicationUiTest {
                 assertTrue(writes.isEmpty())
             } else {
                 button().performClick()
-                await { "回读通过" in labels() || "操作未全部完成" in labels() }
+                await { "上架完成" in labels() || "操作未全部完成" in labels() }
                 when(mode) {
                     "pending" -> {
                         assertTrue(labels().any { "未核实" in it })

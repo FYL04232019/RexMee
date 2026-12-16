@@ -51,8 +51,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 259
-        versionName = "0.7.110-m6-161-organize-preview"
+        versionCode = 260
+        versionName = "0.7.111-m6-162-unified-ui"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

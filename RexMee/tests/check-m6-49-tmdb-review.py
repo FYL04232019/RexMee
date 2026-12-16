@@ -83,10 +83,10 @@ for phrase in (
     "row.addView(label, LinearLayout.LayoutParams(dp(108), -2))",
     "row.addView(value, LinearLayout.LayoutParams(-1, -2))",
     "if (index < name.reviewParameters.lastIndex)",
-    'ui.text("整理与刮削审核", 24f, bold = true)',
+    'flowHeading(activity, if (publishing) "上架预览" else "整理与刮削审核", tone)',
     ".setCustomTitle(title)",
     "dialog.getButton(AlertDialog.BUTTON_POSITIVE)",
-    "roundedFill(activity, colors.accent, 10f)",
+    "styleFlowButtons(dialog, colors)",
     "startAutoMovies(preview.copy(items = includedItems().map { item ->",
 ):
     assert phrase in final_review, phrase
@@ -107,6 +107,10 @@ assert 'addView(body, FrameLayout.LayoutParams(-1, -2))' in final_review
 assert 'body.addView(result, LinearLayout.LayoutParams(-1, -2)' in final_review
 assert 'val reviewRows = (firstRow until body.childCount).map(body::getChildAt)' in final_review
 assert 'body.addView(conflictNotice)' in final_review
-assert 'body.addView(skip, LinearLayout.LayoutParams(-2, dp(44)))' in final_review
+assert 'body.addView(skip, LinearLayout.LayoutParams(-2, -2).apply { skip.minimumHeight = dp(48) })' in final_review
+flow = (ui / "FlowViews.kt").read_text()
+assert 'if (primary) palette.accent else Color.TRANSPARENT' in flow
+assert 'minimumHeight = context.rexDp(48f)' in flow
+assert 'textSize = 19f' in flow and 'flowBlock(tone, palette)' in flow
 assert "python3 tests/check-m6-49-tmdb-review.py" in workflow
 print("PASS M6-49: reviewable scored TMDB candidates, no search short-circuit, in-dialog search, guarded confirm")

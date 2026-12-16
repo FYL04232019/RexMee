@@ -204,10 +204,54 @@ internal class OrganizeWorkbenchPanel(
             batchCancel = true
             batchPhase = BatchPhase.STOPPING
             batchTitle.text = "停止中"
+            batchSubtitle.text = ""
             batchSubtitle.visibility = View.GONE
             isEnabled = false
             visibility = View.GONE
         }
+    }
+
+    private var executionSheet: android.app.Dialog? = null
+
+    private fun showExecution(title: String) {
+        if (disposed || activity.isFinishing || activity.isDestroyed) return
+        val dialog = RexMeeDialogs.bottomDialog(activity)
+        executionSheet = dialog
+        dialog.setCancelable(false)
+        val step = ui.text("", 15f).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        val stop = ui.text("停止", 15f, true).apply {
+            minimumHeight = dp(48)
+            gravity = Gravity.CENTER
+            setTextColor(colors.accent)
+            setOnClickListener {
+                batchStop.performClick()
+                isEnabled = false
+                text = "停止中"
+            }
+        }
+        val watcher = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                step.text = listOf(batchTitle.text, batchSubtitle.text)
+                    .filter { it.isNotBlank() }.joinToString("\n")
+            }
+        }
+        batchSubtitle.text = ""
+        batchTitle.text = title
+        step.text = "正在处理，请稍候"
+        batchTitle.addTextChangedListener(watcher)
+        batchSubtitle.addTextChangedListener(watcher)
+        dialog.setOnDismissListener {
+            batchTitle.removeTextChangedListener(watcher)
+            batchSubtitle.removeTextChangedListener(watcher)
+        }
+        RexMeeDialogs.showBottomReview(activity, dialog,
+            flowHeading(activity, title, FlowTone.ACTIVE),
+            ScrollView(activity).apply { addView(step) }, stop)
     }
 
     private fun showBatchProgress(phase: BatchPhase) {
@@ -284,6 +328,8 @@ internal class OrganizeWorkbenchPanel(
     }
 
     private fun hideBatchProgress() {
+        executionSheet?.dismiss()
+        executionSheet = null
         batchPhase = BatchPhase.IDLE
         if (activeArea == "Library") {
             batchTitle.text = ""
@@ -389,7 +435,7 @@ internal class OrganizeWorkbenchPanel(
     fun dispose() {
         batchCancel = true
         disposed = true
-        if (activeArea == "Library") hideBatchProgress()
+        hideBatchProgress()
         candidatePosterRows.dispose()
         scanner.dispose()
         maintenance.dispose()
@@ -750,7 +796,7 @@ internal class OrganizeWorkbenchPanel(
                     if (!disposed) {
                         batchBusy = false
                         hideBatchProgress()
-                        RexMeeAlertBuilder(activity).setTitle("预览失败")
+                        RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("预览失败")
                             .setMessage(e.message ?: "扫描或元数据异常")
                             .show()
                     }
@@ -802,7 +848,7 @@ internal class OrganizeWorkbenchPanel(
             " 项 · 跳过 " + preview.skipped.size + " 项"
         ).apply { setPadding(0, dp(4), 0, dp(12)) })
         val scroll = ScrollView(activity).apply { addView(body) }
-        val dialog = RexMeeAlertBuilder(activity)
+        val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
             .setTitle("预览审核")
             .setView(scroll)
             .setNegativeButton("取消", null)
@@ -832,6 +878,7 @@ internal class OrganizeWorkbenchPanel(
             companionSelections[owner.fid] = picked
             for (candidate in candidates) {
                 val check = CheckBox(activity).apply {
+                    minimumHeight = dp(48)
                     text = candidate.kind.label + " · " + candidate.source.name +
                         "\n" + candidate.reason
                     textSize = 12f
@@ -981,17 +1028,17 @@ internal class OrganizeWorkbenchPanel(
                 if (batchCancel || atHome || activeArea != "Media") return@runOnUiThread
                 result.fold(onSuccess = { review ->
                     val details = review.item.scrape
-                    val message = "已经整理的正片：" + review.item.source.path +
+                    val message = "待补资料：" + review.missing.joinToString("、").ifBlank { "无" } +
                         "\n作品目录：" + review.folderPath +
                         "\nTMDB ID：" + review.item.tmdbId +
                         "\n电影：" + (details?.title ?: review.item.title) +
                         "\n已有资料（默认保留不覆盖）：" +
                         review.existing.joinToString("、").ifBlank { "无" } +
                         "\n原位保留：" + review.retained.joinToString("、").ifBlank { "无" } +
-                        "\n待补资料：" + review.missing.joinToString("、").ifBlank { "无" } +
+                        "\n已经整理的正片：" + review.item.source.path +
                         (if (review.unavailable.isEmpty()) "" else
                             "\n无法补全：" + review.unavailable.joinToString("、")) +
-                        "\n\n不选择图片：按 M6-95 原流程补全或保留。选择已存在的图片：经确认同名洗版，不留副本。"
+                        "\n\n不选择图片：补全缺失项并保留已有图片。选择已存在的图片：经确认同名洗版，不留副本。"
                     val body = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(6), dp(12), dp(8))
@@ -1020,7 +1067,7 @@ internal class OrganizeWorkbenchPanel(
                         body.addView(ui.caption("仅影响图片候选排序，不修改现有片名或目录"))
                     }
                     body.addView(picker.view)
-                    val dialog = RexMeeAlertBuilder(activity)
+                    val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
                         .setTitle("刮削资料补全与洗版审核")
                         .setView(body).setNegativeButton("取消", null)
                         .setPositiveButton("确认补全/洗版") { _, _ ->
@@ -1032,7 +1079,7 @@ internal class OrganizeWorkbenchPanel(
                     dialog.setOnDismissListener { picker.close() }
                     dialog.show()
                 }, onFailure = { error ->
-                    RexMeeAlertBuilder(activity).setTitle("无法生成补全计划")
+                    RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("无法生成补全计划")
                         .setMessage(error.message ?: "未完成安全核实")
                         .show()
                 })
@@ -1045,6 +1092,7 @@ internal class OrganizeWorkbenchPanel(
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.EXECUTE)
+        showExecution("刮削中")
         // No previously cached snapshot authorizes writes.
         invalidateAfterCloudAction()
         val ctx = activity.applicationContext
@@ -1072,7 +1120,12 @@ internal class OrganizeWorkbenchPanel(
                 val details = MediaResultFormatter.compact(
                     listOf("《" + review.item.title + "》（" + review.item.year + "）") +
                         result.assetResults)
-                RexMeeAlertBuilder(activity).setTitle(when {
+                RexMeeAlertBuilder(activity, when {
+                    result.stoppedReason != null || details.isEmpty() -> FlowTone.ERROR
+                    result.missing.isNotEmpty() || MediaResultFormatter.hasIssue(details) -> FlowTone.WARNING
+                    else -> FlowTone.DONE
+                }).setTitle(when {
+                    details.isEmpty() -> "补全结果未核实"
                     result.stoppedReason != null -> "补全未完成"
                     result.missing.isNotEmpty() || MediaResultFormatter.hasIssue(details) ->
                         "补全完成 · 部分待补全"
@@ -1140,7 +1193,7 @@ internal class OrganizeWorkbenchPanel(
                     if (disposed) return@runOnUiThread
                     batchBusy = false
                     hideBatchProgress()
-                    if (!batchCancel) RexMeeAlertBuilder(activity).setTitle("规范命名不可用")
+                    if (!batchCancel) RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("规范命名不可用")
                         .setMessage(e.message ?: "请启用并更新 Media Intelligence")
                         .show()
                 }
@@ -1241,6 +1294,8 @@ internal class OrganizeWorkbenchPanel(
                         checkingConflicts -> lines.add("正在重新检查目标…")
                         conflictResults.isFailure -> lines.add("Organize Conflict Check 未能完成检查。")
                     }
+                    if (publicationError != null || conflictResults.isFailure)
+                        reviewStatus.flowBlock(FlowTone.WARNING, colors)
                     reviewStatus.text = lines.joinToString("\n")
                     reviewStatus.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
                     confirmButton?.apply {
@@ -1275,24 +1330,25 @@ internal class OrganizeWorkbenchPanel(
                     val firstRow = body.childCount
                     val result = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
-                        background = roundedFill(activity, colors.selected, 12f)
+                        background = roundedFill(activity, colors.subtle, 14f)
                         setPadding(dp(14), dp(8), dp(14), dp(10))
                         addNamingField("最终文件名", name.filename, primary = true)
                         addView(ui.gap(4))
                         if (blocked == null) addNamingField("目标目录", folder)
                         else addNamingField("目标位置", "Media › … › " + name.folder)
-                        if (publishing && blocked == null) addNamingField("上架路径", "$folder/${name.filename}")
+                        if (publishing && blocked == null) addView(ui.collapsible("完整上架路径",
+                            ui.caption("$folder/${name.filename}"), compact = true))
                     }
                     body.addView(result, LinearLayout.LayoutParams(-1, -2).apply {
                         topMargin = dp(3)
                         bottomMargin = dp(10)
                     })
-                    val conflictNotice = ui.caption("")
+                    val conflictNotice = ui.caption("").apply { flowBlock(FlowTone.WARNING, colors) }
                     val skip = ui.action("跳过此项") { toggleSkipped(sourceId) }.apply {
                         contentDescription = "跳过此项 · " + item.source.path
                     }
                     body.addView(conflictNotice)
-                    body.addView(skip, LinearLayout.LayoutParams(-2, dp(44)))
+                    body.addView(skip, LinearLayout.LayoutParams(-2, -2).apply { skip.minimumHeight = dp(48) })
                     if (name.reviewParameters.isNotEmpty()) {
                         body.addView(ui.subheading("文件名里保留的参数").apply {
                             setPadding(dp(3), 0, dp(3), dp(5))
@@ -1360,6 +1416,7 @@ internal class OrganizeWorkbenchPanel(
                                 "生成 movie.nfo" else "未取得资料，无法生成")
                         ).joinToString("\n")))
                         if (requireRetention) body.addView(CheckBox(activity).apply {
+                    minimumHeight = dp(48)
                             text = "保留以上已有素材，不替换"
                             setTextColor(colors.text)
                             setOnCheckedChangeListener { _, checked ->
@@ -1438,7 +1495,8 @@ internal class OrganizeWorkbenchPanel(
                         contentDescription = "恢复此项 · " + item.source.path
                     }
                     body.addView(skippedLabel)
-                    body.addView(restore, LinearLayout.LayoutParams(-2, dp(44)))
+                    restore.minimumHeight = dp(48)
+                    body.addView(restore, LinearLayout.LayoutParams(-2, -2))
                     itemUpdates.add {
                         val skipped = sourceId in skippedIds
                         reviewRows.forEach { it.visibility = if (skipped) View.GONE else View.VISIBLE }
@@ -1470,18 +1528,15 @@ internal class OrganizeWorkbenchPanel(
                         skip.visibility = if (!publishing && hasConflict) View.VISIBLE else View.GONE
                     }
                 }
-                val title = ui.text("整理与刮削审核", 24f, bold = true).apply {
-                    if (publishing) text = "上架预览"
-                    if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-                    setPadding(dp(20), dp(20), dp(20), dp(9))
-                }
+                val tone = if (publicationError == null) FlowTone.PREVIEW else FlowTone.WARNING
+                val title = flowHeading(activity, if (publishing) "上架预览" else "整理与刮削审核", tone)
                 val scroll = ScrollView(activity).apply {
                     isFillViewport = false
                     isVerticalScrollBarEnabled = false
                     addView(body, FrameLayout.LayoutParams(-1, -2))
                 }
                 refreshReview()
-                RexMeeAlertBuilder(activity).setCustomTitle(title)
+                RexMeeAlertBuilder(activity, tone).setCustomTitle(title)
                     .setView(scroll).setNegativeButton("取消", null)
                     .setPositiveButton("确认执行") { _, _ ->
                         try {
@@ -1496,7 +1551,7 @@ internal class OrganizeWorkbenchPanel(
                         } catch (e: Exception) {
                             android.util.Log.e("RexMeeOrganize",
                                 "M6-87 confirmed review action failed", e)
-                            RexMeeAlertBuilder(activity).setTitle("整理未执行")
+                            RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("整理未执行")
                                 .setMessage("确认后发生本机异常；请核实当前云端状态。" +
                                     "\n错误：" + e.javaClass.simpleName + " · " +
                                     (e.message ?: "未知 UI 异常"))
@@ -1510,28 +1565,13 @@ internal class OrganizeWorkbenchPanel(
                         dialog.show()
                         confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                         if (blocked != null) confirmButton?.text = "禁止上架"
-                        confirmButton?.apply {
-                            val ink = if (android.graphics.Color.luminance(colors.accent) > 0.35f)
-                                colors.background else colors.buttonText
-                            setTextColor(ink)
-                            setTypeface(typeface, android.graphics.Typeface.BOLD)
-                            stateListAnimator = null
-                            elevation = 0f
-                            backgroundTintList = null
-                            background = RippleDrawable(
-                                ColorStateList.valueOf((ink and 0x00ffffff) or 0x22000000),
-                                roundedFill(activity, colors.accent, 10f), null
-                            )
-                            minHeight = dp(44)
-                            minimumHeight = dp(44)
-                            setPadding(dp(14), 0, dp(14), 0)
-                        }
+                        styleFlowButtons(dialog, colors)
                         refreshReview()
                     }
                 } catch (e: Exception) {
                     android.util.Log.e("RexMeeOrganize",
                         "M6-87 scrape review render failed", e)
-                    RexMeeAlertBuilder(activity).setTitle("预览审核异常")
+                    RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("预览审核异常")
                         .setMessage("审核界面未能显示；没有由该界面发起网盘写入。" +
                             "\n错误：" + e.javaClass.simpleName + " · " +
                             (e.message ?: "无法生成审核内容"))
@@ -1558,7 +1598,11 @@ internal class OrganizeWorkbenchPanel(
             outcome.stopped && outcome.writes > 0 ->
                 lines.add("请刷新并核对已完成的步骤。")
         }
-        RexMeeAlertBuilder(activity).setTitle(title)
+        RexMeeAlertBuilder(activity, when {
+            pending || outcome.stopped && outcome.writes > 0 -> FlowTone.WARNING
+            !outcome.stopped && outcome.finished == 1 -> FlowTone.DONE
+            else -> FlowTone.ERROR
+        }).setTitle(title)
             .setMessage(lines.joinToString("\n"))
             .setOnDismissListener {
                 if (!disposed && !atHome && operation == Operation.NONE) scanner.openCurrentFolder()
@@ -1584,6 +1628,7 @@ internal class OrganizeWorkbenchPanel(
         RexMeeDiagnostics.record("organize", "confirmed-execution",
             "approved-items=" + preview.items.size)
         showBatchProgress(BatchPhase.EXECUTE)
+        showExecution(if (review == null) "整理中" else "上架中")
         // Same scan invalidation as manual writes. No previous snapshot can
         // authorize another cloud write.
         if (review == null) invalidateAfterCloudAction()
@@ -1614,7 +1659,8 @@ internal class OrganizeWorkbenchPanel(
                 hideBatchProgress()
                 if (review != null) {
                     if (outcome.needsReview) {
-                        RexMeeAlertBuilder(activity).setTitle("上架未写入 · 审核已失效")
+                        RexMeeAlertBuilder(activity).setCustomTitle(flowHeading(activity,
+                            "上架未写入 · 审核已失效", FlowTone.ERROR))
                             .setMessage(outcome.message)
                             .setNegativeButton("取消", null)
                             .setPositiveButton("重新审核") { _, _ ->
@@ -1636,8 +1682,13 @@ internal class OrganizeWorkbenchPanel(
                     else append("\n\n" +
                         MediaResultFormatter.summary(preview.items.size, details))
                 }
-                RexMeeAlertBuilder(activity)
+                RexMeeAlertBuilder(activity, when {
+                    outcome.stopped || details.isEmpty() -> FlowTone.ERROR
+                    MediaResultFormatter.hasIssue(details) -> FlowTone.WARNING
+                    else -> FlowTone.DONE
+                })
                     .setTitle(when {
+                        details.isEmpty() -> "整理结果未核实"
                         outcome.stopped -> "整理未完成"
                         MediaResultFormatter.hasIssue(details) -> "整理完成 · 部分待补全"
                         else -> "整理完成"
@@ -1691,6 +1742,13 @@ internal class OrganizeWorkbenchPanel(
         batchBusy = true
         batchCancel = false
         showBatchProgress(if (approved == null) BatchPhase.PREVIEW else BatchPhase.EXECUTE)
+        val verb = when (action) {
+            WorkTransfer.Action.RETURN -> "下架"
+            WorkTransfer.Action.PUBLISH -> "上架"
+            WorkTransfer.Action.ORGANIZE -> "整理"
+            else -> "刮削"
+        }
+        if (approved != null) showExecution(verb + "中")
         val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         val ctx = activity.applicationContext
@@ -1715,21 +1773,55 @@ internal class OrganizeWorkbenchPanel(
                 val review = result.getOrNull()
                 val done = outcome
                 when {
-                    result.isFailure -> RexMeeAlertBuilder(activity).setTitle("流程已停止")
-                        .setMessage(result.exceptionOrNull()?.message ?: "未核实，请重新预览").show()
-                    done != null -> RexMeeAlertBuilder(activity)
-                        .setTitle(if (done.issue == null) "回读通过" else "操作未全部完成")
-                        .setMessage("已核实 " + done.verified.size + " 步\n" +
-                            done.verified.joinToString("\n") { it.name } +
-                            (done.issue?.let { "\n$it" } ?: "") +
-                            if (done.uncertain) "\n最后一步未核实，请刷新后重新预览" else "").show()
+                    result.isFailure -> {
+                        val reason = result.exceptionOrNull()?.message ?: "未核实，请重新预览"
+                        val conflict = listOf("冲突", "占用", "重名").any { it in reason }
+                        RexMeeAlertBuilder(activity, if (conflict) FlowTone.WARNING else FlowTone.ERROR)
+                            .setTitle(if (conflict) "发现冲突" else "流程已停止")
+                            .setMessage(reason).show()
+                    }
+                    done != null -> {
+                        val complete = done.issue == null && !done.uncertain
+                        val tone = when {
+                            complete -> FlowTone.DONE
+                            done.uncertain || done.verified.isNotEmpty() -> FlowTone.WARNING
+                            else -> FlowTone.ERROR
+                        }
+                        val body = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(16), dp(8), dp(16), dp(8))
+                            done.issue?.let { addView(ui.text(it.toString(), 15f, true)) }
+                            if (done.uncertain) addView(ui.text("最后一步未核实，请刷新后重新预览"))
+                            addView(ui.subheading("已核实 " + done.verified.size + " 步"))
+                            approved?.let { addView(ui.text("目标位置：" + it.plan.finalPath)) }
+                            if (done.verified.isNotEmpty()) addView(ui.collapsible("查看逐项记录",
+                                ui.text(done.verified.joinToString("\n") { it.name }), compact = true))
+                        }
+                        RexMeeAlertBuilder(activity, tone)
+                            .setTitle(if (complete) verb + "完成" else "操作未全部完成")
+                            .setView(body).show()
+                    }
                     review == null -> {
                         workDirection = action
                         previewMovies(listOf(file), publishing = action == WorkTransfer.Action.PUBLISH, cloudId = cloudId)
                     }
                     else -> {
-                        val dialog = RexMeeAlertBuilder(activity).setTitle("作品目录审核")
-                            .setMessage(review.describe()).setNegativeButton("取消", null)
+                        val summary = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(16), dp(8), dp(16), dp(8))
+                            val steps = review.plan.steps
+                            if (steps.isEmpty()) addView(ui.text("已到位，无需写入"))
+                            for (step in steps.filter { it.kind == WorkTransfer.Kind.RENAME }) {
+                                addView(ui.caption("新名称"))
+                                addView(ui.text(step.name, 17f, true))
+                            }
+                            addView(ui.caption("最终位置"))
+                            addView(ui.text(review.plan.finalPath, 15f, true))
+                            if (steps.isNotEmpty()) addView(ui.text(verb + " · 共 " + steps.size + " 步"))
+                            addView(ui.collapsible("查看原名及逐项计划", ui.text(review.describe()), compact = true))
+                        }
+                        val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW).setTitle("作品目录审核")
+                            .setView(summary).setNegativeButton("取消", null)
                         if (review.plan.steps.isNotEmpty()) dialog.setPositiveButton("确认执行") { _, _ ->
                             reviewFolder(file,action,item,review)
                         }
@@ -1752,7 +1844,7 @@ internal class OrganizeWorkbenchPanel(
         if (next == Operation.PUBLISH) {
             val blocker = mediaOrganizer.unavailableReason()
             if (blocker != null) {
-                RexMeeAlertBuilder(activity).setTitle("暂时无法上架")
+                RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("暂时无法上架")
                     .setMessage(blocker)
                     .show()
                 return
@@ -1764,7 +1856,7 @@ internal class OrganizeWorkbenchPanel(
         }
         if (next == Operation.PUBLISH && operation != Operation.PUBLISH &&
             file?.let { publisher.selectSource(it) } != true) {
-            RexMeeAlertBuilder(activity).setTitle("需要刷新文件")
+            RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("需要刷新文件")
                 .setMessage("请刷新 Library 当前目录，再重新选择这个文件。")
                 .show()
             return

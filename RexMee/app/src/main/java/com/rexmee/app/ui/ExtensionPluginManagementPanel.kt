@@ -38,7 +38,8 @@ internal class ExtensionPluginManagementPanel(
     ) {
         content.addView(ui.subheading("扩展插件"),
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
-        store.all().forEach { item ->
+        val plugins = store.all().toList()
+        plugins.forEachIndexed { position, item ->
             val manifest = item.manifest
             val hasParse = manifest.capabilities.any {
                 it.id == ExtensionMediaEngine.PARSE && it.version == 1 && it.entry == "parseFilename"
@@ -170,9 +171,7 @@ internal class ExtensionPluginManagementPanel(
                 }
                 RexMeeDialogs.actions(activity, manifest.name, actions)
             }
-            content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(10)
-            })
+            content.addView(card, ui.groupRow(card, position, plugins.size))
         }
     }
 

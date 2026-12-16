@@ -1780,7 +1780,7 @@ class MainActivity : Activity() {
             val items = catalog.availableEntries.filter { it.category == category }
             if (items.isEmpty()) continue
             content.addView(ui.subheading(name), LinearLayout.LayoutParams(-1, dp(44)))
-            for (item in items) {
+            for ((position, item) in items.withIndex()) {
                 val installed = available.find(item.family, item.id)
                 val state = catalog.versionState(item, installed?.version)
                 val originalSameVersion = state == CatalogVersionState.SAME_VERSION &&
@@ -1816,9 +1816,7 @@ class MainActivity : Activity() {
                 line.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
                 line.addView(ui.pill(status, state == CatalogVersionState.UPDATE_AVAILABLE), LinearLayout.LayoutParams(-2, -2))
                 card.addView(line)
-                content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
-                    bottomMargin = dp(8)
-                })
+                content.addView(card, ui.groupRow(card, position, items.size))
             }
         }
     }
@@ -2689,12 +2687,17 @@ class MainActivity : Activity() {
         content.addView(ui.subheading("网盘插件"),
             LinearLayout.LayoutParams(-1, dp(48)))
         val added = drivePluginStore.addedIds()
+        val cards = mutableListOf<LinearLayout>()
         drivePluginStore.all().forEach { spec ->
             val enabled = drivePluginStore.isEnabled(spec.id)
-            content.addView(ui.pluginCard(spec.name, spec.version, enabled,
+            val card = ui.pluginCard(spec.name, spec.version, enabled,
                 com.rexmee.app.R.drawable.ms_cloud) {
                 showDrivePluginActions(spec.id)
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            }
+            cards.add(card)
+        }
+        cards.forEachIndexed { position, card ->
+            content.addView(card, ui.groupRow(card, position, cards.size))
         }
     }
 
@@ -2753,11 +2756,13 @@ class MainActivity : Activity() {
         val registry = sitePluginStore.registry()
         content.addView(ui.subheading("来源插件"),
             LinearLayout.LayoutParams(-1, dp(48)))
-        registry.all().forEach { spec ->
-            content.addView(ui.pluginCard(spec.name, spec.version,
+        val plugins = registry.all().toList()
+        plugins.forEachIndexed { position, spec ->
+            val card = ui.pluginCard(spec.name, spec.version,
                 registry.isEnabled(spec.id), com.rexmee.app.R.drawable.ms_language) {
                 showSitePluginActions(spec.id)
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            }
+            content.addView(card, ui.groupRow(card, position, plugins.size))
         }
     }
 
