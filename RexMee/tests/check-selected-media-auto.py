@@ -24,7 +24,7 @@ for token in [
     'showAutoPosterConfirmation(preview, selectedTargets != null, token,',
     'option("批量整理") { previewAutoMovies() }',
     'scanner.autoOrganizeSelected()',
-    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认")',
+    'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")',
     'MediaAutoOrganize.run(ctx, preview, cookie, agent,',
 ]:
     assert token in wb,token
