@@ -41,12 +41,12 @@ output=JSON.parse(vm.runInNewContext(scripts[1],ctx,{timeout:1000}));
 assert.equal(output.state,'LINK_AVAILABLE');assert.deepEqual(output.links,[url]);
 assert.deepEqual(output.shareTexts,[cmd]);
 // Screenshot case: a post displays the URL and access code in separate visible lines.
-body.innerText='链接：https://pan.quark.cn/s/9d6ac799cb69\n提取码：pKYd';
-item1.href='https://pan.quark.cn/s/9d6ac799cb69';
+body.innerText='链接：https://pan.quark.cn/s/f1c700000001\n提取码：tS01';
+item1.href='https://pan.quark.cn/s/f1c700000001';
 output=JSON.parse(vm.runInNewContext(scripts[1],ctx,{timeout:1000}));
-assert.equal(output.passcode,'pKYd');
+assert.equal(output.passcode,'tS01');
 assert.equal(output.links.length,1);
-body.innerText='链接：https://pan.quark.cn/s/9d6ac799cb69\n提取码：pKYd\n访问码：zZZ7';
+body.innerText='链接：https://pan.quark.cn/s/f1c700000001\n提取码：tS01\n访问码：tS02';
 output=JSON.parse(vm.runInNewContext(scripts[1],ctx,{timeout:1000}));
 assert.equal(output.passcode,''); // Ambiguous labels must not pair.
 item1.href=url;
@@ -55,7 +55,7 @@ item1.href=url;
 // code. The App command belongs to its own, different resource.
 const titleA='大话西游之月光宝盒[国粤多音轨+粤语配音+中文字幕].1995.1080p.BluRay.Remux.AVC.DTS-HD.MA.6.1.2Audio-SONYHD';
 const titleB='大话西游之月光宝盒[国粤多音轨+简繁英字幕].1995.1080p.USA.BluRay.x265.10bit.DTS.2Audio-QuickIO';
-const realUrl='https://pan.quark.cn/s/019913cb6aa4',realCmd='复制整段内容，打开「夸克网盘APP」即可获取。 亝另五词七并诶娃侬冉为忛 /~5ade3aWNPp~:/';
+const realUrl='https://pan.quark.cn/s/f1c700000002',realCmd='复制整段内容，打开「夸克网盘APP」即可获取。 测试示例口令 /~Fixture0001~:/';
 const anchor=el(realUrl,{href:realUrl});
 function block(tagName,value,kind) {return el(value,{
  tagName,
@@ -65,10 +65,10 @@ function block(tagName,value,kind) {return el(value,{
  querySelectorAll(s){return kind==='link' && s==='a[href]' ? [anchor] : [];}
 });}
 const titleAEl=block('P',titleA,'title'),linkEl=block('BLOCKQUOTE','链接：'+realUrl,'link');
-const codeEl=block('DIV','提取码：XFRx','alert');
+const codeEl=block('DIV','提取码：tS03','alert');
 const titleBEl=block('P',titleB,'title'),commandEl=block('DIV',realCmd,'alert');
 const previousQuery=body.querySelectorAll;
-body.innerText=[titleA,realUrl,'提取码：XFRx',titleB,realCmd].join('\n');
+body.innerText=[titleA,realUrl,'提取码：tS03',titleB,realCmd].join('\n');
 body.querySelectorAll=function(s) {
  if(s==='.alert-warning')return [];
  if(s==='a[href]')return [anchor];
@@ -83,7 +83,7 @@ assert.equal(output.entries.length,2);
 assert.equal(output.entries[0].kind,'url');
 assert.equal(output.entries[0].title,titleA);
 assert.equal(output.entries[0].raw,realUrl);
-assert.equal(output.entries[0].passcode,'XFRx');
+assert.equal(output.entries[0].passcode,'tS03');
 assert.equal(output.entries[1].kind,'app');
 assert.equal(output.entries[1].title,titleB);
 assert.equal(output.entries[1].raw,realCmd);

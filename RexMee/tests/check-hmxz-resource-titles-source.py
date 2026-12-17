@@ -12,12 +12,12 @@ workflow = (root.parent/'.github/workflows/build.yml').read_text()
 
 title_a = '大话西游之月光宝盒[国粤多音轨+粤语配音+中文字幕].1995.1080p.BluRay.Remux.AVC.DTS-HD.MA.6.1.2Audio-SONYHD'
 title_b = '大话西游之月光宝盒[国粤多音轨+简繁英字幕].1995.1080p.USA.BluRay.x265.10bit.DTS.2Audio-QuickIO'
-url = 'https://pan.quark.cn/s/019913cb6aa4'
-command = '/~5ade3aWNPp~:/'
-assert html.index(title_a) < html.index(url) < html.index('提取码：XFRx')
-assert html.index('提取码：XFRx') < html.index(title_b) < html.index(command)
+url = 'https://pan.quark.cn/s/f1c700000002'
+command = '/~Fixture0001~:/'
+assert html.index(title_a) < html.index(url) < html.index('提取码：tS03')
+assert html.index('提取码：tS03') < html.index(title_b) < html.index(command)
 assert html.count(url) == 2  # href and visible text; one underlying URL
-assert html.count('提取码：XFRx') == 1 and html.count(command) == 1
+assert html.count('提取码：tS03') == 1 and html.count(command) == 1
 
 # A prior read-only gate must precede any share extraction or title binding.
 gate = read.split('fun replyGateScript(base: String): String {')[1].split(
