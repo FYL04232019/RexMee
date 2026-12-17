@@ -4253,6 +4253,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAi() {
+        chatDock.removeAllViews()
         val ui = HubWidgets(this, palette)
         val profile = try { aiSettings.active() } catch (_: Exception) { null }
         if (profile == null) {

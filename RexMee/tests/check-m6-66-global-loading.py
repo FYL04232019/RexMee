@@ -30,7 +30,7 @@ assert 'siteBrowserBusySink = loadingSink().also { it(true) }' in browser
 assert 'if (siteSearch || siteThread)' in browser
 assert 'closeBrowser()' in browser
 assert '25000L' in browser
-assert 'endSiteBrowserBusy()' in main.split('private fun closeBrowser()',1)[1].split('/** Native manual CAPTCHA',1)[0]
+assert 'endSiteBrowserBusy()' in main.split('private fun closeBrowser()',1)[1].split('/** Preflight is read-only',1)[0]
 assert 'private fun endSiteBrowserBusy()' in main
 assert 'private fun endSiteDetailBusy()' in main
 assert 'siteDetailBusySink = loadingSink().also { it(true) }' in main

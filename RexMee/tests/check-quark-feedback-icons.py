@@ -25,7 +25,7 @@ assert 'saveAttempted = true' in direct
 assert 'feedback = if (verified) TransferFeedbackState.SUCCESS' in direct
 assert 'TransferResultOverlay.show(activity, colors, feedback, outcome)' in direct
 assert 'QuarkDirectTransfer(this, palette, provider).start(raw)' in main
-assert 'spinner.visibility = View.VISIBLE' in main
-assert 'spinner.visibility = View.GONE' in main
+assert 'val busy = loadingSink()' in main and 'busy(true)' in main
+assert 'busy(false)' in main
 assert 'python3 tests/check-quark-feedback-icons.py' in workflow
 print("PASS: icon result feedback with safe success/failure/uncertain states")
