@@ -383,12 +383,20 @@ class MainActivity : Activity() {
         }
     }
 
+    private val appUpdates by lazy { AppUpdates(this) }
+
+    override fun onResume() {
+        super.onResume()
+        appUpdates.resume()
+    }
+
     override fun onPause() {
         CookieManager.getInstance().flush()
         super.onPause()
     }
 
     override fun onDestroy() {
+        appUpdates.close()
         searchBlurAnimator?.cancel()
         searchBlurAnimator = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -1174,8 +1182,7 @@ class MainActivity : Activity() {
         }
         val footer = flowActions(palette, ui.action("检查更新") {
             dialog.dismiss()
-            startActivity(Intent(Intent.ACTION_VIEW,
-                android.net.Uri.parse("https://github.com/FYL04232019/RexMee/releases")))
+            appUpdates.checkForRelease(manual = true)
         })
         versionLine.setOnClickListener {
             val now = android.os.SystemClock.elapsedRealtime()
