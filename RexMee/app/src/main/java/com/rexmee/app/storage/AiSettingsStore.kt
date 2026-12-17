@@ -1,6 +1,7 @@
 package com.rexmee.app.storage
 
 import android.content.Context
+import com.rexmee.app.ai.AiModels
 import com.rexmee.app.core.AiApiProtocol
 import com.rexmee.app.core.AiPolicy
 import com.rexmee.app.core.AiProfile
@@ -18,6 +19,10 @@ class AiSettingsStore(context: Context) {
 
     @Synchronized private fun migrateAi01() {
         if (prefs.contains("profiles")) return
+        if (!legacy.contains("model") && !legacy.contains("key_encrypted")) {
+            check(prefs.edit().putString("profiles", "[]").commit())
+            return
+        }
         val model = try { AiPolicy.model(legacy.getString("model", AiPolicy.DEFAULT_MODEL) ?: AiPolicy.DEFAULT_MODEL) }
             catch (_: Exception) { AiPolicy.DEFAULT_MODEL }
         val id = UUID.randomUUID().toString()
@@ -43,8 +48,14 @@ class AiSettingsStore(context: Context) {
 
     @Synchronized fun active(): AiProfile {
         val items = profiles()
-        return items.find { it.id == prefs.getString("active", "") } ?: items.firstOrNull()
+        return items.find { it.id == prefs.getString("active", "") }
             ?: throw IllegalStateException("请先添加 AI API 配置")
+    }
+
+    @Synchronized fun selected(profile: AiProfile): List<String> {
+        val raw = prefs.getString("models.${profile.id}", null) ?: return listOf(profile.model)
+        val data = JSONArray(raw)
+        return (0 until data.length()).map { data.getString(it) }
     }
 
     @Synchronized fun hasKey(profile: AiProfile): Boolean = !prefs.getString("key.${profile.id}", "").isNullOrBlank()
@@ -58,25 +69,41 @@ class AiSettingsStore(context: Context) {
     }
 
     /** newKey blank: preserve existing key on edit; leave a new profile without one. */
-    @Synchronized fun save(id: String?, name: String, protocol: AiApiProtocol, baseUrl: String, model: String, newKey: String): AiProfile {
+    @Synchronized fun save(id: String?, name: String, protocol: AiApiProtocol, baseUrl: String, model: String, newKey: String,
+                           models: List<String>? = null): AiProfile {
         val items = profiles()
         val actualId = id ?: UUID.randomUUID().toString()
         require(id == null || items.any { it.id == id }) { "要编辑的配置已不存在" }
         require(id != null || items.size < 20) { "最多保存 20 个 AI 配置" }
         val profile = AiPolicy.profile(actualId, name, protocol, baseUrl, model)
+        val previous = items.find { it.id == actualId }
+        if (previous != null && newKey.isBlank() && hasKey(previous)) {
+            require(AiModels.origin(previous.baseUrl) == AiModels.origin(profile.baseUrl)) {
+                "更换域名或端口后请重新输入 API Key"
+            }
+        }
+        val choices = (models ?: (listOf(profile.model) + previous?.let { selected(it) }.orEmpty()))
+            .map { AiPolicy.model(it) }.distinct()
+        require(profile.model in choices) { "请先选择模型" }
         val encrypted = if (newKey.isBlank()) null else vault.encrypt(AiPolicy.apiKey(newKey))
         val updated = if (id == null) items + profile else items.map { if (it.id == id) profile else it }
         val array = JSONArray().apply { updated.forEach { put(toJson(it)) } }
         val editor = prefs.edit().putString("profiles", array.toString())
+        editor.putString("models.$actualId", JSONArray(choices).toString())
         if (encrypted != null) editor.putString("key.$actualId", encrypted)
         if (id == null && updated.size == 1) editor.putString("active", actualId)
         check(editor.commit()) { "AI 配置保存失败" }
         return profile
     }
 
-    @Synchronized fun select(id: String) {
-        require(profiles().any { it.id == id }) { "AI 配置不存在" }
-        check(prefs.edit().putString("active", id).commit()) { "切换失败" }
+    @Synchronized fun select(id: String, model: String? = null) {
+        val items = profiles()
+        val item = items.first { it.id == id }
+        val choice = model ?: item.model
+        require(choice in selected(item))
+        val active = AiPolicy.profile(id, item.name, item.protocol, item.baseUrl, choice)
+        val array = JSONArray().apply { items.forEach { put(toJson(if (it.id == id) active else it)) } }
+        check(prefs.edit().putString("profiles", array.toString()).putString("active", id).commit()) { "切换失败" }
     }
 
     @Synchronized fun removeKey(id: String) {
@@ -89,8 +116,8 @@ class AiSettingsStore(context: Context) {
         require(before.any { it.id == id }) { "AI 配置不存在" }
         val remain = before.filterNot { it.id == id }
         val editor = prefs.edit().putString("profiles", JSONArray().apply { remain.forEach { put(toJson(it)) } }.toString())
-            .remove("key.$id")
-        if (prefs.getString("active", "") == id) editor.putString("active", remain.firstOrNull()?.id ?: "")
+            .remove("models.$id").remove("key.$id")
+        if (prefs.getString("active", "") == id) editor.putString("active", "")
         check(editor.commit()) { "删除配置失败" }
     }
 }

@@ -24,8 +24,10 @@ assert 'Toast.makeText' not in direct and 'AlertDialog' not in direct
 assert 'saveAttempted = true' in direct
 assert 'feedback = if (verified) TransferFeedbackState.SUCCESS' in direct
 assert 'TransferResultOverlay.show(activity, colors, feedback, outcome)' in direct
-assert 'QuarkDirectTransfer(this, palette, provider).start(raw)' in main
+assert 'QuarkDirectTransfer(this, palette, provider)' in main and 'transfer.start(raw, ::release)' in main
 assert 'val busy = loadingSink()' in main and 'busy(true)' in main
 assert 'busy(false)' in main
+assert 'transfer.onLoading = busy' in main
+assert direct.index('onLoading(false)') < direct.index('setPositiveButton("确认转存")') < direct.index('onLoading(true)') < direct.index('submit(preview,')
 assert 'python3 tests/check-quark-feedback-icons.py' in workflow
 print("PASS: icon result feedback with safe success/failure/uncertain states")
