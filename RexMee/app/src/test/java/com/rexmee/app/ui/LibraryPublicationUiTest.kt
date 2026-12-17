@@ -1,5 +1,7 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.ai.AiProviderClient
+import com.rexmee.app.storage.AiSettingsStore
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Looper
@@ -132,7 +134,8 @@ class LibraryPublicationUiTest {
         checkResult(2, 1, "可更新 2 项 · 身份待核对 1 项", null)
     }
 
-    @Test fun chatUsesStoredProfileAndDock() {
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    fun chatUsesStoredProfileAndDock() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val settings = com.rexmee.app.storage.AiSettingsStore(activity)
         val before = settings.active()
@@ -142,19 +145,110 @@ class LibraryPublicationUiTest {
         }.performClick()
         val texts = activity.window.decorView.tree().filterIsInstance<TextView>()
         assertTrue(texts.any { it.text.toString() == "想聊点什么？" })
-        val send = texts.first { it.text.toString() == "发送" }
-        val input = (send.parent as View).tree().filterIsInstance<EditText>().single()
-        assertFalse(send.isEnabled)
-        input.setText("hello")
-        assertTrue(send.isEnabled)
+        val root = activity.window.decorView
+        fun dock() = root.tree().filterIsInstance<AiComposer>().single()
+        fun editor() = dock().tree().filterIsInstance<EditText>().single()
+        fun model() = dock().tree().filterIsInstance<TextView>().first { it.text.toString() == before.model }
+        val input = editor()
+        val send = dock().tree().single { it.contentDescription == "发送" }
+        assertEquals(View.GONE, model().visibility)
+        assertEquals(1, input.maxLines)
+        input.requestFocusFromTouch()
+        assertEquals(View.VISIBLE, model().visibility)
+        assertEquals(4, input.maxLines)
         input.setText("  ")
-        assertFalse(send.isEnabled)
-        texts.first { it.text.toString() == before.model && it.isClickable }.performClick()
+        assertEquals(1f, send.alpha, 0f)
+        send.performClick()
+        assertSame(input, editor())
+        val draft = "第一行\n第二行"
+        input.setText(draft)
+        dock().onKeyboard(true)
+        dock().onKeyboard(false)
+        assertEquals(View.GONE, model().visibility)
+        input.requestFocusFromTouch()
+        activity.onBackPressed()
+        assertEquals(View.GONE, model().visibility)
+        assertEquals(draft, input.text.toString())
+        input.requestFocusFromTouch()
+        model().performClick()
+        assertTrue(labels().containsAll(listOf("选择模型", before.name, before.model, "当前")))
+        contents().first { it.contentDescription == "管理模型" }.performClick()
         assertTrue("新建 API 配置" in labels())
         contents().first { it.isClickable && it.contentDescription?.startsWith(before.name + "，") == true }.performClick()
         assertTrue(labels().containsAll(listOf("编辑配置","测试连接","删除配置")))
         assertEquals(before.id, settings.active().id)
         dialog()?.dismiss()
+        val other = settings.save(null, before.name, before.protocol, before.baseUrl, "fixture-model", "")
+        editor().requestFocusFromTouch()
+        model().performClick()
+        val option = contents().first { it.contentDescription == other.model }
+        assertTrue((option.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin > 0)
+        option.performClick()
+        (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(other.id, settings.active().id)
+        assertEquals(draft, editor().text.toString())
+
+        val store = mockk<AiSettingsStore>()
+        every { store.active() } returns other
+        every { store.key(other) } returns "fixture"
+        MainActivity::class.java.getDeclaredField("aiSettings").apply {
+            isAccessible = true
+            set(activity, store)
+        }
+        mockkConstructor(AiProviderClient::class)
+        val callback = slot<AiProviderClient.Callback>()
+        every { anyConstructed<AiProviderClient>().start(any(), any(), any(), any(), capture(callback)) } just Runs
+        every { anyConstructed<AiProviderClient>().cancel() } answers { callback.captured.onCancelled() }
+        fun tap(label: String) = dock().tree().first { it.contentDescription == label }.performClick()
+        editor().setText("  ")
+        tap("发送")
+        assertFalse(callback.isCaptured)
+        editor().setText(draft)
+        tap("发送")
+        assertTrue(callback.isCaptured)
+        tap("停止")
+        assertTrue(dock().tree().any { it.contentDescription == "发送" })
+        verify(exactly = 1) { anyConstructed<AiProviderClient>().cancel() }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    fun directPreviewKeepsEveryNameAndCancelNeverSaves() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        host.setTheme(com.rexmee.app.R.style.RexMeeThemeLight)
+        val res = host.resources
+        @Suppress("DEPRECATION")
+        res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
+            fontScale = 1.6f
+        }, res.displayMetrics)
+        val provider = mockk<QuarkTransferProvider>(relaxed = true)
+        val direct = QuarkDirectTransfer(host, RexMeeColors.forDark(false), provider)
+        val type = direct.javaClass.declaredClasses.single { it.simpleName == "Preview" }
+        val show = direct.javaClass.declaredMethods.single { it.name == "showPreview" }.apply { isAccessible = true }
+        for (n in listOf(1, 8)) {
+            val entries = (1..n).map { QuarkShareEntry("id$it", "  [原样] " + "蓝光.2160p.".repeat(9) + "$it.mkv ", false, "t") }
+            val preview = type.declaredConstructors.first { it.parameterCount == 4 }.apply {
+                isAccessible = true
+            }.newInstance(QuarkShareRef("fixture", ""), "t", entries, "folder")
+            var finished = false
+            val done: () -> Unit = { finished = true }
+            show.invoke(direct, preview, null, null, done)
+            val sheet = dialog() as AlertDialog
+            val decor = requireNotNull(sheet.window).decorView
+            fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
+            fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(px(n), View.MeasureSpec.EXACTLY)
+            repeat(3) {
+                decor.measure(exact(320), exact(568))
+                decor.layout(0, 0, px(320), px(568))
+                decor.viewTreeObserver.dispatchOnPreDraw()
+            }
+            assertTrue(labels().containsAll(listOf("目标目录", "/Library", "待转存 $n 项",
+                entries.joinToString("\n") { it.name })))
+            if (n == 1) sheet.cancel() else sheet.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(finished)
+        }
+        verify(exactly = 0) { provider.saveBatch(any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test fun detailCardsCopyOnlyTheirOwnShareAndSourceMenuCanCancel() {
@@ -191,8 +285,8 @@ class LibraryPublicationUiTest {
             cards[i].performClick()
             assertEquals(payloads[i], clipboard.primaryClip!!.getItemAt(0).text.toString())
         }
-        all.first { it.isClickable && it.contentDescription?.startsWith("来源，") == true }.performClick()
-        assertTrue(labels().containsAll(listOf("转存","后台重新检查")))
+        all.first { it.isClickable && it.contentDescription == "资源详情 · 更多操作" }.performClick()
+        assertTrue(labels().containsAll(listOf("转存","重新检查")))
         contents().first { it.isClickable && it.contentDescription == "转存" }.performClick()
         for (i in payloads.indices) {
             assertTrue(contents().any { it.contentDescription?.toString()?.let { row ->

@@ -88,14 +88,29 @@ internal object RexMeeDialogs {
                 selectedIndex: Int? = null, onSelected: (Int) -> Unit) =
         optionSheet(activity, title, choices.asList(), selectedIndex, onSelected = onSelected)
 
+    fun groupedOptions(activity: Activity, title: String, choices: List<String>,
+                       groups: List<String>, current: Int, footer: String, onSelected: (Int) -> Unit) =
+        optionSheet(activity, title, choices + footer, current, groups = groups + "", onSelected = onSelected)
+
     private fun optionSheet(activity: Activity, title: String, choices: List<String>,
-                            selectedIndex: Int?, hints: List<String?> = emptyList(), onSelected: (Int) -> Unit) {
+                            selectedIndex: Int?, hints: List<String?> = emptyList(),
+                            groups: List<String>? = null, onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
         val colors = palette(activity)
         val dialog = bottomDialog(activity)
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val widgets = HubWidgets(activity, colors)
+        val counts = groups?.groupingBy { it }?.eachCount()
+        var groupStart = 0
         for (i in choices.indices) {
+            val group = groups?.get(i)
+            val first = i == 0 || groups?.get(i - 1) != group
+            if (first) groupStart = i
+            if (first && !group.isNullOrEmpty()) {
+                rows.addView(widgets.text(group, 14f, true).apply {
+                    setPadding(dp(activity, 4), dp(activity, 12), 0, dp(activity, 8))
+                })
+            }
             val titleText = choices[i]
             val hint = hints.getOrNull(i)
             val row = LinearLayout(activity).apply {
@@ -129,12 +144,19 @@ internal object RexMeeDialogs {
                 })
             }
             row.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
-            if (selectedIndex == i) {
+            val current = groups != null && selectedIndex == i
+            if (current) {
+                row.contentDescription = "$titleText，当前"
+                row.addView(widgets.text("当前", 13f).apply { setTextColor(colors.accent) })
+            } else if (selectedIndex == i) {
                 row.addView(materialSymbolView(activity,
                     com.rexmee.app.R.drawable.ms_check_circle_filled, colors.accent),
                     LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20)))
             }
-            rows.addView(row, widgets.groupRow(row, i, choices.size))
+            val params = widgets.groupRow(row, i - groupStart,
+                if (group == null) choices.size else counts?.get(group) ?: choices.size, current)
+            if (first && i > 0 && group.isNullOrEmpty()) params.topMargin = dp(activity, 12)
+            rows.addView(row, params)
         }
         showBottomMenu(activity, dialog, colors, title, rows)
     }
