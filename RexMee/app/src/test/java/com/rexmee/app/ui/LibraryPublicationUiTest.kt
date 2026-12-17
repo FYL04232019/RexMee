@@ -185,6 +185,13 @@ class LibraryPublicationUiTest {
         assertTrue(root.tree().filterIsInstance<android.widget.CheckBox>().single().isChecked)
         clickText("取消")
         assertEquals(before.name, settings.active().name)
+        control("DeepSeek，api.deepseek.com").performClick()
+        (control("名称") as EditText).setText("Edited")
+        clickText("保存")
+        assertEquals("Edited", settings.active().name)
+        control("Edited，api.deepseek.com").performClick()
+        (control("名称") as EditText).setText(before.name)
+        clickText("保存")
         control("添加服务商").performClick()
         assertTrue(labels().containsAll(listOf("OpenAI", "Anthropic", "自定义", "DeepSeek")))
         contents().first { it.contentDescription == "DeepSeek" }.performClick()
@@ -202,7 +209,7 @@ class LibraryPublicationUiTest {
         control("返回").performClick()
         editor().requestFocusFromTouch()
         model().performClick()
-        val option = contents().first { it.contentDescription == other.model }
+        val option = contents().first { it.contentDescription == "fixture-model" }
         assertTrue((option.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin > 0)
         option.performClick()
         (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
@@ -320,6 +327,42 @@ class LibraryPublicationUiTest {
                 row.contains("资源完整标题 2026 1080p $i") && row.contains(payloads[i]) && row.contains("提取码：Abc$i")
             } == true })
         }
+        val provider = mockk<QuarkTransferProvider>(relaxed = true)
+        mockkObject(QuarkTransferProvider.Companion)
+        every { QuarkTransferProvider.begin(any()) } returns provider
+        every { provider.token(any(), any(), any()) } returns "fixture"
+        every { provider.list(any(), "fixture", "0", 1, any(), any()) } returns
+            QuarkSharePage(listOf(QuarkShareEntry("f", "  完整名称.mkv ", false, "t")), false)
+        every { provider.folder("0", 1, any(), any()) } returns
+            QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ, listOf(files.first()), 1)
+        every { provider.saveBatch(any(), any(), any(), any(), any(), any(), any()) } throws
+            IllegalStateException("替身拒绝")
+        fun field(name: String) = type.getDeclaredField(name).apply { isAccessible = true }.get(activity)
+        fun locked() = field("directQuarkTransferBusy") as Boolean
+        val overlay = field("loadingOverlay") as View
+        val scroll = field("homeScroll") as View
+        val offset = scroll.scrollY
+        val choice = contents().first { it.contentDescription?.contains(payloads[0]) == true && it.isClickable }
+        choice.performClick()
+        assertTrue(locked())
+        await { "  完整名称.mkv " in labels() }
+        assertEquals(View.GONE, overlay.visibility)
+        assertTrue(locked())
+        assertEquals(offset, scroll.scrollY)
+        assertTrue(cards.all { it.isAttachedToWindow })
+        choice.performClick()
+        verify(exactly = 1) { provider.token(any(), any(), any()) }
+        dialog()?.cancel()
+        await { !locked() }
+        verify(exactly = 0) { provider.saveBatch(any(), any(), any(), any(), any(), any(), any()) }
+        all.first { it.contentDescription == "资源详情 · 更多操作" }.performClick()
+        contents().first { it.contentDescription == "转存" }.performClick()
+        contents().first { it.contentDescription?.contains(payloads[1]) == true && it.isClickable }.performClick()
+        await { "  完整名称.mkv " in labels() && dialog()?.isShowing == true }
+        button().performClick()
+        await { !locked() }
+        assertEquals(View.GONE, overlay.visibility)
+        verify(exactly = 1) { provider.saveBatch(any(), any(), any(), any(), any(), any(), any()) }
         dialog()?.dismiss()
         assertEquals(payloads[0], clipboard.primaryClip!!.getItemAt(0).text.toString())
     }

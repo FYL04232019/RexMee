@@ -1026,6 +1026,7 @@ class MainActivity : Activity() {
             }
             RexMeeDestinations.AI -> {
                 if (aiBusy) false
+                else if (providerBack != null) false
                 else {
                     content.removeAllViews()
                     showAi() // Reread local profile, never re-send a prompt.
