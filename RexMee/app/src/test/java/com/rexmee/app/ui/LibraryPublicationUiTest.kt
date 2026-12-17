@@ -647,22 +647,24 @@ class LibraryPublicationUiTest {
         res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
             fontScale = 1.5f
         }, res.displayMetrics)
+        mockkConstructor(com.rexmee.app.storage.CredentialVault::class)
+        every { anyConstructed<com.rexmee.app.storage.CredentialVault>().decrypt("fixture") } returns "sk-fixture000000000000000000000000"
         val store = AiSettingsStore(host)
         val alpha = store.save(null, "Alpha", AiApiProtocol.OPENAI_CHAT, "https://alpha.invalid", "shared", "")
         val beta = store.save(null, "Beta", AiApiProtocol.OPENAI_CHAT, "https://beta.invalid", "shared", "")
         val prefs = host.getSharedPreferences("rexmee.ai02", 0)
         prefs.edit().putString("key.${alpha.id}", "fixture").putString("key.${beta.id}", "fixture").commit()
-        mockkConstructor(com.rexmee.app.storage.CredentialVault::class)
-        every { anyConstructed<com.rexmee.app.storage.CredentialVault>().decrypt("fixture") } returns "sk-fixture000000000000000000000000"
+        assertTrue(store.key(alpha).startsWith("sk-fixture"))
         val api = com.rexmee.app.ai.AiModels
         mockkObject(api)
         val count = java.util.concurrent.atomic.AtomicInteger()
         val slow = java.util.concurrent.CountDownLatch(1)
+        val replied = java.util.concurrent.CountDownLatch(1)
         every { api.fetch(any(),any(),any(),any()) } answers {
             when (count.incrementAndGet()) {
                 1 -> error("offline")
                 2 -> listOf("shared","ephemeral")
-                3 -> { slow.await(5,java.util.concurrent.TimeUnit.SECONDS); listOf("late") }
+                3 -> { slow.await(10,java.util.concurrent.TimeUnit.SECONDS); replied.countDown(); listOf("late") }
                 else -> listOf("shared","other")
             }
         }
@@ -703,6 +705,8 @@ class LibraryPublicationUiTest {
         assertFalse(control("shared").background is android.graphics.drawable.GradientDrawable)
         control("shared").performClick()
         slow.countDown()
+        assertTrue(replied.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        shadowOf(Looper.getMainLooper()).idle()
         assertTrue(control("shared").background is android.graphics.drawable.GradientDrawable)
         assertEquals(beta.id, AiSettingsStore(host).active().id)
         assertEquals(4, count.get())
