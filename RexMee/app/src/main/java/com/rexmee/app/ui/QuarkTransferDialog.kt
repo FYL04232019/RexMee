@@ -565,9 +565,9 @@ internal class QuarkTransferDialog(
         if (busy || saving) return
         val ref = share
         val parent = selectedParent
-        RexMeeAlertBuilder(activity).setTitle("确认转存")
-            .setMessage("分享文件：" + entry.name + "\n目标目录：" + destinationPath +
-                "\n\n转存会在你的夸克网盘中创建文件。只提交一次，不能自动撤销。")
+        RexMeeAlertBuilder(activity).setTitle("转存预览")
+            .setView(transferPreview(activity, colors, destinationPath, listOf(entry.name),
+                "转存会在你的夸克网盘中创建文件。只提交一次，不能自动撤销。"))
             .setNegativeButton("取消", null)
             .setPositiveButton("确认转存") { _, _ ->
                 if (saving || closed) return@setPositiveButton

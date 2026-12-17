@@ -235,6 +235,7 @@ class MainActivity : Activity() {
     private var palette = RexMeeColors.forDark(false)
     private var aiClient: AiProviderClient? = null
     private var aiRequestId = 0
+    private var aiDraft = ""
     private var aiBusy = false
     private var aiStatus = ""
     private var aiPartial = ""
@@ -420,6 +421,8 @@ class MainActivity : Activity() {
         when {
             ::floatingSearch.isInitialized && floatingSearch.dismissOneLayer() -> Unit
             drawerVisible -> closeDrawer()
+            activeTab == RexMeeDestinations.AI &&
+                (chatDock.getChildAt(0) as? AiComposer)?.collapse() == true -> Unit
             webView != null -> {
                 closeBrowser()
                 siteStatus = "后台操作已取消"
@@ -695,6 +698,7 @@ class MainActivity : Activity() {
                     tabs.layoutParams = bottomParams
                 }
                 val dockParams = chatDock.layoutParams as FrameLayout.LayoutParams
+                (chatDock.getChildAt(0) as? AiComposer)?.onKeyboard(insets.isVisible(WindowInsets.Type.ime()))
                 val dockMargin = maxOf(dp(76) + bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
                 if (dockParams.bottomMargin != dockMargin) {
                     dockParams.bottomMargin = dockMargin
@@ -766,6 +770,7 @@ class MainActivity : Activity() {
         back: (() -> Unit)? = null,
         actionIcon: Int? = null,
         actionLabel: String = "",
+        verticalDots: Boolean = false,
         action: (() -> Unit)? = null
     ) {
         toolbarTitle.rootAction(null)
@@ -786,7 +791,9 @@ class MainActivity : Activity() {
                 isFocusable = true
                 background = roundedFill(this@MainActivity, palette.subtle, 28f)
                 cleanSurfaceShadow(this@MainActivity, 3f)
-                addView(materialSymbolView(this@MainActivity, actionIcon, palette.accent),
+                addView(materialSymbolView(this@MainActivity, actionIcon, palette.accent).apply {
+                    if (verticalDots) rotation = 90f
+                },
                     FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
                 setOnClickListener { action() }
             }
@@ -3766,7 +3773,6 @@ class MainActivity : Activity() {
         val inspecting = siteActiveDetailScanId == item.hit.id
         content.removeAllViews()
         homeScroll.scrollTo(0, 0)
-        setToolbar("资源详情", back = { showTab(RexMeeDestinations.SEARCH) })
         val hero = ui.panel()
         hero.addView(ui.text(item.hit.title, 18f, true), LinearLayout.LayoutParams(-1, -2))
         val displayId = item.hit.id.substringBefore('~')
@@ -3909,25 +3915,17 @@ class MainActivity : Activity() {
             }
         }
         content.addView(share, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-        val source = ui.panel()
-        source.addView(ui.text("来源", 16f, true))
-        source.addView(ui.caption("${activePluginName()} · 原帖 #$displayId").apply {
-            setPadding(0, dp(8), 0, dp(10))
-        })
-        source.contentDescription = "来源，${activePluginName()} · 原帖 #$displayId"
-        source.foreground = RippleDrawable(ColorStateList.valueOf(palette.selected), null,
-            roundedFill(this, Color.WHITE, 12f))
-        source.isFocusable = true
-        source.setOnClickListener {
+        setToolbar("资源详情", back = { showTab(RexMeeDestinations.SEARCH) },
+            actionIcon = com.rexmee.app.R.drawable.ms_more_horiz, verticalDots = true,
+            actionLabel = "资源详情 · 更多操作") {
             val actions = mutableListOf<RexMeeDialogs.Action>()
             if (transfers.isNotEmpty()) actions.add(RexMeeDialogs.Action("转存") {
                 if (transfers.size == 1) transfers.single().run()
                 else RexMeeDialogs.actions(this, "选择转存资源", transfers)
             })
-            actions.add(RexMeeDialogs.Action("后台重新检查") { retrySiteDetailCheck(item.hit.id) })
-            RexMeeDialogs.actions(this, "来源", actions)
+            actions.add(RexMeeDialogs.Action("重新检查") { retrySiteDetailCheck(item.hit.id) })
+            RexMeeDialogs.actions(this, "资源操作", actions)
         }
-        content.addView(source)
     }
 
     /** One user action moves from Discover or a poster into live resource search. */
@@ -4294,12 +4292,6 @@ class MainActivity : Activity() {
             content.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
             return
         }
-        content.addView(ui.text(profile.model, 14f, true).apply {
-            minimumHeight = dp(48)
-            gravity = Gravity.CENTER_VERTICAL
-            isFocusable = true
-            setOnClickListener { showAiProfiles() }
-        })
         if (aiHistory.isEmpty() && !aiBusy) content.addView(ui.heading("想聊点什么？"))
         aiHistory.forEach { message ->
             val mine = message.role == "user"
@@ -4337,33 +4329,10 @@ class MainActivity : Activity() {
         if (!aiBusy && aiStatus.isNotBlank()) content.addView(ui.caption(aiStatus).apply {
             setPadding(0, dp(6), 0, dp(10))
         })
-        val composer = ui.row().apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = roundedFill(this@MainActivity, palette.surface, 20f)
-        }
-        val input = ui.input("输入消息…", multiline = true).apply {
-            isEnabled = !aiBusy
-            maxLines = 4
-        }
-        composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        val send = ui.action(if (aiBusy) "停止" else "发送", true) {
-            if (aiBusy) aiClient?.cancel() else sendAi(input.text.toString())
-        }.apply {
-            isEnabled = aiBusy
-            alpha = if (isEnabled) 1f else .48f
-            minimumHeight = dp(48)
-        }
-        input.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(t: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(t: CharSequence?, start: Int, before: Int, count: Int) {
-                send.isEnabled = aiBusy || !t.isNullOrBlank()
-                send.alpha = if (send.isEnabled) 1f else .48f
-            }
-            override fun afterTextChanged(t: android.text.Editable?) = Unit
-        })
-        composer.addView(send, LinearLayout.LayoutParams(-2, -2))
-        chatDock.addView(composer, LinearLayout.LayoutParams(-1, -2))
+        chatDock.addView(AiComposer(this, palette, profile.model, aiDraft, aiBusy,
+            onDraft = { aiDraft = it }, onModels = { showModels(profile) },
+            onSubmit = { if (aiBusy) aiClient?.cancel() else sendAi(it) }),
+            LinearLayout.LayoutParams(-1, -2))
         if (!aiBusy) {
             if (aiHistory.isNotEmpty()) content.addView(ui.action("清空本次对话") {
                 RexMeeAlertBuilder(this).setTitle("清空对话")
@@ -4377,6 +4346,31 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         }
         
+    }
+
+    private fun showModels(active: AiProfile) {
+        if (aiBusy) { notice("请先停止当前 AI 请求"); return }
+        val models = aiSettings.profiles().groupBy { it.name }.values.flatten()
+        RexMeeDialogs.groupedOptions(this, "选择模型", models.map { it.model },
+            models.map { it.name }, models.indexOfFirst { it.id == active.id }, "管理模型") { index ->
+            val choice = models.getOrNull(index)
+            if (choice == null) showAiProfiles()
+            else if (choice.id != active.id) confirmModel(choice)
+        }
+    }
+
+    private fun confirmModel(profile: AiProfile) {
+        RexMeeAlertBuilder(this).setTitle("切换 AI 服务商？")
+            .setMessage("将切换至 ${profile.name}，并清除本次对话，避免聊天记录发送给其他服务商。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("切换") { _, _ ->
+                try {
+                    aiSettings.select(profile.id)
+                    aiHistory.clear()
+                    aiStatus = "已切换至 ${profile.name}，对话历史已清空"
+                    showTab(4)
+                } catch (e: Exception) { notice(e.message ?: "切换失败") }
+            }.show()
     }
 
     private fun showAiProfiles() {
@@ -4397,19 +4391,7 @@ class MainActivity : Activity() {
         val group = mutableListOf(
             RexMeeDialogs.Action("编辑配置") { editAiProfile(profile) },
             RexMeeDialogs.Action("测试连接") { testAi(profile) })
-        if (!current) group.add(RexMeeDialogs.Action("使用此配置") {
-                RexMeeAlertBuilder(this).setTitle("切换 AI 服务商？")
-                    .setMessage("将切换至 ${profile.name}，并清除本次对话，避免聊天记录发送给其他服务商。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("切换") { _, _ ->
-                        try {
-                            aiSettings.select(profile.id)
-                            aiHistory.clear()
-                            aiStatus = "已切换至 ${profile.name}，对话历史已清空"
-                            showTab(4)
-                        } catch (e: Exception) { notice(e.message ?: "切换失败") }
-                    }.show()
-            })
+        if (!current) group.add(RexMeeDialogs.Action("使用此配置") { confirmModel(profile) })
         group.add(RexMeeDialogs.Action("删除配置") {
                 RexMeeAlertBuilder(this).setTitle("删除 ${profile.name}？")
                     .setMessage("将永久删除该配置及在此设备保存的密钥。")
@@ -4510,6 +4492,7 @@ class MainActivity : Activity() {
             val key = aiSettings.key(profile)
             val message = AiMessage("user", prompt)
             val context = AiPolicy.context(aiHistory + message)
+            aiDraft = ""
             aiHistory.add(message)
             if (aiHistory.size > 50) aiHistory.subList(0, aiHistory.size - 50).clear()
             startAi(profile, key, context, false)

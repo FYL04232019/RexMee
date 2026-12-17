@@ -111,10 +111,8 @@ internal class QuarkDirectTransfer(
             return
         }
         var confirmed = false
-        val names = preview.entries.take(5).joinToString("\n") { it.name }
-        val more = if (preview.entries.size > 5) "\n…" else ""
         RexMeeAlertBuilder(activity).setTitle("转存预览")
-            .setMessage("目标目录：/Library\n分享根目录：${preview.entries.size} 项\n\n$names$more")
+            .setView(transferPreview(activity, colors, "/Library", preview.entries.map { it.name }))
             .setNegativeButton("取消", null)
             .setPositiveButton("确认转存") { _, _ ->
                 if (!confirmed) {

@@ -30,7 +30,7 @@ internal fun View.flowBlock(tone: FlowTone, palette: RexMeeColors) {
     setPadding(px(14), px(10), px(14), px(10))
 }
 
-internal fun HubWidgets.groupRow(row: View, index: Int, count: Int): LinearLayout.LayoutParams {
+internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boolean = false): LinearLayout.LayoutParams {
     val ctx = row.context
     val palette = rowPalette()
     val outer = ctx.rexDp(20f).toFloat()
@@ -38,7 +38,7 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int): LinearLayou
     val top = if (index == 0) outer else inner
     val bottom = if (index == count - 1) outer else inner
     val shape = GradientDrawable().apply {
-        setColor(palette.subtle)
+        setColor(if (current) palette.selected else palette.subtle)
         cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
     }
     row.removeSurfaceShadow()
@@ -167,5 +167,28 @@ internal fun flowHeading(host: Activity, title: CharSequence, tone: FlowTone): L
             flowBlock(tone, palette)
             if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
         }, LinearLayout.LayoutParams(-1, -2))
+    }
+}
+
+internal fun transferPreview(host: Activity, colors: RexMeeColors, path: String,
+                             names: List<String>, warning: String? = null): View {
+    val ui = HubWidgets(host, colors)
+    fun px(n: Int) = host.rexDp(n.toFloat()).roundToInt()
+    fun block(label: String, value: String, tone: FlowTone) = LinearLayout(host).apply {
+        orientation = LinearLayout.VERTICAL
+        flowBlock(tone, colors)
+        addView(ui.caption(label))
+        addView(ui.text(value, 15f).apply {
+            setPadding(0, px(4), 0, 0)
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+        }, LinearLayout.LayoutParams(-1, -2))
+    }
+    return LinearLayout(host).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(px(16), px(8), px(16), px(8))
+        addView(block("目标目录", path, FlowTone.ACTIVE))
+        addView(block("待转存 ${names.size} 项", names.joinToString("\n"), FlowTone.PREVIEW),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        warning?.let { addView(ui.caption(it).apply { setPadding(0, px(8), 0, 0) }) }
     }
 }

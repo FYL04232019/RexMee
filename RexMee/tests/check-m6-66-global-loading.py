@@ -45,7 +45,11 @@ assert 'if (aiBusy && aiPartial.isBlank()) {' in main
 assert 'val spinner = inlineLoadingSpinner(this, palette)' in main
 assert 'if (!aiBusy && aiStatus.isNotBlank())' in main
 assert 'if (aiBusy) aiClient?.cancel()' in main
-assert 'ui.action(if (aiBusy) "停止" else "发送", true)' in main
+composer=get('AiComposer.kt')
+assert 'chatDock.addView(AiComposer(this, palette, profile.model, aiDraft, aiBusy,' in main
+assert 'contentDescription = if (busy) "停止" else "发送"' in composer
+assert 'if (busy || value.isNotBlank()) onSubmit(value)' in composer
+assert 'onSubmit = { if (aiBusy) aiClient?.cancel() else sendAi(it) }' in main
 
 # TMDB candidate search and API test are local, animated, lifecycle-bound.
 assert 'private val searchSpinner = inlineLoadingSpinner(' in candidate
