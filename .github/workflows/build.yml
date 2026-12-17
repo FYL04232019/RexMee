@@ -2,6 +2,11 @@ name: Build RexMee
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_dev:
+        description: Explicitly publish dev-latest
+        type: boolean
+        default: false
   push:
     branches: [main]
     # Only proven non-APK inputs are excluded. Unknown files still build.
@@ -328,6 +333,7 @@ jobs:
           test -z "$(find dist -maxdepth 1 -type f -name '*.rxp' -print -quit)"
 
       - name: Upload signed RexMee APK and verification files only
+        if: github.event.repository.private
         uses: actions/upload-artifact@v4
         with:
           name: RexMee-${{ env.VERSION_NAME }}
@@ -336,7 +342,7 @@ jobs:
           retention-days: 14
 
       - name: Publish dev-latest private prerelease
-        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_dev && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -354,3 +360,21 @@ jobs:
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
+      - name: Publish official RexMee 0.7.122
+        if: github.event_name == 'push' && env.VERSION_NAME == '0.7.122-m6-173-ai-menu' && env.VERSION_CODE == '271' && startsWith(github.event.head_commit.message, '0.7.122 AI 菜单与协议下拉 (#')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.7.122
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test -z "$(git ls-remote origin "refs/tags/$tag")"
+          gh release create "$tag" dist/*.apk dist/*.txt --target "$GITHUB_SHA" --latest \
+            --title "RexMee 0.7.122 · AI 菜单与协议下拉" \
+            --notes "AI 首页与服务商详情页右上角统一为横三点，菜单操作保持不变。服务商详情展开协议时，两项选项沿用未选中模型行的底色。"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          apk="RexMee-$VERSION_NAME.apk"
+          curl -fsSL --retry 4 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk" -o "$RUNNER_TEMP/download.apk"
+          cmp "dist/$apk" "$RUNNER_TEMP/download.apk"
+          sha256sum "dist/$apk"
+          grep 'certificate SHA-256 digest' dist/*-SIGNATURE.txt

@@ -219,7 +219,11 @@ def validate(root: Path) -> list[str]:
             if push_lines != expected_push:
                 errors.append("Release push must retain exact reviewed non-APK exclusions")
             dispatch = event_body(block, "workflow_dispatch")
-            if any(line.strip() and not line.lstrip().startswith("#") for line in dispatch.splitlines()):
+            if dispatch.strip() != """inputs:
+      publish_dev:
+        description: Explicitly publish dev-latest
+        type: boolean
+        default: false""":
                 errors.append("Manual Release dispatch must remain available without path filters")
             if "    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)" not in text:
                 errors.append("Manual and automatic Release must remain restricted to default branch")
