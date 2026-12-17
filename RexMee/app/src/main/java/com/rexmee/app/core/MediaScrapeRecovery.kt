@@ -2,7 +2,6 @@ package com.rexmee.app.core
 
 import android.content.Context
 import com.rexmee.app.core.extensions.MovieOwnership
-import com.rexmee.app.storage.MediaMovieBindingStore
 
 /**
  * M6-89: a separate, review-only sidecar completion entry for an ALREADY
@@ -61,9 +60,6 @@ internal object MediaScrapeRecovery {
         val bundle = MovieOwnership.classify(movie, reviewedFiles, movie.name, id,
             folder.name, false)
         require(bundle.dedicated) { "当前目录有多部正片，不能确定共享资料归属" }
-        val bound = MediaMovieBindingStore(ctx).read(movie)?.takeIf {
-            it.tmdbId == id && it.year == year
-        }
         val details = MetadataCapabilityHost.movieDetail(id, tmdbToken)
         check(details.id == id) { "TMDB 返回的身份与已审核目录不一致" }
         val siblings = area.entries.filter { !it.folder && it.parentFid == folder.fid }
@@ -84,7 +80,7 @@ internal object MediaScrapeRecovery {
         )
         val item = MediaAutoItem(movie, title, year, id, null,
             details.originalTitle.ifBlank { title },
-            selectedLocale = bound?.namingLocale ?: "original", scrape = details,
+            selectedLocale = if (title.any { it in '一'..'鿿' }) "zh-CN" else "original", scrape = details,
             gallery = try { MetadataCapabilityHost.movieImages(id, tmdbToken) }
                 catch (_: Exception) { null })
         val choices = try { MetadataCapabilityHost.movieTitles(id,

@@ -54,7 +54,7 @@ for token in ['fun acceptScan(', 'ScanScope.MEDIA', 'private val pageSize = 25',
               'CookieManager.getInstance().getCookie(', 'fun dispose()']:
     assert token in panel,token
 assert 'MediaDirectoryRules.collectionRoot(parent.path' in organizer
-assert 'MediaDirectoryRules.collectionRoot(parent, MediaCollectionType.MOVIE)' in organizer
+assert 'draft.target.path == MediaDirectoryRules.MOVIES + "/" + reviewed.folder' in organizer
 assert 'MediaDirectoryRules.movieWorkFolder(path)' in publisher
 assert 'MediaDirectoryRules.season(path) != null' in publisher
 assert 'MediaDirectoryRules.collectionRoot(' in planner

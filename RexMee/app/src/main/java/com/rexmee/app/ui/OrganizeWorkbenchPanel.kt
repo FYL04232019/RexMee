@@ -129,14 +129,6 @@ internal class OrganizeWorkbenchPanel(
         onCloudMutation = { invalidateAfterCloudAction() },
         embedded = true, onBusyChanged = readBusySink(),
         onAnalyzeFilename = onSuggestFilename)
-    private val publisher = LibraryPublishPanel(activity, ui, colors,
-        posterRows = candidatePosterRows, analyze = onSuggestFilename,
-        mediaOrganizer = mediaOrganizer,
-        onCloudMutation = { invalidateAfterCloudAction() },
-        onBusyChanged = readBusySink())
-    private val returner = MediaReturnPanel(activity, ui, colors,
-        onCloudMutation = { invalidateAfterCloudAction() }, embedded = true,
-        onBusyChanged = readBusySink())
     private val care = LibraryCarePanel(activity, ui, colors, mediaOrganizer,
         onStatusChanged = ::markUpdated, onBusyChanged = readBusySink())
 
@@ -405,8 +397,6 @@ internal class OrganizeWorkbenchPanel(
             topMargin = dp(10); bottomMargin = dp(12)
         })
         currentAction.addView(maintenance.view)
-        currentAction.addView(publisher.view)
-        currentAction.addView(returner.view)
         showActivePanel()
         // The home itself is read-only and requires no cloud requests.
     }
@@ -418,8 +408,7 @@ internal class OrganizeWorkbenchPanel(
     fun searchAllowed(): Boolean = searchContext() != null
     fun canReturnToRoot() = !disposed && searchAllowed() && scanner.canReturnToRoot()
     fun returnToRoot(): Boolean {
-        if (!canReturnToRoot() || maintenance.isRunning() || publisher.isRunning() ||
-            returner.isRunning() || care.isRunning()) return false
+        if (!canReturnToRoot() || maintenance.isRunning() || care.isRunning()) return false
         scanner.returnToRoot()
         return true
     }
@@ -429,8 +418,7 @@ internal class OrganizeWorkbenchPanel(
     }
 
     fun isRunning(): Boolean = batchBusy || scanner.isRunning() ||
-        maintenance.isRunning() || publisher.isRunning() ||
-        returner.isRunning() || care.isRunning()
+        maintenance.isRunning() || care.isRunning()
 
     fun dispose() {
         batchCancel = true
@@ -439,8 +427,6 @@ internal class OrganizeWorkbenchPanel(
         candidatePosterRows.dispose()
         scanner.dispose()
         maintenance.dispose()
-        publisher.dispose()
-        returner.dispose()
         care.dispose()
         readOwners.clear()
         onBusyChanged(false)
@@ -600,8 +586,6 @@ internal class OrganizeWorkbenchPanel(
         val chosenOperation = operation
         scanResult = newResult
         maintenance.acceptScan(newResult.media)
-        publisher.acceptScan(newResult)
-        returner.acceptScan(newResult)
         care.acceptScan(newResult)
         // Preserve selection only if FID, path, name and size still match a complete scan.
         val area = if (activeArea == "Library") newResult.library else newResult.media
@@ -875,6 +859,8 @@ internal class OrganizeWorkbenchPanel(
             body.addView(ui.caption(details).apply { setPadding(0, dp(4), 0, dp(8)) })
         }
         val multiple = preview.items.size + preview.reviews.size > 1
+        if (multiple && !publishing && preview.reviews.isNotEmpty())
+            body.addView(ui.caption("未选定作品的文件将保持原样"))
         var ordinal = 0
         fun startSource(owner: ScannedCloudItem) {
             if (!publishing && multiple) {
@@ -916,7 +902,7 @@ internal class OrganizeWorkbenchPanel(
         val valid = { dialogActive && !disposed && !atHome &&
             activeArea == mediaSnapshot.name && !activity.isFinishing && !activity.isDestroyed }
 
-        // Existing FID bindings stay pinned to their previously confirmed ID.
+        // Use the identity just resolved from the cloud listing.
         for (item in preview.items) {
             val movie = item.candidate ?: DiscoveryTitle(
                 item.tmdbId, item.title, item.originalTitle, "",
@@ -960,8 +946,7 @@ internal class OrganizeWorkbenchPanel(
             }
         }
         if (preview.items.isNotEmpty() || preview.reviews.isNotEmpty()) {
-            // Use an explicit click listener so invalid/unselected IDs cannot
-            // dismiss the review dialog or start a partial cloud batch.
+            // Only confirmed rows advance to the final path preview.
             if (publishing) dialog.setButton(AlertDialog.BUTTON_POSITIVE, "查看上架预览") { _, _ -> }
             else dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步") { _, _ -> }
             dialog.setOnShowListener {
@@ -977,12 +962,14 @@ internal class OrganizeWorkbenchPanel(
                         val movie = picker.selected
                         if (movie == null || movie.id <= 0 ||
                             movie.mediaType != "movie") {
+                            if (multiple && !publishing) continue
                             Toast.makeText(activity, "请选择 TMDB 作品",
                                 Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
                         }
                         val year = movie.year.toIntOrNull()
                         if (year == null || year !in 1900..2099) {
+                            if (multiple && !publishing) continue
                             Toast.makeText(activity, "TMDB 发行年份无效",
                                 Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
@@ -994,6 +981,7 @@ internal class OrganizeWorkbenchPanel(
                                 choice?.title ?: original)
                             safe
                         } catch (e: Exception) {
+                            if (multiple && !publishing) continue
                             Toast.makeText(activity, e.message ?: "整理目标不安全",
                                 Toast.LENGTH_LONG).show()
                             return@setOnClickListener
@@ -1002,7 +990,10 @@ internal class OrganizeWorkbenchPanel(
                             review.source, name, year, movie.id,
                             movie, original, choice?.key ?: "original"))
                     }
-                    if (approvedItems.isEmpty()) return@setOnClickListener
+                    if (approvedItems.isEmpty()) {
+                        Toast.makeText(activity, "没有选定的作品，文件保持原样", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
                     val selectedCompanions = companionSelections.mapValues { it.value.toSet() }
                     dialog.dismiss()
                     showScrapeReview(preview.copy(items = approvedItems), token,
@@ -1258,6 +1249,9 @@ internal class OrganizeWorkbenchPanel(
                 val body = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), 0, dp(14), dp(4))
+                }
+                preview.reviews.filter { review -> grouped.none { it.source == review.source } }.forEach {
+                    body.addView(ui.caption("未确认，保持原样：" + it.source.name))
                 }
                 val snapshot = targetInventory.takeIf { it.complete }
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
@@ -1878,31 +1872,8 @@ internal class OrganizeWorkbenchPanel(
                 return
             }
         }
-        if (next == Operation.PUBLISH && operation != Operation.PUBLISH &&
-            file?.let { publisher.selectSource(it) } != true) {
-            RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("需要刷新文件")
-                .setMessage("请刷新 Library 当前目录，再重新选择这个文件。")
-                .show()
-            return
-        }
-        val enteringPublish = next == Operation.PUBLISH && operation != Operation.PUBLISH
         operation = next
-        when (next) {
-            Operation.ORGANIZE -> file?.let { maintenance.selectSource(it) }
-            Operation.RETURN -> file?.let { returner.selectSource(it) }
-            else -> {}
-        }
-        status.text = when (next) {
-            Operation.PUBLISH -> ""
-            Operation.ORGANIZE -> "整理：先确认 TMDB，再按顺序执行单文件操作。"
-            Operation.RETURN -> "下架：选择回库目录，核对来源和目标。"
-            else -> status.text.toString()
-        }
-        showActivePanel(revealPublication = next == Operation.PUBLISH)
-        if (next == Operation.PUBLISH) publisher.review {
-            if (enteringPublish && operation == Operation.PUBLISH && selected == file)
-                returnToResources()
-        }
+        showActivePanel()
     }
 
     private fun openRoots() {
@@ -1926,8 +1897,6 @@ internal class OrganizeWorkbenchPanel(
         selectionCard.visibility = if (!atHome && selectedVisible) View.VISIBLE else View.GONE
         currentAction.visibility = if (atHome || operation == Operation.NONE) View.GONE else View.VISIBLE
         maintenance.view.visibility = if (operation == Operation.ORGANIZE || operation == Operation.ROOTS) View.VISIBLE else View.GONE
-        publisher.view.visibility = if (operation == Operation.PUBLISH) View.VISIBLE else View.GONE
-        returner.view.visibility = if (operation == Operation.RETURN) View.VISIBLE else View.GONE
         if (publishing != publicationPageVisible || revealPublication) {
             publicationPageVisible = publishing
             onPublicationPageChanged(publishing)

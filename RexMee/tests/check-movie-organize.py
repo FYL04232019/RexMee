@@ -30,7 +30,7 @@ for s in [
 for s in [
     'fun categoryParent(', 'MediaDirectoryRules.collectionRoot(parent.path', 'fun post(', 'requestMethod = "POST"',
     'fun verify(', 'matchingSource(actual, source)',
-    'migrateVerifiedRename(', 'same FID', 'type == "mkdir" || type == "rename"',
+    'checked.plan.approvedNaming.metadataId', 'same FID', 'type == "mkdir" || type == "rename"',
     'val outcome = verify(ctx, record, cookie, ua)',
     'check(checked.operation == operation',
     'if (operation == "mkdir")', 'else "',

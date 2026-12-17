@@ -28,10 +28,10 @@ for item in [
     'private fun selectFile(file: ScannedCloudItem)',
     'private fun openOperation(next: Operation)',
     'option("批量整理") { previewAutoMovies() }',
-    'publisher.selectSource(it)', 'care.selectSource(it)',
-    'maintenance.selectSource(it)', 'returner.selectSource(it)',
-    'maintenance.acceptScan(newResult.media)', 'publisher.acceptScan(newResult)',
-    'care.acceptScan(newResult)', 'returner.acceptScan(newResult)',
+    'reviewFolder(file, WorkTransfer.Action.PUBLISH)', 'care.selectSource(it)',
+    'reviewFolder(single, WorkTransfer.Action.ORGANIZE)', 'reviewFolder(file, WorkTransfer.Action.RETURN)',
+    'maintenance.acceptScan(newResult.media)', 'mediaOrganizer.work(file,action',
+    'care.acceptScan(newResult)', 'session.review(file,action,item)',
     'scanner.scanActiveArea()', 'scanner.invalidateSnapshot()',
     'if (isRunning())', 'private fun guardIdle()',
     'onCloudMutation = { invalidateAfterCloudAction() }',
@@ -77,8 +77,8 @@ open_operation = wb.split('private fun openOperation(', 1)[1].split('private fun
 assert open_operation.index('mediaOrganizer.unavailableReason()') < open_operation.index('operation = next')
 assert 'setTitle("暂时无法上架")' in open_operation and 'setMessage(blocker)' in open_operation
 assert 'val publicationProblem = s?.let' in pub
-assert 'operation != Operation.PUBLISH &&' in open_operation
-assert 'showActivePanel(revealPublication = next == Operation.PUBLISH)' in open_operation
+assert "reviewFolder(file, WorkTransfer.Action.PUBLISH)" in open_operation
+assert "reviewFolder(file, WorkTransfer.Action.RETURN)" in open_operation
 assert 'operation != Operation.ROOTS && !publishing' in wb
 assert 'val inDetail = publishing || selected != null' in wb
 assert 'toolbarTitle.text = if (publishing) "上架至 Media" else areaTitle("Library")' in main

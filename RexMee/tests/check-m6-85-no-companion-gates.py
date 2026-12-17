@@ -12,11 +12,11 @@ assert 'MediaCompanionInspector.inspect(media, file)' not in auto
 assert 'if (!companions.safeForSingleVideoWrite)' not in auto
 assert 'MediaCompanionInspector.inspect(area, file)' not in writer
 assert 'companions.safeForSingleVideoWrite' not in writer
-assert 'val bound: MediaMovieMatch? = bindings.read(file)' in auto
+assert 'MovieBindingStore' not in auto
 assert 'MediaAutoMovieQuery.rank(byId.values, hints)' in auto
 assert 'reviews.add(MediaAutoReview(file, hints,' in auto
-assert '(approvedNaming ?: MediaScrapeNaming.propose(file.name, title,' in writer
-assert 'MediaMovieBindingStore(ctx).read(file)' in writer
+assert 'MediaScrapeNaming.requireCurrent(naming)' in writer
+assert 'MediaMovieBindingStore' not in writer
 assert 'need(!conflictAtWork && !newNameConflict,' in writer
 assert 'putString(PENDING, r.toString()).commit()' not in writer
 assert '仅供核对，不阻断 TMDB 匹配和整理' in companion

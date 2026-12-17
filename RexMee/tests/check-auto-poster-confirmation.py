@@ -22,7 +22,7 @@ for token in [
 ]:
     assert token in rows, token
 for token in ['private fun showCandidates(', 'posterRows.addRow(',
-              'private fun confirmCandidate(', 'movieBindings.save(file, movie)',
+              'private fun confirmCandidate(', 'reviewed = file to MediaMovieMatch(',
               'setNeutralButton("修改搜索")']:
     assert token in manual, token
 for token in [

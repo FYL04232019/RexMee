@@ -52,7 +52,7 @@ internal object AiModels {
             return (0 until data.length()).mapNotNull { i ->
                 val id = data.optJSONObject(i)?.opt("id") as? String ?: return@mapNotNull null
                 runCatching { AiPolicy.model(id) }.getOrNull()
-            }.distinct().also { check(it.isNotEmpty()) }
+            }.distinct()
         } finally { conn.disconnect() }
     }
 }

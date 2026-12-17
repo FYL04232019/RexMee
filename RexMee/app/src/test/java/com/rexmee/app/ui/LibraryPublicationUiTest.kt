@@ -172,17 +172,24 @@ class LibraryPublicationUiTest {
         assertEquals(draft, input.text.toString())
         input.requestFocusFromTouch()
         model().performClick()
-        assertTrue(labels().containsAll(listOf("选择模型", before.name, before.model, "当前")))
-        contents().first { it.contentDescription == "管理模型" }.performClick()
+        assertTrue(labels().toString(), labels().containsAll(listOf("选择模型", before.name, before.model, "刷新")))
+        assertFalse(labels().contains("当前"))
+        dialog().dismiss()
+        root.tree().first { it.contentDescription == "AI 设置" }.performClick()
+        contents().first { it.contentDescription == "服务商，DeepSeek" }.performClick()
         fun control(desc: String) = root.tree().first { it.contentDescription == desc }
         fun clickText(label: String) = root.tree().filterIsInstance<TextView>()
             .first { it.isClickable && it.text.toString() == label }.performClick()
         control("DeepSeek，api.deepseek.com").performClick()
         assertTrue(root.tree().filterIsInstance<TextView>().map { it.text.toString() }
-            .containsAll(listOf("连接", "模型", "测试连接", "删除配置")))
+            .containsAll(listOf("连接", "模型", "刷新")))
+        assertFalse(root.tree().any { it is android.widget.Spinner })
+        val cancel = root.tree().filterIsInstance<TextView>().first { it.text.toString() == "取消" }
+        val save = root.tree().filterIsInstance<TextView>().first { it.text.toString() == "保存" }
+        assertEquals((activity.rexDp(8f)+0.5f).toInt(), (save.layoutParams as android.widget.LinearLayout.LayoutParams).leftMargin)
+        assertEquals(cancel.paddingLeft, save.paddingLeft)
         (control("名称") as EditText).setText("未保存")
-        clickText("获取模型")
-        assertTrue(root.tree().filterIsInstance<android.widget.CheckBox>().single().isChecked)
+        assertTrue(root.tree().none { it is android.widget.CheckBox })
         clickText("取消")
         assertEquals(before.name, settings.active().name)
         control("DeepSeek，api.deepseek.com").performClick()
@@ -195,11 +202,13 @@ class LibraryPublicationUiTest {
         control("添加服务商").performClick()
         assertTrue(labels().containsAll(listOf("OpenAI", "Anthropic", "自定义", "DeepSeek")))
         contents().first { it.contentDescription == "DeepSeek" }.performClick()
-        assertTrue((control("模型 ID") as EditText).text.isBlank())
-        (control("模型 ID") as EditText).setText("fixture-extra")
-        clickText("添加模型")
-        (control("模型 ID") as EditText).setText("fixture-model")
         clickText("保存")
+        val manual = control("输入模型名称") as EditText
+        for (value in listOf("fixture-extra", "fixture-model")) {
+            manual.setText(value)
+            control("添加模型").performClick()
+        }
+        clickText("取消")
         val other = settings.profiles().single { it.id != before.id }
         assertEquals(before.id, settings.active().id)
         control("返回").performClick()
@@ -212,7 +221,6 @@ class LibraryPublicationUiTest {
         val option = contents().first { it.contentDescription == "fixture-model" }
         assertTrue((option.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin > 0)
         option.performClick()
-        (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(other.id, settings.active().id)
         assertEquals("fixture-model", settings.active().model)
@@ -631,6 +639,80 @@ class LibraryPublicationUiTest {
         error("Timed out: " + labels() + " writes=" + writes)
     }
     private fun button() = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
+    @Test @Config(qualifiers = "w320dp-h568dp-night")
+    fun freshModelsAreScopedToVisibleProvider() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val res = host.resources
+        @Suppress("DEPRECATION")
+        res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
+            fontScale = 1.5f
+        }, res.displayMetrics)
+        mockkConstructor(com.rexmee.app.storage.CredentialVault::class)
+        every { anyConstructed<com.rexmee.app.storage.CredentialVault>().decrypt("fixture") } returns "sk-fixture000000000000000000000000"
+        val store = AiSettingsStore(host)
+        val alpha = store.save(null, "Alpha", AiApiProtocol.OPENAI_CHAT, "https://alpha.invalid", "shared", "")
+        val beta = store.save(null, "Beta", AiApiProtocol.OPENAI_CHAT, "https://beta.invalid", "shared", "")
+        val prefs = host.getSharedPreferences("rexmee.ai02", 0)
+        prefs.edit().putString("key.${alpha.id}", "fixture").putString("key.${beta.id}", "fixture").commit()
+        assertTrue(store.key(alpha).startsWith("sk-fixture"))
+        val api = com.rexmee.app.ai.AiModels
+        mockkObject(api)
+        val count = java.util.concurrent.atomic.AtomicInteger()
+        val slow = java.util.concurrent.CountDownLatch(1)
+        val replied = java.util.concurrent.CountDownLatch(1)
+        every { api.fetch(any(),any(),any(),any()) } answers {
+            when (count.incrementAndGet()) {
+                1 -> error("offline")
+                2 -> listOf("shared","ephemeral")
+                3 -> { slow.await(10,java.util.concurrent.TimeUnit.SECONDS); replied.countDown(); listOf("late") }
+                else -> listOf("shared","other")
+            }
+        }
+        val root = android.widget.LinearLayout(host).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        host.setContentView(root)
+        val page = ProviderPage(host, RexMeeColors.forDark(true), root, store, {}, {}, {}, { error(it) })
+        page.render()
+        fun control(name: String) = root.tree().first { it.contentDescription == name }
+        fun texts() = root.tree().filterIsInstance<TextView>()
+        fun has(value: String) = texts().any { it.text.toString() == value }
+        control("Alpha，alpha.invalid").performClick()
+        await { has("获取失败，请刷新") }
+        assertEquals(1, count.get())
+        texts().first { it.text.toString() == "刷新" }.performClick()
+        await { has("ephemeral") }
+        assertFalse(prefs.all.values.any { "ephemeral" in it.toString() })
+        fun layout() {
+            root.measure(View.MeasureSpec.makeMeasureSpec(host.rexDp(320f).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            root.layout(0,0,root.measuredWidth,root.measuredHeight)
+        }
+        layout()
+        val cancel = texts().first { it.text.toString() == "取消" }
+        val save = texts().first { it.text.toString() == "保存" }
+        assertEquals(cancel.height,save.height)
+        assertEquals((host.rexDp(8f)+0.5f).toInt(),save.left-cancel.right)
+        val height = root.height
+        texts().first { it.text.startsWith("协议") }.performClick()
+        layout()
+        assertTrue(root.height > height)
+        control("Alpha，alpha.invalid").performClick()
+        control("Alpha，alpha.invalid").performClick()
+        assertFalse(has("ephemeral"))
+        await { count.get() == 3 }
+        control("Beta，beta.invalid").performClick()
+        await { has("other") }
+        assertEquals(alpha.id, store.active().id)
+        assertFalse(control("shared").background is android.graphics.drawable.GradientDrawable)
+        control("shared").performClick()
+        slow.countDown()
+        assertTrue(replied.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(control("shared").background is android.graphics.drawable.GradientDrawable)
+        assertEquals(beta.id, AiSettingsStore(host).active().id)
+        assertEquals(4, count.get())
+        assertFalse(has("late"))
+    }
+
 
     @Test fun discoveryCardsOpenScrollableDetailsAndKeepSearch() = discoveryCards(false)
 
@@ -660,7 +742,8 @@ class LibraryPublicationUiTest {
         every { fake.responseCode } returns 302
         assertTrue(runCatching { models.fetch(base, protocol, "sk-fixture000000000000000000000000") { fake } }.isFailure)
         verify { fake.instanceFollowRedirects = false }
-        assertEquals(listOf("legacy", "second"), store.selected(store.active()))
+        assertEquals(listOf("second"), store.selected(store.active()))
+        assertFalse(prefs.contains("models.$id"))
         every { fake.responseCode } returns 200
         every { fake.inputStream } returns """{"data":[{"id":"first"},{"id":"first"}]}""".byteInputStream()
         assertEquals(listOf("first"), models.fetch(base, protocol, "sk-fixture000000000000000000000000") { fake })
@@ -1005,6 +1088,9 @@ class LibraryPublicationUiTest {
         val pub = ctx.getSharedPreferences("rexmee_quark_publication_v1", 0)
         pub.edit().putString("published:film", """{"state":"MEDIA_REVOKED_PENDING_RETURN","fileId":"film","revokedAt":123}""").commit()
         LibraryMovieBindingStore(ctx).save(source, movie)
+        pub.edit().putString("published:movie1", """{"type":"MOVIE","fileId":"movie1"}""").putString("published:series1", """{"type":"SERIES","fileId":"series1"}""").commit()
+        val mediaPrefs = ctx.getSharedPreferences("rexmee.media.movie-match.v1", 0)
+        mediaPrefs.edit().putString("tmdb:old","obsolete").putString("login","keep").commit()
         repeat(2) {
             com.rexmee.app.RetiredCloudState.clean(ctx)
             for ((store, keys) in stores) {
@@ -1015,7 +1101,11 @@ class LibraryPublicationUiTest {
             val row = JSONObject(pub.getString("published:film", null)!!)
             assertEquals("MEDIA_PUBLISHED_VERIFIED", row.getString("state"))
             assertFalse(row.has("revokedAt"))
-            assertNotNull(LibraryMovieBindingStore(ctx).read(source))
+            assertNull(LibraryMovieBindingStore(ctx).read(source))
+            assertFalse(mediaPrefs.contains("tmdb:old"))
+            assertEquals("keep", mediaPrefs.getString("login", null))
+            assertFalse(pub.contains("published:movie1"))
+            assertTrue(pub.contains("published:series1"))
         }
     }
 
@@ -1181,13 +1271,12 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.add(QuarkDriveEntry("other", finalName, false, 42L, null, "work"))
         }
-        if (mode in setOf("media","batch","return","scrape")) {
+        if (mode in setOf("media","batch","mixed","return","scrape")) {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.removeAll { it.fid == "film" }
             files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
             val organized = source.copy(area = "Media", parentFid = "work", name = finalName,
                 path = "/Media/Movies/$folder/$finalName")
-            com.rexmee.app.storage.MediaMovieBindingStore(ctx).save(organized, movie)
             every { MediaScrapeNaming.propose(finalName, "Arrival", 2016, movie.id) } returns
                 ScrapeReadyMovieName(folder, finalName, null, movie.id, finalName, packageHash = "fixture")
         }
@@ -1224,9 +1313,28 @@ class LibraryPublicationUiTest {
                 else DiscoveryTitle(436270,"黑亚当","黑亚当","","2022",null,null,"movie"),
                 DiscoveryTitle(12,"黑亚当","Black Adam","","1999",null,null,"movie"))
         }
+        if (mode == "mixed") {
+            listOf("Interstellar", "Dune", "UnknownFilm", "Bad {tmdb-3} {tmdb-4}").forEachIndexed { i, title ->
+                files.add(QuarkDriveEntry("extra$i", "$title.mkv", false, 4321L, null, "media"))
+            }
+            every { MetadataCapabilityHost.searchMovie(any(), any()) } answers {
+                val query = firstArg<MovieIdentity>()
+                check(query.year == 0)
+                when (query.title) {
+                    "Interstellar" -> listOf(DiscoveryTitle(157336,"Interstellar","Interstellar","","2014",null,null,"movie"))
+                    "Dune" -> listOf(438631,841).map { DiscoveryTitle(it,"Dune","Dune","","2021",null,null,"movie") }
+                    else -> emptyList()
+                }
+            }
+            val target = "Interstellar (2014) {tmdb-157336}"
+            every { MediaScrapeNaming.propose("Interstellar.mkv","Interstellar",2014,157336) } returns
+                ScrapeReadyMovieName(target, "$target.mkv", null, 157336, "Interstellar.mkv", packageHash="fixture")
+            every { MetadataCapabilityHost.movieDetail(157336,any()) } returns TmdbMovieMetadata(
+                157336,"Interstellar","Interstellar","",2014,"",8.0,169,"",emptyList(),emptyList(),emptyList(),null,null,null)
+        }
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(berlin),
             readFolder = reader, onSuggestFilename = { name ->
-                if (!adam) error("manual search")
+                if (!adam && mode != "mixed") error("manual search")
                 val profile = java.util.zip.ZipFile("../../plugins/metadata/MediaIntelligence.rxp").use { zip ->
                     zip.getInputStream(zip.getEntry("rules/filename.json")).bufferedReader().use { it.readText() }
                 }
@@ -1463,7 +1571,7 @@ class LibraryPublicationUiTest {
             panel.dispose()
             return
         }
-        if (mode in setOf("media","batch","return","scrape")) {
+        if (mode in setOf("media","batch","mixed","return","scrape")) {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
             fun select(name: String): View {
                 fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
@@ -1491,7 +1599,7 @@ class LibraryPublicationUiTest {
                 panel.dispose()
                 return
             }
-            if (mode == "batch") {
+            if (mode == "batch" || mode == "mixed") {
                 select(finalName)
                 panel.showMoreActions()
                 contents().single { it.contentDescription == "批量整理" && it.isClickable }.performClick()
@@ -1500,6 +1608,20 @@ class LibraryPublicationUiTest {
                 panel.organizeSelectedResources()
             }
             await { "下一步" in labels() }
+            if (mode == "mixed") {
+                assertTrue(labels().any { "源文件与作品夹身份不一致" in it })
+                assertTrue("无匹配候选" in labels() && "请选择 TMDB 作品" in labels())
+                button().performClick()
+                await { "确认执行" in labels() }
+                verify(exactly = 1) { MediaScrapeNaming.propose("Interstellar.mkv","Interstellar",2014,157336) }
+                verify(exactly = 1) { MediaScrapeNaming.propose(finalName,"Arrival",2016,movie.id) }
+                verify(exactly = 0) { MediaScrapeNaming.propose("Dune.mkv",any(),any(),any()) }
+                dialog().cancel()
+                assertTrue(writes.isEmpty())
+                assertEquals(4, files.count { it.fid.startsWith("extra") && it.parentFid == "media" })
+                panel.dispose()
+                return
+            }
             button().performClick()
             await { "确认执行" in labels() }
             button().performClick()
@@ -1531,7 +1653,7 @@ class LibraryPublicationUiTest {
             return
         }
         await { "查看上架预览" in labels() }
-        if (!bound) {
+        if (!raw.contains("{tmdb-")) {
             contents().filterIsInstance<EditText>().first().setText("Arrival")
             contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
             await { labels().any { "Arrival" in it && it != "Arrival" } ||
@@ -1640,8 +1762,9 @@ class LibraryPublicationUiTest {
     @Test fun asuraFileWithNfo() = exercise(true,false,"asuraFile")
     @Test fun liveReturnWithoutPublicationHistory() = exercise(true,false,"return")
     @Test fun scrapeOnlySuppliesMissing() = exercise(true,false,"scrape")
-    @Test fun batchFromOverflow() = exercise(false, true, "batch")
-    @Test fun mediaStillOrganizesInPlace() = exercise(false, true, "media")
+    @Test fun mixedBatchFromOverflow() = exercise(false, false, "mixed")
+    @Test fun batchFromOverflow() = exercise(false, false, "batch")
+    @Test fun mediaStillOrganizesInPlace() = exercise(false, false, "media")
     @Test fun overflowPartial() = exercise(false, true, "partial")
     @Test fun longPressPartial() = exercise(true, true, "partial")
     @Test fun overflowPending() = exercise(false, true, "pending")

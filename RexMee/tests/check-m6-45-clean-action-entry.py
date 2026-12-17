@@ -32,7 +32,7 @@ assert "returner.canReturn(item)" not in selected and "Operation.RETURN" in sele
 # do not change or delete the cloud maintainer, TMDB binding, or scan safeguards.
 assert "private val maintenance = MediaMaintenancePanel(activity, ui, colors," in wb
 assert 'Operation.RECOVERY && maintenancePending' not in wb
-assert 'Operation.ORGANIZE -> file?.let { maintenance.selectSource(it) }' in wb
+assert 'reviewFolder(single, WorkTransfer.Action.ORGANIZE)' in wb
 assert 'QuarkMediaMaintainer.prepare(' in manual
 assert 'QuarkMediaMaintainer.executeMovie(' in manual
 assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in auto

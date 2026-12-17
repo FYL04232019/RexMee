@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-18: Media -> Library return requires a verified published record and a manual target."""
+"""M6-18: Media return uses the live work session. Legacy helpers stay isolated."""
 from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 core=(r/'app/src/main/java/com/rexmee/app/core/QuarkMediaReturner.kt').read_text()
@@ -38,9 +38,9 @@ picker=(r/'app/src/main/java/com/rexmee/app/ui/ScopedOrganizeDestinationPicker.k
 assert 'ScannedCloudItem(area, root, "0", rootPath, area, true, null)' in picker
 assert 'QuarkOrganizePager(area)' in picker
 workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
-assert 'MediaReturnPanel(activity, ui, colors,' in workbench
-assert 'returner.acceptScan(newResult)' in workbench and 'returner.selectSource(it)' in workbench
-assert 'returner.dispose()' in workbench and 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
+assert 'MediaReturnPanel(' not in workbench
+assert 'session.review(file,action,item)' in workbench and 'reviewFolder(file, WorkTransfer.Action.RETURN)' in workbench
+assert 'session.execute(ctx,approved)' in workbench and 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 assert '.put("originalLibraryPath"' in publisher
 assert '.put("originalLibraryFolderId"' in publisher
 assert '.put("sizeBytes"' in publisher

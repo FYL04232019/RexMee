@@ -1,7 +1,7 @@
 package com.rexmee.app.core
 
 import android.content.Context
-import com.rexmee.app.storage.MediaMovieBindingStore
+import com.rexmee.app.core.extensions.MovieOwnership
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -35,7 +35,6 @@ internal class MediaMaintainBlocked(val reason: String) : Exception()
  * Never delete/copy/overwrite/rename a folder or automatically continue a POST.
  */
 object QuarkMediaMaintainer {
-    private const val PUBLISHED_PREF = "rexmee_quark_publication_v1"
     private const val API = "drive-pc.quark.cn"
     private const val CREATE = "https://drive-pc.quark.cn/1/clouddrive/file?pr=ucpro&fr=pc"
     private const val MOVE = "https://drive-pc.quark.cn/1/clouddrive/file/move?pr=ucpro&fr=pc"
@@ -48,8 +47,6 @@ object QuarkMediaMaintainer {
     private fun need(pass: Boolean, reason: String) {
         if (!pass) throw MediaMaintainBlocked(reason)
     }
-    private fun pubPrefs(ctx: Context) =
-        ctx.getSharedPreferences(PUBLISHED_PREF, Context.MODE_PRIVATE)
 
     /** Only source parents and the exact canonical destination chain are read. */
     internal fun movieArea(source: ScannedCloudItem,
@@ -57,11 +54,11 @@ object QuarkMediaMaintainer {
                            companion: ScannedCloudItem? = null,
                            approvedNaming: ScrapeReadyMovieName): ScannedArea {
         MediaScrapeNaming.requireCurrent(approvedNaming)
-        val bindingFolder = approvedNaming.folder
+        val reviewedFolder = approvedNaming.folder
         return QuarkDualLibraryScanner.scanPaths("Media",
             setOf(MediaDirectoryRules.parentPath(source.path)) +
                 listOfNotNull(companion?.let { MediaDirectoryRules.parentPath(it.path) }),
-            setOf(MediaDirectoryRules.MOVIES + "/" + bindingFolder),
+            setOf(MediaDirectoryRules.MOVIES + "/" + reviewedFolder),
             cookie, ua, cancelled)
     }
 
@@ -114,29 +111,16 @@ object QuarkMediaMaintainer {
             MediaDirectoryRules.video(file.name), "来源必须是唯一已扫描的 Media 视频文件")
         need(file.path.split('/').none { it.startsWith("RexMee-") },
             "隔离测试区中的文件不得参与正式整理")
-        // The cloud-write path may NOT trust a typed title/year as identity.
-        // A previously confirmed TMDB result is pinned to this exact Media FID.
-        val confirmed = MediaMovieBindingStore(ctx).read(file)
-            ?: throw MediaMaintainBlocked("请先搜索 TMDB 并人工确认此 Media 文件的作品 ID")
-        val title = try {
-            MediaScrapeNaming.safeTitle(confirmed.namingTitle)
-        } catch (e: IllegalArgumentException) {
-            throw MediaMaintainBlocked(e.message ?: "TMDB 作品标题不能用于标准目录")
-        }
-        need(title == englishTitle.trim() && releaseYear == confirmed.year,
-            "待操作身份与本机 TMDB 绑定不一致，禁止仅凭手填片名／年份整理")
-        val naming = try {
-            (approvedNaming ?: MediaScrapeNaming.propose(file.name, title,
-                confirmed.year, confirmed.tmdbId)).also {
-                MediaScrapeNaming.requireCurrent(it)
-                require(it.metadataId == confirmed.tmdbId &&
-                    (file.name == it.originalFilename || file.name == it.filename)) {
-                    "正片身份或已审核目标变化，请重新审核"
-                }
-            }
-        } catch (e: IllegalArgumentException) {
-            throw MediaMaintainBlocked(e.message ?: "文件名或版本信息不能安全标准化")
-        }
+        val title = MediaScrapeNaming.safeTitle(englishTitle)
+        val naming = approvedNaming ?: throw MediaMaintainBlocked("请先审核命名")
+        MediaScrapeNaming.requireCurrent(naming)
+        need(naming.metadataId > 0 && naming.folder == "$title ($releaseYear) {tmdb-${naming.metadataId}}" &&
+            (file.name == naming.originalFilename || file.name == naming.filename) &&
+            MovieOwnership.ids(file.name).all { it == naming.metadataId }, "正片身份与审核目标不一致")
+        val parent = area.entries.singleOrNull { it.folder && it.fid == file.parentFid }
+        if (parent != null && parent.fid != area.rootFid &&
+            area.entries.count { it.parentFid == parent.fid && !it.folder && MediaDirectoryRules.video(it.name) } == 1)
+            need(MovieOwnership.ids(parent.name).all { it == naming.metadataId }, "作品目录身份冲突")
         val folder = naming.folder
         val targetName = naming.filename
         val workPath = MediaDirectoryRules.MOVIES + "/" + folder
@@ -157,7 +141,7 @@ object QuarkMediaMaintainer {
         val movies = movieRoot.single()
         need(movies.folder && movies.name == "Movies", "Movies 类别不是唯一文件夹")
         val matchingFolders = area.entries.filter {
-            it.parentFid == movies.fid && it.name == folder
+            it.parentFid == movies.fid && it.name.equals(folder, true)
         }
         need(matchingFolders.size <= 1, "目标电影作品目录同名冲突")
         if (matchingFolders.isEmpty()) {
@@ -169,10 +153,10 @@ object QuarkMediaMaintainer {
         need(work.folder && work.path == workPath,
             "同名目标不是标准作品文件夹")
         val conflictAtWork = area.entries.any {
-            it.parentFid == work.fid && it.name == file.name && it.fid != file.fid
+            it.parentFid == work.fid && it.name.equals(file.name, true) && it.fid != file.fid
         }
         val newNameConflict = area.entries.any {
-            it.parentFid == work.fid && it.name == targetName && it.fid != file.fid
+            it.parentFid == work.fid && it.name.equals(targetName, true) && it.fid != file.fid
         }
         need(!conflictAtWork && !newNameConflict,
             "作品文件夹存在同名文件，禁止覆盖或创建第二份")
@@ -211,13 +195,10 @@ object QuarkMediaMaintainer {
             QuarkDriveBrowser.validFolderId(source.parentFid) &&
             source.size != null && source.size >= 0 &&
             source.path.endsWith("/" + source.name), "配套文件身份无法从完整扫描核实")
-        val bound = MediaMovieBindingStore(ctx).read(owner)
-            ?: throw MediaMaintainBlocked("请先确认正片 TMDB 身份")
         val canonical = approvedNaming
         MediaScrapeNaming.requireCurrent(canonical)
-        need(canonical.metadataId == bound.tmdbId, "配套文件的已审核目标已变化")
-        need(title == bound.namingTitle && year == bound.year,
-            "配套文件与已确认的作品身份不同")
+        need(canonical.metadataId > 0 && canonical.folder == "$title ($year) {tmdb-${canonical.metadataId}}",
+            "配套文件与审核身份不同")
         val workPath = MediaDirectoryRules.MOVIES + "/" + canonical.folder
         need(owner.path == workPath + "/" + canonical.filename,
             "请先完成同组正片的规范整理")
@@ -231,7 +212,7 @@ object QuarkMediaMaintainer {
             "隔离测试区不能执行真实文件操作")
         val conflict = area.entries.any { row ->
             row.parentFid == work.fid && row.fid != source.fid &&
-                (row.name == targetName || row.name == source.name)
+                (row.name.equals(targetName, true) || row.name.equals(source.name, true))
         }
         need(!conflict, "同名文件已存在，禁止覆盖；请在审核中调整关联与名称")
         if (source.parentFid != work.fid) {
@@ -261,46 +242,6 @@ object QuarkMediaMaintainer {
         }
         if (step.operation == null) return MediaMaintainResult(true, "配套文件已符合规范")
         return executeStep(ctx, area, source, step, confirmed, cookie, agent, owner)
-    }
-
-    private fun validatePublished(ctx: Context, file: ScannedCloudItem): Boolean {
-        val raw = pubPrefs(ctx).getString("published:" + file.fid, null)
-            ?: return false
-        val json = try { JSONObject(raw) } catch (_: Exception) {
-            return false
-        }
-        return json.optString("fileId") == file.fid &&
-            json.optString("state") == "MEDIA_PUBLISHED_VERIFIED" &&
-            json.optString("fileName") == file.name &&
-            json.optString("location") == MediaDirectoryRules.parentPath(file.path) &&
-            (!json.has("sizeBytes") || json.isNull("sizeBytes") ||
-                json.optLong("sizeBytes") == file.size)
-    }
-
-    /** Idempotent across process death after a verified cloud write. */
-    private fun migratePublication(ctx: Context, j: JSONObject,
-                                   newPath: String, newName: String): Boolean {
-        if (!j.optBoolean("tracked")) return true
-        val fid = j.getString("fileId")
-        val raw = pubPrefs(ctx).getString("published:" + fid, null) ?: return false
-        return try {
-            val record = JSONObject(raw)
-            if (record.optString("fileId") != fid ||
-                record.optString("state") != "MEDIA_PUBLISHED_VERIFIED" ||
-                (record.has("sizeBytes") && !record.isNull("sizeBytes") &&
-                    record.optLong("sizeBytes") != j.getLong("size"))) return false
-            val oldPath = MediaDirectoryRules.parentPath(j.getString("oldPath"))
-            val oldName = j.getString("oldName")
-            val latest = record.optString("location") == newPath &&
-                record.optString("fileName") == newName
-            if (latest) return true
-            if (record.optString("location") != oldPath ||
-                record.optString("fileName") != oldName) return false
-            record.put("location", newPath).put("fileName", newName)
-                .put("mediaMaintainedAt", System.currentTimeMillis())
-            pubPrefs(ctx).edit().putString("published:" + fid,
-                record.toString()).commit()
-        } catch (_: Exception) { false }
     }
 
     private fun session(cookie: String?, agent: String?) {
@@ -369,7 +310,7 @@ object QuarkMediaMaintainer {
     }
 
     private fun record(source: ScannedCloudItem?, area: ScannedArea,
-                       step: MediaMaintainStep, tracked: Boolean, tmdbId: Int): JSONObject =
+                       step: MediaMaintainStep, tmdbId: Int): JSONObject =
         JSONObject().put("operation", step.operation)
             .put("fileId", source?.fid ?: "")
             .put("oldPath", source?.path ?: "")
@@ -383,7 +324,7 @@ object QuarkMediaMaintainer {
             .put("movieFolder", step.movieFolder)
             .put("newName", step.filename)
             .put("title", step.title).put("year", step.year)
-            .put("tmdbId", tmdbId).put("tracked", tracked)
+            .put("tmdbId", tmdbId)
             .put("startedAt", System.currentTimeMillis())
 
     private fun verify(ctx: Context, record: JSONObject,
@@ -463,23 +404,12 @@ object QuarkMediaMaintainer {
                                 it.name == record.getString("oldName")
                         }, "文件 Rename 的新名称、旧名称或父目录不能确定")
                 }
-                val before = ScannedCloudItem("Media", fid,
-                    record.getString("parentId"), old,
-                    record.getString("oldName"), false, size)
-                if (!record.optBoolean("companion")) {
-                    need(MediaMovieBindingStore(ctx).migrateVerified(
-                        before, result, record.getInt("tmdbId")),
-                        "云端已完成操作，但 TMDB 文件身份无法同步，请刷新查看网盘现状")
-                }
-                need(migratePublication(ctx, record,
-                    MediaDirectoryRules.parentPath(result.path), result.name),
-                    "云端已完成操作，但本机发布记录无法同步，请刷新查看网盘现状")
             }
             MediaMaintainResult(true, "已通过云端 GET 核实：" + when (action) {
                 "mkdir_root" -> "标准分类目录创建成功"
                 "mkdir_work" -> "电影作品目录创建成功"
-                "move" -> "同一 FID 真实 Move 到标准作品目录，发布记录已同步"
-                else -> "同一 FID 真实 Rename，发布记录已同步"
+                "move" -> "同一 FID 真实 Move 到标准作品目录"
+                else -> "同一 FID 真实 Rename"
             } + "；请重新扫描后继续下一步")
         } catch (e: Exception) {
             MediaMaintainResult(false,
@@ -524,12 +454,7 @@ object QuarkMediaMaintainer {
                 requireNotNull(step.approvedNaming))
             need(checkStep == step && checkStep.operation == operation,
                 "重新核实的动作已与确认页面不同，不允许执行")
-            val matchId = if (source == null) 0 else
-                MediaMovieBindingStore(ctx).read(companionOwner ?: source)?.tmdbId
-                    ?: throw MediaMaintainBlocked("TMDB 绑定已变化，停止云端写入")
-            val tracked = if (source == null || companionOwner != null)
-                false else validatePublished(ctx, source)
-            r = record(source, freshArea, step, tracked, matchId)
+            r = record(source, freshArea, step, step.approvedNaming?.metadataId ?: 0)
                 .put("companion", companionOwner != null)
             if (operation == "mkdir_root" || operation == "mkdir_work") {
                 val newFolderName = step.to.substringAfterLast('/')

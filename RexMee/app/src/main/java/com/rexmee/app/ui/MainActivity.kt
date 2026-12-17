@@ -4363,36 +4363,24 @@ class MainActivity : Activity() {
 
     private fun showModels(active: AiProfile) {
         if (aiBusy) { notice("请先停止当前 AI 请求"); return }
-        val profiles = aiSettings.profiles()
-        val models = profiles.flatMap { p ->
-            aiSettings.selected(p).map { AiPolicy.profile(p.id, p.name, p.protocol, p.baseUrl, it) }
+        val dialog = RexMeeDialogs.bottomDialog(this)
+        val ui = HubWidgets(this, palette)
+        val rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(20))
+            addView(ui.subheading("选择模型"))
         }
-        RexMeeDialogs.groupedOptions(this, "选择模型", models.map { it.model },
-            models.map { p -> if (profiles.count { it.name == p.name } > 1)
-                "${p.name} · ${profiles.indexOfFirst { it.id == p.id } + 1}" else p.name },
-            models.indexOfFirst { it.id == active.id && it.model == active.model }, "管理模型") { index ->
-            val choice = models.getOrNull(index)
-            if (choice == null) openProviders()
-            else if (choice.id != active.id) confirmModel(choice)
-            else if (choice.model != active.model) {
-                aiSettings.select(choice.id, choice.model)
-                showTab(RexMeeDestinations.AI)
-            }
-        }
-    }
-
-    private fun confirmModel(profile: AiProfile) {
-        RexMeeAlertBuilder(this).setTitle("切换 AI 服务商？")
-            .setMessage("将切换至 ${profile.name}，并清除本次对话，避免聊天记录发送给其他服务商。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("切换") { _, _ ->
-                try {
-                    aiSettings.select(profile.id, profile.model)
+        aiSettings.profiles().forEach { p ->
+            rows.addView(ModelRows(this, palette, aiSettings, p, false) { choice ->
+                dialog.dismiss()
+                if (choice.id != active.id) {
                     aiHistory.clear()
-                    aiStatus = "已切换至 ${profile.name}，对话历史已清空"
-                    showTab(4)
-                } catch (e: Exception) { notice(e.message ?: "切换失败") }
-            }.show()
+                    aiStatus = ""
+                }
+                showTab(RexMeeDestinations.AI)
+            }.view)
+        }
+        RexMeeDialogs.showBottomForm(this, dialog, ScrollView(this).apply { addView(rows) })
     }
 
     private fun showAiProfiles() {
@@ -4412,7 +4400,7 @@ class MainActivity : Activity() {
         val page = ProviderPage(this, palette, content, aiSettings,
             exit = { showTab(RexMeeDestinations.AI) },
             changed = { aiHistory.clear(); aiStatus = "" },
-            test = ::testAi, select = ::confirmModel, message = ::notice)
+            test = ::testAi, message = ::notice)
         providerBack = page::back
         setToolbar("服务商", back = page::back, actionIcon = com.rexmee.app.R.drawable.ms_add,
             actionLabel = "添加服务商", action = page::add)

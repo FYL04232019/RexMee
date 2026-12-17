@@ -29,7 +29,7 @@ for phrase in (
     "reviews.add(MediaAutoReview(file, hints,",
     "MediaAutoMovieQuery.rank(byId.values, hints)",
     "return MediaAutoPreview(choices, skipped, limited.size, false, reviews)",
-    "bindings.save(file, item.candidate,",
+    "item.candidate.id != item.tmdbId",
     "if (cancelled())",
     "QuarkMediaMaintainer.executeMovie(ctx, area, file,",
     "if (!outcome.verified) return",

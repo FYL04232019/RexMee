@@ -39,8 +39,8 @@ expected_order = [
 ]
 assert [titles.index(marker) for marker in expected_order] == sorted(
     titles.index(marker) for marker in expected_order)
-assert "bound.namingLocale.startsWith(\"alt-\")" in auto
-assert 'bound.namingLocale.startsWith("en-")' in auto
+assert "MovieBindingStore" not in auto and "MovieBindingStore" not in writer
+assert "naming.metadataId != item.tmdbId" in auto
 for item in [
     "initialNamingTitle: String? = null",
     "initialNamingLocale: String = \"original\"",
@@ -71,10 +71,10 @@ for item in [
 for item in [
     "val originalTitle: String",
     'val selectedLocale: String = "original"',
-    "else bound.namingTitle",
-    "else -> bound.namingLocale",
-    "bindings.save(file, item.candidate,",
-    "bindings.chooseNaming(file, item.tmdbId, item.year,",
+    "item.title",
+    "naming.originalFilename != file.name",
+    "item.candidate.id != item.tmdbId",
+    "naming.metadataId != item.tmdbId",
     "QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year, naming)",
     "if (!outcome.verified) return",
 ]:
@@ -87,8 +87,8 @@ for item in [
     "bound.tmdbId != expectedId || bound.year != expectedYear",
 ]:
     assert item in binding,item
-assert "MediaScrapeNaming.safeTitle(confirmed.namingTitle)" in writer
-assert "title == englishTitle.trim() && releaseYear == confirmed.year" in writer
+assert "MediaScrapeNaming.safeTitle(englishTitle)" in writer
+assert "naming.folder == \"$title ($releaseYear) {tmdb-${naming.metadataId}}\"" in writer
 assert "checkStep == step" in writer
 for read_only in (titles,rows,sheet,wb,auto,binding):
     assert 'requestMethod = "POST"' not in read_only

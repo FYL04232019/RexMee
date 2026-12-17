@@ -26,6 +26,8 @@ class RexMeeApplication : Application() {
 /** Local-only retirement of the 0.7.97 journals. Unrelated keys survive even in shared stores. */
 internal object RetiredCloudState {
     private val keys = mapOf(
+        "rexmee.media.movie-match.v1" to emptySet(),
+        "rexmee.library.movie-match.v1" to emptySet(),
         "rexmee_library_resource_policy_v1" to setOf("audit", "audit_seq"),
         "rexmee_quark_publication_v1" to setOf("pending", "pending_return"),
         "rexmee.quark.movie-organize.v1" to setOf("pending"),
@@ -42,12 +44,17 @@ internal object RetiredCloudState {
             val edit = prefs.edit()
             var changed = false
             for ((key, value) in prefs.all) {
-                if (key in retired || (store == "rexmee_library_resource_policy_v1" && key.startsWith("policy:"))) {
+                if (key in retired || (store == "rexmee_library_resource_policy_v1" && key.startsWith("policy:")) ||
+                    (store == "rexmee.media.movie-match.v1" && key.startsWith("tmdb:")) ||
+                    (store == "rexmee.library.movie-match.v1" && key.startsWith("movie:"))) {
                     edit.remove(key)
                     changed = true
                 } else if (store == "rexmee_quark_publication_v1" && key.startsWith("published:") && value is String) {
                     val row = runCatching { org.json.JSONObject(value) }.getOrNull() ?: continue
-                    if (row.optString("state") == "MEDIA_REVOKED_PENDING_RETURN") {
+                    if (row.optString("type") == "MOVIE" && key == "published:" + row.optString("fileId")) {
+                        edit.remove(key)
+                        changed = true
+                    } else if (row.optString("state") == "MEDIA_REVOKED_PENDING_RETURN") {
                         row.remove("revokedAt")
                         row.put("state", "MEDIA_PUBLISHED_VERIFIED")
                         edit.putString(key, row.toString())

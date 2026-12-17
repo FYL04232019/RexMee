@@ -28,21 +28,22 @@ for token in ['getJSONObject("movieNaming")',  'getJSONArray("orderedFields")',
 for token in ['fun inspect(', 'safeForSingleVideoWrite', 'srt', 'ass', 'mka',
               'nfo', 'poster', 'BDMV', 'VIDEO_TS', 'parts']:
     assert token in companions, token
-for token in ['MediaMovieBindingStore(ctx).read(file)',
-              'MediaScrapeNaming.propose(', 'record.getInt("tmdbId")',
-              'migrateVerified(', '"tmdbId", tmdbId',
+assert 'MovieBindingStore' not in maint and 'migratePublication' not in maint
+for token in ['MovieOwnership.ids(file.name)',
+              'MediaScrapeNaming.requireCurrent(naming)', 'MovieOwnership.ids(parent.name)',
+              'canonical.metadataId > 0', '"tmdbId", tmdbId',
               'QuarkDualLibraryScanner.scanPaths(', 'verify(ctx, r, cookie, agent)']:
     assert token in maint,token
 assert 'MediaCompanionInspector.inspect(area, file)' not in maint
 assert 'companions.safeForSingleVideoWrite' not in maint
-assert 'MediaMovieBindingStore(ctx).importVerifiedPublication(' in publish
-assert 'LibraryMovieBindingStore(ctx).read(draft.source)' in publish
+assert 'MediaMovieBindingStore(ctx).importVerifiedPublication(' not in publish
+assert 'LibraryMovieBindingStore(ctx).read(draft.source)' not in publish
 assert 'MediaScrapeNaming.propose(' in plan and 'approved.plan.approvedNaming' in organ
 assert 'MediaScrapeNaming.propose(' in libpanel
 assert 'fun movieFolderName(' in rules and 'name.none { it.isISOControl() }' in rules
-for token in ['MetadataCapabilityHost.searchMovie(', 'MediaMovieBindingStore(',
-              'setPositiveButton("确认绑定")',
-              'movieBindings.save(file, movie)', 'confirmed()',
+for token in ['MetadataCapabilityHost.searchMovie(', 'private var reviewed:',
+              'setPositiveButton("确认作品")',
+              'reviewed = file to MediaMovieMatch(', 'confirmed()',
               'identityTitle(match)', 'MediaCompanionInspector.inspect(']:
     assert token in panel,token
 for forbidden in ['requestMethod = "POST"', '/file/move', '/file/rename', '/file/delete']:

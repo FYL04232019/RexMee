@@ -3,8 +3,6 @@ package com.rexmee.app.core
 import android.content.Context
 import com.rexmee.app.core.extensions.MovieOwnership
 import com.rexmee.app.core.extensions.FilenameAnalysis
-import com.rexmee.app.storage.MediaMovieBindingStore
-import com.rexmee.app.storage.MediaMovieMatch
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -100,7 +98,6 @@ internal object MediaAutoOrganize {
             (selectedResources != null || media.recursive)) {
             "必须完整读取本次整理范围"
         }
-        val bindings = MediaMovieBindingStore(ctx)
         // Null selects the complete, explicitly scanned Media library.
         // Non-null means ONLY the exact user-selected files/folder descendants.
         if (selectedResources != null) {
@@ -142,19 +139,15 @@ internal object MediaAutoOrganize {
                 skipped.add(file.path + "：非安全单部电影，需人工处理")
                 continue
             }
-            val identified = sourceMovie(file)
+            val identified = try { sourceMovie(file) } catch (e: Exception) {
+                skipped.add(file.path + "：" + (e.message ?: "作品身份无法确认"))
+                continue
+            }
             if (identified != null) {
                 choices.add(identified)
                 continue
             }
-            // Companion inventory is descriptive, never a TMDB matching precondition.
-            val bound: MediaMovieMatch? = bindings.read(file) ?: if (!publishing) null else
-                com.rexmee.app.storage.LibraryMovieBindingStore(ctx).read(file)?.let {
-                    MediaMovieMatch(it.id, it.title, it.originalTitle, it.year.toInt(),
-                        it.originalTitle.ifBlank { it.title }, "original")
-                }
-            // Stale stored identity is reviewed again by the original TMDB selector.
-            if (bound == null) {
+            try {
                 val parsed = filenameAnalysis(file.name)?.let(MediaAutoMovieQuery::fromPlugin)
                 val hints = if (parsed == null || parsed.primaryTitle.contains("][")) {
                     MovieOwnership.workTitle(media,file)?.let { filenameAnalysis(it + ".mkv") }
@@ -179,29 +172,7 @@ internal object MediaAutoOrganize {
                 val candidates = if (hints != null) MediaAutoMovieQuery.rank(byId.values, hints)
                     else emptyList()
                 reviews.add(MediaAutoReview(file, hints, candidates))
-                continue
-            }
-            // An existing user-approved FID/ID binding is not silently replaced
-            // by another scored candidate.
-            val candidate: DiscoveryTitle? = null
-            val originalTitle = bound.originalTitle.ifBlank { bound.title }
-            val title = if (bound.namingLocale.startsWith("alt-")) originalTitle
-                else bound.namingTitle
-            val selectedLocale = when {
-                bound.namingLocale.startsWith("alt-") -> "original"
-                bound.namingLocale.startsWith("en-") -> "en"
-                else -> bound.namingLocale
-            }
-            val year = bound.year
-            val tmdbId = bound.tmdbId
-            try {
-                val canonical = MediaScrapeNaming.safeTitle(title)
-                choices.add(MediaAutoItem(file, canonical, year, tmdbId, candidate,
-                    originalTitle, selectedLocale))
-            } catch (e: Exception) {
-                skipped.add(file.path + "：命名或目标路径不安全（" +
-                    ((e as? MediaMaintainBlocked)?.reason ?: e.message ?: "无法规划") + "）")
-            }
+            } catch (e: Exception) { skipped.add(file.path + "：无法识别作品") }
         }
         if (selectedResources != null) {
             for (item in selectedResources.filter {
@@ -240,7 +211,6 @@ internal object MediaAutoOrganize {
         try {
             if (preview.items.isEmpty())
                 return reported(0, 0, 0, false, "没有符合自动整理条件的电影")
-            val bindings = MediaMovieBindingStore(ctx)
             for ((index, item) in preview.items.withIndex()) {
                 reportLines.add("《" + item.title + "》（" + item.year + "）")
                 val naming = item.approvedNaming ?: return reported(finished, unchanged, writes,
@@ -274,8 +244,7 @@ internal object MediaAutoOrganize {
                     } ?: return reported(finished, unchanged, writes, true,
                         "文件 FID 或大小变化，自动整理停止：" + item.source.path)
                     if (stepNo == 0) {
-                        // Preview snapshot must still name the same source before
-                        // establishing an identity binding.
+                        // Recheck the reviewed source before the first write.
                         if (file != item.source) return reported(
                             finished, unchanged, writes, true, "预览后文件位置发生变化，已停止")
                         if (item.candidate != null) {
@@ -287,37 +256,10 @@ internal object MediaAutoOrganize {
                                     }) != MediaScrapeNaming.safeTitle(item.originalTitle))
                                 return reported(finished, unchanged, writes,
                                     true, "预览的 TMDB 身份已变化，禁止自动写入")
-                            val previous = bindings.read(file)
-                            if (previous != null &&
-                                (previous.tmdbId != item.tmdbId || previous.year != item.year))
-                                return reported(finished, unchanged, writes,
-                                    true, "现有 TMDB 绑定与预览不一致，停止")
-                            if (previous == null) {
-                                // Re-review is permitted when the same FID/size
-                                // has an obsolete local path binding.
-                                if (bindings.hasStoredIdentity(file.fid)) {
-                                    if (!bindings.replaceAfterReview(file, item.candidate,
-                                            item.title, item.selectedLocale))
-                                        return reported(finished, unchanged, writes,
-                                            true, "原绑定文件身份无法核实，需核对云端 FID")
-                                } else {
-                                    bindings.save(file, item.candidate,
-                                        item.title, item.selectedLocale)
-                                }
-                            }
                         }
-                        val current = bindings.read(file)
-                        if (current == null || current.tmdbId != item.tmdbId ||
-                            current.year != item.year)
-                            return reported(finished, unchanged, writes, true,
-                                "TMDB 绑定未核实，停止")
-                        if (current.namingTitle != item.title ||
-                            current.namingLocale != item.selectedLocale) {
-                            if (!bindings.chooseNaming(file, item.tmdbId, item.year,
-                                    item.title, item.selectedLocale))
-                                return reported(finished, unchanged, writes, true,
-                                    "片名选择保存失败，停止")
-                        }
+                        if (naming.metadataId != item.tmdbId || naming.originalFilename != file.name ||
+                            naming.folder != "${item.title} (${item.year}) {tmdb-${item.tmdbId}}")
+                            return reported(finished, unchanged, writes, true, "审核身份与命名不一致")
                     }
                     val step = try {
                         QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year, naming)
@@ -358,6 +300,9 @@ internal object MediaAutoOrganize {
                 if (item.companions.isEmpty())
                     reportLines.add("配套文件：本次没有勾选（未改动）")
                 for (companion in item.companions) {
+                    if (companion.source.parentFid != item.source.parentFid ||
+                        MediaDirectoryRules.parentPath(companion.source.path) != MediaDirectoryRules.parentPath(item.source.path))
+                        return reported(finished, unchanged, writes, true, "配套文件不在审核的正片目录")
                     progress("核验配套文件：" + companion.source.name)
                     var completedCompanion = false
                     var changedCompanion = false
