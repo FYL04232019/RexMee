@@ -189,6 +189,8 @@ class LibraryPublicationUiTest {
         assertTrue(labels().containsAll(listOf("OpenAI", "Anthropic", "自定义", "DeepSeek")))
         contents().first { it.contentDescription == "DeepSeek" }.performClick()
         assertTrue((control("模型 ID") as EditText).text.isBlank())
+        (control("模型 ID") as EditText).setText("fixture-extra")
+        clickText("添加模型")
         (control("模型 ID") as EditText).setText("fixture-model")
         clickText("保存")
         val other = settings.profiles().single { it.id != before.id }
@@ -206,6 +208,7 @@ class LibraryPublicationUiTest {
         (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(other.id, settings.active().id)
+        assertEquals("fixture-model", settings.active().model)
         assertEquals(draft, editor().text.toString())
 
         val store = mockk<AiSettingsStore>()
