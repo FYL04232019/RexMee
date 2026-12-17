@@ -136,8 +136,10 @@ class LibraryPublicationUiTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val settings = com.rexmee.app.storage.AiSettingsStore(activity)
         val before = settings.active()
-        MainActivity::class.java.getDeclaredMethod("showTab", Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }.invoke(activity, RexMeeDestinations.AI)
+        val title = RexMeeDestinations.title(RexMeeDestinations.AI)
+        activity.window.decorView.tree().first {
+            it.isClickable && it.contentDescription?.startsWith("$title，") == true
+        }.performClick()
         val texts = activity.window.decorView.tree().filterIsInstance<TextView>()
         assertTrue(texts.any { it.text.toString() == "想聊点什么？" })
         val send = texts.first { it.text.toString() == "发送" }
@@ -153,6 +155,52 @@ class LibraryPublicationUiTest {
         assertTrue(labels().containsAll(listOf("编辑配置","测试连接","删除配置")))
         assertEquals(before.id, settings.active().id)
         dialog()?.dismiss()
+    }
+
+    @Test fun detailCardsCopyOnlyTheirOwnShareAndSourceMenuCanCancel() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val type = MainActivity::class.java
+        val hit = ResourceHit("fixture", "123", "合成原帖", "https://fixture.invalid/thread-123.htm",
+            ResourceKind.WEB_LINK, "本地夹具")
+        val itemType = type.declaredClasses.single { it.simpleName == "SiteResultItem" }
+        val item = itemType.declaredConstructors.first { it.parameterCount == 3 }.apply {
+            isAccessible = true
+        }.newInstance(hit, emptyList<String>(), null)
+        val links = listOf("https://pan.quark.cn/s/abcdef123456", "https://pan.quark.cn/s/111122223333")
+        val entries = org.json.JSONArray()
+        val payloads = links.mapIndexed { i, url ->
+            entries.put(JSONObject().put("kind", "url").put("raw", url)
+                .put("title", "资源完整标题 2026 1080p $i").put("passcode", "Abc$i"))
+            SharePayloadValidator.withQuarkPasscode(url, "Abc$i")
+        }
+        val json = JSONObject().put("state","LINK_AVAILABLE").put("links", org.json.JSONArray(links))
+            .put("entries",entries)
+        val checked = type.getDeclaredMethod("parseSiteThreadState", String::class.java)
+            .apply { isAccessible = true }.invoke(activity, JSONObject.quote(json.toString()))
+        @Suppress("UNCHECKED_CAST")
+        val cache = type.getDeclaredField("siteChecked").apply { isAccessible = true }
+            .get(activity) as MutableMap<String, Any>
+        cache["fixture:123"] = requireNotNull(checked)
+        type.getDeclaredMethod("showResourceDetail", itemType).apply { isAccessible = true }
+            .invoke(activity, item)
+        val all = activity.window.decorView.tree()
+        val cards = all.filter { it.contentDescription?.endsWith("点按复制完整内容") == true }
+        assertEquals(2, cards.size)
+        val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        for (i in listOf(1, 0)) {
+            cards[i].performClick()
+            assertEquals(payloads[i], clipboard.primaryClip!!.getItemAt(0).text.toString())
+        }
+        all.first { it.isClickable && it.contentDescription?.startsWith("来源，") == true }.performClick()
+        assertTrue(labels().containsAll(listOf("转存","后台重新检查")))
+        contents().first { it.isClickable && it.contentDescription == "转存" }.performClick()
+        for (i in payloads.indices) {
+            assertTrue(contents().any { it.contentDescription?.toString()?.let { row ->
+                row.contains("资源完整标题 2026 1080p $i") && row.contains(payloads[i]) && row.contains("提取码：Abc$i")
+            } == true })
+        }
+        dialog()?.dismiss()
+        assertEquals(payloads[0], clipboard.primaryClip!!.getItemAt(0).text.toString())
     }
 
     @Test fun resourceChoiceKeepsPayloadUntilExplicitTap() {

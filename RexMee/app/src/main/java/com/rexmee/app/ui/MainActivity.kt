@@ -2901,6 +2901,7 @@ class MainActivity : Activity() {
         val requestedThreadId = currentThreadId(url)
         var pendingQuickReply = quickReplyChoice
         var siteFormVisible = false
+        var checkingThread = false
         var replySubmitted = false
         var formSearchAttempted = false
         var promptedForLogin = false
@@ -2933,14 +2934,15 @@ class MainActivity : Activity() {
             closeBrowser()
             showSourceAuthentication(threadPlugin?.name ?: activePluginName(), threadBase, loginUrl) {
                 if (!isFinishing && !isDestroyed && activeSearchPluginId == interruptedSourceId) {
-                    siteStatus = "认证步骤结束，重新执行原操作…"
-                    openBrowser(interruptedUrl, siteSearch = siteSearch, siteThread = siteThread,
+                    siteStatus = "认证步骤结束，重新检查…"
+                    if (siteThread && requestedThreadId != null) retrySiteDetailCheck(requestedThreadId)
+                    else openBrowser(interruptedUrl, siteSearch = siteSearch, siteThread = siteThread,
                         quickReplyChoice = null)
                 }
             }
         }
         fun finishThread(reason: String, refresh: Boolean = false) {
-            if (webView !== view || request != siteRequest) return
+            if (webView !== view || request != siteRequest || isFinishing || isDestroyed) return
             closeBrowser()
             if (activeTab == RexMeeDestinations.SEARCH && activeSearchPluginId == interruptedSourceId) {
                 siteItems.find { it.hit.id == requestedThreadId }?.let {
@@ -2994,7 +2996,12 @@ class MainActivity : Activity() {
             }
         }
         val replyPath = if (siteThread && requestedThreadId != null)
-            threadReplyRules?.postPath(requestedThreadId) else null
+            runCatching { threadReplyRules?.postPath(requestedThreadId) }.getOrNull() else null
+        if (siteThread && (browserTicket == null || requestedThreadId == null ||
+                (quickReplyChoice != null && replyPath == null))) {
+            finishThread("无法核实原帖或回复权限，请重新检查")
+            return
+        }
         view.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(web: WebView, req: WebResourceRequest): android.webkit.WebResourceResponse? {
                 // Observe the real website POST, including AJAX. Never read its body or replay it.
@@ -3013,21 +3020,26 @@ class MainActivity : Activity() {
                 if (!request.isForMainFrame) return false
                 val uri = request.url
                 if (uri.scheme?.lowercase() != "https") {
-                    notice("已阻止非 HTTPS 站点跳转")
+                    if (siteThread) finishThread("已阻止非 HTTPS 站点跳转")
+                    else notice("已阻止非 HTTPS 站点跳转")
                     return true
                 }
                 // Limit all top-frame navigation to the installed site plugin host.
                 // A site's login/third-party redirect cannot silently turn a read
                 // operation into browsing a different origin in the background.
                 val allowedHost = try { java.net.URI(threadBase).host?.lowercase() } catch (_: Exception) { null }
-                if (uri.host?.lowercase() != allowedHost) {
+                if (uri.host?.lowercase() != allowedHost || uri.userInfo != null || uri.port != -1) {
                     siteStatus = "站点请求跳转至其他域名，需要独立授权适配器"
-                    notice(siteStatus)
+                    if (siteThread) finishThread(siteStatus) else notice(siteStatus)
                     return true
                 }
                 return false
             }
+            override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, response: android.webkit.WebResourceResponse) {
+                if (siteThread && req.isForMainFrame) finishThread("原帖请求失败（HTTP ${response.statusCode}），请重新检查")
+            }
             override fun onPageFinished(view: WebView, url: String) {
+                if (webView !== view || request != siteRequest) return
                 CookieManager.getInstance().flush()
                 // Do not preflight authentication. Only react when this actual search
                 // or thread request redirects onto an explicit same-origin login page.
@@ -3086,7 +3098,7 @@ class MainActivity : Activity() {
                 }
                 if (!siteThread || webView !== view || request != siteRequest) return
                 if (siteFormVisible) {
-                    if (replySubmitted && currentThreadId(url) == requestedThreadId)
+                    if (replySubmitted && currentThreadId(url) == requestedThreadId && view.url == url)
                         finishThread("", true)
                     return
                 }
@@ -3094,6 +3106,8 @@ class MainActivity : Activity() {
                     finishThread("未进入原帖，请登录后重新检查")
                     return
                 }
+                if (checkingThread) return
+                checkingThread = true
                 inspectSiteThread(view, request, null, null, false) checkedResult@{ checked ->
                     if (webView !== view || request != siteRequest || siteFormVisible) return@checkedResult
                     if (checked.state == "REPLY_REQUIRED") {
@@ -3810,6 +3824,11 @@ class MainActivity : Activity() {
                     entry.raw.startsWith("https://pan.quark.cn/s/"))
                     SharePayloadValidator.withQuarkPasscode(entry.raw, entryCode)
                     else entry.raw
+                val effectiveCode = if (entry.isAppCommand) null else
+                    android.net.Uri.parse(copiedValue).let { uri ->
+                        if (!uri.isHierarchical) null else uri.queryParameterNames
+                            .firstOrNull { it.equals("pwd", true) }?.let { uri.getQueryParameter(it) }
+                    } ?: entryCode
                 val copyTile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     background = RippleDrawable(
@@ -3844,6 +3863,9 @@ class MainActivity : Activity() {
                     setTextColor(palette.text)
                     setPadding(0, dp(8), 0, 0)
                 })
+                if (!effectiveCode.isNullOrBlank()) {
+                    copyTile.addView(ui.caption("提取码：$effectiveCode"))
+                }
                 share.addView(copyTile, LinearLayout.LayoutParams(-1, -2).apply {
                     topMargin = dp(10)
                 })
@@ -3851,7 +3873,7 @@ class MainActivity : Activity() {
                     copiedValue.startsWith("https://pan.quark.cn/s/")) {
                     val heading = entry.title.ifBlank { shareLabel }
                     val description = listOfNotNull(shareLabel.takeIf { it != heading },
-                        copiedValue, entryCode?.let { "提取码：$it" }).joinToString("\n")
+                        copiedValue, effectiveCode?.let { "提取码：$it" }).joinToString("\n")
                     transfers.add(transferChoice(heading, description, copiedValue, ::directQuarkShareTransfer))
                 }
             }
@@ -3874,6 +3896,13 @@ class MainActivity : Activity() {
                 share.addView(ui.action("选择快捷回复", true) { showSiteQuickReplies(item) },
                     LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
             }
+            if (state?.state == "LOGIN_REQUIRED") {
+                share.addView(ui.action("登录") {
+                    showSourceAuthentication(activePluginName(), activePluginBase(), sourcePluginId = item.hit.sourceId) {
+                        retrySiteDetailCheck(item.hit.id)
+                    }
+                }, LinearLayout.LayoutParams(-1, -2))
+            }
             if (state?.state == "CHECK_FAILED" || state?.state == "UNRECOGNIZED") {
                 share.addView(ui.action("重新检查此帖") { retrySiteDetailCheck(item.hit.id) },
                     LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
@@ -3886,6 +3915,8 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(10))
         })
         source.contentDescription = "来源，${activePluginName()} · 原帖 #$displayId"
+        source.foreground = RippleDrawable(ColorStateList.valueOf(palette.selected), null,
+            roundedFill(this, Color.WHITE, 12f))
         source.isFocusable = true
         source.setOnClickListener {
             val actions = mutableListOf<RexMeeDialogs.Action>()
@@ -4307,6 +4338,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(6), 0, dp(10))
         })
         val composer = ui.row().apply {
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(6))
             background = roundedFill(this@MainActivity, palette.surface, 20f)
         }
@@ -4317,11 +4349,16 @@ class MainActivity : Activity() {
         composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         val send = ui.action(if (aiBusy) "停止" else "发送", true) {
             if (aiBusy) aiClient?.cancel() else sendAi(input.text.toString())
-        }.apply { isEnabled = aiBusy; minimumHeight = dp(48) }
+        }.apply {
+            isEnabled = aiBusy
+            alpha = if (isEnabled) 1f else .48f
+            minimumHeight = dp(48)
+        }
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(t: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(t: CharSequence?, start: Int, before: Int, count: Int) {
                 send.isEnabled = aiBusy || !t.isNullOrBlank()
+                send.alpha = if (send.isEnabled) 1f else .48f
             }
             override fun afterTextChanged(t: android.text.Editable?) = Unit
         })
