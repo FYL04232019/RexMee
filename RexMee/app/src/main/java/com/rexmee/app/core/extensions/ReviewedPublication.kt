@@ -2,8 +2,6 @@ package com.rexmee.app.core.extensions
 
 import android.content.Context
 import com.rexmee.app.core.*
-import com.rexmee.app.storage.LibraryMovieBindingStore
-import com.rexmee.app.storage.MediaMovieBindingStore
 
 /** Only direct children consumed by the movie scraper belong to the approval. */
 internal data class PublicationAssets(val files: Set<ScannedCloudItem>) {
@@ -109,7 +107,6 @@ private fun MediaOrganizerRules.publishReviewed(ctx: Context, review: Publicatio
         item.tmdbId == name.metadataId && item.scrape?.id == item.tmdbId &&
         item.companions.isEmpty() && packageHash == review.packageHash)
     var source = review.source
-    val bindings = LibraryMovieBindingStore(ctx)
     fun guard() {
         check(current()) { "操作已取消或插件授权已变化，请重新核实" }
         MediaScrapeNaming.requireCurrent(name)
@@ -153,12 +150,8 @@ private fun MediaOrganizerRules.publishReviewed(ctx: Context, review: Publicatio
             (e.message ?: "无法核实目标") + "，未写入网盘，请重新审核。", needsReview = true)
     }
     LibraryResourcePolicy.requirePublishable(ctx, source)
-    val bound = bindings.read(source)
-    if (bound == null) {
-        val movie = requireNotNull(item.candidate) { "原绑定已变化" }
-        require(movie.id == item.tmdbId && movie.year == item.year.toString())
-        bindings.save(source, movie)
-    } else require(bound.id == item.tmdbId && bound.year == item.year.toString()) { "TMDB 绑定已变化" }
+    require(name.metadataId == item.tmdbId && name.originalFilename == source.name)
+    item.candidate?.let { require(it.id == item.tmdbId && it.year == item.year.toString()) }
     fun work() = snapshot.media.entries.singleOrNull { it.path == review.path &&
         it.folder && it.parentFid == review.parent.fid } ?: error("未核实唯一作品目录")
     fun prepare(operation: String) {
@@ -199,8 +192,6 @@ private fun MediaOrganizerRules.publishReviewed(ctx: Context, review: Publicatio
     trace.placementWrites++
     trace.verified.clear()
     trace.verified.add("正片已核实：" + moved.path)
-    check(MediaMovieBindingStore(ctx).chooseNaming(moved, item.tmdbId, item.year,
-        item.title, item.selectedLocale)) { "正片已上架，命名语言保存失败" }
     val assets = MediaScrapeExecution.complete(ctx, item.copy(source = moved), cookie,
         agent, token, { !current() }, { message ->
             // The scanner reports the same directory for every asset. Keep its actual stage visible.

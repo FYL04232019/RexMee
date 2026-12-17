@@ -1,7 +1,6 @@
 package com.rexmee.app.core
 
 import android.content.Context
-import com.rexmee.app.storage.LibraryMovieBindingStore
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.URL
@@ -60,12 +59,9 @@ object QuarkMovieOrganizer {
             QuarkDriveBrowser.validFolderId(mediaParent.fid),
             "测试文件、非法目录或文件身份异常")
         LibraryResourcePolicy.requireRenameSafe(ctx, source)
-        val binding = LibraryMovieBindingStore(ctx).read(source)
-            ?: throw Block("必须先完成此 Library 文件的 TMDB 人工身份绑定")
-        val english = MediaOrganizePlan.englishTitle(binding, source)
-            ?: throw Block("无法确定规范英文标题")
+        val reviewed = approvedNaming ?: throw Block("请先审核作品")
         val plan = MediaOrganizePlan.preview(
-            source, english, binding.year.toInt(), snapshot.media, mediaParent, binding.id, approvedNaming
+            source, reviewed.folder, 0, snapshot.media, mediaParent, reviewed.metadataId, reviewed
         ) ?: throw Block("作品名、年份或文件后缀无法可靠生成标准命名")
         check(!plan.conflict, "目标电影目录或文件发生同名冲突")
         if (plan.namingRequired) check(snapshot.library.entries.none {
@@ -222,14 +218,11 @@ object QuarkMovieOrganizer {
                     } && actual.library.entries.count {
                         it.parentFid == source.parentFid && it.name == newName
                     } == 1, "同一 FID／大小／父目录的 Rename 尚未可靠确认")
-                check(LibraryMovieBindingStore(ctx).migrateVerifiedRename(
-                    source, newName, j.getInt("tmdbId")),
-                    "云端已重命名，但 TMDB 本机绑定未能迁移")
             }
             MovieOrganizeOutcome(true,
                 if (type == "mkdir")
                     "真实电影作品目录已创建并核实；请扫描全部，继续下一步"
-                else "Library 文件 Rename 已核实且 TMDB 绑定已迁移；请扫描全部")
+                else "Library 文件 Rename 已核实；请扫描全部")
         } catch (e: Exception) {
             MovieOrganizeOutcome(false,
                 ((e as? Block)?.why ?: "读取／本地记录不一致") +
@@ -242,26 +235,14 @@ object QuarkMovieOrganizer {
         if (draft.source.size == null || draft.source.size < 0L) return false
         return try {
             LibraryResourcePolicy.requirePublishable(ctx, draft.source)
-            val match = LibraryMovieBindingStore(ctx).read(draft.source) ?: return false
-            val title = MediaOrganizePlan.englishTitle(match, draft.source) ?: return false
             draft.reviewedName?.let { reviewed ->
                 MediaScrapeNaming.requireCurrent(reviewed)
-                return reviewed.metadataId == match.id && reviewed.filename == draft.source.name &&
+                return reviewed.metadataId > 0 && reviewed.filename == draft.source.name &&
                     draft.target.path == MediaDirectoryRules.MOVIES + "/" + reviewed.folder &&
                     draft.target.folder && draft.target.name == reviewed.folder &&
                     draft.to.lastOrNull()?.id == draft.target.fid
             }
-            val naming = MediaOrganizePlan.preview(draft.source, title,
-                match.year.toInt(), ScannedArea("Media", null, emptyList(), false, ""),
-                null, match.id)
-                ?: return false
-            val folder = naming.approvedNaming.folder
-            val parent = MediaDirectoryRules.parentPath(draft.target.path)
-            MediaDirectoryRules.collectionRoot(parent, MediaCollectionType.MOVIE) &&
-                draft.target.path == parent + "/" + folder &&
-                draft.target.name == folder && draft.target.folder &&
-                naming.suggestedName == draft.source.name &&
-                draft.to.lastOrNull()?.id == draft.target.fid
+            false
         } catch (_: Exception) { false }
     }
 
@@ -292,8 +273,6 @@ object QuarkMovieOrganizer {
             check(checked.operation == operation &&
                 checked.plan == initial.plan,
                 "真实云端整理计划与界面快照发生变化，请重新扫描")
-            val match = LibraryMovieBindingStore(ctx).read(source)
-                ?: throw Block("本机 TMDB 身份记录已变更")
             val folderName = checked.plan.suggestedFolder.substringAfterLast('/')
             record = JSONObject().put("type", operation)
                 .put("fileId", source.fid).put("oldName", source.name)
@@ -305,7 +284,7 @@ object QuarkMovieOrganizer {
                 .put("mediaParentPath", mediaParent.path)
                 .put("movieFolder", folderName)
                 .put("existingFolderFid", checked.plan.folderExistingFid ?: JSONObject.NULL)
-                .put("tmdbId", match.id)
+                .put("tmdbId", checked.plan.approvedNaming.metadataId)
                 .put("newName", checked.plan.suggestedName)
                 .put("startedAt", System.currentTimeMillis())
             if (operation == "mkdir") {

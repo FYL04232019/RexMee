@@ -16,10 +16,11 @@ internal class ProviderPage(
     private val host: Activity, private val colors: RexMeeColors,
     private val list: LinearLayout, private val store: AiSettingsStore,
     private val exit: () -> Unit, private val changed: () -> Unit,
-    private val test: (AiProfile) -> Unit, private val select: (AiProfile) -> Unit,
+    private val test: (AiProfile) -> Unit, 
     private val message: (String) -> Unit
 ) {
     private val ui = HubWidgets(host, colors)
+    private val fetched = mutableMapOf<String, List<String>>()
     private val presets = listOf("DeepSeek", "OpenAI", "Anthropic", "自定义")
     private var expanded: AiProfile? = null
     private var preset: String? = null
@@ -40,6 +41,7 @@ internal class ProviderPage(
     }
 
     fun render() {
+        fetched.clear()
         list.removeAllViews()
         val profiles = store.profiles()
         val current = runCatching { store.active().id }.getOrNull()
@@ -56,7 +58,30 @@ internal class ProviderPage(
                     addView(ui.subheading(profile.name))
                     addView(ui.caption(domain))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (profile.id == current) addView(ui.text("在用", 13f).apply { setTextColor(colors.accent) })
+                addView(ui.text("⋮", 22f).apply {
+                    gravity = Gravity.CENTER
+                    contentDescription = "更多操作"
+                    setOnClickListener {
+                        RexMeeDialogs.actions(host, profile.name, listOf(
+                            RexMeeDialogs.Action("测试连接") {
+                                val selected = runCatching { store.active() }.getOrNull()
+                                val model = selected?.takeIf { it.id == profile.id }?.model
+                                    ?: store.manual(profile).firstOrNull() ?: fetched[profile.id]?.firstOrNull()
+                                if (model == null) message("请展开服务商获取模型")
+                                else test(profile.copy(model = model))
+                            },
+                            RexMeeDialogs.Action("删除") {
+                                RexMeeAlertBuilder(host).setTitle("删除 ${profile.name}？")
+                                    .setMessage("将删除此服务商、手动模型和密钥。")
+                                    .setNegativeButton("取消", null)
+                                    .setPositiveButton("删除") { _, _ ->
+                                        store.remove(profile.id)
+                                        if (current == profile.id) changed()
+                                        collapse()
+                                    }.show()
+                            }))
+                    }
+                }, LinearLayout.LayoutParams(px(44), px(44)))
                 setOnClickListener {
                     preset = null
                     expanded = if (expanded?.id == profile.id) null else profile
@@ -79,19 +104,42 @@ internal class ProviderPage(
         fun field(label: String, value: String) = ui.input(label).apply {
             setText(value)
             contentDescription = label
-            box.addView(ui.caption(label))
-            box.addView(this)
+            val input = this
+            box.addView(LinearLayout(host).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = roundedFill(host, colors.selected, 10f)
+                setPadding(px(10), 0, px(8), 0)
+                addView(ui.caption(label), LinearLayout.LayoutParams(px(76), -2))
+                input.background = null
+                input.minimumHeight = px(44)
+                addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+            }, LinearLayout.LayoutParams(-1,-2).apply { topMargin = px(3) })
         }
         section("连接")
         val name = field("名称", old?.name ?: preset?.takeUnless { it == "自定义" }.orEmpty())
-        val protocol = Spinner(host).apply {
-            adapter = ArrayAdapter(host, android.R.layout.simple_spinner_dropdown_item,
-                arrayOf("OpenAI Chat Completions", "Anthropic Messages"))
-            setSelection(if (old?.protocol == AiApiProtocol.ANTHROPIC_MESSAGES || preset == "Anthropic") 1 else 0)
+        val protocols = listOf("OpenAI Chat Completions", "Anthropic Messages")
+        var index = if (old?.protocol == AiApiProtocol.ANTHROPIC_MESSAGES || preset == "Anthropic") 1 else 0
+        val menu = column().apply { visibility = View.GONE }
+        val protocol = ui.text("协议    " + protocols[index] + "  ⌄").apply {
+            minimumHeight = px(44)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(10),0,px(10),0)
+            setOnClickListener { menu.visibility = if (menu.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         }
-        box.addView(ui.caption("协议"))
-        box.addView(protocol, LinearLayout.LayoutParams(-1, px(48)))
-        val address = field("Base URL", old?.baseUrl ?: when (preset) {
+        box.addView(protocol)
+        protocols.forEachIndexed { i, value ->
+            menu.addView(ui.text(value).apply {
+                minimumHeight = px(44)
+                gravity = Gravity.CENTER_VERTICAL
+                setOnClickListener {
+                    index = i
+                    protocol.text = "协议    $value  ⌄"
+                    menu.visibility = View.GONE
+                }
+            })
+        }
+        box.addView(menu)
+        val address = field("接口地址", old?.baseUrl ?: when (preset) {
             "DeepSeek" -> "https://api.deepseek.com"
             "OpenAI" -> "https://api.openai.com/v1"
             "Anthropic" -> "https://api.anthropic.com"
@@ -108,103 +156,129 @@ internal class ProviderPage(
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: android.text.Editable?) { key.text.clear() }
         })
-        fun api() = if (protocol.selectedItemPosition == 0) AiApiProtocol.OPENAI_CHAT else AiApiProtocol.ANTHROPIC_MESSAGES
+        fun api() = if (index == 0) AiApiProtocol.OPENAI_CHAT else AiApiProtocol.ANTHROPIC_MESSAGES
         fun base() = address.text.toString().trim()
-        section("模型")
-        val selected = old?.let { store.selected(it) }.orEmpty().toMutableSet()
-        val available = selected.toMutableSet()
-        val choices = column()
-        fun draw() {
-            choices.removeAllViews()
-            available.forEach { id ->
-                val check = CheckBox(host).apply {
-                    text = id
-                    setTextColor(colors.text)
-                    isChecked = id in selected
-                    setOnCheckedChangeListener { _, on -> if (on) selected.add(id) else selected.remove(id) }
-                }
-                choices.addView(check, ui.groupRow(check, choices.childCount, available.size))
-            }
-        }
-        val status = ui.caption("")
-        val fetch = ui.action("获取模型") {}
-        fetch.setOnClickListener {
-            val url = base()
-            val kind = api()
-            val typed = key.text.toString()
-            val secret = try {
-                AiModels.origin(url)
-                if (typed.isNotBlank()) AiPolicy.apiKey(typed) else {
-                    require(old != null && AiModels.origin(old.baseUrl) == AiModels.origin(url))
-                    store.key(old)
-                }
-            } catch (_: Exception) { status.text = "请检查地址并为当前域名填写 API Key"; return@setOnClickListener }
-            fetch.isEnabled = false
-            status.text = "正在获取模型…"
-            Thread {
-                val result = runCatching { AiModels.fetch(url, kind, secret) }
-                host.runOnUiThread {
-                    if (!fetch.isAttachedToWindow) return@runOnUiThread
-                    fetch.isEnabled = true
-                    status.text = ""
-                    if (base() != url || api() != kind || typed != key.text.toString()) return@runOnUiThread
-                    result.onSuccess {
-                        available.clear()
-                        available.addAll(selected)
-                        available.addAll(it)
-                        draw()
-                    }.onFailure { status.text = "获取失败，已保留选择，可手动填写模型 ID" }
-                }
-            }.start()
-        }
-        box.addView(fetch)
-        box.addView(status)
-        val manual = field("模型 ID", "")
-        fun includeManual() {
-            if (manual.text.isBlank()) return
-            val id = AiPolicy.model(manual.text.toString())
-            selected.add(id)
-            available.add(id)
-            manual.setText("")
-            draw()
-        }
-        box.addView(ui.action("添加模型") {
-            try { includeManual() } catch (_: Exception) { message("请检查模型 ID") }
-        })
-        box.addView(choices)
-        draw()
         if (old != null) {
-            box.addView(ui.action("测试连接") { test(old) })
-            if (old.id != current) box.addView(ui.action("使用此配置") { select(old) })
-            box.addView(ui.action("删除配置") {
-                RexMeeAlertBuilder(host).setTitle("删除 ${old.name}？")
-                    .setMessage("将永久删除该配置及在此设备保存的密钥。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("删除") { _, _ ->
-                        try {
-                            store.remove(old.id)
-                            if (current == old.id) changed()
-                            collapse()
-                        } catch (_: Exception) { message("删除失败") }
-                    }.show()
-            })
-        }
+            box.addView(ModelRows(host, colors, store, old, true, { fetched[old.id] = it }) {
+                if (current != old.id) changed()
+            }.view)
+        } else box.addView(ui.caption("保存连接后可获取或手动添加模型"))
         box.addView(ui.row().apply {
-            gravity = Gravity.END
-            addView(ui.action("取消") { collapse() }.apply { background = null })
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(0, px(16), 0, 0)
+            addView(ui.action("取消") { collapse() }.apply { setTextColor(colors.text) },
+                LinearLayout.LayoutParams(-2,-2))
             addView(ui.action("保存", true) {
                 try {
-                    includeManual()
-                    val model = old?.model?.takeIf { it in selected } ?: selected.firstOrNull()
-                    require(model != null) { "请选择或填写模型" }
                     AiModels.origin(base())
-                    store.save(old?.id, name.text.toString(), api(), base(), model, key.text.toString(), selected.toList())
-                    if (old != null && old.id == current) changed()
-                    collapse()
-                } catch (e: IllegalArgumentException) { message(e.message ?: "请检查配置") }
-                catch (_: Exception) { message("保存失败，请检查配置") }
-            })
+                    val active = runCatching { store.active() }.getOrNull()
+                    val saved = store.save(old?.id, name.text.toString(), api(), base(),
+                        active?.takeIf { it.id == old?.id }?.model ?: AiPolicy.DEFAULT_MODEL,
+                        key.text.toString(), emptyList())
+                    if (active?.id == saved.id) changed()
+                    if (old == null) { preset = null; expanded = saved; render() } else collapse()
+                } catch (e: Exception) { message(e.message ?: "保存失败") }
+            }, LinearLayout.LayoutParams(-2,-2))
         })
         return box
+    }
+}
+
+internal class ModelRows(
+    private val host: Activity, private val colors: RexMeeColors, private val store: AiSettingsStore,
+    private val profile: AiProfile, editable: Boolean, private val fetched: (List<String>) -> Unit = {},
+    private val picked: (AiProfile) -> Unit
+) {
+    private val ui = HubWidgets(host, colors)
+    private fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
+    val view = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+    private val status = ui.caption("")
+    private val rows = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+    private val refresh = ui.text("刷新").apply { setTextColor(colors.accent); setOnClickListener { load() } }
+    private var generation = 0
+    private var remote: List<String>? = null
+
+    init {
+        view.addView(LinearLayout(host).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(48)
+            addView(ui.subheading(if (editable) "模型" else profile.name), LinearLayout.LayoutParams(0,-2,1f))
+            addView(refresh)
+        })
+        view.addView(status)
+        view.addView(rows)
+        if (editable) {
+            val input = ui.input("输入模型名称").apply { contentDescription = "输入模型名称" }
+            view.addView(LinearLayout(host).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(input, LinearLayout.LayoutParams(0,-2,1f))
+                addView(ui.iconAction(com.rexmee.app.R.drawable.ms_add, "添加模型") {
+                    try {
+                        store.addManual(profile, input.text.toString())
+                        input.setText("")
+                        draw()
+                    } catch (_: Exception) { input.error = "请检查模型名称" }
+                })
+            })
+        }
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { load() }
+            override fun onViewDetachedFromWindow(v: View) { generation++ }
+        })
+    }
+
+    private fun draw() {
+        rows.removeAllViews()
+        val active = runCatching { store.active() }.getOrNull()?.takeIf { it.id == profile.id }
+        val available = (remote.orEmpty() + store.manual(profile)).distinct()
+        val names = (available + listOfNotNull(active?.model)).distinct()
+        names.forEachIndexed { i, name ->
+            val chosen = active?.model == name
+            val missing = remote != null && name !in available
+            val row = ui.text(if (missing) "$name · 列表中不可用" else name).apply {
+                contentDescription = name
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(px(12), px(6), px(12), px(6))
+                if (!missing) setOnClickListener {
+                    store.select(profile.id, name)
+                    draw()
+                    picked(profile.copy(model = name))
+                }
+            }
+            rows.addView(row, ui.groupRow(row, i, names.size))
+            if (chosen) row.background = roundedFill(host,
+                if (android.graphics.Color.luminance(colors.surface) < 0.5f) 0xff284c76.toInt() else 0xffcfe3ff.toInt(), 10f)
+        }
+    }
+
+    private fun load() {
+        val request = ++generation
+        remote = null
+        fetched(emptyList())
+        refresh.isEnabled = false
+        status.text = "正在获取模型…"
+        draw()
+        view.postDelayed({
+            if (generation == request && !refresh.isEnabled) {
+                generation++
+                refresh.isEnabled = true
+                status.text = "获取超时，请刷新"
+            }
+        }, 25000L)
+        Thread {
+            val result = runCatching { AiModels.fetch(profile.baseUrl, profile.protocol, store.key(profile)) }
+            host.runOnUiThread {
+                if (generation != request || !view.isAttachedToWindow) return@runOnUiThread
+                refresh.isEnabled = true
+                remote = result.getOrNull()
+                fetched(remote.orEmpty())
+                status.text = when {
+                    remote == null -> "获取失败，请刷新"
+                    remote.isNullOrEmpty() -> "列表为空，请刷新"
+                    else -> ""
+                }
+                draw()
+            }
+        }.start()
     }
 }

@@ -15,7 +15,20 @@ class AiSettingsStore(context: Context) {
     private val legacy = context.getSharedPreferences("rexmee.ai01", Context.MODE_PRIVATE)
     private val vault = CredentialVault()
 
-    init { migrateAi01() }
+    init {
+        migrateAi01()
+        val obsolete = prefs.all.keys.filter { it.startsWith("models.") }
+        if (obsolete.isNotEmpty()) {
+            val array = JSONArray(prefs.getString("profiles", "[]") ?: "[]")
+            for (i in 0 until array.length()) {
+                val row = array.getJSONObject(i)
+                if (row.getString("id") != prefs.getString("active", "")) row.remove("model")
+            }
+            val edit = prefs.edit().putString("profiles", array.toString())
+            obsolete.forEach { edit.remove(it) }
+            check(edit.commit())
+        }
+    }
 
     @Synchronized private fun migrateAi01() {
         if (prefs.contains("profiles")) return
@@ -42,7 +55,7 @@ class AiSettingsStore(context: Context) {
         return (0 until array.length()).map { i ->
             val j = array.getJSONObject(i)
             AiPolicy.profile(j.getString("id"), j.getString("name"), AiApiProtocol.valueOf(j.getString("protocol")),
-                j.getString("baseUrl"), j.getString("model"))
+                j.getString("baseUrl"), j.optString("model", AiPolicy.DEFAULT_MODEL))
         }
     }
 
@@ -52,16 +65,26 @@ class AiSettingsStore(context: Context) {
             ?: throw IllegalStateException("请先添加 AI API 配置")
     }
 
-    @Synchronized fun selected(profile: AiProfile): List<String> {
-        val raw = prefs.getString("models.${profile.id}", null) ?: return listOf(profile.model)
-        val data = JSONArray(raw)
+    @Synchronized fun manual(profile: AiProfile): List<String> {
+        val data = JSONArray(prefs.getString("manual.${profile.id}", "[]") ?: "[]")
         return (0 until data.length()).map { data.getString(it) }
+    }
+
+    @Synchronized fun addManual(profile: AiProfile, raw: String) {
+        require(profiles().any { it.id == profile.id && it.baseUrl == profile.baseUrl })
+        val names = (manual(profile) + AiPolicy.model(raw)).distinct()
+        check(prefs.edit().putString("manual.${profile.id}", JSONArray(names).toString()).commit())
+    }
+
+    @Synchronized fun selected(profile: AiProfile): List<String> {
+        return (manual(profile) + listOfNotNull(runCatching { active() }.getOrNull()
+            ?.takeIf { it.id == profile.id }?.model)).distinct()
     }
 
     @Synchronized fun hasKey(profile: AiProfile): Boolean = !prefs.getString("key.${profile.id}", "").isNullOrBlank()
 
     @Synchronized fun key(profile: AiProfile): String {
-        require(profiles().any { it.id == profile.id }) { "AI 配置不存在" }
+        require(profiles().any { it.id == profile.id && it.baseUrl == profile.baseUrl && it.protocol == profile.protocol }) { "AI 配置不存在" }
         val encrypted = prefs.getString("key.${profile.id}", "") ?: ""
         require(encrypted.isNotBlank()) { "请先为 ${profile.name} 设置 API Key" }
         return try { AiPolicy.apiKey(vault.decrypt(encrypted)) }
@@ -82,16 +105,15 @@ class AiSettingsStore(context: Context) {
                 "更换域名或端口后请重新输入 API Key"
             }
         }
-        val choices = (models ?: (listOf(profile.model) + previous?.let { selected(it) }.orEmpty()))
-            .map { AiPolicy.model(it) }.distinct()
-        require(profile.model in choices) { "请先选择模型" }
+        val activate = id == null && items.isEmpty() && models == null
+        val activeId = if (activate) actualId else prefs.getString("active", "")
         val encrypted = if (newKey.isBlank()) null else vault.encrypt(AiPolicy.apiKey(newKey))
         val updated = if (id == null) items + profile else items.map { if (it.id == id) profile else it }
-        val array = JSONArray().apply { updated.forEach { put(toJson(it)) } }
+        val array = JSONArray().apply { updated.forEach { p -> put(toJson(p).apply { if (p.id != activeId) remove("model") }) } }
         val editor = prefs.edit().putString("profiles", array.toString())
-        editor.putString("models.$actualId", JSONArray(choices).toString())
+        editor.remove("models.$actualId")
         if (encrypted != null) editor.putString("key.$actualId", encrypted)
-        if (id == null && updated.size == 1) editor.putString("active", actualId)
+        if (activate) editor.putString("active", actualId)
         check(editor.commit()) { "AI 配置保存失败" }
         return profile
     }
@@ -100,9 +122,9 @@ class AiSettingsStore(context: Context) {
         val items = profiles()
         val item = items.first { it.id == id }
         val choice = model ?: item.model
-        require(choice in selected(item))
+        AiPolicy.model(choice)
         val active = AiPolicy.profile(id, item.name, item.protocol, item.baseUrl, choice)
-        val array = JSONArray().apply { items.forEach { put(toJson(if (it.id == id) active else it)) } }
+        val array = JSONArray().apply { items.forEach { put(if (it.id == id) toJson(active) else toJson(it).apply { remove("model") }) } }
         check(prefs.edit().putString("profiles", array.toString()).putString("active", id).commit()) { "切换失败" }
     }
 
@@ -116,7 +138,7 @@ class AiSettingsStore(context: Context) {
         require(before.any { it.id == id }) { "AI 配置不存在" }
         val remain = before.filterNot { it.id == id }
         val editor = prefs.edit().putString("profiles", JSONArray().apply { remain.forEach { put(toJson(it)) } }.toString())
-            .remove("models.$id").remove("key.$id")
+            .remove("manual.$id").remove("models.$id").remove("key.$id")
         if (prefs.getString("active", "") == id) editor.putString("active", "")
         check(editor.commit()) { "删除配置失败" }
     }

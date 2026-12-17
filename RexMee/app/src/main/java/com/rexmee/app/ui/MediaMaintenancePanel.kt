@@ -16,7 +16,6 @@ import com.rexmee.app.core.*
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.core.plugins.filenameAnalysisFailure
 import com.rexmee.app.storage.DiscoverySettingsStore
-import com.rexmee.app.storage.MediaMovieBindingStore
 import com.rexmee.app.storage.MediaMovieMatch
 
 /**
@@ -44,7 +43,7 @@ internal class MediaMaintenancePanel(
     private var manualMode = false
     private val posterRows = MovieCandidatePosterRows(activity, ui)
     private val discoverySettings = DiscoverySettingsStore(activity.applicationContext)
-    private val movieBindings = MediaMovieBindingStore(activity.applicationContext)
+    private var reviewed: Pair<ScannedCloudItem, MediaMovieMatch>? = null
     private var media: ScannedArea? = null
     private var selected: ScannedCloudItem? = null
     private var files = emptyList<ScannedCloudItem>()
@@ -56,7 +55,7 @@ internal class MediaMaintenancePanel(
     private val selection = ui.caption("未选择")
     private val planText = ui.caption("")
     private val writeFeedback = ui.caption("").apply { visibility = View.GONE }
-    private val identityText = ui.caption("未绑定 TMDB")
+    private val identityText = ui.caption("未确认 TMDB")
     private val searchMovie = ui.action("TMDB · 手动搜索") { searchIdentity() }
     private val manualToggle = ui.action("手动修正搜索关键词") {
         manualMode = !manualMode
@@ -233,15 +232,10 @@ internal class MediaMaintenancePanel(
         englishName.setText("")
         year.setText("")
         selection.text = "当前选择：" + file.path + "\nFID：" + file.fid
-        val existing = movieBindings.read(file)
-        manualMode = existing == null
+        reviewed = null
+        manualMode = true
         renderSearchMode()
         status.visibility = View.VISIBLE
-        if (existing != null) {
-            status.text = "已确认 TMDB #" + existing.tmdbId + "，无需重复搜索"
-            refresh()
-            return
-        }
         status.text = "Media Intelligence · 分析中"
         lookupBusy = true
         onBusyChanged(true)
@@ -272,7 +266,7 @@ internal class MediaMaintenancePanel(
     }
 
     private fun confirmed(): MediaMovieMatch? =
-        selected?.let { movieBindings.read(it) }
+        reviewed?.takeIf { it.first == selected }?.second
 
     private fun identityTitle(match: MediaMovieMatch): String =
         MediaScrapeNaming.safeTitle(match.originalTitle.ifBlank { match.title })
@@ -283,7 +277,7 @@ internal class MediaMaintenancePanel(
         val match = confirmed() ?: return "请先通过 TMDB 搜索并人工确认电影 ID"
         return try {
             QuarkMediaMaintainer.prepare(activity.applicationContext, area, file,
-                identityTitle(match), match.year)
+                identityTitle(match), match.year, MediaScrapeNaming.propose(file.name, identityTitle(match), match.year, match.tmdbId))
             null
         } catch (e: MediaMaintainBlocked) { e.reason }
         catch (e: IllegalArgumentException) { e.message ?: "命名验证失败" }
@@ -296,7 +290,7 @@ internal class MediaMaintenancePanel(
         val match = confirmed() ?: return null
         return try {
             QuarkMediaMaintainer.prepare(activity.applicationContext, area, file,
-                identityTitle(match), match.year)
+                identityTitle(match), match.year, MediaScrapeNaming.propose(file.name, identityTitle(match), match.year, match.tmdbId))
         } catch (_: Exception) { null }
     }
 
@@ -438,12 +432,13 @@ internal class MediaMaintenancePanel(
                 "\n原名：" + movie.originalTitle +
                 (if (hintYear > 0 && movie.year != hintYear.toString())
                     "\n警告：年份不一致" else "") +
-                "\n\n只保存本机 TMDB 绑定，不会执行 Create Folder、Move 或 Rename。")
+                "\n\n仅确认本次作品，不会执行 Create Folder、Move 或 Rename。")
             .setNegativeButton("取消", null)
-            .setPositiveButton("确认绑定") { _, _ ->
+            .setPositiveButton("确认确认") { _, _ ->
                 if (!selectionValid(file, ticket) || busy) return@setPositiveButton
                 status.text = try {
-                    movieBindings.save(file, movie)
+                    reviewed = file to MediaMovieMatch(movie.id, movie.title, movie.originalTitle,
+                        movie.year.toInt(), movie.originalTitle.ifBlank { movie.title }, "original")
                     "已确认 TMDB #" + movie.id + "，已生成整理目标预览"
                 } catch (_: Exception) { "本机 TMDB 身份保存失败，云端未修改" }
                 refresh()
@@ -472,7 +467,7 @@ internal class MediaMaintenancePanel(
             selected != null && a?.complete == true
         manualToggle.isEnabled = !disposed && !busy && !lookupBusy && selected != null
         identityText.text = if (match == null)
-            "未绑定 TMDB ID；片名／年份只用于搜索，不是云端修改授权。"
+            "未确认 TMDB ID；片名／年份只用于搜索，不是云端修改授权。"
         else "已确认 TMDB #" + match.tmdbId + " · " + match.title +
             " (" + match.year + ")，原名：" + match.originalTitle
         val p = proposal()

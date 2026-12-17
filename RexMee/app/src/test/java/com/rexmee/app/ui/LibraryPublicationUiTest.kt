@@ -172,17 +172,24 @@ class LibraryPublicationUiTest {
         assertEquals(draft, input.text.toString())
         input.requestFocusFromTouch()
         model().performClick()
-        assertTrue(labels().containsAll(listOf("选择模型", before.name, before.model, "当前")))
-        contents().first { it.contentDescription == "管理模型" }.performClick()
+        assertTrue(labels().containsAll(listOf("选择模型", before.name, before.model, "刷新")))
+        assertFalse(labels().contains("当前"))
+        dialog().dismiss()
+        root.tree().first { it.contentDescription == "AI 设置" }.performClick()
+        contents().first { it.contentDescription == "服务商，DeepSeek" }.performClick()
         fun control(desc: String) = root.tree().first { it.contentDescription == desc }
         fun clickText(label: String) = root.tree().filterIsInstance<TextView>()
             .first { it.isClickable && it.text.toString() == label }.performClick()
         control("DeepSeek，api.deepseek.com").performClick()
         assertTrue(root.tree().filterIsInstance<TextView>().map { it.text.toString() }
-            .containsAll(listOf("连接", "模型", "测试连接", "删除配置")))
+            .containsAll(listOf("连接", "模型", "刷新")))
+        assertFalse(root.tree().any { it is android.widget.Spinner })
+        val cancel = root.tree().filterIsInstance<TextView>().first { it.text.toString() == "取消" }
+        val save = root.tree().filterIsInstance<TextView>().first { it.text.toString() == "保存" }
+        assertEquals((activity.rexDp(8f)+0.5f).toInt(), (save.layoutParams as android.widget.LinearLayout.LayoutParams).leftMargin)
+        assertEquals(cancel.paddingLeft, save.paddingLeft)
         (control("名称") as EditText).setText("未保存")
-        clickText("获取模型")
-        assertTrue(root.tree().filterIsInstance<android.widget.CheckBox>().single().isChecked)
+        assertTrue(root.tree().none { it is android.widget.CheckBox })
         clickText("取消")
         assertEquals(before.name, settings.active().name)
         control("DeepSeek，api.deepseek.com").performClick()
@@ -195,11 +202,13 @@ class LibraryPublicationUiTest {
         control("添加服务商").performClick()
         assertTrue(labels().containsAll(listOf("OpenAI", "Anthropic", "自定义", "DeepSeek")))
         contents().first { it.contentDescription == "DeepSeek" }.performClick()
-        assertTrue((control("模型 ID") as EditText).text.isBlank())
-        (control("模型 ID") as EditText).setText("fixture-extra")
-        clickText("添加模型")
-        (control("模型 ID") as EditText).setText("fixture-model")
         clickText("保存")
+        val manual = control("输入模型名称") as EditText
+        for (value in listOf("fixture-extra", "fixture-model")) {
+            manual.setText(value)
+            control("添加模型").performClick()
+        }
+        clickText("取消")
         val other = settings.profiles().single { it.id != before.id }
         assertEquals(before.id, settings.active().id)
         control("返回").performClick()
@@ -212,7 +221,6 @@ class LibraryPublicationUiTest {
         val option = contents().first { it.contentDescription == "fixture-model" }
         assertTrue((option.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin > 0)
         option.performClick()
-        (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(other.id, settings.active().id)
         assertEquals("fixture-model", settings.active().model)
@@ -1015,7 +1023,7 @@ class LibraryPublicationUiTest {
             val row = JSONObject(pub.getString("published:film", null)!!)
             assertEquals("MEDIA_PUBLISHED_VERIFIED", row.getString("state"))
             assertFalse(row.has("revokedAt"))
-            assertNotNull(LibraryMovieBindingStore(ctx).read(source))
+            assertNull(LibraryMovieBindingStore(ctx).read(source))
         }
     }
 

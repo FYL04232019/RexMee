@@ -224,12 +224,9 @@ internal fun identifiedPreview(ctx: Context, area: ScannedArea, source: ScannedC
     val details = MetadataCapabilityHost.movieDetail(id,token)
     require(details.id == id && details.year in 1900..2099)
     val original = details.originalTitle.ifBlank { details.title }
-    val saved = com.rexmee.app.storage.MediaMovieBindingStore(ctx).read(source)?.takeIf {
-        it.tmdbId == id && it.year == details.year && !it.namingLocale.startsWith("alt-")
-    }
     val existing = MovieOwnership.existingTitle(area,source,id,details.year)
-    val title = MediaScrapeNaming.safeTitle(saved?.namingTitle ?: existing ?: original)
-    val locale = saved?.namingLocale ?: if (existing != null) "zh-CN" else "original"
+    val title = MediaScrapeNaming.safeTitle(existing ?: original)
+    val locale = if (existing != null) "zh-CN" else "original"
     return MediaAutoPreview(listOf(MediaAutoItem(source,title,details.year,id,null,original,
         selectedLocale=locale, scrape=details)),emptyList(),1,false)
 }
