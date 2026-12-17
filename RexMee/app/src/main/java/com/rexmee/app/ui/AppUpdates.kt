@@ -113,7 +113,7 @@ internal class AppUpdates(
                 post(id) {
                     if (release == null) {
                         if (manual) display(RexMeeAlertBuilder(host).setTitle("检查更新")
-                            .setMessage("暂无更高的正式版本").setPositiveButton("确定", null).create())
+                            .setMessage("暂无更高的正式版本").create())
                     } else if (manual || prefs.getString("later", null) != release.version) {
                         offer(release)
                     }

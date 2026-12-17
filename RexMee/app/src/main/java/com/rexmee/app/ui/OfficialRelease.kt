@@ -44,7 +44,6 @@ internal object OfficialFeed {
         val file = apk.getString("name")
         require(file.matches(Regex("""[A-Za-z0-9_-][A-Za-z0-9._-]*\.apk""")))
         val url = "https://github.com/$repo/releases/download/$name/$file"
-        require(apk.getString("browser_download_url") == url)
         val digest = apk.getString("digest")
         require(digest.matches(Regex("sha256:[a-f0-9]{64}")))
         val size = apk.getLong("size")

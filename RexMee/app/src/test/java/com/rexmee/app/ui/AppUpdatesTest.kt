@@ -35,8 +35,7 @@ class AppUpdatesTest {
           {"tag_name":"v1.0.0","draft":false,"prerelease":true},
           {"tag_name":"v0.7.122-beta","draft":false,"prerelease":false},
           {"tag_name":"v0.7.122","draft":false,"prerelease":false,"assets":[
-            {"name":"RexMee.apk","size":3,"digest":"sha256:$hash",
-             "browser_download_url":"https://github.com/FYL04232019/RexMee/releases/download/v0.7.122/RexMee.apk"}]},
+            {"name":"RexMee.apk","size":3,"digest":"sha256:$hash"}]},
           {"tag_name":"v0.7.99","draft":false,"prerelease":false}
         ]""")
         assertNull(OfficialFeed.latest("0.7.122-m6") { rows })

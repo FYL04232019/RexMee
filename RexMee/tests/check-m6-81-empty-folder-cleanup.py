@@ -42,7 +42,8 @@ assert "version.substringBefore('-')" in about
 assert '版本详情' in about and 'visibility = View.GONE' in about
 assert '完整版本：$version ($code)' in about and '更新渠道：GitHub' in about
 assert 'ui.action("检查更新")' in about
-assert 'github.com/FYL04232019/RexMee/releases' in about
+assert "appUpdates.checkForRelease(manual = true)" in about
+assert "Intent.ACTION_VIEW" not in about and "startActivity(" not in about
 assert 'RexMeeDialogs.showBottomReview(this, dialog, heading, detailsScroll, footer)' in about
 assert 'versionLine.setOnClickListener' in about and 'versionTapCount >= 5' in about
 assert 'Resources × Media' not in about
