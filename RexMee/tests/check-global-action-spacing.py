@@ -22,7 +22,7 @@ assert 'child.layoutParams = after' in spacing
 assert 'fun row(): LinearLayout = RexMeeActionRow(context)' in hub
 assert 'fun row(): LinearLayout = RexMeeActionRow(context)' in search
 assert 'val tools = RexMeeActionRow(activity)' in auth
-assert 'val footer = RexMeeActionRow(activity)' in auth
+assert 'val footer = flowActions(colors, retry)' in auth
 assert 'val row = RexMeeActionRow(this).apply' in main
 # These are the screenshot-proven sites; each inherits the shared policy.
 assert 'val header = RexMeeShadowHost(this).apply' in main

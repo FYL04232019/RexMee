@@ -54,15 +54,6 @@ internal class LibraryCarePanel(
         }
     }
 
-    // Keep indivisible pixels outside the controls, even at fractional display densities.
-    private fun equalRow(count: Int, inset: Int, gap: Int) = object : LinearLayout(activity) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val available = (MeasureSpec.getSize(widthMeasureSpec) - 2 * inset - gap).coerceAtLeast(0)
-            setPadding(inset, paddingTop, inset + available % count, paddingBottom)
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        }
-    }
-
     fun selectSource(file: ScannedCloudItem) {
         val scan = snapshot ?: return
         val area = if (file.area == "Library") scan.library else scan.media
@@ -106,28 +97,15 @@ internal class LibraryCarePanel(
                 strip.addView(it, ui.groupRow(it, state.ordinal, LibraryCareState.entries.size))
             }
         }
-        val footer = equalRow(2, 0, dp(8)).apply { setPadding(0, dp(18), 0, dp(4)) }
         val cancel = control("取消").apply {
-            setTextColor(colors.accent)
             setOnClickListener { if (!busy) dialog.dismiss() }
         }
-        val confirm = control("确认").apply {
-            background = roundedFill(activity, colors.accent, 14f)
-            setTextColor(colors.buttonText)
-        }
-        footer.addView(cancel, LinearLayout.LayoutParams(0, -2, 1f))
-        footer.addView(confirm, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        val confirm = control("确认")
+        val footer = flowActions(colors, confirm, cancel)
         fun render() {
             for ((state, button) in options) {
                 button.isSelected = choice == state
                 button.setTextColor(if (button.isSelected) colors.accent else colors.secondaryText)
-                val indicator = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setSize(dp(16), dp(16))
-                    if (button.isSelected) setColor(this@LibraryCarePanel.colors.accent)
-                    else setStroke(dp(1), this@LibraryCarePanel.colors.secondaryText)
-                }
-                button.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, indicator, null)
             }
             val warn = inherited.state != LibraryCareState.NORMAL
             hint.background = if (warn) roundedFill(activity, 0x28ffac20, 12f) else null

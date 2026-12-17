@@ -30,7 +30,7 @@ assert 'siteBrowserBusySink = loadingSink().also { it(true) }' in browser
 assert 'if (siteSearch || siteThread)' in browser
 assert 'closeBrowser()' in browser
 assert '25000L' in browser
-assert 'endSiteBrowserBusy()' in main.split('private fun closeBrowser()',1)[1].split('/** Native manual CAPTCHA',1)[0]
+assert 'endSiteBrowserBusy()' in main.split('private fun closeBrowser()',1)[1].split('/** Preflight is read-only',1)[0]
 assert 'private fun endSiteBrowserBusy()' in main
 assert 'private fun endSiteDetailBusy()' in main
 assert 'siteDetailBusySink = loadingSink().also { it(true) }' in main
@@ -44,7 +44,8 @@ assert 'if (result == null)' in main
 assert 'if (aiBusy && aiPartial.isBlank()) {' in main
 assert 'val spinner = inlineLoadingSpinner(this, palette)' in main
 assert 'if (!aiBusy && aiStatus.isNotBlank())' in main
-assert 'ui.action("停止生成 / 取消测试")' in main
+assert 'if (aiBusy) aiClient?.cancel()' in main
+assert 'ui.action(if (aiBusy) "停止" else "发送", true)' in main
 
 # TMDB candidate search and API test are local, animated, lifecycle-bound.
 assert 'private val searchSpinner = inlineLoadingSpinner(' in candidate

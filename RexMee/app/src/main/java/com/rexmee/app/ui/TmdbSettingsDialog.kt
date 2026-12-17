@@ -38,9 +38,15 @@ internal class TmdbSettingsDialog(
             .setTitle("TMDB 数据源")
             .setView(body)
             .create()
+        var index = 0
         fun action(label: String, run: () -> Unit) {
-            body.addView(ui.action(label) { dialog.dismiss(); run() },
-                LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(8) })
+            val row = ui.text(label, 15f).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                isFocusable = true
+                setOnClickListener { dialog.dismiss(); run() }
+            }
+            body.addView(row, HubWidgets(activity, colors).groupRow(row, index++, if (configured) 3 else 1))
         }
         action(if (configured) "修改读取令牌" else "配置读取令牌") { editToken() }
         if (configured) {

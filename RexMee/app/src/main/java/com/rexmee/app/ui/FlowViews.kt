@@ -52,11 +52,10 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int): LinearLayou
 }
 
 internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
-    val buttons = listOfNotNull(dialog.getButton(AlertDialog.BUTTON_NEGATIVE),
+    val buttons = listOfNotNull(dialog.getButton(AlertDialog.BUTTON_NEUTRAL), dialog.getButton(AlertDialog.BUTTON_NEGATIVE),
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)).filter { it.visibility != View.GONE }
     val original = buttons.firstOrNull()?.parent as? ViewGroup ?: return
-    if (original is FlowFooter || buttons.any { it.parent !== original } ||
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.visibility == View.VISIBLE) return
+    if (original is FlowFooter || buttons.any { it.parent !== original }) return
     val container = original.parent as? ViewGroup ?: return
     val index = container.indexOfChild(original)
     val footer = FlowFooter(original.context).apply { id = original.id }
@@ -65,7 +64,27 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
         val primary = button === dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         original.removeView(button)
         footer.addView(button, -2, -2)
-        button.apply {
+        button.paintFlowAction(palette, primary)
+    }
+    container.removeViewAt(index)
+    container.addView(footer, index, original.layoutParams.apply {
+        width = -1
+        height = -2
+    })
+}
+
+/** Own the painted bounds independently of the platform button bar and its spacer. */
+internal fun flowActions(palette: RexMeeColors, primary: android.widget.TextView,
+                         cancel: android.widget.TextView? = null): ViewGroup =
+    FlowFooter(primary.context).apply {
+        listOfNotNull(cancel, primary).forEach {
+            it.paintFlowAction(palette, it === primary)
+            addView(it, -2, -2)
+        }
+    }
+
+private fun android.widget.TextView.paintFlowAction(palette: RexMeeColors, primary: Boolean) {
+        apply {
             fun px(dp: Int) = context.rexDp(dp.toFloat()).roundToInt()
             setSingleLine(false)
             maxLines = Int.MAX_VALUE
@@ -91,15 +110,8 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
             minWidth = px(48)
             minimumWidth = minWidth
         }
-    }
-    container.removeViewAt(index)
-    container.addView(footer, index, original.layoutParams.apply {
-        width = -1
-        height = -2
-    })
 }
 
-/** Own the painted bounds independently of the platform button bar and its spacer. */
 private class FlowFooter(context: android.content.Context) : ViewGroup(context) {
     private val gap = context.rexDp(8f).roundToInt()
     private val side = context.rexDp(16f).roundToInt()

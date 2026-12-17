@@ -251,7 +251,7 @@ internal class OrganizeWorkbenchPanel(
         }
         RexMeeDialogs.showBottomReview(activity, dialog,
             flowHeading(activity, title, FlowTone.ACTIVE),
-            ScrollView(activity).apply { addView(step) }, stop)
+            ScrollView(activity).apply { addView(step) }, flowActions(colors, stop))
     }
 
     private fun showBatchProgress(phase: BatchPhase) {

@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 264
-        versionName = "0.7.115-m6-166-movie-naming"
+        versionCode = 265
+        versionName = "0.7.116-m6-167-chat-resources"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

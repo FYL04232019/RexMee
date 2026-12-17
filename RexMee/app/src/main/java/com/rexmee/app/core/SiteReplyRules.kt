@@ -52,11 +52,24 @@ data class SiteReplyRules(
         const message=form && form.querySelector(${literal(messageSelector)});
         const code=form && form.querySelector(${literal(captchaInputSelector)});
         const button=form && form.querySelector(${literal(submitButtonSelector)});
-        if (!form || !select || !message || !code || !button) return JSON.stringify({state:'FORM_MISSING'});
+        if (document.readyState !== 'complete') return JSON.stringify({state:'LOADING'});
+        if (document.querySelector('input[type=password]')) return JSON.stringify({state:'LOGIN'});
+        if (!form || !select || !message || !button || !form.isConnected ||
+            !select.options || !select.options.length || select.disabled || message.disabled ||
+            (!code && form.querySelector(${literal(captchaImageSelector)}))) return JSON.stringify({state:'FORM_MISSING'});
         const action=new URL(form.action,location.href);
         if (form.method.toLowerCase() !== 'post' || action.origin !== location.origin ||
             action.pathname !== ${literal(postPath(threadId))} || action.search || action.hash)
           return JSON.stringify({state:'FORM_CHANGED'});
+    """.trimIndent()
+
+    /** No option mutation, focus, event or submit during discovery. */
+    fun inspectFormJs(base: String, read: SiteReadRules, threadId: String): String = """
+        (function(){'use strict';
+          if (!(${guard(base,read,threadId)})) return JSON.stringify({state:'INVALID_PAGE'});
+          ${formCheck(threadId)}
+          return JSON.stringify({state:code?'CAPTCHA':'PLAIN'});
+        })();
     """.trimIndent()
 
     fun prefillJs(base: String, read: SiteReadRules, threadId: String, optionIndex: Int): String {
@@ -68,15 +81,15 @@ data class SiteReplyRules(
             const option=Array.from(select.options).find(o => o.value === ${literal(optionIndex.toString())});
             if (!option || option.textContent.trim() !== ${literal(quickReplies[optionIndex-1])})
               return JSON.stringify({state:'OPTION_CHANGED'});
+            if (option.disabled) return JSON.stringify({state:'OPTION_CHANGED'});
+            // This IS the user's choice. Never call it to discover site behavior.
+            // Let the website handle both AJAX and native form submissions.
+            let submitted=false;
+            form.addEventListener('submit',()=>{submitted=true;},{capture:true,once:true});
             select.value=option.value;
             select.dispatchEvent(new Event('change',{bubbles:true}));
-            if (!message.value.trim()) {
-              message.value=option.textContent.trim();
-              message.dispatchEvent(new Event('input',{bubbles:true}));
-            }
             form.scrollIntoView({block:'center',behavior:'auto'});
-            if (!code.value) code.focus(); else message.focus();
-            return JSON.stringify({state:'READY'});
+            return JSON.stringify({state:submitted?'SITE':message.value.trim()?'FILLED':'PENDING'});
           })();
         """.trimIndent()
     }
@@ -140,6 +153,7 @@ data class SiteReplyRules(
               return JSON.stringify({state:'OPTION_CHANGED'});
             if (select.value !== option.value || !message.value.trim())
               return JSON.stringify({state:'REPLY_NOT_READY'});
+            if (!code) return JSON.stringify({state:'FORM_CHANGED'});
             code.value=${literal(captchaAnswer)};
             code.dispatchEvent(new Event('input',{bubbles:true}));
             setTimeout(function(){

@@ -43,7 +43,7 @@ assert 'QuarkShareTransfer.save(' not in dialog + main
 assert 'QuarkShareTransfer.saveBatch(' not in main
 assert 'checkCurrent()\n            onSubmitting()' in provider
 # Both resource detail and the drive menu use the same official provider.
-assert 'directQuarkShareTransfer(copiedValue, transferButton, transferSpinner)' in main
+assert 'transferChoice(heading, description, copiedValue, ::directQuarkShareTransfer)' in main
 assert 'openQuarkShareTransfer(input.text.toString(), provider)' in main
 assert 'if (!entry.isAppCommand &&' in main
 sheet = (r/'app/src/main/java/com/rexmee/app/ui/RexMeeDialogs.kt').read_text()
