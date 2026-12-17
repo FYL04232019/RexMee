@@ -1,0 +1,195 @@
+package com.rexmee.app.ui
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
+import java.util.concurrent.Executors
+
+@Suppress("DEPRECATION")
+internal fun verifyUpdate(installed: PackageInfo, archive: PackageInfo, version: String) {
+    fun PackageInfo.code() = if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong()
+    fun PackageInfo.signers() = requireNotNull(if (Build.VERSION.SDK_INT >= 28)
+        signingInfo?.apkContentsSigners else signatures).toSet().also { require(it.isNotEmpty()) }
+    require(archive.packageName == installed.packageName &&
+        archive.versionName?.substringBefore('-') == version && archive.code() > installed.code() &&
+        archive.signers() == installed.signers())
+}
+
+internal class AppUpdates(
+    private val host: Activity,
+    private val lookup: (String) -> OfficialRelease? = { OfficialFeed.latest(it) },
+    private val worker: java.util.concurrent.Executor = serial,
+    private val allowed: () -> Boolean = { host.packageManager.canRequestPackageInstalls() },
+    private val download: (String, (java.io.InputStream) -> Unit) -> Unit = { url, read ->
+        OfficialFeed.request(url, read)
+    },
+    private val inspect: (File, String) -> Unit = { file, version ->
+        @Suppress("DEPRECATION")
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
+            else PackageManager.GET_SIGNATURES
+        val manager = host.packageManager
+        verifyUpdate(manager.getPackageInfo(host.packageName, flags),
+            requireNotNull(manager.getPackageArchiveInfo(file.path, flags)), version)
+    }
+) {
+    companion object {
+        private val serial = Executors.newSingleThreadExecutor()
+    }
+
+    private val prefs = host.getSharedPreferences("app_updates", Activity.MODE_PRIVATE)
+    private val folder = File(host.cacheDir, "app-updates")
+    private val pm = host.packageManager
+    private var started = false
+    private var dialog: AlertDialog? = null
+    @Volatile private var generation = 0
+
+    private fun display(next: AlertDialog) {
+        dialog?.dismiss()
+        dialog = next
+        next.show()
+    }
+
+    private fun cancel() {
+        generation++
+        dialog?.dismiss()
+        dialog = null
+    }
+
+    fun close() = cancel()
+
+    private fun busy(title: String) {
+        display(RexMeeAlertBuilder(host).setTitle(title).setMessage("请稍候…")
+            .setNegativeButton("取消") { _, _ -> cancel() }
+            .setOnCancelListener { cancel() }.create())
+    }
+
+    private fun failed(message: String, retry: () -> Unit) {
+        display(RexMeeAlertBuilder(host).setTitle("应用更新").setMessage(message)
+            .setNegativeButton("取消", null).setPositiveButton("重试") { _, _ -> retry() }.create())
+    }
+
+    private fun post(id: Int, block: () -> Unit) {
+        host.runOnUiThread {
+            if (generation == id && !host.isFinishing && !host.isDestroyed) block()
+        }
+    }
+
+    fun resume() {
+        // Android may kill the process while Settings is in front.
+        val hash = prefs.getString("pending", null)
+        if (hash != null) {
+            started = true
+            val version = prefs.getString("version", "")!!
+            prefs.edit().remove("pending").remove("version").apply()
+            val file = File(folder, "$hash.apk")
+            if (allowed()) {
+                prepare(version, hash, null)
+            } else {
+                failed("尚未允许 RexMee 安装应用") {
+                    if (file.exists()) prepare(version, hash, null) else checkForRelease(true)
+                }
+            }
+        } else if (!started) {
+            started = true
+            worker.execute { folder.listFiles()?.forEach { it.delete() } }
+            checkForRelease(false)
+        }
+    }
+
+    fun checkForRelease(manual: Boolean) {
+        val id = ++generation
+        if (manual) busy("检查更新")
+        worker.execute {
+            try {
+                val installed = pm.getPackageInfo(host.packageName, 0)
+                val release = lookup(installed.versionName ?: error("Missing version"))
+                post(id) {
+                    if (release == null) {
+                        if (manual) display(RexMeeAlertBuilder(host).setTitle("检查更新")
+                            .setMessage("暂无更高的正式版本").setPositiveButton("确定", null).create())
+                    } else if (manual || prefs.getString("later", null) != release.version) {
+                        offer(release)
+                    }
+                }
+            } catch (_: Exception) {
+                if (manual) post(id) { failed("无法获取正式版本或校验信息") { checkForRelease(true) } }
+            }
+        }
+    }
+
+    private fun offer(release: OfficialRelease) {
+        display(RexMeeAlertBuilder(host).setTitle("发现新版本 ${release.version}")
+            .setMessage(release.notes.ifBlank { "暂无更新说明" })
+            .setNegativeButton("稍后") { _, _ ->
+                prefs.edit().putString("later", release.version).apply()
+            }.setPositiveButton("更新") { _, _ ->
+                prepare(release.version, release.sha256, release)
+            }.create())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun prepare(version: String, hash: String, release: OfficialRelease?) {
+        val id = ++generation
+        busy(if (release == null) "验证安装包" else "下载 RexMee $version")
+        worker.execute {
+            val apk = File(folder, "$hash.apk")
+            val part = File(folder, "$hash.part")
+            var verifying = release == null
+            try {
+                if (id != generation) return@execute
+                if (release != null) {
+                    folder.mkdirs()
+                    var last = -1
+                    download(release.url) { input ->
+                        OfficialFeed.copy(input, part, release) { percent ->
+                            check(id == generation)
+                            if (last != percent) {
+                                last = percent
+                                post(id) { dialog?.setMessage("已下载 $percent%") }
+                            }
+                        }
+                    }
+                    check(part.renameTo(apk))
+                    verifying = true
+                    post(id) { dialog?.setMessage("正在验证安装包…") }
+                }
+                OfficialFeed.verifyDigest(apk, hash)
+                inspect(apk, version)
+                check(id == generation)
+                post(id) {
+                    dialog?.dismiss()
+                    try {
+                        if (!allowed()) {
+                            prefs.edit().putString("pending", hash).putString("version", version).apply()
+                            host.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.fromParts("package", host.packageName, null)))
+                        } else {
+                            val uri = FileProvider.getUriForFile(host, host.packageName + ".updates", apk)
+                            host.startActivity(Intent(Intent.ACTION_INSTALL_PACKAGE, uri)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        }
+                    } catch (_: Exception) {
+                        prefs.edit().remove("pending").remove("version").apply()
+                        failed("无法打开系统安装或授权页面") { prepare(version, hash, null) }
+                    }
+                }
+            } catch (_: Exception) {
+                apk.delete()
+                post(id) {
+                    failed(if (verifying) "安装包校验失败，已停止安装" else "下载失败，请检查网络或存储空间") {
+                        if (release == null) checkForRelease(true) else prepare(version, hash, release)
+                    }
+                }
+            } finally {
+                part.delete()
+            }
+        }
+    }
+}
