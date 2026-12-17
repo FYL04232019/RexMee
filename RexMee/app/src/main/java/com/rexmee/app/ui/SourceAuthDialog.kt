@@ -177,17 +177,14 @@ internal class SourceAuthDialog(private val activity: Activity) {
         content.addView(site, LinearLayout.LayoutParams(-1, 0, 1f))
 
         if (onContinue != null) {
-            val footer = RexMeeActionRow(activity).apply {
-                gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
-            }
             val retry = flatActionButton(activity, "完成并重试", colors.buttonText, colors.accent) {
                 CookieManager.getInstance().flush()
                 dialog.dismiss()
                 // Explicitly retry the original operation without assuming login succeeded.
                 if (!activity.isFinishing && !activity.isDestroyed) onContinue()
             }
-            footer.addView(retry, LinearLayout.LayoutParams(-2, dp(52)))
-            content.addView(footer, LinearLayout.LayoutParams(-1, dp(58)))
+            val footer = flowActions(colors, retry)
+            content.addView(footer, LinearLayout.LayoutParams(-1, -2))
         }
 
         fun updateControls() {

@@ -41,7 +41,7 @@ class LibraryPublicationUiTest {
         fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
         fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(px(n), View.MeasureSpec.EXACTLY)
         val widths = listOf("下一步", "确认执行").map { label ->
-            val sheet = RexMeeAlertBuilder(host, FlowTone.PREVIEW).setTitle("预览审核")
+            val sheet = RexMeeAlertBuilder(host, if (label == "下一步") null else FlowTone.PREVIEW).setTitle("预览审核")
                 .setNegativeButton("取消", null).setPositiveButton(label, null).show()
             val decor = requireNotNull(sheet.window).decorView
             repeat(3) {
@@ -130,6 +130,49 @@ class LibraryPublicationUiTest {
         checkResult(0, 0, "已是最新", FlowTone.DONE)
         checkResult(0, 1, "身份待核对 1 项", null)
         checkResult(2, 1, "可更新 2 项 · 身份待核对 1 项", null)
+    }
+
+    @Test fun chatUsesStoredProfileAndDock() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val settings = com.rexmee.app.storage.AiSettingsStore(activity)
+        val before = settings.active()
+        MainActivity::class.java.getDeclaredMethod("showTab", Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(activity, RexMeeDestinations.AI)
+        val texts = activity.window.decorView.tree().filterIsInstance<TextView>()
+        assertTrue(texts.any { it.text.toString() == "想聊点什么？" })
+        val send = texts.first { it.text.toString() == "发送" }
+        val input = (send.parent as View).tree().filterIsInstance<EditText>().single()
+        assertFalse(send.isEnabled)
+        input.setText("hello")
+        assertTrue(send.isEnabled)
+        input.setText("  ")
+        assertFalse(send.isEnabled)
+        texts.first { it.text.toString() == before.model && it.isClickable }.performClick()
+        assertTrue("新建 API 配置" in labels())
+        contents().first { it.isClickable && it.contentDescription?.startsWith(before.name + "，") == true }.performClick()
+        assertTrue(labels().containsAll(listOf("编辑配置","测试连接","删除配置")))
+        assertEquals(before.id, settings.active().id)
+        dialog()?.dismiss()
+    }
+
+    @Test fun resourceChoiceKeepsPayloadUntilExplicitTap() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val selected = mutableListOf<String>()
+        val values = listOf("https://pan.quark.cn/s/abcdef123456", "https://pan.quark.cn/s/111122223333")
+            .mapIndexed { i, link -> SharePayloadValidator.withQuarkPasscode(link, "Abc$i") }
+        val rows = values.mapIndexed { i, value ->
+            activity.transferChoice("原始标题$i", "完整说明\n$value", value) { selected.add(it) }
+        }
+        fun open() = RexMeeDialogs.actions(activity, "选择转存资源", rows)
+        open()
+        dialog()?.dismiss()
+        assertTrue(selected.isEmpty())
+        for (i in listOf(1, 0)) {
+            open()
+            contents().first { it.isClickable && it.contentDescription?.contains(values[i]) == true }.performClick()
+            assertEquals(values[i], selected.last())
+        }
+        assertEquals(values.reversed(), selected)
     }
 
     @Test fun settingsAndPluginMenusUseRealRows() {

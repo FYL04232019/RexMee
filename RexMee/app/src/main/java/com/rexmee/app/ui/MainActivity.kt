@@ -188,6 +188,7 @@ class MainActivity : Activity() {
     private var gestureStartX = 0f
     private var gestureStartY = 0f
     private lateinit var aiSettings: AiSettingsStore
+    private lateinit var chatDock: LinearLayout
     private lateinit var homeScroll: ScrollView
     private lateinit var scrollStartSpacer: View
     private lateinit var scrollEndSpacer: View
@@ -419,7 +420,12 @@ class MainActivity : Activity() {
         when {
             ::floatingSearch.isInitialized && floatingSearch.dismissOneLayer() -> Unit
             drawerVisible -> closeDrawer()
-            webView != null -> { closeBrowser(); siteStatus = "后台操作已取消"; showTab(activeTab) }
+            webView != null -> {
+                closeBrowser()
+                siteStatus = "后台操作已取消"
+                siteItems.find { it.hit.id == siteDetailId }?.let { showResourceDetail(it) } ?: showTab(activeTab)
+                notice(siteStatus)
+            }
             showingSourcePluginManagement -> showTab(RexMeeDestinations.SOURCES)
             activeTab == RexMeeDestinations.ORGANIZE && organizeRunning() ->
                 Toast.makeText(this, "扫描或整理操作尚未结束，不能退出当前页面",
@@ -576,6 +582,21 @@ class MainActivity : Activity() {
             topMargin = dp(10)
         })
         home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
+        chatDock = column()
+        searchBackdropLayer.addView(chatDock, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            bottomMargin = dp(76)
+            leftMargin = dp(14)
+            rightMargin = dp(14)
+        })
+        chatDock.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val params = homeScroll.layoutParams as FrameLayout.LayoutParams
+            val extra = if (chatDock.childCount == 0) 0 else chatDock.height +
+                ((chatDock.layoutParams as FrameLayout.LayoutParams).bottomMargin - dp(76)).coerceAtLeast(0)
+            if (params.bottomMargin != extra) {
+                params.bottomMargin = extra
+                homeScroll.layoutParams = params
+            }
+        }
         // Floating Quark-like action panel. Bottom destinations are hidden only
         // while circles are selected; no cloud mutation is initiated by selection.
         organizeSelectionDock = LinearLayout(this).apply {
@@ -673,6 +694,13 @@ class MainActivity : Activity() {
                     bottomParams.bottomMargin = bars.bottom
                     tabs.layoutParams = bottomParams
                 }
+                val dockParams = chatDock.layoutParams as FrameLayout.LayoutParams
+                val dockMargin = maxOf(dp(76) + bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
+                if (dockParams.bottomMargin != dockMargin) {
+                    dockParams.bottomMargin = dockMargin
+                    chatDock.layoutParams = dockParams
+                }
+                browser.setPadding(0, bars.top, 0, bars.bottom)
                 val startParams = scrollStartSpacer.layoutParams as LinearLayout.LayoutParams
                 val startHeight = dp(82) + bars.top
                 if (startParams.height != startHeight) {
@@ -1133,15 +1161,11 @@ class MainActivity : Activity() {
                 addView(details)
             })
         }
-        val footer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, 0)
-            addView(ui.action("检查更新") {
-                dialog.dismiss()
-                startActivity(Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://github.com/FYL04232019/RexMee/releases")))
-            }, LinearLayout.LayoutParams(-1, -2))
-        }
+        val footer = flowActions(palette, ui.action("检查更新") {
+            dialog.dismiss()
+            startActivity(Intent(Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://github.com/FYL04232019/RexMee/releases")))
+        })
         versionLine.setOnClickListener {
             val now = android.os.SystemClock.elapsedRealtime()
             versionTapCount = if (now - lastVersionTapAt <= 2000) versionTapCount + 1 else 1
@@ -1284,6 +1308,7 @@ class MainActivity : Activity() {
         drawNavigation()
         setMainToolbar(index)
         content.removeAllViews()
+        chatDock.removeAllViews()
         if (switched) homeScroll.scrollTo(0, 0)
         when (index) {
             RexMeeDestinations.SOURCES -> showSourceHome()
@@ -2385,25 +2410,22 @@ class MainActivity : Activity() {
 
     // Block duplicate direct submissions while the current operation is active.
     private var directQuarkTransferBusy = false
-    private fun directQuarkShareTransfer(raw: String, button: Button, spinner: ProgressBar) {
-        // Repeated taps do nothing while a transfer is active: no textual
-        // progress toast or blocking dialog. The button carries the spinner.
+
+    internal fun transferChoice(title: String, description: String, payload: String,
+                                preview: (String) -> Unit) =
+        RexMeeDialogs.Action(title, description) { preview(payload) }
+
+    private fun directQuarkShareTransfer(raw: String) {
         if (directQuarkTransferBusy) return
         val provider = beginQuarkTransfer() ?: return
         directQuarkTransferBusy = true
-        button.text = ""
-        button.contentDescription = "转存中"
-        button.isEnabled = false
-        spinner.visibility = View.VISIBLE
+        val busy = loadingSink()
+        busy(true)
         QuarkDirectTransfer(this, palette, provider).start(raw) {
             directQuarkTransferBusy = false
-            spinner.visibility = View.GONE
-            button.text = "转存"
-            button.contentDescription = "转存"
-            button.isEnabled = true
+            busy(false)
         }
     }
-
     private fun beginQuarkTransfer(): QuarkTransferProvider? = try {
         QuarkTransferProvider.begin(capabilityDispatcher)
     } catch (error: HostDispatchException) {
@@ -2878,10 +2900,8 @@ class MainActivity : Activity() {
             if (siteThread) threadReadRules?.threadId(threadBase, raw) else null
         val requestedThreadId = currentThreadId(url)
         var pendingQuickReply = quickReplyChoice
-        var autoReturnOnLinks = quickReplyChoice != null
-        var pollingActive = false
+        var siteFormVisible = false
         var replySubmitted = false
-        var reloadCount = 0
         var formSearchAttempted = false
         var promptedForLogin = false
         val interruptedUrl = url
@@ -2891,8 +2911,6 @@ class MainActivity : Activity() {
         home.visibility = View.VISIBLE
         browser.visibility = View.VISIBLE
         browser.removeAllViews()
-        var threadStatus: TextView? = null
-        var threadCopy: Button? = null
         val view = WebView(this)
         webView = view
         view.settings.apply {
@@ -2917,72 +2935,80 @@ class MainActivity : Activity() {
                 if (!isFinishing && !isDestroyed && activeSearchPluginId == interruptedSourceId) {
                     siteStatus = "认证步骤结束，重新执行原操作…"
                     openBrowser(interruptedUrl, siteSearch = siteSearch, siteThread = siteThread,
-                        quickReplyChoice = quickReplyChoice)
+                        quickReplyChoice = null)
                 }
             }
         }
-        fun updateThreadAndReturnIfReady(onChecked: (SiteThreadState) -> Unit = {}) {
-            if (!siteThread || webView !== view || request != siteRequest) return
-            if (currentThreadId(view.url) != requestedThreadId) return
-            // A POST submission never authorizes reading the previous DOM.
-            // Wait until the monitor explicitly issues a new GET of the thread.
-            if (replySubmitted && reloadCount == 0) return
-            inspectSiteThread(view, request, threadStatus, threadCopy, false) { checked ->
-                if (webView !== view || request != siteRequest) return@inspectSiteThread
-                onChecked(checked)
-                // After a submitted reply, first reload the GET thread: POST/old
-                // DOM must never be interpreted as a verified unlock.
-                if (autoReturnOnLinks && webView === view && request == siteRequest &&
-                    checked.state in setOf("LINK_AVAILABLE", "NO_LINK_VISIBLE") &&
-                    (!replySubmitted || reloadCount > 0)) {
-                    autoReturnOnLinks = false
-                    closeBrowser()
-                    showTab(RexMeeDestinations.SEARCH)
-                    siteItems.find { it.hit.id == requestedThreadId }?.let { showResourceDetail(it) }
+        fun finishThread(reason: String, refresh: Boolean = false) {
+            if (webView !== view || request != siteRequest) return
+            closeBrowser()
+            if (activeTab == RexMeeDestinations.SEARCH && activeSearchPluginId == interruptedSourceId) {
+                siteItems.find { it.hit.id == requestedThreadId }?.let {
+                    if (refresh) siteChecked.remove(checkedKey(it.hit.id))
+                    showResourceDetail(it)
                 }
             }
+            if (reason.isNotBlank()) notice(reason)
         }
-        // After the user explicitly submits their reply, ask the actual site for the
-        // newly visible first post. Do not infer success from pressing the button.
-        fun beginReplyMonitor() {
-            if (pollingActive) return
-            pollingActive = true
-            val handler = Handler(Looper.getMainLooper())
-            val pulse = object : Runnable {
-                override fun run() {
-                    if (!autoReturnOnLinks || webView !== view || request != siteRequest ||
-                        isFinishing || isDestroyed) return
-                    if (currentThreadId(view.url) == requestedThreadId) {
-                        if (replySubmitted && reloadCount < 3) {
-                            reloadCount++
-                            // Only a fresh GET of the exact original thread can
-                            // verify that the reply restriction has disappeared.
-                            handler.postDelayed({
-                                if (autoReturnOnLinks && webView === view && request == siteRequest &&
-                                    currentThreadId(view.url) == requestedThreadId &&
-                                    requestedThreadId != null && threadReadRules != null)
-                                    view.loadUrl(threadReadRules.threadUrl(threadBase, requestedThreadId))
-                            }, 1300L)
-                        }
-                    } else if (replySubmitted && reloadCount < 3) {
-                        // The site may remain on its POST route after CAPTCHA or
-                        // submission. Reopen the original GET thread; never replay POST.
-                        reloadCount++
-                        handler.postDelayed({
-                            if (autoReturnOnLinks && webView === view && request == siteRequest &&
-                                requestedThreadId != null && threadReadRules != null)
-                                view.loadUrl(threadReadRules.threadUrl(threadBase, requestedThreadId))
-                        }, 1300L)
-                    }
-                    if (reloadCount < 3 || !replySubmitted) handler.postDelayed(this, 4300L)
-                    else if (autoReturnOnLinks) {
-                        threadStatus?.text = "原帖尚未确认解锁；若仍提示回复，请检查验证码和回帖状态后重新验证。"
+        fun stateOf(encoded: String?): String = runCatching {
+            JSONObject(JSONTokener(encoded ?: "").nextValue() as String).getString("state")
+        }.getOrDefault("ERROR")
+
+        val guidance = TextView(this)
+        fun presentForm(id: String, choice: Int, read: SiteReadRules, reply: SiteReplyRules) {
+            view.evaluateJavascript(reply.inspectFormJs(threadBase, read, id)) inspect@{ raw ->
+                if (webView !== view || request != siteRequest || currentThreadId(view.url) != id) return@inspect
+                val check = stateOf(raw)
+                if (check != "CAPTCHA" && check != "PLAIN") {
+                    finishThread(if (check == "LOGIN") "请登录后重新选择回复" else "原帖表单尚未就绪，请重新检查")
+                    return@inspect
+                }
+                if (replyPluginRules() != reply || activeSearchPluginId != interruptedSourceId ||
+                    runCatching { beginAuthorizedSiteAction(interruptedSourceId, SitePluginAction.REPLY) }.isFailure) {
+                    finishThread("站点授权已变化，请重新检查")
+                    return@inspect
+                }
+                siteFormVisible = true
+                endSiteBrowserBusy()
+                browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                browser.setBackgroundColor(palette.surface)
+                browser.bringToFront()
+                guidance.setTextColor(palette.text)
+                guidance.setPadding(dp(16), dp(28), dp(16), dp(8))
+                guidance.text = "等待网站响应，请勿重复提交"
+                browser.addView(guidance, 0, LinearLayout.LayoutParams(-1, -2))
+                val ui = HubWidgets(this, palette)
+                browser.addView(flowActions(palette,
+                    ui.action("返回并重新检查") { finishThread("", true) },
+                    ui.action("取消") { finishThread("已退出，未自动补发") }))
+                view.evaluateJavascript(reply.prefillJs(threadBase, read, id, choice)) selected@{ result ->
+                    if (webView !== view || request != siteRequest || replySubmitted) return@selected
+                    val captcha = if (check == "CAPTCHA") "请按网站要求手动完成验证码。" else ""
+                    guidance.text = captcha + when (stateOf(result)) {
+                        "SITE" -> "网站已发起回复，请勿重复提交。"
+                        "FILLED" -> "如网站仅预填，请在原帖确认提交。"
+                        "PENDING" -> "请等待网站处理，勿重复提交。"
+                        else -> { finishThread("无法确认网站响应，请重新检查"); return@selected }
                     }
                 }
             }
-            handler.postDelayed(pulse, 3500L)
         }
+        val replyPath = if (siteThread && requestedThreadId != null)
+            threadReplyRules?.postPath(requestedThreadId) else null
         view.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(web: WebView, req: WebResourceRequest): android.webkit.WebResourceResponse? {
+                // Observe the real website POST, including AJAX. Never read its body or replay it.
+                if (replyPath != null && req.method == "POST" && req.url.path == replyPath &&
+                    req.url.scheme == "https" && req.url.host == android.net.Uri.parse(threadBase).host) {
+                    web.post {
+                        if (webView === web && siteFormVisible && request == siteRequest) {
+                            replySubmitted = true
+                            guidance.text = "网站已发起回复，请等待结果并按网站要求完成验证，勿重复提交。"
+                        }
+                    }
+                }
+                return null
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
                 val uri = request.url
@@ -3058,47 +3084,25 @@ class MainActivity : Activity() {
                         }, 750L)
                     } else if (form == null) extractSiteResults(view, request)
                 }
-                if (siteThread && currentThreadId(url) == null) {
-                    threadStatus?.text = "未处于原帖。请按网站要求登录/验证后返回原帖。"
+                if (!siteThread || webView !== view || request != siteRequest) return
+                if (siteFormVisible) {
+                    if (replySubmitted && currentThreadId(url) == requestedThreadId)
+                        finishThread("", true)
+                    return
                 }
-                if (siteThread && currentThreadId(url) != null &&
-                    currentThreadId(url) == requestedThreadId) {
-                    updateThreadAndReturnIfReady { checked ->
-                        // The site-owned reply form is available ONLY when the
-                        // reply-only precheck confirms an active restriction.
-                        if (checked.state == "REPLY_REQUIRED") {
-                            val choice = pendingQuickReply
-                            if (choice != null) {
-                                pendingQuickReply = null
-                                if (threadReadRules != null && threadReplyRules != null &&
-                                    requestedThreadId != null) {
-                                    val script = threadReplyRules.prefillJs(
-                                        threadBase, threadReadRules, requestedThreadId, choice)
-                                    view.evaluateJavascript(script) { encoded ->
-                                        if (webView !== view || request != siteRequest) return@evaluateJavascript
-                                        val state = try {
-                                            val jsonText = JSONTokener(encoded).nextValue() as String
-                                            JSONObject(jsonText).optString("state")
-                                        } catch (_: Exception) { "ERROR" }
-                                        if (state == "READY") {
-                                            threadStatus?.text = "快捷回复已预填。请填写验证码并确认提交。"
-                                            showSiteReplyDialog(view, request, requestedThreadId, choice,
-                                                threadBase, threadReadRules, threadReplyRules) {
-                                                replySubmitted = true
-                                                reloadCount = 0
-                                                threadStatus?.text = "回复已提交给网站，等待重新打开原帖验证解锁。"
-                                                beginReplyMonitor()
-                                            }
-                                        } else {
-                                            threadStatus?.text = "网站快捷回复未就绪（$state），请在原帖内手动回复。"
-                                        }
-                                    }
-                                }
-                            }
-                        } else if (checked.state == "UNRECOGNIZED") {
-                            threadStatus?.text = "无法确认回复限制，已停止提取。请重新打开原帖检查。"
-                        }
-                    }
+                if (requestedThreadId == null || currentThreadId(url) != requestedThreadId) {
+                    finishThread("未进入原帖，请登录后重新检查")
+                    return
+                }
+                inspectSiteThread(view, request, null, null, false) checkedResult@{ checked ->
+                    if (webView !== view || request != siteRequest || siteFormVisible) return@checkedResult
+                    if (checked.state == "REPLY_REQUIRED") {
+                        val choice = pendingQuickReply
+                        if (choice != null && threadReadRules != null && threadReplyRules != null) {
+                            pendingQuickReply = null
+                            presentForm(requestedThreadId, choice, threadReadRules, threadReplyRules)
+                        } else finishThread("请重新选择快捷回复")
+                    } else finishThread(checked.status)
                 }
             }
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -3106,10 +3110,11 @@ class MainActivity : Activity() {
                     val message = if (browserTicket != null && sitePluginRuntime.isCurrent(browserTicket))
                         sitePluginRuntime.failed(browserTicket, SitePluginFailure.NETWORK)
                     else "网页加载失败：${error.description}"
-                    closeBrowser()
-                    if (activeTab == RexMeeDestinations.SEARCH)
-                        showTab(RexMeeDestinations.SEARCH)
-                    notice(message)
+                    if (siteThread) finishThread(message) else {
+                        closeBrowser()
+                        if (activeTab == RexMeeDestinations.SEARCH) showTab(RexMeeDestinations.SEARCH)
+                        notice(message)
+                    }
                 }
             }
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
@@ -3118,15 +3123,24 @@ class MainActivity : Activity() {
                     val message = if (browserTicket != null && sitePluginRuntime.isCurrent(browserTicket))
                         sitePluginRuntime.failed(browserTicket, SitePluginFailure.TLS)
                     else "网站 HTTPS 证书校验失败，已阻止加载"
-                    closeBrowser()
-                    if (activeTab == RexMeeDestinations.SEARCH)
-                        showTab(RexMeeDestinations.SEARCH)
-                    notice(message)
+                    if (siteThread) finishThread(message) else {
+                        closeBrowser()
+                        if (activeTab == RexMeeDestinations.SEARCH) showTab(RexMeeDestinations.SEARCH)
+                        notice(message)
+                    }
                 }
             }
         }
         view.setDownloadListener { _, _, _, _, _ ->
             notice("后台站点适配器不下载文件；请使用 RexMee 原生授权操作")
+        }
+        if (siteThread) {
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!siteFormVisible) finishThread("原帖检查超时，请重新检查")
+            }, 25000L)
+            Handler(Looper.getMainLooper()).postDelayed({
+                finishThread("网站操作超时，请核实原帖，勿重复提交")
+            }, 180000L)
         }
         browser.addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
         view.loadUrl(url)
@@ -3159,103 +3173,13 @@ class MainActivity : Activity() {
         if (::browser.isInitialized) {
             browser.removeAllViews()
             browser.visibility = View.GONE
+            browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            (browser.parent as? ViewGroup)?.let { parent ->
+                parent.removeView(browser)
+                parent.addView(browser, 0)
+            }
         }
         if (::home.isInitialized) home.visibility = View.VISIBLE
-    }
-
-    /** Native manual CAPTCHA dialog. The image is snapshotted from the same
-     * logged-in WebView; only the user's explicit confirmation triggers one
-     * normal website form submit. No CAPTCHA solving or cookie extraction.
-     */
-    private fun showSiteReplyDialog(
-        view: WebView, request: Int, threadId: String, selectedOption: Int,
-        base: String, read: SiteReadRules, reply: SiteReplyRules, onSubmitted: () -> Unit
-    ) {
-        if (webView !== view || request != siteRequest || read.threadId(base, view.url) != threadId) return
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), dp(5))
-        }
-        layout.addView(muted("即将回复：${reply.quickReplies[selectedOption - 1]}"))
-        layout.addView(muted("请输入网站验证码。只有点击下方「提交回复」才会真正回帖。"))
-        val image = ImageView(this).apply {
-            adjustViewBounds = true
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            minimumHeight = dp(86)
-        }
-        layout.addView(image, LinearLayout.LayoutParams(-1, dp(110)))
-        val imageState = muted("正在读取当前帖子验证码图片…")
-        layout.addView(imageState)
-        val input = flatTextInput(this, palette).apply {
-            hint = "输入图片上的验证码"
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        }
-        layout.addView(input)
-        fun capture() {
-            if (webView !== view || request != siteRequest || read.threadId(base, view.url) != threadId) return
-            view.evaluateJavascript(reply.captchaSnapshotJs(base, read, threadId)) { encoded ->
-                if (webView !== view || request != siteRequest || isFinishing || isDestroyed) return@evaluateJavascript
-                try {
-                    val json = JSONObject(JSONTokener(encoded).nextValue() as String)
-                    if (json.optString("state") != "READY") throw IllegalStateException("验证码图片未准备好")
-                    val raw = json.getString("png")
-                    require(raw.startsWith("data:image/png;base64,") && raw.length < 300000)
-                    val bytes = Base64.decode(raw.substringAfter(','), Base64.DEFAULT)
-                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                        ?: throw IllegalStateException("验证码图片不可读")
-                    image.setImageBitmap(bitmap)
-                    imageState.text = "看不清可点击刷新验证码"
-                } catch (_: Exception) {
-                    imageState.text = "图片读取失败，请刷新重试；无法读取时不提交回复。"
-                }
-            }
-        }
-        layout.addView(button("刷新验证码图片") {
-            if (webView !== view || request != siteRequest || read.threadId(base, view.url) != threadId) return@button
-            imageState.text = "正在刷新验证码…"
-            view.evaluateJavascript(reply.captchaRefreshJs(base, read, threadId)) {
-                Handler(Looper.getMainLooper()).postDelayed({ capture() }, 900L)
-            }
-        })
-        val dialog = RexMeeAlertBuilder(this)
-            .setTitle("帖子 #$threadId · 验证码回帖")
-            .setView(layout)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("提交回复", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (webView !== view || request != siteRequest ||
-                    read.threadId(base, view.url) != threadId) {
-                    notice("网页已切换，请重新打开原帖")
-                    dialog.dismiss()
-                    return@setOnClickListener
-                }
-                val answer = input.text.toString().trim()
-                val script = try { reply.submitJs(base, read, threadId, selectedOption, answer) }
-                    catch (e: Exception) { input.error = e.message ?: "请填写验证码"; return@setOnClickListener }
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
-                // The user explicitly tapped submit. Recheck the live form and
-                // ask the site's own handlers to send it just once.
-                view.evaluateJavascript(script) { encoded ->
-                    if (webView !== view || request != siteRequest) return@evaluateJavascript
-                    val state = try {
-                        JSONObject(JSONTokener(encoded).nextValue() as String).optString("state")
-                    } catch (_: Exception) { "ERROR" }
-                    if (state == "SUBMIT_REQUESTED") {
-                        dialog.dismiss()
-                        onSubmitted()
-                    } else {
-                        input.error = "网站拒绝提交前检查（$state），请检查验证码或重试"
-                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
-                    }
-                }
-            }
-        }
-        dialog.show()
-        capture()
     }
 
     /** Preflight is read-only; only CLEAR may enter any resource extractor. */
@@ -3433,7 +3357,7 @@ class MainActivity : Activity() {
             statusView?.text = "资源状态：${checked.status}"
             copyButton?.isEnabled = hasShare
             onChecked?.invoke(checked)
-            if (!interactive && webView === view &&
+            if (!interactive && onChecked == null && webView === view &&
                 activeTab == RexMeeDestinations.SEARCH && siteDetailId == threadId) {
                 siteItems.find { it.hit.id == threadId }?.let { showResourceDetail(it) }
             }
@@ -3538,7 +3462,11 @@ class MainActivity : Activity() {
         stopSiteDetailCheck()
         val generation = ++siteDetailGeneration
         siteActiveDetailScanId = id
-        val plugin = sitePluginStore.registry().find(activeSearchPluginId) ?: return
+        fun unavailable() {
+            siteChecked[checkedKey(id)] = SiteThreadState("来源不可用，请检查插件", emptyList(), emptyList(), "CHECK_FAILED")
+            stopSiteDetailCheck()
+        }
+        val plugin = sitePluginStore.registry().find(activeSearchPluginId) ?: return unavailable()
         val ticket = try { beginAuthorizedSiteAction(plugin.id, SitePluginAction.THREAD) }
             catch (e: IllegalArgumentException) {
                 siteChecked[checkedKey(id)] = SiteThreadState(
@@ -3546,7 +3474,7 @@ class MainActivity : Activity() {
                 stopSiteDetailCheck()
                 return
             }
-        val rules = readPluginRules(plugin.id) ?: return
+        val rules = readPluginRules(plugin.id) ?: return unavailable()
         val target = rules.threadUrl(plugin.baseUrl, id)
         val originHost = SitePluginSpec.validHttps(plugin.baseUrl).host
         val scanner = WebView(this).apply {
@@ -3631,8 +3559,12 @@ class MainActivity : Activity() {
 
     private fun finishSiteDetailCheck(generation: Int, id: String, result: SiteThreadState?,
         ticket: SitePluginTicket, failure: SitePluginFailure? = null) {
-        if (siteDetailGeneration != generation || siteActiveDetailScanId != id ||
-            !sitePluginRuntime.isCurrent(ticket)) return
+        if (siteDetailGeneration != generation || siteActiveDetailScanId != id) return
+        if (!sitePluginRuntime.isCurrent(ticket)) {
+            stopSiteDetailCheck()
+            notice("站点状态已变化，请重新检查")
+            return
+        }
         val problem = failure ?: if (result == null || result.state == "UNRECOGNIZED")
             SitePluginFailure.PARSE else null
         val message = if (problem != null) sitePluginRuntime.failed(ticket, problem)
@@ -3832,6 +3764,7 @@ class MainActivity : Activity() {
         }
         content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
+        val transfers = mutableListOf<RexMeeDialogs.Action>()
         val share = ui.panel()
         share.addView(ui.text("资源获取", 16f, true))
         share.addView(ui.text(if (inspecting) "正在检查当前原帖…" else siteUiStatus(state), 14f, true).apply {
@@ -3870,8 +3803,9 @@ class MainActivity : Activity() {
             entries.forEach { entry ->
                 // A code is bound to this record only. Legacy tabbed readers
                 // retain their existing single-link fallback.
+                val platformLink = state.platforms.firstOrNull { it.url == entry.raw }
                 val entryCode = if (state.entries.isNotEmpty()) entry.passcode
-                    else state.passcode.takeIf { state.links.size == 1 }
+                    else platformLink?.passcode ?: state.passcode.takeIf { state.links.size == 1 }
                 val copiedValue = if (!entry.isAppCommand && entryCode != null &&
                     entry.raw.startsWith("https://pan.quark.cn/s/"))
                     SharePayloadValidator.withQuarkPasscode(entry.raw, entryCode)
@@ -3896,7 +3830,6 @@ class MainActivity : Activity() {
                     })
                 }
                 val titleRow = ui.row()
-                val platformLink = state.platforms.firstOrNull { it.url == entry.raw }
                 val shareLabel = platformLink?.let {
                     "${it.platform} · ${it.name.ifBlank { "分享资源" }}${it.date.takeIf { d -> d.isNotBlank() }?.let { d -> " · $d" } ?: ""}"
                 } ?: entry.label
@@ -3916,54 +3849,11 @@ class MainActivity : Activity() {
                 })
                 if (!entry.isAppCommand &&
                     copiedValue.startsWith("https://pan.quark.cn/s/")) {
-                    val transferFrame = FrameLayout(this)
-                    val transferSpinner = ProgressBar(
-                        this, null, android.R.attr.progressBarStyleSmall
-                    ).apply {
-                        isIndeterminate = true
-                        indeterminateTintList = ColorStateList.valueOf(palette.accent)
-                        visibility = View.GONE
-                        contentDescription = "转存中"
-                    }
-                    val transferButton = ui.action("转存") {}
-                    transferButton.contentDescription = "转存"
-                    transferButton.isEnabled = !directQuarkTransferBusy
-                    transferButton.setOnClickListener {
-                        directQuarkShareTransfer(copiedValue, transferButton, transferSpinner)
-                    }
-                    transferFrame.addView(transferButton, FrameLayout.LayoutParams(-1, -1))
-                    transferFrame.addView(transferSpinner,
-                        FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-                    share.addView(transferFrame, LinearLayout.LayoutParams(-1, dp(46)).apply {
-                        topMargin = dp(5)
-                    })
-                    if (entryCode != null) {
-                        share.addView(ui.action("复制提取码：$entryCode") {
-                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Quark access code", entryCode))
-                            notice("已复制提取码")
-                        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
-                    }
+                    val heading = entry.title.ifBlank { shareLabel }
+                    val description = listOfNotNull(shareLabel.takeIf { it != heading },
+                        copiedValue, entryCode?.let { "提取码：$it" }).joinToString("\n")
+                    transfers.add(transferChoice(heading, description, copiedValue, ::directQuarkShareTransfer))
                 }
-            }
-            // Only the older readers need the global single-link actions.
-            if (state.entries.isEmpty() && state.links.size == 1) {
-                val code = state.passcode
-                if (code != null) {
-                    share.addView(ui.action("复制提取码：$code") {
-                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Quark access code", code))
-                        notice("已复制提取码")
-                    }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-                }
-                share.addView(ui.action("复制分享链接") {
-                    val url = if (state.links.first().startsWith("https://pan.quark.cn/s/"))
-                        SharePayloadValidator.withQuarkPasscode(state.links.first(), code)
-                        else state.links.first()
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("resource share link", url))
-                    notice("已复制分享链接；当前未执行网盘转存")
-                }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
             }
         } else {
             if (state?.platformStatus?.isNotEmpty() == true) {
@@ -3988,9 +3878,6 @@ class MainActivity : Activity() {
                 share.addView(ui.action("重新检查此帖") { retrySiteDetailCheck(item.hit.id) },
                     LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
             }
-            share.addView(ui.action("后台重新检查原帖", state?.state != "REPLY_REQUIRED") {
-                openBrowser(item.hit.originalUrl, siteThread = readPluginRules(item.hit.sourceId) != null)
-            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         }
         content.addView(share, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         val source = ui.panel()
@@ -3998,9 +3885,17 @@ class MainActivity : Activity() {
         source.addView(ui.caption("${activePluginName()} · 原帖 #$displayId").apply {
             setPadding(0, dp(8), 0, dp(10))
         })
-        source.addView(ui.action("后台重新检查") {
-            openBrowser(item.hit.originalUrl, siteThread = readPluginRules(item.hit.sourceId) != null)
-        }, LinearLayout.LayoutParams(-1, dp(48)))
+        source.contentDescription = "来源，${activePluginName()} · 原帖 #$displayId"
+        source.isFocusable = true
+        source.setOnClickListener {
+            val actions = mutableListOf<RexMeeDialogs.Action>()
+            if (transfers.isNotEmpty()) actions.add(RexMeeDialogs.Action("转存") {
+                if (transfers.size == 1) transfers.single().run()
+                else RexMeeDialogs.actions(this, "选择转存资源", transfers)
+            })
+            actions.add(RexMeeDialogs.Action("后台重新检查") { retrySiteDetailCheck(item.hit.id) })
+            RexMeeDialogs.actions(this, "来源", actions)
+        }
         content.addView(source)
     }
 
@@ -4367,22 +4262,13 @@ class MainActivity : Activity() {
             content.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
             return
         }
-        val provider = ui.panel()
-        val providerRow = ui.row()
-        val providerText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        providerText.addView(ui.threadLabel(profile.name))
-        providerText.addView(ui.caption(profile.model).apply { setPadding(0, dp(5), 0, 0) })
-        providerRow.addView(providerText, LinearLayout.LayoutParams(0, -2, 1f))
-        providerRow.addView(ui.pill(if (aiSettings.hasKey(profile)) "Key 已保存" else "未配置 Key",
-            aiSettings.hasKey(profile)))
-        provider.addView(providerRow)
-        
-        content.addView(provider, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-        if (!aiSettings.hasKey(profile)) {
-            val warning = ui.panel()
-            warning.addView(ui.caption("未配置 API Key"))
-            content.addView(warning, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        }
+        content.addView(ui.text(profile.model, 14f, true).apply {
+            minimumHeight = dp(48)
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = true
+            setOnClickListener { showAiProfiles() }
+        })
+        if (aiHistory.isEmpty() && !aiBusy) content.addView(ui.heading("想聊点什么？"))
         aiHistory.forEach { message ->
             val mine = message.role == "user"
             val row = ui.row()
@@ -4419,20 +4305,28 @@ class MainActivity : Activity() {
         if (!aiBusy && aiStatus.isNotBlank()) content.addView(ui.caption(aiStatus).apply {
             setPadding(0, dp(6), 0, dp(10))
         })
-        val composer = ui.panel()
-        val input = ui.input("输入消息…", multiline = true).apply { isEnabled = !aiBusy }
-        composer.addView(input, LinearLayout.LayoutParams(-1, -2))
-        if (aiBusy) {
-            composer.addView(ui.action("停止生成 / 取消测试") { aiClient?.cancel() },
-                LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
-        } else {
-            composer.addView(ui.action("发送消息", true) { sendAi(input.text.toString()) },
-                LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        val composer = ui.row().apply {
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            background = roundedFill(this@MainActivity, palette.surface, 20f)
         }
-        content.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        val input = ui.input("输入消息…", multiline = true).apply {
+            isEnabled = !aiBusy
+            maxLines = 4
+        }
+        composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        val send = ui.action(if (aiBusy) "停止" else "发送", true) {
+            if (aiBusy) aiClient?.cancel() else sendAi(input.text.toString())
+        }.apply { isEnabled = aiBusy; minimumHeight = dp(48) }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(t: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(t: CharSequence?, start: Int, before: Int, count: Int) {
+                send.isEnabled = aiBusy || !t.isNullOrBlank()
+            }
+            override fun afterTextChanged(t: android.text.Editable?) = Unit
+        })
+        composer.addView(send, LinearLayout.LayoutParams(-2, -2))
+        chatDock.addView(composer, LinearLayout.LayoutParams(-1, -2))
         if (!aiBusy) {
-            content.addView(ui.action("测试当前 API 连接（消耗少量 Token）") { testAi() },
-                LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
             if (aiHistory.isNotEmpty()) content.addView(ui.action("清空本次对话") {
                 RexMeeAlertBuilder(this).setTitle("清空对话")
                     .setMessage("只清除当前内存里的对话，不删除 API 配置。")
@@ -4449,23 +4343,23 @@ class MainActivity : Activity() {
 
     private fun showAiProfiles() {
         if (aiBusy) { notice("请先停止当前 AI 请求"); return }
-        val box = column().apply { setPadding(dp(20), dp(8), dp(20), dp(4)) }
-        
         val items = aiSettings.profiles()
-        val activeId = try { aiSettings.active().id } catch (_: Exception) { "" }
-        val dialog = RexMeeAlertBuilder(this).setTitle("AI API 配置")
-            .setView(ScrollView(this).apply { addView(box) })
-            .create()
-        box.addView(button("+ 新建 API 配置") {
-            dialog.dismiss()
-            editAiProfile(null)
-        })
-        if (items.isEmpty()) box.addView(muted("尚无 API 配置"))
+        val activeId = runCatching { aiSettings.active().id }.getOrNull()
+        val rows = mutableListOf(RexMeeDialogs.Action("新建 API 配置") { editAiProfile(null) })
         items.forEach { profile ->
-            val group = column().apply { setPadding(0, dp(8), 0, dp(10)) }
-            group.addView(label("${if (profile.id == activeId) "✓ 当前 · " else ""}${profile.name}", 16f, true))
-            group.addView(muted("${profile.model} · ${profile.protocol.name}\n${profile.baseUrl}\nKey：${if (aiSettings.hasKey(profile)) "已保存" else "未设置"}"))
-            if (profile.id != activeId) group.addView(button("使用此配置") {
+            rows.add(RexMeeDialogs.Action(profile.name, profile.model +
+                if (profile.id == activeId) " · 当前" else "") {
+                showProfileDetail(profile, profile.id == activeId)
+            })
+        }
+        RexMeeDialogs.actions(this, "AI API 配置", rows)
+    }
+
+    private fun showProfileDetail(profile: AiProfile, current: Boolean) {
+        val group = mutableListOf(
+            RexMeeDialogs.Action("编辑配置") { editAiProfile(profile) },
+            RexMeeDialogs.Action("测试连接") { testAi(profile) })
+        if (!current) group.add(RexMeeDialogs.Action("使用此配置") {
                 RexMeeAlertBuilder(this).setTitle("切换 AI 服务商？")
                     .setMessage("将切换至 ${profile.name}，并清除本次对话，避免聊天记录发送给其他服务商。")
                     .setNegativeButton("取消", null)
@@ -4474,13 +4368,11 @@ class MainActivity : Activity() {
                             aiSettings.select(profile.id)
                             aiHistory.clear()
                             aiStatus = "已切换至 ${profile.name}，对话历史已清空"
-                            dialog.dismiss()
                             showTab(4)
                         } catch (e: Exception) { notice(e.message ?: "切换失败") }
                     }.show()
             })
-            group.addView(button("编辑配置 / 更换密钥") { dialog.dismiss(); editAiProfile(profile) })
-            group.addView(button("删除配置") {
+        group.add(RexMeeDialogs.Action("删除配置") {
                 RexMeeAlertBuilder(this).setTitle("删除 ${profile.name}？")
                     .setMessage("将永久删除该配置及在此设备保存的密钥。")
                     .setNegativeButton("取消", null)
@@ -4489,14 +4381,11 @@ class MainActivity : Activity() {
                             aiSettings.remove(profile.id)
                             aiHistory.clear()
                             aiStatus = "已删除配置，聊天历史已清空"
-                            dialog.dismiss()
                             showTab(4)
                         } catch (e: Exception) { notice(e.message ?: "删除失败") }
                     }.show()
             })
-            box.addView(group)
-        }
-        dialog.show()
+        RexMeeDialogs.actions(this, profile.name + " · " + profile.model, group)
     }
 
     private fun editAiProfile(existing: AiProfile?) {
@@ -4589,10 +4478,9 @@ class MainActivity : Activity() {
         } catch (e: Exception) { notice(e.message ?: "发送失败") }
     }
 
-    private fun testAi() {
+    private fun testAi(profile: AiProfile) {
         if (aiBusy) return
         try {
-            val profile = aiSettings.active()
             startAi(profile, aiSettings.key(profile), listOf(AiMessage("user", "请只回复：连接成功")), true)
         } catch (e: Exception) { notice(e.message ?: "无法测试连接") }
     }

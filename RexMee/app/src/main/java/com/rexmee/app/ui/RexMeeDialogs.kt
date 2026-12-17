@@ -61,7 +61,7 @@ internal object RexMeeDialogs {
                 if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) return true
                 val host = decor.findViewById<FrameLayout>(android.R.id.content) ?: return true
                 val panel = host.getChildAt(0) ?: return true
-                if (flow) styleFlowButtons(dialog, palette(activity))
+                styleFlowButtons(dialog, palette(activity))
                 val focused = panel.findFocus()
                 host.removeView(panel)
                 val sheet = bottomSheet(activity, dialog, palette(activity), contentPadding = 0)

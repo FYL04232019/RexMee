@@ -35,7 +35,7 @@ assert 'candidate.optString("title")' in activity
 assert 'raw !in shareTexts else raw !in links' in activity
 assert 'val entryCode = if (state.entries.isNotEmpty()) entry.passcode' in activity
 assert 'copyTile.addView(ui.text(entry.title, 14f, true)' in activity
-assert 'if (state.entries.isEmpty() && state.links.size == 1)' in activity
+assert 'platformLink?.passcode ?: state.passcode.takeIf { state.links.size == 1 }' in activity
 assert 'val title: String = "", val passcode: String? = null' in presentation
 assert 'python3 tests/check-hmxz-resource-titles-source.py' in workflow
 print('PASS HMXZ grouped titles, per-record access codes, bounded fallback, reply-first gate')

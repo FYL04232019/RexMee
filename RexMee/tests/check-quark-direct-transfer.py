@@ -7,12 +7,12 @@ direct=(root/'app/src/main/java/com/rexmee/app/ui/QuarkDirectTransfer.kt').read_
 core=(root/'app/src/main/java/com/rexmee/app/core/QuarkShareTransfer.kt').read_text()
 dialog=(root/'app/src/main/java/com/rexmee/app/ui/QuarkTransferDialog.kt').read_text()
 workflow=(root.parent/'.github/workflows/build.yml').read_text()
-assert 'ui.action("转存")' in main
-assert 'directQuarkShareTransfer(copiedValue, transferButton, transferSpinner)' in main
-assert 'android.R.attr.progressBarStyleSmall' in main
-assert 'spinner.visibility = View.VISIBLE' in main
-assert 'spinner.visibility = View.GONE' in main
-assert 'button.text = ""' in main and 'button.text = "转存"' in main
+assert 'RexMeeDialogs.Action("转存")' in main
+assert 'transferChoice(heading, description, copiedValue, ::directQuarkShareTransfer)' in main
+assert 'if (transfers.size == 1) transfers.single().run()' in main
+assert 'RexMeeDialogs.actions(this, "选择转存资源", transfers)' in main
+assert 'busy(true)' in main and 'busy(false)' in main
+assert 'copyDetailShare(copiedValue, entry.isAppCommand)' in main
 assert 'if (directQuarkTransferBusy) return' in main
 assert 'AlertDialog' not in direct
 preview = direct.split('private fun showPreview(', 1)[1].split('private fun submit(', 1)[0]

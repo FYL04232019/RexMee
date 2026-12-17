@@ -198,7 +198,7 @@ internal class QuarkTransferDialog(
         add(footer, destinationRow, 0)
         val dialog = RexMeeDialogs.bottomDialog(activity)
         save = ui.action("转存", true) { confirmSave(dialog) }
-        add(footer, save, 8)
+        add(footer, flowActions(colors, save), 8)
 
         val heading = ui.heading("转存预览").apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isAccessibilityHeading = true

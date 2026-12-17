@@ -43,11 +43,53 @@ for flow in (interactive, detail):
     assert 'blockedThreadState(gate)' in flow
 assert 'onChecked?.invoke(checked)' in interactive
 assert 'if (checked.state == "REPLY_REQUIRED")' in app
-assert 'view.loadUrl(threadReadRules.threadUrl(threadBase, requestedThreadId))' in app
-assert '(!replySubmitted || reloadCount > 0)' in app
-assert 'if (replySubmitted && reloadCount == 0) return' in app
-assert 'view.loadUrl(threadReadRules.threadUrl(threadBase, requestedThreadId))' in app
+assert 'finishThread("", true)' in app and 'siteChecked.remove(checkedKey(it.hit.id))' in app
+assert 'replySubmitted && currentThreadId(url) == requestedThreadId' in app
+assert 'quickReplyChoice = null)' in app and '.submitJs(' not in app
+assert 'if (!siteFormVisible) finishThread(' in app and '网站操作超时' in app
+assert app.index('reply.inspectFormJs(') < app.index('reply.prefillJs(')
 assert 'siteChecked[checkedKey(threadId)] = checked' in interactive
 assert 'if (state in setOf("REPLY_REQUIRED", "LOGIN_REQUIRED", "UNRECOGNIZED"))' in app
 assert 'python3 tests/check-reply-first-source.py' in workflow
 print('PASS M6-14J reply-first gate, supplied HMXZ fixture, original-thread GET and fail-closed extraction')
+
+# Execute the actual script bodies against a local DOM fixture. Substitute only
+# the host-generated selector literals and the previously tested URL guard.
+import subprocess, json
+reply = (root/'app/src/main/java/com/rexmee/app/core/SiteReplyRules.kt').read_text()
+def js(name):
+    src = reply.split('fun '+name+'(',1)[1].split('"""',2)[1]
+    form = reply.split('fun formCheck(',1)[1].split('"""',2)[1]
+    src = src.replace('${formCheck(threadId)}',form).replace('${guard(base,read,threadId)}','true')
+    return re.sub(r'\$\{literal\((.*?)\)\}',lambda m:json.dumps({
+        'postPath(threadId)':'/reply-1.htm','optionIndex.toString()':'1',
+        'quickReplies[optionIndex-1]':'thanks'}.get(m[1],m[1])),src)
+inspect, choose = js('inspectFormJs'), js('prefillJs')
+assert 'dispatchEvent' not in inspect and 'requestSubmit' not in choose
+subprocess.run(['node','-'],input='const inspect='+json.dumps(inspect)+',choose='+json.dumps(choose)+';'+"""
+const assert=require('node:assert/strict');
+const location={origin:'https://fixture.invalid',href:'https://fixture.invalid/thread-1.htm'};
+for(const captcha of [false,true]) for(const automatic of [false,true]){
+ let changes=0, posts=0, login=false, listener, valid=false;
+ const message={value:''}, code={value:''};
+ function siteSubmit(){listener(); if(!captcha||code.value==='human')posts++;}
+ const select={options:[{value:'1',textContent:'thanks'}],dispatchEvent(e){
+   assert.equal(e.type,'change'); changes++; message.value='thanks'; if(automatic)siteSubmit();
+ }};
+ const fields={optionSelector:select,messageSelector:message,captchaInputSelector:captcha?code:null,submitButtonSelector:{}};
+ const form={method:'post',action:'/reply-1.htm',isConnected:true,querySelector:k=>fields[k],
+   addEventListener:(k,f)=>listener=f,scrollIntoView(){}};
+ const document={readyState:'loading',querySelector:k=>k==='formSelector'?form:login};
+ const state=s=>JSON.parse(eval(s)).state;
+ assert.equal(state(inspect),'LOADING');document.readyState='complete';
+ login=true;assert.equal(state(inspect),'LOGIN');login=false;
+ form.isConnected=false;assert.equal(state(inspect),'FORM_MISSING');form.isConnected=true;
+ form.action='/changed';assert.equal(state(inspect),'FORM_CHANGED');form.action='/reply-1.htm';
+ assert.equal(state(inspect),captcha?'CAPTCHA':'PLAIN');assert.equal(changes,0);assert.equal(posts,0);
+ assert.equal(state(choose),automatic?'SITE':'FILLED');assert.equal(changes,1);
+ assert.equal(posts,automatic&&!captcha?1:0);
+ if(captcha)code.value='human';
+ if(!automatic||captcha)siteSubmit();
+ assert.equal(posts,1);assert.equal(changes,1);
+}
+""",text=True,check=True)
