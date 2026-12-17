@@ -221,6 +221,7 @@ internal class ModelRows(
                 })
             })
         }
+        draw()
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) { load() }
             override fun onViewDetachedFromWindow(v: View) { generation++ }

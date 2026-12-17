@@ -54,11 +54,11 @@ object QuarkMediaMaintainer {
                            companion: ScannedCloudItem? = null,
                            approvedNaming: ScrapeReadyMovieName): ScannedArea {
         MediaScrapeNaming.requireCurrent(approvedNaming)
-        val bindingFolder = approvedNaming.folder
+        val reviewedFolder = approvedNaming.folder
         return QuarkDualLibraryScanner.scanPaths("Media",
             setOf(MediaDirectoryRules.parentPath(source.path)) +
                 listOfNotNull(companion?.let { MediaDirectoryRules.parentPath(it.path) }),
-            setOf(MediaDirectoryRules.MOVIES + "/" + bindingFolder),
+            setOf(MediaDirectoryRules.MOVIES + "/" + reviewedFolder),
             cookie, ua, cancelled)
     }
 
@@ -141,7 +141,7 @@ object QuarkMediaMaintainer {
         val movies = movieRoot.single()
         need(movies.folder && movies.name == "Movies", "Movies 类别不是唯一文件夹")
         val matchingFolders = area.entries.filter {
-            it.parentFid == movies.fid && it.name == folder
+            it.parentFid == movies.fid && it.name.equals(folder, true)
         }
         need(matchingFolders.size <= 1, "目标电影作品目录同名冲突")
         if (matchingFolders.isEmpty()) {
@@ -153,10 +153,10 @@ object QuarkMediaMaintainer {
         need(work.folder && work.path == workPath,
             "同名目标不是标准作品文件夹")
         val conflictAtWork = area.entries.any {
-            it.parentFid == work.fid && it.name == file.name && it.fid != file.fid
+            it.parentFid == work.fid && it.name.equals(file.name, true) && it.fid != file.fid
         }
         val newNameConflict = area.entries.any {
-            it.parentFid == work.fid && it.name == targetName && it.fid != file.fid
+            it.parentFid == work.fid && it.name.equals(targetName, true) && it.fid != file.fid
         }
         need(!conflictAtWork && !newNameConflict,
             "作品文件夹存在同名文件，禁止覆盖或创建第二份")
@@ -212,7 +212,7 @@ object QuarkMediaMaintainer {
             "隔离测试区不能执行真实文件操作")
         val conflict = area.entries.any { row ->
             row.parentFid == work.fid && row.fid != source.fid &&
-                (row.name == targetName || row.name == source.name)
+                (row.name.equals(targetName, true) || row.name.equals(source.name, true))
         }
         need(!conflict, "同名文件已存在，禁止覆盖；请在审核中调整关联与名称")
         if (source.parentFid != work.fid) {
@@ -310,7 +310,7 @@ object QuarkMediaMaintainer {
     }
 
     private fun record(source: ScannedCloudItem?, area: ScannedArea,
-                       step: MediaMaintainStep, tracked: Boolean, tmdbId: Int): JSONObject =
+                       step: MediaMaintainStep, tmdbId: Int): JSONObject =
         JSONObject().put("operation", step.operation)
             .put("fileId", source?.fid ?: "")
             .put("oldPath", source?.path ?: "")
@@ -324,7 +324,7 @@ object QuarkMediaMaintainer {
             .put("movieFolder", step.movieFolder)
             .put("newName", step.filename)
             .put("title", step.title).put("year", step.year)
-            .put("tmdbId", tmdbId).put("tracked", tracked)
+            .put("tmdbId", tmdbId)
             .put("startedAt", System.currentTimeMillis())
 
     private fun verify(ctx: Context, record: JSONObject,
@@ -454,7 +454,7 @@ object QuarkMediaMaintainer {
                 requireNotNull(step.approvedNaming))
             need(checkStep == step && checkStep.operation == operation,
                 "重新核实的动作已与确认页面不同，不允许执行")
-            r = record(source, freshArea, step, false, step.approvedNaming?.metadataId ?: 0)
+            r = record(source, freshArea, step, step.approvedNaming?.metadataId ?: 0)
                 .put("companion", companionOwner != null)
             if (operation == "mkdir_root" || operation == "mkdir_work") {
                 val newFolderName = step.to.substringAfterLast('/')

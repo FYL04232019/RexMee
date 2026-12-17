@@ -440,7 +440,7 @@ internal class MediaMaintenancePanel(
                     reviewed = file to MediaMovieMatch(movie.id, movie.title, movie.originalTitle,
                         movie.year.toInt(), movie.originalTitle.ifBlank { movie.title }, "original")
                     "已确认 TMDB #" + movie.id + "，已生成整理目标预览"
-                } catch (_: Exception) { "本机 TMDB 身份保存失败，云端未修改" }
+                } catch (_: Exception) { "无法确认作品身份，云端未修改" }
                 refresh()
             }.show()
     }

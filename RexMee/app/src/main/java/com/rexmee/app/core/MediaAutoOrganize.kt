@@ -244,8 +244,7 @@ internal object MediaAutoOrganize {
                     } ?: return reported(finished, unchanged, writes, true,
                         "文件 FID 或大小变化，自动整理停止：" + item.source.path)
                     if (stepNo == 0) {
-                        // Preview snapshot must still name the same source before
-                        // establishing an identity binding.
+                        // Recheck the reviewed source before the first write.
                         if (file != item.source) return reported(
                             finished, unchanged, writes, true, "预览后文件位置发生变化，已停止")
                         if (item.candidate != null) {
@@ -301,6 +300,9 @@ internal object MediaAutoOrganize {
                 if (item.companions.isEmpty())
                     reportLines.add("配套文件：本次没有勾选（未改动）")
                 for (companion in item.companions) {
+                    if (companion.source.parentFid != item.source.parentFid ||
+                        MediaDirectoryRules.parentPath(companion.source.path) != MediaDirectoryRules.parentPath(item.source.path))
+                        return reported(finished, unchanged, writes, true, "配套文件不在审核的正片目录")
                     progress("核验配套文件：" + companion.source.name)
                     var completedCompanion = false
                     var changedCompanion = false

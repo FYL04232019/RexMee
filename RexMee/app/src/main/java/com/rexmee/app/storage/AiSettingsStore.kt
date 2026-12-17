@@ -137,7 +137,9 @@ class AiSettingsStore(context: Context) {
         val before = profiles()
         require(before.any { it.id == id }) { "AI 配置不存在" }
         val remain = before.filterNot { it.id == id }
-        val editor = prefs.edit().putString("profiles", JSONArray().apply { remain.forEach { put(toJson(it)) } }.toString())
+        val editor = prefs.edit().putString("profiles", JSONArray().apply { remain.forEach { p ->
+            put(toJson(p).apply { if (p.id != prefs.getString("active", "")) remove("model") })
+        } }.toString())
             .remove("manual.$id").remove("models.$id").remove("key.$id")
         if (prefs.getString("active", "") == id) editor.putString("active", "")
         check(editor.commit()) { "删除配置失败" }

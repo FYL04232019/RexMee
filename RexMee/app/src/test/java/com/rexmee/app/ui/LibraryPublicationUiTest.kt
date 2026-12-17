@@ -172,7 +172,7 @@ class LibraryPublicationUiTest {
         assertEquals(draft, input.text.toString())
         input.requestFocusFromTouch()
         model().performClick()
-        assertTrue(labels().containsAll(listOf("选择模型", before.name, before.model, "刷新")))
+        assertTrue(labels().toString(), labels().containsAll(listOf("选择模型", before.name, before.model, "刷新")))
         assertFalse(labels().contains("当前"))
         dialog().dismiss()
         root.tree().first { it.contentDescription == "AI 设置" }.performClick()
@@ -639,6 +639,76 @@ class LibraryPublicationUiTest {
         error("Timed out: " + labels() + " writes=" + writes)
     }
     private fun button() = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
+    @Test @Config(qualifiers = "w320dp-h568dp-night")
+    fun freshModelsAreScopedToVisibleProvider() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val res = host.resources
+        @Suppress("DEPRECATION")
+        res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
+            fontScale = 1.5f
+        }, res.displayMetrics)
+        val store = AiSettingsStore(host)
+        val alpha = store.save(null, "Alpha", AiApiProtocol.OPENAI_CHAT, "https://alpha.invalid", "shared", "")
+        val beta = store.save(null, "Beta", AiApiProtocol.OPENAI_CHAT, "https://beta.invalid", "shared", "")
+        val prefs = host.getSharedPreferences("rexmee.ai02", 0)
+        prefs.edit().putString("key.${alpha.id}", "fixture").putString("key.${beta.id}", "fixture").commit()
+        mockkConstructor(com.rexmee.app.storage.CredentialVault::class)
+        every { anyConstructed<com.rexmee.app.storage.CredentialVault>().decrypt("fixture") } returns "sk-fixture000000000000000000000000"
+        val api = com.rexmee.app.ai.AiModels
+        mockkObject(api)
+        val count = java.util.concurrent.atomic.AtomicInteger()
+        val slow = java.util.concurrent.CountDownLatch(1)
+        every { api.fetch(any(),any(),any(),any()) } answers {
+            when (count.incrementAndGet()) {
+                1 -> error("offline")
+                2 -> listOf("shared","ephemeral")
+                3 -> { slow.await(5,java.util.concurrent.TimeUnit.SECONDS); listOf("late") }
+                else -> listOf("shared","other")
+            }
+        }
+        val root = android.widget.LinearLayout(host).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        host.setContentView(root)
+        val page = ProviderPage(host, RexMeeColors.forDark(true), root, store, {}, {}, {}, { error(it) })
+        page.render()
+        fun control(name: String) = root.tree().first { it.contentDescription == name }
+        fun texts() = root.tree().filterIsInstance<TextView>()
+        fun has(value: String) = texts().any { it.text.toString() == value }
+        control("Alpha，alpha.invalid").performClick()
+        await { has("获取失败，请刷新") }
+        assertEquals(1, count.get())
+        texts().first { it.text.toString() == "刷新" }.performClick()
+        await { has("ephemeral") }
+        assertFalse(prefs.all.values.any { "ephemeral" in it.toString() })
+        fun layout() {
+            root.measure(View.MeasureSpec.makeMeasureSpec(host.rexDp(320f).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            root.layout(0,0,root.measuredWidth,root.measuredHeight)
+        }
+        layout()
+        val cancel = texts().first { it.text.toString() == "取消" }
+        val save = texts().first { it.text.toString() == "保存" }
+        assertEquals(cancel.height,save.height)
+        assertEquals((host.rexDp(8f)+0.5f).toInt(),save.left-cancel.right)
+        val height = root.height
+        texts().first { it.text.startsWith("协议") }.performClick()
+        layout()
+        assertTrue(root.height > height)
+        control("Alpha，alpha.invalid").performClick()
+        control("Alpha，alpha.invalid").performClick()
+        assertFalse(has("ephemeral"))
+        await { count.get() == 3 }
+        control("Beta，beta.invalid").performClick()
+        await { has("other") }
+        assertEquals(alpha.id, store.active().id)
+        assertFalse(control("shared").background is android.graphics.drawable.GradientDrawable)
+        control("shared").performClick()
+        slow.countDown()
+        assertTrue(control("shared").background is android.graphics.drawable.GradientDrawable)
+        assertEquals(beta.id, AiSettingsStore(host).active().id)
+        assertEquals(4, count.get())
+        assertFalse(has("late"))
+    }
+
 
     @Test fun discoveryCardsOpenScrollableDetailsAndKeepSearch() = discoveryCards(false)
 
@@ -668,7 +738,8 @@ class LibraryPublicationUiTest {
         every { fake.responseCode } returns 302
         assertTrue(runCatching { models.fetch(base, protocol, "sk-fixture000000000000000000000000") { fake } }.isFailure)
         verify { fake.instanceFollowRedirects = false }
-        assertEquals(listOf("legacy", "second"), store.selected(store.active()))
+        assertEquals(listOf("second"), store.selected(store.active()))
+        assertFalse(prefs.contains("models.$id"))
         every { fake.responseCode } returns 200
         every { fake.inputStream } returns """{"data":[{"id":"first"},{"id":"first"}]}""".byteInputStream()
         assertEquals(listOf("first"), models.fetch(base, protocol, "sk-fixture000000000000000000000000") { fake })
@@ -1196,7 +1267,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.add(QuarkDriveEntry("other", finalName, false, 42L, null, "work"))
         }
-        if (mode in setOf("media","batch","return","scrape")) {
+        if (mode in setOf("media","batch","mixed","return","scrape")) {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.removeAll { it.fid == "film" }
             files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
@@ -1238,9 +1309,28 @@ class LibraryPublicationUiTest {
                 else DiscoveryTitle(436270,"黑亚当","黑亚当","","2022",null,null,"movie"),
                 DiscoveryTitle(12,"黑亚当","Black Adam","","1999",null,null,"movie"))
         }
+        if (mode == "mixed") {
+            listOf("Interstellar", "Dune", "UnknownFilm", "Bad {tmdb-3} {tmdb-4}").forEachIndexed { i, title ->
+                files.add(QuarkDriveEntry("extra$i", "$title.mkv", false, 4321L, null, "media"))
+            }
+            every { MetadataCapabilityHost.searchMovie(any(), any()) } answers {
+                val query = firstArg<MovieIdentity>()
+                check(query.year == 0)
+                when (query.title) {
+                    "Interstellar" -> listOf(DiscoveryTitle(157336,"Interstellar","Interstellar","","2014",null,null,"movie"))
+                    "Dune" -> listOf(438631,841).map { DiscoveryTitle(it,"Dune","Dune","","2021",null,null,"movie") }
+                    else -> emptyList()
+                }
+            }
+            val target = "Interstellar (2014) {tmdb-157336}"
+            every { MediaScrapeNaming.propose("Interstellar.mkv","Interstellar",2014,157336) } returns
+                ScrapeReadyMovieName(target, "$target.mkv", null, 157336, "Interstellar.mkv", packageHash="fixture")
+            every { MetadataCapabilityHost.movieDetail(157336,any()) } returns TmdbMovieMetadata(
+                157336,"Interstellar","Interstellar","",2014,"",8.0,169,"",emptyList(),emptyList(),emptyList(),null,null,null)
+        }
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(berlin),
             readFolder = reader, onSuggestFilename = { name ->
-                if (!adam) error("manual search")
+                if (!adam && mode != "mixed") error("manual search")
                 val profile = java.util.zip.ZipFile("../../plugins/metadata/MediaIntelligence.rxp").use { zip ->
                     zip.getInputStream(zip.getEntry("rules/filename.json")).bufferedReader().use { it.readText() }
                 }
@@ -1477,7 +1567,7 @@ class LibraryPublicationUiTest {
             panel.dispose()
             return
         }
-        if (mode in setOf("media","batch","return","scrape")) {
+        if (mode in setOf("media","batch","mixed","return","scrape")) {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
             fun select(name: String): View {
                 fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
@@ -1505,7 +1595,7 @@ class LibraryPublicationUiTest {
                 panel.dispose()
                 return
             }
-            if (mode == "batch") {
+            if (mode == "batch" || mode == "mixed") {
                 select(finalName)
                 panel.showMoreActions()
                 contents().single { it.contentDescription == "批量整理" && it.isClickable }.performClick()
@@ -1514,6 +1604,20 @@ class LibraryPublicationUiTest {
                 panel.organizeSelectedResources()
             }
             await { "下一步" in labels() }
+            if (mode == "mixed") {
+                assertTrue(labels().any { "源文件与作品夹身份不一致" in it })
+                assertTrue("无匹配候选" in labels() && "请选择 TMDB 作品" in labels())
+                button().performClick()
+                await { "确认执行" in labels() }
+                verify(exactly = 1) { MediaScrapeNaming.propose("Interstellar.mkv","Interstellar",2014,157336) }
+                verify(exactly = 1) { MediaScrapeNaming.propose(finalName,"Arrival",2016,movie.id) }
+                verify(exactly = 0) { MediaScrapeNaming.propose("Dune.mkv",any(),any(),any()) }
+                dialog().cancel()
+                assertTrue(writes.isEmpty())
+                assertEquals(4, files.count { it.fid.startsWith("extra") && it.parentFid == "media" })
+                panel.dispose()
+                return
+            }
             button().performClick()
             await { "确认执行" in labels() }
             button().performClick()
@@ -1654,6 +1758,7 @@ class LibraryPublicationUiTest {
     @Test fun asuraFileWithNfo() = exercise(true,false,"asuraFile")
     @Test fun liveReturnWithoutPublicationHistory() = exercise(true,false,"return")
     @Test fun scrapeOnlySuppliesMissing() = exercise(true,false,"scrape")
+    @Test fun mixedBatchFromOverflow() = exercise(false, false, "mixed")
     @Test fun batchFromOverflow() = exercise(false, false, "batch")
     @Test fun mediaStillOrganizesInPlace() = exercise(false, false, "media")
     @Test fun overflowPartial() = exercise(false, true, "partial")

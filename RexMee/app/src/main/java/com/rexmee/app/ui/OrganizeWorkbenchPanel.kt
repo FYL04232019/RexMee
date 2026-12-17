@@ -859,6 +859,8 @@ internal class OrganizeWorkbenchPanel(
             body.addView(ui.caption(details).apply { setPadding(0, dp(4), 0, dp(8)) })
         }
         val multiple = preview.items.size + preview.reviews.size > 1
+        if (multiple && !publishing && preview.reviews.isNotEmpty())
+            body.addView(ui.caption("未选定作品的文件将保持原样"))
         var ordinal = 0
         fun startSource(owner: ScannedCloudItem) {
             if (!publishing && multiple) {
@@ -900,7 +902,7 @@ internal class OrganizeWorkbenchPanel(
         val valid = { dialogActive && !disposed && !atHome &&
             activeArea == mediaSnapshot.name && !activity.isFinishing && !activity.isDestroyed }
 
-        // Existing FID bindings stay pinned to their previously confirmed ID.
+        // Use the identity just resolved from the cloud listing.
         for (item in preview.items) {
             val movie = item.candidate ?: DiscoveryTitle(
                 item.tmdbId, item.title, item.originalTitle, "",
@@ -944,8 +946,7 @@ internal class OrganizeWorkbenchPanel(
             }
         }
         if (preview.items.isNotEmpty() || preview.reviews.isNotEmpty()) {
-            // Use an explicit click listener so invalid/unselected IDs cannot
-            // dismiss the review dialog or start a partial cloud batch.
+            // Only confirmed rows advance to the final path preview.
             if (publishing) dialog.setButton(AlertDialog.BUTTON_POSITIVE, "查看上架预览") { _, _ -> }
             else dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步") { _, _ -> }
             dialog.setOnShowListener {
@@ -968,6 +969,7 @@ internal class OrganizeWorkbenchPanel(
                         }
                         val year = movie.year.toIntOrNull()
                         if (year == null || year !in 1900..2099) {
+                            if (multiple && !publishing) continue
                             Toast.makeText(activity, "TMDB 发行年份无效",
                                 Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
@@ -979,6 +981,7 @@ internal class OrganizeWorkbenchPanel(
                                 choice?.title ?: original)
                             safe
                         } catch (e: Exception) {
+                            if (multiple && !publishing) continue
                             Toast.makeText(activity, e.message ?: "整理目标不安全",
                                 Toast.LENGTH_LONG).show()
                             return@setOnClickListener
@@ -987,7 +990,10 @@ internal class OrganizeWorkbenchPanel(
                             review.source, name, year, movie.id,
                             movie, original, choice?.key ?: "original"))
                     }
-                    if (approvedItems.isEmpty()) return@setOnClickListener
+                    if (approvedItems.isEmpty()) {
+                        Toast.makeText(activity, "没有选定的作品，文件保持原样", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
                     val selectedCompanions = companionSelections.mapValues { it.value.toSet() }
                     dialog.dismiss()
                     showScrapeReview(preview.copy(items = approvedItems), token,
@@ -1243,6 +1249,9 @@ internal class OrganizeWorkbenchPanel(
                 val body = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), 0, dp(14), dp(4))
+                }
+                preview.reviews.filter { review -> grouped.none { it.source == review.source } }.forEach {
+                    body.addView(ui.caption("未确认，保持原样：" + it.source.name))
                 }
                 val snapshot = targetInventory.takeIf { it.complete }
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()

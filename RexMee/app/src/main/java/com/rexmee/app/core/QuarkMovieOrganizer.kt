@@ -169,8 +169,6 @@ object QuarkMovieOrganizer {
 
     /**
      * Verify the EXACT recorded parent and one FID, without sending another POST.
-     * If rename verification succeeds, move the TMDB binding within the same FID
-     * using only the current operation and fresh listings.
      */
     private fun verify(ctx: Context, j: JSONObject,
                        cookie: String?, ua: String?): MovieOrganizeOutcome {
