@@ -4367,8 +4367,7 @@ class MainActivity : Activity() {
         val ui = HubWidgets(this, palette)
         val rows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(20))
-            addView(ui.subheading("选择模型"))
+            setPadding(0, 0, 0, dp(6))
         }
         aiSettings.profiles().forEach { p ->
             rows.addView(ModelRows(this, palette, aiSettings, p, false) { choice ->
@@ -4380,7 +4379,7 @@ class MainActivity : Activity() {
                 showTab(RexMeeDestinations.AI)
             }.view)
         }
-        RexMeeDialogs.showBottomForm(this, dialog, ScrollView(this).apply { addView(rows) })
+        RexMeeDialogs.showModelPicker(this, dialog, ui.subheading("选择模型"), rows)
     }
 
     private fun showAiProfiles() {
@@ -4397,13 +4396,22 @@ class MainActivity : Activity() {
         if (aiBusy) return
         chatDock.removeAllViews()
         homeScroll.scrollTo(0, 0)
-        val page = ProviderPage(this, palette, content, aiSettings,
+        lateinit var page: ProviderPage
+        page = ProviderPage(this, palette, content, aiSettings,
             exit = { showTab(RexMeeDestinations.AI) },
             changed = { aiHistory.clear(); aiStatus = "" },
-            test = ::testAi, message = ::notice)
+            test = ::testAi, message = ::notice,
+            toolbar = { title, detail, tap ->
+                setToolbar(title, back = page::back,
+                    actionIcon = when {
+                        tap == null -> null
+                        detail -> com.rexmee.app.R.drawable.ms_more_horiz
+                        else -> com.rexmee.app.R.drawable.ms_add
+                    },
+                    actionLabel = if (detail) "更多操作" else "添加服务商",
+                    verticalDots = detail, action = tap)
+            })
         providerBack = page::back
-        setToolbar("服务商", back = page::back, actionIcon = com.rexmee.app.R.drawable.ms_add,
-            actionLabel = "添加服务商", action = page::add)
         page.render()
     }
 
