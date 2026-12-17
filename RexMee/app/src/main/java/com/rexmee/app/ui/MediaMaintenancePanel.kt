@@ -434,7 +434,7 @@ internal class MediaMaintenancePanel(
                     "\n警告：年份不一致" else "") +
                 "\n\n仅确认本次作品，不会执行 Create Folder、Move 或 Rename。")
             .setNegativeButton("取消", null)
-            .setPositiveButton("确认确认") { _, _ ->
+            .setPositiveButton("确认作品") { _, _ ->
                 if (!selectionValid(file, ticket) || busy) return@setPositiveButton
                 status.text = try {
                     reviewed = file to MediaMovieMatch(movie.id, movie.title, movie.originalTitle,

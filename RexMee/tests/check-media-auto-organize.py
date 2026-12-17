@@ -23,7 +23,7 @@ for token in [
     'if (!outcome.verified) return',
     'if (cancelled())',
     'if (cancelled())',
-    'bindings.save(file, item.candidate,',
+    'item.candidate.id != item.tmdbId',
     'MediaAutoOutcome(',
 ]:
     assert token in core, token

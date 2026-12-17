@@ -30,7 +30,7 @@ for token in ['fun rootStep(', 'fun prepare(', 'fun executeMovie(', 'fun execute
               '"mkdir_root"', '"mkdir_work"', '"move"', '"rename"',
               'QuarkDualLibraryScanner.scanPaths(', 'sourceParents',
               'verify(ctx, r, cookie, agent)', 'QuarkMoveGate.monitor',
-              'migratePublication(ctx, record', 'pubPrefs(ctx).edit().putString',
+              'MovieOwnership.ids(parent.name)', 'step.approvedNaming?.metadataId',
               'MediaDirectoryRules.MOVIES', 'MediaDirectoryRules.SHOWS',
               'data = JSONObject().put("action_type", 1)',
               '.put("filelist", JSONArray().put(fileForMove.fid))',

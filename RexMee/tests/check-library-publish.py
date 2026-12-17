@@ -56,9 +56,9 @@ assert 'onScan: (DualScanResult) -> Unit' in scanner
 assert 'onLibraryFileTap: (ScannedCloudItem) -> Unit' in scanner
 assert 'onScan(snapshot)' in scanner and 'onLibraryFileTap(item)' in scanner
 workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
-assert 'LibraryPublishPanel(activity, ui, colors,' in workbench
-assert 'publisher.acceptScan(newResult)' in workbench and 'publisher.selectSource(it)' in workbench
-assert 'publisher.dispose()' in workbench and 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
+assert 'LibraryPublishPanel(' not in workbench
+assert 'mediaOrganizer.work(file,action' in workbench and 'reviewFolder(file, WorkTransfer.Action.PUBLISH)' in workbench
+assert 'session.execute(ctx,approved)' in workbench and 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 assert 'QuarkLibraryPublisher.hasPending(ctx)' not in probe and 'QuarkMoveGate.monitor' in probe
 # Version checks must survive subsequent nonbreaking releases.
 import re

@@ -1013,6 +1013,9 @@ class LibraryPublicationUiTest {
         val pub = ctx.getSharedPreferences("rexmee_quark_publication_v1", 0)
         pub.edit().putString("published:film", """{"state":"MEDIA_REVOKED_PENDING_RETURN","fileId":"film","revokedAt":123}""").commit()
         LibraryMovieBindingStore(ctx).save(source, movie)
+        pub.edit().putString("published:movie1", """{"type":"MOVIE","fileId":"movie1"}""").putString("published:series1", """{"type":"SERIES","fileId":"series1"}""").commit()
+        val mediaPrefs = ctx.getSharedPreferences("rexmee.media.movie-match.v1", 0)
+        mediaPrefs.edit().putString("tmdb:old","obsolete").putString("login","keep").commit()
         repeat(2) {
             com.rexmee.app.RetiredCloudState.clean(ctx)
             for ((store, keys) in stores) {
@@ -1024,6 +1027,10 @@ class LibraryPublicationUiTest {
             assertEquals("MEDIA_PUBLISHED_VERIFIED", row.getString("state"))
             assertFalse(row.has("revokedAt"))
             assertNull(LibraryMovieBindingStore(ctx).read(source))
+            assertFalse(mediaPrefs.contains("tmdb:old"))
+            assertEquals("keep", mediaPrefs.getString("login", null))
+            assertFalse(pub.contains("published:movie1"))
+            assertTrue(pub.contains("published:series1"))
         }
     }
 
@@ -1195,7 +1202,6 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
             val organized = source.copy(area = "Media", parentFid = "work", name = finalName,
                 path = "/Media/Movies/$folder/$finalName")
-            com.rexmee.app.storage.MediaMovieBindingStore(ctx).save(organized, movie)
             every { MediaScrapeNaming.propose(finalName, "Arrival", 2016, movie.id) } returns
                 ScrapeReadyMovieName(folder, finalName, null, movie.id, finalName, packageHash = "fixture")
         }
@@ -1539,7 +1545,7 @@ class LibraryPublicationUiTest {
             return
         }
         await { "查看上架预览" in labels() }
-        if (!bound) {
+        if (!raw.contains("{tmdb-")) {
             contents().filterIsInstance<EditText>().first().setText("Arrival")
             contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
             await { labels().any { "Arrival" in it && it != "Arrival" } ||
@@ -1648,8 +1654,8 @@ class LibraryPublicationUiTest {
     @Test fun asuraFileWithNfo() = exercise(true,false,"asuraFile")
     @Test fun liveReturnWithoutPublicationHistory() = exercise(true,false,"return")
     @Test fun scrapeOnlySuppliesMissing() = exercise(true,false,"scrape")
-    @Test fun batchFromOverflow() = exercise(false, true, "batch")
-    @Test fun mediaStillOrganizesInPlace() = exercise(false, true, "media")
+    @Test fun batchFromOverflow() = exercise(false, false, "batch")
+    @Test fun mediaStillOrganizesInPlace() = exercise(false, false, "media")
     @Test fun overflowPartial() = exercise(false, true, "partial")
     @Test fun longPressPartial() = exercise(true, true, "partial")
     @Test fun overflowPending() = exercise(false, true, "pending")

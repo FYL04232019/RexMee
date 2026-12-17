@@ -21,7 +21,7 @@ for phrase in ['private fun searchIdentity()', 'private fun searchQueries(',
     'private fun confirmCandidate(', 'MediaAutoMovieQuery::fromPlugin',
     'MediaAutoMovieQuery.prioritize(', 'MetadataCapabilityHost.searchMovie(',
     'searchQueries(file, hints.queries, hints.year, true)',
-    'setPositiveButton("确认绑定")', 'movieBindings.save(file, movie)',
+    'setPositiveButton("确认作品")', 'reviewed = file to MediaMovieMatch(',
     'posterRows.dispose()', 'MovieCandidatePosterRows(activity, ui)',
     'posterRows.addRow(vertical, movie, yearHint,',
     'manualMode = true', 'renderSearchMode()', 'lookupBusy = true',
@@ -32,9 +32,9 @@ for phrase in ['BitmapFactory.decodeByteArray', 'movie.posterPath',
     'loadPoster(movie, poster, valid, posterToken)']:
     assert phrase in posters, phrase
 assert 'requestMethod = "GET"' in search and 'requestMethod = "POST"' not in search
-assert panel.count('movieBindings.save(file, movie)') == 1
+assert panel.count('reviewed = file to MediaMovieMatch(') == 1
 assert panel.count('QuarkMediaMaintainer.executeMovie(') == 1
-assert 'MediaMovieBindingStore(ctx).read(file)' in writer
+assert 'MediaMovieBindingStore' not in writer
 assert 'fun read(file: ScannedCloudItem)' in store
 for forbidden in ['requestMethod = "POST"', '/file/delete', '/file/move', 'saveBatch(']:
     assert forbidden not in parser,forbidden

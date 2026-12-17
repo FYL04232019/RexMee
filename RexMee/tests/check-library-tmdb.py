@@ -30,7 +30,7 @@ for source in (lookup, store, panel):
 print("M6-20 manual Library TMDB matching source checks PASS")
 
 work = (app / "ui/OrganizeWorkbenchPanel.kt").read_text()
-assert 'publisher.review {' in work
+assert 'reviewFolder(file, WorkTransfer.Action.PUBLISH)' in work
 assert 'reviewFilenameDetails(analysis, owner)' in work
 assert 'reviewFilenameDetails(it, file)' in panel
 assert 'TmdbCandidateReview(activity, ui, posterRows' in panel

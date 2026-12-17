@@ -20,7 +20,7 @@ assert "MediaOrganizeFallback" not in auto
 assert "private const val MAX_MOVIES" not in auto
 assert "if (!companions.safeForSingleVideoWrite)" not in auto
 assert "MediaCompanionInspector.inspect(media, file)" not in auto
-assert "bindings.replaceAfterReview" in auto
+assert "MovieBindingStore" not in auto
 assert "if (hints == null)" not in auto
 assert "name in" not in auto.split("fun preview(",1)[1].split("fun run(",1)[0]
 assert 'require(policy.has("orderedFields"))' in name
@@ -29,7 +29,7 @@ assert 'mapOf("title" to title, "year" to year.toString(), "id" to tmdbId.toStri
 assert "require(!parts.containsMatchIn" not in name
 assert "require(!editions.containsMatchIn" not in name
 assert "require(ids.all" not in name
-assert "MediaMovieBindingStore(ctx).read(file)" in work
+assert "MediaMovieBindingStore" not in work
 assert "need(!conflictAtWork && !newNameConflict" in work
 assert "if (hasPending(ctx) || otherPending(ctx))" not in work
 assert "fun executeCompanion(" in work
