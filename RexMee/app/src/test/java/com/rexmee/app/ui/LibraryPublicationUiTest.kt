@@ -137,11 +137,11 @@ class LibraryPublicationUiTest {
     @Test @Config(qualifiers = "w320dp-h568dp")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun chatPickerFitsVisibleRowsAndScrollsOnlyOnOverflow() {
+        mockkConstructor(com.rexmee.app.storage.CredentialVault::class)
+        every { anyConstructed<com.rexmee.app.storage.CredentialVault>().decrypt("fixture") } returns "sk-fixture000000000000000000000000"
         val host = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val store = AiSettingsStore(host)
         val profile = store.save(null, "DeepSeek", AiApiProtocol.OPENAI_CHAT, "https://alpha.invalid", "flash", "")
-        mockkConstructor(com.rexmee.app.storage.CredentialVault::class)
-        every { anyConstructed<com.rexmee.app.storage.CredentialVault>().decrypt("fixture") } returns "sk-fixture000000000000000000000000"
         host.getSharedPreferences("rexmee.ai02",0).edit().putString("key.${profile.id}", "fixture").commit()
         val api = com.rexmee.app.ai.AiModels
         mockkObject(api)
