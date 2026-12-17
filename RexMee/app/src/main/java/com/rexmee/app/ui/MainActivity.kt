@@ -913,7 +913,7 @@ class MainActivity : Activity() {
                 actionLabel = "添加网盘") { showAddDriveMenu() }
             RexMeeDestinations.ORGANIZE -> setToolbar("整理")
             RexMeeDestinations.AI -> setToolbar("AI",
-                actionIcon = com.rexmee.app.R.drawable.ms_code,
+                actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
                 actionLabel = "AI 设置") { showAiProfiles() }
         }
     }
@@ -4416,7 +4416,7 @@ class MainActivity : Activity() {
                         else -> com.rexmee.app.R.drawable.ms_add
                     },
                     actionLabel = if (detail) "更多操作" else "添加服务商",
-                    verticalDots = detail, action = tap)
+                    action = tap)
             })
         providerBack = page::back
         page.render()
