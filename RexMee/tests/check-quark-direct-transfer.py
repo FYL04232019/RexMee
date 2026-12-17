@@ -27,7 +27,7 @@ assert 'saveAttempted = true' in direct
 assert 'feedback = if (verified) TransferFeedbackState.SUCCESS' in direct
 assert 'TransferFeedbackState.UNCERTAIN' in direct
 assert 'if (directQuarkTransferBusy) return' in main
-assert 'QuarkDirectTransfer(this, palette, provider).start(raw)' in main
+assert 'QuarkDirectTransfer(this, palette, provider)' in main and 'transfer.start(raw, ::release)' in main
 assert 'QuarkTransferDialog(this, palette, provider).show(raw)' in main
 assert 'provider.token(ref, cookie, ua)' in direct
 assert 'provider.list(ref, stoken, "0", page, cookie, ua)' in direct

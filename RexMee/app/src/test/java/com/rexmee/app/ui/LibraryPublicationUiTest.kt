@@ -138,7 +138,8 @@ class LibraryPublicationUiTest {
     fun chatUsesStoredProfileAndDock() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val settings = com.rexmee.app.storage.AiSettingsStore(activity)
-        val before = settings.active()
+        val before = settings.save(null, "DeepSeek", AiApiProtocol.OPENAI_CHAT,
+            "https://api.deepseek.com", "fixture-first", "")
         val title = RexMeeDestinations.title(RexMeeDestinations.AI)
         activity.window.decorView.tree().first {
             it.isClickable && it.contentDescription?.startsWith("$title，") == true
@@ -173,12 +174,30 @@ class LibraryPublicationUiTest {
         model().performClick()
         assertTrue(labels().containsAll(listOf("选择模型", before.name, before.model, "当前")))
         contents().first { it.contentDescription == "管理模型" }.performClick()
-        assertTrue("新建 API 配置" in labels())
-        contents().first { it.isClickable && it.contentDescription?.startsWith(before.name + "，") == true }.performClick()
-        assertTrue(labels().containsAll(listOf("编辑配置","测试连接","删除配置")))
+        fun control(desc: String) = root.tree().first { it.contentDescription == desc }
+        fun clickText(label: String) = root.tree().filterIsInstance<TextView>()
+            .first { it.isClickable && it.text.toString() == label }.performClick()
+        control("DeepSeek，api.deepseek.com").performClick()
+        assertTrue(root.tree().filterIsInstance<TextView>().map { it.text.toString() }
+            .containsAll(listOf("连接", "模型", "测试连接", "删除配置")))
+        (control("名称") as EditText).setText("未保存")
+        clickText("获取模型")
+        assertTrue(root.tree().filterIsInstance<android.widget.CheckBox>().single().isChecked)
+        clickText("取消")
+        assertEquals(before.name, settings.active().name)
+        control("添加服务商").performClick()
+        assertTrue(labels().containsAll(listOf("OpenAI", "Anthropic", "自定义", "DeepSeek")))
+        contents().first { it.contentDescription == "DeepSeek" }.performClick()
+        assertTrue((control("模型 ID") as EditText).text.isBlank())
+        (control("模型 ID") as EditText).setText("fixture-model")
+        clickText("保存")
+        val other = settings.profiles().single { it.id != before.id }
         assertEquals(before.id, settings.active().id)
-        dialog()?.dismiss()
-        val other = settings.save(null, before.name, before.protocol, before.baseUrl, "fixture-model", "")
+        control("返回").performClick()
+        control("AI 设置").performClick()
+        assertTrue(labels().containsAll(listOf("服务商", before.name, "提示词", "Skill")))
+        contents().first { it.contentDescription == "服务商，DeepSeek" }.performClick()
+        control("返回").performClick()
         editor().requestFocusFromTouch()
         model().performClick()
         val option = contents().first { it.contentDescription == other.model }
@@ -223,6 +242,8 @@ class LibraryPublicationUiTest {
         }, res.displayMetrics)
         val provider = mockk<QuarkTransferProvider>(relaxed = true)
         val direct = QuarkDirectTransfer(host, RexMeeColors.forDark(false), provider)
+        val loading = mutableListOf<Boolean>()
+        direct.onLoading = { loading.add(it) }
         val type = direct.javaClass.declaredClasses.single { it.simpleName == "Preview" }
         val show = direct.javaClass.declaredMethods.single { it.name == "showPreview" }.apply { isAccessible = true }
         for (n in listOf(1, 8)) {
@@ -232,7 +253,10 @@ class LibraryPublicationUiTest {
             }.newInstance(QuarkShareRef("fixture", ""), "t", entries, "folder")
             var finished = false
             val done: () -> Unit = { finished = true }
+            loading.clear()
             show.invoke(direct, preview, null, null, done)
+            assertEquals(listOf(false), loading)
+            assertFalse(finished)
             val sheet = dialog() as AlertDialog
             val decor = requireNotNull(sheet.window).decorView
             fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
@@ -563,6 +587,39 @@ class LibraryPublicationUiTest {
     private fun button() = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
 
     @Test fun discoveryCardsOpenScrollableDetailsAndKeepSearch() = discoveryCards(false)
+
+    @Test fun aiMigrationAndModelLookupStayLocal() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val prefs = host.getSharedPreferences("rexmee.ai02", 0)
+        val id = java.util.UUID.randomUUID().toString()
+        val base = "https://api.openai.com/v1"
+        val protocol = AiApiProtocol.OPENAI_CHAT
+        val data = JSONObject().put("id", id).put("name", "OpenAI").put("protocol", protocol.name)
+            .put("baseUrl", base).put("model", "legacy")
+        prefs.edit().putString("profiles", org.json.JSONArray().put(data).toString())
+            .putString("active", id).putString("key.$id", "ciphertext").commit()
+        val store = AiSettingsStore(host)
+        assertEquals(listOf("legacy"), store.selected(store.active()))
+        store.save(id, "Renamed", protocol, base, "legacy", "", listOf("legacy", "second"))
+        store.select(id, "second")
+        assertEquals("second", AiSettingsStore(host).active().model)
+        assertEquals("ciphertext", prefs.getString("key.$id", null))
+        assertTrue(runCatching { store.save(id, "Other", protocol, "https://other.example/v1", "second", "") }.isFailure)
+        val models = com.rexmee.app.ai.AiModels
+        assertEquals("$base/models", models.endpoint("$base/chat/completions", protocol))
+        assertEquals("https://api.deepseek.com/models", models.endpoint("https://api.deepseek.com", protocol))
+        assertEquals("https://api.anthropic.com/v1/models",
+            models.endpoint("https://api.anthropic.com", AiApiProtocol.ANTHROPIC_MESSAGES))
+        val fake = mockk<java.net.HttpURLConnection>(relaxed = true)
+        every { fake.responseCode } returns 302
+        assertTrue(runCatching { models.fetch(base, protocol, "sk-fixture000000000000000000000000") { fake } }.isFailure)
+        verify { fake.instanceFollowRedirects = false }
+        assertEquals(listOf("legacy", "second"), store.selected(store.active()))
+        every { fake.responseCode } returns 200
+        every { fake.inputStream } returns """{"data":[{"id":"first"},{"id":"first"}]}""".byteInputStream()
+        assertEquals(listOf("first"), models.fetch(base, protocol, "sk-fixture000000000000000000000000") { fake })
+        assertEquals("second", store.active().model)
+    }
 
     @Config(qualifiers = "w320dp-h568dp-night")
     @Test fun narrowDiscoveryWithLargeText() = discoveryCards(true)

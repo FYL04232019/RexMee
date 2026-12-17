@@ -417,7 +417,10 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Android back navigation compatibility")
+    private var providerBack: (() -> Unit)? = null
+
     override fun onBackPressed() {
+        providerBack?.let { it(); return }
         when {
             ::floatingSearch.isInitialized && floatingSearch.dismissOneLayer() -> Unit
             drawerVisible -> closeDrawer()
@@ -903,7 +906,7 @@ class MainActivity : Activity() {
             RexMeeDestinations.ORGANIZE -> setToolbar("整理")
             RexMeeDestinations.AI -> setToolbar("AI",
                 actionIcon = com.rexmee.app.R.drawable.ms_code,
-                actionLabel = "AI API 设置") { showAiProfiles() }
+                actionLabel = "AI 设置") { showAiProfiles() }
         }
     }
 
@@ -1282,6 +1285,7 @@ class MainActivity : Activity() {
     }
 
     private fun showTab(index: Int) {
+        providerBack = null
         if (index == RexMeeDestinations.ORGANIZE && activeTab == index &&
             activeOrganizeWorkbench != null) return
         if (activeTab == RexMeeDestinations.ORGANIZE && organizeRunning()) {
@@ -2428,9 +2432,17 @@ class MainActivity : Activity() {
         directQuarkTransferBusy = true
         val busy = loadingSink()
         busy(true)
-        QuarkDirectTransfer(this, palette, provider).start(raw) {
+        val transfer = QuarkDirectTransfer(this, palette, provider)
+        transfer.onLoading = busy
+        fun release() {
             directQuarkTransferBusy = false
             busy(false)
+        }
+        try { transfer.start(raw, ::release) }
+        catch (_: Exception) {
+            provider.close()
+            release()
+            notice("未能准备转存")
         }
     }
     private fun beginQuarkTransfer(): QuarkTransferProvider? = try {
@@ -4288,7 +4300,7 @@ class MainActivity : Activity() {
         if (profile == null) {
             val empty = ui.panel()
             empty.addView(ui.subheading("连接你的 AI 模型"))
-            empty.addView(ui.action("添加 API 配置", true) { showAiProfiles() }, LinearLayout.LayoutParams(-1, dp(48)))
+            empty.addView(ui.action("AI 设置", true) { showAiProfiles() }, LinearLayout.LayoutParams(-1, dp(48)))
             content.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
             return
         }
@@ -4350,12 +4362,21 @@ class MainActivity : Activity() {
 
     private fun showModels(active: AiProfile) {
         if (aiBusy) { notice("请先停止当前 AI 请求"); return }
-        val models = aiSettings.profiles().groupBy { it.name }.values.flatten()
+        val profiles = aiSettings.profiles()
+        val models = profiles.flatMap { p ->
+            aiSettings.selected(p).map { AiPolicy.profile(p.id, p.name, p.protocol, p.baseUrl, it) }
+        }
         RexMeeDialogs.groupedOptions(this, "选择模型", models.map { it.model },
-            models.map { it.name }, models.indexOfFirst { it.id == active.id }, "管理模型") { index ->
+            models.map { p -> if (profiles.count { it.name == p.name } > 1)
+                "${p.name} · ${profiles.indexOfFirst { it.id == p.id } + 1}" else p.name },
+            models.indexOfFirst { it.id == active.id && it.model == active.model }, "管理模型") { index ->
             val choice = models.getOrNull(index)
-            if (choice == null) showAiProfiles()
+            if (choice == null) openProviders()
             else if (choice.id != active.id) confirmModel(choice)
+            else if (choice.model != active.model) {
+                aiSettings.select(choice.id, choice.model)
+                showTab(RexMeeDestinations.AI)
+            }
         }
     }
 
@@ -4365,7 +4386,7 @@ class MainActivity : Activity() {
             .setNegativeButton("取消", null)
             .setPositiveButton("切换") { _, _ ->
                 try {
-                    aiSettings.select(profile.id)
+                    aiSettings.select(profile.id, profile.model)
                     aiHistory.clear()
                     aiStatus = "已切换至 ${profile.name}，对话历史已清空"
                     showTab(4)
@@ -4375,113 +4396,26 @@ class MainActivity : Activity() {
 
     private fun showAiProfiles() {
         if (aiBusy) { notice("请先停止当前 AI 请求"); return }
-        val items = aiSettings.profiles()
-        val activeId = runCatching { aiSettings.active().id }.getOrNull()
-        val rows = mutableListOf(RexMeeDialogs.Action("新建 API 配置") { editAiProfile(null) })
-        items.forEach { profile ->
-            rows.add(RexMeeDialogs.Action(profile.name, profile.model +
-                if (profile.id == activeId) " · 当前" else "") {
-                showProfileDetail(profile, profile.id == activeId)
-            })
-        }
-        RexMeeDialogs.actions(this, "AI API 配置", rows)
+        val current = runCatching { aiSettings.active().name }.getOrDefault("未选择")
+        RexMeeDialogs.actions(this, "AI 设置", listOf(
+            RexMeeDialogs.Action("服务商", current) { openProviders() },
+            RexMeeDialogs.Action("提示词") { notice("提示词暂未开放") },
+            RexMeeDialogs.Action("Skill") { notice("Skill 暂未开放") }
+        ))
     }
 
-    private fun showProfileDetail(profile: AiProfile, current: Boolean) {
-        val group = mutableListOf(
-            RexMeeDialogs.Action("编辑配置") { editAiProfile(profile) },
-            RexMeeDialogs.Action("测试连接") { testAi(profile) })
-        if (!current) group.add(RexMeeDialogs.Action("使用此配置") { confirmModel(profile) })
-        group.add(RexMeeDialogs.Action("删除配置") {
-                RexMeeAlertBuilder(this).setTitle("删除 ${profile.name}？")
-                    .setMessage("将永久删除该配置及在此设备保存的密钥。")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("删除") { _, _ ->
-                        try {
-                            aiSettings.remove(profile.id)
-                            aiHistory.clear()
-                            aiStatus = "已删除配置，聊天历史已清空"
-                            showTab(4)
-                        } catch (e: Exception) { notice(e.message ?: "删除失败") }
-                    }.show()
-            })
-        RexMeeDialogs.actions(this, profile.name + " · " + profile.model, group)
-    }
-
-    private fun editAiProfile(existing: AiProfile?) {
-        if (aiBusy) { notice("请先停止当前 AI 请求"); return }
-        val box = column().apply { setPadding(dp(20), dp(8), dp(20), dp(4)) }
-        box.addView(muted("配置名称"))
-        val nameInput = flatTextInput(this, palette).apply { setText(existing?.name ?: "DeepSeek"); isSingleLine = true }
-        box.addView(nameInput)
-        box.addView(muted("API 协议"))
-        val protocols = arrayOf("OpenAI Chat Completions", "Anthropic Messages")
-        val protocolInput = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, protocols)
-            setSelection(if (existing?.protocol == AiApiProtocol.ANTHROPIC_MESSAGES) 1 else 0)
-        }
-        box.addView(protocolInput)
-        box.addView(muted("Base URL（HTTPS；支持基础地址或完整接口路径）"))
-        val urlInput = flatTextInput(this, palette).apply {
-            setText(existing?.baseUrl ?: AiPolicy.DEFAULT_BASE_URL)
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-        }
-        box.addView(urlInput)
-        box.addView(muted("模型 ID"))
-        val modelInput = flatTextInput(this, palette).apply {
-            setText(existing?.model ?: AiPolicy.DEFAULT_MODEL)
-            isSingleLine = true
-        }
-        box.addView(modelInput)
-        
-        box.addView(button("DeepSeek 模板") {
-            nameInput.setText("DeepSeek")
-            protocolInput.setSelection(0)
-            urlInput.setText("https://api.deepseek.com")
-            modelInput.setText("deepseek-chat")
-        })
-        box.addView(button("OpenAI 模板") {
-            nameInput.setText("OpenAI")
-            protocolInput.setSelection(0)
-            urlInput.setText("https://api.openai.com/v1")
-            modelInput.setText("gpt-4.1-mini")
-        })
-        box.addView(button("Anthropic 模板") {
-            nameInput.setText("Anthropic")
-            protocolInput.setSelection(1)
-            urlInput.setText("https://api.anthropic.com")
-            modelInput.setText("claude-sonnet-4-5")
-        })
-        box.addView(muted("API Key（编辑时留空表示保留原密钥）"))
-        val keyInput = flatTextInput(this, palette).apply {
-            hint = if (existing != null && aiSettings.hasKey(existing)) "已加密保存，留空不变" else "输入自己的 API Key"
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-        }
-        box.addView(keyInput)
-        
-        val dialog = RexMeeAlertBuilder(this)
-            .setTitle(if (existing == null) "新建 AI 配置" else "编辑 ${existing.name}")
-            .setView(ScrollView(this).apply { addView(box) })
-            .setNegativeButton("取消") { _, _ -> showTab(4) }
-            .setPositiveButton("保存", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                try {
-                    val protocol = if (protocolInput.selectedItemPosition == 0) AiApiProtocol.OPENAI_CHAT else AiApiProtocol.ANTHROPIC_MESSAGES
-                    val saved = aiSettings.save(existing?.id, nameInput.text.toString(), protocol,
-                        urlInput.text.toString(), modelInput.text.toString(), keyInput.text.toString())
-                    dialog.dismiss()
-                    // Editing an active configuration can alter where its conversation is sent.
-                    if (existing?.id == saved.id) aiHistory.clear()
-                    aiStatus = "已保存 ${saved.name}${if (existing != null) "，聊天上下文已清空" else ""}"
-                    showTab(4)
-                } catch (e: Exception) { notice(e.message ?: "保存失败") }
-            }
-        }
-        dialog.show()
+    private fun openProviders() {
+        if (aiBusy) return
+        chatDock.removeAllViews()
+        homeScroll.scrollTo(0, 0)
+        val page = ProviderPage(this, palette, content, aiSettings,
+            exit = { showTab(RexMeeDestinations.AI) },
+            changed = { aiHistory.clear(); aiStatus = "" },
+            test = ::testAi, select = ::confirmModel, message = ::notice)
+        providerBack = page::back
+        setToolbar("服务商", back = page::back, actionIcon = com.rexmee.app.R.drawable.ms_add,
+            actionLabel = "添加服务商", action = page::add)
+        page.render()
     }
 
     private fun sendAi(raw: String) {

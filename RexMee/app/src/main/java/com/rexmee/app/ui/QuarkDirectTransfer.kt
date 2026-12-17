@@ -20,6 +20,8 @@ internal class QuarkDirectTransfer(
     private val colors: RexMeeColors,
     private val provider: QuarkTransferProvider
 ) {
+    var onLoading: (Boolean) -> Unit = {}
+
     private data class Preview(
         val ref: QuarkShareRef,
         val stoken: String,
@@ -57,7 +59,10 @@ internal class QuarkDirectTransfer(
                     provider.close()
                     onFinished()
                 } else result.fold(
-                    onSuccess = { showPreview(it, cookie, ua, onFinished) },
+                    onSuccess = {
+                        try { showPreview(it, cookie, ua, onFinished) }
+                        catch (e: Exception) { finish(TransferFeedbackState.FAILURE, failure(e), onFinished) }
+                    },
                     onFailure = { error ->
                         finish(TransferFeedbackState.FAILURE, failure(error as? Exception
                             ?: IllegalStateException("未能读取分享")), onFinished)
@@ -110,6 +115,7 @@ internal class QuarkDirectTransfer(
             finish(TransferFeedbackState.FAILURE, failure(e), onFinished)
             return
         }
+        onLoading(false)
         var confirmed = false
         RexMeeAlertBuilder(activity).setTitle("转存预览")
             .setView(transferPreview(activity, colors, "/Library", preview.entries.map { it.name }))
@@ -117,11 +123,14 @@ internal class QuarkDirectTransfer(
             .setPositiveButton("确认转存") { _, _ ->
                 if (!confirmed) {
                     confirmed = true
-                    submit(preview, cookie, ua, onFinished)
+                    onLoading(true)
+                    try { submit(preview, cookie, ua, onFinished) }
+                    catch (e: Exception) { finish(TransferFeedbackState.FAILURE, failure(e), onFinished) }
                 }
             }.create().apply {
                 setOnDismissListener {
                     if (!confirmed) {
+                        confirmed = true
                         provider.close()
                         onFinished()
                     }

@@ -14,7 +14,7 @@ assert 'drawer.addView(label("RexMee", 24f, true)' in main
 assert all('setToolbar("'+name+'"' in main for name in ("发现","来源","网盘","整理","AI"))
 assert 'RexMeeMenuIcon(this, palette.text)' in main
 assert 'com.rexmee.app.R.drawable.ms_arrow_back' in main
-assert all('actionLabel = "'+name+'"' in main for name in ("添加来源","添加网盘","AI API 设置","网盘操作"))
+assert all('actionLabel = "'+name+'"' in main for name in ("添加来源","添加网盘","AI 设置","网盘操作"))
 assert 'RexMeeFloatingSearch.Spec(' in main
 assert 'RexMeeDestinations.SEARCH -> setToolbar("发现")' in main
 assert 'showAddSourceMenu()' in main and 'showAddDriveMenu()' in main and 'showAiProfiles()' in main
