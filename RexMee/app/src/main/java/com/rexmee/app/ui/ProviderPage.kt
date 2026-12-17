@@ -17,22 +17,23 @@ internal class ProviderPage(
     private val list: LinearLayout, private val store: AiSettingsStore,
     private val exit: () -> Unit, private val changed: () -> Unit,
     private val test: (AiProfile) -> Unit, 
-    private val message: (String) -> Unit
+    private val message: (String) -> Unit,
+    private val toolbar: (String, Boolean, (() -> Unit)?) -> Unit = { _, _, _ -> }
 ) {
     private val ui = HubWidgets(host, colors)
     private val fetched = mutableMapOf<String, List<String>>()
     private val presets = listOf("DeepSeek", "OpenAI", "Anthropic", "自定义")
-    private var expanded: AiProfile? = null
+    private var detail: AiProfile? = null
     private var preset: String? = null
     private fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
     private fun column() = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
-    private fun collapse() { expanded = null; preset = null; render() }
-    fun back() { if (expanded != null || preset != null) collapse() else exit() }
+    private fun collapse() { detail = null; preset = null; render() }
+    fun back() { if (detail != null || preset != null) collapse() else exit() }
 
     fun add() {
         RexMeeDialogs.actions(host, "添加服务商", presets.map { label ->
             RexMeeDialogs.Action(label) {
-                expanded = null
+                detail = null
                 preset = label
                 render()
                 (list.parent as? ScrollView)?.scrollTo(0, 0)
@@ -45,11 +46,17 @@ internal class ProviderPage(
         list.removeAllViews()
         val profiles = store.profiles()
         val current = runCatching { store.active().id }.getOrNull()
-        val rows = mutableListOf<View>()
-        if (preset != null) rows.add(form(null, current))
-        for (profile in profiles) {
+        (list.parent as? ScrollView)?.scrollTo(0, 0)
+        val selected = detail
+        if (selected != null || preset != null) {
+            toolbar(selected?.name ?: preset.orEmpty(), true,
+                if (selected == null) null else ({ more(selected, current) }))
+            list.addView(form(selected, current))
+            return
+        }
+        toolbar("服务商", false, ::add)
+        profiles.forEachIndexed { i, profile ->
             val domain = URI(profile.baseUrl).host.orEmpty()
-            val card = column()
             val header = LinearLayout(host).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(px(16), px(12), px(16), px(12))
@@ -58,85 +65,78 @@ internal class ProviderPage(
                     addView(ui.subheading(profile.name))
                     addView(ui.caption(domain))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(ui.text("⋮", 22f).apply {
-                    gravity = Gravity.CENTER
-                    contentDescription = "更多操作"
-                    setOnClickListener {
-                        RexMeeDialogs.actions(host, profile.name, listOf(
-                            RexMeeDialogs.Action("测试连接") {
-                                val selected = runCatching { store.active() }.getOrNull()
-                                val model = selected?.takeIf { it.id == profile.id }?.model
-                                    ?: store.manual(profile).firstOrNull() ?: fetched[profile.id]?.firstOrNull()
-                                if (model == null) message("请展开服务商获取模型")
-                                else test(profile.copy(model = model))
-                            },
-                            RexMeeDialogs.Action("删除") {
-                                RexMeeAlertBuilder(host).setTitle("删除 ${profile.name}？")
-                                    .setMessage("将删除此服务商、手动模型和密钥。")
-                                    .setNegativeButton("取消", null)
-                                    .setPositiveButton("删除") { _, _ ->
-                                        store.remove(profile.id)
-                                        if (current == profile.id) changed()
-                                        collapse()
-                                    }.show()
-                            }))
-                    }
-                }, LinearLayout.LayoutParams(px(44), px(44)))
                 setOnClickListener {
-                    preset = null
-                    expanded = if (expanded?.id == profile.id) null else profile
+                    detail = profile
                     render()
                 }
             }
-            card.addView(header)
-            if (expanded?.id == profile.id) card.addView(form(profile, current))
-            rows.add(card)
+            list.addView(header, ui.groupRow(header, i, profiles.size))
         }
-        rows.forEachIndexed { i, row -> list.addView(row, ui.groupRow(row, i, rows.size)) }
-        if (rows.isEmpty()) list.addView(ui.action("添加服务商") { add() })
+        if (profiles.isEmpty()) list.addView(ui.action("添加服务商") { add() })
+    }
+
+    private fun more(profile: AiProfile, current: String?) {
+        RexMeeDialogs.actions(host, profile.name, listOf(
+            RexMeeDialogs.Action("测试连接") {
+                val selected = runCatching { store.active() }.getOrNull()
+                val model = selected?.takeIf { it.id == profile.id }?.model
+                    ?: store.manual(profile).firstOrNull() ?: fetched[profile.id]?.firstOrNull()
+                if (model == null) message("请刷新或添加模型")
+                else test(profile.copy(model = model))
+            },
+            RexMeeDialogs.Action("删除") {
+                RexMeeAlertBuilder(host).setTitle("删除 ${profile.name}？")
+                    .setMessage("将删除此服务商、手动模型和密钥。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("删除") { _, _ ->
+                        store.remove(profile.id)
+                        if (current == profile.id) changed()
+                        collapse()
+                    }.show()
+            }))
     }
 
     private fun form(old: AiProfile?, current: String?): View {
-        val box = column().apply { setPadding(px(14), px(8), px(14), px(14)) }
-        fun section(title: String) {
-            box.addView(ui.subheading(title).apply { setPadding(0, px(8), 0, px(8)) })
+        val box = column()
+        val fields = HubWidgets(host, colors.copy(subtle = colors.selected))
+        fun line(label: String, value: View, position: Int) = LinearLayout(host).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(12), 0, px(12), 0)
+            addView(ui.text(label), LinearLayout.LayoutParams(px(80), -2))
+            addView(value, LinearLayout.LayoutParams(0, -2, 1f))
+            box.addView(this, fields.groupRow(this, position, 4))
         }
-        fun field(label: String, value: String) = ui.input(label).apply {
+        fun field(label: String, value: String, position: Int) = ui.input(label).apply {
             setText(value)
             contentDescription = label
-            val input = this
-            box.addView(LinearLayout(host).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                background = roundedFill(host, colors.selected, 10f)
-                setPadding(px(10), 0, px(8), 0)
-                addView(ui.caption(label), LinearLayout.LayoutParams(px(76), -2))
-                input.background = null
-                input.minimumHeight = px(44)
-                addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-            }, LinearLayout.LayoutParams(-1,-2).apply { topMargin = px(3) })
+            background = null
+            setPadding(0, px(6), 0, px(6))
+            line(label, this, position)
         }
-        section("连接")
-        val name = field("名称", old?.name ?: preset?.takeUnless { it == "自定义" }.orEmpty())
+        box.addView(ui.subheading("连接").apply { setPadding(0, px(8), 0, px(12)) })
+        val name = field("名称", old?.name ?: preset?.takeUnless { it == "自定义" }.orEmpty(), 0)
         val protocols = listOf("OpenAI Chat Completions", "Anthropic Messages")
         var index = if (old?.protocol == AiApiProtocol.ANTHROPIC_MESSAGES || preset == "Anthropic") 1 else 0
         val menu = column().apply { visibility = View.GONE }
-        val protocol = ui.text("协议    " + protocols[index] + "  ⌄").apply {
-            minimumHeight = px(44)
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(10),0,px(10),0)
+        val protocol = ui.text(protocols[index], 15f)
+        line("协议", protocol, 1).apply {
+            contentDescription = "协议"
+            addView(materialSymbolView(host, com.rexmee.app.R.drawable.ms_chevron_right, colors.text)
+                .apply { rotation = 90f }, LinearLayout.LayoutParams(px(20), px(20)))
             setOnClickListener { menu.visibility = if (menu.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         }
-        box.addView(protocol)
         protocols.forEachIndexed { i, value ->
-            menu.addView(ui.text(value).apply {
+            val option = ui.text(value).apply {
+                setPadding(px(16), 0, px(12), 0)
                 minimumHeight = px(44)
                 gravity = Gravity.CENTER_VERTICAL
                 setOnClickListener {
                     index = i
-                    protocol.text = "协议    $value  ⌄"
+                    protocol.text = value
                     menu.visibility = View.GONE
                 }
-            })
+            }
+            menu.addView(option, fields.groupRow(option, 1, 3))
         }
         box.addView(menu)
         val address = field("接口地址", old?.baseUrl ?: when (preset) {
@@ -144,8 +144,8 @@ internal class ProviderPage(
             "OpenAI" -> "https://api.openai.com/v1"
             "Anthropic" -> "https://api.anthropic.com"
             else -> ""
-        })
-        val key = field("API Key", "").apply {
+        }, 2)
+        val key = field("API Key", "", 3).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             isSaveEnabled = false
@@ -161,14 +161,11 @@ internal class ProviderPage(
         if (old != null) {
             box.addView(ModelRows(host, colors, store, old, true, { fetched[old.id] = it }) {
                 if (current != old.id) changed()
-            }.view)
+            }.view, LinearLayout.LayoutParams(-1,-2).apply { topMargin = px(16) })
         } else box.addView(ui.caption("保存连接后可获取或手动添加模型"))
-        box.addView(ui.row().apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(0, px(16), 0, 0)
-            addView(ui.action("取消") { collapse() }.apply { setTextColor(colors.text) },
-                LinearLayout.LayoutParams(-2,-2))
-            addView(ui.action("保存", true) {
+        val cancel = ui.text("取消").apply { setOnClickListener { collapse() } }
+        val save = ui.text("保存").apply {
+            setOnClickListener {
                 try {
                     AiModels.origin(base())
                     val active = runCatching { store.active() }.getOrNull()
@@ -176,10 +173,16 @@ internal class ProviderPage(
                         active?.takeIf { it.id == old?.id }?.model ?: AiPolicy.DEFAULT_MODEL,
                         key.text.toString(), emptyList())
                     if (active?.id == saved.id) changed()
-                    if (old == null) { preset = null; expanded = saved; render() } else collapse()
+                    if (old == null) { preset = null; detail = saved; render() } else collapse()
                 } catch (e: Exception) { message(e.message ?: "保存失败") }
-            }, LinearLayout.LayoutParams(-2,-2))
-        })
+            }
+        }
+        box.addView(flowActions(colors, save, cancel),
+            LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = px(12)
+                leftMargin = -px(16)
+                rightMargin = -px(16)
+            })
         return box
     }
 }
@@ -192,6 +195,8 @@ internal class ModelRows(
     private val ui = HubWidgets(host, colors)
     private fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
     val view = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+    private val highlight = HubWidgets(host, colors.copy(selected =
+        if (android.graphics.Color.luminance(colors.surface) < 0.5f) 0xff284c76.toInt() else 0xffcfe3ff.toInt()))
     private val status = ui.caption("")
     private val rows = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
     private val refresh = ui.text("刷新").apply { setTextColor(colors.accent); setOnClickListener { load() } }
@@ -208,9 +213,13 @@ internal class ModelRows(
         view.addView(status)
         view.addView(rows)
         if (editable) {
-            val input = ui.input("输入模型名称").apply { contentDescription = "输入模型名称" }
+            val input = ui.input("输入模型名称").apply {
+                contentDescription = "输入模型名称"
+                background = null
+            }
             view.addView(LinearLayout(host).apply {
                 gravity = Gravity.CENTER_VERTICAL
+                background = roundedFill(host, colors.selected, 12f)
                 addView(input, LinearLayout.LayoutParams(0,-2,1f))
                 addView(ui.iconAction(com.rexmee.app.R.drawable.ms_add, "添加模型") {
                     try {
@@ -218,8 +227,8 @@ internal class ModelRows(
                         input.setText("")
                         draw()
                     } catch (_: Exception) { input.error = "请检查模型名称" }
-                })
-            })
+                }, LinearLayout.LayoutParams(px(48), px(48)))
+            }, LinearLayout.LayoutParams(-1,-2).apply { topMargin = px(16) })
         }
         draw()
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -229,6 +238,7 @@ internal class ModelRows(
     }
 
     private fun draw() {
+        status.visibility = if (status.text.isEmpty()) View.GONE else View.VISIBLE
         rows.removeAllViews()
         val active = runCatching { store.active() }.getOrNull()?.takeIf { it.id == profile.id }
         val available = (remote.orEmpty() + store.manual(profile)).distinct()
@@ -246,9 +256,7 @@ internal class ModelRows(
                     picked(profile.copy(model = name))
                 }
             }
-            rows.addView(row, ui.groupRow(row, i, names.size))
-            if (chosen) row.background = roundedFill(host,
-                if (android.graphics.Color.luminance(colors.surface) < 0.5f) 0xff284c76.toInt() else 0xffcfe3ff.toInt(), 10f)
+            rows.addView(row, highlight.groupRow(row, i, names.size, chosen))
         }
     }
 
@@ -283,3 +291,4 @@ internal class ModelRows(
         }.start()
     }
 }
+

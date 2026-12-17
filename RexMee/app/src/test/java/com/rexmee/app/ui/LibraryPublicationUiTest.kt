@@ -135,6 +135,61 @@ class LibraryPublicationUiTest {
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun chatPickerFitsVisibleRowsAndScrollsOnlyOnOverflow() {
+        val host = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val store = AiSettingsStore(host)
+        val profile = store.save(null, "DeepSeek", AiApiProtocol.OPENAI_CHAT, "https://alpha.invalid", "flash", "")
+        mockkConstructor(com.rexmee.app.storage.CredentialVault::class)
+        every { anyConstructed<com.rexmee.app.storage.CredentialVault>().decrypt("fixture") } returns "sk-fixture000000000000000000000000"
+        host.getSharedPreferences("rexmee.ai02",0).edit().putString("key.${profile.id}", "fixture").commit()
+        val api = com.rexmee.app.ai.AiModels
+        mockkObject(api)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        every { api.fetch(any(),any(),any(),any()) } answers {
+            gate.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            listOf("flash","pro")
+        }
+        val root = host.window.decorView
+        val title = RexMeeDestinations.title(RexMeeDestinations.AI)
+        root.tree().first { it.isClickable && it.contentDescription?.startsWith("$title，") == true }.performClick()
+        val dock = root.tree().filterIsInstance<AiComposer>().single()
+        dock.tree().filterIsInstance<EditText>().single().requestFocusFromTouch()
+        dock.tree().filterIsInstance<TextView>().first { it.text.toString() == "flash" }.performClick()
+        val sheet = contents().first { it.contentDescription == "收起弹层" }.parent as ViewGroup
+        val scroll = sheet.tree().filterIsInstance<android.widget.ScrollView>().single()
+        fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
+        fun paint() {
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(px(320), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(px(568), View.MeasureSpec.AT_MOST))
+            sheet.layout(0,0,sheet.measuredWidth,sheet.measuredHeight)
+            val bitmap = android.graphics.Bitmap.createBitmap(sheet.width,sheet.height,android.graphics.Bitmap.Config.ARGB_8888)
+            sheet.draw(android.graphics.Canvas(bitmap))
+            assertTrue(bitmap.getPixel(sheet.width/2,sheet.height-2) != 0)
+            assertEquals(sheet.height-sheet.paddingBottom, scroll.bottom)
+        }
+        paint()
+        assertTrue(sheet.height < px(340))
+        gate.countDown()
+        await { labels().contains("pro") }
+        paint()
+        assertTrue(sheet.height < px(340))
+        assertFalse(scroll.canScrollVertically(1))
+        val last = contents().first { it.contentDescription == "pro" }
+        val rect = android.graphics.Rect(0,0,last.width,last.height)
+        scroll.offsetDescendantRectToMyCoords(last,rect)
+        assertEquals(px(6), scroll.height - rect.bottom)
+        every { api.fetch(any(),any(),any(),any()) } returns List(40) { "model-$it" }
+        contents().filterIsInstance<TextView>().first { it.text.toString() == "刷新" }.performClick()
+        await { labels().contains("model-39") }
+        paint()
+        assertTrue(scroll.canScrollVertically(1))
+        scroll.scrollTo(0,px(3000))
+        assertTrue(scroll.scrollY > 0)
+        dialog().dismiss()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp")
     fun chatUsesStoredProfileAndDock() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val settings = com.rexmee.app.storage.AiSettingsStore(activity)
@@ -180,13 +235,20 @@ class LibraryPublicationUiTest {
         fun control(desc: String) = root.tree().first { it.contentDescription == desc }
         fun clickText(label: String) = root.tree().filterIsInstance<TextView>()
             .first { it.isClickable && it.text.toString() == label }.performClick()
+        assertFalse(root.tree().any { it.contentDescription == "更多操作" })
+        control("DeepSeek，api.deepseek.com").performClick()
+        assertFalse(root.tree().any { it.contentDescription == "DeepSeek，api.deepseek.com" })
+        control("更多操作").performClick()
+        assertTrue(labels().containsAll(listOf("测试连接","删除")))
+        dialog().dismiss()
+        control("返回").performClick()
         control("DeepSeek，api.deepseek.com").performClick()
         assertTrue(root.tree().filterIsInstance<TextView>().map { it.text.toString() }
             .containsAll(listOf("连接", "模型", "刷新")))
         assertFalse(root.tree().any { it is android.widget.Spinner })
         val cancel = root.tree().filterIsInstance<TextView>().first { it.text.toString() == "取消" }
         val save = root.tree().filterIsInstance<TextView>().first { it.text.toString() == "保存" }
-        assertEquals((activity.rexDp(8f)+0.5f).toInt(), (save.layoutParams as android.widget.LinearLayout.LayoutParams).leftMargin)
+        assertSame(cancel.parent, save.parent)
         assertEquals(cancel.paddingLeft, save.paddingLeft)
         (control("名称") as EditText).setText("未保存")
         assertTrue(root.tree().none { it is android.widget.CheckBox })
@@ -640,6 +702,7 @@ class LibraryPublicationUiTest {
     }
     private fun button() = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
     @Test @Config(qualifiers = "w320dp-h568dp-night")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun freshModelsAreScopedToVisibleProvider() {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()
         val res = host.resources
@@ -692,22 +755,47 @@ class LibraryPublicationUiTest {
         assertEquals(cancel.height,save.height)
         assertEquals((host.rexDp(8f)+0.5f).toInt(),save.left-cancel.right)
         val height = root.height
-        texts().first { it.text.startsWith("协议") }.performClick()
+        fun frame(v: View) = android.graphics.Bitmap.createBitmap(v.width, v.height,
+            android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
+        val footer = frame(save.parent as View)
+        for ((button, fill) in listOf(cancel to 0xffe4ecf7.toInt(), save to RexMeeColors.forDark(true).accent)) {
+            assertEquals(fill, footer.getPixel(button.left + 4, button.top + button.height / 2))
+            assertEquals(0, android.graphics.Color.alpha(footer.getPixel(button.left, button.top)))
+        }
+        val addressTop = (control("接口地址").parent as View).top
+        control("协议").performClick()
         layout()
         assertTrue(root.height > height)
-        control("Alpha，alpha.invalid").performClick()
+        assertTrue((control("接口地址").parent as View).top > addressTop)
+        page.back()
         control("Alpha，alpha.invalid").performClick()
         assertFalse(has("ephemeral"))
         await { count.get() == 3 }
+        page.back()
         control("Beta，beta.invalid").performClick()
         await { has("other") }
         assertEquals(alpha.id, store.active().id)
-        assertFalse(control("shared").background is android.graphics.drawable.GradientDrawable)
+        layout()
+        fun shape(name: String): List<Int> {
+            val bitmap = frame(control(name))
+            return (0 until bitmap.height).map { y ->
+                (0 until bitmap.width).first { x -> android.graphics.Color.alpha(bitmap.getPixel(x,y)) > 127 }
+            }
+        }
+        val first = shape("shared")
+        val second = shape("other")
+        assertTrue(first.first() > first.last() && second.last() > second.first())
+        assertEquals(control("shared").height, control("other").height)
+        fun fill(): Int = frame(control("shared")).let { it.getPixel(5, it.height / 2) }
+        assertEquals(RexMeeColors.forDark(true).subtle, fill())
         control("shared").performClick()
         slow.countDown()
         assertTrue(replied.await(2, java.util.concurrent.TimeUnit.SECONDS))
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(control("shared").background is android.graphics.drawable.GradientDrawable)
+        layout()
+        assertEquals(first, shape("shared"))
+        assertEquals(second, shape("other"))
+        assertEquals(0xff284c76.toInt(), fill())
         assertEquals(beta.id, AiSettingsStore(host).active().id)
         assertEquals(4, count.get())
         assertFalse(has("late"))

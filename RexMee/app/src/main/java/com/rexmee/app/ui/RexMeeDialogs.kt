@@ -265,6 +265,16 @@ internal object RexMeeDialogs {
         showBottomSheet(activity, dialog, sheet, colors)
     }
 
+    fun showModelPicker(activity: Activity, dialog: Dialog, heading: View, rows: View) {
+        val colors = palette(activity)
+        val scroll = ScrollView(activity).apply { addView(rows) }
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 16, scroll = scroll)
+        heading.setPadding(0, dp(activity, 6), 0, dp(activity, 4))
+        sheet.addView(heading, LinearLayout.LayoutParams(-1, -2))
+        sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+        showBottomSheet(activity, dialog, sheet, colors)
+    }
+
     fun showBottomForm(activity: Activity, dialog: Dialog, content: View) {
         val colors = palette(activity)
         val sheet = bottomSheet(activity, dialog, colors, contentPadding = 0, expanded = true)
@@ -563,3 +573,4 @@ internal object RexMeeDialogs {
         }
     }
 }
+
