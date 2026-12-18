@@ -8,14 +8,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.widget.LinearLayout
 import androidx.core.content.FileProvider
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.Executors
 
 @Suppress("DEPRECATION")
@@ -114,12 +111,13 @@ internal class AppUpdates(
         worker.execute {
             try {
                 val installed = pm.getPackageInfo(host.packageName, 0)
-                val release = lookup(installed.versionName ?: error("Missing version"))
+                val currentVersion = installed.versionName ?: error("Missing version")
+                val release = lookup(currentVersion)
                 post(id) {
                     if (release == null) {
                         if (manual) showUpToDate()
                     } else if (manual || prefs.getString("later", null) != release.version) {
-                        offer(release)
+                        offer(release, currentVersion)
                     }
                 }
             } catch (_: Exception) {
@@ -143,17 +141,42 @@ internal class AppUpdates(
         display(RexMeeAlertBuilder(host).setTitle("检查更新").setView(body).create())
     }
 
-    private fun offer(release: OfficialRelease) {
-        val message = SpannableStringBuilder(release.notes.ifBlank { "暂无更新说明" }).apply {
-            append("\n\n")
-            val start = length
-            append("安装后自动删除安装包")
-            setSpan(ForegroundColorSpan(RexMeeDialogs.palette(host).secondaryText), start, length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(RelativeSizeSpan(0.85f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    private fun offer(release: OfficialRelease, currentVersion: String) {
+        val palette = RexMeeDialogs.palette(host)
+        val ui = HubWidgets(host, palette)
+        fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
+        fun versionLabel(version: String) = "v" + version.substringBefore('-').trimStart('v', 'V')
+        // This is the selected APK asset's metadata, not the Release's total size.
+        val size = release.size.takeIf { it > 0 }?.let {
+            when {
+                it >= 1024L * 1024 -> String.format(Locale.getDefault(), "%.2f MB", it / 1048576.0)
+                it >= 1024L -> String.format(Locale.getDefault(), "%.2f KB", it / 1024.0)
+                else -> "$it B"
+            }
         }
-        display(RexMeeAlertBuilder(host).setTitle("发现新版本 ${release.version}")
-            .setMessage(message)
+        fun block(title: String, detail: String, newest: Boolean) = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(16), px(10), px(16), px(10))
+            addView(ui.text(title, if (newest) 21f else 16f, bold = newest).apply {
+                if (newest) setTextColor(palette.accent)
+            })
+            addView(ui.text(detail, 14f, secondary = true).apply {
+                setPadding(0, px(4), 0, 0)
+            })
+        }
+        val body = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(16), px(8), px(16), px(8))
+            val versions = block(versionLabel(release.version),
+                "当前 ${versionLabel(currentVersion)}", newest = true)
+            addView(versions, ui.groupRow(versions, 0, 2, current = true))
+            val packageInfo = block(size?.let { "安装包 · $it" } ?: "安装包",
+                "安装后自动删除安装包", newest = false)
+            addView(packageInfo, ui.groupRow(packageInfo, 1, 2))
+        }
+        display(RexMeeAlertBuilder(host).setTitle("发现新版本")
+            .setView(body)
             .setNegativeButton("稍后") { _, _ ->
                 prefs.edit().putString("later", release.version).apply()
             }.setPositiveButton("更新") { _, _ ->
