@@ -103,6 +103,10 @@ internal object OfficialFeed {
     }
 
     fun verifyDigest(file: File, hash: String) {
+        require(sha256(file) == hash)
+    }
+
+    fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buffer = ByteArray(32768)
@@ -112,6 +116,6 @@ internal object OfficialFeed {
                 digest.update(buffer, 0, n)
             }
         }
-        require(digest.digest().joinToString("") { "%02x".format(it) } == hash)
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

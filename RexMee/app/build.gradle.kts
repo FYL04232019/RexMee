@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 271
-        versionName = "0.7.122-m6-173-ai-menu"
+        versionCode = 272
+        versionName = "0.7.123-m6-174-update-cleanup"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
