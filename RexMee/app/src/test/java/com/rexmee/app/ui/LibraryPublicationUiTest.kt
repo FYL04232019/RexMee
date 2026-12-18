@@ -1744,8 +1744,7 @@ class LibraryPublicationUiTest {
         if (!raw.contains("{tmdb-")) {
             contents().filterIsInstance<EditText>().first().setText("Arrival")
             contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
-            await { labels().any { "Arrival" in it && it != "Arrival" } ||
-                labels().count { it == "Arrival" } >= 2 }
+            await { "TMDB ID：${movie.id}" in labels() }
         } else verify(exactly = 0) { MetadataCapabilityHost.searchMovie(any(), any()) }
         button().performClick()
         await { "确认执行" in labels() }
