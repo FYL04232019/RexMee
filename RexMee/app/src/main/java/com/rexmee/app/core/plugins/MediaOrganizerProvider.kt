@@ -85,6 +85,17 @@ internal class MediaOrganizerProvider(
     fun <T> work(file: ScannedCloudItem, action: WorkTransfer.Action, approvedFolder: String?,
                  cookie: String?, agent: String?, cancelled: () -> Boolean,
                  conflicts: PublicationConflicts, run: (WorkSession) -> T): T =
+        workScope(listOf(file to approvedFolder),action,cookie,agent,cancelled,conflicts,run)
+
+    fun <T> workItems(items: List<MediaAutoItem>, cookie: String?, agent: String?,
+                      cancelled: () -> Boolean, conflicts: PublicationConflicts,
+                      run: (WorkSession) -> T): T =
+        workScope(items.map { it.source to requireNotNull(it.approvedNaming).folder },
+            WorkTransfer.Action.ORGANIZE,cookie,agent,cancelled,conflicts,run)
+
+    private fun <T> workScope(files: List<Pair<ScannedCloudItem,String?>>, action: WorkTransfer.Action,
+        cookie: String?, agent: String?, cancelled: () -> Boolean, conflicts: PublicationConflicts,
+        run: (WorkSession) -> T): T =
         withMovieRules { rules, organizer, driver ->
             val permissions = mapOf("drive.folder.move" to HostPermission.DRIVE_FOLDER_MOVE,
                 "drive.folder.rename" to HostPermission.DRIVE_FOLDER_RENAME,
@@ -105,7 +116,7 @@ internal class MediaOrganizerProvider(
             try {
                 val scan = {
                     authorize("drive.folder.list")
-                    readMovieScope(file,action,approvedFolder,cookie,agent,readFolder) { false }
+                    readMovieScopes(files,action,cookie,agent,readFolder) { false }
                 }
                 check(!cancelled())
                 run(WorkSession(rules,organizer.epoch,driver.epoch,cookie,agent,scan,conflicts,::authorize))

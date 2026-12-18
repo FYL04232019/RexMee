@@ -32,9 +32,9 @@ for token in [
     'sourcePath = if (publishing) item.source.name else null', 'posterToken = token',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")',
     'showScrapeReview(preview.copy(items = approvedItems), token,',
-    'startAutoMovies(preview.copy(items = includedItems().map { item ->',
+    'startAutoMovies(preview.copy(items = items, publication = review), approved)',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
-    'MediaAutoOrganize.run(ctx, preview, cookie, agent,',
+    'it.executeBatch(ctx,approved,{ batchCancel || disposed },',
 ]:
     assert token in auto, token
 assert 'val candidate: DiscoveryTitle?' in engine

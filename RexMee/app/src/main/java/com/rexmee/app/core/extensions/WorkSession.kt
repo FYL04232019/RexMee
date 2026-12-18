@@ -5,11 +5,16 @@ import com.rexmee.app.core.*
 import com.rexmee.app.core.extensions.WorkTransfer.Action
 import com.rexmee.app.core.extensions.WorkTransfer.Kind
 
+internal data class ApprovedArtwork(val fid: String, val name: String, val url: String)
+
 internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: ScannedCloudItem,
     val action: Action, val item: MediaAutoItem?, val hash: String, val epoch: Long,
-    val driverEpoch: Long, val identity: Int) {
+    val driverEpoch: Long, val identity: Int,
+    val missingAssets: List<String> = emptyList(), val artwork: List<ApprovedArtwork> = emptyList()) {
     fun describe() = buildString {
         appendLine("最终位置：" + plan.finalPath)
+        if (plan.review.destination == WorkBatchTransfer.PENDING_MOVIES)
+            appendLine("创建缺失分类目录：/Media/Movies（本次仅一次）")
         for (step in plan.steps) {
             val title = when (step.kind) {
                 Kind.CREATE -> "创建作品目录"
@@ -20,8 +25,12 @@ internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: Scanne
             }
             appendLine(title + " " + step.name)
         }
-        if (plan.steps.isEmpty()) appendLine("已到位，无需写入")
-        if (plan.retained.isNotEmpty()) appendLine("原位保留：" + plan.retained.joinToString("、") { it.name })
+        if (plan.steps.isEmpty() && artwork.isEmpty()) appendLine("已到位，无需写入")
+        for (asset in artwork) appendLine("已选同名图片替换：" + asset.name)
+        for (slot in missingAssets) appendLine("待补全：" + slot)
+        for (name in plan.review.names.values) appendLine("最终文件：" + name)
+        val retained = plan.retained.filter { it.id != WorkBatchTransfer.PENDING_MOVIES }
+        if (retained.isNotEmpty()) appendLine("原位保留：" + retained.joinToString("、") { it.name })
     }
 }
 
@@ -119,9 +128,34 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         return hints.singleOrNull()
     }
 
+    private fun withOrganizeCategory(scan: DualScanResult): DualScanResult {
+        // Reuse the old canonical root check, including same-name/case conflicts.
+        // This is a virtual review row only; no write until the whole plan is confirmed.
+        if (QuarkMediaMaintainer.rootStep(scan.media,MediaCollectionType.MOVIE) == null) return scan
+        val root = requireNotNull(scan.media.rootFid)
+        rules.guardPath(MediaDirectoryRules.MOVIES)
+        val virtual = ScannedCloudItem("Media",WorkBatchTransfer.PENDING_MOVIES,root,
+            MediaDirectoryRules.MOVIES,"Movies",true,null)
+        return scan.copy(media=scan.media.copy(entries=scan.media.entries+virtual))
+    }
+
     fun review(video: ScannedCloudItem, action: Action, item: MediaAutoItem?): WorkApproval? {
-        require(rules.workEnabled) { "请更新 Media Organizer 至 1.3.0" }
         val scan = read()
+        return reviewAt(if (action == Action.ORGANIZE && item != null) withOrganizeCategory(scan) else scan,
+            video,action,item)
+    }
+
+    fun reviewBatch(items: List<MediaAutoItem>): List<WorkApproval> {
+        require(items.isNotEmpty())
+        val scan = withOrganizeCategory(read())
+        val approvals = items.map { requireNotNull(reviewAt(scan,it.source,Action.ORGANIZE,it)) }
+        WorkBatchTransfer.preview(approvals.map { it.plan })
+        return approvals
+    }
+
+    private fun reviewAt(scan: DualScanResult, video: ScannedCloudItem, action: Action,
+                         item: MediaAutoItem?): WorkApproval? {
+        require(rules.workEnabled) { "请更新 Media Organizer 至 1.3.0" }
         val inventory = scan.workInventory()
         val parent = inventory.one(video.parentFid)
         val area = if (video.area == "Library") scan.library else scan.media
@@ -134,14 +168,23 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         val ready = match != null && parent.id !in inventory.protectedRoots &&
             MediaDirectoryRules.movieVideoMatchesFolder(video.name,parent.name)
         // A matching prefix can still carry an unreviewed edition suffix.
-        if (item == null && action == Action.ORGANIZE && ready &&
-            sourceId != null && MovieOwnership.ids(video.name) == setOf(sourceId)) return null
+        if (item == null && action == Action.ORGANIZE) return null
         val naming = item?.approvedNaming
         if (item == null && !ready) return null
         if (item != null) {
             require(item.source == video && naming != null && naming.metadataId == item.tmdbId &&
                 naming.originalFilename == video.name)
             MediaScrapeNaming.requireCurrent(naming)
+            if (action == Action.ORGANIZE) {
+                require(MediaAutoOrganize.eligibleFile(video) &&
+                    QuarkDriveBrowser.validFolderId(video.fid) && QuarkDriveBrowser.validFolderId(video.parentFid) &&
+                    naming.folder == "${item.title} (${item.year}) {tmdb-${item.tmdbId}}") { "审核身份与命名不一致" }
+                item.candidate?.let {
+                    require(it.id == item.tmdbId && it.year == item.year.toString() &&
+                        MediaScrapeNaming.safeTitle(it.originalTitle.ifBlank { it.title }) ==
+                        MediaScrapeNaming.safeTitle(item.originalTitle)) { "TMDB 审核身份已变化" }
+                }
+            }
         }
         val id = item?.tmdbId ?: requireNotNull(match).groupValues[3].toInt()
         require(sourceId == null || sourceId == id) { "源名称与作品 ID 冲突" }
@@ -149,9 +192,30 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
             MediaSidecarPlanner.candidates(area,video).filter { it.selectable &&
                 item.companions.none { picked -> picked.source == it.source } }.map { it.source.fid }.toSet()
         else emptySet()
+        val missingAssets = mutableListOf<String>()
+        val organizerReview = action == Action.ORGANIZE && item != null
+        fun selectedImage(base: String): String? {
+            val picked = if (base == "poster") item?.selectedPosterUrl else item?.selectedBackdropUrl
+            val choices = if (base == "poster") item?.gallery?.posters else item?.gallery?.backdrops
+            if (picked != null) require(choices.orEmpty().any { it.originalUrl == picked }) { "图片选择已失效" }
+            return picked
+        }
+        fun supplyName(slot: String): String? {
+            val details = item?.scrape?.takeIf { it.id == id }
+            val url = if (slot == "movie.nfo") null else selectedImage(slot) ?:
+                if (slot == "poster") details?.posterUrl else details?.backdropUrl
+            val ext = url?.substringAfterLast('.')?.lowercase()?.let { if (it == "jpeg") "jpg" else it }
+            if (details == null || (slot != "movie.nfo" && ext !in setOf("jpg","png","webp"))) {
+                missingAssets.add(slot)
+                return null
+            }
+            return if (slot == "movie.nfo") slot else "$slot.$ext"
+        }
         val initial = rules.movieWorkPlan(scan,video,action,id,naming?.folder ?: parent.name,
-            naming?.filename ?: video.name,excluded)
-        val plan = initial.copy(steps = initial.steps.map { step ->
+            naming?.filename ?: video.name,excluded,
+            approvedCompanions = if (organizerReview) item?.companions else null,
+            supplyName = if (organizerReview) ::supplyName else null)
+        val plan = if (organizerReview) initial else initial.copy(steps = initial.steps.map { step ->
             if (step.kind != Kind.SUPPLY || step.name == "movie.nfo") step
             else {
                 val url = if (step.name.startsWith("poster")) item?.selectedPosterUrl ?: item?.scrape?.posterUrl
@@ -161,8 +225,16 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
                 step.copy(name = step.name.substringBeforeLast('.') + "." + ext)
             }
         })
+        val artwork = if (!organizerReview) emptyList() else listOf("poster","fanart").mapNotNull { slot ->
+            val url = selectedImage(slot) ?: return@mapNotNull null
+            if (item?.scrape?.id != id) return@mapNotNull null
+            val asset = plan.review.names.entries.singleOrNull {
+                MovieOwnership.artwork.matches(it.value) && it.value.substringBefore('.').equals(slot,true)
+            } ?: return@mapNotNull null
+            ApprovedArtwork(asset.key,asset.value,url)
+        }
         if (plan.steps.any { it.kind == Kind.SUPPLY } && item == null) return null
-        if (plan.steps.isNotEmpty()) {
+        if (plan.steps.isNotEmpty() || artwork.isNotEmpty()) {
             val destination = if (action == Action.RETURN) scan.library else scan.media
             val targets = plan.review.names.map { (fid,name) ->
                 OrganizeConflictTarget(plan.finalPath + "/" + name,fid)
@@ -176,7 +248,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
                 "目标已占用或冲突检查未通过"
             }
         }
-        if (plan.steps.any { it.kind == Kind.SUPPLY }) {
+        if (!organizerReview && plan.steps.any { it.kind == Kind.SUPPLY }) {
             val approvedItem = requireNotNull(item)
             val info = requireNotNull(approvedItem.scrape) { "缺少刮削资料，未写入" }
             require(info.id == id)
@@ -187,13 +259,17 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
                 require(!url.isNullOrBlank()) { "图片来源缺失，未开始移动" }
             }
         }
-        return WorkApproval(plan,video,action,item,rules.packageHash,epoch,driverEpoch,id)
+        return WorkApproval(plan,video,action,item,rules.packageHash,epoch,driverEpoch,id,missingAssets,artwork)
     }
 
     fun execute(ctx: Context, approval: WorkApproval, cancelled: () -> Boolean): WorkTransfer.Result {
         require(approval.hash == rules.packageHash && approval.epoch == epoch && approval.driverEpoch == driverEpoch)
         require(review(approval.source,approval.action,approval.item) == approval) { "审核后网盘或授权已变化" }
-        val drive = object: WorkTransfer.Drive {
+        return WorkTransfer.execute(approval.plan,drive(ctx,approval,cancelled),true,cancelled=cancelled)
+    }
+
+    private fun drive(ctx: Context, approval: WorkApproval, cancelled: () -> Boolean): WorkTransfer.Drive =
+        object: WorkTransfer.Drive {
             override fun read() = this@WorkSession.read.invoke().workInventory()
             override fun authorize(step: WorkTransfer.Step) {
                 val capability = when (step.kind) {
@@ -213,8 +289,16 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
                     val folder = area.entries.single { it.fid == step.parent && it.folder }
                     val video = area.entries.single { it.fid == approval.source.fid && it.parentFid == folder.fid }
                     val item = requireNotNull(approval.item).copy(source=video)
-                    val result = MediaScrapeExecution.complete(ctx,item,cookie,agent,null,cancelled,{},folder.path,
+                    val result = if (approval.action == Action.ORGANIZE)
+                        ReviewedStagedSupply.run(folder,step.name) {
+                            MediaScrapeExecution.complete(ctx,item,cookie,agent,null,cancelled,{},folder.path,
+                                onlyMissing = step.name)
+                        }
+                    else MediaScrapeExecution.complete(ctx,item,cookie,agent,null,cancelled,{},folder.path,
                         onlyMissing = step.name)
+                    if (approval.action == Action.ORGANIZE && result.verifiedWrites == 0 &&
+                        result.stoppedReason == null && result.missing.isNotEmpty())
+                        throw WorkTransfer.MissingSupply(result.missing.joinToString("；"))
                     check(result.verifiedWrites == 1 && result.stoppedReason == null) { "未能补齐 " + step.name }
                     return
                 }
@@ -233,6 +317,103 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
                 } finally { QuarkLibraryPublisher.releaseMove() }
             }
         }
-        return WorkTransfer.execute(approval.plan,drive,true,cancelled)
+    /**
+     * The initial approved inventory and exact steps are authoritative. Explicit
+     * artwork selection remains the existing narrow wash operation, separate from
+     * the signed work recipe (which never overwrites/deletes a file).
+     */
+    fun executeBatch(ctx: Context, approvals: List<WorkApproval>, cancelled: () -> Boolean,
+                     progress: (MediaAutoObjectProgress) -> Unit,
+                     message: (String) -> Unit): MediaAutoOutcome {
+        require(approvals.isNotEmpty())
+        for (approval in approvals) {
+            require(approval.action == Action.ORGANIZE && approval.hash == rules.packageHash &&
+                approval.epoch == epoch && approval.driverEpoch == driverEpoch)
+            MediaScrapeNaming.requireCurrent(requireNotNull(approval.item?.approvedNaming))
+        }
+        val batch = WorkBatchTransfer.preview(approvals.map { it.plan })
+        val counts = IntArray(approvals.size)
+        val replaced = mutableMapOf<Int,MutableList<String>>()
+        val execution = WorkBatchTransfer.execute(batch,
+            { index -> drive(ctx,approvals[index],cancelled) },cancelled,
+            preflight = { index ->
+                if (approvals[index].artwork.isNotEmpty()) {
+                    authorize("drive.sidecar.write")
+                    authorize("drive.file.rename")
+                }
+            }, progress = { index, step, verified ->
+                if (verified) counts[index]++
+                val operation = when (step?.kind) {
+                    Kind.CREATE -> if (step.name == "Movies" && step.id.isEmpty()) "mkdir_root" else "mkdir_work"
+                    Kind.RENAME -> "rename"
+                    Kind.MOVE,Kind.TRANSFER -> "move"
+                    Kind.SUPPLY -> "supply"
+                    null -> null
+                }
+                progress(MediaAutoObjectProgress(index+1,approvals.size,operation,counts[index],
+                    approvals[index].plan.steps.size + approvals[index].artwork.size +
+                        if (index == 0 && batch.before.rows.any { it.id == WorkBatchTransfer.PENDING_MOVIES }) 1 else 0))
+            }, after = { index, inventory ->
+                var expected = inventory
+                val approval = approvals[index]
+                for (asset in approval.artwork) {
+                    if (cancelled()) throw WorkBatchTransfer.AfterFailure("已取消",false)
+                    authorize("drive.sidecar.write")
+                    authorize("drive.file.rename")
+                    val scan = read()
+                    if (scan.workInventory() != expected)
+                        throw WorkBatchTransfer.AfterFailure("作品目录已变化，未开始替换",false)
+                    val owner = scan.media.entries.single { it.fid == approval.source.fid }
+                    val original = scan.media.entries.single { it.fid == asset.fid &&
+                        it.parentFid == owner.parentFid && it.name == asset.name }
+                    rules.guardPath(original.path)
+                    check(owner.path == approval.plan.finalPath + "/" +
+                        approval.plan.review.names.getValue(owner.fid))
+                    message("替换已选图片：" + asset.name)
+                    val result = QuarkSidecarReplacement.replace(ctx,scan.media,owner,original,asset.url,
+                        cookie,agent,cancelled)
+                    val actual = read().workInventory()
+                    val prior = expected.one(asset.fid)
+                    val added = (actual.rows - expected.rows).singleOrNull()
+                    check(result.verified && added != null && added.id != prior.id &&
+                        added.id !in expected.rows.map { it.id } && !added.directory &&
+                        added.parent == prior.parent && added.name == prior.name &&
+                        actual == expected.copy(rows=expected.rows-prior+added)) {
+                        "同名图片替换结果未核实：" + result.message
+                    }
+                    expected = actual
+                    replaced.getOrPut(index) { mutableListOf() }.add(asset.name)
+                }
+                expected
+            })
+        val lines = mutableListOf<String>()
+        if (execution.categoryCreated) lines.add("分类目录：已创建并核实 /Media/Movies")
+        for ((index,result) in execution.items.withIndex()) {
+            val ap = approvals[index]
+            val item = requireNotNull(ap.item)
+            lines.add("《" + item.title + "》（" + item.year + "）")
+            val placed = result.issue == null && !result.uncertain
+            lines.add(if (!placed) "正片：未完成" else if (result.verified.none { it.kind != Kind.SUPPLY })
+                "正片：原本已整理好" else "正片：已整理并完成云端核验")
+            if (placed) lines.add("最终位置：" + ap.plan.finalPath)
+            for ((fid,name) in ap.plan.review.names) {
+                if (fid == ap.source.fid || !placed) continue
+                val changed = result.verified.any { it.id == fid || it.kind == Kind.TRANSFER }
+                lines.add("配套 " + name + "：" + if (changed) "已整理并核验" else "原本已就绪")
+            }
+            for (step in result.verified) if (step.kind == Kind.SUPPLY)
+                lines.add(step.name + "：已补全")
+            for (name in replaced[index].orEmpty()) lines.add(name + "：已替换")
+            for (slot in ap.missingAssets) lines.add(slot + "：缺失（待补全）")
+            for (missing in result.missing) lines.add("图片：下载失败（" + missing + "）")
+            result.issue?.let { lines.add("当前处理未完成：" + it) }
+        }
+        val finished = execution.completed
+        return MediaAutoOutcome(finished,
+            execution.items.take(finished).withIndex().count {
+                it.value.verified.isEmpty() && replaced[it.index].isNullOrEmpty()
+            },
+            execution.items.sumOf { it.verified.size } + replaced.values.sumOf { it.size } + if (execution.categoryCreated) 1 else 0,
+            execution.issue != null,execution.issue ?: "整理完成",lines,uncertain=execution.uncertain)
     }
 }

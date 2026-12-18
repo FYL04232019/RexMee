@@ -300,6 +300,7 @@ internal class OrganizeWorkbenchPanel(
             "mkdir_work" -> "创建对象目录中…"
             "move" -> "文件移动中…"
             "rename" -> "对象重命名中…"
+            "supply" -> "资料补全中…"
             else -> "核验中…"
         }
         batchSubtitle.visibility = View.VISIBLE
@@ -1239,6 +1240,14 @@ internal class OrganizeWorkbenchPanel(
                     item.copy(scrape = details)
                 }
             }
+            fun planItems(items: List<MediaAutoItem>) = runCatching {
+                if (items.isEmpty()) emptyList()
+                else mediaOrganizer.workItems(items,cookie,agent,{ batchCancel || disposed },onCheckConflicts) {
+                    it.reviewBatch(items)
+                }
+            }
+            val organizing = !publishing && (workDirection == null || workDirection == WorkTransfer.Action.ORGANIZE)
+            val initialPlans = if (organizing) planItems(enriched) else null
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 batchBusy = false
@@ -1269,6 +1278,14 @@ internal class OrganizeWorkbenchPanel(
                 }
                 val skippedIds = mutableSetOf<String>()
                 fun includedItems() = enriched.filterNot { it.source.fid in skippedIds }
+                fun selectedItems() = includedItems().map { item ->
+                    val picker = artworkPickers[item.source.fid]
+                    item.copy(selectedPosterUrl = picker?.selectedPosterUrl(),
+                        selectedBackdropUrl = picker?.selectedBackdropUrl(),
+                        gallery = picker?.candidateGallery ?: item.gallery)
+                }
+                var plans = initialPlans
+                val planLabels = mutableMapOf<String,TextView>()
 
                 val reviewStatus = ui.caption("").apply { visibility = View.GONE }
                 body.addView(reviewStatus)
@@ -1306,39 +1323,76 @@ internal class OrganizeWorkbenchPanel(
                         checkingConflicts -> lines.add("正在重新检查目标…")
                         conflictResults.isFailure -> lines.add("Organize Conflict Check 未能完成检查。")
                     }
-                    if (publicationError != null || conflictResults.isFailure)
+                    if (organizing && plans?.isFailure == true)
+                        lines.add(plans?.exceptionOrNull()?.message ?: "实际整理计划无法核实")
+                    if (publicationError != null || conflictResults.isFailure || plans?.isFailure == true)
                         reviewStatus.flowBlock(FlowTone.WARNING, colors)
                     reviewStatus.text = lines.joinToString("\n")
                     reviewStatus.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
                     confirmButton?.apply {
                         isEnabled = publicationError == null && (!requireRetention || retained) &&
-                            !checkingConflicts && skippedIds.size < enriched.size
+                            !checkingConflicts && skippedIds.size < enriched.size &&
+                            (!organizing || plans?.getOrNull()?.let { current ->
+                                current.map { it.item } == selectedItems() && current.all { ap ->
+                                    val naming = requireNotNull(ap.item?.approvedNaming)
+                                    ap.plan.finalPath == MediaDirectoryRules.MOVIES + "/" + naming.folder &&
+                                        ap.plan.review.names[ap.source.fid] == naming.filename
+                                }
+                            } == true)
                         alpha = if (isEnabled) 1f else 0.5f
+                    }
+                    for ((id,label) in planLabels) {
+                        val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }
+                        label.text = plan?.describe().orEmpty()
                     }
                     itemUpdates.forEach { it() }
                 }
-                fun toggleSkipped(sourceId: String) {
-                    if (checkingConflicts || !reviewOpen) return
-                    if (!skippedIds.remove(sourceId)) skippedIds.add(sourceId)
-                    val remaining = includedItems()
+                var revision = 0
+                fun refreshPlans() {
+                    if (!reviewOpen || !organizing) return
+                    val request = ++revision
+                    val remaining = selectedItems()
                     checkingConflicts = true
                     refreshReview()
                     Thread {
                         val updated = checkConflicts(remaining)
+                        val prepared = planItems(remaining)
                         activity.runOnUiThread {
-                            if (!reviewOpen || disposed || activity.isDestroyed) return@runOnUiThread
+                            if (!reviewOpen || disposed || activity.isDestroyed || revision != request) return@runOnUiThread
                             conflictResults = updated
+                            plans = prepared
                             checkingConflicts = false
                             refreshReview()
                         }
                     }.start()
+                }
+                fun toggleSkipped(sourceId: String) {
+                    if (checkingConflicts || !reviewOpen) return
+                    if (!skippedIds.remove(sourceId)) skippedIds.add(sourceId)
+                    if (organizing) refreshPlans()
+                    else {
+                        val remaining = includedItems()
+                        checkingConflicts = true
+                        refreshReview()
+                        Thread {
+                            val updated = checkConflicts(remaining)
+                            activity.runOnUiThread {
+                                if (!reviewOpen || disposed || activity.isDestroyed) return@runOnUiThread
+                                conflictResults = updated
+                                checkingConflicts = false
+                                refreshReview()
+                            }
+                        }.start()
+                    }
                 }
 
                 for (item in enriched) {
                     val sourceId = item.source.fid
                     val name = requireNotNull(item.approvedNaming)
                     MediaScrapeNaming.requireCurrent(name)
-                    val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
+                    val planned = plans?.getOrNull()?.singleOrNull { it.source.fid == sourceId }
+                    val folder = planned?.plan?.finalPath ?: MediaDirectoryRules.MOVIES + "/" + name.folder
+                    val finalName = planned?.plan?.review?.names?.getValue(sourceId) ?: name.filename
                     val firstRow = body.childCount
                     val result = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
@@ -1348,7 +1402,7 @@ internal class OrganizeWorkbenchPanel(
                             addNamingField("目标目录", folder)
                             addView(ui.gap(4))
                         }
-                        addNamingField("最终文件名", name.filename, primary = true)
+                        addNamingField("最终文件名", finalName, primary = true)
                         addView(ui.gap(4))
                         if (publishing) {
                             if (blocked == null) addNamingField("目标目录", folder)
@@ -1356,6 +1410,11 @@ internal class OrganizeWorkbenchPanel(
                         }
                         if (publishing && blocked == null) addView(ui.collapsible("完整上架路径",
                             ui.caption("$folder/${name.filename}"), compact = true))
+                    }
+                    if (organizing) {
+                        val planLabel = ui.caption("")
+                        planLabels[sourceId] = planLabel
+                        result.addView(ui.collapsible("查看执行计划",planLabel,compact=true))
                     }
                     body.addView(result, LinearLayout.LayoutParams(-1, -2).apply {
                         topMargin = dp(3)
@@ -1493,8 +1552,10 @@ internal class OrganizeWorkbenchPanel(
                                     val picker = TmdbArtworkPicker(activity, ui, gallery,
                                         item.selectedLocale,
                                         item.scrape?.originalLanguage.orEmpty(),
-                                        hasPoster, hasFanart, missingOnly = publishing)
+                                        hasPoster, hasFanart, missingOnly = publishing,
+                                        onSelectionChanged = { refreshPlans() })
                                     artworkPickers[item.source.fid] = picker
+                                    refreshPlans()
                                     host.addView(picker.view)
                                     host.visibility = View.VISIBLE
                                     openChoices.text = "收起图片候选"
@@ -1543,7 +1604,7 @@ internal class OrganizeWorkbenchPanel(
                         }
                         conflictNotice.text = notices.joinToString("\n")
                         conflictNotice.visibility = if (notices.isEmpty()) View.GONE else View.VISIBLE
-                        skip.visibility = if (!publishing && hasConflict) View.VISIBLE else View.GONE
+                        skip.visibility = if (!publishing && (hasConflict || plans?.isFailure == true) && !skipped) View.VISIBLE else View.GONE
                     }
                 }
                 val tone = if (publicationError == null) FlowTone.PREVIEW else FlowTone.WARNING
@@ -1560,12 +1621,10 @@ internal class OrganizeWorkbenchPanel(
                         try {
                             val review = publication?.getOrThrow()?.copy(keepExisting = retained)
                             check(publicationError == null && (!requireRetention || retained))
-                            startAutoMovies(preview.copy(items = includedItems().map { item ->
-                                val picker = artworkPickers[item.source.fid]
-                                item.copy(selectedPosterUrl = picker?.selectedPosterUrl(),
-                                    selectedBackdropUrl = picker?.selectedBackdropUrl(),
-                                    gallery = picker?.candidateGallery ?: item.gallery)
-                            }, publication = review))
+                            val items = selectedItems()
+                            val approved = if (!organizing) emptyList() else requireNotNull(plans).getOrThrow()
+                            check(!organizing || approved.map { it.item } == items)
+                            startAutoMovies(preview.copy(items = items, publication = review), approved)
                         } catch (e: Exception) {
                             android.util.Log.e("RexMeeOrganize",
                                 "M6-87 confirmed review action failed", e)
@@ -1627,15 +1686,17 @@ internal class OrganizeWorkbenchPanel(
             }.show()
     }
 
-    private fun startAutoMovies(preview: MediaAutoPreview) {
+    private fun startAutoMovies(preview: MediaAutoPreview, approved: List<WorkApproval>) {
         val single = preview.items.singleOrNull()
-        if (single != null) {
+        if (single != null && (preview.publication != null ||
+                workDirection != null && workDirection != WorkTransfer.Action.ORGANIZE)) {
             val direction = if (preview.publication != null) WorkTransfer.Action.PUBLISH
                 else workDirection ?: WorkTransfer.Action.ORGANIZE
             workDirection = null
             reviewFolder(single.source, direction, single)
             return
         }
+        workDirection = null
         val review = preview.publication
         val area = if (review == null) "Media" else "Library"
         if (review != null && (selected != review.source || preview.items.singleOrNull()?.source != selected)) return
@@ -1661,10 +1722,16 @@ internal class OrganizeWorkbenchPanel(
                 preview.items.single(), cookie, agent, token, onCheckConflicts,
                 { batchCancel || disposed },
                 { message -> activity.runOnUiThread { updateExecutionMessage(message) } })
-            else MediaAutoOrganize.run(ctx, preview, cookie, agent,
-                { batchCancel || disposed },
-                { event -> activity.runOnUiThread { updateObjectProgress(event) } },
-                { message -> activity.runOnUiThread { updateExecutionMessage(message) } }, token)
+            else try {
+                require(approved.map { it.item } == preview.items)
+                mediaOrganizer.workItems(preview.items,cookie,agent,{ batchCancel || disposed },onCheckConflicts) {
+                    it.executeBatch(ctx,approved,{ batchCancel || disposed },
+                        { event -> activity.runOnUiThread { updateObjectProgress(event) } },
+                        { message -> activity.runOnUiThread { updateExecutionMessage(message) } })
+                }
+            } catch (e: Exception) {
+                MediaAutoOutcome(0,0,0,true,e.message ?: "审核已失效")
+            }
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 if (review == null) {

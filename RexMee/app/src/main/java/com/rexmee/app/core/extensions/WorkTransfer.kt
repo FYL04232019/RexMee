@@ -46,22 +46,27 @@ internal object WorkTransfer {
         val left = (siblings - members.toSet()).toSet()
         val scrape = r.action == Action.SCRAPE
         val crossing = r.action == Action.PUBLISH || r.action == Action.RETURN
-        require(crossing == (r.destination != null))
+        require(if (crossing) r.destination != null else r.action == Action.ORGANIZE || r.destination == null)
         val root = source.id in state.protectedRoots || source.parent.isEmpty()
         val reusable = !root && r.dedicated && left.isEmpty()
         require(!scrape || (!root && r.dedicated)) { "无法确认资料归属" }
         val work = if (reusable || scrape) source.id else NEW
-        val staging = if (root) source.id else source.parent
+        // If a mixed source itself has the canonical name, it occupies the
+        // sibling staging name. Stage the selected work inside that source,
+        // then move the new folder out; never rename or move the mixed source.
+        val staging = if (root || (r.action == Action.ORGANIZE && !reusable &&
+            r.destination != null && r.destination != source.parent &&
+            source.name.equals(r.folder,true))) source.id else source.parent
         val target = r.destination ?: staging
         val folder = if (scrape) source.name else r.folder
         fun valid(n: String) = n.isNotBlank() && n != "." && n != ".." &&
             n.none { it == '/' || it == '\\' || it.isISOControl() }
         require(valid(folder) && r.names.values.all(::valid) && r.missing.all(::valid))
         val finalPath = state.path(target) + "/" + folder
-        if (crossing) {
+        if (r.destination != null) {
             require(state.one(target).directory && target in state.protectedRoots)
             val from = if (r.action == Action.PUBLISH) "Library" else "Media"
-            val to = if (r.action == Action.PUBLISH) "Media" else "Library"
+            val to = if (r.action == Action.RETURN) "Library" else "Media"
             require(state.path(video.id).startsWith("/$from/") &&
                 finalPath.startsWith("/$to/")) { "流转方向不符" }
         }
@@ -97,7 +102,7 @@ internal object WorkTransfer {
             guard("$finalPath/$name")
             steps.add(Step(Kind.SUPPLY, "", work, name))
         }
-        if (crossing) steps.add(Step(Kind.TRANSFER, work, target, folder))
+        if (crossing || r.action == Action.ORGANIZE && staging != target) steps.add(Step(Kind.TRANSFER, work, target, folder))
         return Plan(state, r, steps, left, finalPath)
     }
 
@@ -106,10 +111,15 @@ internal object WorkTransfer {
         fun authorize(step: Step)
         fun write(step: Step)
     }
-    data class Result(val verified: List<Step>, val issue: String?, val uncertain: Boolean)
-    fun execute(plan: Plan, drive: Drive, confirmed: Boolean, cancelled: () -> Boolean): Result {
+    // A missing remote image is not a failed cloud POST. Only the supply
+    // adapter may signal this, and only an unchanged readback can skip it.
+    class MissingSupply(message: String) : IllegalStateException(message)
+    data class Result(val verified: List<Step>, val issue: String?, val uncertain: Boolean,
+                      val missing: List<String> = emptyList())
+    fun execute(plan: Plan, drive: Drive, confirmed: Boolean, beforeStep: (Step) -> Unit = {}, verifiedStep: (Step) -> Unit = {}, cancelled: () -> Boolean): Result {
         val verified = mutableListOf<Step>()
         if (!confirmed) return Result(verified, "已取消", false)
+        val missing = mutableListOf<String>()
         var expected = plan.before
         var created = ""
         var pending = false
@@ -124,10 +134,16 @@ internal object WorkTransfer {
                 check(drive.read() == expected) { "目录已变化，请重新预览" }
                 drive.authorize(step)
                 check(!cancelled()) { "已取消" }
+                beforeStep(step)
                 pending = true
                 val failure = runCatching { drive.write(step) }.exceptionOrNull()
                 val actual = drive.read()
                 check(actual.complete && actual.protectedRoots == expected.protectedRoots)
+                if (step.kind == Kind.SUPPLY && failure is MissingSupply && actual == expected) {
+                    pending = false
+                    missing.add(failure.message.orEmpty())
+                    continue
+                }
                 val prior = if (step.id.isEmpty()) null else expected.one(step.id)
                 val next = if (prior == null) {
                     val added = (actual.rows - expected.rows).singleOrNull()
@@ -142,11 +158,12 @@ internal object WorkTransfer {
                 check(expected == actual) { "源或目标回读不符，请核对残留后重新预览" }
                 pending = false
                 verified.add(step)
-                if (failure != null) return Result(verified, "写入已回读，接口报错，已停止", false)
+                verifiedStep(step)
+                if (failure != null) return Result(verified, "写入已回读，接口报错，已停止", false, missing)
             }
-            return Result(verified, null, false)
+            return Result(verified, null, false, missing)
         } catch (e: Exception) {
-            return Result(verified, e.message ?: "操作中止，请重新预览", pending)
+            return Result(verified, e.message ?: "操作中止，请重新预览", pending, missing)
         }
     }
 }

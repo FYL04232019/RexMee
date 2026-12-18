@@ -30,10 +30,10 @@ for token in [
 for token in [
     'option("批量整理") { previewAutoMovies() }',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
-    'private fun startAutoMovies(preview: MediaAutoPreview)',
+    'private fun startAutoMovies(preview: MediaAutoPreview, approved: List<WorkApproval>)',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")',
     'MediaAutoOrganize.preview(',
-    'MediaAutoOrganize.run(',
+    'it.executeBatch(ctx,approved,',
     'if (!guardIdle() || atHome || activeArea != "Media") return',
     'batchBusy || scanner.isRunning()',
     'batchCancel = true',
@@ -41,6 +41,15 @@ for token in [
     'batchStop.visibility = View.GONE',
 ]:
     assert token in wb, token
+execution = wb.split('private fun startAutoMovies(',1)[1].split('private fun showResourceInfo(',1)[0]
+assert 'MediaAutoOrganize.run(' not in execution
+assert 'require(approved.map { it.item } == preview.items)' in execution
+assert 'it.reviewBatch(items)' in wb
+session = (r/"app/src/main/java/com/rexmee/app/core/extensions/WorkSession.kt").read_text()
+batch = (r/"app/src/main/java/com/rexmee/app/core/extensions/WorkBatchTransfer.kt").read_text()
+assert 'WorkBatchTransfer.execute(batch,' in session
+assert 'WorkTransfer.execute(plan.copy(before=expected)' in batch
+assert 'check(drive.read() == expected)' in (r/"app/src/main/java/com/rexmee/app/core/extensions/WorkTransfer.kt").read_text()
 assert 'if (!companions.safeForSingleVideoWrite)' not in core
 assert 'MediaCompanionInspector.inspect(media, file)' not in core
 assert 'requestMethod = "POST"' not in core

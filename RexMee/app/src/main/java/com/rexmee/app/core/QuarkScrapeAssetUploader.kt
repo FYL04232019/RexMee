@@ -20,6 +20,20 @@ internal data class ScrapeUploadResult(val verified: Boolean, val message: Strin
  * All uploads need an explicit reviewed batch, one in-memory intent,
  * and a fresh complete GET proving the new file. Unknown responses NEVER retry POST.
  */
+/** Scoped to a single already-authorized WorkTransfer supply step. The ordinary
+ * upload entry still rejects arbitrary Media folders and staged replacement. */
+internal object ReviewedStagedSupply {
+    private data class Permit(val folder: ScannedCloudItem, val name: String)
+    private val permit = ThreadLocal<Permit>()
+    fun <T> run(folder: ScannedCloudItem, name: String, action: () -> T): T {
+        check(permit.get() == null && folder.area == "Media" && folder.folder &&
+            MediaDirectoryRules.movieFolderName(folder.name))
+        permit.set(Permit(folder,name))
+        try { return action() } finally { permit.remove() }
+    }
+    fun accepts(folder: ScannedCloudItem, name: String): Boolean = permit.get() == Permit(folder,name)
+}
+
 internal object QuarkScrapeAssetUploader {
     private const val OSS_USER_AGENT = "aliyun-sdk-js/6.18.0 Chrome/134.0.0.0 on Windows 10 64-bit"
     private const val QUARK = "https://drive-pc.quark.cn/1/clouddrive/file/"
@@ -265,6 +279,7 @@ internal object QuarkScrapeAssetUploader {
         if (!area.complete || area.name !in setOf("Media","Library") || area.name != folder.area || !folder.folder ||
             area.entries.count { it == folder } != 1 ||
             !(folder.path.startsWith(MediaDirectoryRules.MOVIES + "/") ||
+                (!staged && ReviewedStagedSupply.accepts(folder,name)) ||
                 (!staged && folder.path.startsWith("/Library/") && MediaDirectoryRules.movieFolderName(folder.name))) ||
             area.entries.any { it.parentFid == folder.fid &&
                 it.name.equals(name, ignoreCase = true) })

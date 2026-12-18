@@ -59,7 +59,7 @@ assert 'batchStop.visibility = View.GONE' in wb
 assert execution.count('hideBatchProgress()') == 1
 assert execution.index('hideBatchProgress()') < execution.index('val report =')
 assert 'if (hasPending())' not in execution
-assert 'MediaAutoOrganize.run(ctx, preview, cookie, agent,' in execution
+assert 'it.executeBatch(ctx,approved,{ batchCancel || disposed },' in execution
 assert 'invalidateAfterCloudAction()' in execution
 assert 'RexMeeAlertBuilder(activity)' in execution
 assert 'MediaAutoOrganize.preview(ctx, media, token,' in preview

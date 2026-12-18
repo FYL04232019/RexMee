@@ -64,7 +64,7 @@ assert '"正在读取分享文件…"' not in transfer
 assert 'onBusyChanged(true)' in audit and 'onBusyChanged(false)' in audit
 assert 'status.text = if (r.complete) "" else "审计扫描未完成"' in audit
 # Explicit write/approval flows are unchanged and not reclassified as ordinary loading.
-assert 'MediaAutoOrganize.run(ctx, preview, cookie, agent,' in workbench
+assert 'it.executeBatch(ctx,approved,{ batchCancel || disposed },' in workbench
 assert 'showBatchProgress(BatchPhase.EXECUTE)' in workbench
 assert 'QuarkMediaMaintainer.hasPending(' not in workbench
 assert 'onBusyChanged = readBusySink()' in workbench
