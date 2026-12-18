@@ -1326,7 +1326,7 @@ class LibraryPublicationUiTest {
             arg<(WorkSession) -> Any?>(7)(session)
         }
         every { organizer.identifiedMovie(any(),any(),any(),any(),any()) } answers {
-            if ((mode.startsWith("asuraTagged") || berlin)) com.rexmee.app.core.plugins.identifiedPreview(
+            if ((mode.startsWith("asuraTagged") || berlin || mode == "batchTwoReady")) com.rexmee.app.core.plugins.identifiedPreview(
                 ctx,secondArg(),thirdArg(),arg(3),"fixture")
             else MediaAutoPreview(listOf(MediaAutoItem(thirdArg(),"Arrival",2016,movie.id,null,"Arrival")),
                 emptyList(),1,false)
@@ -1359,7 +1359,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.add(QuarkDriveEntry("other", finalName, false, 42L, null, "work"))
         }
-        if (mode in setOf("media","batch","mixed","return","scrape")) {
+        if (mode in setOf("media","batch","mixed","batchTwoReady","return","scrape")) {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.removeAll { it.fid == "film" }
             files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
@@ -1367,6 +1367,23 @@ class LibraryPublicationUiTest {
                 path = "/Media/Movies/$folder/$finalName")
             every { MediaScrapeNaming.propose(finalName, "Arrival", 2016, movie.id) } returns
                 ScrapeReadyMovieName(folder, finalName, null, movie.id, finalName, packageHash = "fixture")
+        }
+        if (mode == "batchTwoReady") {
+            val secondFolder = "Interstellar (2014) {tmdb-157336}"
+            val secondName = "$secondFolder.mkv"
+            files.add(QuarkDriveEntry("work2",secondFolder,true,null,null,"movies"))
+            files.add(QuarkDriveEntry("film2",secondName,false,4321L,null,"work2"))
+            for (parent in listOf("work","work2")) {
+                for ((i,name) in listOf("poster.jpg","fanart.jpg","movie.nfo").withIndex()) {
+                    files.add(QuarkDriveEntry("$parent-asset$i",name,false,42L,null,parent))
+                }
+            }
+            every { MetadataCapabilityHost.movieDetail(157336,any()) } returns TmdbMovieMetadata(
+                157336,"Interstellar","Interstellar","",2014,"",8.0,169,"",emptyList(),emptyList(),emptyList(),
+                null,null,null)
+            every { MediaScrapeNaming.propose(secondName,"Interstellar",2014,157336) } returns
+                ScrapeReadyMovieName(secondFolder,secondName,null,157336,secondName,packageHash="fixture")
+            mockkObject(QuarkMediaMaintainer)
         }
         if (mode == "return") {
             for (name in listOf("poster.jpg","fanart.jpg","movie.nfo"))
@@ -1659,7 +1676,7 @@ class LibraryPublicationUiTest {
             panel.dispose()
             return
         }
-        if (mode in setOf("media","batch","mixed","return","scrape")) {
+        if (mode in setOf("media","batch","mixed","batchTwoReady","return","scrape")) {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
             fun select(name: String): View {
                 fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
@@ -1687,7 +1704,7 @@ class LibraryPublicationUiTest {
                 panel.dispose()
                 return
             }
-            if (mode == "batch" || mode == "mixed") {
+            if (mode in setOf("batch","mixed","batchTwoReady")) {
                 select(finalName)
                 panel.showMoreActions()
                 contents().single { it.contentDescription == "批量整理" && it.isClickable }.performClick()
@@ -1704,9 +1721,63 @@ class LibraryPublicationUiTest {
                 verify(exactly = 1) { MediaScrapeNaming.propose("Interstellar.mkv","Interstellar",2014,157336) }
                 verify(exactly = 1) { MediaScrapeNaming.propose(finalName,"Arrival",2016,movie.id) }
                 verify(exactly = 0) { MediaScrapeNaming.propose("Dune.mkv",any(),any(),any()) }
+                // 0.7.126 migration characterization: this is a genuine two-work review
+                // reached from Media > overflow > 批量整理, not a single-work fallback.
+                // Do not execute a different placement or supply contract silently.
+                val interstellarFolder = "Interstellar (2014) {tmdb-157336}"
+                val displayedPath = "/Media/Movies/$interstellarFolder"
+                assertTrue(labels().containsAll(listOf(displayedPath, "/Media/Movies/$folder")))
+                assertTrue(button().isEnabled)
+                assertTrue(writes.isEmpty())
+                val interstellar = ScannedCloudItem("Media", "extra0", "media",
+                    "/Media/Interstellar.mkv", "Interstellar.mkv", false, 4321L)
+                val naming = ScrapeReadyMovieName(interstellarFolder, "$interstellarFolder.mkv",
+                    null, 157336, interstellar.name, packageHash = "fixture")
+                val detail = MetadataCapabilityHost.movieDetail(157336,"fixture")
+                val reviewed = MediaAutoItem(interstellar,"Interstellar",2014,157336,null,
+                    "Interstellar",scrape=detail,approvedNaming=naming)
+                val scope = readMovieScope(interstellar,WorkTransfer.Action.ORGANIZE,
+                    interstellarFolder,"fixture","fixture",reader) { false }
+                val oldPlan = QuarkMediaMaintainer.prepare(ctx,scope.media,interstellar,
+                    reviewed.title,reviewed.year,naming)
+                assertEquals("mkdir_work",oldPlan.operation)
+                assertEquals(displayedPath,oldPlan.to)
+                val session = WorkSession(signedRules,1L,1L,"fixture","fixture",{ scope },
+                    conflicts, { error("Preview must not request write authorization") })
+                val unavailable = assertThrows(IllegalArgumentException::class.java) {
+                    session.review(interstellar,WorkTransfer.Action.ORGANIZE,reviewed)
+                }
+                assertTrue(unavailable.message.orEmpty().contains("图片来源缺失"))
+                val available = reviewed.copy(scrape=detail.copy(
+                    posterUrl="https://fixture.invalid/front.jpg",backdropUrl="https://fixture.invalid/back.jpg"))
+                val sharedPlan = requireNotNull(session.review(interstellar,WorkTransfer.Action.ORGANIZE,available)).plan
+                assertEquals("/Media/$interstellarFolder",sharedPlan.finalPath)
+                assertNotEquals(displayedPath,sharedPlan.finalPath)
+                // User cancellation is exercised at the existing, combined review.
                 dialog().cancel()
                 assertTrue(writes.isEmpty())
                 assertEquals(4, files.count { it.fid.startsWith("extra") && it.parentFid == "media" })
+                panel.dispose()
+                return
+            }
+            if (mode == "batchTwoReady") {
+                val before = files.toList()
+                button().performClick()
+                await { "确认执行" in labels() }
+                assertTrue(labels().containsAll(listOf("/Media/Movies/$folder",
+                    "/Media/Movies/Interstellar (2014) {tmdb-157336}")))
+                assertTrue(writes.isEmpty())
+                button().performClick()
+                await { "整理完成" in labels() }
+                assertTrue(labels().any { "《Arrival》" in it && "《Interstellar》" in it })
+                // Baseline characterization: two works actually reach the old engine.
+                // This assertion must become a shared-engine assertion at migration.
+                for (id in listOf("film","film2")) verify(exactly=1) {
+                    QuarkMediaMaintainer.prepare(any(),any(),match { it.fid == id },any(),any(),any())
+                }
+                verify(exactly=0) { QuarkMediaMaintainer.executeMovie(any(),any(),any(),any(),any(),any(),any(),any(),any(),any()) }
+                assertEquals(before,files.toList())
+                assertTrue(writes.isEmpty())
                 panel.dispose()
                 return
             }
@@ -1849,8 +1920,63 @@ class LibraryPublicationUiTest {
     @Test fun asuraFileWithNfo() = exercise(true,false,"asuraFile")
     @Test fun liveReturnWithoutPublicationHistory() = exercise(true,false,"return")
     @Test fun scrapeOnlySuppliesMissing() = exercise(true,false,"scrape")
+    @Test fun approvedBatchArtworkChoiceIsNotAWorkTransferSupplyStep() {
+        val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
+        val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
+        val signedRules = java.util.zip.ZipFile(pkg).use { zip ->
+            val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
+            assertEquals("1.3.0",manifest.getString("version"))
+            val recipe = zip.getInputStream(zip.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
+            val work = JSONObject(recipe).getJSONObject("work")
+            assertFalse(work.getBoolean("overwrite"))
+            assertFalse(work.getBoolean("delete"))
+            MediaOrganizerRules.parse(recipe,ExtensionPackageInspector.sha256(pkg.readBytes()))
+        }
+        files.removeAll { it.fid == "film" }
+        files.add(QuarkDriveEntry("work",folder,true,null,null,"movies"))
+        files.add(QuarkDriveEntry("film",finalName,false,source.size,null,"work"))
+        listOf("poster.jpg","fanart.jpg","movie.nfo").forEachIndexed { i, name ->
+            files.add(QuarkDriveEntry("asset$i",name,false,42L,null,"work"))
+        }
+        val file = source.copy(area="Media",parentFid="work",path="/Media/Movies/$folder/$finalName",name=finalName)
+        val scan = readMovieScope(file,WorkTransfer.Action.ORGANIZE,folder,"fixture","fixture",reader) { false }
+        val naming = ScrapeReadyMovieName(folder,finalName,null,movie.id,finalName,packageHash="fixture")
+        val companions = MediaSidecarPlanner.candidates(scan.media,file).filter { it.selectable }.map {
+            MediaCompanionSelection(it.source,MediaSidecarPlanner.targetName(finalName,it),it.kind)
+        }
+        assertEquals(3, companions.size)
+        val chosen = TmdbArtworkChoice("/approved-poster.jpg","en",500,750,1,8.0)
+        val details = TmdbMovieMetadata(movie.id,"Arrival","Arrival","plot",2016,"2016-11-11",8.0,116,"",
+            emptyList(),emptyList(),emptyList(),null,"https://fixture.invalid/default.jpg",null)
+        val approved = MediaAutoItem(file,"Arrival",2016,movie.id,null,"Arrival",companions=companions,
+            scrape=details,gallery=TmdbArtworkGallery(listOf(chosen),emptyList()),
+            selectedPosterUrl=chosen.originalUrl,approvedNaming=naming)
+        mockkObject(MediaScrapeNaming,QuarkDriveBrowser,QuarkSidecarReplacement)
+        every { MediaScrapeNaming.requireCurrent(any()) } just Runs
+        every { QuarkDriveBrowser.listFolder(any(),any(),any(),any()) } answers {
+            reader(firstArg(),secondArg(),thirdArg(),arg(3))
+        }
+        every { QuarkSidecarReplacement.replace(any(),any(),any(),any(),any(),any(),any(),any()) } returns
+            ScrapeUploadResult(false,"Fixture intercepted before write")
+        val before = files.toList()
+        val session = WorkSession(signedRules,1L,1L,"fixture","fixture",{ scan },conflicts,
+            { error("Review must not authorize writes") })
+        val plan = requireNotNull(session.review(file,WorkTransfer.Action.ORGANIZE,approved)).plan
+        assertTrue(plan.steps.isEmpty())
+        // This is the same completion call following each movie in the existing batch.
+        // The replacement request is intercepted before any actual mutation or bytes read.
+        val completion = MediaScrapeExecution.complete(ctx,approved,"fixture","fixture",null,
+            { false },{},plan.finalPath)
+        assertTrue(completion.stoppedReason.orEmpty().contains("同名洗版未核实"))
+        verify(exactly=1) { QuarkSidecarReplacement.replace(any(),any(),eq(file),
+            match { it.fid == "asset0" },eq(chosen.originalUrl),any(),any(),any()) }
+        assertEquals(before,files.toList())
+        assertTrue(writes.isEmpty())
+    }
+
     @Test fun mixedBatchFromOverflow() = exercise(false, false, "mixed")
     @Test fun batchFromOverflow() = exercise(false, false, "batch")
+    @Test fun twoAlreadyReadyWorksFromOverflow() = exercise(false, false, "batchTwoReady")
     @Test fun mediaStillOrganizesInPlace() = exercise(false, false, "media")
     @Test fun overflowPartial() = exercise(false, true, "partial")
     @Test fun longPressPartial() = exercise(true, true, "partial")

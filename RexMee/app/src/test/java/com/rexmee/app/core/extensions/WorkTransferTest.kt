@@ -76,6 +76,82 @@ class WorkTransferTest {
         assertThrows(IllegalArgumentException::class.java){plan(base.copy(complete=false))}
         assertEquals(0,d.calls)
     }
+    // Characterize the batch migration boundary using the same ownership + transfer
+    // planner. Never treat two independently reviewed snapshots as a serial approval.
+    @Test fun secondWorkInSharedDirectoryCannotSilentlyReplanAfterFirstWrite() {
+        val state = Inventory(setOf(Entry("l","","Library",true), Entry("m","","Media",true),
+            Entry("c","m","Movies",true), Entry("raw","c","Raw",true),
+            Entry("a","raw","Alpha.mkv",size=42), Entry("b","raw","Beta.mkv",size=43),
+            Entry("s","raw","Alpha.zh.srt",size=4)),true,setOf("l","m","c"))
+        fun approved(s: Inventory, id: String, title: String, tmdb: Int): WorkTransfer.Plan {
+            val folder = "$title (2016) {tmdb-$tmdb}"
+            val siblings = s.children("raw").map { row ->
+                ScannedCloudItem("Media",row.id,row.parent,s.path(row.id),row.name,row.directory,row.size)
+            }
+            val video = siblings.single { it.fid == id }
+            val bundle = MovieOwnership.classify(video,siblings,"$folder.mkv",tmdb,"Raw",false)
+            return plan(s,Review(Action.ORGANIZE,id,folder,bundle.names,bundle.missing,null,bundle.dedicated))
+        }
+        val first = approved(state,"a","Alpha",1)
+        val second = approved(state,"b","Beta",2)
+        assertEquals(setOf("a","s"),first.review.names.keys)
+        assertEquals(setOf("b"),second.review.names.keys)
+        assertEquals(Kind.CREATE,second.steps.first().kind)
+        val drive = Fake(state)
+        assertNull(WorkTransfer.execute(first,drive,true){false}.issue)
+        val calls = drive.calls
+        val beforeSecond = drive.state
+        val stale = WorkTransfer.execute(second,drive,true){false}
+        assertNotNull(stale.issue)
+        assertTrue(stale.verified.isEmpty())
+        assertFalse(stale.uncertain)
+        assertEquals(calls,drive.calls)
+        assertEquals(beforeSecond,drive.state)
+        // Beta is now alone. Re-review would turn a new-folder plan into a rename
+        // of the original shared folder. That is not the previously approved action.
+        val changed = approved(drive.state,"b","Beta",2)
+        assertEquals(second.finalPath,changed.finalPath)
+        assertEquals(Kind.RENAME,changed.steps.first().kind)
+        assertEquals("raw",changed.steps.first().id)
+        assertNotEquals(second.steps,changed.steps)
+        assertEquals(calls,drive.calls)
+        assertEquals(beforeSecond,drive.state)
+    }
+
+    @Test fun independentlyAvailableBatchTargetsCanStillConflict() {
+        val state = Inventory(setOf(Entry("l","","Library",true), Entry("m","","Media",true),
+            Entry("c","m","Movies",true), Entry("a","c","Film-a.mkv",size=42),
+            Entry("b","c","Film-b.mkv",size=43)),true,setOf("l","m","c"))
+        val folder = "Film (2016) {tmdb-1}"
+        fun reviewed(id: String) = Review(Action.ORGANIZE,id,folder,
+            mapOf(id to "$folder-$id.mkv"),emptySet(),null,false)
+        val first = plan(state,reviewed("a"))
+        val second = plan(state,reviewed("b"))
+        assertEquals(first.finalPath,second.finalPath)
+        assertNotEquals(first.review.names.values,second.review.names.values)
+        val drive = Fake(state)
+        assertNull(WorkTransfer.execute(first,drive,true){false}.issue)
+        val count = drive.calls
+        assertNotNull(WorkTransfer.execute(second,drive,true){false}.issue)
+        assertThrows(IllegalArgumentException::class.java) { plan(drive.state,reviewed("b")) }
+        assertEquals(count,drive.calls)
+        assertEquals(state.one("b"),drive.state.one("b"))
+    }
+
+    @Test fun existingSubtitleReviewAndSharedPlannerUseDifferentTargetNames() {
+        fun row(name:String) = ScannedCloudItem("Media",name,"raw","/Media/Raw/$name",name,false,42L)
+        val video = row("Film.mkv")
+        val subtitle = row("Film.srt")
+        val media = ScannedArea("Media","m",listOf(video,subtitle),true,"")
+        val selected = MediaSidecarPlanner.candidates(media,video).single()
+        assertTrue(selected.selectable)
+        val canonical = "New (2016) {tmdb-1}.mkv"
+        val oldName = MediaSidecarPlanner.targetName(canonical,selected)
+        val shared = MovieOwnership.classify(video,listOf(video,subtitle),canonical,1,"Raw",false)
+        assertEquals("New (2016) {tmdb-1}.und.srt",oldName)
+        assertEquals("New (2016) {tmdb-1}.srt",shared.names.getValue(subtitle.fid))
+    }
+
     @Test fun organizeAndScrapeDiffer() {
         val organize=publish.copy(action=Action.ORGANIZE,destination=null)
         assertTrue(plan(base,organize).steps.isEmpty())
