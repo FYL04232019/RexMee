@@ -360,18 +360,18 @@ jobs:
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
-      - name: Publish official RexMee 0.7.122
-        if: github.event_name == 'push' && env.VERSION_NAME == '0.7.122-m6-173-ai-menu' && env.VERSION_CODE == '271' && startsWith(github.event.head_commit.message, '0.7.122 AI 菜单与协议下拉 (#')
+      - name: Publish official RexMee 0.7.123
+        if: github.event_name == 'push' && env.VERSION_NAME == '0.7.123-m6-174-update-cleanup' && env.VERSION_CODE == '272' && startsWith(github.event.head_commit.message, '0.7.123 安装包清理 (#')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.7.122
+          tag=v0.7.123
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           test -z "$(git ls-remote origin "refs/tags/$tag")"
           gh release create "$tag" dist/*.apk dist/*.txt --target "$GITHUB_SHA" --latest \
-            --title "RexMee 0.7.122 · AI 菜单与协议下拉" \
-            --notes "AI 首页与服务商详情页右上角统一为横三点，菜单操作保持不变。服务商详情展开协议时，两项选项沿用未选中模型行的底色。"
+            --title "RexMee 0.7.123 · 安装包清理" \
+            --notes "Android 安装完成后，自动删除本次应用内更新下载的安装包；其他文件不清理。更新弹窗增加灰色提示。"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           apk="RexMee-$VERSION_NAME.apk"
           curl -fsSL --retry 4 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk" -o "$RUNNER_TEMP/download.apk"

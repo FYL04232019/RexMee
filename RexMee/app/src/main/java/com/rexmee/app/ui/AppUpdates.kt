@@ -8,6 +8,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.concurrent.Executors
@@ -98,7 +102,6 @@ internal class AppUpdates(
             }
         } else if (!started) {
             started = true
-            worker.execute { folder.listFiles()?.forEach { it.delete() } }
             checkForRelease(false)
         }
     }
@@ -125,8 +128,16 @@ internal class AppUpdates(
     }
 
     private fun offer(release: OfficialRelease) {
+        val message = SpannableStringBuilder(release.notes.ifBlank { "暂无更新说明" }).apply {
+            append("\n\n")
+            val start = length
+            append("安装后自动删除安装包")
+            setSpan(ForegroundColorSpan(RexMeeDialogs.palette(host).secondaryText), start, length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(RelativeSizeSpan(0.85f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         display(RexMeeAlertBuilder(host).setTitle("发现新版本 ${release.version}")
-            .setMessage(release.notes.ifBlank { "暂无更新说明" })
+            .setMessage(message)
             .setNegativeButton("稍后") { _, _ ->
                 prefs.edit().putString("later", release.version).apply()
             }.setPositiveButton("更新") { _, _ ->
