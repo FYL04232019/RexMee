@@ -89,17 +89,11 @@ class AppUpdatesTest {
         assertNull(shadowOf(host).nextStartedActivity)
     }
 
-    // Exercise About → Check update → Update and the replacement receiver without
-    // calling resume() on a new Activity. The file naming is the shipped 0.7.122 contract.
-    @Test fun aboutDownloadThenOnlyInstalledApkIsRemoved() {
+    // Real About entry, deterministic release lookup and the existing update dialog.
+    @Test fun aboutShowsCleanupHintInUpdateDialog() {
         val controller = Robolectric.buildActivity(MainActivity::class.java)
         val host = controller.get()
         val next = release.copy(version = "0.7.123")
-        val folder = File(host.cacheDir, "app-updates").apply { mkdirs() }
-        val other = File(folder, "${"0".repeat(64)}.apk").apply { writeText("other") }
-        val part = File(folder, "other.part").apply { writeText("part") }
-        val manuallyDownloaded = File(host.cacheDir, "manual.apk").apply { writeText("abc") }
-        val appData = File(host.filesDir, "keep.txt").apply { writeText("keep") }
         host.getSharedPreferences("app_updates", Activity.MODE_PRIVATE).edit()
             .putString("later", next.version).commit()
         val updates = AppUpdates(host, { next }, Executor { it.run() }, { true },
@@ -108,8 +102,6 @@ class AppUpdatesTest {
             isAccessible = true
         }.set(host, lazyOf(updates))
         controller.setup()
-        assertTrue(other.isFile)
-        assertTrue(part.isFile)
         MainActivity::class.java.getDeclaredMethod("showAbout").apply { isAccessible = true }.invoke(host)
         fun find(v: View): View? {
             if (v is TextView && v.text.toString() == "检查更新") return v
@@ -127,30 +119,8 @@ class AppUpdatesTest {
         assertEquals(RexMeeDialogs.palette(host).secondaryText,
             message.getSpans(start, message.length, ForegroundColorSpan::class.java).single().foregroundColor)
         assertTrue(message.getSpans(start, message.length, RelativeSizeSpan::class.java).single().sizeChange < 1f)
-        tap(-1, "更新")
-        assertEquals(Intent.ACTION_INSTALL_PACKAGE, shadowOf(host).nextStartedActivity?.action)
-        val apk = File(folder, "$hash.apk")
-        assertEquals("abc", apk.readText()) // handing off to the installer must not delete it
-        val installed = File(host.filesDir, "installed-base.apk").apply { writeText("abc") }
-        val receiver = AppUpdateInstalledReceiver().apply { worker = Executor { it.run() } }
-        val context = object : ContextWrapper(host.applicationContext) {
-            override fun getApplicationContext() = this
-            override fun getApplicationInfo() = ApplicationInfo(super.getApplicationInfo()).apply {
-                sourceDir = installed.path
-            }
-        }
-        val info = host.packageManager.getReceiverInfo(ComponentName(host, AppUpdateInstalledReceiver::class.java), 0)
-        assertFalse(info.exported)
-        receiver.onReceive(context, Intent(Intent.ACTION_PACKAGE_REPLACED))
-        assertTrue(apk.isFile)
-        receiver.onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
-        assertFalse(apk.exists())
-        receiver.onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED)) // idempotent
-        assertEquals("other", other.readText())
-        assertEquals("part", part.readText())
-        assertEquals("abc", manuallyDownloaded.readText())
-        assertEquals("abc", installed.readText())
-        assertEquals("keep", appData.readText())
+        tap(-2, "稍后")
+        assertNull(shadowOf(host).nextStartedActivity)
         controller.destroy()
     }
 
@@ -175,10 +145,17 @@ class AppUpdatesTest {
     @Test fun laterManualRetryAndSettingsReturn() {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()
         host.setTheme(com.rexmee.app.R.style.RexMeeThemeLight)
+        // Fixtures use exactly the same cache layout as shipped 0.7.122, and
+        // the receiver below runs without creating or resuming a new Activity.
+        val folder = File(host.cacheDir, "app-updates").apply { mkdirs() }
+        val other = File(folder, "${"0".repeat(64)}.apk").apply { writeText("other") }
+        val part = File(folder, "other.part").apply { writeText("part") }
+        val manuallyDownloaded = File(host.cacheDir, "manual.apk").apply { writeText("abc") }
+        val appData = File(host.filesDir, "keep.txt").apply { writeText("keep") }
         var granted = false
         var requests = 0
         var verified = 0
-        val updates = AppUpdates(host, { release }, Executor { it.run() }, { granted },
+        val updates = AppUpdates(host, { release.copy(version = "0.7.123") }, Executor { it.run() }, { granted },
             { _, read ->
                 requests++
                 read(when (requests) {
@@ -188,6 +165,8 @@ class AppUpdatesTest {
                 }.byteInputStream())
             }, { _, _ -> verified++ })
         updates.resume()
+        assertTrue(other.isFile)
+        assertTrue(part.isFile)
         tap(-2, "稍后")
         val last = ShadowDialog.getLatestDialog()
         updates.checkForRelease(false)
@@ -208,6 +187,28 @@ class AppUpdatesTest {
         assertEquals("content", installer.data?.scheme)
         assertEquals(3, requests)
         assertEquals(2, verified)
+        val apk = File(folder, "$hash.apk")
+        assertEquals("abc", apk.readText()) // handing off to the installer must not delete it
+        val installed = File(host.filesDir, "installed-base.apk").apply { writeText("abc") }
+        val receiver = AppUpdateInstalledReceiver().apply { worker = Executor { it.run() } }
+        val context = object : ContextWrapper(host.applicationContext) {
+            override fun getApplicationContext() = this
+            override fun getApplicationInfo() = ApplicationInfo(super.getApplicationInfo()).apply {
+                sourceDir = installed.path
+            }
+        }
+        val info = host.packageManager.getReceiverInfo(ComponentName(host, AppUpdateInstalledReceiver::class.java), 0)
+        assertFalse(info.exported)
+        receiver.onReceive(context, Intent(Intent.ACTION_PACKAGE_REPLACED))
+        assertTrue(apk.isFile)
+        receiver.onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        assertFalse(apk.exists())
+        receiver.onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED)) // idempotent
+        assertEquals("other", other.readText())
+        assertEquals("part", part.readText())
+        assertEquals("abc", manuallyDownloaded.readText())
+        assertEquals("abc", installed.readText())
+        assertEquals("keep", appData.readText())
     }
 
     @Test fun cancellationRemovesPart() {
