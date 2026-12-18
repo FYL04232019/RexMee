@@ -9,14 +9,13 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.Signature
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Looper
 import android.provider.Settings
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import android.widget.LinearLayout
 import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
@@ -27,6 +26,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
@@ -47,7 +47,11 @@ class AppUpdatesTest {
         ]""")
         assertNull(OfficialFeed.latest("0.7.122-m6") { rows })
         assertEquals("0.7.122", OfficialFeed.latest("0.7.9") { rows }?.version)
-        rows.getJSONObject(4).getJSONArray("assets").getJSONObject(0).remove("digest")
+        val apk = rows.getJSONObject(4).getJSONArray("assets").getJSONObject(0)
+        apk.remove("size")
+        assertThrows(Exception::class.java) { OfficialFeed.latest("0.7.121") { rows } }
+        apk.put("size", 3)
+        apk.remove("digest")
         assertThrows(Exception::class.java) { OfficialFeed.latest("0.7.121") { rows } }
     }
 
@@ -90,37 +94,86 @@ class AppUpdatesTest {
         assertNull(shadowOf(host).nextStartedActivity)
     }
 
-    // Real About entry, deterministic release lookup and the existing update dialog.
-    @Test fun aboutShowsCleanupHintInUpdateDialog() {
+    private fun find(root: View, predicate: (View) -> Boolean): View? {
+        if (predicate(root)) return root
+        if (root is ViewGroup) for (i in 0 until root.childCount) {
+            find(root.getChildAt(i), predicate)?.let { return it }
+        }
+        return null
+    }
+
+    private fun text(root: View, value: String) =
+        find(root) { it is TextView && it.text.toString() == value } as? TextView
+
+    private fun assertOffer(host: Activity, alert: AlertDialog,
+                            latestLabel: String, packageLabel: String) {
+        val root = alert.window!!.decorView
+        assertTrue(alert.isShowing)
+        assertNotNull(text(root, "发现新版本"))
+        val newest = requireNotNull(text(root, latestLabel))
+        val current = host.packageManager.getPackageInfo(host.packageName, 0)
+            .versionName!!.substringBefore('-').trimStart('v', 'V')
+        assertNotNull(text(root, "当前 v$current"))
+        val packageTitle = requireNotNull(text(root, packageLabel))
+        assertNotNull(text(root, "安装后自动删除安装包"))
+
+        val palette = RexMeeDialogs.palette(host)
+        val versions = newest.parent as LinearLayout
+        val info = packageTitle.parent as LinearLayout
+        val group = versions.parent as LinearLayout
+        assertSame(group, info.parent)
+        assertEquals(2, group.childCount)
+        assertEquals(2, versions.childCount)
+        assertEquals(2, info.childCount)
+        assertEquals(palette.accent, newest.currentTextColor)
+        assertTrue(newest.textSize > packageTitle.textSize)
+        for ((row, expected) in listOf(versions to palette.selected, info to palette.subtle)) {
+            val shape = (row.background as RippleDrawable).getDrawable(0) as GradientDrawable
+            assertEquals(expected, shape.color!!.defaultColor)
+            assertEquals(0f, row.elevation, 0f)
+            assertFalse(row.isClickable)
+            val outer = host.rexDp(20f)
+            val inner = host.rexDp(4f)
+            val top = if (row === versions) outer else inner
+            val bottom = if (row === versions) inner else outer
+            assertArrayEquals(floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom),
+                shape.cornerRadii, 0f)
+        }
+        assertEquals(host.rexDp(2f).toInt().coerceAtLeast(1),
+            (info.layoutParams as LinearLayout.LayoutParams).topMargin)
+        assertNull(find(root) { it is TextView && (it.text.contains("github.com") ||
+            it.text.contains("更新说明") || it.text.contains("@fixture")) })
+        assertNull(text(root, "已是最新版"))
+        assertEquals("稍后", alert.getButton(-2).text.toString())
+        assertEquals("更新", alert.getButton(-1).text.toString())
+        assertNotEquals(View.VISIBLE, alert.getButton(-3)?.visibility ?: View.GONE)
+    }
+
+    @Test fun automaticLaunchOfferUsesSelectedApkMetadata() {
         val controller = Robolectric.buildActivity(MainActivity::class.java)
         val host = controller.get()
-        val next = release.copy(version = "0.7.123")
-        host.getSharedPreferences("app_updates", Activity.MODE_PRIVATE).edit()
-            .putString("later", next.version).commit()
-        val updates = AppUpdates(host, { next }, Executor { it.run() }, { true },
-            { _, read -> read("abc".byteInputStream()) }, { _, _ -> })
+        val rows = JSONArray("""[
+          {"tag_name":"v9.8.7","draft":false,"prerelease":false,
+            "body":"## 更新说明 @fixture https://github.com/example/pull/1",
+            "assets":[{"name":"SHA256SUMS.txt","size":42},
+              {"name":"RexMee.apk","size":3670016,"digest":"sha256:$hash"}]}
+        ]""")
+        var downloads = 0
+        val updates = AppUpdates(host, { current -> OfficialFeed.latest(current) { rows } },
+            Executor { it.run() }, download = { _, _ -> downloads++ })
         MainActivity::class.java.getDeclaredField("appUpdates\$delegate").apply {
             isAccessible = true
         }.set(host, lazyOf(updates))
         controller.setup()
-        MainActivity::class.java.getDeclaredMethod("showAbout").apply { isAccessible = true }.invoke(host)
-        fun find(v: View): View? {
-            if (v is TextView && v.text.toString() == "检查更新") return v
-            if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
-            return null
-        }
-        var target = requireNotNull(find(requireNotNull(ShadowDialog.getLatestDialog()).window!!.decorView))
-        while (!target.isClickable) target = target.parent as View
-        target.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         val alert = ShadowDialog.getLatestDialog() as AlertDialog
-        val message = alert.findViewById<TextView>(android.R.id.message).text as Spanned
-        assertEquals("更新说明\n\n安装后自动删除安装包", message.toString())
-        val start = message.indexOf("安装后自动删除安装包")
-        assertEquals(RexMeeDialogs.palette(host).secondaryText,
-            message.getSpans(start, message.length, ForegroundColorSpan::class.java).single().foregroundColor)
-        assertTrue(message.getSpans(start, message.length, RelativeSizeSpan::class.java).single().sizeChange < 1f)
+        assertOffer(host, alert, "v9.8.7", "安装包 · " +
+            String.format(Locale.getDefault(), "%.2f MB", 3.5))
+        assertEquals(0, downloads)
         tap(-2, "稍后")
+        assertEquals("9.8.7", host.getSharedPreferences("app_updates", Activity.MODE_PRIVATE)
+            .getString("later", null))
+        assertEquals(0, downloads)
         assertNull(shadowOf(host).nextStartedActivity)
         controller.destroy()
     }
@@ -129,15 +182,20 @@ class AppUpdatesTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java)
         val host = controller.get()
         var checks = 0
-        val next = release.copy(version = "0.7.125")
+        var requests = 0
+        val next = release.copy(version = "9.8.6", size = 0, notes = "## 更新说明 @fixture https://github.com/example/pull/2")
         val updates = AppUpdates(host, {
             when (++checks) {
-                1, 2, 5 -> null // automatic, manual current, manual current again
+                1, 2, 6 -> null // automatic, manual current, manual current again
                 3 -> error("offline") // manual failure
                 4 -> next
+                5 -> next.copy(version = "9.8.8", size = 3)
                 else -> error("unexpected check")
             }
-        }, Executor { it.run() })
+        }, Executor { it.run() }, download = { _, _ ->
+            requests++
+            error("fixture download failure")
+        })
         MainActivity::class.java.getDeclaredField("appUpdates\$delegate").apply {
             isAccessible = true
         }.set(host, lazyOf(updates))
@@ -179,7 +237,7 @@ class AppUpdatesTest {
             assertTrue(card.compoundDrawables.all { it == null })
             assertNull(text(root, "暂无更高的正式版本"))
             assertNull(text(root, "无法获取正式版本或校验信息"))
-            assertNull(text(root, "发现新版本 ${next.version}"))
+            assertNull(text(root, "发现新版本"))
             for (button in listOf(-1, -2, -3)) {
                 assertNotEquals(View.VISIBLE, dialog.getButton(button)?.visibility ?: View.GONE)
             }
@@ -195,13 +253,22 @@ class AppUpdatesTest {
         assertEquals("重试", failure.getButton(-1).text.toString())
         tap(-2, "取消")
         val available = manualCheck()
-        assertNotNull(text(available.window!!.decorView, "发现新版本 ${next.version}"))
+        assertOffer(host, available, "v9.8.6", "安装包")
+        assertNull(find(available.window!!.decorView) { it is TextView && it.text.startsWith("安装包 ·") })
         assertNull(text(available.window!!.decorView, "已是最新版"))
         assertEquals("更新", available.getButton(-1).text.toString())
         tap(-2, "稍后")
+        assertEquals(0, requests)
+        val knownSize = manualCheck()
+        assertOffer(host, knownSize, "v9.8.8", "安装包 · 3 B")
+        tap(-1, "更新")
+        assertEquals(1, requests)
+        val downloadFailure = ShadowDialog.getLatestDialog() as AlertDialog
+        assertNotNull(text(downloadFailure.window!!.decorView, "下载失败，请检查网络或存储空间"))
+        tap(-2, "取消")
         val currentAgain = manualCheck()
         assertUpToDate(currentAgain)
-        assertEquals(5, checks)
+        assertEquals(6, checks)
         currentAgain.dismiss()
         assertNull(shadowOf(host).nextStartedActivity)
         controller.destroy()
