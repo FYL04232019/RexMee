@@ -13,7 +13,7 @@ object_ui = ui.split("private fun updateObjectProgress(", 1)[1].split("private f
 assert "private fun updateExecutionMessage(message: String)" in ui
 assert "batchTitle.text = message" in ui
 assert "batchProgress.isIndeterminate = true" in ui
-assert "{ message -> activity.runOnUiThread { updateExecutionMessage(message) } }, token)" in execution_ui
+assert "{ message -> activity.runOnUiThread { updateExecutionMessage(message) } })" in execution_ui
 assert "{ _ -> }, token)" not in execution_ui
 assert "batchSubtitle.text = \"正片已核验，继续处理配套及刮削资料\"" in object_ui
 assert "batchProgress.setProgress(1000" not in object_ui

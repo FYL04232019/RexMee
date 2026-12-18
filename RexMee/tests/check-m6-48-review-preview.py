@@ -33,7 +33,7 @@ assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")' in organize
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")' not in organize
 assert '.setNegativeButton("取消", null)' in organize
 assert 'showScrapeReview(preview.copy(items = approvedItems), token,' in organize
-assert 'startAutoMovies(preview.copy(items = includedItems().map { item ->' in organize
+assert 'startAutoMovies(preview.copy(items = items, publication = review), approved)' in organize
 assert 'candidatePosterRows.addRow(body, movie, item.year,' in organize
 assert 'sourcePath = if (publishing) item.source.name else null' in organize
 assert 'ui.collapsible("原路径", ui.caption(owner.path)' in organize

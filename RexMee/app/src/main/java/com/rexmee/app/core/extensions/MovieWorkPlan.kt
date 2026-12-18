@@ -35,26 +35,45 @@ internal fun DualScanResult.workInventory(): Inventory {
 
 internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: ScannedCloudItem,
     action: Action, workId: Int, folderName: String, fileName: String,
-    excluded: Set<String> = emptySet()): WorkTransfer.Plan {
+    excluded: Set<String> = emptySet(), approvedCompanions: List<MediaCompanionSelection>? = null,
+    supplyName: ((String) -> String?)? = null): WorkTransfer.Plan {
     val state = scan.workInventory()
     val area = if (video.area == sourceArea) scan.library else scan.media
     require(video in area.entries && video.path == state.path(video.fid))
     require(video.name.substringAfterLast('.').lowercase() in extensions)
     require(MediaDirectoryRules.episode(video.name) == null) { "剧集不能套用电影目录规则" }
     val parent = state.one(video.parentFid)
-    val bundle = MovieOwnership.classify(video,area.entries.filter { it.parentFid == parent.id },
-        fileName,workId,parent.name,parent.id in state.protectedRoots,excluded)
+    val siblings = area.entries.filter { it.parentFid == parent.id }
+    val selected = approvedCompanions?.associateBy { it.source.fid }
+    if (selected != null) {
+        require(selected.size == approvedCompanions.size)
+        val candidates = MediaSidecarPlanner.candidates(area,video).associateBy { it.source.fid }
+        for ((fid, companion) in selected) {
+            val candidate = requireNotNull(candidates[fid]) { "配套文件已变化" }
+            require(candidate.selectable && candidate.source == companion.source &&
+                candidate.kind == companion.kind &&
+                MediaSidecarPlanner.targetName(fileName,candidate) == companion.targetName) { "配套审核已变化" }
+        }
+    }
+    val bundle = MovieOwnership.classify(video,siblings,fileName,workId,parent.name,
+        parent.id in state.protectedRoots,excluded + if (selected == null) emptySet()
+        else siblings.map { it.fid }.filter { it != video.fid && it !in selected })
+    require(selected == null || bundle.names.keys == selected.keys + video.fid) { "配套归属未核实" }
+    val names = if (selected == null) bundle.names else
+        mapOf(video.fid to fileName) + selected.mapValues { it.value.targetName }
     val target = when (action) {
-        Action.PUBLISH -> MediaDirectoryRules.collectionRoots(scan.media,MediaCollectionType.MOVIE)
+        Action.PUBLISH, Action.ORGANIZE -> MediaDirectoryRules.collectionRoots(scan.media,MediaCollectionType.MOVIE)
             .singleOrNull()?.fid ?: error("找不到唯一电影分类")
         Action.RETURN -> requireNotNull(scan.library.rootFid)
         else -> null
     }
-    val missing = bundle.missing.map { if (it == "movie.nfo") it else "$it.jpg" }.toSet()
+    val missing = bundle.missing.mapNotNull { slot ->
+        if (supplyName != null) supplyName(slot) else if (slot == "movie.nfo") slot else "$slot.jpg"
+    }.toSet()
     if (target != null) require(state.children(target).none {
-        it.directory && it.name.contains("{tmdb-$workId}",ignoreCase=true)
+        it.id != parent.id && it.directory && it.name.contains("{tmdb-$workId}",ignoreCase=true)
     }) { "目标已有相同作品 ID，不能自动合并版本" }
-    return WorkTransfer.preview(state,Review(action,video.fid,folderName,bundle.names,missing,
+    return WorkTransfer.preview(state,Review(action,video.fid,folderName,names,missing,
         target,bundle.dedicated),::guardPath)
 }
 
@@ -62,19 +81,31 @@ internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: Scan
 internal fun readMovieScope(file: ScannedCloudItem, action: Action, approvedFolder: String?,
     cookie: String?, agent: String?, reader: (String,Int,String?,String?) -> QuarkDrivePage,
     cancelled: () -> Boolean): DualScanResult {
-    if (MediaDirectoryRules.episode(file.name) != null)
+    return readMovieScopes(listOf(file to approvedFolder),action,cookie,agent,reader,cancelled)
+}
+
+internal fun readMovieScopes(files: List<Pair<ScannedCloudItem,String?>>, action: Action,
+    cookie: String?, agent: String?, reader: (String,Int,String?,String?) -> QuarkDrivePage,
+    cancelled: () -> Boolean): DualScanResult {
+    require(files.isNotEmpty())
+    if (files.any { MediaDirectoryRules.episode(it.first.name) != null })
         return QuarkDualLibraryScanner.scanSelected(ScanScope.BOTH,cookie,agent,cancelled,{},reader)
-    val source = MediaDirectoryRules.parentPath(file.path)
-    val name = approvedFolder ?: source.substringAfterLast('/')
-    require(name.isNotBlank() && '/' !in name)
-    val root = source == "/" + file.area || (source.count { it == '/' } == 2 &&
-        source.substringAfterLast('/').lowercase() in workCategoryNames)
-    val staging = if (root) source else MediaDirectoryRules.parentPath(source)
-    val paths = mutableSetOf(source,staging,"$staging/$name")
-    when (action) {
-        Action.PUBLISH -> paths.add(MediaDirectoryRules.MOVIES + "/" + name)
-        Action.RETURN -> paths.add("/Library/$name")
-        else -> Unit
+    val paths = mutableSetOf<String>()
+    for ((file, approvedFolder) in files) {
+        val source = MediaDirectoryRules.parentPath(file.path)
+        val name = approvedFolder ?: source.substringAfterLast('/')
+        require(name.isNotBlank() && '/' !in name)
+        val root = source == "/" + file.area || (source.count { it == '/' } == 2 &&
+            source.substringAfterLast('/').lowercase() in workCategoryNames)
+        val staging = if (root) source else MediaDirectoryRules.parentPath(source)
+        paths.addAll(listOf(source,staging,"$staging/$name"))
+        if (action == Action.ORGANIZE && !root && source.substringAfterLast('/').equals(name,true))
+            paths.add("$source/$name")
+        when (action) {
+            Action.PUBLISH, Action.ORGANIZE -> paths.add(MediaDirectoryRules.MOVIES + "/" + name)
+            Action.RETURN -> paths.add("/Library/$name")
+            else -> Unit
+        }
     }
     fun read(area: String) = QuarkDualLibraryScanner.scanPaths(area,setOf("/$area"),
         paths.filter { it.startsWith("/$area/") }.toSet(),cookie,agent,cancelled,reader)

@@ -28,7 +28,8 @@ internal class TmdbArtworkPicker(
     private val originalLanguage: String,
     private val existingPoster: Boolean,
     private val existingBackdrop: Boolean,
-    private val missingOnly: Boolean = false
+    private val missingOnly: Boolean = false,
+    private val onSelectionChanged: () -> Unit = {}
 ) {
     private val executor = Executors.newFixedThreadPool(3)
     private val bitmapCache = ConcurrentHashMap<String, Bitmap>()
@@ -160,6 +161,7 @@ internal class TmdbArtworkPicker(
         clear.setOnClickListener {
             if (backdrop) backdropPath = null else posterPath = null
             render()
+            onSelectionChanged()
         }
         view.addView(clear)
         if (items.isEmpty()) {
@@ -179,6 +181,7 @@ internal class TmdbArtworkPicker(
                 showLarger(item, backdrop) {
                     if (backdrop) backdropPath = item.filePath else posterPath = item.filePath
                     render()
+                    onSelectionChanged()
                 }
             }
             row.addView(iv, LinearLayout.LayoutParams(
@@ -198,6 +201,7 @@ internal class TmdbArtworkPicker(
             row.setOnClickListener {
                 if (backdrop) backdropPath = item.filePath else posterPath = item.filePath
                 render()
+                onSelectionChanged()
             }
             view.addView(row)
         }

@@ -70,7 +70,7 @@ for phrase in (
     "val name = requireNotNull(item.approvedNaming)",
     "MediaScrapeNaming.requireCurrent(name)",
     'addNamingField("原文件名", item.source.name)',
-    'addNamingField("最终文件名", name.filename, primary = true)',
+    'addNamingField("最终文件名", finalName, primary = true)',
     'addNamingField("目标目录", folder)',
     'body.addNamingField("命名审核提示", name.reviewNotes.joinToString("\\n"))',
     "addView(ui.text(value, if (primary) 17f else 14f, bold = primary).apply {",
@@ -87,7 +87,7 @@ for phrase in (
     ".setCustomTitle(title)",
     "dialog.getButton(AlertDialog.BUTTON_POSITIVE)",
     "styleFlowButtons(dialog, colors)",
-    "startAutoMovies(preview.copy(items = includedItems().map { item ->",
+    "startAutoMovies(preview.copy(items = items, publication = review), approved)",
 ):
     assert phrase in final_review, phrase
 assert final_review.index('addNamingField("最终文件名"') < final_review.index('ui.collapsible("原文件名与原路径"')
