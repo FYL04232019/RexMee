@@ -8,6 +8,7 @@ import android.content.ContextWrapper
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.Signature
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.provider.Settings
 import android.text.Spanned
@@ -120,6 +121,88 @@ class AppUpdatesTest {
             message.getSpans(start, message.length, ForegroundColorSpan::class.java).single().foregroundColor)
         assertTrue(message.getSpans(start, message.length, RelativeSizeSpan::class.java).single().sizeChange < 1f)
         tap(-2, "稍后")
+        assertNull(shadowOf(host).nextStartedActivity)
+        controller.destroy()
+    }
+
+    @Test fun manualCheckFromNavigationShowsOnlyTheCurrentResult() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java)
+        val host = controller.get()
+        var checks = 0
+        val next = release.copy(version = "0.7.125")
+        val updates = AppUpdates(host, {
+            when (++checks) {
+                1, 2, 5 -> null // automatic, manual current, manual current again
+                3 -> error("offline") // manual failure
+                4 -> next
+                else -> error("unexpected check")
+            }
+        }, Executor { it.run() })
+        MainActivity::class.java.getDeclaredField("appUpdates\$delegate").apply {
+            isAccessible = true
+        }.set(host, lazyOf(updates))
+        controller.setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, checks)
+
+        fun find(v: View, predicate: (View) -> Boolean): View? {
+            if (predicate(v)) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) {
+                find(v.getChildAt(i), predicate)?.let { return it }
+            }
+            return null
+        }
+        fun text(root: View, value: String) =
+            find(root) { it is TextView && it.text.toString() == value } as? TextView
+        fun manualCheck(): AlertDialog {
+            val root = host.window.decorView
+            requireNotNull(find(root) { it.contentDescription == "打开侧边导航" }).performClick()
+            requireNotNull(text(root, "关于")).performClick()
+            val about = requireNotNull(ShadowDialog.getLatestDialog())
+            var target: View = requireNotNull(text(about.window!!.decorView, "检查更新"))
+            while (!target.isClickable) target = target.parent as View
+            target.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            return ShadowDialog.getLatestDialog() as AlertDialog
+        }
+        fun assertUpToDate(dialog: AlertDialog) {
+            assertTrue(dialog.isShowing)
+            val root = dialog.window!!.decorView
+            assertNotNull(text(root, "检查更新"))
+            val card = requireNotNull(text(root, "已是最新版"))
+            val palette = RexMeeDialogs.palette(host)
+            assertEquals(FlowTone.ACTIVE.fill(palette),
+                (card.background as GradientDrawable).color!!.defaultColor)
+            assertEquals(palette.text, card.currentTextColor)
+            assertEquals(0f, card.elevation, 0f)
+            assertFalse(card.isClickable)
+            assertTrue(card.compoundDrawables.all { it == null })
+            assertNull(text(root, "暂无更高的正式版本"))
+            assertNull(text(root, "无法获取正式版本或校验信息"))
+            assertNull(text(root, "发现新版本 ${next.version}"))
+            for (button in listOf(-1, -2, -3)) {
+                assertNotEquals(View.VISIBLE, dialog.getButton(button)?.visibility ?: View.GONE)
+            }
+        }
+
+        val current = manualCheck()
+        assertUpToDate(current)
+        current.dismiss()
+        val failure = manualCheck()
+        assertNotNull(text(failure.window!!.decorView, "应用更新"))
+        assertNotNull(text(failure.window!!.decorView, "无法获取正式版本或校验信息"))
+        assertNull(text(failure.window!!.decorView, "已是最新版"))
+        assertEquals("重试", failure.getButton(-1).text.toString())
+        tap(-2, "取消")
+        val available = manualCheck()
+        assertNotNull(text(available.window!!.decorView, "发现新版本 ${next.version}"))
+        assertNull(text(available.window!!.decorView, "已是最新版"))
+        assertEquals("更新", available.getButton(-1).text.toString())
+        tap(-2, "稍后")
+        val currentAgain = manualCheck()
+        assertUpToDate(currentAgain)
+        assertEquals(5, checks)
+        currentAgain.dismiss()
         assertNull(shadowOf(host).nextStartedActivity)
         controller.destroy()
     }

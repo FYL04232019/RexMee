@@ -12,6 +12,8 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import android.view.Gravity
+import android.widget.LinearLayout
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.concurrent.Executors
@@ -115,8 +117,7 @@ internal class AppUpdates(
                 val release = lookup(installed.versionName ?: error("Missing version"))
                 post(id) {
                     if (release == null) {
-                        if (manual) display(RexMeeAlertBuilder(host).setTitle("检查更新")
-                            .setMessage("暂无更高的正式版本").create())
+                        if (manual) showUpToDate()
                     } else if (manual || prefs.getString("later", null) != release.version) {
                         offer(release)
                     }
@@ -125,6 +126,21 @@ internal class AppUpdates(
                 if (manual) post(id) { failed("无法获取正式版本或校验信息") { checkForRelease(true) } }
             }
         }
+    }
+
+    private fun showUpToDate() {
+        val palette = RexMeeDialogs.palette(host)
+        fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
+        val body = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(16), px(8), px(16), px(8))
+            addView(HubWidgets(host, palette).subheading("已是最新版").apply {
+                flowBlock(FlowTone.ACTIVE, palette)
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = px(48)
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        display(RexMeeAlertBuilder(host).setTitle("检查更新").setView(body).create())
     }
 
     private fun offer(release: OfficialRelease) {
