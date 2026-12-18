@@ -360,18 +360,46 @@ jobs:
             --prerelease \
             --latest=false \
             --target "${GITHUB_SHA}"
-      - name: Publish official RexMee 0.7.123
-        if: github.event_name == 'push' && env.VERSION_NAME == '0.7.123-m6-174-update-cleanup' && env.VERSION_CODE == '272' && startsWith(github.event.head_commit.message, '0.7.123 安装包清理 (#')
+      - name: Publish official RexMee on version bump
+        if: github.event_name == 'push'
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          PREVIOUS_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          tag=v0.7.123
+          version_format='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[A-Za-z0-9][A-Za-z0-9.-]*)?$'
+          version_tag() {
+            [[ "$1" =~ $version_format ]] || return 1
+            printf 'v%s.%s.%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"
+          }
+          gradle_file="$PROJECT_DIR/app/build.gradle.kts"
+          [[ "$PREVIOUS_SHA" =~ ^[0-9a-f]{40}$ && "$PREVIOUS_SHA" != 0000000000000000000000000000000000000000 ]]
+          git fetch --no-tags --depth=1 origin "$PREVIOUS_SHA"
+          previous_gradle="$(git show "$PREVIOUS_SHA:$gradle_file")"
+          previous_name="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"/\1/p' <<< "$previous_gradle")"
+          previous_code="$(sed -n 's/^[[:space:]]*versionCode = \([0-9]*\)/\1/p' <<< "$previous_gradle")"
+          [[ "$previous_code" =~ ^[1-9][0-9]*$ ]]
+          tag="$(version_tag "$VERSION_NAME")"
+          previous_tag="$(version_tag "$previous_name")"
+
+          if [[ "$VERSION_NAME" == "$previous_name" && "$VERSION_CODE" == "$previous_code" ]]; then
+            echo "App version unchanged; no official release."
+            exit 0
+          fi
+          if [[ "$tag" == "$previous_tag" || "$VERSION_CODE" -le "$previous_code" ||
+                "$(printf '%s\n' "$previous_tag" "$tag" | sort -V | tail -n 1)" != "$tag" ]]; then
+            echo "::error::Official release requires both a higher App version and a higher versionCode."
+            exit 1
+          fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test -z "$(git ls-remote origin "refs/tags/$tag")"
+          existing_tag="$(git ls-remote --refs origin "refs/tags/$tag")"
+          if [[ -n "$existing_tag" ]]; then
+            echo "::error::Release tag $tag already exists; no APK will be overwritten."
+            exit 1
+          fi
           gh release create "$tag" dist/*.apk dist/*.txt --target "$GITHUB_SHA" --latest \
-            --title "RexMee 0.7.123 · 安装包清理" \
-            --notes "Android 安装完成后，自动删除本次应用内更新下载的安装包；其他文件不清理。更新弹窗增加灰色提示。"
+            --title "RexMee ${tag#v}" --generate-notes
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           apk="RexMee-$VERSION_NAME.apk"
           curl -fsSL --retry 4 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$apk" -o "$RUNNER_TEMP/download.apk"
