@@ -59,6 +59,7 @@ object HostCapabilityPolicy {
         com.rexmee.app.core.extensions.OrganizeConflictRules.CAPABILITY to HostPermission.LOCAL_ORGANIZE_RULES,
         "media.folder.cleanup" to HostPermission.LOCAL_CLEANUP_RULES,
         "organize.name.mark" to HostPermission.LOCAL_ORGANIZE_RULES,
+        com.rexmee.app.core.extensions.ScrapePlanRules.CAPABILITY to HostPermission.LOCAL_ORGANIZE_RULES,
         com.rexmee.app.core.extensions.MediaOrganizerRules.CAPABILITY to HostPermission.LOCAL_ORGANIZE_RULES,
         "compute.i32.binary" to HostPermission.ISOLATED_WASM
     )

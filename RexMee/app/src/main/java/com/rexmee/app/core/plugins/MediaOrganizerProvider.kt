@@ -32,6 +32,81 @@ internal class MediaOrganizerProvider(
         timeoutMillis = 600_000L
     )
 
+    private val scrapeRequest = publication.copy(
+        capability = UnifiedPluginCapability(ScrapePlanRules.CAPABILITY))
+
+    private fun <T> scrapeScope(action: (ScrapePlanRules, List<ScrapeProviderIdentity>, () -> Boolean) -> T): T {
+        val tickets = mutableListOf<HostInvocationTicket>()
+        fun begin(request: HostCapabilityRequest) = dispatcher.begin(request).also { tickets.add(it) }
+        try {
+            val organizer = try { begin(scrapeRequest) }
+                catch (e: HostDispatchException) {
+                    throw IllegalArgumentException("请在官方目录安装、更新并启用支持独立刮削的 Media Organizer：" + e.message)
+                }
+            val rules = store.scrapeRules(requireNotNull(organizer.packageEvidence))
+            begin(move.copy(capability = UnifiedPluginCapability("drive.folder.list"),
+                hostPermissions = setOf(HostPermission.DRIVE_FOLDER_READ)))
+            begin(move.copy(capability = UnifiedPluginCapability("drive.sidecar.write"),
+                hostPermissions = setOf(HostPermission.DRIVE_SIDECAR_WRITE)))
+            for (id in listOf("metadata.movie.detail","metadata.movie.images","metadata.movie.titles","metadata.image.download")) {
+                begin(HostCapabilityRequest(UnifiedPluginCapability(id), "extensions:org.rexmee.tmdb",
+                    setOf(HostPermission.METADATA_HOST_READ), true, 600_000L))
+            }
+            val identities = tickets.map { ScrapeProviderIdentity(it.providerKey,it.capability.id,
+                it.version,it.publisherFingerprint,it.packageEvidence,it.epoch) }
+            return action(rules, identities) { tickets.all(dispatcher::isCurrent) }
+        } finally { tickets.forEach(dispatcher::cancel) }
+    }
+
+    fun previewScrape(ctx: Context, file: ScannedCloudItem, cookie: String?, agent: String?,
+                      token: String?, cancelled: () -> Boolean): ScrapeResumePreview =
+        scrapeScope { rules, identities, current ->
+            LibraryResourcePolicy.guard(ctx,file.path)
+            require(!token.isNullOrBlank()) { "请先在设置中配置 TMDB 凭据" }
+            val area = QuarkDualLibraryScanner.scanPaths(file.area,
+                setOf(MediaDirectoryRules.parentPath(file.path)),emptySet(),cookie,agent,
+                { cancelled() || !current() },readFolder)
+            val subject = rules.identify(area,file)
+            val details = MetadataCapabilityHost.movieDetail(subject.tmdbId,token)
+            require(details.id == subject.tmdbId) { "TMDB 返回的身份与审核目录不一致" }
+            val gallery = try { MetadataCapabilityHost.movieImages(subject.tmdbId,token) }
+                catch (_: Exception) { null }
+            val choices = try { MetadataCapabilityHost.movieTitles(subject.tmdbId,
+                details.originalTitle.ifBlank { subject.title }, token) } catch (_: Exception) { emptyList() }
+            val item = MediaAutoItem(subject.movie,subject.title,subject.year,subject.tmdbId,null,
+                details.originalTitle.ifBlank { subject.title },
+                selectedLocale = if (subject.title.any { it in '一'..'鿿' }) "zh-CN" else "original",
+                scrape = details, gallery = gallery)
+            check(current() && !cancelled()) { "插件或授权已变化，请重新审核" }
+            ScrapeResumePreview(rules.plan(subject,item,null,null),choices,rules,identities)
+        }
+
+    fun confirmScrape(review: ScrapeResumePreview, poster: String?, fanart: String?): ApprovedScrape =
+        ApprovedScrape(review.rules.plan(review.plan.subject,review.item,poster,fanart),review.identities)
+
+    fun executeScrape(ctx: Context, approved: ApprovedScrape, cookie: String?, agent: String?,
+                      cancelled: () -> Boolean, progress: (String) -> Unit): MediaScrapeOutcome =
+        try {
+            scrapeScope { _, identities, current ->
+                require(approved.identities == identities &&
+                    approved.plan.packageHash == identities.first().hash) { "插件或授权已变化，请重新审核" }
+                val subject = approved.plan.subject
+                LibraryResourcePolicy.guard(ctx,subject.movie.path)
+                val stopped = { cancelled() || !current() }
+                MediaScrapeRecovery.execute(approved, {
+                    QuarkDualLibraryScanner.scanPaths(subject.movie.area,setOf(subject.folder.path),
+                        emptySet(),cookie,agent, { false },readFolder)
+                }, MetadataCapabilityHost::downloadImage,
+                    { area, folder, name, data, mime ->
+                        QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,name,data,mime,cookie,agent,stopped)
+                    }, { area, owner, old, url ->
+                        QuarkSidecarReplacement.replaceApproved(ctx,area,owner,old,url,cookie,agent,stopped)
+                    }, stopped, progress)
+            }
+        } catch (e: Exception) {
+            MediaScrapeOutcome(stoppedReason = e.message ?: "插件不可用，请重新审核")
+        }
+
     fun mark(file: ScannedCloudItem, state: LibraryCareState, confirmed: Boolean,
              cookie: String?, agent: String?): MediaOrganizerRules.MarkResult {
         val organizer = dispatcher.begin(publication.copy(capability = UnifiedPluginCapability("organize.name.mark")))

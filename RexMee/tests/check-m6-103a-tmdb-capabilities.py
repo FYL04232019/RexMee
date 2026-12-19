@@ -17,7 +17,7 @@ expected = {
                                      "MetadataCapabilityHost.movieImages("],
     "core/MediaScrapeExecution.kt": ["MetadataCapabilityHost.movieDetail(",
                                      "MetadataCapabilityHost.downloadImage("],
-    "core/MediaScrapeRecovery.kt": ["MetadataCapabilityHost.movieDetail(",
+    "core/plugins/MediaOrganizerProvider.kt": ["MetadataCapabilityHost.movieDetail(",
                                     "MetadataCapabilityHost.movieTitles(",
                                     "MetadataCapabilityHost.movieImages("],
 }

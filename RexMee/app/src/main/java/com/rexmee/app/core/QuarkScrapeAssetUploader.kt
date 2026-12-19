@@ -13,7 +13,7 @@ import java.util.Locale
 import java.util.TimeZone
 import javax.net.ssl.HttpsURLConnection
 
-internal data class ScrapeUploadResult(val verified: Boolean, val message: String)
+internal data class ScrapeUploadResult(val verified: Boolean, val message: String, val verifiedFid: String? = null)
 
 /**
  * Small TMDB artwork / NFO upload to Quark's PC service.
@@ -250,7 +250,7 @@ internal object QuarkScrapeAssetUploader {
             }
             RexMeeDiagnostics.record("scrape-upload", "get-verified", "asset=" + name)
             ScrapeUploadResult(true,
-                "云端 GET 已核对目录、文件名、FID 和大小：" + name + "（未逐字节回读）")
+                "云端 GET 已核对目录、文件名、FID 和大小：" + name + "（未逐字节回读）", exact.single().fid)
         } catch (e: Exception) {
             RexMeeDiagnostics.record("scrape-upload", "get-pending",
                 "stage=" + stage + " cause=" + e.javaClass.simpleName)
@@ -264,7 +264,17 @@ internal object QuarkScrapeAssetUploader {
 
     fun upload(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
                name: String, data: ByteArray, mime: String,
-               cookie: String?, agent: String?, staged: Boolean = false): ScrapeUploadResult {
+               cookie: String?, agent: String?, staged: Boolean = false): ScrapeUploadResult =
+        uploadInternal(ctx,area,folder,name,data,mime,cookie,agent,staged) { false }
+
+    fun uploadApproved(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
+        name: String, data: ByteArray, mime: String, cookie: String?, agent: String?,
+        stopped: () -> Boolean, staged: Boolean = false): ScrapeUploadResult =
+        uploadInternal(ctx,area,folder,name,data,mime,cookie,agent,staged,stopped)
+
+    private fun uploadInternal(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
+        name: String, data: ByteArray, mime: String, cookie: String?, agent: String?,
+        staged: Boolean, stopped: () -> Boolean): ScrapeUploadResult {
         val readEpoch = QuarkMoveGate.epoch
         LibraryResourcePolicy.publicationBlockReason(ctx, folder)?.let { return ScrapeUploadResult(false, it) }
         val ordinary = name in setOf("movie.nfo", "poster.jpg", "poster.jpeg", "poster.png",
@@ -297,6 +307,7 @@ internal object QuarkScrapeAssetUploader {
             .put("size", data.size).put("startedAt", System.currentTimeMillis())
             .put("stage", "upload_intent")
         synchronized(QuarkMoveGate.monitor) {
+            if (stopped()) return ScrapeUploadResult(false, "操作已取消或授权已变化，未提交")
             if (QuarkMoveGate.active && !staged || readEpoch != QuarkMoveGate.epoch)
                 return ScrapeUploadResult(false, "有另一项网盘写入正在执行")
             if (!staged) QuarkMoveGate.active = true

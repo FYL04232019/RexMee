@@ -1075,7 +1075,7 @@ class LibraryPublicationUiTest {
         val registry = UnifiedPluginRegistry(listOf(
             UnifiedPluginEntry(PluginFamily.DRIVE,"quark",spec.name,spec.version,true,
                 capabilities=spec.capabilities.map { LegacyPluginCapabilities.drive(it.name) }),
-            UnifiedPluginEntry(PluginFamily.EXTENSION,installed.manifest.id,"Media Organizer","1.3.0",true,
+            UnifiedPluginEntry(PluginFamily.EXTENSION,installed.manifest.id,"Media Organizer",installed.manifest.version,true,
                 capabilities=listOf(UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY)))))
         val dispatcher = HostCapabilityDispatcher({registry},{ if (it.family == PluginFamily.EXTENSION) installed.packageHash else hash })
         return MediaOrganizerProvider(store,dispatcher,reader)
@@ -1371,7 +1371,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.add(QuarkDriveEntry("other", finalName, false, 42L, null, "work"))
         }
-        if (mode in setOf("media","batch","mixed","mixedExecute","batchTwoReady","return","scrape")) {
+        if (mode.startsWith("scrape") || mode in setOf("media","batch","mixed","mixedExecute","batchTwoReady","return")) {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.removeAll { it.fid == "film" }
             files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
@@ -1449,6 +1449,60 @@ class LibraryPublicationUiTest {
             every { MetadataCapabilityHost.movieDetail(157336,any()) } returns TmdbMovieMetadata(
                 157336,"Interstellar","Interstellar","",2014,"",8.0,169,"",emptyList(),emptyList(),emptyList(),null,null,null)
         }
+        val standalone = mode.startsWith("scrape")
+        val selection = TmdbArtworkChoice("/approved-poster.jpg","en",500,750,1,8.0)
+        val realOrganizer = if (standalone) {
+            val store = com.rexmee.app.storage.ExtensionPackageStore(
+                java.nio.file.Files.createTempDirectory("scrape-organizer").toFile())
+            val signed = java.io.File(if (mode == "scrapeOld")
+                "../tests/fixtures/plugins/MediaOrganizer/1.3.0/MediaOrganizer.rxp"
+                else "../../plugins/metadata/MediaOrganizer.rxp")
+            val installed = if (mode == "scrapeAbsent") null else
+                store.install(signed.inputStream().use { store.preview(it) }, approvePublisher=true)
+            installed?.let { store.setEnabled(it.manifest.id,mode != "scrapeDisabled") }
+            val hash = installed?.packageHash ?: "absent"
+            val capabilities = installed?.manifest?.capabilities.orEmpty().map {
+                UnifiedPluginCapability(it.id,if (mode == "scrapeIncompatible" && it.id == ScrapePlanRules.CAPABILITY) 2 else it.version)
+            }
+            val entries = listOf(
+                UnifiedPluginEntry(PluginFamily.DRIVE,"quark","Quark","1.8.0",true,capabilities=listOf(
+                    UnifiedPluginCapability("drive.folder.list"),UnifiedPluginCapability("drive.sidecar.write"))),
+                UnifiedPluginEntry(PluginFamily.EXTENSION,"org.rexmee.tmdb","TMDB","1.2.0",true,
+                    capabilities=listOf("metadata.movie.detail","metadata.movie.images","metadata.movie.titles",
+                        "metadata.image.download").map { UnifiedPluginCapability(it) }),
+                UnifiedPluginEntry(PluginFamily.EXTENSION,MediaOrganizerRules.PLUGIN_ID,"Media Organizer",installed?.manifest?.version ?: "0.0.0",
+                    mode != "scrapeDisabled",capabilities=capabilities)
+            ).filterNot { mode == "scrapeAbsent" && it.legacyId == MediaOrganizerRules.PLUGIN_ID }
+            val dispatcher = HostCapabilityDispatcher({ UnifiedPluginRegistry(entries) },{ hash })
+            every { QuarkScrapeAssetUploader.uploadApproved(any(),any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+                val name = arg<String>(3)
+                val data = arg<ByteArray>(4)
+                if (mode == "scrapePartial" && name == "fanart.jpg") return@answers ScrapeUploadResult(false,"测试上传未核实")
+                writes.add(name)
+                files.add(QuarkDriveEntry("created-"+name,name,false,data.size.toLong(),null,"work"))
+                ScrapeUploadResult(true,"verified","created-"+name)
+            }
+            mockkObject(QuarkSidecarReplacement)
+            every { QuarkSidecarReplacement.replaceApproved(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+                val old = arg<ScannedCloudItem>(3)
+                assertEquals(selection.originalUrl,arg<String>(4))
+                writes.add("replace:"+old.name)
+                files.removeAll { it.fid == old.fid }
+                files.add(QuarkDriveEntry("replacement",old.name,false,42L,null,"work"))
+                ScrapeUploadResult(true,"verified","replacement")
+            }
+            if (mode in setOf("scrapeRetain","scrapeReplace")) {
+                files.add(QuarkDriveEntry("oldP","Poster.PNG",false,21L,null,"work"))
+                files.add(QuarkDriveEntry("oldF","fanart.webp",false,22L,null,"work"))
+                files.add(QuarkDriveEntry("oldN","movie.nfo",false,23L,null,"work"))
+            }
+            if (mode == "scrapeReplace") every { MetadataCapabilityHost.movieImages(any(),any()) } returns
+                TmdbArtworkGallery(listOf(selection),emptyList())
+            if (mode == "scrapeNoImages") every { MetadataCapabilityHost.movieDetail(any(),any()) } returns
+                TmdbMovieMetadata(movie.id,"Arrival","Arrival","plot",2016,"2016-11-11",8.0,116,"",
+                    emptyList(),emptyList(),emptyList(),null,null,null)
+            MediaOrganizerProvider(store,dispatcher,reader)
+        } else organizer
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(berlin),
             readFolder = reader, onSuggestFilename = { name ->
                 if (!adam && mode !in setOf("mixed","mixedExecute")) error("manual search")
@@ -1457,7 +1511,7 @@ class LibraryPublicationUiTest {
                 }
                 ExtensionMediaEngine.run(name,profile,"org.rexmee.media-intelligence","1.6.0",ExtensionMediaEngine.SUGGEST)
             },
-            onCheckConflicts = conflicts, mediaOrganizer = organizer)
+            onCheckConflicts = conflicts, mediaOrganizer = realOrganizer)
         activity.setContentView(panel.view)
         fun option(title: String) = contents().filterIsInstance<TextView>().single { it.text.toString() == title }
         if (mode == "inherited") {
@@ -1688,7 +1742,7 @@ class LibraryPublicationUiTest {
             panel.dispose()
             return
         }
-        if (mode in setOf("media","batch","mixed","mixedExecute","batchTwoReady","return","scrape")) {
+        if (mode.startsWith("scrape") || mode in setOf("media","batch","mixed","mixedExecute","batchTwoReady","return")) {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
             fun select(name: String): View {
                 fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
@@ -1697,12 +1751,32 @@ class LibraryPublicationUiTest {
             }
             (select("Movies").parent as View).performClick()
             (select(folder).parent as View).performClick()
-            if (mode == "return" || mode == "scrape") {
+            if (mode == "return" || mode.startsWith("scrape")) {
                 select(finalName).performClick()
                 val label = if (mode == "return") "下架" else "刮削"
                 panel.selectedActions().single { it.label == label }.run()
+                if (mode in setOf("scrapeAbsent","scrapeOld","scrapeDisabled","scrapeIncompatible")) {
+                    await { "无法生成补全计划" in labels() }
+                    assertTrue(labels().any { "Media Organizer" in it })
+                    assertTrue(writes.isEmpty())
+                    assertEquals(0,contentAttempts.get())
+                    panel.dispose()
+                    return
+                }
                 await { (if (mode == "return") "作品目录审核" else "确认补全/洗版") in labels() }
                 assertTrue(writes.isEmpty())
+                if (mode == "scrapeCancel") {
+                    dialog().cancel()
+                    assertTrue(writes.isEmpty())
+                    assertEquals(0,contentAttempts.get())
+                    panel.dispose()
+                    return
+                }
+                if (mode == "scrapeChanged") files.add(QuarkDriveEntry("late","poster.jpg",false,42L,null,"work"))
+                if (mode == "scrapeReplace") {
+                    val candidate = contents().filterIsInstance<TextView>().first { it.text.toString() == "点图片看大图，点此行选择" }
+                    ((candidate.parent as View).parent as View).performClick()
+                }
                 button().performClick()
                 await { !panel.isRunning() }
                 if (mode == "return") {
@@ -1710,8 +1784,22 @@ class LibraryPublicationUiTest {
                     assertEquals("lib",files.single { it.fid=="work" }.parentFid)
                     assertEquals(4,files.count { it.parentFid=="work" })
                 } else {
-                    assertEquals(setOf("poster.jpg","fanart.jpg","movie.nfo"),writes.toSet())
+                    val expected = when (mode) {
+                        "scrape" -> listOf("poster.jpg","fanart.jpg","movie.nfo")
+                        "scrapeReplace" -> listOf("replace:Poster.PNG")
+                        "scrapeNoImages" -> listOf("movie.nfo")
+                        "scrapePartial" -> listOf("poster.jpg")
+                        else -> emptyList()
+                    }
+                    assertEquals(expected,writes)
                     assertEquals("movies",files.single { it.fid=="work" }.parentFid)
+                    assertEquals(finalName,files.single { it.fid=="film" }.name)
+                    assertEquals("work",files.single { it.fid=="film" }.parentFid)
+                    if (mode in setOf("scrapeRetain","scrapeReplace")) {
+                        assertEquals("fanart.webp",files.single { it.fid=="oldF" }.name)
+                        assertEquals("movie.nfo",files.single { it.fid=="oldN" }.name)
+                    }
+                    assertEquals(0,contentAttempts.get())
                 }
                 panel.dispose()
                 return
@@ -1939,12 +2027,23 @@ class LibraryPublicationUiTest {
     @Test fun asuraFileWithNfo() = exercise(true,false,"asuraFile")
     @Test fun liveReturnWithoutPublicationHistory() = exercise(true,false,"return")
     @Test fun scrapeOnlySuppliesMissing() = exercise(true,false,"scrape")
+    @Test fun scrapeRetainsExisting() = exercise(true,false,"scrapeRetain")
+    @Test fun scrapeExplicitPosterReplace() = exercise(true,false,"scrapeReplace")
+    @Test fun scrapeNoTmdbImages() = exercise(true,false,"scrapeNoImages")
+    @Test fun scrapeChangedDirectoryStops() = exercise(true,false,"scrapeChanged")
+    @Test fun scrapeCancelledReviewDoesNotWrite() = exercise(true,false,"scrapeCancel")
+    @Test fun scrapePartialResults() = exercise(true,false,"scrapePartial")
+    @Test fun scrapeMissingPlugin() = exercise(true,false,"scrapeAbsent")
+    @Test fun scrapeOldPlugin() = exercise(true,false,"scrapeOld")
+    @Test fun scrapeDisabledPlugin() = exercise(true,false,"scrapeDisabled")
+    @Test fun scrapeIncompatiblePlugin() = exercise(true,false,"scrapeIncompatible")
+
     @Test fun approvedBatchArtworkChoiceIsNotAWorkTransferSupplyStep() {
         val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
         val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
         val signedRules = java.util.zip.ZipFile(pkg).use { zip ->
             val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
-            assertEquals("1.3.0",manifest.getString("version"))
+            assertEquals("1.4.0",manifest.getString("version"))
             val recipe = zip.getInputStream(zip.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
             val work = JSONObject(recipe).getJSONObject("work")
             assertFalse(work.getBoolean("overwrite"))
