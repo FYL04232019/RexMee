@@ -31,10 +31,19 @@ assert "正片：原本已整理好，没有重复移动或改名" in auto
 assert "正片：已整理并完成云端核验" in auto
 assert "配套文件：本次没有勾选（未改动）" in auto
 assert "reportLines.addAll(scrapeResult.assetResults)" in auto
-assert 'val report = buildString {' in panel
-assert "MediaResultFormatter.compact(outcome.reportLines)" in panel
-assert '"整理完成"' in panel and '"整理未完成"' in panel
-assert "MediaResultFormatter.summary(preview.items.size, details)" in panel
+sheet = (r / "app/src/main/java/com/rexmee/app/ui/OrganizeResultSheet.kt").read_text()
+completion = (core / "extensions/OrganizeCompletion.kt").read_text()
+session = (core / "extensions/WorkSession.kt").read_text()
+assert "OrganizeResultSheet.show(activity, outcome, preview.items.size)" in panel
+assert "OrganizeCompletion.from(approvals,execution,replaced)" in session
+assert "val result = execution.items.getOrNull(index)" in completion
+assert "index >= execution.completed || result == null" in completion
+assert "Work(title, null, rows, notices, false)" in completion
+assert "Work(title, plan.finalPath, ordered, result.missing, true)" in completion
+assert "result.verified.filter { it.kind == Kind.SUPPLY }" in completion
+assert '"整理完成"' in sheet and '"整理未完成"' in sheet
+assert "outcome.reportLines" not in sheet and "MediaResultFormatter" not in sheet
+assert "work.needsAttention" in sheet and "FlowTone.WARNING" in sheet
 assert "result.assetResults)" in panel
 assert 'val report = "完成 " + outcome.finished' not in panel
 assert "云端 GET 已核对新文件（目录、名称、FID、大小）" not in panel
