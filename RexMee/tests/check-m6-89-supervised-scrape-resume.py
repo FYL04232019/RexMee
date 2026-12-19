@@ -5,6 +5,8 @@ p=Path(__file__).resolve().parents[1]
 src=p/"app/src/main/java/com/rexmee/app"
 u=(src/"core/QuarkScrapeAssetUploader.kt").read_text()
 r=(src/"core/MediaScrapeRecovery.kt").read_text()
+provider=(src/"core/plugins/MediaOrganizerProvider.kt").read_text()
+recipe=(src/"core/extensions/ScrapePlanRules.kt").read_text()
 ui=(src/"ui/OrganizeWorkbenchPanel.kt").read_text()
 scrape=(src/"core/MediaScrapeExecution.kt").read_text()
 build=(p/"app/build.gradle.kts").read_text()
@@ -20,20 +22,20 @@ assert "QuarkMoveGate.active = true" in u
 body=u.split("private fun verify(",1)[1].split("fun upload(",1)[0]
 assert all(x not in body for x in ['quark("upload/pre"', 'quark("upload/finish"', 'oss(', 'QuarkScrapeAssetUploader.upload('])
 assert 'if (!f.delete()) return' in (src/"core/RexMeeDiagnostics.kt").read_text()
-assert "MediaScrapeRecovery.preview(ctx, file," in ui
-assert "MediaScrapeRecovery.execute(ctx, review," in ui
+assert "mediaOrganizer.previewScrape(ctx, file," in ui
+assert "mediaOrganizer.executeScrape(ctx, review," in ui
 assert "QuarkScrapeAssetUploader.inspectLegacyRelease(ctx, cookie, agent)" not in ui
 assert "QuarkScrapeAssetUploader.abandonLegacyAfterReview(" not in ui
 assert "setPositiveButton(\"确认放弃记录\")" not in ui
 assert "setPositiveButton(\"确认补全/洗版\")" in ui
-assert 'MediaScrapeRecovery.execute(' in ui
+assert 'MediaScrapeRecovery.execute(approved' in provider
 assert "QuarkScrapeAssetUploader.hasPending(ctx)" not in r
-assert "val (movie, folder) = currentMovie(area, chosen)" in r
-assert "MediaDirectoryRules.movieWorkFolder(folder.path)" in r
-assert "MediaDirectoryRules.movieVideoMatchesFolder(movie.name, folder.name)" in r
-assert "details.id == id" in r
+assert "rules.identify(area,file)" in provider
+assert "MediaDirectoryRules.movieWorkFolder(folder.path)" in recipe
+assert "MediaDirectoryRules.movieVideoMatchesFolder(movie.name, folder.name)" in recipe
+assert "details.id == subject.tmdbId" in provider
 assert "MovieBinding" not in r or "MediaMovieBindingStore(ctx).read(movie)" in r
-assert "MediaScrapeExecution.complete(ctx, approved.item" in r
+assert "MediaScrapeExecution.complete(" not in r and "checkSnapshot(area, expected)" in r
 assert "QuarkMediaMaintainer.executeMovie" not in r
 assert "QuarkMediaMaintainer.executeCompanion" not in r
 assert "QuarkScrapeAssetUploader.upload(ctx, media, folder, target" in scrape

@@ -169,6 +169,25 @@ object ExtensionPackageInspector {
         throw IllegalArgumentException("扩展规则不存在")
     }
 
+    /** A capability may declare a separately signed recipe via its entry name.
+     * The path is derived from the verified manifest, never from user input. */
+    internal fun capabilityRuleJson(archive: ByteArray, inspected: InspectedExtensionPackage,
+                                    capability: String, entry: String): String {
+        require(inspected.publisherSignatureVerified && inspected.packageSha256 == sha256(archive) &&
+            inspected.manifest.runtimeType == "declarative" &&
+            inspected.manifest.capabilities.any { it.id == capability && it.version == 1 && it.entry == entry })
+        val path = "rules/$entry.json"
+        require(path in inspected.entryNames) { "插件缺少能力规则，请更新 Media Organizer" }
+        ZipInputStream(ByteArrayInputStream(archive)).use { zip ->
+            while (true) {
+                val row = zip.nextEntry ?: break
+                if (row.name == path) return strictUtf8(readBounded(zip, MAX_ENTRY_BYTES))
+                zip.closeEntry()
+            }
+        }
+        error("插件能力规则不存在")
+    }
+
     /** Extract ONLY the manifest-selected signed bytes from the verified immutable archive. */
     fun wasmBytes(verifiedArchive: ByteArray, inspected: InspectedExtensionPackage): ByteArray {
         require(inspected.publisherSignatureVerified &&

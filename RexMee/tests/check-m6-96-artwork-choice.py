@@ -9,6 +9,7 @@ picker = (ui / "TmdbArtworkPicker.kt").read_text()
 auto = (core / "MediaAutoOrganize.kt").read_text()
 execution = (core / "MediaScrapeExecution.kt").read_text()
 recovery = (core / "MediaScrapeRecovery.kt").read_text()
+provider = (core / "plugins/MediaOrganizerProvider.kt").read_text()
 replace = (core / "QuarkSidecarReplacement.kt").read_text()
 upload = (core / "QuarkScrapeAssetUploader.kt").read_text()
 panel = (ui / "OrganizeWorkbenchPanel.kt").read_text()
@@ -24,10 +25,10 @@ assert 'class TmdbArtworkPicker' in picker and 'gallery?.visible(' in picker
 assert 'val chosenUrl = if (allowed) selectedUrl else null' in execution
 assert 'if (chosenUrl == null) {' in execution
 assert 'QuarkSidecarReplacement.replace(' in execution
-assert 'gallery = try { MetadataCapabilityHost.movieImages' in recovery
+assert 'gallery = try { MetadataCapabilityHost.movieImages' in provider
 assert 'titleChoices: List<MovieTitleChoice>' in recovery
 assert 'item.copy(selectedPosterUrl = picker?.selectedPosterUrl()' in panel
-assert 'review.item.copy(' in panel and 'selectedPosterUrl = picker.selectedPosterUrl()' in panel
+assert 'mediaOrganizer.confirmScrape(review,' in panel and 'picker.selectedPosterUrl(), picker.selectedBackdropUrl()' in panel
 assert 'QuarkSidecarReplacement.hasPending(' not in panel
 assert 'hasPending(ctx)' not in replace and 'fun reconcile(' not in replace
 assert 'fun resume(' not in replace and 'fun abandonBeforeDelete(' not in replace

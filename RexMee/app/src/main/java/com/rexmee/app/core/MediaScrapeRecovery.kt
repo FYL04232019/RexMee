@@ -1,115 +1,123 @@
 package com.rexmee.app.core
 
-import android.content.Context
-import com.rexmee.app.core.extensions.MovieOwnership
+import com.rexmee.app.core.extensions.*
 
-/**
- * M6-89: a separate, review-only sidecar completion entry for an ALREADY
- * organized movie. It never calls the movie Move/Rename writer.
- */
+/** Immutable review returned by the signed organizer interpreter. */
 internal data class ScrapeResumePreview(
-    val item: MediaAutoItem,
-    val existing: List<String>,
-    val missing: List<String>,
-    val unavailable: List<String>,
-    val folderPath: String,
-    val titleChoices: List<MovieTitleChoice> = emptyList(),
-    val reviewedFiles: Set<ScannedCloudItem> = emptySet(),
-    val retained: List<String> = emptyList()
-)
+    val plan: ScrapePlan,
+    val titleChoices: List<MovieTitleChoice>,
+    val rules: ScrapePlanRules,
+    val identities: List<ScrapeProviderIdentity>
+) {
+    val item get() = plan.item
+    val existing get() = plan.steps.filter { it.action == ScrapeAction.RETAIN }.map { it.key }
+    val missing get() = plan.steps.filter { it.action in setOf(ScrapeAction.DOWNLOAD, ScrapeAction.GENERATE) }.map { it.key }
+    val unavailable get() = plan.steps.mapNotNull { it.reason }
+    val folderPath get() = plan.subject.folder.path
+    val retained get() = plan.subject.retained
+}
 
+internal data class ScrapeProviderIdentity(val provider: String, val capability: String,
+    val version: String, val publisher: String?, val hash: String?, val epoch: Long)
+internal data class ApprovedScrape(val plan: ScrapePlan, val identities: List<ScrapeProviderIdentity>) {
+    val item get() = plan.item
+}
+
+/** Execution consumes exact approved steps. No ownership classification, target selection,
+ * TMDB re-match or fallback to shared organize/publication execution is permitted here. */
 internal object MediaScrapeRecovery {
-    private val canonical = Regex("^(.+) \\(((?:19|20)\\d{2})\\) \\{tmdb-(\\d+)\\}$")
-    private val artwork = Regex("^(poster|fanart)\\.(jpg|jpeg|png|webp)$",
-        RegexOption.IGNORE_CASE)
-
-    private fun currentMovie(area: ScannedArea,
-                             chosen: ScannedCloudItem): Pair<ScannedCloudItem, ScannedCloudItem> {
-        require(area.complete && area.name == "Media" && !area.rootFid.isNullOrBlank()) {
-            "作品目录 GET 不完整：" + area.message
-        }
-        val movie = area.entries.singleOrNull {
-            !it.folder && it == chosen && MediaDirectoryRules.video(it.name)
-        } ?: throw IllegalStateException("正片 FID、路径、名称或大小与审核前不一致")
-        val folder = area.entries.singleOrNull {
-            it.folder && it.fid == movie.parentFid
-        } ?: throw IllegalStateException("作品目录不存在，无法补全")
-        require(MediaDirectoryRules.movieWorkFolder(folder.path) &&
-            folder.path.startsWith(MediaDirectoryRules.MOVIES + "/") &&
-            MediaDirectoryRules.movieVideoMatchesFolder(movie.name, folder.name)) {
-            "必须选择已经整理到规范目录中的电影正片"
-        }
-        return movie to folder
-    }
-
-    /** GET + TMDB only. Caller must display the exact plan for manual approval. */
-    fun preview(ctx: Context, chosen: ScannedCloudItem, cookie: String?,
-                agent: String?, tmdbToken: String?): ScrapeResumePreview {
-        LibraryResourcePolicy.guard(ctx, chosen.path)
-        require(!tmdbToken.isNullOrBlank()) { "请先在设置中配置 TMDB 凭据" }
-        val area = QuarkDualLibraryScanner.scanPaths("Media",
-            setOf(MediaDirectoryRules.parentPath(chosen.path)), emptySet(), cookie, agent)
-        val (movie, folder) = currentMovie(area, chosen)
-        val identity = canonical.matchEntire(folder.name)
-            ?: throw IllegalStateException("作品目录没有可核实的 TMDB 身份标签")
-        val title = identity.groupValues[1]
-        val year = identity.groupValues[2].toInt()
-        val id = identity.groupValues[3].toInt()
-        require(id > 0 && year in 1900..2099) { "目录里的作品身份无效" }
-        val reviewedFiles = area.entries.filter { it.parentFid == folder.fid }
-        val bundle = MovieOwnership.classify(movie, reviewedFiles, movie.name, id,
-            folder.name, false)
-        require(bundle.dedicated) { "当前目录有多部正片，不能确定共享资料归属" }
-        val details = MetadataCapabilityHost.movieDetail(id, tmdbToken)
-        check(details.id == id) { "TMDB 返回的身份与已审核目录不一致" }
-        val siblings = area.entries.filter { !it.folder && it.parentFid == folder.fid }
-            .map { it.name }
-        val poster = siblings.any { artwork.matches(it) && it.startsWith("poster.", true) }
-        val fanart = siblings.any { artwork.matches(it) && it.startsWith("fanart.", true) }
-        val nfo = "movie.nfo" !in bundle.missing || siblings.any { it.equals("movie.nfo", true) }
-        val already = listOfNotNull(if (poster) "poster" else null,
-            if (fanart) "fanart" else null, if (nfo) "movie.nfo" else null)
-        val missing = listOfNotNull(
-            if (!poster && details.posterUrl != null) "poster" else null,
-            if (!fanart && details.backdropUrl != null) "fanart" else null,
-            if (!nfo) "movie.nfo" else null
-        )
-        val unavailable = listOfNotNull(
-            if (!poster && details.posterUrl == null) "TMDB 没有封面" else null,
-            if (!fanart && details.backdropUrl == null) "TMDB 没有背景图" else null
-        )
-        val item = MediaAutoItem(movie, title, year, id, null,
-            details.originalTitle.ifBlank { title },
-            selectedLocale = if (title.any { it in '一'..'鿿' }) "zh-CN" else "original", scrape = details,
-            gallery = try { MetadataCapabilityHost.movieImages(id, tmdbToken) }
-                catch (_: Exception) { null })
-        val choices = try { MetadataCapabilityHost.movieTitles(id,
-            details.originalTitle.ifBlank { title }, tmdbToken) }
-            catch (_: Exception) { emptyList() }
-        return ScrapeResumePreview(item, already, missing, unavailable, folder.path, choices,
-            reviewedFiles.toSet(), bundle.retained.map { it.name })
-    }
-
-    /** Only approved missing sidecars; cloud inventory and FID are rechecked. */
-    fun execute(ctx: Context, approved: ScrapeResumePreview,
-                cookie: String?, agent: String?,
-                cancelled: () -> Boolean,
-                progress: (String) -> Unit): MediaScrapeOutcome {
-        val area = QuarkDualLibraryScanner.scanPaths("Media",
-            setOf(approved.folderPath), emptySet(), cookie, agent, cancelled)
-        val (movie, folder) = try { currentMovie(area, approved.item.source) }
-            catch (e: Exception) {
-                return MediaScrapeOutcome(stoppedReason =
-                    "正片或目录状态已变化：" + (e.message ?: "请重新审核"))
+    fun execute(approved: ApprovedScrape, read: () -> ScannedArea,
+                download: (String) -> ByteArray,
+                upload: (ScannedArea, ScannedCloudItem, String, ByteArray, String) -> ScrapeUploadResult,
+                replace: (ScannedArea, ScannedCloudItem, ScannedCloudItem, String) -> ScrapeUploadResult,
+                cancelled: () -> Boolean, progress: (String) -> Unit): MediaScrapeOutcome {
+        val plan = approved.plan
+        val subject = plan.subject
+        val results = mutableListOf<String>()
+        val missing = mutableListOf<String>()
+        val references = mutableMapOf<String,String>()
+        var writes = 0
+        var expected = subject.inventory
+        fun stopped(reason: String) = MediaScrapeOutcome(writes, missing.toList(), reason, results.toList())
+        fun checkSnapshot(area: ScannedArea, inventory: Set<ScannedCloudItem>) {
+            check(area.complete && area.rootFid == subject.rootFid &&
+                area.entries.count { it == subject.folder } == 1 &&
+                area.entries.count { it == subject.movie } == 1 &&
+                area.entries.filter { it.parentFid == subject.folder.fid }.toSet() == inventory) {
+                "审核后正片或目录内容已变化，请重新审核"
             }
-        if (movie != approved.item.source || folder.path != approved.folderPath)
-            return MediaScrapeOutcome(stoppedReason = "审核时的目录身份已变化")
-        if (area.entries.filter { it.parentFid == folder.fid }.toSet() != approved.reviewedFiles)
-            return MediaScrapeOutcome(stoppedReason = "审核后目录内容已变化，请重新预览")
-        // No source-video writer is reachable from this method.
-        RexMeeDiagnostics.record("scrape-resume", "approved",
-            "tmdb=" + approved.item.tmdbId)
-        return MediaScrapeExecution.complete(ctx, approved.item, cookie,
-            agent, null, cancelled, progress, approved.folderPath)
+        }
+        try {
+            if (cancelled()) return stopped("刮削已取消，未执行")
+            checkSnapshot(read(), expected)
+            for (step in plan.steps) {
+                if (cancelled()) return stopped("刮削已暂停；已核实文件保持原状，后续步骤未执行")
+                progress(step.label + "：" + subject.movie.name)
+                when (step.action) {
+                    ScrapeAction.RETAIN -> {
+                        references[step.key] = requireNotNull(step.name)
+                        results.add(step.label + "：原有文件已保留（" + step.name + "）")
+                        continue
+                    }
+                    ScrapeAction.UNAVAILABLE -> {
+                        val reason = step.reason ?: "插件未提供该动作"
+                        missing.add(reason)
+                        results.add(step.label + "：未补全（" + reason + "）")
+                        continue
+                    }
+                    else -> Unit
+                }
+                val target = requireNotNull(step.name)
+                // Prepare newly sourced bytes before the last pre-write directory verification.
+                val content = when (step.action) {
+                    ScrapeAction.DOWNLOAD -> try { download(requireNotNull(step.url)) }
+                        catch (e: Exception) {
+                            missing.add(step.label + " 下载失败")
+                            results.add(step.label + "：下载失败，未上传（" + (e.message ?: "网络错误") + "）")
+                            continue
+                        }
+                    ScrapeAction.GENERATE -> TmdbMovieScraper.movieNfo(requireNotNull(plan.item.scrape),
+                        plan.item.title, plan.item.year, references["poster"], references["fanart"])
+                        .toByteArray(Charsets.UTF_8)
+                    else -> null
+                }
+                if (cancelled()) return stopped("刮削已暂停，后续步骤未执行")
+                val area = read()
+                checkSnapshot(area, expected)
+                if (cancelled()) return stopped("刮削已暂停，后续步骤未执行")
+                val result = if (step.action == ScrapeAction.REPLACE) {
+                    replace(area, subject.movie, requireNotNull(step.replace), requireNotNull(step.url))
+                } else {
+                    val mime = when (target.substringAfterLast('.')) {
+                        "png" -> "image/png"
+                        "webp" -> "image/webp"
+                        "nfo" -> "application/xml"
+                        else -> "image/jpeg"
+                    }
+                    upload(area, subject.folder, target, requireNotNull(content), mime)
+                }
+                if (!result.verified) return stopped(step.label + "未核实：" + result.message)
+                writes++
+                results.add(step.label + "：已" +
+                    (if (step.action == ScrapeAction.REPLACE) "替换" else "补全") + "并核验（" + target + "）")
+                references[step.key] = target
+                // Reconcile only the exact planned delta, never adopt an arbitrary new inventory.
+                val after = read()
+                val rows = after.entries.filter { it.parentFid == subject.folder.fid }.toSet()
+                val base = expected - listOfNotNull(step.replace).toSet()
+                val added = (rows - base).singleOrNull()
+                check(added != null && !added.folder && added.name == target &&
+                    added.path == subject.folder.path + "/" + target &&
+                    added.fid == result.verifiedFid && added.fid !in expected.map { it.fid } &&
+                    (content == null || added.size == content.size.toLong())) {
+                    "已执行步骤后目录出现非计划变化，请重新审核"
+                }
+                expected = base + added
+                checkSnapshot(after, expected)
+            }
+        } catch (e: Exception) {
+            return stopped(e.message ?: "未完成核验，请重新审核")
+        }
+        return MediaScrapeOutcome(writes, missing, assetResults = results)
     }
 }

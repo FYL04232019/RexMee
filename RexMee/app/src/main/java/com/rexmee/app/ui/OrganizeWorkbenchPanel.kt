@@ -30,7 +30,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.DiscoveryTitle
-import com.rexmee.app.core.MediaScrapeRecovery
+import com.rexmee.app.core.ApprovedScrape
 import com.rexmee.app.core.ScrapeResumePreview
 import com.rexmee.app.core.extensions.WorkTransfer
 import com.rexmee.app.core.extensions.WorkApproval
@@ -1025,8 +1025,8 @@ internal class OrganizeWorkbenchPanel(
             catch (_: Exception) { null }
         Thread {
             val result = try {
-                Result.success(MediaScrapeRecovery.preview(ctx, file,
-                    cookie, agent, token))
+                Result.success(mediaOrganizer.previewScrape(ctx, file,
+                    cookie, agent, token) { batchCancel || disposed })
             } catch (e: Exception) {
                 RexMeeDiagnostics.error("scrape-resume", "preview-failed", e)
                 Result.failure<ScrapeResumePreview>(e)
@@ -1053,11 +1053,31 @@ internal class OrganizeWorkbenchPanel(
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(6), dp(12), dp(8))
                     }
-                    body.addView(ui.caption(message))
-                    val picker = TmdbArtworkPicker(activity, ui, review.item.gallery,
+                    val summary = ui.caption(message)
+                    body.addView(summary)
+                    var approved: ApprovedScrape? = mediaOrganizer.confirmScrape(review,null,null)
+                    fun showPlan(plan: ApprovedScrape?) {
+                        summary.text = message + "\n\n本次确认动作：\n" +
+                            (plan?.plan?.steps?.joinToString("\n") { step ->
+                                step.label + "：" + when (step.action) {
+                                    com.rexmee.app.core.extensions.ScrapeAction.RETAIN -> "保留 " + step.name
+                                    com.rexmee.app.core.extensions.ScrapeAction.REPLACE -> "同名替换 " + step.name
+                                    com.rexmee.app.core.extensions.ScrapeAction.DOWNLOAD -> "补全 " + step.name
+                                    com.rexmee.app.core.extensions.ScrapeAction.GENERATE -> "生成 " + step.name
+                                    com.rexmee.app.core.extensions.ScrapeAction.UNAVAILABLE -> step.reason.orEmpty()
+                                }
+                            } ?: "选图计划不可用，请重新选择")
+                    }
+                    showPlan(approved)
+                    lateinit var picker: TmdbArtworkPicker
+                    picker = TmdbArtworkPicker(activity, ui, review.item.gallery,
                         review.item.selectedLocale, details?.originalLanguage.orEmpty(),
                         review.existing.contains("poster"),
-                        review.existing.contains("fanart"))
+                        review.existing.contains("fanart"), onSelectionChanged = {
+                            approved = runCatching { mediaOrganizer.confirmScrape(review,
+                                picker.selectedPosterUrl(), picker.selectedBackdropUrl()) }.getOrNull()
+                            showPlan(approved)
+                        })
                     if (review.titleChoices.isNotEmpty()) {
                         var locale = review.item.selectedLocale
                         val language = ui.text("图片候选语言（点选）： " + locale, 14f, true).apply {
@@ -1081,10 +1101,10 @@ internal class OrganizeWorkbenchPanel(
                         .setTitle("刮削资料补全与洗版审核")
                         .setView(body).setNegativeButton("取消", null)
                         .setPositiveButton("确认补全/洗版") { _, _ ->
-                            if (review.missing.isNotEmpty() || picker.hasSelection())
-                                executeMissingScrape(review.copy(item = review.item.copy(
-                                    selectedPosterUrl = picker.selectedPosterUrl(),
-                                    selectedBackdropUrl = picker.selectedBackdropUrl())))
+                            val frozen = approved
+                            if (frozen != null) executeMissingScrape(frozen)
+                            else RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("无法生成补全计划")
+                                .setMessage("选图计划不可用，请重新审核").show()
                         }.create()
                     dialog.setOnDismissListener { picker.close() }
                     dialog.show()
@@ -1097,7 +1117,7 @@ internal class OrganizeWorkbenchPanel(
         }.start()
     }
 
-    private fun executeMissingScrape(review: ScrapeResumePreview) {
+    private fun executeMissingScrape(review: ApprovedScrape) {
         if (!guardIdle() || atHome || activeArea != "Media") return
         batchBusy = true
         batchCancel = false
@@ -1112,7 +1132,7 @@ internal class OrganizeWorkbenchPanel(
             WebSettings.getDefaultUserAgent(activity))
         Thread {
             val result = try {
-                MediaScrapeRecovery.execute(ctx, review, cookie, agent,
+                mediaOrganizer.executeScrape(ctx, review, cookie, agent,
                     { batchCancel || disposed }, { message ->
                         activity.runOnUiThread {
                             if (!disposed) batchTitle.text = message
