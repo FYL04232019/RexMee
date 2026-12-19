@@ -1777,7 +1777,22 @@ class LibraryPublicationUiTest {
                 assertTrue(writes.isEmpty())
                 button().performClick()
                 await { "整理完成" in labels() }
-                assertTrue(labels().any { "《Arrival》" in it && "《Interstellar》" in it })
+                assertTrue(labels().containsAll(listOf("Arrival (2016)", "Interstellar (2014)")))
+                assertEquals(2, contents().count { it.tag == "organize_result_work" })
+                assertEquals(2, contents().count { it.tag == "organize_result_location" })
+                val toggles = contents().filter { it.tag == "organize_result_toggle" }
+                val sections = contents().filter { it.tag == "organize_result_details" }
+                assertEquals(2, toggles.size)
+                assertEquals(2, sections.size)
+                assertTrue(sections.all { it.visibility == View.GONE })
+                toggles[0].performClick()
+                assertEquals(View.VISIBLE, sections[0].visibility)
+                assertEquals(View.GONE, sections[1].visibility)
+                toggles[0].performClick()
+                toggles[1].performClick()
+                assertEquals(View.GONE, sections[0].visibility)
+                assertEquals(View.VISIBLE, sections[1].visibility)
+                assertTrue("2 部电影 · 0 项更新" in labels())
                 // No legacy execution calls are permitted in the unified entry.
                 for (id in listOf("film","film2")) verify(exactly=0) {
                     QuarkMediaMaintainer.prepare(any(),any(),match { it.fid == id },any(),any(),any())
@@ -1979,10 +1994,17 @@ class LibraryPublicationUiTest {
     }
 
     @Test fun asuraWholeFolderMovesToMovies() = organizePlacement("dedicated")
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun organizeResultLongPathOnSmallDarkScreen() = organizePlacement("dedicated", true, true)
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun organizeResultLongPathOnSmallLightScreen() = organizePlacement("dedicated", false, true)
     @Test fun asuraMixedFolderKeepsUnrelatedFiles() = organizePlacement("mixed")
     @Test fun asuraAlreadyInMoviesIsNoOp() = organizePlacement("ready")
     @Test fun asuraConfirmedDestinationConflictDoesNotWrite() = organizePlacement("conflict")
     @Test fun asuraReviewCancelDoesNotWrite() = organizePlacement("cancel")
+    @Test fun failedOrganizeResultShowsUnverifiedReasonImmediately() = organizePlacement("failedTransfer")
     @Test fun twoWorksInSameSourceUseFrozenPlansAndApprovedSubtitle() = organizePlacement("sameSource")
     @Test fun batchStopAfterFirstVerifiedMoveRetainsItsResult() = organizePlacement("cancelAfterFirst")
     @Test fun missingMoviesUsesOneReviewedCategoryCreation() = organizePlacement("missingCategory")
@@ -1991,11 +2013,13 @@ class LibraryPublicationUiTest {
     /** Actual selected/overflow UI entry, installed official signed rule package,
      * complete fake directory listings and the real WorkSession -> WorkTransfer
      * adapter. Every cloud mutation is intercepted and applied to the fake graph. */
-    private fun organizePlacement(mode: String) {
+    private fun organizePlacement(mode: String, dark: Boolean = false, longPath: Boolean = false) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.setTheme(if (dark) com.rexmee.app.R.style.RexMeeThemeDark else com.rexmee.app.R.style.RexMeeThemeLight)
+        val asuraTitle = if (longPath) "阿修罗一段漫长而遥远的旅程穿越山川与星空归来" else "阿修罗"
         val ctx = activity.applicationContext
         val organizer = signedOrganizer(ctx)
-        val asura = "阿修罗 (2016) {tmdb-408620}"
+        val asura = "$asuraTitle (2016) {tmdb-408620}"
         val asuraName = "$asura.mkv"
         val interstellar = "Interstellar (2014) {tmdb-157336}"
         val sameSource = mode in setOf("sameSource","cancelAfterFirst","missingCategory")
@@ -2021,7 +2045,7 @@ class LibraryPublicationUiTest {
         every { LibraryResourcePolicy.rules(any()) } returns rules
         every { MetadataCapabilityHost.movieDetail(any(),any()) } answers {
             val id = firstArg<Int>()
-            val title = if (id == 408620) "阿修罗" else "Interstellar"
+            val title = if (id == 408620) asuraTitle else "Interstellar"
             TmdbMovieMetadata(id,title,title,"plot",if(id==408620)2016 else 2014,"",8.0,116,"",
                 emptyList(),emptyList(),emptyList(),null,null,null)
         }
@@ -2059,6 +2083,7 @@ class LibraryPublicationUiTest {
             val fid = firstArg<String>()
             val target = secondArg<String>()
             writes.add("move:$fid:$target")
+            if (mode == "failedTransfer" && target == "movies") return@answers "模拟移动失败"
             val i = files.indexOfFirst { it.fid == fid }
             files[i] = files[i].copy(parentFid=target)
             if (mode == "cancelAfterFirst" && target == "movies" && firstTransfer.compareAndSet(false,true))
@@ -2084,7 +2109,7 @@ class LibraryPublicationUiTest {
             ScrapeUploadResult(true,"verified")
         }
         val before = files.toList()
-        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(dark),readFolder=reader,
             onSuggestFilename={ error("Tagged fixture: no fallback filename search") },
             onCheckConflicts=conflicts,mediaOrganizer=organizer)
         activity.setContentView(panel.view)
@@ -2133,11 +2158,87 @@ class LibraryPublicationUiTest {
                 await { "整理未完成" in labels() }
                 assertEquals(1,files.count { it.parentFid=="movies" && it.isDirectory })
                 assertEquals(1,files.count { it.parentFid=="original" && MediaDirectoryRules.video(it.name) })
-                assertTrue(labels().any { it.contains("最终位置：/Media/Movies/") })
+                assertEquals(1, contents().count { it.tag == "organize_result_path" })
+                assertTrue(contents().filterIsInstance<TextView>().any {
+                    it.tag == "organize_result_path" && it.text.toString().startsWith("/Media/Movies/")
+                })
+                assertTrue(labels().contains("原因：已取消"))
+                assertTrue(labels().contains("未执行"))
+                val card = contents().single { it.tag == "organize_result_status" }
+                assertEquals(FlowTone.WARNING.fill(RexMeeColors.forDark(dark)),
+                    (card.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
+                panel.dispose()
+                return
+            }
+            if (mode == "failedTransfer") {
+                await { "整理结果未核实" in labels() }
+                assertEquals(before, files.toList())
+                assertTrue(contents().none { it.tag == "organize_result_path" })
+                assertTrue(contents().none { it.tag == "organize_result_toggle" })
+                assertTrue(labels().any { it.startsWith("原因：") })
+                assertTrue("最后一步未核实，请刷新后核对" in labels())
+                val card = contents().single { it.tag == "organize_result_status" }
+                assertEquals(FlowTone.WARNING.fill(RexMeeColors.forDark(dark)),
+                    (card.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
+                assertEquals(0, contentAttempts.get())
                 panel.dispose()
                 return
             }
             await { labels().any { it.startsWith("整理完成") } }
+            val resultViews = contents()
+            val groups = resultViews.filter { it.tag == "organize_result_work" }
+            assertEquals(if (sameSource) 2 else 1, groups.size)
+            val pathViews = resultViews.filterIsInstance<TextView>().filter { it.tag == "organize_result_path" }
+            assertEquals(groups.size, pathViews.size)
+            val path = pathViews.single { it.text.toString() == "/Media/Movies/$asura" }
+            assertEquals("organize_result_location", (path.parent as View).tag)
+            assertNull(path.ellipsize)
+            assertEquals(Int.MAX_VALUE, path.maxLines)
+            assertEquals(1, labels().count { it == "/Media/Movies/$asura" })
+            val card = resultViews.single { it.tag == "organize_result_status" }
+            val expectedTone = if (sameSource) FlowTone.WARNING else FlowTone.DONE
+            assertEquals(expectedTone.fill(RexMeeColors.forDark(dark)),
+                (card.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
+            if (sameSource) {
+                // Both works have missing image sources. They must remain
+                // visible and receive warning treatment, not green success.
+                assertTrue(resultViews.none { it.tag == "organize_result_toggle" })
+                assertTrue(resultViews.filter { it.tag == "organize_result_details" }.all { it.visibility == View.VISIBLE })
+                assertTrue("缺失（待补全）" in labels())
+                assertTrue("/Media/Movies/$interstellar" in labels())
+            } else {
+                assertTrue("$asuraTitle (2016)" in labels())
+                val expectedUpdates = if (mode == "ready") 0 else if (mode == "artwork") 1 else 4
+                assertTrue("1 部电影 · $expectedUpdates 项更新" in labels())
+                val detail = resultViews.single { it.tag == "organize_result_details" }
+                val toggle = resultViews.single { it.tag == "organize_result_toggle" }
+                assertEquals(View.GONE, detail.visibility)
+                assertEquals("查看详情，已收起", toggle.contentDescription)
+                toggle.performClick()
+                assertEquals(View.VISIBLE, detail.visibility)
+                assertTrue(detail.tree().filterIsInstance<TextView>().map { it.text.toString() }
+                    .containsAll(listOf("正片", "封面", "背景图", "NFO")))
+                assertFalse(detail.tree().filterIsInstance<TextView>().any { it.text.toString() == path.text.toString() })
+                assertEquals(4, (detail as ViewGroup).childCount)
+                if (longPath) {
+                    fun px(n: Int) = activity.rexDp(n.toFloat()).toInt()
+                    val decor = requireNotNull(dialog().window).decorView
+                    repeat(3) {
+                        decor.measure(View.MeasureSpec.makeMeasureSpec(px(320), View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(px(568), View.MeasureSpec.EXACTLY))
+                        decor.layout(0, 0, px(320), px(568))
+                        decor.viewTreeObserver.dispatchOnPreDraw()
+                    }
+                    assertTrue(path.lineCount > 1)
+                    assertEquals(path.text.length, path.layout.getLineEnd(path.lineCount - 1))
+                    assertTrue((0 until path.lineCount).all { path.layout.getEllipsisCount(it) == 0 })
+                    val scroll = resultViews.filterIsInstance<android.widget.ScrollView>().single()
+                    assertTrue(scroll.height > 0 && scroll.height <= px(568))
+                    assertTrue(path.width <= px(320))
+                }
+                toggle.performClick()
+                assertEquals(View.GONE, detail.visibility)
+            }
             val destination = files.single { it.name == asura && it.parentFid == "movies" }
             assertEquals(destination.fid,files.single { it.fid == "a" }.parentFid)
             assertEquals(asuraName,files.single { it.fid == "a" }.name)

@@ -18,8 +18,17 @@ assert 'line.startsWith("封面：")' in formatter
 assert 'line.startsWith("背景图：")' in formatter
 assert 'line.startsWith("电影信息：")' in formatter
 assert 'if (category != null && category in covered) null' in formatter
-assert "val details = MediaResultFormatter.compact(outcome.reportLines)" in ui
-assert "MediaResultFormatter.summary(preview.items.size, details)" in ui
+sheet = (r / "app/src/main/java/com/rexmee/app/ui/OrganizeResultSheet.kt").read_text()
+completion = (core / "extensions/OrganizeCompletion.kt").read_text()
+assert "OrganizeResultSheet.show(activity, outcome, preview.items.size)" in ui
+assert "MediaResultFormatter.compact(outcome.reportLines)" not in ui
+assert "completion?.updates" in sheet
+assert "work.rows.count { it.status.updated }" in completion
+assert "work.finalPath?.let { path ->" in sheet
+assert sheet.count("fullText(path, 16f)") == 1
+assert "display(false)" in sheet and "rows.visibility" in sheet
+assert "ui.groupRow(row, index, work.rows.size)" in sheet
+assert "outcome.reportLines" not in sheet and "take(80)" not in sheet
 assert "result.assetResults)" in ui
 assert "outcome.reportLines.take(80).joinToString" not in ui
 assert "本次已核实的云端写入：" not in ui

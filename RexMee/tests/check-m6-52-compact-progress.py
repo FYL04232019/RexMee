@@ -57,7 +57,7 @@ assert '.setTitle("预览已取消")' in preview
 assert '.setTitle("预览失败")' in preview
 assert 'batchStop.visibility = View.GONE' in wb
 assert execution.count('hideBatchProgress()') == 1
-assert execution.index('hideBatchProgress()') < execution.index('val report =')
+assert execution.index('hideBatchProgress()') < execution.index('OrganizeResultSheet.show(activity, outcome, preview.items.size)')
 assert 'if (hasPending())' not in execution
 assert 'it.executeBatch(ctx,approved,{ batchCancel || disposed },' in execution
 assert 'invalidateAfterCloudAction()' in execution

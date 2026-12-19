@@ -62,7 +62,12 @@ dismiss_button = re.compile(
 for source in ui.glob("*.kt"):
     assert not dismiss_button.search(source.read_text()), source.name
 assert '.setOnDismissListener { RexMeeDiagnostics.markCrashSeen() }' in main
-assert '.setMessage(report).setOnDismissListener {' in wb
+result_sheet = (ui / "OrganizeResultSheet.kt").read_text()
+assert "OrganizeResultSheet.show(activity, outcome, preview.items.size)" in wb
+assert "dialog.setOnDismissListener { onDismiss() }" in result_sheet
+assert "scanner.openCurrentFolder()" in wb.split("OrganizeResultSheet.show(activity",1)[1].split("private fun showResourceInfo(",1)[0]
+assert "RexMeeDialogs.showBottomResult(activity, dialog, body)" in result_sheet
+assert "setPositiveButton(" not in result_sheet and "setNegativeButton(" not in result_sheet
 assert 'setPositiveButton("再次只读核实")' not in wb
 assert 'RexMeeDialogs.options(this,' in main
 assert 'fun toggleSelectAllCurrent()' in scanner

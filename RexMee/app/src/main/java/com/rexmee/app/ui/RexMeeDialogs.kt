@@ -275,6 +275,19 @@ internal object RexMeeDialogs {
         showBottomSheet(activity, dialog, sheet, colors)
     }
 
+    /** Compact result with the shared handle, theme and bounded scroll area. */
+    fun showBottomResult(activity: Activity, dialog: Dialog, content: View) {
+        val colors = palette(activity)
+        val scroll = ScrollView(activity).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = false
+            addView(content, FrameLayout.LayoutParams(-1, -2))
+        }
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 16, scroll = scroll)
+        sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+        showBottomSheet(activity, dialog, sheet, colors)
+    }
+
     fun showBottomForm(activity: Activity, dialog: Dialog, content: View) {
         val colors = palette(activity)
         val sheet = bottomSheet(activity, dialog, colors, contentPadding = 0, expanded = true)
