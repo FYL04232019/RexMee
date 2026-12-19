@@ -1995,8 +1995,10 @@ class LibraryPublicationUiTest {
 
     @Test fun asuraWholeFolderMovesToMovies() = organizePlacement("dedicated")
     @Test @Config(qualifiers = "w320dp-h568dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun organizeResultLongPathOnSmallDarkScreen() = organizePlacement("dedicated", true, true)
     @Test @Config(qualifiers = "w320dp-h568dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun organizeResultLongPathOnSmallLightScreen() = organizePlacement("dedicated", false, true)
     @Test fun asuraMixedFolderKeepsUnrelatedFiles() = organizePlacement("mixed")
     @Test fun asuraAlreadyInMoviesIsNoOp() = organizePlacement("ready")
@@ -2014,7 +2016,7 @@ class LibraryPublicationUiTest {
     private fun organizePlacement(mode: String, dark: Boolean = false, longPath: Boolean = false) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         activity.setTheme(if (dark) com.rexmee.app.R.style.RexMeeThemeDark else com.rexmee.app.R.style.RexMeeThemeLight)
-        val asuraTitle = if (longPath) "阿修罗一部用于验证完整路径自然换行的电影长片名" else "阿修罗"
+        val asuraTitle = if (longPath) "阿修罗一段漫长而遥远的旅程穿越山川与星空归来" else "阿修罗"
         val ctx = activity.applicationContext
         val organizer = signedOrganizer(ctx)
         val asura = "$asuraTitle (2016) {tmdb-408620}"
