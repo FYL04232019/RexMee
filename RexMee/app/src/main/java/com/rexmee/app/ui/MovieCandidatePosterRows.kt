@@ -14,7 +14,7 @@ import android.widget.Toast
 import com.rexmee.app.core.DiscoveryCatalog
 import com.rexmee.app.core.DiscoveryTitle
 import com.rexmee.app.core.MovieTitleChoice
-import com.rexmee.app.core.TmdbMovieTitles
+import com.rexmee.app.storage.DefaultMovieTitle
 import org.json.JSONObject
 import java.net.URL
 import java.io.ByteArrayOutputStream
@@ -48,7 +48,9 @@ internal class MovieCandidatePosterRows(
                initialNamingLocale: String = "original",
                onNamingSelected: ((MovieTitleChoice) -> Unit)? = null,
                matchingSummary: String? = null,
-               showDivider: Boolean = true) {
+               showDivider: Boolean = true,
+               autoSelectNamingLocale: String? = null,
+               onNamingLoading: (Boolean) -> Unit = {}) {
         if (closed) return
         val line = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -95,53 +97,68 @@ internal class MovieCandidatePosterRows(
             var locale = initialNamingLocale
             var cached: List<MovieTitleChoice>? = null
             var fetching = false
-            currentTitle.setOnClickListener {
-                if (!valid() || fetching || closed) return@setOnClickListener
-                val available = cached
-                if (available != null) {
-                    RexMeeDialogs.titleOptions(activity, available, locale) { choice ->
-                        if (valid()) {
-                            currentTitle.text = choice.title
-                            locale = choice.key
-                            onNamingSelected(choice)
-                        }
-                    }
-                } else {
-                    val token = posterToken
-                    if (token.isNullOrBlank()) {
-                        Toast.makeText(activity, "TMDB 未配置", Toast.LENGTH_SHORT).show()
-                        return@setOnClickListener
-                    }
-                    fetching = true
-                    try {
-                        titlesExecutor.execute {
-                            val list = try {
-                                MetadataCapabilityHost.movieTitles(movie.id,
-                                    movie.originalTitle.ifBlank { movie.title }, token)
-                            } catch (_: Exception) { null }
-                            activity.runOnUiThread {
-                                fetching = false
-                                if (!closed && valid()) {
-                                    if (list == null) Toast.makeText(activity,
-                                        "片名读取失败", Toast.LENGTH_SHORT).show()
-                                    else {
-                                        cached = list
-                                        RexMeeDialogs.titleOptions(activity, list, locale) { choice ->
-                                            if (valid()) {
-                                                currentTitle.text = choice.title
-                                                locale = choice.key
-                                                onNamingSelected(choice)
-                                            }
-                                        }
-                                    }
+            fun rowValid() = !closed && valid() && line.parent === host
+            fun select(choice: MovieTitleChoice) {
+                if (!rowValid()) return
+                currentTitle.text = choice.title
+                locale = choice.key
+                onNamingSelected(choice)
+            }
+            fun requestTitles(automatic: Boolean) {
+                if (fetching || closed || !valid()) return
+                val token = posterToken
+                if (token.isNullOrBlank()) {
+                    if (!automatic) Toast.makeText(activity, "TMDB 未配置", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                fetching = true
+                if (automatic) {
+                    currentTitle.contentDescription = "正在读取片名"
+                    currentTitle.isEnabled = false
+                    onNamingLoading(true)
+                }
+                try {
+                    titlesExecutor.execute {
+                        val list = try {
+                            MetadataCapabilityHost.movieTitles(movie.id,
+                                movie.originalTitle.ifBlank { movie.title }, token)
+                        } catch (_: Exception) { null }
+                        activity.runOnUiThread {
+                            fetching = false
+                            if (rowValid()) {
+                                if (!list.isNullOrEmpty()) {
+                                    cached = list
+                                    if (automatic) {
+                                        DefaultMovieTitle.preferred(list, requireNotNull(autoSelectNamingLocale))
+                                            ?.let(::select)
+                                    } else RexMeeDialogs.titleOptions(activity, list, locale, ::select)
+                                } else if (!automatic) Toast.makeText(activity,
+                                    "片名读取失败", Toast.LENGTH_SHORT).show()
+                                if (automatic) {
+                                    currentTitle.contentDescription = null
+                                    currentTitle.isEnabled = true
+                                    onNamingLoading(false)
                                 }
                             }
                         }
-                    } catch (_: java.util.concurrent.RejectedExecutionException) {
-                        fetching = false
+                    }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    fetching = false
+                    if (automatic) {
+                        currentTitle.contentDescription = null
+                        currentTitle.isEnabled = true
+                        onNamingLoading(false)
                     }
                 }
             }
+            currentTitle.setOnClickListener {
+                if (!rowValid() || fetching) return@setOnClickListener
+                val available = cached
+                if (available != null)
+                    RexMeeDialogs.titleOptions(activity, available, locale, ::select)
+                else requestTitles(automatic = false)
+            }
+            if (autoSelectNamingLocale != null) requestTitles(automatic = true)
             nameRow.addView(currentTitle, LinearLayout.LayoutParams(0, -2, 1f))
             labels.addView(nameRow)
         }

@@ -79,8 +79,10 @@ internal object RexMeeDialogs {
         constructor(label: String, run: () -> Unit) : this(label, null, run)
     }
 
-    fun actions(activity: Activity, title: String, choices: List<Action>) =
-        optionSheet(activity, title, choices.map { it.label }, selectedIndex = null, hints = choices.map { it.hint }) { choice ->
+    fun actions(activity: Activity, title: String, choices: List<Action>,
+                values: Map<String, String> = emptyMap()) =
+        optionSheet(activity, title, choices.map { it.label }, selectedIndex = null, hints = choices.map { it.hint },
+            values = choices.map { values[it.label] }) { choice ->
             choices[choice].run()
         }
 
@@ -94,7 +96,7 @@ internal object RexMeeDialogs {
 
     private fun optionSheet(activity: Activity, title: String, choices: List<String>,
                             selectedIndex: Int?, hints: List<String?> = emptyList(),
-                            groups: List<String>? = null, onSelected: (Int) -> Unit) {
+                            groups: List<String>? = null, values: List<String?> = emptyList(), onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
         val colors = palette(activity)
         val dialog = bottomDialog(activity)
@@ -144,6 +146,13 @@ internal object RexMeeDialogs {
                 })
             }
             row.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
+            val value = values.getOrNull(i)
+            if (value != null) {
+                row.contentDescription = "$titleText，$value"
+                row.addView(widgets.text(value, 13f, secondary = true).apply {
+                    setPadding(dp(activity, 8), 0, 0, 0)
+                })
+            }
             val current = groups != null && selectedIndex == i
             if (current) {
                 row.contentDescription = "$titleText，当前"

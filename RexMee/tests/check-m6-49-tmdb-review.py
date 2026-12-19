@@ -47,7 +47,7 @@ for phrase in (
     "private var expanded = false",
     "if (expanded) View.VISIBLE else View.GONE",
     '"展开候选，共" + alternatives.size + "部"',
-    "fun close() { searchTicket++ }",
+    "fun close() { searchTicket++; rowGeneration++; namingPending = false }",
     "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints?.year ?: 0), apiToken)",
     "byId.putIfAbsent(movie.id, movie)",
     "MediaAutoMovieQuery.score(movie, it)",

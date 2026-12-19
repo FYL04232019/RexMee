@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 277
-        versionName = "0.7.128-m6-179-standalone-scrape"
+        versionCode = 278
+        versionName = "0.7.129-m6-180-organize-title-plugin-update"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -154,7 +154,8 @@ object QuarkDualLibraryScanner {
         area: String, required: Set<String>, optional: Set<String>,
         cookie: String?, ua: String?, cancelled: () -> Boolean = { false },
         reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder,
-        descend: Set<String> = emptySet()
+        descend: Set<String> = emptySet(),
+        expectedDirectories: Map<String, String> = emptyMap()
     ): ScannedArea {
         require(area == "Media" || area == "Library")
         val rootPath = "/$area"
@@ -210,6 +211,8 @@ object QuarkDualLibraryScanner {
                         throw Halt("目录身份不唯一：" + path + "/" + part)
                     id = matches.single().fid
                     path += "/" + part
+                    if (expectedDirectories[path]?.let { it != id } == true)
+                        throw Halt("选中目录身份变化：" + path)
                     list(id, path)
                 }
             }

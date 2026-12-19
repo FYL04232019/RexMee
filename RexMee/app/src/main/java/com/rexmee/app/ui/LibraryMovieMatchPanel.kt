@@ -138,6 +138,10 @@ internal class LibraryMovieMatchPanel(
         }
         confirm.setOnClickListener {
             if (!valid()) return@setOnClickListener
+            if (picker?.namingPending == true) {
+                warn("正在读取片名，请稍候")
+                return@setOnClickListener
+            }
             val movie = picker?.selected
             if (movie == null || movie.mediaType != "movie" || movie.id <= 0 ||
                 (movie.year.toIntOrNull() ?: 0) !in 1900..2099) {

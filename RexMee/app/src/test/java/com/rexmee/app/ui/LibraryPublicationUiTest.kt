@@ -700,7 +700,12 @@ class LibraryPublicationUiTest {
         }
         error("Timed out: " + labels() + " writes=" + writes)
     }
-    private fun button() = (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
+    private fun button(): android.widget.Button {
+        // New asynchronous title metadata must settle before advancing an actual review.
+        if (contents().any { it.contentDescription == "正在读取片名" })
+            await { contents().none { it.contentDescription == "正在读取片名" } }
+        return (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE)
+    }
     @Test @Config(qualifiers = "w320dp-h568dp-night")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun freshModelsAreScopedToVisibleProvider() {
@@ -1263,7 +1268,10 @@ class LibraryPublicationUiTest {
         mockkObject(QuarkMovieOrganizer, recordPrivateCalls = true)
         every { MetadataCapabilityHost.searchMovie(any(), any()) } returns listOf(movie)
         every { MetadataCapabilityHost.movieImages(any(), any()) } throws IllegalStateException("offline")
-        every { MetadataCapabilityHost.movieTitles(any(), any(), any()) } returns emptyList()
+        every { MetadataCapabilityHost.movieTitles(any(), any(), any()) } returns
+            if (mode.startsWith("title")) listOf(
+                MovieTitleChoice("original", "Arrival", "原名"),
+                MovieTitleChoice("zh-CN", "降临", "简体中文")) else emptyList()
         every { MetadataCapabilityHost.movieDetail(any(), any()) } returns TmdbMovieMetadata(
             movie.id, "Arrival", "Arrival", "plot", 2016, "2016-11-11", 8.0, 116, "",
             emptyList(), emptyList(), emptyList(), null, "https://fixture.invalid/front.jpg",
@@ -1371,7 +1379,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.add(QuarkDriveEntry("other", finalName, false, 42L, null, "work"))
         }
-        if (mode.startsWith("scrape") || mode in setOf("media","batch","mixed","mixedExecute","batchTwoReady","return")) {
+        if (mode.startsWith("scrape") || mode in setOf("media","batch","mixed","mixedExecute","batchTwoReady","return","titleMedia","titleBatch")) {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             files.removeAll { it.fid == "film" }
             files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
@@ -1379,6 +1387,17 @@ class LibraryPublicationUiTest {
                 path = "/Media/Movies/$folder/$finalName")
             every { MediaScrapeNaming.propose(finalName, "Arrival", 2016, movie.id) } returns
                 ScrapeReadyMovieName(folder, finalName, null, movie.id, finalName, packageHash = "fixture")
+        }
+        if (mode in setOf("selectedTree", "selectedTreeIncomplete")) {
+            files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
+            files.removeAll { it.fid == "film" }
+            files.add(QuarkDriveEntry("film", finalName, false, source.size, null, "work"))
+            files.add(QuarkDriveEntry("deep", "Deeper", true, null, null, "work"))
+            files.add(QuarkDriveEntry("film2", "Second.mkv", false, 4321L, null, "deep"))
+            files.add(QuarkDriveEntry("ignored", "Ignore", true, null, null, "media"))
+            files.add(QuarkDriveEntry("ignoredFilm", "Ignore.mkv", false, 4321L, null, "ignored"))
+            files.add(QuarkDriveEntry("outside", "Outside.mkv", false, 4321L, null, "media"))
+            files.add(QuarkDriveEntry("nfo", "movie.nfo", false, 42L, null, "work"))
         }
         if (mode == "batchTwoReady") {
             val secondFolder = "Interstellar (2014) {tmdb-157336}"
@@ -1504,7 +1523,12 @@ class LibraryPublicationUiTest {
             MediaOrganizerProvider(store,dispatcher,reader)
         } else organizer
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(berlin),
-            readFolder = reader, onSuggestFilename = { name ->
+            readFolder = { id, page, cookie, agent ->
+                if (mode == "selectedTreeIncomplete" && id == "deep") {
+                    reads.add(id)
+                    QuarkDrivePage(QuarkWebReadStatus.NETWORK_FAILURE)
+                } else reader(id, page, cookie, agent)
+            }, onSuggestFilename = { name ->
                 if (!adam && mode !in setOf("mixed","mixedExecute")) error("manual search")
                 val profile = java.util.zip.ZipFile("../../plugins/metadata/MediaIntelligence.rxp").use { zip ->
                     zip.getInputStream(zip.getEntry("rules/filename.json")).bufferedReader().use { it.readText() }
@@ -1514,6 +1538,56 @@ class LibraryPublicationUiTest {
             onCheckConflicts = conflicts, mediaOrganizer = realOrganizer)
         activity.setContentView(panel.view)
         fun option(title: String) = contents().filterIsInstance<TextView>().single { it.text.toString() == title }
+        if (mode in setOf("selectedTree", "selectedTreeIncomplete")) {
+            panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+            fun circle() = panel.view.tree().find { it.contentDescription == "选择资源：Movies" }
+            await { circle() != null && !panel.isRunning() }
+            reads.clear()
+            circle()!!.performClick()
+            panel.selectedActions().single { it.label == "整理" }.run()
+            if (mode == "selectedTreeIncomplete") {
+                await { "预览失败" in labels() }
+                assertFalse("下一步" in labels())
+                assertTrue(reads.contains("deep"))
+                assertFalse(reads.contains("ignored"))
+                assertTrue(writes.isEmpty())
+                assertEquals(0, contentAttempts.get())
+                panel.dispose()
+                return
+            }
+            await { "下一步" in labels() }
+            assertTrue(labels().any { it.contains("待审核 2 项") })
+            assertTrue(labels().any { it.contains("Second.mkv") })
+            assertFalse(labels().any { it.contains("Outside.mkv") || it.contains("Ignore.mkv") })
+            assertTrue(reads.containsAll(listOf("movies", "work", "deep")))
+            assertFalse(reads.contains("ignored"))
+            assertTrue(writes.isEmpty())
+            dialog().cancel()
+            assertTrue(writes.isEmpty())
+            assertEquals(0, contentAttempts.get())
+            panel.dispose()
+            return
+        }
+        if (mode == "defaultMenu") {
+            panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+            await { !panel.isRunning() }
+            panel.showMoreActions()
+            assertTrue(labels().containsAll(listOf("清理", "刷新", "批量整理", "默认片名", "简体中文")))
+            assertFalse(labels().any { it.contains("本库无视频目录") })
+            (option("默认片名").parent as View).performClick()
+            option("英文").parent.let { (it as View).performClick() }
+            assertEquals("en", com.rexmee.app.storage.DefaultMovieTitle(activity).key())
+            panel.navigateBack()
+            panel.view.tree().first { it.contentDescription == "Library，进入资源库" }.performClick()
+            await { !panel.isRunning() }
+            panel.showMoreActions()
+            assertTrue(labels().containsAll(listOf("清理", "刷新", "默认片名", "英文")))
+            assertFalse("批量整理" in labels())
+            dialog().cancel()
+            assertTrue(writes.isEmpty())
+            panel.dispose()
+            return
+        }
         if (mode == "inherited") {
             panel.view.tree().first { it.contentDescription == "Library，进入资源库" }.performClick()
             fun circleFor(name: String) = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
@@ -1723,7 +1797,9 @@ class LibraryPublicationUiTest {
             assertTrue(checks.single { it.text.contains("poster.jpg") }.isChecked)
             for (name in listOf("字幕组招募.jpg","unknown.jpg"))
                 assertTrue(checks.single { it.text.contains(name) }.let { !it.isChecked && !it.isEnabled })
-            assertFalse("sup" in reads)
+            // The selected folder now includes its child directory listings;
+            // the nested subtitle remains outside this movie's companion ownership.
+            assertTrue("sup" in reads)
             if (mode == "adam") {
                 ((option("2022 · TMDB #436270").parent as View).parent as View).performClick()
                 button().performClick()
@@ -1742,7 +1818,7 @@ class LibraryPublicationUiTest {
             panel.dispose()
             return
         }
-        if (mode.startsWith("scrape") || mode in setOf("media","batch","mixed","mixedExecute","batchTwoReady","return")) {
+        if (mode.startsWith("scrape") || mode in setOf("media","batch","mixed","mixedExecute","batchTwoReady","return","titleMedia","titleBatch")) {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
             fun select(name: String): View {
                 fun control() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
@@ -1804,7 +1880,7 @@ class LibraryPublicationUiTest {
                 panel.dispose()
                 return
             }
-            if (mode in setOf("batch","mixed","mixedExecute","batchTwoReady")) {
+            if (mode in setOf("batch","mixed","mixedExecute","batchTwoReady","titleBatch")) {
                 select(finalName)
                 panel.showMoreActions()
                 contents().single { it.contentDescription == "批量整理" && it.isClickable }.performClick()
@@ -1813,6 +1889,14 @@ class LibraryPublicationUiTest {
                 panel.organizeSelectedResources()
             }
             await { "下一步" in labels() }
+            if (mode in setOf("titleMedia", "titleBatch")) {
+                await { "降临" in labels() }
+                dialog().cancel()
+                assertTrue(writes.isEmpty())
+                assertEquals(0, contentAttempts.get())
+                panel.dispose()
+                return
+            }
             if (mode in setOf("mixed","mixedExecute")) {
                 assertTrue(labels().any { "源文件与作品夹身份不一致" in it })
                 assertTrue("无匹配候选" in labels() && "请选择 TMDB 作品" in labels())
@@ -1924,6 +2008,14 @@ class LibraryPublicationUiTest {
             contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
             await { "TMDB ID：${movie.id}" in labels() }
         } else verify(exactly = 0) { MetadataCapabilityHost.searchMovie(any(), any()) }
+        if (mode == "titlePublish") {
+            await { "降临" in labels() }
+            dialog().cancel()
+            assertTrue(writes.isEmpty())
+            assertEquals(0, contentAttempts.get())
+            panel.dispose()
+            return
+        }
         button().performClick()
         await { "确认执行" in labels() }
         if (mode == "lateMark") {
@@ -2376,6 +2468,126 @@ class LibraryPublicationUiTest {
 
     @Test fun mixedBatchActuallyMoves() = exercise(false,false,"mixedExecute")
     @Test fun mixedBatchFromOverflow() = exercise(false, false, "mixed")
+    @Test fun automaticTitleUsesSharedPreferenceAndManualChoiceIsOnlyLocal() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val prefs = com.rexmee.app.storage.DefaultMovieTitle(activity)
+        assertEquals("zh-CN", prefs.key())
+        mockkObject(MetadataCapabilityHost)
+        val choices = listOf(MovieTitleChoice("original", "Arrival", "原名"),
+            MovieTitleChoice("en", "Arrival", "英文"), MovieTitleChoice("zh-CN", "降临", "简体中文"))
+        every { MetadataCapabilityHost.movieTitles(movie.id, any(), any()) } returns choices
+        val rows = MovieCandidatePosterRows(activity, HubWidgets(activity, RexMeeColors.forDark(false)))
+        fun picker() = TmdbCandidateReview(activity, HubWidgets(activity, RexMeeColors.forDark(false)),
+            rows, "", null, listOf(movie), "fixture", { true })
+        val first = picker()
+        await { !first.namingPending }
+        assertEquals("降临", first.namingChoice?.title)
+        first.view.tree().filterIsInstance<TextView>().single { it.text == "降临" }.performClick()
+        contents().filterIsInstance<TextView>().first { it.text == "英文" }.let { (it.parent.parent as View).performClick() }
+        assertEquals("en", first.namingChoice?.key)
+        assertEquals("zh-CN", prefs.key())
+        val second = picker()
+        await { !second.namingPending }
+        assertEquals("zh-CN", second.namingChoice?.key)
+        prefs.set("zh-HK")
+        val third = picker()
+        await { !third.namingPending }
+        assertNull(third.namingChoice)
+        assertTrue(third.view.tree().filterIsInstance<TextView>().any { it.text == "Arrival" })
+        first.close(); second.close(); third.close(); rows.dispose()
+    }
+
+    @Test fun actualCatalogUpdateKeepsRowAndPublisherAndDoesNotClaimCancelledSuccess() {
+        val host = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        fun field(name: String) = host.javaClass.getDeclaredField(name).apply { isAccessible = true }
+        fun invoke(name: String) = host.javaClass.getDeclaredMethod(name).apply { isAccessible = true }.invoke(host)
+        val store = field("extensionPackageStore").get(host) as com.rexmee.app.storage.ExtensionPackageStore
+        val origin = com.rexmee.app.storage.ExtensionInstallOrigin.OFFICIAL_CATALOG
+        val old = java.io.File("../tests/fixtures/plugins/MediaOrganizer/1.3.0/MediaOrganizer.rxp")
+            .inputStream().use { store.install(store.preview(it, origin), approvePublisher = true) }
+        store.setEnabled(old.manifest.id, true)
+        // Exact APK catalog acquisition, no external network in the test.
+        field("catalogRemoteUnavailableThisSession").setBoolean(host, true)
+        invoke("showTrustedPluginCatalog")
+        val screen = host.window.decorView
+        val row = screen.tree().single { it.contentDescription == "Media Organizer · 可更新" }
+        val scroll = field("homeScroll").get(host) as android.widget.ScrollView
+        val decor = host.window.decorView
+        decor.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+        decor.layout(0, 0, 360, 400)
+        scroll.scrollTo(0, 200)
+        val before = scroll.scrollY
+        row.performClick()
+        await { "发现新版本" in labels() && "v1.4.0" in labels() }
+        assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
+        assertTrue(labels().any { it.contains("新增能力") })
+        (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        await { !dialog().isShowing }
+        assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
+        assertEquals("Media Organizer · 可更新", row.contentDescription)
+        val catalog = invoke("readTrustedPluginCatalog") as TrustedPluginCatalog
+        val item = requireNotNull(catalog.find(PluginFamily.EXTENSION, old.manifest.id))
+        val invalidated = TrustedCatalogInstaller(catalog).verifyAndPreview(item,
+            java.io.File("../../plugins/metadata/MediaOrganizer.rxp").readBytes()) {
+            com.rexmee.app.storage.UnifiedInstallPreview.Extension(store.preview(it, origin))
+        }
+        host.javaClass.getDeclaredMethod("showTrustedCatalogInstallConfirmation", TrustedCatalogProposal::class.java)
+            .apply { isAccessible = true }.invoke(host, invalidated)
+        (invalidated.preview as com.rexmee.app.storage.UnifiedInstallPreview.Extension).preview.archiveBytes.fill(0)
+        button().performClick()
+        await { labels().any { it.contains("插件安装失败") } }
+        assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
+        assertEquals("Media Organizer · 可更新", row.contentDescription)
+        assertTrue(labels().any { it.contains("插件安装失败") })
+        assertNotEquals("已更新", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        dialog().dismiss()
+        row.performClick()
+        await { dialog().isShowing && "发现新版本" in labels() && "v1.4.0" in labels() }
+        button().performClick()
+        await { store.find(old.manifest.id)?.manifest?.version == "1.4.0" && !dialog().isShowing }
+        val installed = requireNotNull(store.find(old.manifest.id))
+        assertEquals("1.4.0", installed.manifest.version)
+        assertEquals(old.publisherFingerprint, installed.publisherFingerprint)
+        assertTrue(installed.enabled)
+        assertEquals("Media Organizer · 已安装", row.contentDescription)
+        assertSame(row, screen.tree().single { it.contentDescription == "Media Organizer · 已安装" })
+        assertEquals(before, scroll.scrollY)
+        assertEquals("已更新", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertFalse(dialog().isShowing)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun pluginUpdateDetailsFoldButRiskRemainsVisible() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val body = pluginUpdateBody(activity, "Media Organizer", "1.4.0", "1.3.0",
+            "来源：官方目录\n发布者公钥指纹：fixture\n能力：organize.scrape.plan", "发布者身份已变化，必须明确确认")
+        val sheet = RexMeeAlertBuilder(activity).setTitle("发现新版本").setView(body)
+            .setNegativeButton("取消", null).setPositiveButton("更新", null).show()
+        val nodes = body.tree().filterIsInstance<TextView>()
+        fun node(label: String) = nodes.single { it.text == label }
+        assertEquals(node("Media Organizer").textSize, node("v1.4.0").textSize)
+        assertTrue(node("v1.4.0").typeface.isBold)
+        assertTrue(node("当前 v1.3.0").textSize < node("v1.4.0").textSize)
+        val detail = nodes.single { it.text.startsWith("来源：") }
+        val risk = node("发布者身份已变化，必须明确确认")
+        assertEquals(View.VISIBLE, risk.visibility)
+        assertEquals(View.GONE, detail.visibility)
+        node("查看详情").performClick()
+        assertEquals(View.VISIBLE, detail.visibility)
+        node("收起详情").performClick()
+        assertEquals(View.GONE, detail.visibility)
+        assertEquals("更新", sheet.getButton(AlertDialog.BUTTON_POSITIVE).text)
+        sheet.cancel()
+    }
+
+    @Test fun titlePreferenceFromSingleOrganize() = exercise(false, false, "titleMedia")
+    @Test fun titlePreferenceFromBatchOrganize() = exercise(false, false, "titleBatch")
+    @Test fun titlePreferenceFromLibraryPublish() = exercise(false, false, "titlePublish")
+    @Test fun selectedMoviesFolderRecursesOnlySelectedTree() = exercise(false, false, "selectedTree")
+    @Test fun incompleteSelectedTreeNeverOffersExecution() = exercise(false, false, "selectedTreeIncomplete")
+    @Test fun defaultTitleMenuIsSharedAcrossLibraries() = exercise(false, false, "defaultMenu")
     @Test fun batchFromOverflow() = exercise(false, false, "batch")
     @Test fun twoAlreadyReadyWorksFromOverflow() = exercise(false, false, "batchTwoReady")
     @Test fun mediaStillOrganizesInPlace() = exercise(false, false, "media")

@@ -31,10 +31,10 @@ for token in [
 for token in [
     'selectedResources: List<ScannedCloudItem>? = null',
     'require(selectedResources.isNotEmpty())',
-    'media.entries.count { it == picked } == 1',
+    'selectedResources.all { media.readable(it) }',
     'selectedResources.map { it.fid }.distinct().size ==',
-    'if (picked.folder)', 'file.path.startsWith(picked.path + "/")',
-    'else file == picked', 'selectedResources == null || selectedResources.any',
+    'if (item.folder)', 'MediaDirectoryRules.parentPath(child.path) == item.path',
+    'visited.putIfAbsent(item.fid, item)', 'selectedVideoFiles(media, selectedResources)',
     'QuarkMediaMaintainer.executeMovie(ctx, area, file,',
     'if (!outcome.verified) return',
 ]:
