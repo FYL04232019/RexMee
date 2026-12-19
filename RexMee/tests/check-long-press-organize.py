@@ -41,8 +41,8 @@ assert 'option("批量整理") { previewAutoMovies() }' in wb
 assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
 assert 'if (scanner.selectionActive())' in wb
 assert 'scanner.clearSelection()' in wb
-assert 'selectedResources == null || selectedResources.any' in auto
-assert 'file.path.startsWith(picked.path + "/")' in auto
+assert 'selectedVideoFiles(media, selectedResources)' in auto
+assert 'MediaDirectoryRules.parentPath(child.path) == item.path' in auto
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", build).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', build)
 assert 'python3 tests/check-long-press-organize.py' in workflow

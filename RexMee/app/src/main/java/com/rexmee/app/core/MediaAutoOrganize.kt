@@ -83,6 +83,50 @@ internal object MediaAutoOrganize {
             MediaDirectoryRules.video(file.name) &&
             MediaNaming.episodeIdentity(file.name) == null
 
+    /**
+     * A scoped scan includes ancestor listings for navigation. Those siblings are
+     * not selected. Walk only exact selected FIDs and their verified child chains.
+     */
+    internal fun selectedVideoFiles(media: ScannedArea,
+                                    selectedResources: List<ScannedCloudItem>?): List<ScannedCloudItem> {
+        require(media.complete && media.rootFid != null)
+        val entries = media.entries
+        require(entries.map { it.fid }.distinct().size == entries.size) { "扫描存在重复 FID" }
+        val selected = if (selectedResources == null) {
+            require(media.recursive) { "必须完整读取本次整理范围" }
+            entries
+        } else {
+            require(selectedResources.isNotEmpty()) { "尚未选择资源" }
+            require(selectedResources.all { media.readable(it) }) {
+                "选中资源与当前完整扫描不一致，禁止扩大整理范围"
+            }
+            require(selectedResources.map { it.fid }.distinct().size == selectedResources.size) {
+                "选中资源包含重复 FID"
+            }
+            val children = entries.groupBy { it.parentFid }
+            val visited = linkedMapOf<String, ScannedCloudItem>()
+            val pending = java.util.ArrayDeque(selectedResources)
+            while (pending.isNotEmpty()) {
+                val item = pending.removeFirst()
+                if (visited.putIfAbsent(item.fid, item) != null) continue
+                if (item.folder) {
+                    require(media.recursive || item.path in media.listedPaths) {
+                        "选中目录读取不完整：" + item.path
+                    }
+                    for (child in children[item.fid].orEmpty()) {
+                        // This parent's complete listing and unique FIDs were proved above.
+                        require(child.area == media.name &&
+                            MediaDirectoryRules.parentPath(child.path) == item.path) { "选中目录祖先身份不一致：" + child.path }
+                        pending.add(child)
+                    }
+                }
+            }
+            visited.values.toList()
+        }
+        return selected.filter { !it.folder && MediaDirectoryRules.video(it.name) }
+            .sortedBy { it.path.lowercase(Locale.ROOT) }
+    }
+
     fun preview(
         ctx: Context,
         media: ScannedArea,
@@ -99,25 +143,7 @@ internal object MediaAutoOrganize {
             (selectedResources != null || media.recursive)) {
             "必须完整读取本次整理范围"
         }
-        // Null selects the complete, explicitly scanned Media library.
-        // Non-null means ONLY the exact user-selected files/folder descendants.
-        if (selectedResources != null) {
-            require(selectedResources.isNotEmpty()) { "尚未选择资源" }
-            require(selectedResources.all { picked ->
-                picked.area == media.name &&
-                    media.entries.count { it == picked } == 1
-            }) { "选中资源与当前完整扫描不一致，禁止扩大整理范围" }
-            require(selectedResources.map { it.fid }.distinct().size ==
-                selectedResources.size) { "选中资源包含重复 FID" }
-        }
-        val all = media.entries.filter { file ->
-            !file.folder && MediaDirectoryRules.video(file.name) &&
-                (selectedResources == null || selectedResources.any { picked ->
-                    if (picked.folder)
-                        file.parentFid == picked.fid && file.path.startsWith(picked.path + "/")
-                    else file == picked
-                })
-        }.sortedBy { it.path.lowercase(Locale.ROOT) }
+        val all = selectedVideoFiles(media, selectedResources)
         val limited = all
         val choices = mutableListOf<MediaAutoItem>()
         val reviews = mutableListOf<MediaAutoReview>()

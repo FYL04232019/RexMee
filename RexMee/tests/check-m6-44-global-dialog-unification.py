@@ -95,7 +95,7 @@ assert 'return@options' in main
 assert 'sitePluginRuntime.isCurrent(replyTicket)' in main
 assert 'openBrowser(item.hit.originalUrl, siteThread = true, quickReplyChoice = selected + 1)' in main
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
-for item in ["RexMeeDialogs.actions(activity, \"更多操作\", actions)","fun selectedActions(): List<SelectionAction>",
+for item in ["RexMeeDialogs.actions(activity, \"更多操作\", actions, values)","fun selectedActions(): List<SelectionAction>",
              'option("批量整理") { previewAutoMovies() }',
              "dialog.setButton(AlertDialog.BUTTON_POSITIVE"]:
     assert item in wb,item

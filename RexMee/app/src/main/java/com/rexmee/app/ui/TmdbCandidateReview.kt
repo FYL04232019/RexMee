@@ -70,6 +70,10 @@ internal class TmdbCandidateReview(
     private var expanded = false
     private var searchTicket = 0
     private var searching = false
+    private var rowGeneration = 0
+    private val defaultLocale = com.rexmee.app.storage.DefaultMovieTitle(activity).key()
+    var namingPending = false
+        private set
 
     var selected: DiscoveryTitle? = null
         private set
@@ -125,6 +129,8 @@ internal class TmdbCandidateReview(
 
     private fun render() {
         if (!valid()) return
+        val generation = ++rowGeneration
+        namingPending = false
         selectedHost.removeAllViews()
         val current = selected
         if (current == null) {
@@ -135,12 +141,16 @@ internal class TmdbCandidateReview(
             selectedHost.addView(ui.caption(if (byId.isEmpty()) "无匹配候选" else "请选择 TMDB 作品"))
         } else {
             posterRows.addRow(selectedHost, current, hints?.year?.takeIf { it > 0 } ?: (current.year.toIntOrNull() ?: 0),
-                valid = { valid() && selected?.id == current.id },
+                valid = { valid() && rowGeneration == generation && selected?.id == current.id },
                 sourcePath = sourcePath.takeIf { showSelectedSource },
                 posterToken = token,
                 initialNamingTitle = namingChoice?.title
                     ?: current.originalTitle.ifBlank { current.title },
                 initialNamingLocale = namingChoice?.key ?: "original",
+                autoSelectNamingLocale = defaultLocale.takeIf { namingChoice == null },
+                onNamingLoading = { pending ->
+                    if (rowGeneration == generation) namingPending = pending
+                },
                 onNamingSelected = { choice ->
                     if (valid() && selected?.id == current.id)
                         namingChoice = choice
@@ -225,5 +235,5 @@ internal class TmdbCandidateReview(
         }.start()
     }
 
-    fun close() { searchTicket++ }
+    fun close() { searchTicket++; rowGeneration++; namingPending = false }
 }

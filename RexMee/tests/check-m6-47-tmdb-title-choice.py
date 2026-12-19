@@ -49,7 +49,7 @@ for item in [
     "setTextColor(RexMeeDialogs.palette(activity).accent)",
     "currentTitle.setOnClickListener",
     "MetadataCapabilityHost.movieTitles(movie.id,",
-    "RexMeeDialogs.titleOptions(activity, list, locale)",
+    "RexMeeDialogs.titleOptions(activity, list, locale, ::select)",
     "currentTitle.text = choice.title",
 ]:
     assert item in rows,item

@@ -155,6 +155,7 @@ class MainActivity : Activity() {
     private var onlineCatalogRefreshBusy = false
     private var verifiedOnlineCatalog: VerifiedOnlinePluginFeed? = null
     private var catalogScreenActive = false
+    private val catalogRowRefresh = mutableListOf<(com.rexmee.app.core.plugins.UnifiedPluginRegistry) -> Unit>()
     private val diagnosticExportRequestCode = 3503
     private var versionTapCount = 0
     private var lastVersionTapAt = 0L
@@ -1649,6 +1650,7 @@ class MainActivity : Activity() {
 
     private fun showSourcePluginManagement() {
         catalogScreenActive = false
+        catalogRowRefresh.clear()
         showingSourcePluginManagement = true
         activeTab = RexMeeDestinations.SOURCES
         drawNavigation()
@@ -1802,6 +1804,7 @@ class MainActivity : Activity() {
         drawNavigation()
         setToolbar("插件目录", back = { showSourcePluginManagement() })
         content.removeAllViews()
+        catalogRowRefresh.clear()
         homeScroll.scrollTo(0, 0)
         val ui = HubWidgets(this, palette)
         val available = pluginManager().snapshot()
@@ -1816,26 +1819,9 @@ class MainActivity : Activity() {
             if (items.isEmpty()) continue
             content.addView(ui.subheading(name), LinearLayout.LayoutParams(-1, dp(44)))
             for ((position, item) in items.withIndex()) {
-                val installed = available.find(item.family, item.id)
-                val state = catalog.versionState(item, installed?.version)
-                val originalSameVersion = state == CatalogVersionState.SAME_VERSION &&
-                    item.family == PluginFamily.EXTENSION &&
-                    extensionPackageStore.find(item.id)?.packageHash != item.sha256
-                val status = when {
-                    originalSameVersion -> "身份待核对"
-                    state == CatalogVersionState.NOT_INSTALLED -> "未安装"
-                    state == CatalogVersionState.UPDATE_AVAILABLE -> "可更新"
-                    state == CatalogVersionState.LOCAL_NEWER -> "已安装较新版本"
-                    else -> "已安装"
-                }
                 val card = ui.panel().apply {
                     isClickable = true
                     isFocusable = true
-                    contentDescription = item.name + " · " + status
-                    setOnClickListener {
-                        showTrustedCatalogEntry(catalog, item, installed?.version,
-                            originalSameVersion)
-                    }
                 }
                 val line = ui.row()
                 val label = LinearLayout(this).apply {
@@ -1849,7 +1835,29 @@ class MainActivity : Activity() {
                 label.minimumHeight = dp(48)
                 line.isBaselineAligned = false
                 line.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
-                line.addView(ui.pill(status, state == CatalogVersionState.UPDATE_AVAILABLE), LinearLayout.LayoutParams(-2, -2))
+                fun refreshRow(snapshot: com.rexmee.app.core.plugins.UnifiedPluginRegistry) {
+                    val installed = snapshot.find(item.family, item.id)
+                    val state = catalog.versionState(item, installed?.version)
+                    val originalSameVersion = state == CatalogVersionState.SAME_VERSION &&
+                        item.family == PluginFamily.EXTENSION &&
+                        extensionPackageStore.find(item.id)?.packageHash != item.sha256
+                    val status = when {
+                        originalSameVersion -> "身份待核对"
+                        state == CatalogVersionState.NOT_INSTALLED -> "未安装"
+                        state == CatalogVersionState.UPDATE_AVAILABLE -> "可更新"
+                        state == CatalogVersionState.LOCAL_NEWER -> "已安装较新版本"
+                        else -> "已安装"
+                    }
+                    card.contentDescription = item.name + " · " + status
+                    card.setOnClickListener {
+                        showTrustedCatalogEntry(catalog, item, installed?.version, originalSameVersion)
+                    }
+                    if (line.childCount > 1) line.removeViewAt(1)
+                    line.addView(ui.pill(status, state == CatalogVersionState.UPDATE_AVAILABLE),
+                        LinearLayout.LayoutParams(-2, -2))
+                }
+                refreshRow(available)
+                catalogRowRefresh.add(::refreshRow)
                 card.addView(line)
                 content.addView(card, ui.groupRow(card, position, items.size))
             }
@@ -1863,8 +1871,12 @@ class MainActivity : Activity() {
         sameVersionDifferentPackage: Boolean
     ) {
         val state = catalog.versionState(item, installedVersion)
-        val eligible = state == CatalogVersionState.NOT_INSTALLED ||
-            state == CatalogVersionState.UPDATE_AVAILABLE || sameVersionDifferentPackage
+        // The verified proposal is still required before displaying the update offer.
+        if (state == CatalogVersionState.UPDATE_AVAILABLE) {
+            downloadTrustedCatalogItem(catalog, item)
+            return
+        }
+        val eligible = state == CatalogVersionState.NOT_INSTALLED || sameVersionDifferentPackage
         val labels = if (eligible) arrayOf(
             if (installedVersion == null) "安装插件" else "验证并更新",
             "查看能力"
@@ -2024,21 +2036,58 @@ class MainActivity : Activity() {
                 append("\n新身份：").append(recovery.newFingerprint.take(16))
             }
         }
-        RexMeeAlertBuilder(this)
-            .setTitle(if (recovery != null &&
-                (proposal as? UnifiedInstallPreview.Extension)
-                    ?.preview?.inspected?.publisherRotation != null)
-                "确认已交叉签名的发布者轮换"
-                else if (recovery != null) "确认官方身份迁移"
-                else if (sourceChange != null) "确认安装来源变更"
-                else if (proposal.previousVersion == null) "确认安装插件" else "确认插件更新")
-            .setMessage(details)
-            .setNegativeButton("取消", null)
-            .setPositiveButton(when {
-                recovery != null -> "迁移并安装"
-                sourceChange != null -> "确认来源并安装"
-                else -> "确认"
-            }) { _, _ ->
+        val newVersion = proposal.previousVersion?.let {
+            com.rexmee.app.storage.PluginVersionPolicy.compare(proposal.version, it) > 0
+        } == true
+        val title = if (recovery != null &&
+                (proposal as? UnifiedInstallPreview.Extension)?.preview?.inspected?.publisherRotation != null)
+            "确认已交叉签名的发布者轮换"
+        else if (recovery != null) "确认官方身份迁移"
+        else if (sourceChange != null) "确认安装来源变更"
+        else if (proposal.previousVersion == null) "确认安装插件" else "确认插件更新"
+        val action = when {
+            recovery != null -> "迁移并安装"
+            sourceChange != null -> "确认来源并安装"
+            newVersion -> "更新"
+            else -> "确认"
+        }
+        val builder = RexMeeAlertBuilder(this)
+        if (newVersion) {
+            val risks = buildString {
+                if (packageOffer.item.sample) append("示例插件\n")
+                appendSitePluginReplacements(proposal)
+                if (added.isNotEmpty()) {
+                    append("\n新增能力，请核对授权")
+                    if (proposal is UnifiedInstallPreview.Drive)
+                        append("：").append(added.joinToString("、"))
+                }
+                if (sourceChange != null) {
+                    append("\n来源变更：").append(sourceChange.oldOrigin.displayName)
+                        .append(" → ").append(sourceChange.newOrigin.displayName)
+                    append("\n来源变化需要明确确认，不自动更改发布者信任。")
+                }
+                if (recovery != null) {
+                    append("\n发布者身份已变化，必须明确确认")
+                    append(if ((proposal as? UnifiedInstallPreview.Extension)?.preview?.inspected?.publisherRotation != null)
+                        "\n已验证旧发布者交叉签名轮换授权" else "\n已验证 APK 固定的官方历史恢复包")
+                    append("\n原身份：").append(recovery.oldFingerprint.take(16))
+                    append("\n新身份：").append(recovery.newFingerprint.take(16))
+                }
+            }.trim()
+            val detailText = buildString {
+                append("来源：官方目录")
+                if (proposal is UnifiedInstallPreview.Extension) {
+                    append("\n发布者公钥指纹：\n")
+                        .append(proposal.preview.inspected.publisherFingerprint.orEmpty())
+                }
+                append("\n能力：").append(packageOffer.item.capabilities.joinToString("、") { it.id })
+                if (added.isNotEmpty()) append("\n新增能力：").append(added.joinToString("、"))
+            }
+            builder.setTitle("发现新版本").setView(pluginUpdateBody(this, packageOffer.item.name,
+                proposal.version, requireNotNull(proposal.previousVersion), detailText, risks))
+        } else builder.setTitle(title).setMessage(details)
+        builder.setNegativeButton("取消", null)
+            .setPositiveButton(action) { _, _ ->
                 try {
                     // U2 repeats preview against its current backing store on commit.
                     val installed = pluginManager().install(
@@ -2053,8 +2102,15 @@ class MainActivity : Activity() {
                     if (installed.family == PluginFamily.DRIVE) {
                         capabilityDispatcher.invalidate("drives:" + installed.id)
                     }
-                    notice("已安装 " + installed.name + " · v" + installed.version)
-                    showTrustedPluginCatalog()
+                    if (newVersion) {
+                        // Rebind the existing visible rows; never rebuild or reset the scroll.
+                        val snapshot = pluginManager().snapshot()
+                        catalogRowRefresh.forEach { it(snapshot) }
+                        android.widget.Toast.makeText(this, "已更新", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        notice("已安装 " + installed.name + " · v" + installed.version)
+                        showTrustedPluginCatalog()
+                    }
                 } catch (e: Exception) {
                     notice("插件安装失败：" + (e.message ?: "状态或签名已变化"))
                 }

@@ -233,4 +233,44 @@ class ScopedOrganizeReadTest {
         assertTrue(result.message.contains("第 1 页"))
         assertFalse(result.listedPaths.contains("/Media/Broken"))
     }
+    @Test fun selectedTreePreviewUsesOnlyVerifiedDescendantsAndDeduplicates() {
+        val calls = mutableListOf<String>()
+        val reader: (String, Int, String?, String?) -> QuarkDrivePage = { fid, _, _, _ ->
+            calls.add(fid)
+            when (fid) {
+                "0" -> ok(folder("media", "Media"))
+                "media" -> ok(folder("movies", "Movies"), folder("other", "Other"),
+                    file("explicit", "Explicit.mkv"), file("unselected", "Ignore.mkv"))
+                "movies" -> ok(folder("work", "Work"), file("direct", "Direct.mkv"))
+                "work" -> ok(file("film", "Film.mkv"), folder("deep", "Deep"), file("nfo", "movie.nfo"))
+                "deep" -> ok(file("deepfilm", "Deep.mkv"))
+                else -> error("Unexpected listing $fid")
+            }
+        }
+        val area = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media", "/Media/Movies"),
+            emptySet(), null, null, reader = reader, descend = setOf("/Media/Movies", "/Media/Movies/Work"),
+            expectedDirectories = mapOf("/Media/Movies" to "movies", "/Media/Movies/Work" to "work"))
+        assertTrue(area.message, area.complete)
+        assertEquals(setOf("0", "media", "movies", "work", "deep"), calls.toSet())
+        assertEquals(calls.size, calls.distinct().size)
+        fun chosen(vararg ids: String) = ids.map { id -> area.entries.single { it.fid == id } }
+        fun preview(vararg ids: String) = MediaAutoOrganize.selectedVideoFiles(area, chosen(*ids)).map { it.fid }.toSet()
+        assertEquals(setOf("direct", "film", "deepfilm"), preview("movies", "work", "film"))
+        assertEquals(setOf("direct", "film", "deepfilm", "explicit"), preview("movies", "explicit"))
+        assertEquals(setOf("explicit"), preview("explicit"))
+        assertEquals(setOf("film"), preview("film"))
+        assertTrue(runCatching { MediaAutoOrganize.selectedVideoFiles(
+            area.copy(listedPaths = area.listedPaths - "/Media/Movies/Work/Deep"), chosen("movies")) }.isFailure)
+        assertTrue(runCatching { MediaAutoOrganize.selectedVideoFiles(
+            area.copy(complete = false), chosen("movies")) }.isFailure)
+        assertTrue(runCatching { MediaAutoOrganize.selectedVideoFiles(
+            area, listOf(chosen("movies").single().copy(fid = "wrong"))) }.isFailure)
+        calls.clear()
+        val changed = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media/Movies"),
+            emptySet(), null, null, reader = reader, descend = setOf("/Media/Movies"),
+            expectedDirectories = mapOf("/Media/Movies" to "stale"))
+        assertFalse(changed.complete)
+        assertEquals(listOf("0", "media"), calls)
+    }
+
 }

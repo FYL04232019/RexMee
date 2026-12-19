@@ -658,9 +658,18 @@ internal class OrganizeWorkbenchPanel(
         val file = selected
         if (file == null) {
             val area = activeArea
-            actions.add(RexMeeDialogs.Action("清理", "本库无视频目录移入回收站") { cleanArea(area) })
+            option("清理") { cleanArea(area) }
             option("刷新") { scanCurrent() }
             if (activeArea == "Media") option("批量整理") { previewAutoMovies() }
+            option("默认片名") {
+                val preference = com.rexmee.app.storage.DefaultMovieTitle(activity)
+                val languages = com.rexmee.app.storage.DefaultMovieTitle.languages
+                val keys = languages.keys.toList()
+                RexMeeDialogs.options(activity, "默认片名", languages.values.toTypedArray(),
+                    keys.indexOf(preference.key())) { index ->
+                    preference.set(keys[index])
+                }
+            }
         } else {
             option("详情") { showResourceInfo(file) }
             option("状态") { if (guardIdle()) care.selectSource(file) }
@@ -674,7 +683,10 @@ internal class OrganizeWorkbenchPanel(
                     option("下架回 Library") { openOperation(Operation.RETURN) }
             }
         }
-        RexMeeDialogs.actions(activity, "更多操作", actions)
+        val values = if (file == null) mapOf("默认片名" to
+            com.rexmee.app.storage.DefaultMovieTitle.languages.getValue(
+                com.rexmee.app.storage.DefaultMovieTitle(activity).key())) else emptyMap()
+        RexMeeDialogs.actions(activity, "更多操作", actions, values)
     }
 
     private fun cleanArea(area: String) {
@@ -753,7 +765,9 @@ internal class OrganizeWorkbenchPanel(
                         { batchCancel || disposed }, {}, reader = readFolder).media
                 else QuarkDualLibraryScanner.scanPaths(area,
                     selectedTargets.map { if (it.folder) it.path else MediaDirectoryRules.parentPath(it.path) }.toSet(),
-                    emptySet(), cookie, agent, { batchCancel || disposed }, reader = readFolder)
+                    emptySet(), cookie, agent, { batchCancel || disposed }, reader = readFolder,
+                    descend = selectedTargets.filter { it.folder }.map { it.path }.toSet(),
+                    expectedDirectories = selectedTargets.filter { it.folder }.associate { it.path to it.fid })
                 check(media.complete) { media.message }
                 reviewedArea = media
                 if (cloudId != null) mediaOrganizer.identifiedMovie(ctx,media,
@@ -845,6 +859,8 @@ internal class OrganizeWorkbenchPanel(
             .create()
         var dialogActive = true
         val titleChoices = mutableMapOf<String, MovieTitleChoice>()
+        val pendingTitles = mutableSetOf<String>()
+        val defaultLocale = com.rexmee.app.storage.DefaultMovieTitle(activity).key()
         val companionSelections = mutableMapOf<String, MutableSet<String>>()
         fun addFilenameSuggestion(owner: ScannedCloudItem, manualSearch: Boolean = false) {
             val result = filenameSuggestions[owner.name] ?: return
@@ -915,6 +931,11 @@ internal class OrganizeWorkbenchPanel(
                 posterToken = token,
                 initialNamingTitle = item.title,
                 initialNamingLocale = item.selectedLocale,
+                autoSelectNamingLocale = defaultLocale,
+                onNamingLoading = { pending ->
+                    if (pending) pendingTitles.add(item.source.fid)
+                    else pendingTitles.remove(item.source.fid)
+                },
                 onNamingSelected = { choice ->
                     titleChoices[item.source.fid] = choice
                 },
@@ -953,6 +974,10 @@ internal class OrganizeWorkbenchPanel(
             dialog.setOnShowListener {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
                     if (!valid()) return@setOnClickListener
+                    if (pendingTitles.isNotEmpty() || pickers.any { it.second.namingPending }) {
+                        Toast.makeText(activity, "正在读取片名，请稍候", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
                     val approvedItems = preview.items.map { item ->
                         val selectedName = titleChoices[item.source.fid]
                         if (selectedName == null) item else item.copy(

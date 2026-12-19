@@ -24,7 +24,7 @@ assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
 assert 'option("批量整理") { previewAutoMovies() }' in more
 assert 'option("刷新") { scanCurrent() }' in more
 assert '扫描全部' not in wb and 'showHomeAreaMenu' not in wb
-assert 'RexMeeDialogs.actions(activity, "更多操作", actions)' in more
+assert 'RexMeeDialogs.actions(activity, "更多操作", actions, values)' in more
 assert selected.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > selected.index('add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)')
 assert 'if (MediaDirectoryRules.video(item.name))' in selected
 assert "returner.canReturn(item)" not in selected and "Operation.RETURN" in selected
@@ -36,7 +36,7 @@ assert 'reviewFolder(single, WorkTransfer.Action.ORGANIZE)' in wb
 assert 'QuarkMediaMaintainer.prepare(' in manual
 assert 'QuarkMediaMaintainer.executeMovie(' in manual
 assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in auto
-assert 'selectedResources == null || selectedResources.any' in auto
+assert 'selectedVideoFiles(media, selectedResources)' in auto
 sheet=sheets.split('fun options(activity: Activity, title: String, choices: Array<String>,',1)[1]
 assert 'sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))' in sheet
 assert 'text = "取消"' not in sheet
