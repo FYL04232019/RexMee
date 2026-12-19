@@ -1757,31 +1757,10 @@ internal class OrganizeWorkbenchPanel(
                     showPublicationResult(outcome)
                     return@runOnUiThread
                 }
-                val details = MediaResultFormatter.compact(outcome.reportLines)
-                val report = buildString {
-                    append(if (details.isEmpty()) "暂无可核实的结果"
-                        else details.take(80).joinToString("\n"))
-                    if (details.size > 80)
-                        append("\n另有 " + (details.size - 80) + " 项未显示")
-                    if (outcome.stopped) append("\n\n原因：" + outcome.message)
-                    else append("\n\n" +
-                        MediaResultFormatter.summary(preview.items.size, details))
+                OrganizeResultSheet.show(activity, outcome, preview.items.size) {
+                    if (!disposed && !atHome && operation == Operation.NONE)
+                        scanner.openCurrentFolder()
                 }
-                RexMeeAlertBuilder(activity, when {
-                    outcome.stopped || details.isEmpty() -> FlowTone.ERROR
-                    MediaResultFormatter.hasIssue(details) -> FlowTone.WARNING
-                    else -> FlowTone.DONE
-                })
-                    .setTitle(when {
-                        details.isEmpty() -> "整理结果未核实"
-                        outcome.stopped -> "整理未完成"
-                        MediaResultFormatter.hasIssue(details) -> "整理完成 · 部分待补全"
-                        else -> "整理完成"
-                    })
-                    .setMessage(report).setOnDismissListener {
-                        if (!disposed && !atHome && operation == Operation.NONE)
-                            scanner.openCurrentFolder()
-                    }.show()
             }
         }.start()
     }

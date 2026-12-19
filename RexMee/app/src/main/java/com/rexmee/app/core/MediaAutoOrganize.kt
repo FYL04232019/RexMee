@@ -46,7 +46,8 @@ internal data class MediaAutoOutcome(
     val stopped: Boolean,
     val message: String,
     val reportLines: List<String> = emptyList(),
-    val needsReview: Boolean = false, val uncertain: Boolean = false
+    val needsReview: Boolean = false, val uncertain: Boolean = false,
+    val organizeCompletion: com.rexmee.app.core.extensions.OrganizeCompletion? = null
 )
 
 internal data class MediaAutoObjectProgress(

@@ -414,6 +414,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
                 it.value.verified.isEmpty() && replaced[it.index].isNullOrEmpty()
             },
             execution.items.sumOf { it.verified.size } + replaced.values.sumOf { it.size } + if (execution.categoryCreated) 1 else 0,
-            execution.issue != null,execution.issue ?: "整理完成",lines,uncertain=execution.uncertain)
+            execution.issue != null,execution.issue ?: "整理完成",lines,uncertain=execution.uncertain,
+            organizeCompletion=OrganizeCompletion.from(approvals,execution,replaced))
     }
 }
