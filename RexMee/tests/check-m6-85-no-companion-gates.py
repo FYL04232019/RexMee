@@ -15,9 +15,13 @@ assert 'companions.safeForSingleVideoWrite' not in writer
 assert 'MovieBindingStore' not in auto
 assert 'MediaAutoMovieQuery.rank(byId.values, hints)' in auto
 assert 'reviews.add(MediaAutoReview(file, hints,' in auto
-assert 'MediaScrapeNaming.requireCurrent(naming)' in writer
+session=(src/'extensions/WorkSession.kt').read_text()
+transfer=(src/'extensions/WorkTransfer.kt').read_text()
+assert 'MediaScrapeNaming.requireCurrent(naming)' in session
+assert 'safeForSingleVideoWrite' not in session
 assert 'MediaMovieBindingStore' not in writer
-assert 'need(!conflictAtWork && !newNameConflict,' in writer
+assert 'require(occupied.put(name.lowercase(), file) == null)' in transfer
+assert 'check(expected == actual)' in transfer
 assert 'putString(PENDING, r.toString()).commit()' not in writer
 assert '仅供核对，不阻断 TMDB 匹配和整理' in companion
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

@@ -55,7 +55,6 @@ import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.storage.DiscoverySettingsStore
 import com.rexmee.app.core.MediaDirectoryRules
 import com.rexmee.app.core.QuarkLibraryPublisher
-import com.rexmee.app.core.QuarkMediaMaintainer
 import com.rexmee.app.core.QuarkMediaReturner
 import com.rexmee.app.core.QuarkMovieOrganizer
 import com.rexmee.app.core.ScannedCloudItem
@@ -104,7 +103,7 @@ internal class OrganizeWorkbenchPanel(
     private var atHome = true
     private var scanResult: DualScanResult? = null
     private var selected: ScannedCloudItem? = null
-    private enum class Operation { NONE, PUBLISH, ORGANIZE, RETURN, ROOTS }
+    private enum class Operation { NONE, PUBLISH, RETURN, ROOTS }
     private var operation = Operation.NONE
     private var publicationPageVisible = false
 
@@ -125,10 +124,9 @@ internal class OrganizeWorkbenchPanel(
     }
     private val currentAction = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-    private val maintenance = MediaMaintenancePanel(activity, ui, colors,
+    private val maintenance = MediaMaintenancePanel(activity, ui,
         onCloudMutation = { invalidateAfterCloudAction() },
-        embedded = true, onBusyChanged = readBusySink(),
-        onAnalyzeFilename = onSuggestFilename, mediaOrganizer = mediaOrganizer)
+        onBusyChanged = readBusySink(), mediaOrganizer = mediaOrganizer)
     private val care = LibraryCarePanel(activity, ui, colors, mediaOrganizer,
         onStatusChanged = ::markUpdated, onBusyChanged = readBusySink())
 
@@ -1989,7 +1987,7 @@ internal class OrganizeWorkbenchPanel(
         browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE
         selectionCard.visibility = if (!atHome && selectedVisible) View.VISIBLE else View.GONE
         currentAction.visibility = if (atHome || operation == Operation.NONE) View.GONE else View.VISIBLE
-        maintenance.view.visibility = if (operation == Operation.ORGANIZE || operation == Operation.ROOTS) View.VISIBLE else View.GONE
+        maintenance.view.visibility = if (operation == Operation.ROOTS) View.VISIBLE else View.GONE
         if (publishing != publicationPageVisible || revealPublication) {
             publicationPageVisible = publishing
             onPublicationPageChanged(publishing)

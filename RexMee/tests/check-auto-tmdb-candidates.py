@@ -16,24 +16,24 @@ for phrase in ['data class AutoMovieSearchHints(', 'fun fromPlugin(analysis: Fil
     'analysis.searchTitles', 'analysis.year', 'fun prioritize(']:
     assert phrase in parser,phrase
 assert 'fun infer(' not in parser and 'yearToken' not in parser
-for phrase in ['private fun searchIdentity()', 'private fun searchQueries(',
-    'private fun showCandidates(', 'posterRows.addRow(',
-    'private fun confirmCandidate(', 'MediaAutoMovieQuery::fromPlugin',
-    'MediaAutoMovieQuery.prioritize(', 'MetadataCapabilityHost.searchMovie(',
-    'searchQueries(file, hints.queries, hints.year, true)',
-    'setPositiveButton("确认作品")', 'reviewed = file to MediaMovieMatch(',
-    'posterRows.dispose()', 'MovieCandidatePosterRows(activity, ui)',
-    'posterRows.addRow(vertical, movie, yearHint,',
-    'manualMode = true', 'renderSearchMode()', 'lookupBusy = true',
-    'selected != file', 'generation != ticket', 'setNeutralButton("修改搜索")']:
-    assert phrase in panel,phrase
+auto=read('core/MediaAutoOrganize.kt')
+picker=read('ui/TmdbCandidateReview.kt')
+wb=read('ui/OrganizeWorkbenchPanel.kt')
+for phrase in ['MediaAutoMovieQuery::fromPlugin', 'MediaAutoMovieQuery.rank(',
+               'MetadataCapabilityHost.searchMovie(', 'reviews.add(MediaAutoReview(']:
+    assert phrase in auto,phrase
+for phrase in ['MetadataCapabilityHost.searchMovie(', 'var selected: DiscoveryTitle?',
+               'MovieCandidatePosterRows', 'fun close()']:
+    assert phrase in picker,phrase
+assert 'TmdbCandidateReview(activity, ui, candidatePosterRows,' in wb
+assert 'showScrapeReview(preview.copy(items = approvedItems), token,' in wb
 for phrase in ['BitmapFactory.decodeByteArray', 'movie.posterPath',
     'DiscoveryCatalog.posterUrl(', 'posterExecutor.shutdownNow()',
     'loadPoster(movie, poster, valid, posterToken)']:
     assert phrase in posters, phrase
 assert 'requestMethod = "GET"' in search and 'requestMethod = "POST"' not in search
-assert panel.count('reviewed = file to MediaMovieMatch(') == 1
-assert panel.count('QuarkMediaMaintainer.executeMovie(') == 1
+assert 'reviewed = file to MediaMovieMatch(' not in panel
+assert 'QuarkMediaMaintainer.executeMovie(' not in panel
 assert 'MediaMovieBindingStore' not in writer
 assert 'fun read(file: ScannedCloudItem)' in store
 for forbidden in ['requestMethod = "POST"', '/file/delete', '/file/move', 'saveBatch(']:

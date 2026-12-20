@@ -29,11 +29,14 @@ for token in ['fun inspect(', 'safeForSingleVideoWrite', 'srt', 'ass', 'mka',
               'nfo', 'poster', 'BDMV', 'VIDEO_TS', 'parts']:
     assert token in companions, token
 assert 'MovieBindingStore' not in maint and 'migratePublication' not in maint
-for token in ['MovieOwnership.ids(file.name)',
-              'MediaScrapeNaming.requireCurrent(naming)', 'MovieOwnership.ids(parent.name)',
-              'canonical.metadataId > 0', '"tmdbId", tmdbId',
-              'QuarkDualLibraryScanner.scanPaths(', 'verify(ctx, r, cookie, agent)']:
-    assert token in maint,token
+session=get('core/extensions/WorkSession.kt')
+transfer=get('core/extensions/WorkTransfer.kt')
+for token in ['MovieOwnership.ids(video.name)', 'MovieOwnership.ids(folderName)',
+              'MediaScrapeNaming.requireCurrent(naming)', 'naming.metadataId == item.tmdbId',
+              'sourceId == null || sourceId == id']:
+    assert token in session,token
+assert 'check(drive.read() == expected)' in transfer
+assert 'check(expected == actual)' in transfer
 assert 'MediaCompanionInspector.inspect(area, file)' not in maint
 assert 'companions.safeForSingleVideoWrite' not in maint
 assert 'MediaMovieBindingStore(ctx).importVerifiedPublication(' not in publish
@@ -41,11 +44,11 @@ assert 'LibraryMovieBindingStore(ctx).read(draft.source)' not in publish
 assert 'MediaScrapeNaming.propose(' in plan and 'approved.plan.approvedNaming' in organ
 assert 'MediaScrapeNaming.propose(' in libpanel
 assert 'fun movieFolderName(' in rules and 'name.none { it.isISOControl() }' in rules
-for token in ['MetadataCapabilityHost.searchMovie(', 'private var reviewed:',
-              'setPositiveButton("确认作品")',
-              'reviewed = file to MediaMovieMatch(', 'confirmed()',
-              'identityTitle(match)', 'MediaCompanionInspector.inspect(']:
-    assert token in panel,token
+workbench=get('ui/OrganizeWorkbenchPanel.kt')
+assert 'TmdbCandidateReview(activity, ui, candidatePosterRows,' in workbench
+assert 'showScrapeReview(preview.copy(items = approvedItems), token,' in workbench
+assert 'MetadataCapabilityHost.searchMovie(' not in panel
+assert 'QuarkMediaMaintainer' not in panel
 for forbidden in ['requestMethod = "POST"', '/file/move', '/file/rename', '/file/delete']:
     for readOnly in [store,naming,companions]:
         assert forbidden not in readOnly,forbidden

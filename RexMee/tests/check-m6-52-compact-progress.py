@@ -44,7 +44,8 @@ for marker in (
     assert marker in wb, marker
 # Number labels reflect the engine's real work item counts, not fabricated estimates.
 assert 'progress("准备整理计划 " + (index + 1) + "/" + limited.size' in engine
-assert 'progress("自动整理 " + (index + 1) + "/" + preview.items.size' in engine
+session=(root/"app/src/main/java/com/rexmee/app/core/extensions/WorkSession.kt").read_text()
+assert "progress(MediaAutoObjectProgress(index+1,approvals.size,operation,counts[index]," in session
 assert r'Regex("""\b(\d{1,3})/(\d{1,3})\b""")' in wb
 preview = wb.split('private fun previewAutoMovies(', 1)[1].split(
     'private fun showAutoPosterConfirmation(', 1)[0]

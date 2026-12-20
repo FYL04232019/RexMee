@@ -43,9 +43,11 @@ assert 'status.text = if (folderRead) current.message else if (complete) "" else
 assert '"正在扫描 Media（只读）…"' not in scanner
 assert '"暂无可显示的资源。点击右上角刷新读取。"' not in scanner
 # Drive, Discover and transfer preview share the silent lifecycle grammar.
-for source in (drive, discover, match, maintenance):
+for source in (drive, discover, match):
     assert 'onBusyChanged(true)' in source, source[:40]
     assert 'onBusyChanged(false)' in source, source[:40]
+assert 'onBusyChanged(busy)' in maintenance
+assert 'setWriteBusy(true)' in maintenance and 'setWriteBusy(false)' in maintenance
 assert 'onBusyChanged = loadingSink()' in main
 assert 'onBusyChanged = { active ->' in publish
 assert 'status.visibility = View.GONE' in drive

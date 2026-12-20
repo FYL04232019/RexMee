@@ -10,17 +10,15 @@ for part in (
     'internal data class MediaAutoObjectProgress(',
     'val verifiedWrites: Int,',
     'val plannedWrites: Int?',
-    'private fun remainingWrites(first: MediaMaintainStep, file: ScannedCloudItem)',
-    'objectProgress: ((MediaAutoObjectProgress) -> Unit)? = null,',
-    'plannedWrites = remainingWrites(step, file)',
-    'emit(operation = step.operation)',
-    'verifiedWrites++',
-    'if (!outcome.verified) return',
-    'emit(complete = true)',
-    'QuarkMediaMaintainer.movieArea(',
 ): assert part in core, part
-assert core.index('verifiedWrites++') > core.index('if (!outcome.verified) return')
-assert 'completedThisFile = true' in core
+session = (r / "app/src/main/java/com/rexmee/app/core/extensions/WorkSession.kt").read_text()
+batch = (r / "app/src/main/java/com/rexmee/app/core/extensions/WorkBatchTransfer.kt").read_text()
+transfer = (r / "app/src/main/java/com/rexmee/app/core/extensions/WorkTransfer.kt").read_text()
+assert 'if (verified) counts[index]++' in session
+assert 'progress(MediaAutoObjectProgress(index+1,approvals.size,operation,counts[index],' in session
+assert 'approvals[index].plan.steps.size + approvals[index].artwork.size' in session
+assert '{ progress(index,it,false) }, { progress(index,it,true) }, cancelled)' in batch
+assert transfer.index('verifiedStep(step)') > transfer.index('check(expected == actual)')
 for part in (
     'private val batchSubtitle = ui.caption("")',
     'ellipsize = TextUtils.TruncateAt.END',

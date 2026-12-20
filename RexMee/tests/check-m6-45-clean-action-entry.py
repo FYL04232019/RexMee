@@ -28,14 +28,14 @@ assert 'RexMeeDialogs.actions(activity, "更多操作", actions, values)' in mor
 assert selected.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > selected.index('add("整理", com.rexmee.app.R.drawable.ms_drive_file_move)')
 assert 'if (MediaDirectoryRules.video(item.name))' in selected
 assert "returner.canReturn(item)" not in selected and "Operation.RETURN" in selected
-# Internals remain for pending write recovery and confirmed single operations;
-# do not change or delete the cloud maintainer, TMDB binding, or scan safeguards.
-assert "private val maintenance = MediaMaintenancePanel(activity, ui, colors," in wb
+# The old manual UI and obsolete execution path are removed.
+assert "private val maintenance = MediaMaintenancePanel(activity, ui," in wb
 assert 'Operation.RECOVERY && maintenancePending' not in wb
 assert 'reviewFolder(single, WorkTransfer.Action.ORGANIZE)' in wb
-assert 'QuarkMediaMaintainer.prepare(' in manual
-assert 'QuarkMediaMaintainer.executeMovie(' in manual
-assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in auto
+assert 'QuarkMediaMaintainer.prepare(' not in manual
+assert 'QuarkMediaMaintainer.executeMovie(' not in manual
+assert 'fun run(' not in auto
+assert 'it.executeBatch(ctx,approved,' in wb
 assert 'selectedVideoFiles(media, selectedResources)' in auto
 sheet=sheets.split('fun options(activity: Activity, title: String, choices: Array<String>,',1)[1]
 assert 'sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))' in sheet

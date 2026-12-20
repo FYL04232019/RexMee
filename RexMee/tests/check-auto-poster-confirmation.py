@@ -21,10 +21,9 @@ for token in [
     'lookupPosterById(', 'json.optInt("id") != id',
 ]:
     assert token in rows, token
-for token in ['private fun showCandidates(', 'posterRows.addRow(',
-              'private fun confirmCandidate(', 'reviewed = file to MediaMovieMatch(',
-              'setNeutralButton("修改搜索")']:
-    assert token in manual, token
+# The category-only panel no longer owns movie/poster approval.
+assert 'MovieCandidatePosterRows' not in manual
+assert 'confirmMovie(' not in manual
 for token in [
     'candidatePosterRows.addRow(body, movie, item.year,',
     'showAutoPosterConfirmation(preview, selectedTargets != null, token,',
@@ -38,11 +37,12 @@ for token in [
 ]:
     assert token in auto, token
 assert 'val candidate: DiscoveryTitle?' in engine
-assert 'QuarkMediaMaintainer.executeMovie(ctx, area, file,' in engine
-assert 'if (!outcome.verified) return' in engine
-assert 'private fun executeStep(' in writer
+assert 'QuarkMediaMaintainer' not in engine
+assert 'fun executeMovie(' not in writer
+session = (app/'core/extensions/WorkSession.kt').read_text()
+assert 'WorkBatchTransfer.execute(batch,' in session
 assert 'requestMethod = "POST"' not in rows + auto + engine
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'python3 tests/check-auto-poster-confirmation.py' in workflow
-print("PASS M6-36: shared poster identity rows, once-per-batch confirmation, unchanged guarded writer")
+print("PASS M6-36: shared poster identity rows, once-per-batch confirmation, current WorkSession writer")
