@@ -25,7 +25,7 @@ for token in ['LEGACY_MOVIE','LEGACY_SERIES','MISSING_STANDARD_MOVIES',
     assert token in inventory,token
 assert 'acceptsDestination(type, target.path)' in read('core/extensions/MediaOrganizerRules.kt')
 assert 'targetMatches(type: PublishMediaType, path: String)' in publisher
-for token in ['fun rootStep(', 'fun prepare(', 'fun executeMovie(', 'fun executeRoot(',
+for token in ['fun rootStep(', 'fun prepare(', 'fun executeMovie(',
               'fun verify(', 'fun postOnce(', 'requestMethod = "POST"',
               '"mkdir_root"', '"mkdir_work"', '"move"', '"rename"',
               'QuarkDualLibraryScanner.scanPaths(', 'sourceParents',
@@ -42,12 +42,18 @@ assert engine.count('postOnce(url, data, cookie, agent)')==1
 for forbidden in ['requestMethod = "DELETE"', '/file/delete',
                   '/file/copy','saveBatch(', 'deleteAll(']:
     assert forbidden not in engine,forbidden
-for token in ['QuarkMediaMaintainer.executeMovie(', 'QuarkMediaMaintainer.executeRoot(',
+for token in ['QuarkMediaMaintainer.executeMovie(', 'mediaOrganizer.executeCategory(', 'mediaOrganizer.previewCategory(',
               'execute.isEnabled = !disposed && !busy', 'setPositiveButton("确认当前一步")',
               'MediaDirectoryRules.video(it.name)', 'English', 'title',
               'MediaCollectionType.SERIES']:
     if token=='English': continue
     assert token in ui,token
+assert 'fun executeRoot(' not in engine
+assert 'QuarkMediaMaintainer.rootStep(' not in ui
+assert 'QuarkMediaMaintainer.executeRoot(' not in ui
+assert 'rules.plan(approved.plan.type,fresh) == approved.plan' in read("core/plugins/MediaOrganizerProvider.kt")
+assert 'drive.create(approved.plan)' in read("core/plugins/MediaOrganizerProvider.kt")
+assert 'cleanupListing(' in read("core/QuarkCategoryDrive.kt")
 assert 'onAreaScanned(snapshot.media)' in auditor
 workbench=read("ui/OrganizeWorkbenchPanel.kt")
 assert 'MediaMaintenancePanel(activity, ui, colors,' in workbench

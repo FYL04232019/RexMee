@@ -172,11 +172,14 @@ object ExtensionPackageInspector {
     /** A capability may declare a separately signed recipe via its entry name.
      * The path is derived from the verified manifest, never from user input. */
     internal fun capabilityRuleJson(archive: ByteArray, inspected: InspectedExtensionPackage,
-                                    capability: String, entry: String): String {
+                                    capability: String, entry: String, operation: String? = null): String {
         require(inspected.publisherSignatureVerified && inspected.packageSha256 == sha256(archive) &&
             inspected.manifest.runtimeType == "declarative" &&
             inspected.manifest.capabilities.any { it.id == capability && it.version == 1 && it.entry == entry })
-        val path = "rules/$entry.json"
+        val path = if (operation == null) "rules/$entry.json" else {
+            require(operation.matches(Regex("[A-Za-z0-9_-]+")))
+            "rules/$entry/$operation.json"
+        }
         require(path in inspected.entryNames) { "插件缺少能力规则，请更新 Media Organizer" }
         ZipInputStream(ByteArrayInputStream(archive)).use { zip ->
             while (true) {

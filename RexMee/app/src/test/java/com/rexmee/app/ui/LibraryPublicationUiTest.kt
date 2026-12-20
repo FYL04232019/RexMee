@@ -2130,6 +2130,151 @@ class LibraryPublicationUiTest {
     @Test fun scrapeDisabledPlugin() = exercise(true,false,"scrapeDisabled")
     @Test fun scrapeIncompatiblePlugin() = exercise(true,false,"scrapeIncompatible")
 
+    /** Actual production Media workbench menu -> manual category buttons -> confirmation.
+     * All cloud access is the injected metadata-only fake; no real create request. */
+    private fun categoryCreation(series: Boolean, mode: String) {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = com.rexmee.app.storage.ExtensionPackageStore(activity)
+        val name = if (series) "TV Shows" else "Movies"
+        files.removeAll { it.parentFid == "media" }
+        files.add(QuarkDriveEntry("unrelated","Other",true,null,null,"media"))
+        if (mode in setOf("exists","fileConflict","caseConflict")) {
+            files.add(QuarkDriveEntry("existing",if (mode == "caseConflict") name.lowercase() else name,
+                mode != "fileConflict",null,null,"media"))
+        }
+        val pkg = if (mode == "old") java.io.File("../tests/fixtures/plugins/MediaOrganizer/1.3.0/MediaOrganizer.rxp")
+            else java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
+        val installed = pkg.inputStream().use { store.install(store.preview(it), approvePublisher=true) }
+        store.setEnabled(installed.manifest.id,true)
+        val plugin = UnifiedPluginEntry(PluginFamily.EXTENSION,installed.manifest.id,installed.manifest.name,
+            installed.manifest.version,mode != "disabled",publisherFingerprint=installed.publisherFingerprint,
+            capabilities=installed.manifest.capabilities.map { UnifiedPluginCapability(it.id,it.version) })
+        val drive = UnifiedPluginEntry(PluginFamily.DRIVE,"quark","Quark","1.8.0",mode != "driveDisabled",
+            capabilities=listOf(UnifiedPluginCapability("drive.folder.list"),UnifiedPluginCapability("drive.folder.create")))
+        var entries = listOf(plugin,drive).filterNot {
+            mode == "absent" && it == plugin || mode == "driveAbsent" && it == drive
+        }
+        val dispatch = spyk(HostCapabilityDispatcher({UnifiedPluginRegistry(entries)},
+            { if (it == plugin) installed.packageHash else "c".repeat(64) }))
+        if (mode == "permission") every { dispatch.begin(match { it.capability.id == "drive.folder.create" }) } throws
+            HostDispatchException(HostDispatchError.PERMISSION_DENIED,"缺少授权")
+        var strictIncomplete = false
+        val fakeReader: (String,Int,String?,String?) -> QuarkDrivePage = { id,page,cookie,agent ->
+            if (strictIncomplete && id == "media") QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ,
+                emptyList(),total=1,hasMore=false,reliableForCleanup=false)
+            else reader(id,page,cookie,agent)
+        }
+        val provider = MediaOrganizerProvider(store,dispatch,fakeReader) { parent,target,_,_ ->
+            assertEquals("media",parent)
+            assertEquals(name,target)
+            writes.add("$parent/$target")
+            if (mode == "unknown") throw IllegalStateException("timeout")
+            if (mode != "unverified") files.add(QuarkDriveEntry("created",target,true,null,null,
+                if (mode == "wrongParent") "lib" else parent))
+        }
+        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+            onSuggestFilename={ error("分类创建不读取片名") },onCheckConflicts=conflicts,mediaOrganizer=provider)
+        activity.setContentView(panel.view)
+        panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+        await { !panel.isRunning() && reads.contains("media") }
+        panel.showMoreActions()
+        contents().single { it.contentDescription == "创建标准分类目录" }.performClick()
+        val target = panel.view.tree().filterIsInstance<android.widget.Button>().single {
+            it.text.toString() == "创建标准 $name 分类目录"
+        }
+        assertTrue(target.isEnabled)
+        if (mode == "incomplete") strictIncomplete = true
+        if (mode == "rootBefore") {
+            files.removeAll { it.fid == "media" }
+            files.add(QuarkDriveEntry("newRoot","Media",true,null,null,"0"))
+        }
+        target.performClick()
+        await { !panel.isRunning() && dialog()?.isShowing == true }
+        val blocked = mode in setOf("exists","fileConflict","caseConflict","absent","disabled","old",
+            "driveAbsent","driveDisabled","permission","incomplete","rootBefore")
+        if (blocked) {
+            assertFalse(labels().contains("确认创建"))
+            assertTrue(labels().any { it.contains(if (mode=="exists") "已存在" else
+                if (mode in setOf("fileConflict","caseConflict")) "冲突" else "无法预览分类创建") })
+        } else {
+            assertTrue(labels().any { it.contains("/Media/$name") })
+            assertTrue(writes.isEmpty())
+            if (mode == "cancel") {
+                (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+                assertTrue(writes.isEmpty())
+                panel.dispose()
+                return
+            }
+            when (mode) {
+                "rootAfter" -> {
+                    files.removeAll { it.fid == "media" }
+                    files.add(QuarkDriveEntry("newRoot","Media",true,null,null,"0"))
+                }
+                "directoryAfter" -> files.add(QuarkDriveEntry("late",name,true,null,null,"media"))
+                "incompleteAfter" -> strictIncomplete = true
+                "disabledAfter" -> entries = listOf(plugin.copy(enabled=false),drive)
+                "permissionAfter" -> every { dispatch.begin(match { it.capability.id == "drive.folder.create" }) } throws
+                    HostDispatchException(HostDispatchError.PERMISSION_DENIED,"缺少授权")
+            }
+            button().performClick()
+            await { !panel.isRunning() && dialog()?.isShowing == true &&
+                labels().none { it == "确认创建" } }
+            val once = mode in setOf("success","unknown","unverified","wrongParent")
+            assertEquals(if (once) listOf("media/$name") else emptyList<String>(),writes)
+            assertEquals(mode == "success",labels().any { it.contains("已创建并核实") })
+            if (mode in setOf("unknown","unverified","wrongParent"))
+                assertTrue(labels().any { it.contains("不会自动重试") })
+        }
+        if (blocked) assertTrue(writes.isEmpty())
+        dialog()?.dismiss()
+        assertEquals(0,contentAttempts.get())
+        assertTrue(reads.all { it in setOf("0","media","newRoot") })
+        panel.dispose()
+    }
+
+    @Test fun categoryMoviesSuccess() = categoryCreation(false,"success")
+    @Test fun categoryShowsSuccess() = categoryCreation(true,"success")
+    @Test fun categoryMoviesExists() = categoryCreation(false,"exists")
+    @Test fun categoryShowsExists() = categoryCreation(true,"exists")
+    @Test fun categoryMoviesFileConflict() = categoryCreation(false,"fileConflict")
+    @Test fun categoryShowsFileConflict() = categoryCreation(true,"fileConflict")
+    @Test fun categoryMoviesCaseConflict() = categoryCreation(false,"caseConflict")
+    @Test fun categoryShowsCaseConflict() = categoryCreation(true,"caseConflict")
+    @Test fun categoryMoviesAbsent() = categoryCreation(false,"absent")
+    @Test fun categoryShowsAbsent() = categoryCreation(true,"absent")
+    @Test fun categoryMoviesDisabled() = categoryCreation(false,"disabled")
+    @Test fun categoryShowsDisabled() = categoryCreation(true,"disabled")
+    @Test fun categoryMoviesOld() = categoryCreation(false,"old")
+    @Test fun categoryShowsOld() = categoryCreation(true,"old")
+    @Test fun categoryMoviesDriveAbsent() = categoryCreation(false,"driveAbsent")
+    @Test fun categoryShowsDriveAbsent() = categoryCreation(true,"driveAbsent")
+    @Test fun categoryMoviesDriveDisabled() = categoryCreation(false,"driveDisabled")
+    @Test fun categoryShowsDriveDisabled() = categoryCreation(true,"driveDisabled")
+    @Test fun categoryMoviesPermission() = categoryCreation(false,"permission")
+    @Test fun categoryShowsPermission() = categoryCreation(true,"permission")
+    @Test fun categoryMoviesCancel() = categoryCreation(false,"cancel")
+    @Test fun categoryShowsCancel() = categoryCreation(true,"cancel")
+    @Test fun categoryMoviesIncomplete() = categoryCreation(false,"incomplete")
+    @Test fun categoryShowsIncomplete() = categoryCreation(true,"incomplete")
+    @Test fun categoryMoviesRootBefore() = categoryCreation(false,"rootBefore")
+    @Test fun categoryShowsRootBefore() = categoryCreation(true,"rootBefore")
+    @Test fun categoryMoviesRootAfter() = categoryCreation(false,"rootAfter")
+    @Test fun categoryShowsRootAfter() = categoryCreation(true,"rootAfter")
+    @Test fun categoryMoviesDirectoryAfter() = categoryCreation(false,"directoryAfter")
+    @Test fun categoryShowsDirectoryAfter() = categoryCreation(true,"directoryAfter")
+    @Test fun categoryMoviesIncompleteAfter() = categoryCreation(false,"incompleteAfter")
+    @Test fun categoryShowsIncompleteAfter() = categoryCreation(true,"incompleteAfter")
+    @Test fun categoryMoviesDisabledAfter() = categoryCreation(false,"disabledAfter")
+    @Test fun categoryShowsDisabledAfter() = categoryCreation(true,"disabledAfter")
+    @Test fun categoryMoviesPermissionAfter() = categoryCreation(false,"permissionAfter")
+    @Test fun categoryShowsPermissionAfter() = categoryCreation(true,"permissionAfter")
+    @Test fun categoryMoviesUnknown() = categoryCreation(false,"unknown")
+    @Test fun categoryShowsUnknown() = categoryCreation(true,"unknown")
+    @Test fun categoryMoviesUnverified() = categoryCreation(false,"unverified")
+    @Test fun categoryShowsUnverified() = categoryCreation(true,"unverified")
+    @Test fun categoryMoviesWrongParent() = categoryCreation(false,"wrongParent")
+    @Test fun categoryShowsWrongParent() = categoryCreation(true,"wrongParent")
+
     @Test fun approvedBatchArtworkChoiceIsNotAWorkTransferSupplyStep() {
         val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
         val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")

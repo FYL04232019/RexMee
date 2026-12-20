@@ -128,7 +128,7 @@ internal class OrganizeWorkbenchPanel(
     private val maintenance = MediaMaintenancePanel(activity, ui, colors,
         onCloudMutation = { invalidateAfterCloudAction() },
         embedded = true, onBusyChanged = readBusySink(),
-        onAnalyzeFilename = onSuggestFilename)
+        onAnalyzeFilename = onSuggestFilename, mediaOrganizer = mediaOrganizer)
     private val care = LibraryCarePanel(activity, ui, colors, mediaOrganizer,
         onStatusChanged = ::markUpdated, onBusyChanged = readBusySink())
 
@@ -661,6 +661,8 @@ internal class OrganizeWorkbenchPanel(
             option("清理") { cleanArea(area) }
             option("刷新") { scanCurrent() }
             if (activeArea == "Media") option("批量整理") { previewAutoMovies() }
+            if (activeArea == "Media" && operation == Operation.NONE && !scanner.selectionActive())
+                option("创建标准分类目录") { openRoots() }
             option("默认片名") {
                 val preference = com.rexmee.app.storage.DefaultMovieTitle(activity)
                 val languages = com.rexmee.app.storage.DefaultMovieTitle.languages

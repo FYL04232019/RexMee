@@ -547,7 +547,16 @@ class ExtensionPackageStore(
         return com.rexmee.app.core.extensions.ScrapePlanRules.parse(json, hash)
     }
 
-    private fun verifiedDeclarativeRules(id: String, capability: String, implementation: String, separate: Boolean = false):
+    @Synchronized internal fun categoryRules(hash: String): com.rexmee.app.core.extensions.CategoryCreateRules {
+        val (pkg, json) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
+            MediaOrganizerRules.CAPABILITY, MediaOrganizerRules.ENTRY, separate = true,
+            operation = com.rexmee.app.core.extensions.CategoryCreateRules.OPERATION)
+        require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
+            pkg.packageSha256 == hash) { "Media Organizer 插件身份或内容发生变化" }
+        return com.rexmee.app.core.extensions.CategoryCreateRules.parse(json, hash)
+    }
+
+    private fun verifiedDeclarativeRules(id: String, capability: String, implementation: String, separate: Boolean = false, operation: String? = null):
         Pair<InspectedExtensionPackage, String> {
         val state = activeState(id) ?: throw IllegalArgumentException("扩展插件不存在")
         require(state.enabled && state.publisherTrusted) { "请先启用已授权的扩展插件" }
@@ -565,7 +574,7 @@ class ExtensionPackageStore(
         val entry = manifest.capabilities.singleOrNull { it.id == capability && it.version == 1 }
             ?: throw IllegalArgumentException("插件没有声明该能力")
         require(entry.entry == implementation) { "不支持的能力实现入口" }
-        return inspected to if (separate) ExtensionPackageInspector.capabilityRuleJson(snapshot, inspected, capability, implementation)
+        return inspected to if (separate) ExtensionPackageInspector.capabilityRuleJson(snapshot, inspected, capability, implementation, operation)
             else ExtensionPackageInspector.ruleJson(snapshot, inspected)
     }
 
