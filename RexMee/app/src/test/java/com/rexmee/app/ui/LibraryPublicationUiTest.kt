@@ -1076,11 +1076,13 @@ class LibraryPublicationUiTest {
     @Test fun officialPackagesRoundTripThroughSelectedActions() = roundTrip(false)
     @Test fun officialSeriesSeasonRoundTrip() = roundTrip(true)
 
-    private fun signedOrganizer(ctx: android.content.Context): MediaOrganizerProvider {
+    private fun signedOrganizer(ctx: android.content.Context, mode: String = "current"): MediaOrganizerProvider {
         val store = com.rexmee.app.storage.ExtensionPackageStore(java.nio.file.Files.createTempDirectory("work").toFile())
-        val signed = java.io.File("../../plugins/metadata/MediaOrganizer.rxp").inputStream().use { store.preview(it) }
-        val installed = store.install(signed, approvePublisher=true)
-        store.setEnabled(installed.manifest.id,true)
+        val path = if (mode == "old") "../tests/fixtures/plugins/MediaOrganizer/1.5.0/MediaOrganizer.rxp"
+            else "../../plugins/metadata/MediaOrganizer.rxp"
+        val installed = if (mode == "absent") null else store.install(
+            java.io.File(path).inputStream().use { store.preview(it) }, approvePublisher=true)
+        installed?.let { store.setEnabled(it.manifest.id,mode != "disabled") }
         val drive = com.rexmee.app.storage.DrivePluginStore(ctx)
         val bytes = java.io.File("../../plugins/drives/Quark.rxp").readBytes()
         val hash = ExtensionPackageInspector.sha256(bytes)
@@ -1090,11 +1092,44 @@ class LibraryPublicationUiTest {
         assertEquals("1.8.0",drive.find("quark")?.version)
         val registry = UnifiedPluginRegistry(listOf(
             UnifiedPluginEntry(PluginFamily.DRIVE,"quark",spec.name,spec.version,true,
-                capabilities=spec.capabilities.map { LegacyPluginCapabilities.drive(it.name) }),
-            UnifiedPluginEntry(PluginFamily.EXTENSION,installed.manifest.id,"Media Organizer",installed.manifest.version,true,
-                capabilities=listOf(UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY)))))
-        val dispatcher = HostCapabilityDispatcher({registry},{ if (it.family == PluginFamily.EXTENSION) installed.packageHash else hash })
+                capabilities=spec.capabilities.map { LegacyPluginCapabilities.drive(it.name) })) +
+            listOfNotNull(installed?.let { UnifiedPluginEntry(PluginFamily.EXTENSION,it.manifest.id,"Media Organizer",
+                it.manifest.version,mode != "disabled",
+                capabilities=listOf(UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY))) }))
+        val dispatcher = HostCapabilityDispatcher({registry},{ if (it.family == PluginFamily.EXTENSION) installed?.packageHash else hash })
         return MediaOrganizerProvider(store,dispatcher,reader)
+    }
+
+    @Test fun organizePreviewAbsentDoesNotFallback() = unavailableOrganizePreview("absent")
+    @Test fun organizePreviewDisabledDoesNotFallback() = unavailableOrganizePreview("disabled")
+    @Test fun organizePreviewOldDoesNotFallback() = unavailableOrganizePreview("old")
+
+    private fun unavailableOrganizePreview(mode: String) {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val organizer = signedOrganizer(activity.applicationContext,mode)
+        files.add(QuarkDriveEntry("candidate","Arrival.mkv",false,1234L,null,"media"))
+        mockkObject(MetadataCapabilityHost)
+        val before = files.toList()
+        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+            onSuggestFilename={ throw AssertionError("Unavailable organizer must not call filename rules") },
+            onCheckConflicts=conflicts,mediaOrganizer=organizer)
+        activity.setContentView(panel.view)
+        panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+        fun row() = panel.view.tree().find { it.contentDescription == "选择资源：Arrival.mkv" }
+        await { row() != null && !panel.isRunning() }
+        row()!!.performClick()
+        val beforeReads = reads.toList()
+        panel.selectedActions().single { it.label == "整理" }.run()
+        await { "预览失败" in labels() }
+        assertTrue(labels().any { "Media Organizer" in it })
+        assertFalse("下一步" in labels())
+        assertEquals(beforeReads,reads.toList())
+        assertEquals(before,files.toList())
+        verify(exactly=0) { MetadataCapabilityHost.searchMovie(any(),any()) }
+        verify(exactly=0) { MetadataCapabilityHost.movieDetail(any(),any()) }
+        assertTrue(writes.isEmpty())
+        assertEquals(0,contentAttempts.get())
+        panel.dispose()
     }
 
     private fun roundTrip(series: Boolean) {
@@ -1338,6 +1373,11 @@ class LibraryPublicationUiTest {
             "生成 NFO", "收尾核验 · 汇总回读结果")
         val resume = java.util.concurrent.Semaphore(0)
         val organizer = mockk<MediaOrganizerProvider>()
+        val signedPreviewProvider = signedOrganizer(ctx)
+        every { organizer.previewOrganize(any(),any(),any(),any(),any(),any(),any()) } answers {
+            signedPreviewProvider.previewOrganize(firstArg(),secondArg(),thirdArg(),arg(3),arg(4),arg(5),arg(6))
+        }
+        every { organizer.requirePreviewCurrent(any()) } answers { signedPreviewProvider.requirePreviewCurrent(firstArg()) }
         val signedRules = MediaOrganizerRules.parse("""{"schemaVersion":3,"sourceArea":"Library","targetArea":"Media","driveProvider":"quark","extensions":["avi","m2ts","m4v","mkv","mov","mp4","mpeg","mpg","mts","ts","webm","wmv"],"destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},"steps":["verifySourceAndDestination","moveFile","verifyMove","recordPublished"],"markers":{"preserve":"[保全] ","restrict":"[受限] ","inherit":true,"precedence":["restrict","preserve"],"guard":["source","destination"],"rename":"drive.file.rename"},"work":{"actions":["organize","scrape","publish","return"],"identity":["tmdbId","review"],"placement":["reuseDedicated","stageSibling","stageUnderRoot"],"steps":["verifyInventory","collectOwned","renameReviewed","supplyMissing","moveFolder","verifyBoth"],"scrape":["supplyMissing"],"unknown":"retain","overwrite":false,"delete":false}}""", "test")
         every { organizer.work<Any?>(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
             val file = firstArg<ScannedCloudItem>()

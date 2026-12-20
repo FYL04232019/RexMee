@@ -271,6 +271,48 @@ internal class MediaOrganizerProvider(
             } finally { tickets.values.filterNot { it == driver }.forEach { dispatcher.cancel(it) } }
         }
 
+    /** Use only the signed organizer recipe and read-only metadata capability. */
+    fun previewOrganize(ctx: Context, scan: () -> ScannedArea, selected: List<ScannedCloudItem>?,
+                        token: String?, cancelled: () -> Boolean, progress: (String) -> Unit,
+                        filenameAnalysis: (String) -> FilenameAnalysis?): MediaAutoPreview {
+        val ticket = try { dispatcher.begin(publication) } catch (e: Exception) {
+            throw IllegalArgumentException("Media Organizer 不可用，请检查官方目录中的安装、更新及启用状态：" + e.message)
+        }
+        try {
+            val hash = requireNotNull(ticket.packageEvidence)
+            val recipe = try { store.organizePreviewRules(hash) } catch (e: Exception) {
+                throw IllegalArgumentException("Media Organizer 整理预览规则不可用，请从官方目录更新到 1.6.0：" + e.message)
+            }
+            val work = store.publicationRules(hash)
+            require(work.workEnabled) { "Media Organizer 不支持整理" }
+            val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
+                hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
+            try {
+                fun current() = dispatcher.isCurrent(ticket) && dispatcher.isCurrent(list)
+                val search: ((MovieIdentity) -> List<DiscoveryTitle>)? =
+                    if (token.isNullOrBlank()) null else { identity -> MetadataCapabilityHost.searchMovie(identity,token) }
+                check(current() && !cancelled()) { "预览已停止" }
+                val area = scan()
+                val result = recipe.preview(area,selected,work::guardPath,filenameAnalysis,
+                    { file,id ->
+                        require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
+                        identifiedPreview(ctx,area,file,id,token).items.single()
+                    },search,{ cancelled() || !current() },progress)
+                check(current()) { "Media Organizer 或夸克授权已变化，请重新审核" }
+                return dispatcher.complete(ticket,result)
+            } finally { dispatcher.cancel(list) }
+        } finally { dispatcher.cancel(ticket) }
+    }
+
+    fun requirePreviewCurrent(hash: String) {
+        val ticket = dispatcher.begin(publication)
+        try {
+            require(ticket.packageEvidence == hash) { "Media Organizer 已变化，请重新预览" }
+            store.organizePreviewRules(hash)
+            check(dispatcher.isCurrent(ticket)) { "Media Organizer 授权已变化" }
+        } finally { dispatcher.cancel(ticket) }
+    }
+
     fun identifiedMovie(ctx: Context, area: ScannedArea, source: ScannedCloudItem, id: Int, token: String?) =
         withMovieRules { rules, _, _ ->
             require(rules.workEnabled && area.complete && source in area.entries)

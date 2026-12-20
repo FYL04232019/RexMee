@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 280
-        versionName = "0.7.131-m6-182-legacy-organize-cleanup"
+        versionCode = 281
+        versionName = "0.7.132-m6-183-organize-preview"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

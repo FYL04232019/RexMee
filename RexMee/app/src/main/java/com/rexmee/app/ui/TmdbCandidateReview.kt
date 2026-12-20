@@ -13,6 +13,7 @@ import android.widget.Toast
 import com.rexmee.app.core.AutoMovieSearchHints
 import com.rexmee.app.core.DiscoveryTitle
 import com.rexmee.app.core.MediaAutoMovieQuery
+import com.rexmee.app.core.MovieCandidatePolicy
 import com.rexmee.app.core.MovieIdentity
 import com.rexmee.app.core.MovieTitleChoice
 
@@ -30,7 +31,9 @@ internal class TmdbCandidateReview(
     initialCandidates: List<DiscoveryTitle>,
     private val token: String?,
     private val valid: () -> Boolean,
-    private val showSelectedSource: Boolean = true
+    private val showSelectedSource: Boolean = true,
+    private val candidatePolicy: MovieCandidatePolicy = MediaAutoMovieQuery.legacyPolicy,
+    private val requireCurrent: () -> Unit = {}
 ) {
     private fun dp(x: Int) = activity.rexDp(x.toFloat()).toInt()
     private val byId = LinkedHashMap<Int, DiscoveryTitle>()
@@ -82,7 +85,7 @@ internal class TmdbCandidateReview(
 
     init {
         initialCandidates.forEach { byId[it.id] = it }
-        selected = ordered().singleOrNull()
+        selected = candidatePolicy.initial(byId.values,hints)
         expanded = byId.size > 1
         val searchRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -117,10 +120,10 @@ internal class TmdbCandidateReview(
     }
 
     private fun ordered(): List<DiscoveryTitle> =
-        hints?.let { MediaAutoMovieQuery.rank(byId.values, it) } ?: byId.values.take(32)
+        candidatePolicy.ordered(byId.values,hints)
 
     private fun choose(movie: DiscoveryTitle) {
-        if (!valid() || movie.id <= 0 || movie.mediaType != "movie") return
+        if (!valid() || !candidatePolicy.accepts(movie)) return
         selected = movie
         namingChoice = null
         expanded = false
@@ -156,8 +159,8 @@ internal class TmdbCandidateReview(
                         namingChoice = choice
                 },
                 matchingSummary = hints?.let {
-                    "匹配评分：" + MediaAutoMovieQuery.score(current, it) +
-                        (if (MediaAutoMovieQuery.isExact(current, it)) " · 精确匹配" else "")
+                    "匹配评分：" + candidatePolicy.score(current, it) +
+                        (if (candidatePolicy.isExact(current, it)) " · 精确匹配" else "")
                 },
                 showDivider = false)
         }
@@ -170,7 +173,7 @@ internal class TmdbCandidateReview(
         listHost.removeAllViews()
         listHost.visibility = if (expanded) View.VISIBLE else View.GONE
         if (!expanded) return
-        for (movie in alternatives.take(32)) {
+        for (movie in alternatives.take(candidatePolicy.maxCandidates)) {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -186,7 +189,7 @@ internal class TmdbCandidateReview(
             labels.addView(ui.caption(movie.year + " · TMDB #" + movie.id))
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             hints?.let {
-                row.addView(ui.caption("匹配评分：" + MediaAutoMovieQuery.score(movie, it))
+                row.addView(ui.caption("匹配评分：" + candidatePolicy.score(movie, it))
                     .apply { setPadding(dp(6), 0, 0, 0) })
             }
             row.setOnClickListener { choose(movie) }
@@ -196,6 +199,10 @@ internal class TmdbCandidateReview(
 
     private fun search() {
         if (!valid() || searching) return
+        try { requireCurrent() } catch (e: Exception) {
+            Toast.makeText(activity,e.message ?: "Media Organizer 不可用，请重新预览",Toast.LENGTH_LONG).show()
+            return
+        }
         val query = searchInput.text.toString().trim()
         if (query.length !in 2..180) {
             Toast.makeText(activity, "请输入有效片名", Toast.LENGTH_SHORT).show()
@@ -221,11 +228,12 @@ internal class TmdbCandidateReview(
                 searchButton.isEnabled = true
                 searchButton.visibility = View.VISIBLE
                 searchSpinner.visibility = View.GONE
-                for (movie in results) {
-                    if (movie.mediaType == "movie" && movie.id > 0)
-                        byId.putIfAbsent(movie.id, movie)
+                try { requireCurrent() } catch (e: Exception) {
+                    Toast.makeText(activity,e.message ?: "Media Organizer 不可用，请重新预览",Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
                 }
-                if (selected == null) selected = ordered().singleOrNull()
+                candidatePolicy.merge(byId,results)
+                if (selected == null) selected = candidatePolicy.initial(byId.values,hints)
                 expanded = true
                 render()
                 if (results.isEmpty())

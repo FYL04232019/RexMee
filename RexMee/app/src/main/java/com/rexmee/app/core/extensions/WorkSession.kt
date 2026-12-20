@@ -108,13 +108,6 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
 
     private val canonicalFolder = Regex("""^(.+) \(((?:19|20)\d{2})\) \{tmdb-(\d+)\}$""")
 
-    fun sourceIdentity(area: ScannedArea, video: ScannedCloudItem): Int? {
-        val parent = area.entries.singleOrNull { it.folder && it.fid == video.parentFid }
-        val root = video.parentFid == area.rootFid || parent == null ||
-            (parent.parentFid == area.rootFid && parent.name.lowercase() in workCategoryNames)
-        return identity(area,video,parent?.name.orEmpty(),root)
-    }
-
     private fun identity(area: ScannedArea, video: ScannedCloudItem, folderName: String,
                  root: Boolean): Int? {
         require(rules.workEnabled && area.complete && video in area.entries)

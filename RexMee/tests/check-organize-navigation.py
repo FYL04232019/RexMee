@@ -29,7 +29,7 @@ for item in [
     'private fun openOperation(next: Operation)',
     'option("批量整理") { previewAutoMovies() }',
     'reviewFolder(file, WorkTransfer.Action.PUBLISH)', 'care.selectSource(it)',
-    'reviewFolder(single, WorkTransfer.Action.ORGANIZE)', 'reviewFolder(file, WorkTransfer.Action.RETURN)',
+    'previewMovies(selectedTargets, publishing = false)', 'reviewFolder(file, WorkTransfer.Action.RETURN)',
     'maintenance.acceptScan(newResult.media)', 'mediaOrganizer.work(file,action',
     'care.acceptScan(newResult)', 'session.review(file,action,item)',
     'scanner.scanActiveArea()', 'scanner.invalidateSnapshot()',

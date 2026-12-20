@@ -26,7 +26,8 @@ internal data class MediaAutoItem(
 internal data class MediaAutoReview(
     val source: ScannedCloudItem,
     val hints: AutoMovieSearchHints?,
-    val candidates: List<DiscoveryTitle>
+    val candidates: List<DiscoveryTitle>,
+    val candidatePolicy: MovieCandidatePolicy? = null
 )
 internal data class MediaAutoPreview(
     val items: List<MediaAutoItem>,
@@ -34,7 +35,8 @@ internal data class MediaAutoPreview(
     val inspected: Int,
     val truncated: Boolean,
     val reviews: List<MediaAutoReview> = emptyList(),
-    val publication: com.rexmee.app.core.extensions.PublicationReview? = null
+    val publication: com.rexmee.app.core.extensions.PublicationReview? = null,
+    val organizePreviewHash: String? = null
 )
 internal data class MediaAutoOutcome(
     val finished: Int,
@@ -69,7 +71,8 @@ internal object MediaAutoOrganize {
      * not selected. Walk only exact selected FIDs and their verified child chains.
      */
     internal fun selectedVideoFiles(media: ScannedArea,
-                                    selectedResources: List<ScannedCloudItem>?): List<ScannedCloudItem> {
+                                    selectedResources: List<ScannedCloudItem>?,
+                                    video: (String) -> Boolean = MediaDirectoryRules::video): List<ScannedCloudItem> {
         require(media.complete && media.rootFid != null)
         val entries = media.entries
         require(entries.map { it.fid }.distinct().size == entries.size) { "扫描存在重复 FID" }
@@ -104,11 +107,12 @@ internal object MediaAutoOrganize {
             }
             visited.values.toList()
         }
-        return selected.filter { !it.folder && MediaDirectoryRules.video(it.name) }
+        return selected.filter { !it.folder && video(it.name) }
             .sortedBy { it.path.lowercase(Locale.ROOT) }
     }
 
-    fun preview(
+    /** Compatibility path only: existing publication / return review. */
+    fun previewLegacy(
         ctx: Context,
         media: ScannedArea,
         tmdbToken: String?,
@@ -116,12 +120,14 @@ internal object MediaAutoOrganize {
         progress: (String) -> Unit,
         selectedResources: List<ScannedCloudItem>? = null,
         filenameAnalysis: (String) -> FilenameAnalysis? = { null },
-        sourceMovie: (ScannedCloudItem) -> MediaAutoItem? = { null }
+        action: com.rexmee.app.core.extensions.WorkTransfer.Action
     ): MediaAutoPreview {
-        val publishing = media.name == "Library" && selectedResources?.size == 1 &&
-            !selectedResources.single().folder
-        require((media.name == "Media" || publishing) && media.complete && media.rootFid != null &&
-            (selectedResources != null || media.recursive)) {
+        // Both remaining callers are explicit single-file publication/return reviews.
+        val publishing = action == com.rexmee.app.core.extensions.WorkTransfer.Action.PUBLISH
+        require((publishing && media.name == "Library" ||
+            action == com.rexmee.app.core.extensions.WorkTransfer.Action.RETURN && media.name == "Media") &&
+            selectedResources?.singleOrNull()?.folder == false) { "旧识别入口仅用于单项流转审核" }
+        require((media.name == "Media" || publishing) && media.complete && media.rootFid != null) {
             "必须完整读取本次整理范围"
         }
         val all = selectedVideoFiles(media, selectedResources)
@@ -145,14 +151,6 @@ internal object MediaAutoOrganize {
                 LibraryResourcePolicy.inspect(ctx, file) // Read-only review also accepts marked sources.
             } else if (!eligibleFile(file)) {
                 skipped.add(file.path + "：非安全单部电影，需人工处理")
-                continue
-            }
-            val identified = try { sourceMovie(file) } catch (e: Exception) {
-                skipped.add(file.path + "：" + (e.message ?: "作品身份无法确认"))
-                continue
-            }
-            if (identified != null) {
-                choices.add(identified)
                 continue
             }
             try {

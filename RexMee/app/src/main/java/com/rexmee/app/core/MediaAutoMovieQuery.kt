@@ -12,7 +12,22 @@ data class AutoMovieSearchHints(
     val sourceFilename: String
 )
 
-object MediaAutoMovieQuery {
+/** Host evaluator: the caller supplies the complete ranking policy. */
+internal class MovieCandidatePolicy(
+    private val minYear: Int, private val maxYear: Int, private val maxTerms: Int,
+    private val maxTermLength: Int, private val candidateType: String, val maxCandidates: Int,
+    private val titleWeight: Int, private val yearExact: Int, private val yearAdjacent: Int,
+    private val sequelMatch: Int, private val sequelMismatch: Int, private val sequelMissing: Int
+) {
+    fun accepts(movie: DiscoveryTitle) = movie.id > 0 && movie.mediaType == candidateType
+    fun merge(target: MutableMap<Int, DiscoveryTitle>, results: Collection<DiscoveryTitle>) {
+        results.filter(::accepts).forEach { target.putIfAbsent(it.id, it) }
+    }
+    fun ordered(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints?) =
+        if (hints != null) rank(results,hints) else results.take(maxCandidates)
+    fun initial(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints?) =
+        ordered(results,hints).singleOrNull()
+
     private val punctuation = Regex("[^\\p{L}\\p{N}]")
     private val sequel = Regex("(?i)(?:[ ._\\-]+|(?<=[\\p{IsHan}]))(\\d{1,2}|IV|III|II|I)$")
     private fun sequelNumber(value: String): Int? = sequel.find(value.trim())?.groupValues?.get(1)
@@ -50,7 +65,7 @@ object MediaAutoMovieQuery {
     }
 
     fun score(movie: DiscoveryTitle, hints: AutoMovieSearchHints): Int {
-        if (movie.id <= 0 || movie.mediaType != "movie") return 0
+        if (!accepts(movie)) return 0
         val candidates = listOf(movie.title, movie.originalTitle).filter { it.isNotBlank() }
         val queries = hints.queries.filter { it.isNotBlank() }
         val match = queries.maxOfOrNull { query ->
@@ -61,19 +76,19 @@ object MediaAutoMovieQuery {
         val year = movie.year.toIntOrNull()
         val yearPoints = when {
             hints.year == 0 -> 0
-            year == hints.year -> 24
-            year != null && kotlin.math.abs(year - hints.year) == 1 -> 10
+            year == hints.year -> yearExact
+            year != null && kotlin.math.abs(year - hints.year) == 1 -> yearAdjacent
             else -> 0
         }
         val querySequels = queries.mapNotNull(::sequelNumber).toSet()
         val candidateSequels = candidates.mapNotNull(::sequelNumber).toSet()
         val sequelPoints = when {
-            querySequels.isEmpty() && candidateSequels.isEmpty() -> 16
-            querySequels.intersect(candidateSequels).isNotEmpty() -> 16
-            querySequels.isNotEmpty() && candidateSequels.isNotEmpty() -> -32
-            else -> -16
+            querySequels.isEmpty() && candidateSequels.isEmpty() -> sequelMatch
+            querySequels.intersect(candidateSequels).isNotEmpty() -> sequelMatch
+            querySequels.isNotEmpty() && candidateSequels.isNotEmpty() -> sequelMismatch
+            else -> sequelMissing
         }
-        return (match * 60).roundToInt().plus(yearPoints).plus(sequelPoints).coerceIn(0, 100)
+        return (match * titleWeight).roundToInt().plus(yearPoints).plus(sequelPoints).coerceIn(0, 100)
     }
 
     fun isExact(movie: DiscoveryTitle, hints: AutoMovieSearchHints): Boolean =
@@ -85,22 +100,32 @@ object MediaAutoMovieQuery {
             }
 
     fun rank(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints): List<DiscoveryTitle> =
-        results.asSequence().filter { it.mediaType == "movie" && it.id > 0 }
+        results.asSequence().filter { accepts(it) }
             .distinctBy { it.id }
             .sortedWith(compareByDescending<DiscoveryTitle> { score(it, hints) }
                 .thenBy { it.title.lowercase(Locale.ROOT) }.thenBy { it.id })
-            .take(32).toList()
+            .take(maxCandidates).toList()
 
     internal fun fromPlugin(analysis: FilenameAnalysis): AutoMovieSearchHints? {
-        val year = analysis.year?.takeIf { it in 1900..2099 } ?: 0
+        val year = analysis.year?.takeIf { it in minYear..maxYear } ?: 0
         val queries = analysis.searchTitles.asSequence()
-            .filter { it.length in 1..180 && it.any(Char::isLetter) && it.none(Char::isISOControl) }
+            .filter { it.length in 1..maxTermLength && it.any(Char::isLetter) && it.none(Char::isISOControl) }
             .distinctBy { it.lowercase(Locale.ROOT) }
-            .take(4)
+            .take(maxTerms)
             .toList()
         val title = queries.firstOrNull() ?: return null
         return AutoMovieSearchHints(year, title, queries, analysis.originalName)
     }
+
+}
+
+/** Legacy publication and standalone discovery only; organize uses a verified recipe. */
+object MediaAutoMovieQuery {
+    internal val legacyPolicy = MovieCandidatePolicy(1900,2099,4,180,"movie",32,60,24,10,16,-32,-16)
+    fun score(movie: DiscoveryTitle, hints: AutoMovieSearchHints) = legacyPolicy.score(movie,hints)
+    fun isExact(movie: DiscoveryTitle, hints: AutoMovieSearchHints) = legacyPolicy.isExact(movie,hints)
+    fun rank(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints) = legacyPolicy.rank(results,hints)
+    internal fun fromPlugin(analysis: FilenameAnalysis) = legacyPolicy.fromPlugin(analysis)
 
     /** Compatibility for explicit single-file TMDB discovery. */
     fun prioritize(results: Collection<DiscoveryTitle>, year: Int): List<DiscoveryTitle> =

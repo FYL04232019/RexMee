@@ -732,15 +732,14 @@ internal class OrganizeWorkbenchPanel(
     private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null) {
         if (!guardIdle() || atHome || activeArea != "Media") return
         workDirection = null
-        val single = selectedTargets?.singleOrNull()
-        if (single != null && !single.folder) reviewFolder(single, WorkTransfer.Action.ORGANIZE)
-        else previewMovies(selectedTargets, publishing = false)
+        previewMovies(selectedTargets, publishing = false)
     }
 
     private fun previewMovies(selectedTargets: List<ScannedCloudItem>?, publishing: Boolean, cloudId: Int? = null) {
         val area = if (publishing) "Library" else "Media"
         if (!guardIdle() || atHome || activeArea != area) return
         if (publishing && (selected == null || selectedTargets?.singleOrNull() != selected)) return
+        val organizing = !publishing && (workDirection == null || workDirection == WorkTransfer.Action.ORGANIZE)
         // The explicit task owns its scan; ordinary browsing never requires a full inventory.
         val token = try { DiscoverySettingsStore(activity.applicationContext).token() }
             catch (_: Exception) { null }
@@ -760,36 +759,38 @@ internal class OrganizeWorkbenchPanel(
                 }.getOrNull()
             }
             val preview = try {
-                val media = if (selectedTargets == null)
-                    QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA, cookie, agent,
-                        { batchCancel || disposed }, {}, reader = readFolder).media
-                else QuarkDualLibraryScanner.scanPaths(area,
-                    selectedTargets.map { if (it.folder) it.path else MediaDirectoryRules.parentPath(it.path) }.toSet(),
-                    emptySet(), cookie, agent, { batchCancel || disposed }, reader = readFolder,
-                    descend = selectedTargets.filter { it.folder }.map { it.path }.toSet(),
-                    expectedDirectories = selectedTargets.filter { it.folder }.associate { it.path to it.fid })
-                check(media.complete) { media.message }
-                reviewedArea = media
-                if (cloudId != null) mediaOrganizer.identifiedMovie(ctx,media,
-                    requireNotNull(selectedTargets).single(), cloudId, token)
-                else MediaAutoOrganize.preview(ctx, media, token,
-                    { batchCancel || disposed },
-                    { message ->
-                        activity.runOnUiThread {
-                            updateBatchProgress(BatchPhase.PREVIEW, message)
-                        }
-                    },
-                    selectedTargets, ::analyzeFilename) { file ->
-                        // Direct files have already passed WorkSession.review.
-                        if (selectedTargets?.singleOrNull()?.folder == false) null
-                        else {
-                            val id = mediaOrganizer.work(file, WorkTransfer.Action.ORGANIZE, null,
-                                cookie, agent, { batchCancel || disposed }, onCheckConflicts) { session ->
-                                session.sourceIdentity(media, file)
-                            }
-                            id?.let { mediaOrganizer.identifiedMovie(ctx,media,file,it,token).items.single() }
-                        }
+                fun scan(): com.rexmee.app.core.ScannedArea {
+                    val media = if (selectedTargets == null)
+                        QuarkDualLibraryScanner.scanSelected(ScanScope.MEDIA, cookie, agent,
+                            { batchCancel || disposed }, {}, reader = readFolder).media
+                    else QuarkDualLibraryScanner.scanPaths(area,
+                        selectedTargets.map { if (it.folder) it.path else MediaDirectoryRules.parentPath(it.path) }.toSet(),
+                        emptySet(), cookie, agent, { batchCancel || disposed }, reader = readFolder,
+                        descend = selectedTargets.filter { it.folder }.map { it.path }.toSet(),
+                        expectedDirectories = selectedTargets.filter { it.folder }.associate { it.path to it.fid })
+                    check(media.complete) { media.message }
+                    reviewedArea = media
+                    return media
+                }
+                fun progress(message: String) {
+                    activity.runOnUiThread { updateBatchProgress(BatchPhase.PREVIEW, message) }
+                }
+                if (organizing) {
+                    val result = mediaOrganizer.previewOrganize(ctx, ::scan, selectedTargets, token,
+                        { batchCancel || disposed }, ::progress, ::analyzeFilename)
+                    require(result.organizePreviewHash != null && result.reviews.all { it.candidatePolicy != null }) {
+                        "Media Organizer 未返回已验证的整理预览规则"
                     }
+                    result
+                } else {
+                    // Existing publication/return route, never used as organizer fallback.
+                    val media = scan()
+                    if (cloudId != null) mediaOrganizer.identifiedMovie(ctx,media,
+                        requireNotNull(selectedTargets).single(), cloudId, token)
+                    else MediaAutoOrganize.previewLegacy(ctx, media, token,
+                        { batchCancel || disposed }, ::progress, selectedTargets, ::analyzeFilename,
+                        action = if (publishing) WorkTransfer.Action.PUBLISH else requireNotNull(workDirection))
+                }
             } catch (e: Exception) {
                 activity.runOnUiThread {
                     if (!disposed) {
@@ -950,7 +951,10 @@ internal class OrganizeWorkbenchPanel(
             startSource(review.source)
             val picker = TmdbCandidateReview(activity, ui, candidatePosterRows,
                 (if (publishing || !multiple) review.source.name else ""), review.hints, review.candidates, token, valid,
-                showSelectedSource = publishing)
+                showSelectedSource = publishing,
+                candidatePolicy = if (preview.organizePreviewHash != null)
+                    requireNotNull(review.candidatePolicy) else com.rexmee.app.core.MediaAutoMovieQuery.legacyPolicy,
+                requireCurrent = { preview.organizePreviewHash?.let(mediaOrganizer::requirePreviewCurrent) })
             pickers.add(review to picker)
             body.addView(picker.view, LinearLayout.LayoutParams(-1, -2))
             addFilenameSuggestion(review.source, manualSearch = review.hints == null)
@@ -976,6 +980,11 @@ internal class OrganizeWorkbenchPanel(
                     if (!valid()) return@setOnClickListener
                     if (pendingTitles.isNotEmpty() || pickers.any { it.second.namingPending }) {
                         Toast.makeText(activity, "正在读取片名，请稍候", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    try { preview.organizePreviewHash?.let(mediaOrganizer::requirePreviewCurrent) }
+                    catch (e: Exception) {
+                        Toast.makeText(activity, e.message ?: "Media Organizer 不可用，请重新预览", Toast.LENGTH_LONG).show()
                         return@setOnClickListener
                     }
                     val approvedItems = preview.items.map { item ->
@@ -1222,6 +1231,7 @@ internal class OrganizeWorkbenchPanel(
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
             val grouped = try {
+                preview.organizePreviewHash?.let(mediaOrganizer::requirePreviewCurrent)
                 val used = mutableSetOf<String>()
                 preview.items.map { item ->
                     check(!batchCancel && !disposed) { "预览已取消" }
@@ -1286,6 +1296,7 @@ internal class OrganizeWorkbenchPanel(
                 }
             }
             fun planItems(items: List<MediaAutoItem>) = runCatching {
+                preview.organizePreviewHash?.let(mediaOrganizer::requirePreviewCurrent)
                 if (items.isEmpty()) emptyList()
                 else mediaOrganizer.workItems(items,cookie,agent,{ batchCancel || disposed },onCheckConflicts) {
                     it.reviewBatch(items)
@@ -1769,6 +1780,7 @@ internal class OrganizeWorkbenchPanel(
                 { message -> activity.runOnUiThread { updateExecutionMessage(message) } })
             else try {
                 require(approved.map { it.item } == preview.items)
+                mediaOrganizer.requirePreviewCurrent(requireNotNull(preview.organizePreviewHash))
                 mediaOrganizer.workItems(preview.items,cookie,agent,{ batchCancel || disposed },onCheckConflicts) {
                     it.executeBatch(ctx,approved,{ batchCancel || disposed },
                         { event -> activity.runOnUiThread { updateObjectProgress(event) } },
