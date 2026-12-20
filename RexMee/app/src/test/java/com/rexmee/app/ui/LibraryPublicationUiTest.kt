@@ -2134,7 +2134,7 @@ class LibraryPublicationUiTest {
      * All cloud access is the injected metadata-only fake; no real create request. */
     private fun categoryCreation(series: Boolean, mode: String) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val store = com.rexmee.app.storage.ExtensionPackageStore(activity)
+        val store = com.rexmee.app.storage.ExtensionPackageStore(java.io.File(activity.cacheDir, "category-$mode"))
         val name = if (series) "TV Shows" else "Movies"
         files.removeAll { it.parentFid == "media" }
         files.add(QuarkDriveEntry("unrelated","Other",true,null,null,"media"))
@@ -2142,20 +2142,26 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("existing",if (mode == "caseConflict") name.lowercase() else name,
                 mode != "fileConflict",null,null,"media"))
         }
-        val pkg = if (mode == "old") java.io.File("../tests/fixtures/plugins/MediaOrganizer/1.3.0/MediaOrganizer.rxp")
+        val pkg = if (mode == "old") java.io.File("../tests/fixtures/plugins/MediaOrganizer/1.4.0/MediaOrganizer.rxp")
             else java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
         val installed = pkg.inputStream().use { store.install(store.preview(it), approvePublisher=true) }
         store.setEnabled(installed.manifest.id,true)
         val plugin = UnifiedPluginEntry(PluginFamily.EXTENSION,installed.manifest.id,installed.manifest.name,
             installed.manifest.version,mode != "disabled",publisherFingerprint=installed.publisherFingerprint,
             capabilities=installed.manifest.capabilities.map { UnifiedPluginCapability(it.id,it.version) })
-        val drive = UnifiedPluginEntry(PluginFamily.DRIVE,"quark","Quark","1.8.0",mode != "driveDisabled",
-            capabilities=listOf(UnifiedPluginCapability("drive.folder.list"),UnifiedPluginCapability("drive.folder.create")))
+        val driveStore = com.rexmee.app.storage.DrivePluginStore(activity)
+        val driveBytes = java.io.File("../../plugins/drives/Quark.rxp").readBytes()
+        val driveHash = ExtensionPackageInspector.sha256(driveBytes)
+        val driveSpec = driveStore.preview(driveBytes.inputStream(),driveHash).first
+        driveStore.install(driveSpec,driveBytes,driveHash)
+        val drive = UnifiedPluginEntry(PluginFamily.DRIVE,"quark",driveSpec.name,driveSpec.version,mode != "driveDisabled",
+            capabilities=driveSpec.capabilities.map { LegacyPluginCapabilities.drive(it.name) })
         var entries = listOf(plugin,drive).filterNot {
             mode == "absent" && it == plugin || mode == "driveAbsent" && it == drive
         }
-        val dispatch = spyk(HostCapabilityDispatcher({UnifiedPluginRegistry(entries)},
-            { if (it == plugin) installed.packageHash else "c".repeat(64) }))
+        val dispatch = HostCapabilityDispatcher({UnifiedPluginRegistry(entries)},
+            { if (it.family == PluginFamily.EXTENSION) installed.packageHash else driveHash })
+            .let { if (mode in setOf("permission","permissionAfter")) spyk(it) else it }
         if (mode == "permission") every { dispatch.begin(match { it.capability.id == "drive.folder.create" }) } throws
             HostDispatchException(HostDispatchError.PERMISSION_DENIED,"缺少授权")
         var strictIncomplete = false
