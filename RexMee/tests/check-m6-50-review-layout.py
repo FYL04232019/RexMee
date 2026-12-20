@@ -40,7 +40,7 @@ assert "toggleRow.visibility = if (alternatives.isEmpty())" in picker
 assert 'toggle.text = if (expanded)' not in picker
 
 assert "matchingSummary = hints?.let" in picker
-assert '"匹配评分：" + MediaAutoMovieQuery.score(movie, it)' in picker
+assert '"匹配评分：" + candidatePolicy.score(movie, it)' in picker
 assert '"匹配分 "' not in picker
 assert "showScrapeReview(preview.copy(items = approvedItems), token," in panel
 assert 'requestMethod = "POST"' not in poster + picker + panel

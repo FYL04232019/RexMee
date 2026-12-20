@@ -22,7 +22,7 @@ assert "if (!companions.safeForSingleVideoWrite)" not in auto
 assert "MediaCompanionInspector.inspect(media, file)" not in auto
 assert "MovieBindingStore" not in auto
 assert "if (hints == null)" not in auto
-assert "name in" not in auto.split("fun preview(",1)[1]
+assert "name in" not in auto.split("fun previewLegacy(",1)[1]
 assert 'require(policy.has("orderedFields"))' in name
 assert 'preserveTokens' not in name and 'yearToken.find' not in name
 assert 'mapOf("title" to title, "year" to year.toString(), "id" to tmdbId.toString())' in name

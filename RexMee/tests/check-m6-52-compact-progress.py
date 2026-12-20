@@ -63,7 +63,7 @@ assert 'if (hasPending())' not in execution
 assert 'it.executeBatch(ctx,approved,{ batchCancel || disposed },' in execution
 assert 'invalidateAfterCloudAction()' in execution
 assert 'RexMeeAlertBuilder(activity)' in execution
-assert 'MediaAutoOrganize.preview(ctx, media, token,' in preview
+assert 'mediaOrganizer.previewOrganize(ctx, ::scan, selectedTargets, token,' in preview
 assert 'requestMethod = "POST"' not in wb
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)

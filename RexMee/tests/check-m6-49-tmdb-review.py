@@ -17,7 +17,7 @@ for phrase in (
     "fun isExact(movie: DiscoveryTitle, hints: AutoMovieSearchHints)",
     "fun rank(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints)",
     "querySequels.intersect(candidateSequels)",
-    ".take(4)",
+    ".take(maxTerms)",
 ):
     assert phrase in query, phrase
 for phrase in (
@@ -46,8 +46,8 @@ for phrase in (
     '"展开候选，共" + alternatives.size + "部"',
     "fun close() { searchTicket++; rowGeneration++; namingPending = false }",
     "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints?.year ?: 0), apiToken)",
-    "byId.putIfAbsent(movie.id, movie)",
-    "MediaAutoMovieQuery.score(movie, it)",
+    "candidatePolicy.merge(byId,results)",
+    "candidatePolicy.score(movie, it)",
 ):
     assert phrase in picker, phrase
 for phrase in (

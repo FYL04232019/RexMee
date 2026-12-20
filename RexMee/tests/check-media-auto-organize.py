@@ -10,7 +10,7 @@ gradle = (r/"app/build.gradle.kts").read_text()
 for token in [
     'val items: List<MediaAutoItem>',
     'val skipped: List<String>',
-    'fun preview(',
+    'fun previewLegacy(',
     'filenameAnalysis(file.name)?.let(MediaAutoMovieQuery::fromPlugin)',
     'MediaAutoMovieQuery.rank(byId.values, hints)',
     'reviews.add(MediaAutoReview(file, hints,',
@@ -24,7 +24,7 @@ for token in [
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
     'private fun startAutoMovies(preview: MediaAutoPreview, approved: List<WorkApproval>)',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")',
-    'MediaAutoOrganize.preview(',
+    'mediaOrganizer.previewOrganize(',
     'it.executeBatch(ctx,approved,',
     'if (!guardIdle() || atHome || activeArea != "Media") return',
     'batchBusy || scanner.isRunning()',
@@ -61,3 +61,28 @@ assert 'python3 tests/check-media-auto-organize.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'private const val MAX_MOVIES' not in core
 print("PASS M6-34: reviewed movie-only batch preview, explicit approval, per-step GET verification, no direct writes")
+
+# 0.7.132: The actual single/selected tree/whole Media route must require
+# signature-selected rules; legacy identification is exclusively publication/return.
+root = r / "app/src/main/java/com/rexmee/app"
+provider = (root/"core/plugins/MediaOrganizerProvider.kt").read_text()
+recipe = (root/"core/extensions/OrganizePreviewRules.kt").read_text()
+store = (root/"storage/ExtensionPackageStore.kt").read_text()
+preview_ui = wb.split("private fun previewAutoMovies(",1)[1].split("private fun showAutoPosterConfirmation(",1)[0]
+assert 'if (organizing) {' in preview_ui and 'mediaOrganizer.previewOrganize(ctx, ::scan, selectedTargets, token,' in preview_ui
+assert 'result.organizePreviewHash != null' in preview_ui and 'requireNotNull(workDirection)' in preview_ui
+assert 'fun sourceIdentity(' not in session
+assert '旧识别入口仅用于单项流转审核' in core and 'WorkTransfer.Action.RETURN' in core
+preview_provider = provider.split('fun previewOrganize(',1)[1].split('fun requirePreviewCurrent(',1)[0]
+assert preview_provider.index('store.organizePreviewRules(hash)') < preview_provider.index('val area = scan()')
+assert 'drive.folder.list' in preview_provider and 'DRIVE_FOLDER_READ' in preview_provider
+assert 'drive.file.move' not in preview_provider and 'DRIVE_FILE_MOVE' not in preview_provider
+assert 'store.organizePreviewRules(hash)' in provider and 'pkg.packageSha256 == hash' in store
+assert 'separate = true' in store and 'OrganizePreviewRules.OPERATION' in store
+for token in ['selectedVideoFiles(media,selectedResources,::video)', 'val id = identity(media,file)',
+              'ranking.merge(byId,search', 'ranking.ordered(byId.values,hints)',
+              'organizePreviewHash=packageHash', 'val extensions = r.strings("extensions")']:
+    assert token in recipe,token
+assert 'legacyPolicy' not in recipe and 'previewLegacy(' not in recipe and 'requestMethod = "POST"' not in recipe
+assert 'mediaOrganizer.requirePreviewCurrent(requireNotNull(preview.organizePreviewHash))' in execution
+print("PASS 0.7.132: signed organizer preview, scoped read-only scan, no legacy fallback, hash-bound confirmation")

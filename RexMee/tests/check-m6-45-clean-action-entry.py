@@ -31,7 +31,7 @@ assert "returner.canReturn(item)" not in selected and "Operation.RETURN" in sele
 # The old manual UI and obsolete execution path are removed.
 assert "private val maintenance = MediaMaintenancePanel(activity, ui," in wb
 assert 'Operation.RECOVERY && maintenancePending' not in wb
-assert 'reviewFolder(single, WorkTransfer.Action.ORGANIZE)' in wb
+assert 'previewMovies(selectedTargets, publishing = false)' in wb
 assert 'QuarkMediaMaintainer.prepare(' not in manual
 assert 'QuarkMediaMaintainer.executeMovie(' not in manual
 assert 'fun run(' not in auto
