@@ -15,7 +15,8 @@ import com.rexmee.app.storage.ExtensionPackageStore
 internal class MediaOrganizerProvider(
     private val store: ExtensionPackageStore,
     private val dispatcher: HostCapabilityDispatcher,
-    private val readFolder: (String, Int, String?, String?) -> QuarkDrivePage
+    private val readFolder: (String, Int, String?, String?) -> QuarkDrivePage,
+    private val categoryCreate: (String, String, String?, String?) -> Unit = QuarkMovieOrganizer::createOne
 ) {
     private val publication = HostCapabilityRequest(
         capability = UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY),
@@ -31,6 +32,78 @@ internal class MediaOrganizerProvider(
         userInitiated = true,
         timeoutMillis = 600_000L
     )
+
+    private fun <T> categoryScope(cookie: String?, agent: String?, cancelled: () -> Boolean,
+        run: (CategoryCreateRules, QuarkCategoryDrive, List<ScrapeProviderIdentity>, () -> Boolean) -> T): T {
+        val tickets = mutableListOf<HostInvocationTicket>()
+        fun begin(request: HostCapabilityRequest) =
+            dispatcher.begin(request).also { tickets.add(it) }
+        try {
+            val rules = try {
+                val organizer = begin(publication)
+                store.categoryRules(requireNotNull(organizer.packageEvidence))
+            } catch (e: Exception) {
+                throw IllegalArgumentException("Media Organizer 不可用，请检查官方目录中的安装、更新及启用状态：" + e.message)
+            }
+            require(move.providerKey == "drives:" + rules.driveProvider)
+            try {
+                begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
+                    hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
+                begin(move.copy(capability=UnifiedPluginCapability("drive.folder.create"),
+                    hostPermissions=setOf(HostPermission.DRIVE_FOLDER_CREATE)))
+            } catch (e: Exception) {
+                throw IllegalArgumentException("夸克网盘目录能力不可用：" + e.message)
+            }
+            val identities = tickets.map { ScrapeProviderIdentity(it.providerKey,it.capability.id,
+                it.version,it.publisherFingerprint,it.packageEvidence,it.epoch) }
+            fun current() = !cancelled() && tickets.all(dispatcher::isCurrent)
+            val result = run(rules,QuarkCategoryDrive(cookie,agent,readFolder,::current,categoryCreate),
+                identities,::current)
+            return result
+        } finally { tickets.forEach(dispatcher::cancel) }
+    }
+
+    fun previewCategory(type: MediaCollectionType, scannedRoot: String, cookie: String?, agent: String?,
+                        cancelled: () -> Boolean): CategoryApproval =
+        categoryScope(cookie,agent,cancelled) { rules, drive, identities, current ->
+            val epoch = QuarkMoveGate.epoch
+            require(!QuarkMoveGate.active) { "已有网盘操作正在执行" }
+            val inventory = drive.read(rules.area)
+            require(inventory.root.fid == scannedRoot && epoch == QuarkMoveGate.epoch &&
+                !QuarkMoveGate.active && current()) { "Media 根或授权已变化，请重新扫描" }
+            CategoryApproval(rules.plan(type,inventory),identities,epoch)
+        }
+
+    fun executeCategory(approved: CategoryApproval, confirmed: Boolean, cookie: String?, agent: String?,
+                        cancelled: () -> Boolean): MediaMaintainResult {
+        if (!confirmed || cancelled() || approved.plan.action != CategoryAction.CREATE)
+            return MediaMaintainResult(false,"未确认创建或计划无需写入")
+        return try {
+            categoryScope(cookie,agent,cancelled) { rules, drive, identities, current ->
+                require(approved.identities == identities && approved.plan.packageHash == rules.packageHash) {
+                    "插件或授权已变化，请重新审核"
+                }
+                val issue = QuarkLibraryPublisher.reserveMove(approved.writeEpoch,current) {}
+                require(issue == null) { issue?.message.orEmpty() }
+                try {
+                    val fresh = drive.read(rules.area)
+                    require(rules.plan(approved.plan.type,fresh) == approved.plan && current()) {
+                        "确认后 Media 根或目录清单已变化，请重新审核；未写入"
+                    }
+                    // Do not retry, even on timeout or an ambiguous response.
+                    try { drive.create(approved.plan) }
+                    catch (_: Exception) {
+                        return@categoryScope MediaMaintainResult(false,"创建结果未确认，请刷新目录核实；不会自动重试")
+                    }
+                    val verified = runCatching { drive.verify(rules.area,approved.plan) }.getOrDefault(false)
+                    if (verified) MediaMaintainResult(true,"已创建并核实：" + approved.plan.target)
+                    else MediaMaintainResult(false,"创建结果未核实，请刷新目录；不会自动重试")
+                } finally { QuarkLibraryPublisher.releaseMove() }
+            }
+        } catch (error: Exception) {
+            MediaMaintainResult(false,error.message ?: "分类创建插件、授权或扫描不可用")
+        }
+    }
 
     private val scrapeRequest = publication.copy(
         capability = UnifiedPluginCapability(ScrapePlanRules.CAPABILITY))

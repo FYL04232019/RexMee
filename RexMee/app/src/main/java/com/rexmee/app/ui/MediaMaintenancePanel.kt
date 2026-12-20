@@ -14,6 +14,9 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import com.rexmee.app.core.*
 import com.rexmee.app.core.extensions.FilenameAnalysis
+import com.rexmee.app.core.extensions.CategoryApproval
+import com.rexmee.app.core.extensions.CategoryAction
+import com.rexmee.app.core.plugins.MediaOrganizerProvider
 import com.rexmee.app.core.plugins.filenameAnalysisFailure
 import com.rexmee.app.storage.DiscoverySettingsStore
 import com.rexmee.app.storage.MediaMovieMatch
@@ -30,7 +33,8 @@ internal class MediaMaintenancePanel(
     private val onFileSelected: (String) -> Unit = {},
     private val embedded: Boolean = false,
     private val onBusyChanged: (Boolean) -> Unit = {},
-    private val onAnalyzeFilename: (String) -> FilenameAnalysis
+    private val onAnalyzeFilename: (String) -> FilenameAnalysis,
+    private val mediaOrganizer: MediaOrganizerProvider
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
@@ -452,16 +456,10 @@ internal class MediaMaintenancePanel(
         val a = media
         val can = !disposed && !busy && a?.complete == true &&
             a.name == "Media"
-        val movie = a?.let {
-            try { QuarkMediaMaintainer.rootStep(it, MediaCollectionType.MOVIE) }
-            catch (_: Exception) { null }
-        }
-        val shows = a?.let {
-            try { QuarkMediaMaintainer.rootStep(it, MediaCollectionType.SERIES) }
-            catch (_: Exception) { null }
-        }
-        createMovies.isEnabled = can && movie != null
-        createSeries.isEnabled = can && shows != null
+        val rootReady = !disposed && !busy && a?.name == "Media" && a.rootFid != null &&
+            (a.complete || "/Media" in a.browsedPaths)
+        createMovies.isEnabled = rootReady
+        createSeries.isEnabled = rootReady
         val match = confirmed()
         searchMovie.isEnabled = !disposed && !busy && !lookupBusy &&
             selected != null && a?.complete == true
@@ -483,11 +481,9 @@ internal class MediaMaintenancePanel(
         execute.alpha = if (execute.isEnabled) 1f else 0.42f
         createMovies.alpha = if (createMovies.isEnabled) 1f else 0.42f
         createSeries.alpha = if (createSeries.isEnabled) 1f else 0.42f
-        val rootInfo = if (a?.complete == true) {
-            "Movies：" + (if (movie == null) "已存在或需要核实" else "待创建") +
-            " · TV Shows：" + (if (shows == null) "已存在或需要核实" else "待创建")
-        } else "请先完成 Media 只读扫描"
-        summary.text = "行业标准目标：/Media/Movies、/Media/TV Shows\n" + rootInfo
+        summary.text = if (rootReady)
+            "选择要创建的标准分类目录，将先核实网盘清单"
+        else "请先完成 Media 只读扫描"
         val companions = selected?.let { source -> a?.let {
             MediaCompanionInspector.inspect(it, source)
         } }
@@ -515,15 +511,52 @@ internal class MediaMaintenancePanel(
     private fun confirmRoot(type: MediaCollectionType) {
         if (disposed || busy) return
         val a = media ?: return
-        val p = try { QuarkMediaMaintainer.rootStep(a, type) }
-            catch (_: Exception) { null } ?: return
-        RexMeeAlertBuilder(activity)
-            .setTitle("真实创建标准分类目录")
-            .setMessage("目标：" + p.to +
-                "\n\n仅创建这个目录；不会移动、改名或删除旧目录。" +
-                "\n需要真实写入夸克网盘，操作前会重新完整读取 Media。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("确认创建") { _, _ -> startRoot(a, type) }.show()
+        val root = a.rootFid
+        if (root == null || (!a.recursive && "/Media" !in a.listedPaths && "/Media" !in a.browsedPaths)) {
+            showOutcome(MediaMaintainResult(false,"请先完成 Media 根目录清单扫描"))
+            return
+        }
+        val ticket = ++generation
+        setWriteBusy(true)
+        refresh()
+        val account = session()
+        Thread {
+            val result = runCatching {
+                mediaOrganizer.previewCategory(type,root,account.first,account.second) {
+                    disposed || generation != ticket
+                }
+            }
+            activity.runOnUiThread {
+                if (disposed || generation != ticket || activity.isDestroyed || activity.isFinishing)
+                    return@runOnUiThread
+                setWriteBusy(false)
+                refresh()
+                val approved = result.getOrElse {
+                    showOutcome(MediaMaintainResult(false,"无法预览分类创建：" +
+                        (it.message ?: "请在官方目录安装、更新并启用 Media Organizer 和夸克网盘")))
+                    return@runOnUiThread
+                }
+                when (approved.plan.action) {
+                    CategoryAction.EXISTS -> {
+                        writeFeedback.text = approved.plan.target + " 已存在，无需创建"
+                        writeFeedback.visibility = View.VISIBLE
+                        RexMeeAlertBuilder(activity).setTitle("目录已存在").setMessage(writeFeedback.text.toString()).show()
+                    }
+                    CategoryAction.BLOCK -> showOutcome(MediaMaintainResult(false,approved.plan.target + " 存在同名文件或大小写冲突，禁止创建"))
+                    CategoryAction.CREATE -> RexMeeAlertBuilder(activity)
+                        .setTitle("真实创建标准分类目录")
+                        .setMessage("目标：" + approved.plan.target +
+                            "\n\n仅创建这个目录；不会移动、改名或删除旧目录。" +
+                            "\n操作前将重新核实 Media 根和目录清单。")
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("确认创建") { _, _ ->
+                            if (generation == ticket && media === a && session() == account)
+                                startRoot(approved,account)
+                            else showOutcome(MediaMaintainResult(false,"审核后网盘会话或扫描已变化，请重新审核"))
+                        }.show()
+                }
+            }
+        }.start()
     }
 
     /** Readable success/failure feedback at the action, not at a distant panel top. */
@@ -537,7 +570,7 @@ internal class MediaMaintenancePanel(
             .show()
     }
 
-    private fun startRoot(area: ScannedArea, type: MediaCollectionType) {
+    private fun startRoot(approved: CategoryApproval, account: Pair<String?, String?>) {
         if (disposed || busy) return
         onCloudMutation()
         val ticket = ++generation
@@ -546,10 +579,11 @@ internal class MediaMaintenancePanel(
         status.text = "正在真实创建唯一标准分类目录并核实…"
         writeFeedback.text = "正在提交一次分类目录 Create Folder，之后只读核实。"
         writeFeedback.visibility = View.VISIBLE
-        val (cookie, agent) = session()
+        val (cookie, agent) = account
         Thread {
-            val result = QuarkMediaMaintainer.executeRoot(
-                activity.applicationContext, area, type, true, cookie, agent)
+            val result = mediaOrganizer.executeCategory(approved,true,cookie,agent) {
+                disposed || generation != ticket
+            }
             activity.runOnUiThread {
                 if (disposed || generation != ticket ||
                     activity.isDestroyed || activity.isFinishing) return@runOnUiThread

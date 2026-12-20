@@ -418,13 +418,13 @@ object QuarkMediaMaintainer {
         }
     }
 
-    private fun executeStep(ctx: Context, area: ScannedArea, source: ScannedCloudItem?,
+    private fun executeStep(ctx: Context, area: ScannedArea, source: ScannedCloudItem,
                             step: MediaMaintainStep, confirmed: Boolean,
                             cookie: String?, agent: String?,
                             companionOwner: ScannedCloudItem? = null): MediaMaintainResult {
         val readEpoch = QuarkMoveGate.epoch
         if (!confirmed) return MediaMaintainResult(false, "缺少真实文件操作授权")
-        try { LibraryResourcePolicy.guard(ctx, step.from, step.to, source?.path.orEmpty(), companionOwner?.path.orEmpty()) }
+        try { LibraryResourcePolicy.guard(ctx, step.from, step.to, source.path, companionOwner?.path.orEmpty()) }
         catch (e: LibraryCareBlocked) { return MediaMaintainResult(false, e.detail) }
         val r: JSONObject
         val url: String
@@ -433,21 +433,15 @@ object QuarkMediaMaintainer {
             session(cookie, agent)
             val sourceParents = listOfNotNull(source, companionOwner)
                 .map { MediaDirectoryRules.parentPath(it.path) }.toSet()
-            val targetPath = if (source == null) step.to
-                else MediaDirectoryRules.MOVIES + "/" + step.movieFolder
+            val targetPath = MediaDirectoryRules.MOVIES + "/" + step.movieFolder
             val freshArea = mediaArea(sourceParents + "/Media", setOf(targetPath), cookie, agent)
             need(area.rootFid == freshArea.rootFid && area.complete,
                 "Media 根目录已变化，请重新核对")
             // A change in an unrelated directory does not invalidate this operation.
-            // The existing prepare/rootStep/prepareCompanion rules revalidate the
+            // The existing prepare/prepareCompanion rules revalidate the
             // exact selected object, destination IDs, collisions and confirmed step.
             val operation = step.operation ?: throw MediaMaintainBlocked("整理已完成，无需云端写入")
-            val checkStep = if (source == null) {
-                val type = if (step.to == MediaDirectoryRules.MOVIES)
-                    MediaCollectionType.MOVIE else MediaCollectionType.SERIES
-                rootStep(freshArea, type)
-                    ?: throw MediaMaintainBlocked("标准分类目录已经存在")
-            } else if (companionOwner != null) {
+            val checkStep = if (companionOwner != null) {
                 prepareCompanion(ctx, freshArea, companionOwner, source,
                     step.filename, step.title, step.year, requireNotNull(step.approvedNaming))
             } else prepare(ctx, freshArea, source, step.title, step.year,
@@ -463,7 +457,7 @@ object QuarkMediaMaintainer {
                     .put("dir_path", "").put("dir_init_lock", false)
                 url = CREATE
             } else if (operation == "move") {
-                val fileForMove = source ?: throw MediaMaintainBlocked("Move 缺少来源文件")
+                val fileForMove = source
                 val targetId = step.movieFolderId
                     ?: throw MediaMaintainBlocked("Move 目标目录不存在")
                 data = JSONObject().put("action_type", 1)
@@ -473,7 +467,7 @@ object QuarkMediaMaintainer {
                 url = MOVE
             } else {
                 need(operation == "rename", "不允许的文件操作")
-                val fileForRename = source ?: throw MediaMaintainBlocked("Rename 缺少来源文件")
+                val fileForRename = source
                 data = JSONObject().put("fid", fileForRename.fid)
                     .put("file_name", step.filename)
                 url = RENAME
@@ -539,12 +533,4 @@ object QuarkMediaMaintainer {
         return executeStep(ctx, area, source, step, confirmed, cookie, agent)
     }
 
-    fun executeRoot(ctx: Context, area: ScannedArea, type: MediaCollectionType,
-                    confirmed: Boolean, cookie: String?, agent: String?): MediaMaintainResult {
-        val step = try { rootStep(area, type) } catch (e: Exception) {
-            return MediaMaintainResult(false, (e as? MediaMaintainBlocked)?.reason
-                ?: "分类根目录状态异常")
-        } ?: return MediaMaintainResult(false, "标准分类根目录已经存在，无需创建")
-        return executeStep(ctx, area, null, step, confirmed, cookie, agent)
-    }
 }
