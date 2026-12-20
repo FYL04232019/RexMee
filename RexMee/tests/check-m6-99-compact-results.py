@@ -34,7 +34,8 @@ assert "outcome.reportLines.take(80).joinToString" not in ui
 assert "本次已核实的云端写入：" not in ui
 assert 'append("本次涉及 "' not in ui
 assert '"请刷新 Media 查看实际目录。"' not in ui
-assert "QuarkMediaMaintainer.executeMovie(ctx, area, file," in auto
+assert "fun run(" not in auto
+assert "it.executeBatch(ctx,approved," in ui
 assert "QuarkSidecarReplacement.replace(" in scrape
 assert "QuarkScrapeAssetUploader.upload(" in scrape
 assert "val reportLines: List<String> = emptyList()" in auto

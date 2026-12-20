@@ -40,7 +40,9 @@ expected_order = [
 assert [titles.index(marker) for marker in expected_order] == sorted(
     titles.index(marker) for marker in expected_order)
 assert "MovieBindingStore" not in auto and "MovieBindingStore" not in writer
-assert "naming.metadataId != item.tmdbId" in auto
+session=(core/"extensions/WorkSession.kt").read_text()
+transfer=(core/"extensions/WorkTransfer.kt").read_text()
+assert "naming.metadataId == item.tmdbId" in session
 for item in [
     "initialNamingTitle: String? = null",
     "initialNamingLocale: String = \"original\"",
@@ -71,12 +73,6 @@ for item in [
 for item in [
     "val originalTitle: String",
     'val selectedLocale: String = "original"',
-    "item.title",
-    "naming.originalFilename != file.name",
-    "item.candidate.id != item.tmdbId",
-    "naming.metadataId != item.tmdbId",
-    "QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year, naming)",
-    "if (!outcome.verified) return",
 ]:
     assert item in auto,item
 for item in [
@@ -87,9 +83,12 @@ for item in [
     "bound.tmdbId != expectedId || bound.year != expectedYear",
 ]:
     assert item in binding,item
-assert "MediaScrapeNaming.safeTitle(englishTitle)" in writer
-assert "naming.folder == \"$title ($releaseYear) {tmdb-${naming.metadataId}}\"" in writer
-assert "checkStep == step" in writer
+assert "naming.originalFilename == video.name" in session
+assert "it.id == item.tmdbId" in session
+assert "naming.folder ==" in session
+assert "MediaScrapeNaming.requireCurrent(naming)" in session
+assert "check(drive.read() == expected)" in transfer
+assert "check(expected == actual)" in transfer
 for read_only in (titles,rows,sheet,wb,auto,binding):
     assert 'requestMethod = "POST"' not in read_only
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

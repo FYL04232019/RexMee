@@ -22,7 +22,7 @@ assert "if (!companions.safeForSingleVideoWrite)" not in auto
 assert "MediaCompanionInspector.inspect(media, file)" not in auto
 assert "MovieBindingStore" not in auto
 assert "if (hints == null)" not in auto
-assert "name in" not in auto.split("fun preview(",1)[1].split("fun run(",1)[0]
+assert "name in" not in auto.split("fun preview(",1)[1]
 assert 'require(policy.has("orderedFields"))' in name
 assert 'preserveTokens' not in name and 'yearToken.find' not in name
 assert 'mapOf("title" to title, "year" to year.toString(), "id" to tmdbId.toString())' in name
@@ -30,10 +30,13 @@ assert "require(!parts.containsMatchIn" not in name
 assert "require(!editions.containsMatchIn" not in name
 assert "require(ids.all" not in name
 assert "MediaMovieBindingStore" not in work
-assert "need(!conflictAtWork && !newNameConflict" in work
+transfer=read("core/extensions/WorkTransfer.kt")
+session=read("core/extensions/WorkSession.kt")
+assert "require(occupied.put(name.lowercase(), file) == null)" in transfer
 assert "if (hasPending(ctx) || otherPending(ctx))" not in work
-assert "fun executeCompanion(" in work
-assert "fun prepareCompanion(" in work
+assert "fun executeCompanion(" not in work
+assert "fun prepareCompanion(" not in work
+assert "item.companions.none { picked -> picked.source == it.source }" in session
 assert "fun addCompanionChoices" in ui
 assert "showScrapeReview(preview.copy(items = approvedItems), token," in ui
 assert "MetadataCapabilityHost.movieDetail(" in ui

@@ -29,10 +29,7 @@ for phrase in (
     "reviews.add(MediaAutoReview(file, hints,",
     "MediaAutoMovieQuery.rank(byId.values, hints)",
     "return MediaAutoPreview(choices, skipped, limited.size, false, reviews)",
-    "item.candidate.id != item.tmdbId",
     "if (cancelled())",
-    "QuarkMediaMaintainer.executeMovie(ctx, area, file,",
-    "if (!outcome.verified) return",
 ):
     assert phrase in auto, phrase
 assert "exactCandidate(" not in auto
@@ -95,8 +92,11 @@ assert 'scrapeDetails.addView(openChoices)' in final_review
 parameter_table = final_review.split("for ((index, parameter) in name.reviewParameters.withIndex())", 1)[1].split(
     "if (name.reviewNotes.isNotEmpty())", 1)[0]
 assert "LinearLayout.LayoutParams(0, -2," not in parameter_table
-assert "val naming = item.approvedNaming" in auto
-assert "approvedNaming = naming" in auto
+session = (core/"extensions/WorkSession.kt").read_text()
+assert "naming.metadataId == item.tmdbId" in session
+assert "it.id == item.tmdbId" in session
+assert "approvedNaming = naming" in workbench
+assert "it.executeBatch(ctx,approved," in workbench
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'testImplementation("junit:junit:4.13.2")' in gradle

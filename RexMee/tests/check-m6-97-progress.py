@@ -19,9 +19,13 @@ assert "batchSubtitle.text = \"正片已核验，继续处理配套及刮削资�
 assert "batchProgress.setProgress(1000" not in object_ui
 assert "if (!outcome.stopped)" in execution_ui
 assert "batchProgress.setProgress(1000, false)" in execution_ui
-for stage in ("正片核验完成：", "核验配套文件：", "配套文件核验完成：",
-              "开始刮削补全：", "本组刮削处理完成："):
-    assert stage in auto, stage
+session = (core / "extensions/WorkSession.kt").read_text()
+batch = (core / "extensions/WorkBatchTransfer.kt").read_text()
+assert 'progress(MediaAutoObjectProgress(' in session
+assert 'Kind.SUPPLY -> "supply"' in session
+assert 'if (verified) counts[index]++' in session
+assert 'if (result.issue != null || result.uncertain)' in batch
+assert 'completed++' in batch and 'fun run(' not in auto
 for stage in ("读取 TMDB 作品资料：", "核验云端目录：",
               "核验 \" + base + \" 图片：", "同名洗版 \" + base + \"：",
               "下载 \" + target + \"：", "补全 \" + target + \"：",

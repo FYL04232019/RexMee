@@ -8,22 +8,14 @@ writer = (r/"app/src/main/java/com/rexmee/app/core/QuarkMediaMaintainer.kt").rea
 wf = (r.parent/".github/workflows/build.yml").read_text()
 gradle = (r/"app/build.gradle.kts").read_text()
 for token in [
-    'private const val MAX_STEPS_PER_MOVIE = 4',
     'val items: List<MediaAutoItem>',
     'val skipped: List<String>',
-    'fun preview(', 'fun run(',
+    'fun preview(',
     'filenameAnalysis(file.name)?.let(MediaAutoMovieQuery::fromPlugin)',
     'MediaAutoMovieQuery.rank(byId.values, hints)',
     'reviews.add(MediaAutoReview(file, hints,',
     'MediaNaming.episodeIdentity(file.name) == null',
-    'QuarkMediaMaintainer.movieArea(',
-    'file != item.source',
-    'QuarkMediaMaintainer.prepare(ctx, area, file, item.title, item.year, naming)',
-    'QuarkMediaMaintainer.executeMovie(ctx, area, file,',
-    'if (!outcome.verified) return',
     'if (cancelled())',
-    'if (cancelled())',
-    'item.candidate.id != item.tmdbId',
     'MediaAutoOutcome(',
 ]:
     assert token in core, token
@@ -54,7 +46,12 @@ assert 'if (!companions.safeForSingleVideoWrite)' not in core
 assert 'MediaCompanionInspector.inspect(media, file)' not in core
 assert 'requestMethod = "POST"' not in core
 assert '/file/move' not in core and '/file/rename' not in core
-assert 'private fun executeStep(' in writer and 'private fun verify(' in writer
+assert 'fun run(' not in core and 'fun executeStep(' not in writer
+assert 'naming.metadataId == item.tmdbId' in session
+assert 'item.source == video' in session
+assert 'it.id == item.tmdbId' in session
+assert 'if (result.issue != null || result.uncertain)' in batch
+assert 'expected.path(id) == plan.finalPath' in batch
 assert 'if (hasPending(ctx) || otherPending(ctx))' not in writer
 assert 'fun reconcile(' not in writer
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

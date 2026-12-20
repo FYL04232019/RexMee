@@ -60,14 +60,15 @@ for src in (scanner,wb):
     for forbidden in ('requestMethod = "POST"', 'requestMethod = "DELETE"',
                       '/file/move', '/file/delete', '/file/rename'):
         assert forbidden not in src,forbidden
-assert 'fun selectSource(file: ScannedCloudItem)' in maint
-assert 'if (!embedded)' in maint
+assert 'fun selectSource(' not in maint
+assert 'maintenance.view.visibility = if (operation == Operation.ROOTS)' in wb
 assert 'fun canReturn(file: ScannedCloudItem)' in ret
 assert 'fresh.coversOperation(file, candidate)' in ret
 assert 'if (!embedded) view.addView(list)' in ret
 for src in (maint,pub,ret):
     assert 'onCloudMutation()' in src
-assert 'QuarkMediaMaintainer.executeMovie(' in maint
+assert 'mediaOrganizer.executeCategory(' in maint
+assert 'QuarkMediaMaintainer.executeMovie(' not in maint
 assert 'QuarkMovieOrganizer.execute(' in pub
 assert 'mediaOrganizer.execute(' in pub
 # Both single-file publication entries share an immediate plugin prerequisite check.

@@ -692,6 +692,17 @@ class LibraryPublicationUiTest {
     private fun dialog() = ShadowDialog.getLatestDialog()
     private fun contents() = dialog()?.window?.decorView?.tree().orEmpty()
     private fun labels() = contents().filterIsInstance<TextView>().map { it.text.toString() }
+    // Inspect the entire inflated tree, including GONE views, not just the visible screen.
+    private fun assertLegacyOrganizerAbsent(root: View) {
+        val texts = root.tree().filterIsInstance<TextView>().flatMap {
+            listOf(it.text.toString(), it.hint?.toString().orEmpty())
+        }
+        val obsolete = listOf("确认单部电影下一步整理", "确认创建电影作品目录",
+            "确认移动当前视频文件", "确认重命名当前视频文件", "确认当前一步",
+            "选择现有 Media 电影文件", "按文件名／路径筛选 Media 视频",
+            "TMDB · 手动搜索", "手动修正搜索关键词", "查看更多 Media 视频")
+        assertTrue(texts.none { text -> obsolete.any { it == text } })
+    }
     private fun await(predicate: () -> Boolean) {
         repeat(600) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -1414,7 +1425,6 @@ class LibraryPublicationUiTest {
                 null,null,null)
             every { MediaScrapeNaming.propose(secondName,"Interstellar",2014,157336) } returns
                 ScrapeReadyMovieName(secondFolder,secondName,null,157336,secondName,packageHash="fixture")
-            mockkObject(QuarkMediaMaintainer)
         }
         if (mode == "return") {
             for (name in listOf("poster.jpg","fanart.jpg","movie.nfo"))
@@ -1880,6 +1890,7 @@ class LibraryPublicationUiTest {
                 panel.dispose()
                 return
             }
+            assertLegacyOrganizerAbsent(panel.view)
             if (mode in setOf("batch","mixed","mixedExecute","batchTwoReady","titleBatch")) {
                 select(finalName)
                 panel.showMoreActions()
@@ -1965,11 +1976,8 @@ class LibraryPublicationUiTest {
                 assertEquals(View.GONE, sections[0].visibility)
                 assertEquals(View.VISIBLE, sections[1].visibility)
                 assertTrue("2 部电影 · 0 项更新" in labels())
-                // No legacy execution calls are permitted in the unified entry.
-                for (id in listOf("film","film2")) verify(exactly=0) {
-                    QuarkMediaMaintainer.prepare(any(),any(),match { it.fid == id },any(),any(),any())
-                }
-                verify(exactly=0) { QuarkMediaMaintainer.executeMovie(any(),any(),any(),any(),any(),any(),any(),any(),any(),any()) }
+                // The obsolete entry is absent, rather than merely not invoked.
+                assertLegacyOrganizerAbsent(panel.view)
                 assertEquals(before,files.toList())
                 assertTrue(writes.isEmpty())
                 panel.dispose()
@@ -2188,7 +2196,12 @@ class LibraryPublicationUiTest {
         val target = panel.view.tree().filterIsInstance<android.widget.Button>().single {
             it.text.toString() == "创建标准 $name 分类目录"
         }
-        assertTrue(target.isEnabled)
+        val categoryButtons = (target.parent as View).tree().filterIsInstance<android.widget.Button>()
+        assertEquals(setOf("创建标准 Movies 分类目录","创建标准 TV Shows 分类目录"),
+            categoryButtons.map { it.text.toString() }.toSet())
+        assertEquals(2, categoryButtons.size)
+        assertTrue(categoryButtons.all { it.isEnabled })
+        assertLegacyOrganizerAbsent(panel.view)
         if (mode == "incomplete") strictIncomplete = true
         if (mode == "rootBefore") {
             files.removeAll { it.fid == "media" }
@@ -2380,7 +2393,7 @@ class LibraryPublicationUiTest {
         }
         if (mode == "conflict") files.add(QuarkDriveEntry("occupied",asura,true,null,null,"movies"))
         mockkObject(LibraryResourcePolicy,MetadataCapabilityHost,QuarkDriveBrowser,QuarkFileMove,
-            QuarkScrapeAssetUploader,MediaScrapeNaming,QuarkSidecarReplacement,QuarkMediaMaintainer)
+            QuarkScrapeAssetUploader,MediaScrapeNaming,QuarkSidecarReplacement)
         mockkObject(QuarkMovieOrganizer,recordPrivateCalls=true)
         mockkConstructor(DiscoverySettingsStore::class)
         every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
@@ -2463,6 +2476,7 @@ class LibraryPublicationUiTest {
         }
         if (inMovies) (control("Movies").parent as View).performClick()
         (control(sourceDir).parent as View).performClick()
+        assertLegacyOrganizerAbsent(panel.view)
         if (sameSource) {
             control(asuraName).performClick()
             control("$interstellar.mkv").performClick()
@@ -2611,7 +2625,7 @@ class LibraryPublicationUiTest {
                     assertTrue(writes.none { it == "move:original:movies" })
                 }
             }
-            verify(exactly=0) { QuarkMediaMaintainer.prepare(any(),any(),any(),any(),any(),any()) }
+            assertLegacyOrganizerAbsent(panel.view)
         }
         assertEquals(0,contentAttempts.get())
         panel.dispose()

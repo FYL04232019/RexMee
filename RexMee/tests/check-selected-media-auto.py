@@ -35,11 +35,11 @@ for token in [
     'selectedResources.map { it.fid }.distinct().size ==',
     'if (item.folder)', 'MediaDirectoryRules.parentPath(child.path) == item.path',
     'visited.putIfAbsent(item.fid, item)', 'selectedVideoFiles(media, selectedResources)',
-    'QuarkMediaMaintainer.executeMovie(ctx, area, file,',
-    'if (!outcome.verified) return',
 ]:
     assert token in auto,token
 assert 'private const val MAX_MOVIES' not in auto
+assert 'fun run(' not in auto
+assert 'require(approved.map { it.item } == preview.items)' in wb
 assert 'option("标准目录管理")' not in wb
 assert 'requestMethod = "POST"' not in auto+wb+scanner
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

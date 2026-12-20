@@ -9,7 +9,6 @@ expected = {
     "ui/DiscoveryPanel.kt": ["MetadataCapabilityHost.discover("],
     "ui/TmdbSettingsDialog.kt": ["MetadataCapabilityHost.discover("],
     "ui/LibraryMovieMatchPanel.kt": ["MetadataCapabilityHost.searchMovie("],
-    "ui/MediaMaintenancePanel.kt": ["MetadataCapabilityHost.searchMovie("],
     "ui/TmdbCandidateReview.kt": ["MetadataCapabilityHost.searchMovie("],
     "core/MediaAutoOrganize.kt": ["MetadataCapabilityHost.searchMovie("],
     "ui/MovieCandidatePosterRows.kt": ["MetadataCapabilityHost.movieTitles("],

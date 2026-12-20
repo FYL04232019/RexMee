@@ -1,93 +1,37 @@
 package com.rexmee.app.ui
 
-import com.rexmee.app.core.MetadataCapabilityHost
-
 import android.app.Activity
-import android.app.AlertDialog
-import android.widget.ScrollView
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
-import android.widget.EditText
 import android.widget.LinearLayout
 import com.rexmee.app.core.*
-import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.core.extensions.CategoryApproval
 import com.rexmee.app.core.extensions.CategoryAction
 import com.rexmee.app.core.plugins.MediaOrganizerProvider
-import com.rexmee.app.core.plugins.filenameAnalysisFailure
-import com.rexmee.app.storage.DiscoverySettingsStore
-import com.rexmee.app.storage.MediaMovieMatch
 
-/**
- * M6-25: select and explicitly authorize ONE Media write at a time.
- * Can only receive a fresh complete Media scan. Does not batch or auto-continue.
- */
+/** Manual standard category creation only; the signed Organizer owns the plan. */
 internal class MediaMaintenancePanel(
     private val activity: Activity,
     private val ui: HubWidgets,
-    private val colors: RexMeeColors,
     private val onCloudMutation: () -> Unit = {},
-    private val onFileSelected: (String) -> Unit = {},
-    private val embedded: Boolean = false,
     private val onBusyChanged: (Boolean) -> Unit = {},
-    private val onAnalyzeFilename: (String) -> FilenameAnalysis,
     private val mediaOrganizer: MediaOrganizerProvider
 ) {
     @Volatile private var disposed = false
     @Volatile private var generation = 0
     private var busy = false
-    private var lookupBusy = false
     private fun setWriteBusy(value: Boolean) {
         busy = value
-        onBusyChanged(busy || lookupBusy)
+        onBusyChanged(busy)
     }
-    private var manualMode = false
-    private val posterRows = MovieCandidatePosterRows(activity, ui)
-    private val discoverySettings = DiscoverySettingsStore(activity.applicationContext)
-    private var reviewed: Pair<ScannedCloudItem, MediaMovieMatch>? = null
     private var media: ScannedArea? = null
-    private var selected: ScannedCloudItem? = null
-    private var files = emptyList<ScannedCloudItem>()
-    private var shown = 0
-    private val pageSize = 24
     val view = ui.panel()
     private val status = ui.caption("").apply { visibility = View.GONE }
     private val summary = ui.caption("")
-    private val selection = ui.caption("未选择")
-    private val planText = ui.caption("")
     private val writeFeedback = ui.caption("").apply { visibility = View.GONE }
-    private val identityText = ui.caption("未确认 TMDB")
-    private val searchMovie = ui.action("TMDB · 手动搜索") { searchIdentity() }
-    private val manualToggle = ui.action("手动修正搜索关键词") {
-        manualMode = !manualMode
-        renderSearchMode()
-    }
-    private val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val rootControls = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-    }
-    private val selectedDetails = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        visibility = View.GONE
-    }
-    private val filter = EditText(activity).apply {
-        hint = "按文件名／路径筛选 Media 视频"
-        textSize = 13f
-        isSingleLine = true
-    }
-    private val englishName = EditText(activity).apply {
-        hint = "TMDB 搜索关键词（允许中文／英文）"
-        textSize = 14f
-        isSingleLine = true
-    }
-    private val year = EditText(activity).apply {
-        hint = "TMDB 搜索年份（4 位）"
-        textSize = 14f
-        isSingleLine = true
-        inputType = android.text.InputType.TYPE_CLASS_NUMBER
     }
     private val createMovies = ui.action("创建标准 Movies 分类目录") {
         confirmRoot(MediaCollectionType.MOVIE)
@@ -95,22 +39,10 @@ internal class MediaMaintenancePanel(
     private val createSeries = ui.action("创建标准 TV Shows 分类目录") {
         confirmRoot(MediaCollectionType.SERIES)
     }
-    private val execute = ui.action("确认单部电影下一步整理", true) { confirmMovie() }
-    private val more = ui.action("查看更多 Media 视频") { addFiles() }
     private fun dp(x: Int) = activity.rexDp(x.toFloat()).toInt()
 
-    private fun listen(field: EditText, callback: () -> Unit) {
-        field.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                callback()
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-    }
-
     init {
-        view.addView(ui.subheading("Media · 实际标准化整理"))
+        view.addView(ui.subheading("创建标准分类目录"))
         view.addView(summary)
         view.addView(rootControls)
         rootControls.addView(createMovies, LinearLayout.LayoutParams(-1, dp(48)).apply {
@@ -120,31 +52,7 @@ internal class MediaMaintenancePanel(
             topMargin = dp(6)
         })
         view.addView(status.apply { setPadding(0, dp(12), 0, dp(8)) })
-        if (!embedded) {
-            view.addView(ui.subheading("选择现有 Media 电影文件"))
-            view.addView(filter, LinearLayout.LayoutParams(-1, dp(48)))
-            view.addView(list)
-            view.addView(more, LinearLayout.LayoutParams(-1, dp(44)))
-        }
-        more.visibility = View.GONE
-        view.addView(selectedDetails)
-        selectedDetails.addView(selection.apply { setPadding(0, dp(12), 0, dp(8)) })
-        selectedDetails.addView(manualToggle, LinearLayout.LayoutParams(-1, dp(44)))
-        selectedDetails.addView(englishName, LinearLayout.LayoutParams(-1, dp(48)))
-        selectedDetails.addView(year, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            topMargin = dp(8)
-        })
-        selectedDetails.addView(searchMovie, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            topMargin = dp(8)
-        })
-        selectedDetails.addView(identityText.apply { setPadding(0, dp(8), 0, dp(8)) })
-        selectedDetails.addView(planText.apply { setPadding(0, dp(12), 0, dp(10)) })
         view.addView(writeFeedback.apply { setPadding(0, dp(8), 0, dp(10)) })
-        view.addView(execute, LinearLayout.LayoutParams(-1, dp(48)))
-        listen(filter) { updateCandidates() }
-        listen(englishName) { refresh() }
-        listen(year) { refresh() }
-        renderSearchMode()
         refresh()
     }
 
@@ -152,352 +60,31 @@ internal class MediaMaintenancePanel(
         generation++
         disposed = true
         onBusyChanged(false)
-        posterRows.dispose()
     }
-    fun isRunning() = busy || lookupBusy
-
-    /** One workbench file is the only entrypoint; no second Media picker. */
-    fun selectSource(file: ScannedCloudItem) {
-        if (media?.complete != true || !MediaDirectoryRules.video(file.name)) return
-        val verified = media?.entries?.singleOrNull {
-            !it.folder && it.fid == file.fid && it.path == file.path &&
-                it.name == file.name && it.size == file.size
-        } ?: return
-        selectFile(verified)
-    }
-
-    /** Restore selection only when present in an accepted complete Media scan. */
-    fun restoreSelection(fid: String) {
-        if (media?.complete != true) return
-        val file = media?.entries?.singleOrNull {
-            it.fid == fid && !it.folder && MediaDirectoryRules.video(it.name)
-        } ?: return
-        if (!disposed && !busy) selectFile(file)
-    }
-
-    private fun renderSearchMode() {
-        englishName.visibility = if (manualMode) View.VISIBLE else View.GONE
-        year.visibility = if (manualMode) View.VISIBLE else View.GONE
-        searchMovie.visibility = if (manualMode) View.VISIBLE else View.GONE
-        manualToggle.visibility = if (selected != null) View.VISIBLE else View.GONE
-        refresh()
-    }
+    fun isRunning() = busy
 
     fun acceptScan(area: ScannedArea) {
         if (disposed || busy) return
         media = area
-        selected = null
-        generation++ // invalidate a pending TMDB search for an earlier cloud snapshot
-        lookupBusy = false
+        generation++ // invalidate any pending category confirmation for an earlier snapshot
         onBusyChanged(false)
         status.text = if (area.complete && area.name == "Media") "" else "扫描未完成"
         status.visibility = if (area.complete && area.name == "Media")
             View.GONE else View.VISIBLE
-        englishName.setText("")
-        year.setText("")
-        manualMode = false
-        updateCandidates()
-        renderSearchMode()
-    }
-
-    private fun updateCandidates() {
-        val area = media
-        val query = filter.text.toString().trim()
-        files = if (area?.complete != true) emptyList() else area.entries
-            .filter { !it.folder && MediaDirectoryRules.video(it.name) &&
-                (query.isEmpty() || it.path.contains(query, ignoreCase = true)) }
-            .sortedBy { it.path.lowercase(java.util.Locale.ROOT) }
-        shown = 0
-        list.removeAllViews()
-        addFiles()
-    }
-
-    private fun addFiles() {
-        if (disposed) return
-        val end = minOf(shown + pageSize, files.size)
-        for (i in shown until end) {
-            val file = files[i]
-            val button = ui.action("选择：" + file.name) { selectFile(file) }
-            list.addView(button, LinearLayout.LayoutParams(-1, dp(44)).apply {
-                bottomMargin = dp(5)
-            })
-        }
-        shown = end
-        more.visibility = if (shown < files.size) View.VISIBLE else View.GONE
-    }
-
-    private fun selectFile(file: ScannedCloudItem) {
-        if (disposed || busy || media?.entries?.contains(file) != true) return
-        val ticket = ++generation
-        lookupBusy = false
-        onBusyChanged(false)
-        selected = file
-        onFileSelected(file.fid)
-        englishName.setText("")
-        year.setText("")
-        selection.text = "当前选择：" + file.path + "\nFID：" + file.fid
-        reviewed = null
-        manualMode = true
-        renderSearchMode()
-        status.visibility = View.VISIBLE
-        status.text = "Media Intelligence · 分析中"
-        lookupBusy = true
-        onBusyChanged(true)
         refresh()
-        Thread {
-            val result = runCatching { onAnalyzeFilename(file.name) }
-            val hints = result.getOrNull()?.let(MediaAutoMovieQuery::fromPlugin)
-            activity.runOnUiThread {
-                if (!selectionValid(file, ticket)) return@runOnUiThread
-                lookupBusy = false
-                onBusyChanged(false)
-                englishName.setText(hints?.primaryTitle.orEmpty())
-                year.setText(hints?.year?.takeIf { it > 0 }?.toString().orEmpty())
-                when {
-                    hints == null -> status.text = result.exceptionOrNull()?.let(::filenameAnalysisFailure)
-                        ?: "Media Intelligence 未识别出片名，请手动搜索 TMDB"
-                    !discoverySettings.configured() ->
-                        status.text = "已识别片名和年份，请到设置 → TMDB 配置 Token"
-                    else -> {
-                        manualMode = false
-                        renderSearchMode()
-                        searchQueries(file, hints.queries, hints.year, true)
-                    }
-                }
-                refresh()
-            }
-        }.start()
-    }
-
-    private fun confirmed(): MediaMovieMatch? =
-        reviewed?.takeIf { it.first == selected }?.second
-
-    private fun identityTitle(match: MediaMovieMatch): String =
-        MediaScrapeNaming.safeTitle(match.originalTitle.ifBlank { match.title })
-
-    private fun proposalError(): String? {
-        val area = media ?: return null
-        val file = selected ?: return null
-        val match = confirmed() ?: return "请先通过 TMDB 搜索并人工确认电影 ID"
-        return try {
-            QuarkMediaMaintainer.prepare(activity.applicationContext, area, file,
-                identityTitle(match), match.year, MediaScrapeNaming.propose(file.name, identityTitle(match), match.year, match.tmdbId))
-            null
-        } catch (e: MediaMaintainBlocked) { e.reason }
-        catch (e: IllegalArgumentException) { e.message ?: "命名验证失败" }
-        catch (_: Exception) { "请重新核实作品身份、文件版本和目标路径" }
-    }
-
-    private fun proposal(): MediaMaintainStep? {
-        val area = media ?: return null
-        val file = selected ?: return null
-        val match = confirmed() ?: return null
-        return try {
-            QuarkMediaMaintainer.prepare(activity.applicationContext, area, file,
-                identityTitle(match), match.year, MediaScrapeNaming.propose(file.name, identityTitle(match), match.year, match.tmdbId))
-        } catch (_: Exception) { null }
-    }
-
-    private fun searchIdentity() {
-        val file = selected ?: return
-        if (disposed || busy || lookupBusy) return
-        val term = englishName.text.toString().trim()
-        val requestedYear = year.text.toString().toIntOrNull()
-        if (term.isBlank() || term.length > 180 ||
-            requestedYear == null || requestedYear !in 1900..2099) {
-            status.text = "请修正 TMDB 搜索关键词和四位年份"
-            status.visibility = View.VISIBLE
-            manualMode = true
-            renderSearchMode()
-            return
-        }
-        searchQueries(file, listOf(term), requestedYear, false)
-    }
-
-    /** Auto lookup is a GET-only discovery action, not an automatic identity binding. */
-    private fun searchQueries(file: ScannedCloudItem, queries: List<String>,
-                              yearHint: Int, automatic: Boolean) {
-        if (disposed || busy || lookupBusy || selected != file ||
-            queries.isEmpty() || (yearHint !in 1900..2099 && !(automatic && yearHint == 0))) return
-        if (!discoverySettings.configured()) {
-            status.text = "未配置 TMDB Token，请先到设置 → TMDB"
-            status.visibility = View.VISIBLE
-            manualMode = true
-            renderSearchMode()
-            return
-        }
-        val token = try { discoverySettings.token() } catch (_: Exception) {
-            status.text = "TMDB Token 无法读取，请检查设置"
-            status.visibility = View.VISIBLE
-            manualMode = true
-            renderSearchMode()
-            return
-        }
-        val ticket = ++generation
-        lookupBusy = true
-        onBusyChanged(true)
-        status.text = ""
-        status.visibility = View.GONE
-        refresh()
-        Thread {
-            val byId = LinkedHashMap<Int, DiscoveryTitle>()
-            var failure: DiscoveryFailure? = null
-            for (query in queries.distinct().take(3)) {
-                if (disposed || generation != ticket) break
-                try {
-                    val results = MetadataCapabilityHost.searchMovie(MovieIdentity(query, yearHint), token)
-                    for (movie in results) {
-                        if (movie.id > 0 && movie.mediaType == "movie")
-                            byId.putIfAbsent(movie.id, movie)
-                    }
-                    // If the query itself produces a strong title+year match,
-                    // stop instead of sending redundant alias searches.
-                    if (results.any { movie ->
-                        movie.year == yearHint.toString() &&
-                            (movie.title.equals(query, ignoreCase = true) ||
-                                movie.originalTitle.equals(query, ignoreCase = true))
-                    }) break
-                } catch (e: DiscoveryException) {
-                    failure = e.type
-                    if (failure == DiscoveryFailure.AUTH ||
-                        failure == DiscoveryFailure.RATE_LIMIT) break
-                } catch (_: Exception) {
-                    failure = DiscoveryFailure.NETWORK
-                }
-            }
-            val ranked = MediaAutoMovieQuery.prioritize(byId.values, yearHint)
-            activity.runOnUiThread {
-                if (!selectionValid(file, ticket)) return@runOnUiThread
-                lookupBusy = false
-                onBusyChanged(false)
-                refresh()
-                if (ranked.isEmpty()) {
-                    status.visibility = View.VISIBLE
-                    status.text = when (failure) {
-                        DiscoveryFailure.AUTH -> "TMDB Token 无效或未授权，请到设置中检查"
-                        DiscoveryFailure.RATE_LIMIT -> "TMDB 请求受限，请稍后手动搜索"
-                        DiscoveryFailure.UNEXPECTED -> "TMDB 结果无法识别，可手动修正关键词"
-                        DiscoveryFailure.NETWORK -> "TMDB 网络连接失败，可手动重试"
-                        else -> "没有找到可靠候选，请手动修改关键词"
-                    }
-                    manualMode = true
-                    renderSearchMode()
-                } else {
-                    status.text = ""
-                    status.visibility = View.GONE
-                    showCandidates(file, ticket, yearHint, ranked, automatic)
-                }
-            }
-        }.start()
-    }
-
-    private fun selectionValid(file: ScannedCloudItem, ticket: Int): Boolean =
-        !disposed && generation == ticket && selected == file &&
-            media?.entries?.contains(file) == true &&
-            !activity.isFinishing && !activity.isDestroyed
-
-    /** Shared poster rows also appear in Media batch identity confirmation. */
-    private fun showCandidates(file: ScannedCloudItem, ticket: Int, yearHint: Int,
-                               candidates: List<DiscoveryTitle>, automatic: Boolean) {
-        if (!selectionValid(file, ticket)) return
-        val vertical = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(6), dp(12), dp(8))
-        }
-        val scroll = ScrollView(activity).apply { addView(vertical) }
-        val dialog = RexMeeAlertBuilder(activity)
-            .setTitle(if (automatic) "TMDB 候选" else "TMDB 搜索候选")
-            .setView(scroll)
-            .setNegativeButton("取消", null)
-            .setNeutralButton("修改搜索") { _, _ ->
-                if (selectionValid(file, ticket)) {
-                    manualMode = true
-                    renderSearchMode()
-                }
-            }.create()
-        for (movie in candidates.take(12)) {
-            posterRows.addRow(vertical, movie, yearHint,
-                valid = { selectionValid(file, ticket) },
-                onClick = {
-                    dialog.dismiss()
-                    confirmCandidate(file, ticket, yearHint, movie)
-                })
-        }
-        dialog.show()
-    }
-
-    private fun confirmCandidate(file: ScannedCloudItem, ticket: Int, hintYear: Int,
-                                 movie: DiscoveryTitle) {
-        if (!selectionValid(file, ticket)) return
-        RexMeeAlertBuilder(activity)
-            .setTitle("人工确认 TMDB #" + movie.id)
-            .setMessage("云端文件：" + file.path +
-                "\n电影：" + movie.title + " (" + movie.year + ")" +
-                "\n原名：" + movie.originalTitle +
-                (if (hintYear > 0 && movie.year != hintYear.toString())
-                    "\n警告：年份不一致" else "") +
-                "\n\n仅确认本次作品，不会执行 Create Folder、Move 或 Rename。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("确认作品") { _, _ ->
-                if (!selectionValid(file, ticket) || busy) return@setPositiveButton
-                status.text = try {
-                    reviewed = file to MediaMovieMatch(movie.id, movie.title, movie.originalTitle,
-                        movie.year.toInt(), movie.originalTitle.ifBlank { movie.title }, "original")
-                    "已确认 TMDB #" + movie.id + "，已生成整理目标预览"
-                } catch (_: Exception) { "无法确认作品身份，云端未修改" }
-                refresh()
-            }.show()
     }
 
     private fun refresh() {
-        selectedDetails.visibility = if (selected != null) View.VISIBLE else View.GONE
-        rootControls.visibility = if (selected == null) View.VISIBLE else View.GONE
-        execute.visibility = if (selected != null) View.VISIBLE else View.GONE
         val a = media
-        val can = !disposed && !busy && a?.complete == true &&
-            a.name == "Media"
         val rootReady = !disposed && !busy && a?.name == "Media" && a.rootFid != null &&
             (a.complete || "/Media" in a.browsedPaths)
         createMovies.isEnabled = rootReady
         createSeries.isEnabled = rootReady
-        val match = confirmed()
-        searchMovie.isEnabled = !disposed && !busy && !lookupBusy &&
-            selected != null && a?.complete == true
-        manualToggle.isEnabled = !disposed && !busy && !lookupBusy && selected != null
-        identityText.text = if (match == null)
-            "未确认 TMDB ID；片名／年份只用于搜索，不是云端修改授权。"
-        else "已确认 TMDB #" + match.tmdbId + " · " + match.title +
-            " (" + match.year + ")，原名：" + match.originalTitle
-        val p = proposal()
-        execute.text = when {
-            p?.operation == "mkdir_root" -> "确认创建 Movies 分类目录"
-            p?.operation == "mkdir_work" -> "确认创建电影作品目录"
-            p?.operation == "move" -> "确认移动当前视频文件"
-            p?.operation == "rename" -> "确认重命名当前视频文件"
-            else -> "确认单部电影下一步整理"
-        }
-        execute.isEnabled = !disposed && !busy &&
-                can && !lookupBusy && match != null && p?.operation != null
-        execute.alpha = if (execute.isEnabled) 1f else 0.42f
         createMovies.alpha = if (createMovies.isEnabled) 1f else 0.42f
         createSeries.alpha = if (createSeries.isEnabled) 1f else 0.42f
         summary.text = if (rootReady)
             "选择要创建的标准分类目录，将先核实网盘清单"
         else "请先完成 Media 只读扫描"
-        val companions = selected?.let { source -> a?.let {
-            MediaCompanionInspector.inspect(it, source)
-        } }
-        planText.text = if (p == null) {
-            "尚无有效整理计划：" + (proposalError()
-                ?: "请选择一部 Media 电影，并明确填写英文片名和年份。")
-        } else "当前步骤：" + (p.operation ?: "无需修改") +
-            "\n来源：" + p.from + "\n目标：" + p.to +
-            "\nTMDB #" + (match?.tmdbId ?: 0) + " · " + p.summary +
-            "\n每次只执行当前一步，完成后必须重新扫描。"
-        if (companions != null && companions.paths.isNotEmpty())
-            planText.text = planText.text.toString() +
-                "\n配套文件：" + companions.paths.take(6).joinToString("\n") +
-                (if (companions.paths.size > 6) "\n（其余略）" else "")
     }
 
     private fun session(): Pair<String?, String?> {
@@ -589,81 +176,11 @@ internal class MediaMaintenancePanel(
                     activity.isDestroyed || activity.isFinishing) return@runOnUiThread
                 setWriteBusy(false)
                 media = null
-                selected = null
                 status.text = result.message
-                updateCandidates()
                 refresh()
                 showOutcome(result)
             }
         }.start()
     }
 
-    private fun confirmMovie() {
-        if (disposed || busy) return
-        val area = media
-        val file = selected
-        val match = confirmed()
-        val p = proposal()
-        if (area == null || !area.complete || file == null ||
-            match == null || p?.operation == null || lookupBusy) {
-            val reason = proposalError() ?: "Media 扫描、候选结果或操作状态已变化"
-            writeFeedback.text = "暂不能执行：" + reason + "；请重新扫描并选择资源"
-            writeFeedback.visibility = View.VISIBLE
-            refresh()
-            return
-        }
-        val title = identityTitle(match)
-        val releaseYear = match.year
-        val actionExplanation = when (p.operation) {
-            "mkdir_root" -> "仅创建 Movies 分类目录；不移动、不更名原视频。"
-            "mkdir_work" -> "仅创建该电影的标准作品文件夹；原视频和旧目录完全不动。"
-            "move" -> "仅移动这一份原视频文件，不移动旧文件夹、不复制。"
-            "rename" -> "仅重命名已移动的视频文件，不更改其他配套文件。"
-            else -> "当前动作不明确，禁止继续。"
-        }
-        RexMeeAlertBuilder(activity)
-            .setTitle("确认 Media 单步：" + p.operation)
-            .setMessage("已人工确认 TMDB #" + match.tmdbId +
-                "：\n片名 " + title + " (" + releaseYear + ")" +
-                "\n来源：" + p.from + "\n目标：" + p.to +
-                "\n本次操作：" + p.operation +
-                "\n\n" + actionExplanation +
-                "\n操作后需 GET 核实才能继续下一步，缓存的播放器链接可能需刷新。" +
-                "\n禁止批量、复制、覆盖、删除和未确认的自动继续。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("确认当前一步") { _, _ ->
-                startMovie(area, file, title, releaseYear, p)
-            }.show()
-    }
-
-    private fun startMovie(area: ScannedArea, file: ScannedCloudItem,
-                           title: String, releaseYear: Int, approvedStep: MediaMaintainStep) {
-        if (disposed || busy) return
-        onCloudMutation()
-        val ticket = ++generation
-        setWriteBusy(true)
-        refresh()
-        status.text = "正在真实整理，提交单次写入并重新验证 FID…"
-        writeFeedback.text = "单步真实整理正在核实中；请勿重复点击。"
-        writeFeedback.visibility = View.VISIBLE
-        val (cookie, agent) = session()
-        Thread {
-            val result = QuarkMediaMaintainer.executeMovie(activity.applicationContext,
-                area, file, title, releaseYear, true, cookie, agent,
-                requireNotNull(approvedStep.approvedNaming), approvedStep)
-            activity.runOnUiThread {
-                if (disposed || generation != ticket ||
-                    activity.isDestroyed || activity.isFinishing) return@runOnUiThread
-                setWriteBusy(false)
-                media = null
-                selected = null
-                englishName.setText("")
-                year.setText("")
-                status.text = result.message
-                updateCandidates()
-                refresh()
-                showOutcome(result)
-            }
-        }.start()
-    }
 }
