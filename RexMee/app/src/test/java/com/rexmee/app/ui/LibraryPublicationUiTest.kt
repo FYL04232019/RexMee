@@ -1146,6 +1146,7 @@ class LibraryPublicationUiTest {
     @Test fun publishReReviewCallbackUsesSameSignedRecognition() = transferRecognitionEntry(true,"reReview")
     @Test fun publishReReviewCallbackRejectsOldRecipe() = transferRecognitionEntry(true,"transferOldReReview")
     @Test fun knownIdDoesNotNeedNewRecognitionRecipe() = transferRecognitionEntry(true,"known")
+    @Test fun returnKnownIdDoesNotNeedNewRecognitionRecipe() = transferRecognitionEntry(false,"known")
 
     /** Selected action -> WorkSession -> recognition -> candidate dialog/target review.
      * The obsolete publication outcome's re-review callback directly invokes previewMovies;
@@ -1200,7 +1201,8 @@ class LibraryPublicationUiTest {
         every { MetadataCapabilityHost.movieImages(any(),any()) } returns TmdbArtworkGallery(emptyList(),emptyList())
         every { MetadataCapabilityHost.movieDetail(any(),any()) } returns TmdbMovieMetadata(
             movie.id,"Arrival","Arrival","",2016,"",8.0,116,"",
-            emptyList(),emptyList(),emptyList(),null,null,null)
+            emptyList(),emptyList(),emptyList(),null,"https://fixture.invalid/front.jpg",
+            "https://fixture.invalid/back.jpg")
         every { MediaScrapeNaming.propose(name,"Arrival",2016,movie.id) } returns
             ScrapeReadyMovieName(folder,finalName,null,movie.id,name,packageHash="fixture")
         every { MediaScrapeNaming.requireCurrent(any()) } just Runs
@@ -1217,7 +1219,7 @@ class LibraryPublicationUiTest {
         panel.selectedActions().single { it.label == (if (publishing) "上架" else "下架") }.run()
         val next = if (publishing) "查看上架预览" else "下一步"
         if (mode in setOf("absent","disabled","transferOld","transferOldReReview")) {
-            await { "预览失败" in labels() || "流程已停止" in labels() }
+            await { "预览失败" in labels() || "流程已停止" in labels() || "暂时无法上架" in labels() }
             if (mode == "transferOldReReview") {
                 val previous = dialog()
                 previous.dismiss()

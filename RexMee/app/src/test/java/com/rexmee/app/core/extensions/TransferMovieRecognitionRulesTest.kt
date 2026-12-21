@@ -89,6 +89,39 @@ class TransferMovieRecognitionRulesTest {
         assertEquals(MovieIdentity("abcdef",2016),manual.query("abcdef",review.hints))
     }
 
+    @Test fun officialCatalogUpdates160InPlaceAndEnablesSignedRecipe() {
+        val dir = java.nio.file.Files.createTempDirectory("transfer-recognition-update").toFile()
+        try {
+            val store = com.rexmee.app.storage.ExtensionPackageStore(dir)
+            val origin = com.rexmee.app.storage.ExtensionInstallOrigin.OFFICIAL_CATALOG
+            val old = File("../tests/fixtures/plugins/MediaOrganizer/1.6.0/MediaOrganizer.rxp")
+                .inputStream().use { store.install(store.preview(it,origin),approvePublisher=true) }
+            store.setEnabled(old.manifest.id,true)
+            assertThrows(IllegalArgumentException::class.java) {
+                store.transferRecognitionRules(old.packageHash)
+            }
+            val catalog = com.rexmee.app.core.plugins.TrustedPluginCatalog.parse(
+                File("../../plugins/catalog-v1.json").readBytes())
+            val entry = requireNotNull(catalog.find(com.rexmee.app.core.plugins.PluginFamily.EXTENSION,
+                old.manifest.id))
+            val proposal = com.rexmee.app.core.plugins.TrustedCatalogInstaller(catalog).verifyAndPreview(
+                entry,File("../../plugins/metadata/MediaOrganizer.rxp").readBytes()) {
+                com.rexmee.app.storage.UnifiedInstallPreview.Extension(store.preview(it,origin))
+            }
+            val installed = store.install(
+                (proposal.preview as com.rexmee.app.storage.UnifiedInstallPreview.Extension).preview,
+                approvePublisher=false)
+            assertEquals(old.manifest.id,installed.manifest.id)
+            assertEquals(old.publisherFingerprint,installed.publisherFingerprint)
+            assertEquals("1.7.0",installed.manifest.version)
+            assertTrue(installed.enabled)
+            assertEquals(installed.packageHash,store.transferRecognitionRules(installed.packageHash).packageHash)
+            assertThrows(IllegalArgumentException::class.java) {
+                store.transferRecognitionRules(old.packageHash)
+            }
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun incompleteWrongAreaOrRemovedFileIsRejectedBeforeLookup() {
         val (json,hash) = signedRecipe()
         val rules = TransferMovieRecognitionRules.parse(json,hash)
