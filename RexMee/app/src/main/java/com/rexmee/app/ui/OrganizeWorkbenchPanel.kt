@@ -1233,6 +1233,8 @@ internal class OrganizeWorkbenchPanel(
                                  mediaSnapshot: com.rexmee.app.core.ScannedArea,
                                  companionSelections: Map<String, Set<String>>) {
         if (!guardIdle() || preview.items.isEmpty()) return
+        val returning = mediaSnapshot.name == "Media" && workDirection == WorkTransfer.Action.RETURN
+        if (returning && (preview.items.size != 1 || preview.items.single().source != selected)) return
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.PREVIEW)
@@ -1273,12 +1275,14 @@ internal class OrganizeWorkbenchPanel(
                 }
                 return@Thread
             }
-            val targetPaths = grouped.map { item ->
+            val targetPaths = if (returning) emptySet() else grouped.map { item ->
                 MediaDirectoryRules.MOVIES + "/" + requireNotNull(item.approvedNaming).folder
             }.toSet()
-            val targetInventory = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media"),
+            // RETURN has its own signed work plan and conflict check. Do not scan
+            // or check the ordinary organize destination as a transfer target.
+            val targetInventory = if (returning) null else QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media"),
                 targetPaths, cookie, agent, { batchCancel || disposed }, reader = readFolder)
-            val targetsBySource = grouped.associate { item ->
+            val targetsBySource = if (returning) emptyMap() else grouped.associate { item ->
                 val name = requireNotNull(item.approvedNaming)
                 val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
                 item.source.fid to (listOf(OrganizeConflictTarget(
@@ -1287,14 +1291,17 @@ internal class OrganizeWorkbenchPanel(
                 })
             }
             fun checkConflicts(items: List<MediaAutoItem>) = runCatching {
-                val targets = items.flatMap { targetsBySource.getValue(it.source.fid) }
-                if (targets.isEmpty()) emptyMap()
-                else onCheckConflicts(targets, targetInventory)?.let { targets.zip(it).toMap() }
+                if (returning) emptyMap()
+                else {
+                    val targets = items.flatMap { targetsBySource.getValue(it.source.fid) }
+                    if (targets.isEmpty()) emptyMap()
+                    else onCheckConflicts(targets, requireNotNull(targetInventory))?.let { targets.zip(it).toMap() }
+                }
             }
             val initialConflicts = checkConflicts(grouped)
             val publishing = mediaSnapshot.name == "Library"
             val publication = if (publishing) runCatching {
-                mediaOrganizer.reviewMovie(grouped.single(), mediaSnapshot, targetInventory)
+                mediaOrganizer.reviewMovie(grouped.single(), mediaSnapshot, requireNotNull(targetInventory))
             } else null
             val enriched = grouped.map { item ->
                 if (batchCancel || disposed || token.isNullOrBlank()) item
@@ -1307,12 +1314,19 @@ internal class OrganizeWorkbenchPanel(
             fun planItems(items: List<MediaAutoItem>) = runCatching {
                 requireRecognitionCurrent(preview)
                 if (items.isEmpty()) emptyList()
-                else mediaOrganizer.workItems(items,cookie,agent,{ batchCancel || disposed },onCheckConflicts) {
+                else if (returning) {
+                    val item = items.single()
+                    mediaOrganizer.work(item.source, WorkTransfer.Action.RETURN, requireNotNull(item.approvedNaming).folder,
+                        cookie, agent, { batchCancel || disposed }, onCheckConflicts) {
+                        listOf(requireNotNull(it.review(item.source, WorkTransfer.Action.RETURN, item)))
+                    }
+                } else mediaOrganizer.workItems(items,cookie,agent,{ batchCancel || disposed },onCheckConflicts) {
                     it.reviewBatch(items)
                 }
             }
-            val organizing = !publishing && (workDirection == null || workDirection == WorkTransfer.Action.ORGANIZE)
-            val initialPlans = if (organizing) planItems(enriched) else null
+            val organizing = !publishing && !returning && (workDirection == null || workDirection == WorkTransfer.Action.ORGANIZE)
+            val plannedReview = organizing || returning
+            val initialPlans = if (plannedReview) planItems(enriched) else null
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 batchBusy = false
@@ -1327,19 +1341,20 @@ internal class OrganizeWorkbenchPanel(
                 preview.reviews.filter { review -> grouped.none { it.source == review.source } }.forEach {
                     body.addView(ui.caption("未确认，保持原样：" + it.source.name))
                 }
-                val snapshot = targetInventory.takeIf { it.complete }
+                val snapshot = targetInventory?.takeIf { it.complete }
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
                 val loadingArtworks = mutableSetOf<String>()
                 var reviewOpen = true
-                fun LinearLayout.addNamingField(label: String, value: String, primary: Boolean = false) {
+                fun LinearLayout.addNamingField(label: String, value: String, primary: Boolean = false): TextView {
                     addView(ui.text(label, 13f, bold = primary, secondary = !primary).apply {
                         includeFontPadding = false
                         if (primary) setTextColor(colors.accent)
                         setPadding(0, dp(3), 0, dp(3))
                     })
-                    addView(ui.text(value, if (primary) 17f else 14f, bold = primary).apply {
+                    return ui.text(value, if (primary) 17f else 14f, bold = primary).apply {
                         includeFontPadding = false
-                    })
+                        this@addNamingField.addView(this)
+                    }
                 }
                 val skippedIds = mutableSetOf<String>()
                 fun includedItems() = enriched.filterNot { it.source.fid in skippedIds }
@@ -1351,6 +1366,7 @@ internal class OrganizeWorkbenchPanel(
                 }
                 var plans = initialPlans
                 val planLabels = mutableMapOf<String,TextView>()
+                val returnTargets = mutableMapOf<String,Pair<TextView,TextView>>()
 
                 val reviewStatus = ui.caption("").apply { visibility = View.GONE }
                 body.addView(reviewStatus)
@@ -1388,19 +1404,21 @@ internal class OrganizeWorkbenchPanel(
                         checkingConflicts -> lines.add("正在重新检查目标…")
                         conflictResults.isFailure -> lines.add("Organize Conflict Check 未能完成检查。")
                     }
-                    if (organizing && plans?.isFailure == true)
-                        lines.add(plans?.exceptionOrNull()?.message ?: "实际整理计划无法核实")
+                    if (plannedReview && plans?.isFailure == true)
+                        lines.add(plans?.exceptionOrNull()?.message ?: "实际执行计划无法核实")
                     if (publicationError != null || conflictResults.isFailure || plans?.isFailure == true)
                         reviewStatus.flowBlock(FlowTone.WARNING, colors)
                     reviewStatus.text = lines.joinToString("\n")
                     reviewStatus.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
                     confirmButton?.apply {
                         isEnabled = publicationError == null && (!requireRetention || retained) &&
-                            !checkingConflicts && skippedIds.size < enriched.size &&
-                            (!organizing || plans?.getOrNull()?.let { current ->
+                            !checkingConflicts && (!returning || loadingArtworks.isEmpty()) && skippedIds.size < enriched.size &&
+                            (!plannedReview || plans?.getOrNull()?.let { current ->
                                 current.map { it.item } == selectedItems() && current.all { ap ->
                                     val naming = requireNotNull(ap.item?.approvedNaming)
-                                    ap.plan.finalPath == MediaDirectoryRules.MOVIES + "/" + naming.folder &&
+                                    val destination = if (returning) "/Library" else MediaDirectoryRules.MOVIES
+                                    ap.action == (if (returning) WorkTransfer.Action.RETURN else WorkTransfer.Action.ORGANIZE) &&
+                                        ap.plan.finalPath == destination + "/" + naming.folder &&
                                         ap.plan.review.names[ap.source.fid] == naming.filename
                                 }
                             } == true)
@@ -1410,11 +1428,16 @@ internal class OrganizeWorkbenchPanel(
                         val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }
                         label.text = plan?.describe().orEmpty()
                     }
+                    for ((id,labels) in returnTargets) {
+                        val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }
+                        labels.first.text = plan?.plan?.finalPath ?: "未核实"
+                        labels.second.text = plan?.plan?.review?.names?.get(id) ?: "未核实"
+                    }
                     itemUpdates.forEach { it() }
                 }
                 var revision = 0
                 fun refreshPlans() {
-                    if (!reviewOpen || !organizing) return
+                    if (!reviewOpen || !plannedReview) return
                     val request = ++revision
                     val remaining = selectedItems()
                     checkingConflicts = true
@@ -1456,18 +1479,20 @@ internal class OrganizeWorkbenchPanel(
                     val name = requireNotNull(item.approvedNaming)
                     MediaScrapeNaming.requireCurrent(name)
                     val planned = plans?.getOrNull()?.singleOrNull { it.source.fid == sourceId }
-                    val folder = planned?.plan?.finalPath ?: MediaDirectoryRules.MOVIES + "/" + name.folder
-                    val finalName = planned?.plan?.review?.names?.getValue(sourceId) ?: name.filename
+                    val folder = planned?.plan?.finalPath ?: if (returning) "未核实" else MediaDirectoryRules.MOVIES + "/" + name.folder
+                    val finalName = planned?.plan?.review?.names?.getValue(sourceId) ?: if (returning) "未核实" else name.filename
                     val firstRow = body.childCount
                     val result = LinearLayout(activity).apply {
                         orientation = LinearLayout.VERTICAL
                         background = roundedFill(activity, colors.subtle, 14f)
                         setPadding(dp(14), dp(8), dp(14), dp(10))
-                        if (!publishing) {
-                            addNamingField("目标目录", folder)
+                        val targetLabel = if (!publishing) {
+                            val label = addNamingField("目标目录", folder)
                             addView(ui.gap(4))
-                        }
-                        addNamingField("最终文件名", finalName, primary = true)
+                            label
+                        } else null
+                        val fileLabel = addNamingField("最终文件名", finalName, primary = true)
+                        if (returning) returnTargets[sourceId] = requireNotNull(targetLabel) to fileLabel
                         addView(ui.gap(4))
                         if (publishing) {
                             if (blocked == null) addNamingField("目标目录", folder)
@@ -1476,7 +1501,7 @@ internal class OrganizeWorkbenchPanel(
                         if (publishing && blocked == null) addView(ui.collapsible("完整上架路径",
                             ui.caption("$folder/${name.filename}"), compact = true))
                     }
-                    if (organizing) {
+                    if (plannedReview) {
                         val planLabel = ui.caption("")
                         planLabels[sourceId] = planLabel
                         result.addView(ui.collapsible("查看执行计划",planLabel,compact=true))
@@ -1536,10 +1561,10 @@ internal class OrganizeWorkbenchPanel(
                                 it.source.name + " → " + it.targetName
                             }))
                     }
-                    val known = snapshot?.entries?.filter {
+                    val known = if (returning) planned?.plan?.review?.names?.values.orEmpty().toList()
+                    else snapshot?.entries?.filter {
                         !it.folder && MediaDirectoryRules.parentPath(it.path) == folder
-                    }?.map { it.name }.orEmpty() +
-                        item.companions.map { it.targetName }
+                    }?.map { it.name }.orEmpty() + item.companions.map { it.targetName }
                     val hasPoster = assets?.names("poster")?.isNotEmpty() ?: known.any { it.startsWith("poster.", true) }
                     val hasFanart = assets?.names("fanart")?.isNotEmpty() ?: known.any { it.startsWith("fanart.", true) }
                     val hasNfo = known.any { it.equals("movie.nfo", true) }
@@ -1568,7 +1593,7 @@ internal class OrganizeWorkbenchPanel(
                         })
                     } else if (publishing) {
                         body.addView(ui.caption("未能核实目标资料，无法上架。"))
-                    } else if (snapshot == null) body.addView(ui.caption("目标资料将在执行时重新读取；当前未核实。"))
+                    } else if (!returning && snapshot == null) body.addView(ui.caption("目标资料将在执行时重新读取；当前未核实。"))
                     else scrapeDetails.addView(ui.caption(
                         "封面：" + (if (hasPoster) "保留已有" else if (item.scrape?.posterUrl != null)
                             "从 TMDB 补全" else "无可用来源") +
@@ -1579,7 +1604,8 @@ internal class OrganizeWorkbenchPanel(
                             else if (item.scrape != null) "生成 movie.nfo"
                             else "未获取 TMDB 详情，待补全")))
                     if (!publishing && item.scrape == null)
-                        body.addView(ui.caption("TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
+                        body.addView(ui.caption(if (returning) "TMDB 详情读取失败或未配置；必要资料缺失时不能下架。"
+                            else "TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
                     if (!publishing) scrapeDetails.addView(ui.caption("字幕、外挂音轨、截图仅处理已有资源，不伪造缺失文件。"))
                     // Load image candidates only when this movie's picker is opened.
                     // A collapsed picker has no effect on the verified M6-95 flow.
@@ -1603,6 +1629,7 @@ internal class OrganizeWorkbenchPanel(
                             openChoices.text = if (host.visibility == View.VISIBLE)
                                 "收起图片候选" else openChoicesLabel
                         } else if (loadingArtworks.add(item.source.fid)) {
+                            if (returning) refreshReview()
                             openChoices.text = "正在读取 TMDB 图片候选…"
                             Thread {
                                 val gallery = try {
@@ -1617,7 +1644,7 @@ internal class OrganizeWorkbenchPanel(
                                     val picker = TmdbArtworkPicker(activity, ui, gallery,
                                         item.selectedLocale,
                                         item.scrape?.originalLanguage.orEmpty(),
-                                        hasPoster, hasFanart, missingOnly = publishing,
+                                        hasPoster, hasFanart, missingOnly = publishing || returning,
                                         onSelectionChanged = { refreshPlans() })
                                     artworkPickers[item.source.fid] = picker
                                     refreshPlans()
@@ -1650,7 +1677,7 @@ internal class OrganizeWorkbenchPanel(
                         val results = conflictResults.getOrNull().takeUnless { checkingConflicts || skipped }
                         val notices = mutableListOf<String>()
                         var hasConflict = false
-                        if (results != null) {
+                        if (!returning && results != null) {
                             for (target in targetsBySource.getValue(sourceId)) {
                                 when (results.getValue(target)) {
                                     OrganizeConflictStatus.BATCH_CONFLICT -> {
@@ -1669,11 +1696,11 @@ internal class OrganizeWorkbenchPanel(
                         }
                         conflictNotice.text = notices.joinToString("\n")
                         conflictNotice.visibility = if (notices.isEmpty()) View.GONE else View.VISIBLE
-                        skip.visibility = if (!publishing && (hasConflict || plans?.isFailure == true) && !skipped) View.VISIBLE else View.GONE
+                        skip.visibility = if (!publishing && !returning && (hasConflict || plans?.isFailure == true) && !skipped) View.VISIBLE else View.GONE
                     }
                 }
                 val tone = if (publicationError == null) FlowTone.PREVIEW else FlowTone.WARNING
-                val title = flowHeading(activity, if (publishing) "上架预览" else "整理与刮削审核", tone)
+                val title = flowHeading(activity, if (publishing) "上架预览" else if (returning) "下架审核" else "整理与刮削审核", tone)
                 val scroll = ScrollView(activity).apply {
                     isFillViewport = false
                     isVerticalScrollBarEnabled = false
@@ -1688,13 +1715,18 @@ internal class OrganizeWorkbenchPanel(
                             val review = publication?.getOrThrow()?.copy(keepExisting = retained)
                             check(publicationError == null && (!requireRetention || retained))
                             val items = selectedItems()
-                            val approved = if (!organizing) emptyList() else requireNotNull(plans).getOrThrow()
-                            check(!organizing || approved.map { it.item } == items)
-                            startAutoMovies(preview.copy(items = items, publication = review), approved)
+                            val approved = if (!plannedReview) emptyList() else requireNotNull(plans).getOrThrow()
+                            check(!plannedReview || approved.map { it.item } == items)
+                            if (returning) {
+                                val frozen = approved.single()
+                                check(frozen.action == WorkTransfer.Action.RETURN && frozen.source == selected)
+                                workDirection = null
+                                reviewFolder(frozen.source, frozen.action, frozen.item, frozen, preview.transferRecognitionHash)
+                            } else startAutoMovies(preview.copy(items = items, publication = review), approved)
                         } catch (e: Exception) {
                             android.util.Log.e("RexMeeOrganize",
                                 "M6-87 confirmed review action failed", e)
-                            RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("整理未执行")
+                            RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle(if (returning) "下架未执行" else "整理未执行")
                                 .setMessage("确认后发生本机异常；请核实当前云端状态。" +
                                     "\n错误：" + e.javaClass.simpleName + " · " +
                                     (e.message ?: "未知 UI 异常"))
@@ -1753,13 +1785,11 @@ internal class OrganizeWorkbenchPanel(
     }
 
     private fun startAutoMovies(preview: MediaAutoPreview, approved: List<WorkApproval>) {
+        check(workDirection != WorkTransfer.Action.RETURN) { "下架必须执行已审核的下架计划" }
         val single = preview.items.singleOrNull()
-        if (single != null && (preview.publication != null ||
-                workDirection != null && workDirection != WorkTransfer.Action.ORGANIZE)) {
-            val direction = if (preview.publication != null) WorkTransfer.Action.PUBLISH
-                else workDirection ?: WorkTransfer.Action.ORGANIZE
+        if (single != null && preview.publication != null) {
             workDirection = null
-            reviewFolder(single.source, direction, single, recognitionHash = preview.transferRecognitionHash)
+            reviewFolder(single.source, WorkTransfer.Action.PUBLISH, single, recognitionHash = preview.transferRecognitionHash)
             return
         }
         workDirection = null
@@ -1907,7 +1937,9 @@ internal class OrganizeWorkbenchPanel(
                 val done = outcome
                 when {
                     result.isFailure -> {
-                        val reason = result.exceptionOrNull()?.message ?: "未核实，请重新预览"
+                        val failure = result.exceptionOrNull()?.message ?: "未核实，请重新预览"
+                        val reason = if (action == WorkTransfer.Action.RETURN && approved != null)
+                            failure + "。请重新审核下架目标。" else failure
                         val conflict = listOf("冲突", "占用", "重名").any { it in reason }
                         RexMeeAlertBuilder(activity, if (conflict) FlowTone.WARNING else FlowTone.ERROR)
                             .setTitle(if (conflict) "发现冲突" else "流程已停止")
