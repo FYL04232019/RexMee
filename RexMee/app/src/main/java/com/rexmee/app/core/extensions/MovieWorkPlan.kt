@@ -47,7 +47,7 @@ internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: Scan
     val selected = approvedCompanions?.associateBy { it.source.fid }
     if (selected != null) {
         require(selected.size == approvedCompanions.size)
-        val candidates = MediaSidecarPlanner.candidates(area,video).associateBy { it.source.fid }
+        val candidates = MediaSidecarPlanner.candidates(area,video,workId.takeIf { action == Action.PUBLISH }).associateBy { it.source.fid }
         for ((fid, companion) in selected) {
             val candidate = requireNotNull(candidates[fid]) { "配套文件已变化" }
             require(candidate.selectable && candidate.source == companion.source &&

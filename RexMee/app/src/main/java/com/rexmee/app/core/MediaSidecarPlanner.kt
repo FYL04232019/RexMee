@@ -24,15 +24,17 @@ internal object MediaSidecarPlanner {
     private fun stem(value: String) = value.substringBeforeLast('.', value).lowercase(Locale.ROOT)
     private fun ext(value: String) = value.substringAfterLast('.', "").lowercase(Locale.ROOT)
 
-    fun candidates(media: ScannedArea, video: ScannedCloudItem): List<MediaSidecarCandidate> {
-        if (!media.complete || media.name != "Media" ||
+    fun candidates(media: ScannedArea, video: ScannedCloudItem, publishingId: Int? = null): List<MediaSidecarCandidate> {
+        if (!media.complete || (media.name != "Media" && !(media.name == "Library" && publishingId != null)) ||
             media.entries.count { it == video } != 1 || !MediaDirectoryRules.video(video.name))
             return emptyList()
         val siblings = media.entries.filter {
             !it.folder && it.area == video.area && it.parentFid == video.parentFid && it.fid != video.fid
         }
         val shared = siblings.any { MediaDirectoryRules.video(it.name) && stem(it.name) == stem(video.name) }
-        val dedicated = MovieOwnership.mediaFolder(media,video) != null
+        val dedicated = if (media.name == "Library")
+            MovieOwnership.libraryDedicated(media,video,requireNotNull(publishingId))
+        else MovieOwnership.mediaFolder(media,video) != null
         val nfo = MovieOwnership.ownedNfo(video,siblings,dedicated,shared)
         val artwork = siblings.filter { MovieOwnership.artwork.matches(it.name) }
             .groupBy { stem(it.name) }
