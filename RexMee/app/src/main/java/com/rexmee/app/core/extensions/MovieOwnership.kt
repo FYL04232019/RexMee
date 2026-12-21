@@ -47,6 +47,18 @@ internal object MovieOwnership {
         return parent.name.takeIf { dedicated(video,it,unique) }
     }
 
+    /** Library companion candidates use the same dedicated-folder evidence as the
+     * signed movie work plan, after the user has selected the movie identity. */
+    fun libraryDedicated(area: ScannedArea, video: ScannedCloudItem, workId: Int): Boolean {
+        if (!area.complete || area.name != "Library" || video.area != area.name ||
+            video.parentFid == area.rootFid || video !in area.entries) return false
+        val parent = area.entries.singleOrNull { it.folder && it.fid == video.parentFid } ?: return false
+        if (parent.parentFid == area.rootFid && parent.name.lowercase() in workCategoryNames) return false
+        val unique = area.entries.count { it.parentFid == video.parentFid && !it.folder &&
+            MediaDirectoryRules.video(it.name) } == 1
+        return dedicated(video,parent.name,unique) || (unique && ids(parent.name) == setOf(workId))
+    }
+
     fun existingTitle(area: ScannedArea, video: ScannedCloudItem, id: Int, year: Int): String? {
         val folder = mediaFolder(area,video) ?: return null
         val (title, date, number) = canonical.matchEntire(folder)?.destructured ?: return null

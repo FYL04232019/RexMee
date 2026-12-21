@@ -26,8 +26,8 @@ internal class TmdbArtworkPicker(
     private val gallery: TmdbArtworkGallery?,
     initialLocale: String,
     private val originalLanguage: String,
-    private val existingPoster: Boolean,
-    private val existingBackdrop: Boolean,
+    private var existingPoster: Boolean,
+    private var existingBackdrop: Boolean,
     private val missingOnly: Boolean = false,
     private val onSelectionChanged: () -> Unit = {}
 ) {
@@ -51,6 +51,16 @@ internal class TmdbArtworkPicker(
     fun setLocale(key: String) {
         if (closed) return
         locale = key
+        render()
+    }
+
+    // Publication may change its reviewed source companions before confirmation.
+    fun updateExisting(poster: Boolean, backdrop: Boolean) {
+        if (closed || (poster == existingPoster && backdrop == existingBackdrop)) return
+        existingPoster = poster
+        existingBackdrop = backdrop
+        if (missingOnly && poster) posterPath = null
+        if (missingOnly && backdrop) backdropPath = null
         render()
     }
 

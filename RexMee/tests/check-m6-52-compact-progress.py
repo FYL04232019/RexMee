@@ -65,7 +65,9 @@ assert execution.index('hideBatchProgress()') < execution.index('OrganizeResultS
 assert 'if (hasPending())' not in execution
 assert 'it.executeBatch(ctx,approved,{ batchCancel || disposed },' in execution
 assert 'invalidateAfterCloudAction()' in execution
-assert 'RexMeeAlertBuilder(activity)' in execution
+assert 'OrganizeResultSheet.show(activity, outcome, preview.items.size)' in execution
+assert 'RexMeeAlertBuilder(activity, if (conflict) FlowTone.WARNING else FlowTone.ERROR)' in wb
+assert 'if (reReview) setNegativeButton("取消",null)' in wb
 assert 'mediaOrganizer.previewOrganize(ctx, ::scan, selectedTargets, token,' in preview
 assert 'requestMethod = "POST"' not in wb
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

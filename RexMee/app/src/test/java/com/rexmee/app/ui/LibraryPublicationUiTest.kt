@@ -1136,6 +1136,10 @@ class LibraryPublicationUiTest {
     }
 
     @Test fun publishUnknownIdUsesSignedRecognitionAndKeepsTarget() = transferRecognitionEntry(true,"first")
+    @Test fun publishUnknownIdExecutesSingleReviewedPlan() = transferRecognitionEntry(true,"publishExecute")
+    @Test fun publishKnownIdExecutesSingleReviewedPlan() = transferRecognitionEntry(true,"publishKnownExecute")
+    @Test fun publishCompanionsAndSelectedArtworkUseReviewedPlan() = transferRecognitionEntry(true,"publishCompanions")
+    @Test fun publishDestinationChangesAfterReviewRequireNewReview() = transferRecognitionEntry(true,"publishChanged")
     @Test fun returnUnknownIdUsesSignedRecognitionAndKeepsTarget() = transferRecognitionEntry(false,"first")
     @Test fun publishAmbiguousManualSearchRequiresChoice() = transferRecognitionEntry(true,"ambiguous")
     @Test fun publishNoMatchDoesNotAdvance() = transferRecognitionEntry(true,"noMatch")
@@ -1162,10 +1166,13 @@ class LibraryPublicationUiTest {
         val ctx = activity.applicationContext
         val area = if (publishing) "Library" else "Media"
         val dedicatedReturn = mode in setOf("returnExecute","returnCompanions","returnConflict","returnChanged")
-        val root = if (dedicatedReturn) "sourceWork" else if (publishing) "lib" else "media"
-        val name = if (mode == "known") finalName else "Arrival.2016.mkv"
+        val dedicatedPublish = mode in setOf("publishExecute","publishCompanions","publishChanged")
+        val dedicated = dedicatedReturn || dedicatedPublish
+        val root = if (dedicated) "sourceWork" else if (publishing) "lib" else "media"
+        val known = mode in setOf("known","publishKnownExecute")
+        val name = if (known) finalName else "Arrival.2016.mkv"
         val file = ScannedCloudItem(area,"film",root,
-            if (dedicatedReturn) "/Media/Arrival.2016/$name" else "/$area/$name",name,false,source.size)
+            if (dedicated) "/$area/Arrival.2016/$name" else "/$area/$name",name,false,source.size)
         files.removeAll { it.fid == "film" }
         files.add(QuarkDriveEntry(file.fid,name,false,file.size,null,root))
         if (dedicatedReturn) {
@@ -1180,7 +1187,13 @@ class LibraryPublicationUiTest {
                 files.add(QuarkDriveEntry("occupiedFilm",finalName,false,99L,null,"occupied"))
             }
         }
-        val canWrite = mode in setOf("returnExecute","returnCompanions")
+        if (dedicatedPublish) {
+            files.add(QuarkDriveEntry(root,"Arrival.2016",true,null,null,"lib"))
+            for (asset in listOf("poster.jpg","fanart.jpg","movie.nfo","Arrival.2016.zh.srt").filterNot {
+                mode == "publishCompanions" && it == "poster.jpg" })
+                files.add(QuarkDriveEntry(asset,asset,false,42L,null,root))
+        }
+        val canWrite = mode in setOf("returnExecute","returnCompanions","publishExecute","publishCompanions","publishKnownExecute")
         val confirmedReturn = java.util.concurrent.atomic.AtomicBoolean(false)
         val checkedTargets = java.util.concurrent.CopyOnWriteArrayList<String>()
         val returnConflicts: PublicationConflicts = { targets, inventory ->
@@ -1228,7 +1241,12 @@ class LibraryPublicationUiTest {
             files[index] = files[index].copy(name = newName)
         }
         every { QuarkScrapeAssetUploader.upload(any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
-            writes.add("unexpected upload"); error("Preview must not upload")
+            check(publishing && canWrite && confirmedReturn.get()) { "Preview must not upload" }
+            val name = arg<String>(3)
+            val data = arg<ByteArray>(4)
+            writes.add("upload:$name")
+            files.add(QuarkDriveEntry("new-$name",name,false,data.size.toLong(),null,arg<ScannedCloudItem>(2).fid))
+            ScrapeUploadResult(true,"verified")
         }
         mockkConstructor(DiscoverySettingsStore::class)
         every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
@@ -1243,7 +1261,10 @@ class LibraryPublicationUiTest {
             }
         }
         every { MetadataCapabilityHost.movieTitles(any(),any(),any()) } returns emptyList()
-        every { MetadataCapabilityHost.movieImages(any(),any()) } returns TmdbArtworkGallery(emptyList(),emptyList())
+        val chosenPoster = TmdbArtworkChoice("/approved-poster.png","en",500,750,1,8.0)
+        every { MetadataCapabilityHost.movieImages(any(),any()) } returns
+            TmdbArtworkGallery(listOf(chosenPoster),emptyList())
+        every { MetadataCapabilityHost.downloadImage(any()) } returns byteArrayOf(1,2,3)
         every { MetadataCapabilityHost.movieDetail(any(),any()) } returns TmdbMovieMetadata(
             movie.id,"Arrival","Arrival","",2016,"",8.0,116,"",
             emptyList(),emptyList(),emptyList(),null,"https://fixture.invalid/front.jpg",
@@ -1258,7 +1279,7 @@ class LibraryPublicationUiTest {
             },onCheckConflicts=returnConflicts,mediaOrganizer=organizer)
         activity.setContentView(panel.view)
         panel.view.tree().first { it.contentDescription == "$area，进入资源库" }.performClick()
-        if (dedicatedReturn) {
+        if (dedicated) {
             fun folderRow() = panel.view.tree().find { it.contentDescription == "选择资源：Arrival.2016" }
             await { folderRow() != null && !panel.isRunning() }
             (folderRow()!!.parent as View).performClick()
@@ -1284,7 +1305,7 @@ class LibraryPublicationUiTest {
             assertTrue(queries.isEmpty())
         } else {
             await { next in labels() }
-            if (mode == "known") {
+            if (known) {
                 assertTrue(queries.isEmpty())
                 verify(exactly=1) { MetadataCapabilityHost.movieDetail(movie.id,any()) }
             } else {
@@ -1333,6 +1354,55 @@ class LibraryPublicationUiTest {
                 assertTrue(writes.isEmpty())
                 if (publishing) {
                     assertTrue(labels().any { "/Media/Movies/$folder" in it })
+                    assertTrue(button().isEnabled)
+                    if (mode == "publishChanged") {
+                        files.add(QuarkDriveEntry("lateTarget",folder,true,null,null,"movies"))
+                        button().performClick()
+                        await { "发现冲突" in labels() || "流程已停止" in labels() }
+                        assertTrue(labels().any { "重新审核" in it })
+                        assertTrue(writes.isEmpty())
+                        files.removeAll { it.fid == "lateTarget" }
+                    } else if (canWrite) {
+                        val reviewDialog = dialog()
+                        if (mode == "publishCompanions") {
+                            val subtitle = contents().filterIsInstance<android.widget.CheckBox>().single {
+                                it.text.toString().contains("Arrival.2016.zh.srt") }
+                            assertTrue(subtitle.isChecked)
+                            subtitle.isChecked = false
+                            await { button().isEnabled }
+                            contents().filterIsInstance<TextView>().first {
+                                it.text.toString().startsWith("选择海报与背景图") }.performClick()
+                            await { labels().contains("点图片看大图，点此行选择") && button().isEnabled }
+                            val choice = contents().filterIsInstance<TextView>().first {
+                                it.text.toString() == "点图片看大图，点此行选择" }
+                            ((choice.parent as View).parent as View).performClick()
+                            await { button().isEnabled && labels().any { "poster.png" in it } }
+                            assertSame(reviewDialog,dialog())
+                        }
+                        assertTrue(writes.isEmpty())
+                        confirmedReturn.set(true)
+                        button().performClick()
+                        await { "上架完成" in labels() || "操作未全部完成" in labels() || "作品目录审核" in labels() }
+                        assertTrue("上架完成" in labels())
+                        assertFalse("作品目录审核" in labels())
+                        assertTrue(labels().any { "/Media/Movies/$folder" in it })
+                        val actualFolder = files.single { it.parentFid == "movies" && it.name == folder }
+                        assertEquals(finalName,files.single { it.fid == "film" }.name)
+                        assertEquals(actualFolder.fid,files.single { it.fid == "film" }.parentFid)
+                        assertEquals(setOf(finalName,"fanart.jpg","movie.nfo",
+                            if (mode == "publishCompanions") "poster.png" else "poster.jpg") +
+                            if (mode == "publishExecute") setOf("$folder.zh.srt") else emptySet(),
+                            files.filter { it.parentFid == actualFolder.fid }.map { it.name }.toSet())
+                        if (mode == "publishCompanions") {
+                            assertEquals(root,files.single { it.fid == "Arrival.2016.zh.srt" }.parentFid)
+                            verify(exactly=1) { MetadataCapabilityHost.downloadImage(chosenPoster.originalUrl) }
+                            assertFalse(writes.contains("upload:movie.nfo"))
+                            assertFalse(writes.contains("upload:fanart.jpg"))
+                        }
+                        assertEquals(0,contentAttempts.get())
+                        panel.dispose()
+                        return
+                    }
                 } else {
                     assertTrue("下架审核" in labels())
                     assertFalse("整理与刮削审核" in labels())
@@ -1674,7 +1744,7 @@ class LibraryPublicationUiTest {
                         check(resume.tryAcquire(15, java.util.concurrent.TimeUnit.SECONDS))
                 })
         }
-        val existing = mode in setOf("retain", "cancelExisting", "lateImage", "lateNfo")
+        val existing = mode in setOf("retain", "cancelExisting")
         if (existing) {
             files.add(QuarkDriveEntry("work", folder, true, null, null, "movies"))
             if (mode != "lateImage") files.add(QuarkDriveEntry("oldP", "Poster.PNG", false, 21L, null, "work"))
@@ -2329,48 +2399,35 @@ class LibraryPublicationUiTest {
             panel.dispose()
             return
         }
-        check(labels().any { "/Media/Movies/$folder/$finalName" in it })
-        check(labels().any { "movie.nfo" in it.lowercase() })
         assertTrue(writes.isEmpty())
-        if (existing) {
+        if (existing || mode == "conflict") {
             val before = files.toList()
-            val summary = labels().first { "背景图：保留 fanart.webp" in it }
-            check((if (mode == "lateImage") "海报：从 TMDB 补全" else "海报：保留 Poster.PNG") in summary)
-            check((if (mode == "lateNfo") "生成 movie.nfo" else "保留 movie.nfo") in summary)
             assertFalse(button().isEnabled)
-            val keep = contents().filterIsInstance<android.widget.CheckBox>().single {
-                it.text.toString() == "保留以上已有素材，不替换"
-            }
-            keep.performClick()
-            assertTrue(button().isEnabled)
-            assertTrue(writes.isEmpty())
-            if (mode == "cancelExisting") dialog().cancel()
-            else {
-                if (mode.startsWith("late")) files.add(QuarkDriveEntry("late",
-                    if (mode=="lateImage") "poster.jpg" else "movie.nfo",false,77L,null,"work"))
-                button().performClick()
-                await { "流程已停止" in labels() }
-            }
-            assertTrue(writes.isEmpty())
-            assertEquals(before,files.filterNot { it.fid=="late" })
-        } else if (mode in setOf("cancel","conflict")) {
-            if (mode == "conflict") {
-                assertFalse(button().isEnabled)
-                assertTrue(contents().filterIsInstance<TextView>().any { it.visibility == View.VISIBLE &&
-                    ("占用" in it.text || "冲突" in it.text || "重名" in it.text) })
-            }
+            assertTrue(labels().any { "同名冲突" in it || "目标已有相同作品 ID" in it || "目标已占用" in it })
             dialog().cancel()
             assertTrue(writes.isEmpty())
+            assertEquals(before,files.toList())
         } else {
-            button().performClick()
-            await { "作品目录审核" in labels() }
-            assertTrue(writes.isEmpty())
-            if (mode == "stop") {
+            check(labels().any { "/Media/Movies/$folder/$finalName" in it })
+            check(labels().any { "movie.nfo" in it.lowercase() })
+            assertTrue(button().isEnabled)
+            if (mode in setOf("cancel","stop")) {
                 dialog().cancel()
                 assertTrue(writes.isEmpty())
+            } else if (mode in setOf("lateImage","lateNfo")) {
+                val before = files.toList()
+                files.add(QuarkDriveEntry("lateWork",folder,true,null,null,"movies"))
+                files.add(QuarkDriveEntry("late",if (mode == "lateImage") "poster.jpg" else "movie.nfo",
+                    false,77L,null,"lateWork"))
+                button().performClick()
+                await { "流程已停止" in labels() || "发现冲突" in labels() }
+                assertTrue(labels().any { "重新审核" in it })
+                assertTrue(writes.isEmpty())
+                assertEquals(before,files.filterNot { it.fid in setOf("late","lateWork") })
             } else {
                 button().performClick()
-                await { "上架完成" in labels() || "操作未全部完成" in labels() }
+                await { "上架完成" in labels() || "操作未全部完成" in labels() || "作品目录审核" in labels() }
+                assertFalse("作品目录审核" in labels())
                 when(mode) {
                     "pending" -> {
                         assertTrue(labels().any { "未核实" in it })
@@ -2382,6 +2439,7 @@ class LibraryPublicationUiTest {
                         assertFalse(files.any { it.name=="movie.nfo" })
                     }
                     else -> {
+                        assertTrue("上架完成" in labels())
                         assertEquals(listOf(folder,"move",finalName,"fanart.jpg","poster.jpg","movie.nfo","move"),writes)
                         assertEquals("movies",files.single { it.fid=="work" }.parentFid)
                         assertEquals(setOf(finalName,"poster.jpg","fanart.jpg","movie.nfo"),
@@ -2390,6 +2448,7 @@ class LibraryPublicationUiTest {
                 }
             }
         }
+        assertEquals(0,contentAttempts.get())
         panel.dispose()
     }
     @Test fun publishWithSignedVersion() = exercise(true,true,"publishVersion")

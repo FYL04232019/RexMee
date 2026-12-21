@@ -85,7 +85,7 @@ for phrase in (
     ".setCustomTitle(title)",
     "dialog.getButton(AlertDialog.BUTTON_POSITIVE)",
     "styleFlowButtons(dialog, colors)",
-    "startAutoMovies(preview.copy(items = items, publication = review), approved)",
+    "startAutoMovies(preview.copy(items = items), approved)",
 ):
     assert phrase in final_review, phrase
 assert final_review.index('addNamingField("最终文件名"') < final_review.index('ui.collapsible("原文件名与原路径"')
@@ -116,3 +116,12 @@ assert 'minHeight = px(48)' in flow
 assert 'textSize = 19f' in flow and 'flowBlock(tone, palette)' in flow
 assert "python3 tests/check-m6-49-tmdb-review.py" in workflow
 print("PASS M6-49: reviewable scored TMDB candidates, no search short-circuit, in-dialog search, guarded confirm")
+
+# 0.7.135: single publication uses the same displayed frozen plan, not a second confirmation.
+assert 'if (transferring)' in final_review
+assert 'it.review(item.source, action, item)' in final_review
+assert 'reviewFolder(frozen.source, frozen.action, frozen.item, frozen, preview.transferRecognitionHash)' in final_review
+assert 'current.map { it.item } == selectedItems()' in final_review
+assert 'mediaOrganizer.reviewMovie(' not in final_review
+assert 'mediaOrganizer.publishMovie(' not in workbench
+assert 'session.execute(ctx,approved)' in workbench

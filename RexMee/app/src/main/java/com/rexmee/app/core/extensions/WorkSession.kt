@@ -168,7 +168,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
             require(item.source == video && naming != null && naming.metadataId == item.tmdbId &&
                 naming.originalFilename == video.name)
             MediaScrapeNaming.requireCurrent(naming)
-            if (action == Action.ORGANIZE || action == Action.RETURN) {
+            if (action == Action.ORGANIZE || action == Action.RETURN || action == Action.PUBLISH) {
                 require((action != Action.ORGANIZE || MediaAutoOrganize.eligibleFile(video)) &&
                     QuarkDriveBrowser.validFolderId(video.fid) && QuarkDriveBrowser.validFolderId(video.parentFid) &&
                     naming.folder == "${item.title} (${item.year}) {tmdb-${item.tmdbId}}") { "审核身份与命名不一致" }
@@ -181,9 +181,11 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         }
         val id = item?.tmdbId ?: requireNotNull(match).groupValues[3].toInt()
         require(sourceId == null || sourceId == id) { "源名称与作品 ID 冲突" }
-        val reviewedCompanions = item != null && (action == Action.ORGANIZE || action == Action.RETURN)
+        val publishingReview = item != null && action == Action.PUBLISH
+        if (publishingReview) require(item?.scrape?.id == id) { "未取得匹配的 TMDB 资料，请检查配置后重试" }
+        val reviewedCompanions = item != null && (action == Action.ORGANIZE || action == Action.RETURN || publishingReview)
         val excluded = if (item != null && reviewedCompanions)
-            MediaSidecarPlanner.candidates(area,video).filter { it.selectable &&
+            MediaSidecarPlanner.candidates(area,video,id.takeIf { publishingReview }).filter { it.selectable &&
                 item.companions.none { picked -> picked.source == it.source } }.map { it.source.fid }.toSet()
         else emptySet()
         val missingAssets = mutableListOf<String>()
@@ -212,7 +214,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         val plan = if (organizerReview) initial else initial.copy(steps = initial.steps.map { step ->
             if (step.kind != Kind.SUPPLY || step.name == "movie.nfo") step
             else {
-                val url = if (action == Action.RETURN) {
+                val url = if (action == Action.RETURN || publishingReview) {
                     val slot = if (step.name.startsWith("poster")) "poster" else "fanart"
                     selectedImage(slot) ?: if (slot == "poster") item?.scrape?.posterUrl else item?.scrape?.backdropUrl
                 } else if (step.name.startsWith("poster")) item?.selectedPosterUrl ?: item?.scrape?.posterUrl
@@ -222,6 +224,11 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
                 step.copy(name = step.name.substringBeforeLast('.') + "." + ext)
             }
         })
+        if (publishingReview) for (slot in listOf("poster","fanart")) {
+            if (selectedImage(slot) != null) require(plan.review.names.values.none {
+                MovieOwnership.artwork.matches(it) && it.substringBefore('.').equals(slot,true)
+            }) { "已选图片与保留素材冲突，上架不会替换已有图片" }
+        }
         val artwork = if (!organizerReview) emptyList() else listOf("poster","fanart").mapNotNull { slot ->
             val url = selectedImage(slot) ?: return@mapNotNull null
             if (item?.scrape?.id != id) return@mapNotNull null
