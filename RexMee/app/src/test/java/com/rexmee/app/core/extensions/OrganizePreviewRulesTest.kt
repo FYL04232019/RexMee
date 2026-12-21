@@ -12,7 +12,7 @@ class OrganizePreviewRulesTest {
         val inspected = ExtensionPackageInspector.inspect(bytes.inputStream())
         assertTrue(inspected.publisherSignatureVerified)
         assertEquals(MediaOrganizerRules.OFFICIAL_PUBLISHER,inspected.publisherFingerprint)
-        assertEquals("1.6.0",inspected.manifest.version)
+        assertEquals("1.7.0",inspected.manifest.version)
         return ExtensionPackageInspector.capabilityRuleJson(bytes,inspected,
             MediaOrganizerRules.CAPABILITY,MediaOrganizerRules.ENTRY,OrganizePreviewRules.OPERATION) to
             inspected.packageSha256
