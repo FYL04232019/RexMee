@@ -1345,16 +1345,15 @@ internal class OrganizeWorkbenchPanel(
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
                 val loadingArtworks = mutableSetOf<String>()
                 var reviewOpen = true
-                fun LinearLayout.addNamingField(label: String, value: String, primary: Boolean = false): TextView {
+                fun LinearLayout.addNamingField(label: String, value: String, primary: Boolean = false) {
                     addView(ui.text(label, 13f, bold = primary, secondary = !primary).apply {
                         includeFontPadding = false
                         if (primary) setTextColor(colors.accent)
                         setPadding(0, dp(3), 0, dp(3))
                     })
-                    return ui.text(value, if (primary) 17f else 14f, bold = primary).apply {
+                    addView(ui.text(value, if (primary) 17f else 14f, bold = primary).apply {
                         includeFontPadding = false
-                        this@addNamingField.addView(this)
-                    }
+                    })
                 }
                 val skippedIds = mutableSetOf<String>()
                 fun includedItems() = enriched.filterNot { it.source.fid in skippedIds }
@@ -1487,12 +1486,13 @@ internal class OrganizeWorkbenchPanel(
                         background = roundedFill(activity, colors.subtle, 14f)
                         setPadding(dp(14), dp(8), dp(14), dp(10))
                         val targetLabel = if (!publishing) {
-                            val label = addNamingField("目标目录", folder)
+                            addNamingField("目标目录", folder)
+                            val label = getChildAt(childCount - 1) as TextView
                             addView(ui.gap(4))
                             label
                         } else null
-                        val fileLabel = addNamingField("最终文件名", finalName, primary = true)
-                        if (returning) returnTargets[sourceId] = requireNotNull(targetLabel) to fileLabel
+                        addNamingField("最终文件名", finalName, primary = true)
+                        if (returning) returnTargets[sourceId] = requireNotNull(targetLabel) to (getChildAt(childCount - 1) as TextView)
                         addView(ui.gap(4))
                         if (publishing) {
                             if (blocked == null) addNamingField("目标目录", folder)
@@ -1700,7 +1700,8 @@ internal class OrganizeWorkbenchPanel(
                     }
                 }
                 val tone = if (publicationError == null) FlowTone.PREVIEW else FlowTone.WARNING
-                val title = flowHeading(activity, if (publishing) "上架预览" else if (returning) "下架审核" else "整理与刮削审核", tone)
+                val title = if (returning) flowHeading(activity, "下架审核", tone)
+                    else flowHeading(activity, if (publishing) "上架预览" else "整理与刮削审核", tone)
                 val scroll = ScrollView(activity).apply {
                     isFillViewport = false
                     isVerticalScrollBarEnabled = false
