@@ -1359,10 +1359,10 @@ internal class OrganizeWorkbenchPanel(
                 val publicationCompanions = enriched.associate { it.source.fid to it.companions.toMutableList() }
                 fun selectedItems() = includedItems().map { item ->
                     val picker = artworkPickers[item.source.fid]
-                    item.copy(companions = if (publishing) publicationCompanions.getValue(item.source.fid).toList() else item.companions,
-                        selectedPosterUrl = picker?.selectedPosterUrl(),
+                    item.copy(selectedPosterUrl = picker?.selectedPosterUrl(),
                         selectedBackdropUrl = picker?.selectedBackdropUrl(),
-                        gallery = picker?.candidateGallery ?: item.gallery)
+                        gallery = picker?.candidateGallery ?: item.gallery,
+                        companions = if (publishing) publicationCompanions.getValue(item.source.fid).toList() else item.companions)
                 }
                 var plans = initialPlans
                 val planLabels = mutableMapOf<String,TextView>()
