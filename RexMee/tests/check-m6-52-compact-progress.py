@@ -43,7 +43,10 @@ for marker in (
 ):
     assert marker in wb, marker
 # Number labels reflect the engine's real work item counts, not fabricated estimates.
-assert 'progress("准备整理计划 " + (index + 1) + "/" + limited.size' in engine
+recipe=(root/"app/src/main/java/com/rexmee/app/core/extensions/OrganizePreviewRules.kt").read_text()
+transfer=(root/"app/src/main/java/com/rexmee/app/core/extensions/TransferMovieRecognitionRules.kt").read_text()
+assert 'progress("准备整理计划 ${index + 1}/${files.size}' in recipe
+assert 'progress("准备整理计划 1/1："' in transfer
 session=(root/"app/src/main/java/com/rexmee/app/core/extensions/WorkSession.kt").read_text()
 assert "progress(MediaAutoObjectProgress(index+1,approvals.size,operation,counts[index]," in session
 assert r'Regex("""\b(\d{1,3})/(\d{1,3})\b""")' in wb

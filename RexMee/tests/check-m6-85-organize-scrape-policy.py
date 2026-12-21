@@ -5,6 +5,7 @@ r=Path(__file__).resolve().parents[1]
 p=r/"app/src/main/java/com/rexmee/app"
 read=lambda x:(p/x).read_text()
 auto=read("core/MediaAutoOrganize.kt")
+recipe=read("core/extensions/TransferMovieRecognitionRules.kt")
 name=read("core/extensions/MovieNamingRuleEngine.kt")
 q=read("core/MediaAutoMovieQuery.kt")
 work=read("core/QuarkMediaMaintainer.kt")
@@ -13,16 +14,17 @@ sidecars=read("core/MediaSidecarPlanner.kt")
 scrape=read("core/TmdbMovieScraper.kt")
 runner=read("core/MediaScrapeExecution.kt")
 upload=read("core/QuarkScrapeAssetUploader.kt")
-assert "MediaAutoMovieQuery.rank(byId.values, hints)" in auto
-assert "reviews.add(MediaAutoReview(file, hints," in auto
-assert "filenameAnalysis(file.name)?.let(MediaAutoMovieQuery::fromPlugin)" in auto
+assert "ranking.ordered(byId.values,hints)" in recipe
+assert "reviews=listOf(MediaAutoReview(file,hints," in recipe
+assert "filenameAnalysis(file.name)?.let(ranking::fromPlugin)" in recipe
 assert "MediaOrganizeFallback" not in auto
 assert "private const val MAX_MOVIES" not in auto
 assert "if (!companions.safeForSingleVideoWrite)" not in auto
 assert "MediaCompanionInspector.inspect(media, file)" not in auto
 assert "MovieBindingStore" not in auto
 assert "if (hints == null)" not in auto
-assert "name in" not in auto.split("fun previewLegacy(",1)[1]
+assert "previewLegacy(" not in auto
+assert "name in" not in recipe
 assert 'require(policy.has("orderedFields"))' in name
 assert 'preserveTokens' not in name and 'yearToken.find' not in name
 assert 'mapOf("title" to title, "year" to year.toString(), "id" to tmdbId.toString())' in name

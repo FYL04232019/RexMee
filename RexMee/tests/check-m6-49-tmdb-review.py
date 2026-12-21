@@ -6,6 +6,7 @@ core = r / "app/src/main/java/com/rexmee/app/core"
 ui = r / "app/src/main/java/com/rexmee/app/ui"
 query = (core / "MediaAutoMovieQuery.kt").read_text()
 auto = (core / "MediaAutoOrganize.kt").read_text()
+recipe = (core / "extensions/TransferMovieRecognitionRules.kt").read_text()
 picker = (ui / "TmdbCandidateReview.kt").read_text()
 workbench = (ui / "OrganizeWorkbenchPanel.kt").read_text()
 gradle = (r / "app/build.gradle.kts").read_text()
@@ -23,15 +24,14 @@ for phrase in (
 for phrase in (
     "internal data class MediaAutoReview(",
     "val reviews: List<MediaAutoReview> = emptyList()",
-    "val reviews = mutableListOf<MediaAutoReview>()",
     "for (query in hints.queries)",
-    "byId.putIfAbsent(movie.id, movie)",
-    "reviews.add(MediaAutoReview(file, hints,",
-    "MediaAutoMovieQuery.rank(byId.values, hints)",
-    "return MediaAutoPreview(choices, skipped, limited.size, false, reviews)",
+    "ranking.merge(byId,search",
+    "reviews=listOf(MediaAutoReview(file,hints,",
+    "ranking.ordered(byId.values,hints)",
+    "transferRecognitionHash=packageHash",
     "if (cancelled())",
 ):
-    assert phrase in auto, phrase
+    assert phrase in auto + recipe, phrase
 assert "exactCandidate(" not in auto
 assert "TMDB 片名与年份不是严格唯一匹配" not in auto
 assert 'requestMethod = "POST"' not in auto + picker + workbench
@@ -45,7 +45,8 @@ for phrase in (
     "if (expanded) View.VISIBLE else View.GONE",
     '"展开候选，共" + alternatives.size + "部"',
     "fun close() { searchTicket++; rowGeneration++; namingPending = false }",
-    "MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints?.year ?: 0), apiToken)",
+    "MetadataCapabilityHost.searchMovie(identity, apiToken)",
+    "manualPolicy.query(input,hints)",
     "candidatePolicy.merge(byId,results)",
     "candidatePolicy.score(movie, it)",
 ):

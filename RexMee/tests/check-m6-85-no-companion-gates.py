@@ -13,8 +13,9 @@ assert 'if (!companions.safeForSingleVideoWrite)' not in auto
 assert 'MediaCompanionInspector.inspect(area, file)' not in writer
 assert 'companions.safeForSingleVideoWrite' not in writer
 assert 'MovieBindingStore' not in auto
-assert 'MediaAutoMovieQuery.rank(byId.values, hints)' in auto
-assert 'reviews.add(MediaAutoReview(file, hints,' in auto
+recipe = (src/"extensions/TransferMovieRecognitionRules.kt").read_text()
+assert "ranking.ordered(byId.values,hints)" in recipe
+assert 'reviews=listOf(MediaAutoReview(file,hints,' in recipe
 session=(src/'extensions/WorkSession.kt').read_text()
 transfer=(src/'extensions/WorkTransfer.kt').read_text()
 assert 'MediaScrapeNaming.requireCurrent(naming)' in session

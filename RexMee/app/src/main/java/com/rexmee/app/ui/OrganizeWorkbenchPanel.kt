@@ -778,18 +778,22 @@ internal class OrganizeWorkbenchPanel(
                 if (organizing) {
                     val result = mediaOrganizer.previewOrganize(ctx, ::scan, selectedTargets, token,
                         { batchCancel || disposed }, ::progress, ::analyzeFilename)
-                    require(result.organizePreviewHash != null && result.reviews.all { it.candidatePolicy != null }) {
+                    require(result.organizePreviewHash != null) {
                         "Media Organizer 未返回已验证的整理预览规则"
                     }
                     result
                 } else {
-                    // Existing publication/return route, never used as organizer fallback.
-                    val media = scan()
-                    if (cloudId != null) mediaOrganizer.identifiedMovie(ctx,media,
-                        requireNotNull(selectedTargets).single(), cloudId, token)
-                    else MediaAutoOrganize.previewLegacy(ctx, media, token,
-                        { batchCancel || disposed }, ::progress, selectedTargets, ::analyzeFilename,
-                        action = if (publishing) WorkTransfer.Action.PUBLISH else requireNotNull(workDirection))
+                    val file = requireNotNull(selectedTargets).single()
+                    if (cloudId != null) mediaOrganizer.identifiedMovie(ctx,scan(),file,cloudId,token)
+                    else {
+                        val result = mediaOrganizer.previewTransferRecognition(::scan,file,
+                            if (publishing) WorkTransfer.Action.PUBLISH else requireNotNull(workDirection),
+                            token,{ batchCancel || disposed },::progress,::analyzeFilename)
+                        require(result.transferRecognitionHash != null && result.reviews.all { it.manualPolicy != null }) {
+                            "Media Organizer 未返回已验证的流转影片识别规则"
+                        }
+                        result
+                    }
                 }
             } catch (e: Exception) {
                 activity.runOnUiThread {
@@ -825,6 +829,11 @@ internal class OrganizeWorkbenchPanel(
 
             }
         }.start()
+    }
+
+    private fun requireRecognitionCurrent(preview: MediaAutoPreview) {
+        preview.organizePreviewHash?.let(mediaOrganizer::requirePreviewCurrent)
+        preview.transferRecognitionHash?.let(mediaOrganizer::requireTransferRecognitionCurrent)
     }
 
     /**
@@ -952,9 +961,9 @@ internal class OrganizeWorkbenchPanel(
             val picker = TmdbCandidateReview(activity, ui, candidatePosterRows,
                 (if (publishing || !multiple) review.source.name else ""), review.hints, review.candidates, token, valid,
                 showSelectedSource = publishing,
-                candidatePolicy = if (preview.organizePreviewHash != null)
-                    requireNotNull(review.candidatePolicy) else com.rexmee.app.core.MediaAutoMovieQuery.legacyPolicy,
-                requireCurrent = { preview.organizePreviewHash?.let(mediaOrganizer::requirePreviewCurrent) })
+                candidatePolicy = review.candidatePolicy,
+                requireCurrent = { requireRecognitionCurrent(preview) },
+                manualPolicy = review.manualPolicy)
             pickers.add(review to picker)
             body.addView(picker.view, LinearLayout.LayoutParams(-1, -2))
             addFilenameSuggestion(review.source, manualSearch = review.hints == null)
@@ -982,7 +991,7 @@ internal class OrganizeWorkbenchPanel(
                         Toast.makeText(activity, "正在读取片名，请稍候", Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
-                    try { preview.organizePreviewHash?.let(mediaOrganizer::requirePreviewCurrent) }
+                    try { requireRecognitionCurrent(preview) }
                     catch (e: Exception) {
                         Toast.makeText(activity, e.message ?: "Media Organizer 不可用，请重新预览", Toast.LENGTH_LONG).show()
                         return@setOnClickListener
@@ -1231,7 +1240,7 @@ internal class OrganizeWorkbenchPanel(
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
             val grouped = try {
-                preview.organizePreviewHash?.let(mediaOrganizer::requirePreviewCurrent)
+                requireRecognitionCurrent(preview)
                 val used = mutableSetOf<String>()
                 preview.items.map { item ->
                     check(!batchCancel && !disposed) { "预览已取消" }
@@ -1296,7 +1305,7 @@ internal class OrganizeWorkbenchPanel(
                 }
             }
             fun planItems(items: List<MediaAutoItem>) = runCatching {
-                preview.organizePreviewHash?.let(mediaOrganizer::requirePreviewCurrent)
+                requireRecognitionCurrent(preview)
                 if (items.isEmpty()) emptyList()
                 else mediaOrganizer.workItems(items,cookie,agent,{ batchCancel || disposed },onCheckConflicts) {
                     it.reviewBatch(items)
@@ -1675,6 +1684,7 @@ internal class OrganizeWorkbenchPanel(
                     .setView(scroll).setNegativeButton("取消", null)
                     .setPositiveButton("确认执行") { _, _ ->
                         try {
+                            preview.transferRecognitionHash?.let(mediaOrganizer::requireTransferRecognitionCurrent)
                             val review = publication?.getOrThrow()?.copy(keepExisting = retained)
                             check(publicationError == null && (!requireRetention || retained))
                             val items = selectedItems()
@@ -1749,7 +1759,7 @@ internal class OrganizeWorkbenchPanel(
             val direction = if (preview.publication != null) WorkTransfer.Action.PUBLISH
                 else workDirection ?: WorkTransfer.Action.ORGANIZE
             workDirection = null
-            reviewFolder(single.source, direction, single)
+            reviewFolder(single.source, direction, single, recognitionHash = preview.transferRecognitionHash)
             return
         }
         workDirection = null
@@ -1858,7 +1868,8 @@ internal class OrganizeWorkbenchPanel(
     private var workDirection: WorkTransfer.Action? = null
 
     private fun reviewFolder(file: ScannedCloudItem, action: WorkTransfer.Action,
-                             item: MediaAutoItem? = null, approved: WorkApproval? = null) {
+                             item: MediaAutoItem? = null, approved: WorkApproval? = null,
+                             recognitionHash: String? = null) {
         if (!guardIdle() || atHome || activeArea != file.area) return
         batchBusy = true
         batchCancel = false
@@ -1877,6 +1888,7 @@ internal class OrganizeWorkbenchPanel(
             var cloudId: Int? = null
             var outcome: WorkTransfer.Result? = null
             val result = runCatching {
+                recognitionHash?.let(mediaOrganizer::requireTransferRecognitionCurrent)
                 mediaOrganizer.work(file,action,item?.approvedNaming?.folder,cookie,agent,{ batchCancel || disposed },onCheckConflicts) { session ->
                     if (approved == null) session.review(file,action,item).also { cloudId = session.recognizedId }
                     else {
@@ -1944,7 +1956,7 @@ internal class OrganizeWorkbenchPanel(
                         val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW).setTitle("作品目录审核")
                             .setView(summary).setNegativeButton("取消", null)
                         if (review.plan.steps.isNotEmpty()) dialog.setPositiveButton("确认执行") { _, _ ->
-                            reviewFolder(file,action,item,review)
+                            reviewFolder(file,action,item,review,recognitionHash)
                         }
                         dialog.show()
                     }
