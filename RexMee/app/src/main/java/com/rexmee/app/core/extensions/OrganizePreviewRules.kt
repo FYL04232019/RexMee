@@ -99,7 +99,6 @@ internal class OrganizePreviewRules private constructor(
                     values.all { it.isNotBlank() && it.length <= 32 })
                 return values.toSet()
             }
-            fun JSONObject.number(key: String, range: IntRange): Int = getInt(key).also { require(it in range) }
             require(r.keys().asSequence().toSet() == setOf("schemaVersion","operation","area","selection",
                 "extensions","excludedPrefix","episode","order","identity","search"))
             require(r.getInt("schemaVersion") == 1 && r.getString("operation") == OPERATION &&
@@ -114,23 +113,28 @@ internal class OrganizePreviewRules private constructor(
                 identity.getString("mode") == "fileAndUniqueParent" &&
                 identity.getString("conflict") == "skip" && identity.getString("known") == "detail" &&
                 identity.getString("unknown") == "review")
-            val search = r.getJSONObject("search")
-            require(search.keys().asSequence().toSet() == setOf("minYear","maxYear","maxTerms","maxTermLength",
-                "parentFallback","queryYear","candidateType","maxCandidates","titleWeight","yearExact","yearAdjacent",
-                "sequelMatch","sequelMismatch","sequelMissing","selection","retry","unconfirmed") &&
-                search.getString("parentFallback") == "missingOrBracketed" && search.getString("queryYear") == "hintOnly" &&
-                search.getString("candidateType") == "movie" &&
-                search.getString("selection") == "singleOrExplicit" && search.getString("retry") == "retainValid" &&
-                search.getString("unconfirmed") == "skip")
-            val min = search.number("minYear",1900..2099)
-            val max = search.number("maxYear",min..2099)
-            val ranking = MovieCandidatePolicy(min,max,search.number("maxTerms",1..16),
-                search.number("maxTermLength",1..180),search.getString("candidateType"),
-                search.number("maxCandidates",1..100),search.number("titleWeight",0..100),
-                search.number("yearExact",0..100),search.number("yearAdjacent",0..100),
-                search.number("sequelMatch",0..100),search.number("sequelMismatch",-100..0),
-                search.number("sequelMissing",-100..0))
+            val ranking = parseMovieCandidatePolicy(r.getJSONObject("search"))
             return OrganizePreviewRules(r.getString("area"),extensions,prefix,identity.strings("rootCategories"),ranking,hash)
         }
     }
+}
+
+/** Shared declarative candidate-policy interpreter. No default recipe. */
+internal fun parseMovieCandidatePolicy(search: JSONObject): MovieCandidatePolicy {
+    fun JSONObject.number(key: String, range: IntRange): Int = getInt(key).also { require(it in range) }
+    require(search.keys().asSequence().toSet() == setOf("minYear","maxYear","maxTerms","maxTermLength",
+        "parentFallback","queryYear","candidateType","maxCandidates","titleWeight","yearExact","yearAdjacent",
+        "sequelMatch","sequelMismatch","sequelMissing","selection","retry","unconfirmed") &&
+        search.getString("parentFallback") == "missingOrBracketed" && search.getString("queryYear") == "hintOnly" &&
+        search.getString("candidateType") == "movie" &&
+        search.getString("selection") == "singleOrExplicit" && search.getString("retry") == "retainValid" &&
+        search.getString("unconfirmed") == "skip")
+    val min = search.number("minYear",1900..2099)
+    val max = search.number("maxYear",min..2099)
+    return MovieCandidatePolicy(min,max,search.number("maxTerms",1..16),
+        search.number("maxTermLength",1..180),search.getString("candidateType"),
+        search.number("maxCandidates",1..100),search.number("titleWeight",0..100),
+        search.number("yearExact",0..100),search.number("yearAdjacent",0..100),
+        search.number("sequelMatch",0..100),search.number("sequelMismatch",-100..0),
+        search.number("sequelMissing",-100..0))
 }

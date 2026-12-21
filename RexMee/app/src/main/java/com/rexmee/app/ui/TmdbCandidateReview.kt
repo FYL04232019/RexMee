@@ -15,6 +15,7 @@ import com.rexmee.app.core.DiscoveryTitle
 import com.rexmee.app.core.MediaAutoMovieQuery
 import com.rexmee.app.core.MovieCandidatePolicy
 import com.rexmee.app.core.MovieIdentity
+import com.rexmee.app.core.MovieManualSearchPolicy
 import com.rexmee.app.core.MovieTitleChoice
 
 /**
@@ -33,7 +34,8 @@ internal class TmdbCandidateReview(
     private val valid: () -> Boolean,
     private val showSelectedSource: Boolean = true,
     private val candidatePolicy: MovieCandidatePolicy = MediaAutoMovieQuery.legacyPolicy,
-    private val requireCurrent: () -> Unit = {}
+    private val requireCurrent: () -> Unit = {},
+    private val manualPolicy: MovieManualSearchPolicy? = null
 ) {
     private fun dp(x: Int) = activity.rexDp(x.toFloat()).toInt()
     private val byId = LinkedHashMap<Int, DiscoveryTitle>()
@@ -203,8 +205,10 @@ internal class TmdbCandidateReview(
             Toast.makeText(activity,e.message ?: "Media Organizer 不可用，请重新预览",Toast.LENGTH_LONG).show()
             return
         }
-        val query = searchInput.text.toString().trim()
-        if (query.length !in 2..180) {
+        val input = searchInput.text.toString()
+        val identity = if (manualPolicy != null) manualPolicy.query(input,hints)
+            else input.trim().takeIf { it.length in 2..180 }?.let { MovieIdentity(it,hints?.year ?: 0) }
+        if (identity == null) {
             Toast.makeText(activity, "请输入有效片名", Toast.LENGTH_SHORT).show()
             return
         }
@@ -220,7 +224,7 @@ internal class TmdbCandidateReview(
         searchSpinner.visibility = View.VISIBLE
         Thread {
             val results = try {
-                MetadataCapabilityHost.searchMovie(MovieIdentity(query, hints?.year ?: 0), apiToken)
+                MetadataCapabilityHost.searchMovie(identity, apiToken)
             } catch (_: Exception) { emptyList() }
             activity.runOnUiThread {
                 if (ticket != searchTicket || !valid()) return@runOnUiThread

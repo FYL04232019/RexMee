@@ -10,12 +10,7 @@ gradle = (r/"app/build.gradle.kts").read_text()
 for token in [
     'val items: List<MediaAutoItem>',
     'val skipped: List<String>',
-    'fun previewLegacy(',
-    'filenameAnalysis(file.name)?.let(MediaAutoMovieQuery::fromPlugin)',
-    'MediaAutoMovieQuery.rank(byId.values, hints)',
-    'reviews.add(MediaAutoReview(file, hints,',
     'MediaNaming.episodeIdentity(file.name) == null',
-    'if (cancelled())',
     'MediaAutoOutcome(',
 ]:
     assert token in core, token
@@ -63,7 +58,7 @@ assert 'private const val MAX_MOVIES' not in core
 print("PASS M6-34: reviewed movie-only batch preview, explicit approval, per-step GET verification, no direct writes")
 
 # 0.7.132: The actual single/selected tree/whole Media route must require
-# signature-selected rules; legacy identification is exclusively publication/return.
+# signature-selected rules; flow recognition has its own signed operation.
 root = r / "app/src/main/java/com/rexmee/app"
 provider = (root/"core/plugins/MediaOrganizerProvider.kt").read_text()
 recipe = (root/"core/extensions/OrganizePreviewRules.kt").read_text()
@@ -72,7 +67,10 @@ preview_ui = wb.split("private fun previewAutoMovies(",1)[1].split("private fun 
 assert 'if (organizing) {' in preview_ui and 'mediaOrganizer.previewOrganize(ctx, ::scan, selectedTargets, token,' in preview_ui
 assert 'result.organizePreviewHash != null' in preview_ui and 'requireNotNull(workDirection)' in preview_ui
 assert 'fun sourceIdentity(' not in session
-assert '旧识别入口仅用于单项流转审核' in core and 'WorkTransfer.Action.RETURN' in core
+assert 'previewLegacy(' not in core + wb
+assert 'mediaOrganizer.previewTransferRecognition(::scan,file,' in preview_ui
+assert 'result.transferRecognitionHash != null' in preview_ui
+assert 'candidatePolicy = review.candidatePolicy' in wb and 'manualPolicy = review.manualPolicy' in wb
 preview_provider = provider.split('fun previewOrganize(',1)[1].split('fun requirePreviewCurrent(',1)[0]
 assert preview_provider.index('store.organizePreviewRules(hash)') < preview_provider.index('val area = scan()')
 assert 'drive.folder.list' in preview_provider and 'DRIVE_FOLDER_READ' in preview_provider
@@ -86,3 +84,19 @@ for token in ['selectedVideoFiles(media,selectedResources,::video)', 'val id = i
 assert 'legacyPolicy' not in recipe and 'previewLegacy(' not in recipe and 'requestMethod = "POST"' not in recipe
 assert 'mediaOrganizer.requirePreviewCurrent(requireNotNull(preview.organizePreviewHash))' in execution
 print("PASS 0.7.132: signed organizer preview, scoped read-only scan, no legacy fallback, hash-bound confirmation")
+
+# 0.7.133: read-only unknown-ID flow recognition, including direct re-review callback.
+transfer = (root/"core/extensions/TransferMovieRecognitionRules.kt").read_text()
+transfer_provider = provider.split('fun previewTransferRecognition(',1)[1].split('fun requireTransferRecognitionCurrent(',1)[0]
+assert transfer_provider.index('store.transferRecognitionRules(hash)') < transfer_provider.index('val area = scan()')
+assert 'DRIVE_FOLDER_READ' in transfer_provider and 'DRIVE_FILE_MOVE' not in transfer_provider
+assert 'store.transferRecognitionRules(hash)' in provider and 'TransferMovieRecognitionRules.OPERATION' in store
+assert 'previewMovies(listOf(review.source), publishing = true)' in wb
+assert 'legacyPolicy' not in preview_ui and 'legacyPolicy' not in transfer
+assert 'preview.transferRecognitionHash?.let(mediaOrganizer::requireTransferRecognitionCurrent)' in wb
+assert 'recognitionHash?.let(mediaOrganizer::requireTransferRecognitionCurrent)' in wb
+for token in ('ranking::fromPlugin', 'ranking.merge(byId,search', 'ranking.ordered(byId.values,hints)',
+              'transferRecognitionHash=packageHash','MovieManualSearchPolicy(min,max)'):
+    assert token in transfer,token
+assert 'requestMethod = "POST"' not in transfer and '/file/move' not in transfer
+print("PASS 0.7.133: signed transfer recognition, verified scope, no legacy fallback, pinned manual search")

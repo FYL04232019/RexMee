@@ -58,10 +58,11 @@ internal object MovieOwnership {
         return title
     }
 
-    fun workTitle(area: ScannedArea, video: ScannedCloudItem): String? {
+    fun workTitle(area: ScannedArea, video: ScannedCloudItem,
+                  videoName: (String) -> Boolean = MediaDirectoryRules::video): String? {
         val parent = area.entries.singleOrNull { it.folder && it.fid == video.parentFid } ?: return null
         if (area.entries.count { it.parentFid == video.parentFid && !it.folder &&
-                MediaDirectoryRules.video(it.name) } != 1) return null
+                videoName(it.name) } != 1) return null
         return parent.name.takeIf { titleEvidence(it,video.name.substringBeforeLast('.')) }
     }
 

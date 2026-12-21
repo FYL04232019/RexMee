@@ -119,7 +119,14 @@ internal class MovieCandidatePolicy(
 
 }
 
-/** Legacy publication and standalone discovery only; organize uses a verified recipe. */
+/** Manual search interpreter for the signed transfer recipe. */
+internal class MovieManualSearchPolicy(private val minLength: Int, private val maxLength: Int) {
+    fun query(input: String, hints: AutoMovieSearchHints?): MovieIdentity? =
+        input.trim().takeIf { it.length in minLength..maxLength }
+            ?.let { MovieIdentity(it,hints?.year ?: 0) }
+}
+
+/** Standalone discovery only; organizer workflows use verified recipes. */
 object MediaAutoMovieQuery {
     internal val legacyPolicy = MovieCandidatePolicy(1900,2099,4,180,"movie",32,60,24,10,16,-32,-16)
     fun score(movie: DiscoveryTitle, hints: AutoMovieSearchHints) = legacyPolicy.score(movie,hints)

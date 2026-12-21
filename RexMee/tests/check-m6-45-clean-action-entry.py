@@ -36,7 +36,8 @@ assert 'QuarkMediaMaintainer.prepare(' not in manual
 assert 'QuarkMediaMaintainer.executeMovie(' not in manual
 assert 'fun run(' not in auto
 assert 'it.executeBatch(ctx,approved,' in wb
-assert 'selectedVideoFiles(media, selectedResources)' in auto
+assert 'fun selectedVideoFiles(' in auto
+assert 'selectedVideoFiles(media,selectedResources,::video)' in (r/'app/src/main/java/com/rexmee/app/core/extensions/OrganizePreviewRules.kt').read_text()
 sheet=sheets.split('fun options(activity: Activity, title: String, choices: Array<String>,',1)[1]
 assert 'sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))' in sheet
 assert 'text = "取消"' not in sheet

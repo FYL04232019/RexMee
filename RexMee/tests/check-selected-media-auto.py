@@ -29,12 +29,12 @@ for token in [
 ]:
     assert token in wb,token
 for token in [
-    'selectedResources: List<ScannedCloudItem>? = null',
+    'selectedResources: List<ScannedCloudItem>?,',
     'require(selectedResources.isNotEmpty())',
     'selectedResources.all { media.readable(it) }',
     'selectedResources.map { it.fid }.distinct().size ==',
     'if (item.folder)', 'MediaDirectoryRules.parentPath(child.path) == item.path',
-    'visited.putIfAbsent(item.fid, item)', 'selectedVideoFiles(media, selectedResources)',
+    'visited.putIfAbsent(item.fid, item)', 'fun selectedVideoFiles(',
 ]:
     assert token in auto,token
 assert 'private const val MAX_MOVIES' not in auto

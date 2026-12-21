@@ -565,6 +565,15 @@ class ExtensionPackageStore(
         return com.rexmee.app.core.extensions.OrganizePreviewRules.parse(json, hash)
     }
 
+    @Synchronized internal fun transferRecognitionRules(hash: String): com.rexmee.app.core.extensions.TransferMovieRecognitionRules {
+        val (pkg, json) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
+            MediaOrganizerRules.CAPABILITY, MediaOrganizerRules.ENTRY, separate = true,
+            operation = com.rexmee.app.core.extensions.TransferMovieRecognitionRules.OPERATION)
+        require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
+            pkg.packageSha256 == hash) { "Media Organizer 插件身份或内容发生变化" }
+        return com.rexmee.app.core.extensions.TransferMovieRecognitionRules.parse(json, hash)
+    }
+
     private fun verifiedDeclarativeRules(id: String, capability: String, implementation: String, separate: Boolean = false, operation: String? = null):
         Pair<InspectedExtensionPackage, String> {
         val state = activeState(id) ?: throw IllegalArgumentException("扩展插件不存在")

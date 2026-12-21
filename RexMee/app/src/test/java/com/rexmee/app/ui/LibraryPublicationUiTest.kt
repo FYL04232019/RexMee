@@ -1078,8 +1078,11 @@ class LibraryPublicationUiTest {
 
     private fun signedOrganizer(ctx: android.content.Context, mode: String = "current"): MediaOrganizerProvider {
         val store = com.rexmee.app.storage.ExtensionPackageStore(java.nio.file.Files.createTempDirectory("work").toFile())
-        val path = if (mode == "old") "../tests/fixtures/plugins/MediaOrganizer/1.5.0/MediaOrganizer.rxp"
-            else "../../plugins/metadata/MediaOrganizer.rxp"
+        val path = when (mode) {
+            "old" -> "../tests/fixtures/plugins/MediaOrganizer/1.5.0/MediaOrganizer.rxp"
+            "transferOld" -> "../tests/fixtures/plugins/MediaOrganizer/1.6.0/MediaOrganizer.rxp"
+            else -> "../../plugins/metadata/MediaOrganizer.rxp"
+        }
         val installed = if (mode == "absent") null else store.install(
             java.io.File(path).inputStream().use { store.preview(it) }, approvePublisher=true)
         installed?.let { store.setEnabled(it.manifest.id,mode != "disabled") }
@@ -1127,6 +1130,160 @@ class LibraryPublicationUiTest {
         assertEquals(before,files.toList())
         verify(exactly=0) { MetadataCapabilityHost.searchMovie(any(),any()) }
         verify(exactly=0) { MetadataCapabilityHost.movieDetail(any(),any()) }
+        assertTrue(writes.isEmpty())
+        assertEquals(0,contentAttempts.get())
+        panel.dispose()
+    }
+
+    @Test fun publishUnknownIdUsesSignedRecognitionAndKeepsTarget() = transferRecognitionEntry(true,"first")
+    @Test fun returnUnknownIdUsesSignedRecognitionAndKeepsTarget() = transferRecognitionEntry(false,"first")
+    @Test fun publishAmbiguousManualSearchRequiresChoice() = transferRecognitionEntry(true,"ambiguous")
+    @Test fun publishNoMatchDoesNotAdvance() = transferRecognitionEntry(true,"noMatch")
+    @Test fun publishUnknownIdOldPluginDoesNotFallback() = transferRecognitionEntry(true,"transferOld")
+    @Test fun returnUnknownIdOldPluginDoesNotFallback() = transferRecognitionEntry(false,"transferOld")
+    @Test fun publishUnknownIdMissingPluginStops() = transferRecognitionEntry(true,"absent")
+    @Test fun returnUnknownIdDisabledPluginStops() = transferRecognitionEntry(false,"disabled")
+    @Test fun publishReReviewCallbackUsesSameSignedRecognition() = transferRecognitionEntry(true,"reReview")
+    @Test fun publishReReviewCallbackRejectsOldRecipe() = transferRecognitionEntry(true,"transferOldReReview")
+    @Test fun knownIdDoesNotNeedNewRecognitionRecipe() = transferRecognitionEntry(true,"known")
+    @Test fun returnKnownIdDoesNotNeedNewRecognitionRecipe() = transferRecognitionEntry(false,"known")
+
+    /** Selected action -> WorkSession -> recognition -> candidate dialog/target review.
+     * The obsolete publication outcome's re-review callback directly invokes previewMovies;
+     * exercise that exact callback target with an already selected source too.
+     */
+    private fun transferRecognitionEntry(publishing: Boolean, mode: String) {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = activity.applicationContext
+        val area = if (publishing) "Library" else "Media"
+        val root = if (publishing) "lib" else "media"
+        val name = if (mode == "known") finalName else "Arrival.2016.mkv"
+        val file = ScannedCloudItem(area,"film",root,"/$area/$name",name,false,source.size)
+        files.removeAll { it.fid == "film" }
+        files.add(QuarkDriveEntry(file.fid,name,false,file.size,null,root))
+        val before = files.toList()
+        val organizer = signedOrganizer(ctx,when (mode) {
+            "known","transferOldReReview" -> "transferOld"
+            "absent","disabled","transferOld" -> mode
+            else -> "current"
+        })
+        mockkObject(LibraryResourcePolicy,MetadataCapabilityHost,QuarkDriveBrowser,QuarkFileMove,
+            QuarkMovieOrganizer,QuarkScrapeAssetUploader,MediaScrapeNaming)
+        every { LibraryResourcePolicy.rules(any()) } returns rules
+        every { QuarkDriveBrowser.listFolder(any(),any(),any(),any()) } answers {
+            reader(firstArg(),secondArg(),thirdArg(),arg(3))
+        }
+        every { QuarkFileMove.moveAndWait(any(),any(),any(),any()) } answers {
+            writes.add("unexpected move"); error("Preview must not move")
+        }
+        every { QuarkMovieOrganizer.createOne(any(),any(),any(),any()) } answers {
+            writes.add("unexpected create"); error("Preview must not create")
+        }
+        every { QuarkMovieOrganizer.renameOne(any(),any(),any(),any()) } answers {
+            writes.add("unexpected rename"); error("Preview must not rename")
+        }
+        every { QuarkScrapeAssetUploader.upload(any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+            writes.add("unexpected upload"); error("Preview must not upload")
+        }
+        mockkConstructor(DiscoverySettingsStore::class)
+        every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+        val queries = java.util.concurrent.CopyOnWriteArrayList<MovieIdentity>()
+        val other = movie.copy(id=12,year="1999")
+        every { MetadataCapabilityHost.searchMovie(any(),any()) } answers {
+            queries.add(firstArg())
+            when (mode) {
+                "noMatch" -> emptyList()
+                "ambiguous" -> listOf(other,movie,movie,movie.copy(id=0),movie.copy(id=1,mediaType="tv"))
+                else -> listOf(movie,movie)
+            }
+        }
+        every { MetadataCapabilityHost.movieTitles(any(),any(),any()) } returns emptyList()
+        every { MetadataCapabilityHost.movieImages(any(),any()) } returns TmdbArtworkGallery(emptyList(),emptyList())
+        every { MetadataCapabilityHost.movieDetail(any(),any()) } returns TmdbMovieMetadata(
+            movie.id,"Arrival","Arrival","",2016,"",8.0,116,"",
+            emptyList(),emptyList(),emptyList(),null,"https://fixture.invalid/front.jpg",
+            "https://fixture.invalid/back.jpg")
+        every { MediaScrapeNaming.propose(name,"Arrival",2016,movie.id) } returns
+            ScrapeReadyMovieName(folder,finalName,null,movie.id,name,packageHash="fixture")
+        every { MediaScrapeNaming.requireCurrent(any()) } just Runs
+        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+            onSuggestFilename={ filename ->
+                FilenameAnalysis("org.rexmee.media-intelligence","fixture",ExtensionMediaEngine.SUGGEST,
+                    filename,"Arrival",2016,"mkv","",emptyList(),emptyList(),null)
+            },onCheckConflicts=conflicts,mediaOrganizer=organizer)
+        activity.setContentView(panel.view)
+        panel.view.tree().first { it.contentDescription == "$area，进入资源库" }.performClick()
+        fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
+        await { row() != null && !panel.isRunning() }
+        row()!!.performClick()
+        panel.selectedActions().single { it.label == (if (publishing) "上架" else "下架") }.run()
+        val next = if (publishing) "查看上架预览" else "下一步"
+        if (mode in setOf("absent","disabled","transferOld","transferOldReReview")) {
+            await { "预览失败" in labels() || "流程已停止" in labels() || "暂时无法上架" in labels() }
+            if (mode == "transferOldReReview") {
+                val previous = dialog()
+                previous.dismiss()
+                // Existing "重新审核" callback target, without going through reviewFolder.
+                panel.javaClass.declaredMethods.single { it.name == "previewMovies" }.apply {
+                    isAccessible = true
+                }.invoke(panel,listOf(file),true,null)
+                await { dialog() !== previous && "预览失败" in labels() }
+            }
+            assertTrue(labels().any { "Media Organizer" in it || "插件" in it })
+            assertFalse(next in labels())
+            assertTrue(queries.isEmpty())
+        } else {
+            await { next in labels() }
+            if (mode == "known") {
+                assertTrue(queries.isEmpty())
+                verify(exactly=1) { MetadataCapabilityHost.movieDetail(movie.id,any()) }
+            } else {
+                assertEquals(listOf(MovieIdentity("Arrival",2016)),queries.toList())
+                if (mode == "reReview") {
+                    val previous = dialog()
+                    previous.cancel()
+                    panel.javaClass.declaredMethods.single { it.name == "previewMovies" }.apply {
+                        isAccessible = true
+                    }.invoke(panel,listOf(file),true,null)
+                    await { dialog() !== previous && next in labels() }
+                    assertEquals(listOf(MovieIdentity("Arrival",2016),MovieIdentity("Arrival",2016)),queries.toList())
+                }
+                if (mode == "noMatch") {
+                    assertTrue("无匹配候选" in labels())
+                    button().performClick()
+                    assertTrue(next in labels())
+                    assertFalse("确认执行" in labels())
+                } else if (mode == "ambiguous") {
+                    assertTrue("请选择 TMDB 作品" in labels())
+                    button().performClick()
+                    assertFalse("确认执行" in labels())
+                    contents().filterIsInstance<EditText>().single().setText("Arrival alternate")
+                    contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
+                    await { queries.size == 2 && contents().any {
+                        it.contentDescription == "搜索 TMDB" && it.isEnabled } }
+                    assertEquals(MovieIdentity("Arrival alternate",2016),queries.last())
+                    assertTrue("请选择 TMDB 作品" in labels())
+                    assertEquals(1,labels().count { it == "2016 · TMDB #${movie.id}" })
+                    assertFalse(labels().any { "TMDB #0" in it || "TMDB #1" == it })
+                    val candidate = contents().filterIsInstance<TextView>().single {
+                        it.text.toString() == "2016 · TMDB #${movie.id}" }
+                    ((candidate.parent as View).parent as View).performClick()
+                }
+            }
+            if (mode != "noMatch") {
+                button().performClick()
+                await { "确认执行" in labels() }
+                assertTrue(labels().any { "/Media/Movies/$folder" in it })
+                assertTrue(writes.isEmpty())
+                if (!publishing) {
+                    button().performClick()
+                    await { "作品目录审核" in labels() }
+                    assertTrue(labels().any { "/Library/$folder" in it })
+                }
+            }
+            dialog().cancel()
+        }
+        assertEquals(before,files.toList())
         assertTrue(writes.isEmpty())
         assertEquals(0,contentAttempts.get())
         panel.dispose()
@@ -1378,6 +1535,12 @@ class LibraryPublicationUiTest {
             signedPreviewProvider.previewOrganize(firstArg(),secondArg(),thirdArg(),arg(3),arg(4),arg(5),arg(6))
         }
         every { organizer.requirePreviewCurrent(any()) } answers { signedPreviewProvider.requirePreviewCurrent(firstArg()) }
+        every { organizer.previewTransferRecognition(any(),any(),any(),any(),any(),any(),any()) } answers {
+            signedPreviewProvider.previewTransferRecognition(firstArg(),secondArg(),thirdArg(),arg(3),arg(4),arg(5),arg(6))
+        }
+        every { organizer.requireTransferRecognitionCurrent(any()) } answers {
+            signedPreviewProvider.requireTransferRecognitionCurrent(firstArg())
+        }
         val signedRules = MediaOrganizerRules.parse("""{"schemaVersion":3,"sourceArea":"Library","targetArea":"Media","driveProvider":"quark","extensions":["avi","m2ts","m4v","mkv","mov","mp4","mpeg","mpg","mts","ts","webm","wmv"],"destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},"steps":["verifySourceAndDestination","moveFile","verifyMove","recordPublished"],"markers":{"preserve":"[保全] ","restrict":"[受限] ","inherit":true,"precedence":["restrict","preserve"],"guard":["source","destination"],"rename":"drive.file.rename"},"work":{"actions":["organize","scrape","publish","return"],"identity":["tmdbId","review"],"placement":["reuseDedicated","stageSibling","stageUnderRoot"],"steps":["verifyInventory","collectOwned","renameReviewed","supplyMissing","moveFolder","verifyBoth"],"scrape":["supplyMissing"],"unknown":"retain","overwrite":false,"delete":false}}""", "test")
         every { organizer.work<Any?>(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
             val file = firstArg<ScannedCloudItem>()

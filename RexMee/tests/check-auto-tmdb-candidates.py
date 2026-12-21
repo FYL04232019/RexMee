@@ -16,15 +16,17 @@ for phrase in ['data class AutoMovieSearchHints(', 'fun fromPlugin(analysis: Fil
     'analysis.searchTitles', 'analysis.year', 'fun prioritize(']:
     assert phrase in parser,phrase
 assert 'fun infer(' not in parser and 'yearToken' not in parser
-auto=read('core/MediaAutoOrganize.kt')
+auto=read('core/extensions/TransferMovieRecognitionRules.kt')
+provider=read('core/plugins/MediaOrganizerProvider.kt')
 picker=read('ui/TmdbCandidateReview.kt')
 wb=read('ui/OrganizeWorkbenchPanel.kt')
-for phrase in ['MediaAutoMovieQuery::fromPlugin', 'MediaAutoMovieQuery.rank(',
-               'MetadataCapabilityHost.searchMovie(', 'reviews.add(MediaAutoReview(']:
+for phrase in ['ranking::fromPlugin', 'ranking.ordered(byId.values,hints)',
+               'ranking.merge(byId,search', 'reviews=listOf(MediaAutoReview(']:
     assert phrase in auto,phrase
 for phrase in ['MetadataCapabilityHost.searchMovie(', 'var selected: DiscoveryTitle?',
                'MovieCandidatePosterRows', 'fun close()']:
     assert phrase in picker,phrase
+assert 'MetadataCapabilityHost.searchMovie(' in provider
 assert 'TmdbCandidateReview(activity, ui, candidatePosterRows,' in wb
 assert 'showScrapeReview(preview.copy(items = approvedItems), token,' in wb
 for phrase in ['BitmapFactory.decodeByteArray', 'movie.posterPath',
