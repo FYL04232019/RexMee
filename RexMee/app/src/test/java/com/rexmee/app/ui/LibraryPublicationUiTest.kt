@@ -1147,6 +1147,11 @@ class LibraryPublicationUiTest {
     @Test fun publishReReviewCallbackRejectsOldRecipe() = transferRecognitionEntry(true,"transferOldReReview")
     @Test fun knownIdDoesNotNeedNewRecognitionRecipe() = transferRecognitionEntry(true,"known")
     @Test fun returnKnownIdDoesNotNeedNewRecognitionRecipe() = transferRecognitionEntry(false,"known")
+    @Test fun returnAmbiguousManualSearchRequiresChoice() = transferRecognitionEntry(false,"ambiguous")
+    @Test fun returnMediaSameNameDoesNotBlockAndExecutesReviewedLibraryPlan() = transferRecognitionEntry(false,"returnExecute")
+    @Test fun returnDeselectedCompanionStaysInMedia() = transferRecognitionEntry(false,"returnCompanions")
+    @Test fun returnRealLibraryCollisionBlocksConfirmation() = transferRecognitionEntry(false,"returnConflict")
+    @Test fun returnTargetChangesAfterReviewRequireNewReviewWithoutWrite() = transferRecognitionEntry(false,"returnChanged")
 
     /** Selected action -> WorkSession -> recognition -> candidate dialog/target review.
      * The obsolete publication outcome's re-review callback directly invokes previewMovies;
@@ -1156,11 +1161,36 @@ class LibraryPublicationUiTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
         val area = if (publishing) "Library" else "Media"
-        val root = if (publishing) "lib" else "media"
+        val dedicatedReturn = mode in setOf("returnExecute","returnCompanions","returnConflict","returnChanged")
+        val root = if (dedicatedReturn) "sourceWork" else if (publishing) "lib" else "media"
         val name = if (mode == "known") finalName else "Arrival.2016.mkv"
-        val file = ScannedCloudItem(area,"film",root,"/$area/$name",name,false,source.size)
+        val file = ScannedCloudItem(area,"film",root,
+            if (dedicatedReturn) "/Media/Arrival.2016/$name" else "/$area/$name",name,false,source.size)
         files.removeAll { it.fid == "film" }
         files.add(QuarkDriveEntry(file.fid,name,false,file.size,null,root))
+        if (dedicatedReturn) {
+            files.add(QuarkDriveEntry(root,"Arrival.2016",true,null,null,"media"))
+            for (asset in listOf("poster.jpg","fanart.jpg","movie.nfo","Arrival.2016.zh.srt"))
+                files.add(QuarkDriveEntry(asset,asset,false,42L,null,root))
+            // A same-name film under the *organize* target is unrelated to this return.
+            files.add(QuarkDriveEntry("otherWork",folder,true,null,null,"movies"))
+            files.add(QuarkDriveEntry("unrelated",finalName,false,99L,null,"otherWork"))
+            if (mode == "returnConflict") {
+                files.add(QuarkDriveEntry("occupied",folder,true,null,null,"lib"))
+                files.add(QuarkDriveEntry("occupiedFilm",finalName,false,99L,null,"occupied"))
+            }
+        }
+        val canWrite = mode in setOf("returnExecute","returnCompanions")
+        val confirmedReturn = java.util.concurrent.atomic.AtomicBoolean(false)
+        val checkedTargets = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val returnConflicts: PublicationConflicts = { targets, inventory ->
+            if (!publishing) {
+                check(inventory.name == "Library")
+                check(targets.all { it.path.startsWith("/Library/") })
+                checkedTargets.addAll(targets.map { it.path })
+            }
+            conflicts(targets,inventory)
+        }
         val before = files.toList()
         val organizer = signedOrganizer(ctx,when (mode) {
             "known","transferOldReReview" -> "transferOld"
@@ -1174,13 +1204,28 @@ class LibraryPublicationUiTest {
             reader(firstArg(),secondArg(),thirdArg(),arg(3))
         }
         every { QuarkFileMove.moveAndWait(any(),any(),any(),any()) } answers {
-            writes.add("unexpected move"); error("Preview must not move")
+            check(canWrite && confirmedReturn.get()) { "Preview must not move" }
+            val fid = firstArg<String>()
+            val target = secondArg<String>()
+            writes.add("move:$fid:$target")
+            val index = files.indexOfFirst { it.fid == fid }
+            files[index] = files[index].copy(parentFid = target)
+            ""
         }
         every { QuarkMovieOrganizer.createOne(any(),any(),any(),any()) } answers {
-            writes.add("unexpected create"); error("Preview must not create")
+            check(canWrite && confirmedReturn.get()) { "Preview must not create" }
+            val parent = firstArg<String>()
+            val newName = secondArg<String>()
+            writes.add("create:$parent:$newName")
+            files.add(QuarkDriveEntry("createdWork",newName,true,null,null,parent))
         }
         every { QuarkMovieOrganizer.renameOne(any(),any(),any(),any()) } answers {
-            writes.add("unexpected rename"); error("Preview must not rename")
+            check(canWrite && confirmedReturn.get()) { "Preview must not rename" }
+            val fid = firstArg<String>()
+            val newName = secondArg<String>()
+            writes.add("rename:$fid:$newName")
+            val index = files.indexOfFirst { it.fid == fid }
+            files[index] = files[index].copy(name = newName)
         }
         every { QuarkScrapeAssetUploader.upload(any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
             writes.add("unexpected upload"); error("Preview must not upload")
@@ -1210,9 +1255,14 @@ class LibraryPublicationUiTest {
             onSuggestFilename={ filename ->
                 FilenameAnalysis("org.rexmee.media-intelligence","fixture",ExtensionMediaEngine.SUGGEST,
                     filename,"Arrival",2016,"mkv","",emptyList(),emptyList(),null)
-            },onCheckConflicts=conflicts,mediaOrganizer=organizer)
+            },onCheckConflicts=returnConflicts,mediaOrganizer=organizer)
         activity.setContentView(panel.view)
         panel.view.tree().first { it.contentDescription == "$area，进入资源库" }.performClick()
+        if (dedicatedReturn) {
+            fun folderRow() = panel.view.tree().find { it.contentDescription == "选择资源：Arrival.2016" }
+            await { folderRow() != null && !panel.isRunning() }
+            (folderRow()!!.parent as View).performClick()
+        }
         fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
         await { row() != null && !panel.isRunning() }
         row()!!.performClick()
@@ -1271,14 +1321,56 @@ class LibraryPublicationUiTest {
                 }
             }
             if (mode != "noMatch") {
+                if (mode == "returnCompanions") {
+                    val subtitle = contents().filterIsInstance<android.widget.CheckBox>().single {
+                        it.text.toString().contains("Arrival.2016.zh.srt")
+                    }
+                    assertTrue(subtitle.isChecked)
+                    subtitle.isChecked = false
+                }
                 button().performClick()
                 await { "确认执行" in labels() }
-                assertTrue(labels().any { "/Media/Movies/$folder" in it })
                 assertTrue(writes.isEmpty())
-                if (!publishing) {
-                    button().performClick()
-                    await { "作品目录审核" in labels() }
-                    assertTrue(labels().any { "/Library/$folder" in it })
+                if (publishing) {
+                    assertTrue(labels().any { "/Media/Movies/$folder" in it })
+                } else {
+                    assertTrue("下架审核" in labels())
+                    assertFalse("整理与刮削审核" in labels())
+                    assertFalse(labels().any { "/Media/Movies/$folder" in it })
+                    if (mode == "returnConflict") {
+                        assertFalse(button().isEnabled)
+                        assertTrue(labels().any { "目标已有相同作品 ID" in it || "同名冲突" in it })
+                    } else {
+                        assertTrue(labels().any { it == "/Library/$folder" })
+                        assertTrue(button().isEnabled)
+                        assertTrue(checkedTargets.contains("/Library/$folder/$finalName"))
+                        assertFalse(reads.contains("otherWork"))
+                        if (mode == "returnChanged") {
+                            files.add(QuarkDriveEntry("lateTarget",folder,true,null,null,"lib"))
+                            button().performClick()
+                            await { "发现冲突" in labels() || "流程已停止" in labels() }
+                            assertTrue(labels().any { "重新审核" in it })
+                            assertTrue(writes.isEmpty())
+                            files.removeAll { it.fid == "lateTarget" }
+                        } else if (canWrite) {
+                            confirmedReturn.set(true)
+                            button().performClick()
+                            await { "下架完成" in labels() }
+                            assertTrue(labels().any { "/Library/$folder" in it })
+                            val actualFolder = files.single { it.parentFid == "lib" && it.name == folder }
+                            assertEquals(finalName,files.single { it.fid == "film" }.name)
+                            assertEquals(actualFolder.fid,files.single { it.fid == "film" }.parentFid)
+                            for (asset in listOf("poster.jpg","fanart.jpg","movie.nfo"))
+                                assertEquals(actualFolder.fid,files.single { it.fid == asset }.parentFid)
+                            val subtitle = files.single { it.fid == "Arrival.2016.zh.srt" }
+                            assertEquals(if (mode == "returnCompanions") root else actualFolder.fid,subtitle.parentFid)
+                            assertEquals("otherWork",files.single { it.fid == "unrelated" }.parentFid)
+                            assertTrue(writes.isNotEmpty())
+                            assertEquals(0,contentAttempts.get())
+                            panel.dispose()
+                            return
+                        }
+                    }
                 }
             }
             dialog().cancel()

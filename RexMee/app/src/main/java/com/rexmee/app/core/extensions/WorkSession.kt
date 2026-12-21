@@ -168,8 +168,8 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
             require(item.source == video && naming != null && naming.metadataId == item.tmdbId &&
                 naming.originalFilename == video.name)
             MediaScrapeNaming.requireCurrent(naming)
-            if (action == Action.ORGANIZE) {
-                require(MediaAutoOrganize.eligibleFile(video) &&
+            if (action == Action.ORGANIZE || action == Action.RETURN) {
+                require((action != Action.ORGANIZE || MediaAutoOrganize.eligibleFile(video)) &&
                     QuarkDriveBrowser.validFolderId(video.fid) && QuarkDriveBrowser.validFolderId(video.parentFid) &&
                     naming.folder == "${item.title} (${item.year}) {tmdb-${item.tmdbId}}") { "审核身份与命名不一致" }
                 item.candidate?.let {
@@ -181,7 +181,8 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         }
         val id = item?.tmdbId ?: requireNotNull(match).groupValues[3].toInt()
         require(sourceId == null || sourceId == id) { "源名称与作品 ID 冲突" }
-        val excluded = if (item != null && action == Action.ORGANIZE)
+        val reviewedCompanions = item != null && (action == Action.ORGANIZE || action == Action.RETURN)
+        val excluded = if (item != null && reviewedCompanions)
             MediaSidecarPlanner.candidates(area,video).filter { it.selectable &&
                 item.companions.none { picked -> picked.source == it.source } }.map { it.source.fid }.toSet()
         else emptySet()
@@ -206,12 +207,15 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         }
         val initial = rules.movieWorkPlan(scan,video,action,id,naming?.folder ?: parent.name,
             naming?.filename ?: video.name,excluded,
-            approvedCompanions = if (organizerReview) item?.companions else null,
+            approvedCompanions = if (reviewedCompanions) item?.companions else null,
             supplyName = if (organizerReview) ::supplyName else null)
         val plan = if (organizerReview) initial else initial.copy(steps = initial.steps.map { step ->
             if (step.kind != Kind.SUPPLY || step.name == "movie.nfo") step
             else {
-                val url = if (step.name.startsWith("poster")) item?.selectedPosterUrl ?: item?.scrape?.posterUrl
+                val url = if (action == Action.RETURN) {
+                    val slot = if (step.name.startsWith("poster")) "poster" else "fanart"
+                    selectedImage(slot) ?: if (slot == "poster") item?.scrape?.posterUrl else item?.scrape?.backdropUrl
+                } else if (step.name.startsWith("poster")) item?.selectedPosterUrl ?: item?.scrape?.posterUrl
                     else item?.selectedBackdropUrl ?: item?.scrape?.backdropUrl
                 val ext = url?.substringAfterLast('.')?.lowercase()?.let { if (it=="jpeg") "jpg" else it } ?: "jpg"
                 require(ext in setOf("jpg","png","webp"))
