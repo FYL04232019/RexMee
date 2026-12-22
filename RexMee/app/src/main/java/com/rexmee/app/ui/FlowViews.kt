@@ -98,12 +98,11 @@ private fun android.widget.TextView.paintFlowAction(palette: RexMeeColors, prima
             stateListAnimator = null
             elevation = 0f
             backgroundTintList = null
-            val ink = if (!primary) Color.rgb(32, 52, 79) else if (Color.luminance(palette.accent) > .35f)
-                Color.BLACK else Color.WHITE
+            val ink = if (primary) palette.buttonText else palette.secondaryActionInk()
             setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
                 intArrayOf(Color.argb(140, Color.red(ink), Color.green(ink), Color.blue(ink)), ink)))
             background = RippleDrawable(ColorStateList.valueOf(palette.selected),
-                roundedFill(context, if (primary) palette.accent else Color.rgb(228, 236, 247), 999f),
+                roundedFill(context, if (primary) palette.accent else palette.secondaryActionFill(), 999f),
                 roundedFill(context, Color.WHITE, 999f))
             val pad = px(16)
             setPadding(pad, px(6), pad, px(6))
@@ -176,21 +175,15 @@ internal fun transferPreview(host: Activity, colors: RexMeeColors, path: String,
                              names: List<String>, warning: String? = null): View {
     val ui = HubWidgets(host, colors)
     fun px(n: Int) = host.rexDp(n.toFloat()).roundToInt()
-    fun block(label: String, value: String, tone: FlowTone) = LinearLayout(host).apply {
-        orientation = LinearLayout.VERTICAL
-        flowBlock(tone, colors)
-        addView(ui.caption(label))
-        addView(ui.text(value, 15f).apply {
-            setPadding(0, px(4), 0, 0)
-            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-        }, LinearLayout.LayoutParams(-1, -2))
-    }
-    return LinearLayout(host).apply {
-        orientation = LinearLayout.VERTICAL
+    return ui.column().apply {
         setPadding(px(16), px(8), px(16), px(8))
-        addView(block("目标目录", path, FlowTone.ACTIVE))
-        addView(block("待转存 ${names.size} 项", names.joinToString("\n"), FlowTone.PREVIEW),
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
-        warning?.let { addView(ui.caption(it).apply { setPadding(0, px(8), 0, 0) }) }
+        ui.group(this, listOf(ui.field("目标目录", path, GroupRole.TARGET)), GroupRole.TARGET)
+        val count = ui.groupText("待转存 ${names.size} 项", GroupRole.PLAN, 16f, true).apply {
+            setPadding(px(12), px(8), px(12), px(8))
+        }
+        ui.group(this, listOf(count) + names.map { name ->
+            ui.groupText(name, GroupRole.PLAN).apply { setPadding(px(12), px(8), px(12), px(8)) }
+        }, GroupRole.PLAN)
+        warning?.let { addView(ui.caption(it).apply { flowBlock(FlowTone.WARNING, colors) }) }
     }
 }

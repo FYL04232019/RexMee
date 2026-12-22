@@ -346,8 +346,7 @@ class LibraryPublicationUiTest {
                 decor.layout(0, 0, px(320), px(568))
                 decor.viewTreeObserver.dispatchOnPreDraw()
             }
-            assertTrue(labels().containsAll(listOf("目标目录", "/Library", "待转存 $n 项",
-                entries.joinToString("\n") { it.name })))
+            assertTrue(labels().containsAll(listOf("目标目录", "/Library", "待转存 $n 项") + entries.map { it.name }))
             if (n == 1) sheet.cancel() else sheet.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(finished)
@@ -611,6 +610,13 @@ class LibraryPublicationUiTest {
         }
         // The five roles are real opaque fills; verify measured geometry and
         // readable long fields on the same small-screen/font-scale fixture.
+        fun contrast(fill: Int, ink: Int): Float {
+            val first = android.graphics.Color.luminance(fill)
+            val second = android.graphics.Color.luminance(ink)
+            return (maxOf(first,second) + .05f) / (minOf(first,second) + .05f)
+        }
+        assertTrue(contrast(palette.accent,palette.buttonText) >= 4.5f)
+        assertTrue(contrast(palette.secondaryActionFill(),palette.secondaryActionInk()) >= 4.5f)
         val multi = ui.column()
         for (role in GroupRole.entries.filter { it != GroupRole.NEUTRAL }) {
             val fill = palette.groupFill(role)
@@ -1471,6 +1477,26 @@ class LibraryPublicationUiTest {
                         assertEquals(reviewedText, assertPublicationFolds(directoryName, name))
                         assertTrue(writes.isEmpty())
                         assertEquals(before,files.toList())
+                    }
+                    if (mode == "folderMissing" || mode == "folderMixed") {
+                        val header = contents().single { it.contentDescription == "查看执行计划，已收起，点击展开" }
+                        header.performClick()
+                        val rows = ((header.parent as ViewGroup).getChildAt(1)).tree()
+                        val steps = rows.filter { it.tag?.toString()?.startsWith("review_step_") == true }
+                        fun values(row: View) = row.tree().filterIsInstance<TextView>().map { it.text.toString() }
+                        if (mode == "folderMissing")
+                            assertTrue(steps.any { values(it) == listOf("补齐","movie.nfo") })
+                        if (mode == "folderMixed") {
+                            val moves = steps.filter { values(it).firstOrNull() == "归入作品夹" }
+                            assertTrue(moves.isNotEmpty())
+                            assertTrue(moves.all { move ->
+                                val group = move.parent as ViewGroup
+                                val next = group.getChildAt(group.indexOfChild(move) + 1)
+                                values(next).firstOrNull() == "目标目录" && values(next).last() != "未核实"
+                            })
+                        }
+                        header.performClick()
+                        assertTrue(writes.isEmpty())
                     }
                     if (mode == "folderSourceChanged") {
                         files.add(QuarkDriveEntry("changed","late.txt",false,1L,null,root))
@@ -2396,7 +2422,12 @@ class LibraryPublicationUiTest {
                     assertTrue(field.lineCount > 1)
                     assertEquals(target.length, field.layout.getLineEnd(field.lineCount - 1))
                 }
-                assertTrue(labels().any { it.contains("封面：保留已有 · 背景图：保留已有 · NFO：保留已有") })
+                for (label in listOf("海报","背景图","NFO")) {
+                    val row = contents().filterIsInstance<TextView>().filter { it.text == label }
+                        .first { node -> (node.parent as ViewGroup).tree().filterIsInstance<TextView>()
+                            .any { it.text == "保留已有" } }.parent as ViewGroup
+                    assertTrue(row.tree().filterIsInstance<TextView>().any { it.text == "保留已有" })
+                }
                 dialog().cancel()
                 assertTrue(writes.isEmpty())
                 assertEquals(0,contentAttempts.get())
@@ -3354,9 +3385,10 @@ class LibraryPublicationUiTest {
         val risk = node("发布者身份已变化，必须明确确认")
         assertEquals(View.VISIBLE, risk.visibility)
         assertEquals(View.GONE, detail.visibility)
-        node("查看详情").performClick()
+        val toggle = node("查看详情").parent as View
+        toggle.performClick()
         assertEquals(View.VISIBLE, detail.visibility)
-        node("收起详情").performClick()
+        toggle.performClick()
         assertEquals(View.GONE, detail.visibility)
         assertEquals("更新", sheet.getButton(AlertDialog.BUTTON_POSITIVE).text)
         sheet.cancel()

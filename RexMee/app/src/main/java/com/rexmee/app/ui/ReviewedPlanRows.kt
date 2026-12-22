@@ -54,7 +54,11 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
         val rows = mutableListOf<View>()
         val title = field(label, step.name, role).apply { tag = "review_step_$index" }
         if (step.kind == Kind.RENAME) {
-            rows.add(field(label, if (old?.directory == true) "目录" else "文件", role, true))
+            rows.add(groupText(label, role, 16f, true).apply {
+                val h = context.rexDp(12f).toInt()
+                val v = context.rexDp(8f).toInt()
+                setPadding(h, v, h, v)
+            })
             rows.add(field("原名称", old?.name ?: "未核实", role))
             rows.add(field("新名称", step.name, role).apply { tag = "review_step_$index" })
         } else rows.add(title)

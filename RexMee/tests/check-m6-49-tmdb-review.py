@@ -105,7 +105,7 @@ assert 'val reviewRows = (firstRow until body.childCount).map(body::getChildAt)'
 assert 'body.addView(conflictNotice)' in final_review
 assert 'body.addView(skip, LinearLayout.LayoutParams(-2, -2).apply { skip.minimumHeight = dp(48) })' in final_review
 flow = (ui / "FlowViews.kt").read_text()
-assert 'roundedFill(context, if (primary) palette.accent else Color.rgb(228, 236, 247), 999f)' in flow
+assert 'roundedFill(context, if (primary) palette.accent else palette.secondaryActionFill(), 999f)' in flow
 assert 'val pad = px(16)' in flow and 'minWidth = px(48)' in flow
 assert 'minHeight = px(48)' in flow
 assert 'textSize = 19f' in flow and 'flowBlock(tone, palette)' in flow

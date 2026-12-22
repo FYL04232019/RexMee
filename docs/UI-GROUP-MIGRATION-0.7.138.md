@@ -12,12 +12,13 @@
 | 整理/上架/下架结果 | OrganizeResultSheet、reviewFolder → 共享分组、折叠、真实状态；异常始终可见 | LibraryPublicationUiTest result/partial/longPath |
 | Library/Media → 清理 | cleanArea 结果目标与已核实计数分组；保留原自动扫描/清理、停止机制 | MediaCleanupUiTest |
 | Media 审计问题 / 预览列表 | MediaInventoryAuditPanel.more / LibraryMediaScanPanel.addPreview → appendGroupRow | 源检查；未独立执行实际审计界面 |
-| 搜索 → 资源详情 → 每条资源复制/转存 | MainActivity.showResourceDetail copyTile → groupRow；保留原复制 payload 与转存回调 | 既有资源详情验证与源码检查；未独立实机复制验收 |
+| 搜索 → 资源详情 → 每条资源复制/转存 | MainActivity.showResourceDetail copyTile → groupRow；保留原复制 payload 与转存回调 | LibraryPublicationUiTest.detailCardsCopyOnlyTheirOwnShareAndSourceMenuCanCancel 实际界面点击及剪贴板精确值；未实机 |
 | 发现作品详情 | 海报、片名、标签、简介独立视觉结构保留，相关菜单走 RexMeeDialogs | DiscoveryDetailTest；不套分组文件行 |
+| 转存确认 → QuarkDirectTransfer、QuarkTransferDialog | transferPreview → 共享目标与逐文件计划组 | LibraryPublicationUiTest.directPreviewKeepsEveryNameAndCancelNeverSaves 假插件验证取消零写入 |
 | 来源、网盘主页 → 卡片操作 | showSourceHome/showDriveHome → groupRow；既有菜单继续复用 RexMeeDialogs | 源检查；独立设备入口未验证 |
 | 网盘 → 文件浏览/搜索 | QuarkNativeBrowserPanel.addEntry → appendGroupRow；原文件动作和数据不变 | 既有导航、源检查；真实网盘未接触 |
 | 设置 → 导航/主题/配置/TMDB | 导航选项迁移，主题/配置复用 RexMeeDialogs，TMDB 已有 groupRow | 源检查；导航实机未验证 |
-| 官方插件、已安装插件、更新 | 原目录/卡片 groupRow、RexMeeDialogs 和 FlowFooter 保留 | LibraryPublicationUiTest 插件 fixture；未更新真实插件 |
+| 官方插件、已安装插件、更新 | 原目录/卡片 groupRow、RexMeeDialogs 和 FlowFooter 保留；PluginUpdateSheet 复用 collapsible | LibraryPublicationUiTest 插件 fixture；未更新真实插件 |
 | AI → 服务商 / 模型 / 配置 | ProviderPage 既有 groupRow，修复协议候选连续组角；ModelRows 保留 | 源检查；不发真实 AI 请求 |
 | 对话、海报网格、导航栏、固定输入框、独立主按钮 | 不同内容形态，不机械套分组 | 原测试保留 |
 

@@ -3852,7 +3852,7 @@ class MainActivity : Activity() {
         val inspecting = siteActiveDetailScanId == item.hit.id
         content.removeAllViews()
         homeScroll.scrollTo(0, 0)
-        val hero = ui.panel()
+        val hero = groups.column()
         hero.addView(ui.text(item.hit.title, 18f, true), LinearLayout.LayoutParams(-1, -2))
         val displayId = item.hit.id.substringBefore('~')
         hero.addView(ui.caption("${activePluginName()}  ·  ${if (replyPluginRules(item.hit.sourceId) == null) "资源" else "帖子"} #$displayId").apply {
@@ -3864,7 +3864,7 @@ class MainActivity : Activity() {
         content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
         val transfers = mutableListOf<RexMeeDialogs.Action>()
-        val share = ui.panel()
+        val share = groups.column()
         share.addView(ui.text("资源获取", 16f, true))
         share.addView(ui.text(if (inspecting) "正在检查当前原帖…" else siteUiStatus(state), 14f, true).apply {
             setTextColor(if (state != null && (state.links.isNotEmpty() || state.shareTexts.isNotEmpty()))
@@ -3916,11 +3916,6 @@ class MainActivity : Activity() {
                     } ?: entryCode
                 val copyTile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = RippleDrawable(
-                        ColorStateList.valueOf((palette.accent and 0x00FFFFFF) or 0x22000000),
-                        roundedFill(this@MainActivity, palette.selected, 12f),
-                        roundedFill(this@MainActivity, Color.WHITE, 12f)
-                    )
                     setPadding(dp(12), dp(12), dp(12), dp(12))
                     isClickable = true
                     isFocusable = true

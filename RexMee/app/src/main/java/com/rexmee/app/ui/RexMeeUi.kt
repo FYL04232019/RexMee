@@ -34,11 +34,13 @@ internal data class RexMeeColors(
         GroupRole.ASSET -> 0xFFB63C6B.toInt()
     }
     fun groupInk(role: GroupRole): Int = if (role == GroupRole.NEUTRAL) text else Color.WHITE
+    fun secondaryActionFill(): Int = if (Color.luminance(surface) < .5f) selected else Color.rgb(228, 236, 247)
+    fun secondaryActionInk(): Int = if (Color.luminance(surface) < .5f) text else Color.rgb(32, 52, 79)
     companion object {
         fun forDark(dark: Boolean) = if (dark) RexMeeColors(
             Color.rgb(9, 19, 35), Color.rgb(17, 31, 49), Color.rgb(25, 43, 64),
             Color.rgb(244, 248, 255), Color.rgb(170, 187, 207), Color.rgb(62, 156, 255),
-            Color.rgb(47, 66, 86), Color.rgb(23, 66, 113), Color.WHITE
+            Color.rgb(47, 66, 86), Color.rgb(23, 66, 113), Color.BLACK
         ) else RexMeeColors(
             Color.rgb(246, 247, 249), Color.WHITE, Color.rgb(239, 244, 250),
             Color.rgb(22, 34, 52), Color.rgb(103, 117, 134), Color.rgb(22, 105, 242),

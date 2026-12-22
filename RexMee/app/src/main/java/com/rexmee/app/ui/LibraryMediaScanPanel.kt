@@ -647,7 +647,6 @@ internal class LibraryMediaScanPanel(
         // Tapping the circle selects; tapping the file/folder body retains browsing.
         val checked = selectedResources.containsKey(item.fid)
         row.isSelected = checked
-        if (checked) row.background = roundedFill(activity, colors.selected, 12f)
         val circleControl = FrameLayout(activity).apply {
             isClickable = true
             isFocusable = true
