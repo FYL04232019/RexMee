@@ -232,18 +232,18 @@ internal class MediaOrganizerProvider(
 
     fun <T> work(file: ScannedCloudItem, action: WorkTransfer.Action, approvedFolder: String?,
                  cookie: String?, agent: String?, cancelled: () -> Boolean,
-                 conflicts: PublicationConflicts, run: (WorkSession) -> T): T =
-        workScope(listOf(file to approvedFolder),action,cookie,agent,cancelled,conflicts,run)
+                 conflicts: PublicationConflicts, folderPublication: Boolean = false, run: (WorkSession) -> T): T =
+        workScope(listOf(file to approvedFolder),action,cookie,agent,cancelled,conflicts,folderPublication,run)
 
     fun <T> workItems(items: List<MediaAutoItem>, cookie: String?, agent: String?,
                       cancelled: () -> Boolean, conflicts: PublicationConflicts,
                       run: (WorkSession) -> T): T =
         workScope(items.map { it.source to requireNotNull(it.approvedNaming).folder },
-            WorkTransfer.Action.ORGANIZE,cookie,agent,cancelled,conflicts,run)
+            WorkTransfer.Action.ORGANIZE,cookie,agent,cancelled,conflicts,false,run)
 
     private fun <T> workScope(files: List<Pair<ScannedCloudItem,String?>>, action: WorkTransfer.Action,
         cookie: String?, agent: String?, cancelled: () -> Boolean, conflicts: PublicationConflicts,
-        run: (WorkSession) -> T): T =
+        folderPublication: Boolean, run: (WorkSession) -> T): T =
         withMovieRules { rules, organizer, driver ->
             val permissions = mapOf("drive.folder.move" to HostPermission.DRIVE_FOLDER_MOVE,
                 "drive.folder.rename" to HostPermission.DRIVE_FOLDER_RENAME,
@@ -264,7 +264,7 @@ internal class MediaOrganizerProvider(
             try {
                 val scan = {
                     authorize("drive.folder.list")
-                    readMovieScopes(files,action,cookie,agent,readFolder) { false }
+                    readMovieScopes(files,action,cookie,agent,readFolder,folderPublication) { false }
                 }
                 check(!cancelled())
                 run(WorkSession(rules,organizer.epoch,driver.epoch,cookie,agent,scan,conflicts,::authorize))
@@ -312,6 +312,31 @@ internal class MediaOrganizerProvider(
             check(dispatcher.isCurrent(ticket)) { "Media Organizer 授权已变化" }
         } finally { dispatcher.cancel(ticket) }
     }
+
+    /** Selected folder input is reduced by the signed organizer to explicit work
+     * candidates, with the complete immediate inventory retained as evidence.
+     */
+    fun folderPublicationCandidates(folder: ScannedCloudItem, cookie: String?, agent: String?,
+                                    cancelled: () -> Boolean,
+                                    filenameAnalysis: (String) -> FilenameAnalysis?): List<FolderPublicationScope> =
+        withMovieRules { rules, organizer, _ ->
+            require(rules.workEnabled && folder.folder && folder.area == "Library")
+            rules.guardPath(folder.path)
+            val recipe = store.transferRecognitionRules(rules.packageHash)
+            val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
+                hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
+            try {
+                fun current() = dispatcher.isCurrent(organizer) && dispatcher.isCurrent(list)
+                check(current() && !cancelled()) { "预览已停止" }
+                val area = QuarkDualLibraryScanner.scanPaths("Library",setOf(folder.path),emptySet(),
+                    cookie,agent,{ cancelled() || !current() },reader=readFolder,
+                    expectedDirectories=mapOf(folder.path to folder.fid))
+                check(area.complete) { area.message }
+                val result = recipe.folderCandidates(area,folder,filenameAnalysis)
+                check(current() && !cancelled()) { "插件或授权已变化，请重新审核" }
+                result
+            } finally { dispatcher.cancel(list) }
+        }
 
     /** Signed recognition only for an unknown-ID single-file publication/return. */
     fun previewTransferRecognition(scan: () -> ScannedArea, selected: ScannedCloudItem,

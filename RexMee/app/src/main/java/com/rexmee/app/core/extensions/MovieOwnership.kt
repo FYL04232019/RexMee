@@ -101,7 +101,8 @@ internal object MovieOwnership {
 
     fun classify(video: ScannedCloudItem, siblings: List<ScannedCloudItem>,
                  canonicalName: String, workId: Int, folderName: String,
-                 root: Boolean, excludedIds: Set<String> = emptySet()): Bundle {
+                 root: Boolean, excludedIds: Set<String> = emptySet(),
+                 selectedDedicated: Boolean? = null): Bundle {
         require(video in siblings && !video.folder && MediaDirectoryRules.video(video.name))
         require(siblings.all { it.parentFid == video.parentFid && it.area == video.area })
         require(siblings.distinctBy { it.fid }.size == siblings.size && workId > 0)
@@ -115,8 +116,11 @@ internal object MovieOwnership {
         val names = mutableMapOf(video.fid to canonicalName)
         val slots = mutableSetOf("poster","fanart","movie.nfo")
         require(!unique || folderIds.all { it == workId }) { "作品夹身份冲突" }
-        val dedicated = dedicated(video,folderName,unique) || (video.area != "Media" && linked)
+        val dedicated = selectedDedicated ?: (dedicated(video,folderName,unique) || (video.area != "Media" && linked))
         val shared = videos.count { it.name.substringBeforeLast('.').equals(stem,true) } > 1
+        if (selectedDedicated == true) require(siblings.count {
+            !it.folder && (it.name.equals("movie.nfo",true) || it.name.equals(stem + ".nfo",true))
+        } <= 1) { "作品 NFO 存在归属冲突" }
         val nfo = ownedNfo(video,siblings,dedicated,shared)
         if (nfo != null && nfo.fid !in excludedIds) {
             names[nfo.fid] = "movie.nfo"

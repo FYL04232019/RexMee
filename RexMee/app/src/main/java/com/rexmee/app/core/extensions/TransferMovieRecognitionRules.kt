@@ -72,6 +72,58 @@ internal class TransferMovieRecognitionRules private constructor(
         }
     }
 
+    /** Resolve the selected folder to work candidates using this signed recipe's
+     * supported videos and filename identity hints. Recognition still receives a
+     * verified single representative; versions of a known work stay together.
+     * No descendants or episode files enter the movie candidate set.
+     */
+    fun folderCandidates(area: ScannedArea, folder: ScannedCloudItem,
+                         filenameAnalysis: (String) -> FilenameAnalysis?): List<FolderPublicationScope> {
+        val rows = FolderPublicationScope.checkedRows(area, folder)
+        val videos = rows.filter { !it.folder && video(it.name) }
+        require(videos.isNotEmpty()) { "选中目录没有同层正片" }
+        val movies = videos.filter { MediaNaming.episodeIdentity(it.name) == null }
+        require(movies.isNotEmpty()) { "选中目录为剧集，请沿现有剧集入口上架；未扩大扫描范围" }
+        require(movies.all { it.size != null && it.size >= 0 &&
+            it.path.split('/').none { segment -> segment.startsWith(excludedPrefix) } }) {
+            "选中目录包含未核实的正片"
+        }
+        data class Identity(val source: ScannedCloudItem, val id: Int?, val hint: String?)
+        val identities = movies.map { file ->
+            val ids = MovieOwnership.ids(file.name)
+            require(ids.size <= 1 && ids.all { it > 0 }) { "正片作品 ID 冲突：" + file.name }
+            val hint = if (movies.size == 1) null else filenameAnalysis(file.name)?.let(ranking::fromPlugin)
+                ?.takeIf { it.year != 0 }?.let {
+                    it.primaryTitle.trim().lowercase(Locale.ROOT) + "|" + it.year
+                }
+            Identity(file, ids.singleOrNull(), hint)
+        }
+        val parentIds = MovieOwnership.ids(folder.name)
+        require(parentIds.size <= 1 && parentIds.all { it > 0 }) { "作品夹 ID 冲突" }
+        val groups = identities.groupBy { identity ->
+            val matching = identity.hint?.let { hint ->
+                identities.filter { it.hint == hint }.mapNotNull { it.id }.distinct()
+            }.orEmpty()
+            val id = identity.id ?: matching.singleOrNull()
+            when {
+                id != null -> "id:$id"
+                matching.size > 1 -> "file:" + identity.source.fid
+                identity.hint != null -> "hint:" + identity.hint
+                else -> "file:" + identity.source.fid
+            }
+        }
+        return groups.values.map { group ->
+            val versions = group.map { it.source }.sortedBy { it.path.lowercase(Locale.ROOT) }
+            val ids = group.mapNotNull { it.id }.toSet()
+            val allVideos = videos.toSet() == versions.toSet()
+            val id = if (allVideos) (ids + parentIds).also {
+                require(it.size <= 1) { "源文件与作品夹身份不一致" }
+            }.singleOrNull() else ids.singleOrNull()
+            val representative = group.firstOrNull { it.id != null }?.source ?: versions.first()
+            FolderPublicationScope(folder, rows, representative, versions, id, allVideos, packageHash)
+        }.sortedBy { it.representative.path.lowercase(Locale.ROOT) }
+    }
+
     companion object {
         const val OPERATION = "transferMovieRecognition"
         fun parse(json: String, hash: String): TransferMovieRecognitionRules {
