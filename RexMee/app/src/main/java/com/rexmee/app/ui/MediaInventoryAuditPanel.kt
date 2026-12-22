@@ -127,7 +127,7 @@ internal class MediaInventoryAuditPanel(
             val issue = r.findings[i]
             val line = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(0, dp(8), 0, dp(8))
+                setPadding(dp(12), dp(8), dp(12), dp(8))
             }
             line.addView(ui.text(issue.code + " · 待人工审核", 13f, true))
             line.addView(ui.caption("现有：" + issue.path))
@@ -135,8 +135,7 @@ internal class MediaInventoryAuditPanel(
             if (issue.suggestion != null)
                 line.addView(ui.caption("参考路径：" + issue.suggestion +
                     "（非自动重命名／Move）"))
-            rows.addView(line)
-            rows.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+            ui.appendGroupRow(rows, line)
         }
         shown = end
         moreButton.visibility = if (end < r.findings.size) View.VISIBLE else View.GONE

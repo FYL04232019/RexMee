@@ -64,8 +64,27 @@ internal class TmdbArtworkPicker(
         render()
     }
 
+    private var choicesDialog: android.app.Dialog? = null
+
+    /** Separate bottom sheet; existing selection callbacks still refresh the original approval. */
+    fun showChoices() {
+        if (closed || choicesDialog?.isShowing == true || activity.isFinishing || activity.isDestroyed) return
+        val dialog = RexMeeDialogs.bottomDialog(activity)
+        choicesDialog = dialog
+        (view.parent as? android.view.ViewGroup)?.removeView(view)
+        val scroll = ScrollView(activity).apply { addView(view) }
+        val done = ui.action("完成", primary = true) { dialog.dismiss() }
+        dialog.setOnDismissListener {
+            scroll.removeView(view)
+            if (choicesDialog === dialog) choicesDialog = null
+        }
+        RexMeeDialogs.showBottomReview(activity, dialog, ui.heading("选择海报与背景图"),
+            scroll, flowActions(ui.rowPalette(), done))
+    }
+
     fun close() {
         closed = true
+        choicesDialog?.dismiss()
         executor.shutdownNow()
         bitmapCache.clear()
     }
@@ -161,8 +180,8 @@ internal class TmdbArtworkPicker(
         view.addView(ui.subheading("${label}候选（最多${TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES}张）"))
         view.addView(ui.caption(if (existing)
             "当前已有" + label + "：不选择即保留；选择后确认同名洗版"
-            else "当前缺失" + label + "：不选择即使用 M6-95 默认补全"))
-        val clear = ui.caption("○ " + if (existing) "保留已有" else "使用默认").apply {
+            else "当前缺失" + label + "：不选择即使用默认补全"))
+        val clear = ui.caption((if (selected == null) "● " else "○ ") + if (existing) "保留已有" else "使用默认").apply {
             setPadding(dp(8), dp(10), dp(8), dp(10))
             isClickable = true
             isFocusable = true
@@ -173,12 +192,13 @@ internal class TmdbArtworkPicker(
             render()
             onSelectionChanged()
         }
-        view.addView(clear)
+        val rows = mutableListOf<android.view.View>(clear)
         if (items.isEmpty()) {
+            ui.group(view, rows)
             view.addView(ui.caption("TMDB 没有可展示的候选；原流程不受影响"))
             return
         }
-        for ((index, item) in items.withIndex()) {
+        for (item in items) {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -202,7 +222,7 @@ internal class TmdbArtworkPicker(
             }
             val picked = selected == item.filePath
             desc.addView(ui.text((if (picked) "● " else "○ ") +
-                (index + 1) + ". " + (item.language ?: "无语言"), 13f, picked))
+                (item.language ?: "无语言"), 13f, picked))
             desc.addView(ui.caption(item.width.toString() + "×" + item.height +
                 " · 评分 " + String.format(java.util.Locale.US, "%.1f", item.rating) +
                 " · " + item.votes + " 票"))
@@ -213,8 +233,9 @@ internal class TmdbArtworkPicker(
                 render()
                 onSelectionChanged()
             }
-            view.addView(row)
+            rows.add(row)
         }
+        ui.group(view, rows)
     }
 
     private fun render() {

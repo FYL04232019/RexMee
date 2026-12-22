@@ -67,7 +67,7 @@ assert 'if (query == null) readFolder(fid, page, cookie, ua) else searchDrive(qu
 assert 'status.visibility = View.VISIBLE' in drive  # read failures remain visible
 assert 'onBusyChanged(true)' in drive and 'onBusyChanged(false)' in drive
 assert 'if (entry.isDirectory)' in drive and 'date(entry.updatedAtMillis).orEmpty()' in drive
-assert 'items.addView(row, LinearLayout.LayoutParams(-1, -2))' in drive
+assert 'ui.appendGroupRow(items, row)' in drive
 
 # Existing cloud-write policies, package identity and Release-only fixed signing untouched.
 for source in (main,drive):

@@ -1440,6 +1440,7 @@ class MainActivity : Activity() {
     }
 
     private fun showNavigationSettings() {
+        val ui = HubWidgets(this, palette)
         var draft = navigationConfig
         val scroller = ScrollView(this)
         val body = column().apply { setPadding(dp(18), dp(10), dp(18), dp(16)) }
@@ -1449,7 +1450,7 @@ class MainActivity : Activity() {
             body.removeAllViews()
             body.addView(muted("显示 3–5 个主入口。隐藏的模块可从左侧导航进入。"))
             body.addView(label("显示与排序", 17f, true))
-            draft.order.forEach { id ->
+            draft.order.forEachIndexed { index, id ->
                 val row = RexMeeActionRow(this).apply {
                     setPadding(0, dp(5), 0, dp(5))
                 }
@@ -1473,17 +1474,18 @@ class MainActivity : Activity() {
                 }.apply { isEnabled = pos >= 0 && pos < draft.visibleOrder.size - 1 }
                 row.addView(up, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(6) })
                 row.addView(down, LinearLayout.LayoutParams(dp(48), dp(48)))
-                body.addView(row)
+                body.addView(row, ui.groupRow(row, index, draft.order.size))
             }
             body.addView(label("默认启动页面", 17f, true))
-            draft.visibleOrder.forEach { id ->
-                body.addView(RadioButton(this).apply {
+            draft.visibleOrder.forEachIndexed { index, id ->
+                val choice = RadioButton(this).apply {
                     text = RexMeeDestinations.title(id)
                     textSize = 15f
                     setTextColor(palette.text)
                     isChecked = draft.startTab == id
                     setOnClickListener { draft = NavigationPolicy.selectStart(draft, id); redraw() }
-                }, LinearLayout.LayoutParams(-1, dp(46)))
+                }
+                body.addView(choice, ui.groupRow(choice, index, draft.visibleOrder.size, draft.startTab == id))
             }
             body.addView(button("恢复默认五入口布局") {
                 draft = NavigationPolicy.default.copy(theme = draft.theme)
@@ -1542,7 +1544,7 @@ class MainActivity : Activity() {
             content.addView(panel)
         }
         val registry = sitePluginStore.registry()
-        items.forEach { item ->
+        items.forEachIndexed { index, item ->
             val panel = ui.panel().apply {
                 contentDescription = "${item.name}，来源操作"
                 isClickable = true
@@ -1567,7 +1569,7 @@ class MainActivity : Activity() {
                 else -> "未启用"
             }))
             panel.addView(row)
-            content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            content.addView(panel, ui.groupRow(panel, index, items.size))
         }
     }
 
@@ -2250,7 +2252,7 @@ class MainActivity : Activity() {
             content.addView(panel, LinearLayout.LayoutParams(-1, -2))
             return
         }
-        items.forEach { item ->
+        items.forEachIndexed { index, item ->
             val panel = ui.panel().apply {
                 contentDescription = "${item.name}，查看网盘详情"
                 isClickable = true
@@ -2276,7 +2278,7 @@ class MainActivity : Activity() {
                 leftMargin = dp(8)
             })
             panel.addView(row)
-            content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            content.addView(panel, ui.groupRow(panel, index, items.size))
         }
     }
 
@@ -3845,6 +3847,7 @@ class MainActivity : Activity() {
         // needless duplicate GETs when returning to a previously opened item.
         if (checkedKey(item.hit.id, item.hit.sourceId) !in siteChecked) startSiteDetailCheck(item.hit.id)
         val ui = SearchWidgets(this, palette)
+        val groups = HubWidgets(this, palette)
         val state = siteChecked[checkedKey(item.hit.id, item.hit.sourceId)]
         val inspecting = siteActiveDetailScanId == item.hit.id
         content.removeAllViews()
@@ -3896,7 +3899,7 @@ class MainActivity : Activity() {
             val entries = state.entries.ifEmpty {
                 SearchPresentation.shareEntries(state.links, state.shareTexts)
             }
-            entries.forEach { entry ->
+            entries.forEachIndexed { index, entry ->
                 // A code is bound to this record only. Legacy tabbed readers
                 // retain their existing single-link fallback.
                 val platformLink = state.platforms.firstOrNull { it.url == entry.raw }
@@ -3948,8 +3951,8 @@ class MainActivity : Activity() {
                 if (!effectiveCode.isNullOrBlank()) {
                     copyTile.addView(ui.caption("提取码：$effectiveCode"))
                 }
-                share.addView(copyTile, LinearLayout.LayoutParams(-1, -2).apply {
-                    topMargin = dp(10)
+                share.addView(copyTile, groups.groupRow(copyTile, index, entries.size).apply {
+                    if (index == 0) topMargin = dp(12)
                 })
                 if (!entry.isAppCommand &&
                     copiedValue.startsWith("https://pan.quark.cn/s/")) {

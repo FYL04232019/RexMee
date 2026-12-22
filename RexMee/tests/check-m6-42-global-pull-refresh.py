@@ -52,7 +52,7 @@ assert 'fun refreshFromPull(): Boolean {' in wb
 assert 'scanner.selectionActive()' in wb
 assert 'scanner.scanActiveArea()' in wb
 assert 'onAutoSelected = { picked -> previewAutoMovies(picked) }' in wb
-assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in scan
+assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))' in scan
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle

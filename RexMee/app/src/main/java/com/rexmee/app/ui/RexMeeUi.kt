@@ -24,6 +24,16 @@ internal data class RexMeeColors(
     val text: Int, val secondaryText: Int, val accent: Int,
     val outline: Int, val selected: Int, val buttonText: Int
 ) {
+    /** Stable information roles; independent of execution status or selection. */
+    fun groupFill(role: GroupRole): Int = when (role) {
+        GroupRole.NEUTRAL -> subtle
+        GroupRole.TARGET -> 0xFF1669F2.toInt()
+        GroupRole.PLAN -> 0xFF7041CC.toInt()
+        GroupRole.PARAMETER -> 0xFF008477.toInt()
+        GroupRole.ORIGINAL -> 0xFFB7590A.toInt()
+        GroupRole.ASSET -> 0xFFB63C6B.toInt()
+    }
+    fun groupInk(role: GroupRole): Int = if (role == GroupRole.NEUTRAL) text else Color.WHITE
     companion object {
         fun forDark(dark: Boolean) = if (dark) RexMeeColors(
             Color.rgb(9, 19, 35), Color.rgb(17, 31, 49), Color.rgb(25, 43, 64),
@@ -36,6 +46,8 @@ internal data class RexMeeColors(
         )
     }
 }
+
+internal enum class GroupRole { NEUTRAL, TARGET, PLAN, PARAMETER, ORIGINAL, ASSET }
 
 internal fun Context.rexDp(dp: Float): Float = dp * resources.displayMetrics.density
 

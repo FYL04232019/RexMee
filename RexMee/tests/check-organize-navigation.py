@@ -52,7 +52,7 @@ for item in [
     'fun selectedItems(): List<ScannedCloudItem>', 'fun toggleSelectAllCurrent()',
     'result?.library?.readable(item) == true', 'result?.media?.readable(item) == true',
     'private fun addBrowserItem(host: LinearLayout, item: ScannedCloudItem)',
-    'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))',
+    'row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))',
     'browsingFolder = item.path', 'browserPath.setOnClickListener { showFolderNavigator() }',
 ]:
     assert item in scanner,item

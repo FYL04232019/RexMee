@@ -609,6 +609,35 @@ class LibraryPublicationUiTest {
             assertEquals(px(if (i == count - 1) 20 else 4), radii[4].toInt())
             assertEquals(if (i == 0) 0 else px(2), params.topMargin)
         }
+        // The five roles are real opaque fills; verify measured geometry and
+        // readable long fields on the same small-screen/font-scale fixture.
+        val multi = ui.column()
+        for (role in GroupRole.entries.filter { it != GroupRole.NEUTRAL }) {
+            val fill = palette.groupFill(role)
+            val ink = palette.groupInk(role)
+            val light = maxOf(android.graphics.Color.luminance(fill), android.graphics.Color.luminance(ink))
+            val darkL = minOf(android.graphics.Color.luminance(fill), android.graphics.Color.luminance(ink))
+            assertTrue((light + .05f) / (darkL + .05f) >= 4.5f)
+            assertEquals(255,android.graphics.Color.alpha(fill))
+            val name = "电影 (2016) - " + "BluRay-1080p-x265-10bit-".repeat(8) + ".mkv"
+            ui.group(multi,listOf(ui.field("原名称",name,role),ui.field("新名称",name,role)),role)
+        }
+        multi.measure(exact(320),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+        multi.layout(0,0,multi.measuredWidth,multi.measuredHeight)
+        for (i in 0 until multi.childCount) {
+            val block = multi.getChildAt(i) as ViewGroup
+            assertEquals(if (i == 0) 0 else px(12),(block.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin)
+            val first = block.getChildAt(0) as ViewGroup
+            val last = block.getChildAt(1) as ViewGroup
+            assertEquals(px(2),last.top - first.bottom)
+            for (row in listOf(first,last)) {
+                val value = row.getChildAt(1) as TextView
+                assertTrue(value.lineCount > 1)
+                assertEquals(value.text.length,value.layout.getLineEnd(value.lineCount - 1))
+                assertTrue((0 until value.lineCount).all { value.layout.getEllipsisCount(it) == 0 })
+                assertTrue(row.height >= px(48))
+            }
+        }
         val filename = ui.text("阿修罗 (2016) - " + "BluRay.1080P.x265.10bit.DTS.".repeat(8) + "mkv", 17f)
         list.addView(filename)
         val warning = ui.text("目标已占用").apply { flowBlock(FlowTone.WARNING, palette) }
@@ -689,7 +718,8 @@ class LibraryPublicationUiTest {
 
     private fun View.tree(): List<View> = listOf(this) + if (this is ViewGroup)
         (0 until childCount).flatMap { getChildAt(it).tree() } else emptyList()
-    private fun dialog() = ShadowDialog.getLatestDialog()
+    private fun dialog(): android.app.Dialog = ShadowDialog.getShownDialogs().lastOrNull { it.isShowing }
+        ?: ShadowDialog.getLatestDialog()
     private fun contents() = dialog()?.window?.decorView?.tree().orEmpty()
     private fun labels() = contents().filterIsInstance<TextView>().map { it.text.toString() }
     // Inspect the entire inflated tree, including GONE views, not just the visible screen.
@@ -1433,10 +1463,11 @@ class LibraryPublicationUiTest {
                     if (foldReview) {
                         // Opening the existing artwork picker refreshes the actual reviewed plan
                         // asynchronously. Neither independently collapsed section may open.
-                        contents().single { it.contentDescription == "刮削资料，已收起，点击展开" }.performClick()
                         contents().filterIsInstance<TextView>().single {
                             it.text.toString().startsWith("选择海报与背景图") }.performClick()
-                        await { "收起图片候选" in labels() && button().isEnabled }
+                        await { "完成" in labels() }
+                        contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
+                        await { button().isEnabled }
                         assertEquals(reviewedText, assertPublicationFolds(directoryName, name))
                         assertTrue(writes.isEmpty())
                         assertEquals(before,files.toList())
@@ -1471,10 +1502,11 @@ class LibraryPublicationUiTest {
                             await { button().isEnabled }
                             contents().filterIsInstance<TextView>().first {
                                 it.text.toString().startsWith("选择海报与背景图") }.performClick()
-                            await { labels().contains("点图片看大图，点此行选择") && button().isEnabled }
+                            await { labels().contains("点图片看大图，点此行选择") }
                             val choice = contents().filterIsInstance<TextView>().first {
                                 it.text.toString() == "点图片看大图，点此行选择" }
                             ((choice.parent as View).parent as View).performClick()
+                            contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
                             await { button().isEnabled && labels().any { "poster.png" in it } }
                             assertSame(reviewDialog,dialog())
                         }
@@ -1598,12 +1630,12 @@ class LibraryPublicationUiTest {
 
     /** Exercise actual header clicks in the shared review opened by the library selection. */
     private fun assertPublicationFolds(originalFolder: String, originalName: String): String {
-        fun section(title: String): Pair<View, TextView> {
+        fun section(title: String): Pair<View, View> {
             val header = contents().single { it.contentDescription == "$title，已收起，点击展开" }
             assertTrue(header.isShown && header.isClickable)
             val host = header.parent as ViewGroup
             assertSame(header,host.getChildAt(0))
-            val body = host.getChildAt(1) as TextView
+            val body = host.getChildAt(1)
             assertEquals(View.GONE,body.visibility)
             assertFalse(body.isShown)
             return header to body
@@ -1633,13 +1665,28 @@ class LibraryPublicationUiTest {
         assertTrue(pathHeader.performClick())
         opened("完整上架路径",pathHeader,pathBody)
         closed("查看执行计划",planHeader,planBody)
-        assertEquals("/Media/Movies/$folder/$finalName",pathBody.text.toString())
+        assertEquals("/Media/Movies/$folder/$finalName",(pathBody as TextView).text.toString())
         assertTrue(height(pathHeader) > pathHeight)
         assertTrue(planHeader.performClick())
         opened("查看执行计划",planHeader,planBody)
         opened("完整上架路径",pathHeader,pathBody)
-        val planText = planBody.text.toString()
-        assertTrue(planText.startsWith("最终位置：/Media/Movies/$folder\n"))
+        fun readDisplayedPlan(): String = buildString {
+            appendLine("最终位置：/Media/Movies/$folder")
+            fun value(row: View) = (row as ViewGroup).tree().filterIsInstance<TextView>().last().text.toString()
+            val nodes = (planBody as ViewGroup).tree()
+            for (row in nodes.filter { it.tag?.toString()?.startsWith("review_step_") == true }) {
+                val parent = row.parent as ViewGroup
+                val title = row.tree().filterIsInstance<TextView>().first().text.toString()
+                val name = value(row)
+                if (title == "新名称") {
+                    val original = parent.getChildAt(parent.indexOfChild(row) - 1)
+                    assertEquals("原名称",original.tree().filterIsInstance<TextView>().first().text.toString())
+                    appendLine("改名 ${value(original)} → $name")
+                } else appendLine("$title $name")
+            }
+            for (row in nodes.filter { it.tag == "review_final_file" }) appendLine("最终文件：" + value(row))
+        }
+        val planText = readDisplayedPlan()
         assertTrue("改名 $originalFolder → $folder" in planText.lines())
         assertTrue("改名 $originalName → $finalName" in planText.lines())
         assertTrue("整夹移动 $folder" in planText.lines())
@@ -1652,7 +1699,7 @@ class LibraryPublicationUiTest {
         assertTrue(planHeader.performClick())
         closed("查看执行计划",planHeader,planBody)
         assertEquals(planHeight,height(planHeader))
-        assertEquals(planText,planBody.text.toString())
+        assertEquals(planText,readDisplayedPlan())
         val visible = contents().filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
         assertTrue(visible.containsAll(listOf("目标目录","/Media/Movies/$folder","最终文件名",finalName,
             "文件名里保留的参数","分辨率","1080p","上架资料","确认执行","取消")))
@@ -2435,8 +2482,10 @@ class LibraryPublicationUiTest {
                 }
                 if (mode == "scrapeChanged") files.add(QuarkDriveEntry("late","poster.jpg",false,42L,null,"work"))
                 if (mode == "scrapeReplace") {
+                    contents().filterIsInstance<TextView>().single { it.text == "选择海报与背景图" }.performClick()
                     val candidate = contents().filterIsInstance<TextView>().first { it.text.toString() == "点图片看大图，点此行选择" }
                     ((candidate.parent as View).parent as View).performClick()
+                    contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
                 }
                 button().performClick()
                 await { !panel.isRunning() }
@@ -3063,10 +3112,12 @@ class LibraryPublicationUiTest {
         } else {
             if (mode == "artwork") {
                 contents().filterIsInstance<TextView>().first { it.text.toString().startsWith("选择海报与背景图") }.performClick()
-                await { labels().contains("点图片看大图，点此行选择") && button().isEnabled }
+                await { labels().contains("点图片看大图，点此行选择") }
                 val choice = contents().filterIsInstance<TextView>().first { it.text.toString() == "点图片看大图，点此行选择" }
                 ((choice.parent as View).parent as View).performClick()
-                await { button().isEnabled && labels().any { it.contains("已选同名图片替换：poster.jpg") } }
+                contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
+                await { button().isEnabled && labels().any { it == "poster.jpg" } &&
+                    labels().any { it == "已选同名图片替换" } }
             }
             assertTrue(button().isEnabled)
             button().performClick()
@@ -3133,7 +3184,7 @@ class LibraryPublicationUiTest {
                 val detail = resultViews.single { it.tag == "organize_result_details" }
                 val toggle = resultViews.single { it.tag == "organize_result_toggle" }
                 assertEquals(View.GONE, detail.visibility)
-                assertEquals("查看详情，已收起", toggle.contentDescription)
+                assertEquals("查看详情，已收起，点击展开", toggle.contentDescription)
                 toggle.performClick()
                 assertEquals(View.VISIBLE, detail.visibility)
                 assertTrue(detail.tree().filterIsInstance<TextView>().map { it.text.toString() }

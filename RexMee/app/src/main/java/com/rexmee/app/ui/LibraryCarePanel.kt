@@ -108,7 +108,7 @@ internal class LibraryCarePanel(
                 button.setTextColor(if (button.isSelected) colors.accent else colors.secondaryText)
             }
             val warn = inherited.state != LibraryCareState.NORMAL
-            hint.background = if (warn) roundedFill(activity, 0x28ffac20, 12f) else null
+            if (warn) hint.flowBlock(FlowTone.WARNING, colors) else hint.background = null
             hint.text = if (warn) {
                 val lead = if (choice == LibraryCareState.NORMAL && own != choice) "移除本项标记后，" else ""
                 lead + "上级${inherited.state.label}仍然有效。"

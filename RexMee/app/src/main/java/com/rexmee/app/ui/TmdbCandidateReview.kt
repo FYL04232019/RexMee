@@ -195,7 +195,7 @@ internal class TmdbCandidateReview(
                     .apply { setPadding(dp(6), 0, 0, 0) })
             }
             row.setOnClickListener { choose(movie) }
-            listHost.addView(row, LinearLayout.LayoutParams(-1, -2))
+            ui.appendGroupRow(listHost, row)
         }
     }
 

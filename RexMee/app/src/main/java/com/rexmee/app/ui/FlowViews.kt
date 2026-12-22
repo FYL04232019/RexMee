@@ -30,7 +30,8 @@ internal fun View.flowBlock(tone: FlowTone, palette: RexMeeColors) {
     setPadding(px(14), px(10), px(14), px(10))
 }
 
-internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boolean = false): LinearLayout.LayoutParams {
+internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boolean = false,
+                                 role: GroupRole = GroupRole.NEUTRAL): LinearLayout.LayoutParams {
     val ctx = row.context
     val palette = rowPalette()
     val outer = ctx.rexDp(20f).toFloat()
@@ -38,14 +39,15 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boo
     val top = if (index == 0) outer else inner
     val bottom = if (index == count - 1) outer else inner
     val shape = GradientDrawable().apply {
-        setColor(if (current) palette.selected else palette.subtle)
+        setColor(if (current && role == GroupRole.NEUTRAL) palette.selected else palette.groupFill(role))
         cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
     }
     row.removeSurfaceShadow()
     row.elevation = 0f
     row.stateListAnimator = null
     row.minimumHeight = maxOf(row.minimumHeight, ctx.rexDp(48f).toInt())
-    row.background = RippleDrawable(ColorStateList.valueOf(palette.selected), shape, null)
+    row.background = RippleDrawable(ColorStateList.valueOf(
+        if (role == GroupRole.NEUTRAL) palette.selected else 0x33FFFFFF), shape, null)
     return LinearLayout.LayoutParams(-1, -2).apply {
         if (index > 0) topMargin = ctx.rexDp(2f).toInt().coerceAtLeast(1)
     }

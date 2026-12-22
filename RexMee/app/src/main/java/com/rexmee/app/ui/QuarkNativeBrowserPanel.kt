@@ -506,7 +506,7 @@ internal class QuarkNativeBrowserPanel(
 
     private fun addEntry(entry: QuarkDriveEntry) {
         val row = ui.row().apply {
-            setPadding(0, dp(11), 0, dp(11))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             minimumHeight = dp(60)
             isClickable = true
             isFocusable = true
@@ -525,8 +525,8 @@ internal class QuarkNativeBrowserPanel(
         })
         val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(ui.text(entry.name, 14f, entry.isDirectory).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
         })
         val detail = if (entry.isDirectory) {
             date(entry.updatedAtMillis).orEmpty()
@@ -559,7 +559,7 @@ internal class QuarkNativeBrowserPanel(
                 dialog.show()
             }
         }
-        items.addView(row, LinearLayout.LayoutParams(-1, -2))
+        ui.appendGroupRow(items, row)
     }
 }
 

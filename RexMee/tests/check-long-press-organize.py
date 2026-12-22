@@ -20,7 +20,7 @@ for token in [
     'onAutoSelected(selectedResources.values.toList())',
     'com.rexmee.app.R.drawable.ms_radio_button_unchecked',
     'com.rexmee.app.R.drawable.ms_check_circle_filled',
-    'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))',
+    'row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))',
     'setOnClickListener { toggleSelected(item) }',
     'browsingFolder = item.path',
     'browserPath.setOnClickListener { showFolderNavigator() }',

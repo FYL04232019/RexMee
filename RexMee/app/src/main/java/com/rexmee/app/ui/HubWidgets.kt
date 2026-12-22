@@ -28,40 +28,88 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
     fun heading(value: String) = text(value, 21f, true).apply { setPadding(0, px(5), 0, px(6)) }
     fun subheading(value: String) = text(value, 16f, true)
     fun caption(value: String) = text(value, 12f, secondary = true)
-    /** A real collapsed section: hidden rows are not visible or focusable until opened. */
+    /** Every continuous group goes through groupRow, including information rows. */
+    fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    fun groupText(value: String, role: GroupRole, size: Float = 14f, bold: Boolean = false) =
+        text(value, size, bold).apply {
+            setTextColor(colors.groupInk(role))
+            setSingleLine(false)
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
+            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+        }
+
+    fun field(label: String, value: TextView, role: GroupRole, short: Boolean = false): LinearLayout =
+        LinearLayout(context).apply {
+            orientation = if (short) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
+            setPadding(px(12), px(8), px(12), px(8))
+            val labelView = groupText(label, role, if (short) 14f else 13f, true)
+            value.setTextColor(colors.groupInk(role))
+            value.setSingleLine(false)
+            value.maxLines = Int.MAX_VALUE
+            value.ellipsize = null
+            if (short) {
+                addView(labelView, LinearLayout.LayoutParams(0, -2, 2f).apply { rightMargin = px(8) })
+                addView(value, LinearLayout.LayoutParams(0, -2, 3f))
+            } else {
+                addView(labelView, LinearLayout.LayoutParams(-1, -2))
+                addView(value, LinearLayout.LayoutParams(-1, -2))
+            }
+        }
+
+    fun field(label: String, value: String, role: GroupRole, short: Boolean = false): LinearLayout =
+        field(label, groupText(value, role), role, short)
+
+    fun group(host: LinearLayout, rows: List<View>, role: GroupRole = GroupRole.NEUTRAL) {
+        if (rows.isEmpty()) return
+        val section = column()
+        rows.forEachIndexed { i, row -> section.addView(row, groupRow(row, i, rows.size, role = role)) }
+        host.addView(section, LinearLayout.LayoutParams(-1, -2).apply {
+            if (host.childCount > 0) topMargin = px(12)
+        })
+    }
+
+    /** A collapsed section hides its actual content, including its touch targets. */
     fun collapsible(title: String, body: View, initiallyExpanded: Boolean = false,
-                    compact: Boolean = false): LinearLayout {
-        val host = if (compact) LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        } else panel()
+                    compact: Boolean = false, role: GroupRole = GroupRole.NEUTRAL): LinearLayout {
+        val host = column()
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             isFocusable = true
+            setPadding(px(12), px(8), px(12), px(8))
         }
-        val label = if (compact) text(title, 15f) else subheading(title)
-        val toggle = caption("")
-        if (compact) {
-            header.minimumHeight = px(48)
-            header.setPadding(px(3), px(6), px(3), px(6))
-            toggle.setTextColor(colors.accent)
-            toggle.setPadding(px(8), 0, 0, 0)
-        }
+        val label = groupText(title, role, if (compact) 15f else 16f, !compact)
+        val toggle = groupText("", role, 13f).apply { setPadding(px(8), 0, 0, 0) }
         header.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(toggle)
-        host.addView(header, LinearLayout.LayoutParams(-1, if (compact) -2 else px(42)))
-        host.addView(body, LinearLayout.LayoutParams(-1, -2))
-        if (compact) host.addView(divider(), LinearLayout.LayoutParams(-1, 1))
+        host.addView(header, groupRow(header, 0, 1, role = role))
+        host.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(2) })
         fun display(expanded: Boolean) {
             body.visibility = if (expanded) View.VISIBLE else View.GONE
-            toggle.text = if (expanded) "收起  ▴" else "展开  ▾"
+            toggle.text = if (expanded) "收起" else "展开"
             header.contentDescription = title + if (expanded) "，已展开，点击收起" else "，已收起，点击展开"
             header.isSelected = expanded
         }
         display(initiallyExpanded)
         header.setOnClickListener { display(body.visibility != View.VISIBLE) }
         return host
+    }
+    fun appendGroupRow(host: LinearLayout, row: View, selected: Boolean = false) {
+        val index = host.childCount
+        if (index > 0) {
+            val last = host.getChildAt(index - 1)
+            last.layoutParams = groupRow(last, index - 1, index + 1, last.isSelected)
+        }
+        host.addView(row, groupRow(row, index, index + 1, selected))
+    }
+    fun addSection(host: LinearLayout, section: View) {
+        host.addView(section, LinearLayout.LayoutParams(-1, -2).apply {
+            if (host.childCount > 0) topMargin = px(12)
+        })
     }
     fun panel(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
