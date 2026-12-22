@@ -64,6 +64,8 @@ assert 'ui.appendGroupRow(host, row, checked)' in all_ui['LibraryMediaScanPanel.
 assert 'ui.appendGroupRow(items, row)' in all_ui['QuarkNativeBrowserPanel.kt']
 assert 'ui.appendGroupRow(list, row, role = GroupRole.CHOICE)' in all_ui['QuarkTransferDialog.kt']
 assert 'ui.appendGroupRow(pageList, itemRow, role = GroupRole.CHOICE)' in all_ui['QuarkTransferDialog.kt']
+check('RexMeeFloatingSearch.kt','// The expanded choices','spec.scopeLabel?.let',
+      ['ui.groupRow(row, index, rows.size, row.isSelected, GroupRole.CHOICE)', 'choice.select(value)', 'spec.choices[i].select(value)'], ['addPill('])
 assert 'ui.collapsible("候选作品' in all_ui['TmdbCandidateReview.kt']
 assert 'ui.collapsible("协议", menu, role = GroupRole.CHOICE' in all_ui['ProviderPage.kt']
 assert 'ui.group(view, rows, GroupRole.CHOICE)' in all_ui['TmdbArtworkPicker.kt']

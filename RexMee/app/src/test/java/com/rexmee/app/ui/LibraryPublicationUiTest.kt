@@ -356,6 +356,44 @@ class LibraryPublicationUiTest {
         verify(exactly = 0) { provider.saveBatch(any(), any(), any(), any(), any(), any(), any()) }
     }
 
+    @Test @Config(qualifiers = "w320dp-h568dp-night")
+    fun expandedSearchSourcesUseSolidChoiceRowsAndKeepQuery() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val res = activity.resources
+        @Suppress("DEPRECATION")
+        res.updateConfiguration(android.content.res.Configuration(res.configuration).apply { fontScale = 1.6f }, res.displayMetrics)
+        activity.setTheme(com.rexmee.app.R.style.RexMeeThemeDark)
+        val palette = RexMeeColors.forDark(true)
+        val search = RexMeeFloatingSearch(activity, palette)
+        activity.setContentView(search.view)
+        var picked: Pair<String, String>? = null
+        val names = listOf("当前来源", "其他来源（完整名称）", "第三来源", "第四来源")
+        val choices = names.mapIndexed { i, name ->
+            RexMeeFloatingSearch.Choice(name, i == 0) { query -> picked = name to query }
+        }
+        search.configure(RexMeeFloatingSearch.Spec("搜索", "原始关键词", "当前来源",
+            com.rexmee.app.R.drawable.ms_filter_list, choices) { error("Unexpected submit") })
+        search.view.tree().single { it.contentDescription == "展开当前页面搜索" }.performClick()
+        search.view.tree().single {
+            it.contentDescription?.toString()?.startsWith("展开搜索站点列表") == true
+        }.performClick()
+        val rows = search.view.tree().filterIsInstance<TextView>().filter {
+            it.text.toString() in listOf("✓  当前来源", names[1], names[2], "其他来源…")
+        }
+        assertEquals(4, rows.size)
+        for ((i, row) in rows.withIndex()) {
+            val paint = (row.background as android.graphics.drawable.RippleDrawable).getDrawable(0)
+                as android.graphics.drawable.GradientDrawable
+            assertEquals(if (i == 0) palette.groupSelectedFill(GroupRole.CHOICE)
+                else palette.groupFill(GroupRole.CHOICE), paint.color!!.defaultColor)
+            assertEquals(palette.groupInk(GroupRole.CHOICE), row.currentTextColor)
+            assertEquals(if (i == 0) 0 else activity.rexDp(2f).toInt(),
+                (row.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin)
+        }
+        assertTrue(rows[1].performClick())
+        assertEquals(names[1] to "原始关键词", picked)
+    }
+
     @Test fun detailCardsCopyOnlyTheirOwnShareAndSourceMenuCanCancel() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val type = MainActivity::class.java
@@ -870,7 +908,9 @@ class LibraryPublicationUiTest {
         assertTrue(first.first() > first.last() && second.last() > second.first())
         assertEquals(control("shared").height, control("other").height)
         fun fill(): Int = frame(control("shared")).let { it.getPixel(5, it.height / 2) }
-        assertEquals(RexMeeColors.forDark(true).subtle, fill())
+        val modelPalette = RexMeeColors.forDark(true)
+        assertEquals(modelPalette.groupFill(GroupRole.CHOICE), fill())
+        assertFalse(control("shared").isSelected)
         control("shared").performClick()
         slow.countDown()
         assertTrue(replied.await(2, java.util.concurrent.TimeUnit.SECONDS))
@@ -878,7 +918,8 @@ class LibraryPublicationUiTest {
         layout()
         assertEquals(first, shape("shared"))
         assertEquals(second, shape("other"))
-        assertEquals(0xff284c76.toInt(), fill())
+        assertEquals(modelPalette.groupSelectedFill(GroupRole.CHOICE), fill())
+        assertTrue(control("shared").isSelected)
         assertEquals(beta.id, AiSettingsStore(host).active().id)
         assertEquals(4, count.get())
         assertFalse(has("late"))
@@ -2285,7 +2326,12 @@ class LibraryPublicationUiTest {
             await { circleFor(raw) != null && !panel.isRunning() }
             (circleFor(raw)!!.parent as View).performClick()
             fun detail() = panel.view.tree().filterIsInstance<TextView>()
-            assertTrue(detail().any { it.text.toString() == raw && it.maxLines == 2 })
+            val fullName = detail().first { it.text.toString() == raw && it.maxLines == Int.MAX_VALUE }
+            assertNull(fullName.ellipsize)
+            fullName.measure(View.MeasureSpec.makeMeasureSpec(activity.rexDp(280f).toInt(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            assertEquals(raw.length, requireNotNull(fullName.layout).getLineEnd(fullName.lineCount - 1))
+            assertEquals(0, fullName.layout.getEllipsisCount(fullName.lineCount - 1))
             detail().first { it.text.startsWith("状态") && it.text.contains("上级限制") }.performClick()
             assertTrue(option("保全").isSelected)
             option("普通").performClick()

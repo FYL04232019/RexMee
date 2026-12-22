@@ -9,7 +9,7 @@
 | 用户实际入口 | 渲染路径及迁移 | 自动验证（执行结果看 CI） |
 |---|---|---|
 | Library / Media → 更多操作（图1）、默认片名、状态、选择、批量 | OrganizeWorkbenchPanel.showMoreActions → RexMeeDialogs.actions/options → ACTION/CHOICE；LibraryCarePanel 选择使用 CHOICE，列表 LibraryMediaScanPanel.appendGroupRow；去 browserCard 白壳；长名称全文；选中圈及原状态 | MediaCleanupUiTest cleanupLibrary/cleanupMedia/cleanupLibraryDarkLarge 实际菜单色、前景、圆角、间距、清理取消与假网盘核验；LibraryPublicationUiTest 默认语言/保全/选择/翻页/上架 |
-| 发现 → 作品详情及搜索 | DiscoveryPanel 海报网格和作品详情自身形态保留；MainActivity.showSearch 的站点结果由 listRow+groupRow LIST，搜索状态独立分组 | DiscoveryDetailTest、LibraryPublicationUiTest 发现到搜索路径；搜索列表源审计 |
+| 发现 → 作品详情及搜索 | DiscoveryPanel 海报网格和作品详情自身形态保留；MainActivity.showSearch 的站点结果由 listRow+groupRow LIST，搜索状态独立分组；浮层展开的来源候选列表采用 CHOICE，保留输入及过滤按钮胶囊 | DiscoveryDetailTest、LibraryPublicationUiTest 发现到搜索路径及 expandedSearchSourcesUseSolidChoiceRowsAndKeepQuery 暗色选项与回调；搜索列表源审计 |
 | 搜索 → 资源详情/获取、复制与转存菜单 | showResourceDetail 平台记录、share copyTile 同类行组；实际原链接与提取码不改；RexMeeDialogs ACTION | LibraryPublicationUiTest.detailCardsCopyOnlyTheirOwnShareAndSourceMenuCanCancel 原剪贴板 payload、取消；平台列表源审计 |
 | 来源、网盘主页 | MainActivity.showSourceHome/showDriveHome → groupRow LIST，原菜单、状态、独立图标徽标维护 | 源审计、既有导航测试；未独立真机 |
 | 网盘 → 文件、文件夹及搜索、分页 | QuarkNativeBrowserPanel.addEntry → appendGroupRow LIST；移除 filesCard 旧白壳与行末旧箭头；独立搜索和面包屑保留 | LibraryPublicationUiTest nativeDriveCardDropsLateChild 等假网盘读目录/导航；静态路径检查 |
@@ -24,6 +24,6 @@
 | 关于/更新 | MainActivity.showAbout 共享版本详情 ORIGINAL 折叠（移除旧箭头/分割线）；AppUpdates TARGET/实色状态；原 Release/签名机制 | AppUpdatesTest 实际更新入口、版本/安装包分组、状态、大小、回调；不做真实安装 |
 | 例外 | 导航、海报网格、对话气泡、真实图片、独立输入/按钮、单独空态/警示文本、系统窗体、诊断/历史未暴露路径保留不同形态；不恢复废弃入口 | 原测试保留；无业务或权限改动 |
 
-新增治理：check-global-solid-groups.py 由原 canonical check-m6-49-tmdb-review.py 调用，校验实际路由、非浅色角色、状态色、前景、间距、旧白卡和折叠旁路。现有静态断言只针对已废弃的旧白卡、箭头及语法更新，并保留原数据、回调和权限断言。增强现有组件测量覆盖所有角色、选中/禁用/状态对比；实际菜单和目录测试核查实色。原测试均不删、不跳过。未进行物理机实测；正式发布及准确 CI 结果以实际运行记录为准。
+新增治理：check-global-solid-groups.py 直接登记于既有 canonical Release 测试清单（PR 同步执行同一清单），校验实际路由、非浅色角色、状态色、前景、间距、旧白卡和折叠旁路。现有静态断言只针对已废弃的旧白卡、箭头及语法更新，并保留原数据、回调和权限断言。增强现有组件测量覆盖所有角色、选中/禁用/状态对比；实际菜单和目录测试核查实色。原测试均不删、不跳过。未进行物理机实测；正式发布及准确 CI 结果以实际运行记录为准。
 
-业务边界：App UI、版本、规范和测试；core、插件包/签名、CI/发布策略、登录与权限不改。没有访问真实网盘；仅假网盘目录元数据及模拟结果，严禁读取任何既有网盘内容或实际写入。
+业务边界：App UI、版本、规范和测试；core、插件包/签名、CI/发布策略、登录与权限不改（只在既有 Release 清单登记新增回归）。没有访问真实网盘；仅假网盘目录元数据及模拟结果，严禁读取任何既有网盘内容或实际写入。
