@@ -1138,6 +1138,7 @@ class LibraryPublicationUiTest {
 
     @Test fun publishUnknownIdUsesSignedRecognitionAndKeepsTarget() = transferRecognitionEntry(true,"first")
     @Test fun publishUnknownIdExecutesSingleReviewedPlan() = transferRecognitionEntry(true,"publishExecute")
+    @Test fun selectedFileCollapsedReviewCancelDoesNotWrite() = transferRecognitionEntry(true,"publishCancel")
     @Test fun publishKnownIdExecutesSingleReviewedPlan() = transferRecognitionEntry(true,"publishKnownExecute")
     @Test fun publishCompanionsAndSelectedArtworkUseReviewedPlan() = transferRecognitionEntry(true,"publishCompanions")
     @Test fun publishDestinationChangesAfterReviewRequireNewReview() = transferRecognitionEntry(true,"publishChanged")
@@ -1182,7 +1183,8 @@ class LibraryPublicationUiTest {
         val area = if (publishing) "Library" else "Media"
         val dedicatedReturn = mode in setOf("returnExecute","returnCompanions","returnConflict","returnChanged")
         val folderEntry = mode.startsWith("folder")
-        val dedicatedPublish = folderEntry || mode in setOf("publishExecute","publishCompanions","publishChanged")
+        val dedicatedPublish = folderEntry || mode in setOf("publishExecute","publishCancel","publishCompanions","publishChanged")
+        val foldReview = mode in setOf("publishExecute","publishCancel","publishChanged","folderReuse","folderCancel","folderTargetChanged")
         val dedicated = dedicatedReturn || dedicatedPublish
         val directoryName = if (mode == "folderCanonical") folder else if (folderEntry) "raw-download" else "Arrival.2016"
         val root = if (dedicated) "sourceWork" else if (publishing) "lib" else "media"
@@ -1304,7 +1306,8 @@ class LibraryPublicationUiTest {
             emptyList(),emptyList(),emptyList(),null,"https://fixture.invalid/front.jpg",
             "https://fixture.invalid/back.jpg")
         every { MediaScrapeNaming.propose(name,"Arrival",2016,movie.id) } returns
-            ScrapeReadyMovieName(folder,finalName,null,movie.id,name,packageHash="fixture")
+            ScrapeReadyMovieName(folder,finalName,null,movie.id,name,packageHash="fixture",
+                reviewParameters = if (foldReview) listOf(MovieNamingReviewParameter("resolution","1080p")) else emptyList())
         if (mode == "folderVersions") every { MediaScrapeNaming.propose("Arrival.2016.2160p.mkv","Arrival",2016,movie.id) } returns
             ScrapeReadyMovieName(folder,"$folder-2160p.mkv",null,movie.id,"Arrival.2016.2160p.mkv",packageHash="fixture")
         every { MediaScrapeNaming.requireCurrent(any()) } just Runs
@@ -1426,6 +1429,18 @@ class LibraryPublicationUiTest {
                     }
                     assertTrue(labels().any { "/Media/Movies/$folder" in it })
                     assertTrue(button().isEnabled)
+                    val reviewedText = if (foldReview) assertPublicationFolds(directoryName, name) else null
+                    if (foldReview) {
+                        // Opening the existing artwork picker refreshes the actual reviewed plan
+                        // asynchronously. Neither independently collapsed section may open.
+                        contents().single { it.contentDescription == "刮削资料，已收起，点击展开" }.performClick()
+                        contents().filterIsInstance<TextView>().single {
+                            it.text.toString().startsWith("选择海报与背景图") }.performClick()
+                        await { "收起图片候选" in labels() && button().isEnabled }
+                        assertEquals(reviewedText, assertPublicationFolds(directoryName, name))
+                        assertTrue(writes.isEmpty())
+                        assertEquals(before,files.toList())
+                    }
                     if (mode == "folderSourceChanged") {
                         files.add(QuarkDriveEntry("changed","late.txt",false,1L,null,root))
                         button().performClick()
@@ -1439,6 +1454,13 @@ class LibraryPublicationUiTest {
                         assertTrue(labels().any { "重新审核" in it })
                         assertTrue(writes.isEmpty())
                         files.removeAll { it.fid == "lateTarget" }
+                        // Follow the real failure dialog's re-review action, not reflection.
+                        assertTrue(button().performClick())
+                        await { next in labels() }
+                        assertTrue(button().performClick())
+                        await { "确认执行" in labels() && button().isEnabled }
+                        assertEquals(reviewedText, assertPublicationFolds(directoryName, name))
+                        assertTrue(writes.isEmpty())
                     } else if (canWrite) {
                         val reviewDialog = dialog()
                         if (mode == "publishCompanions") {
@@ -1464,6 +1486,27 @@ class LibraryPublicationUiTest {
                         assertFalse("作品目录审核" in labels())
                         assertTrue(labels().any { "/Media/Movies/$folder" in it })
                         val actualFolder = files.single { it.parentFid == "movies" && it.name == folder }
+                        if (reviewedText != null) {
+                            // Compare the visible reviewed operation lines with all actual fake-drive
+                            // writes, in order, and the complete final inventory with the plan.
+                            val expectedOperations = writes.map { write ->
+                                val parts = write.split(":",limit=3)
+                                when (parts[0]) {
+                                    "rename" -> "改名 " + before.single { it.fid == parts[1] }.name + " → " + parts[2]
+                                    "move" -> {
+                                        assertEquals(root,parts[1])
+                                        assertEquals("movies",parts[2])
+                                        "整夹移动 $folder"
+                                    }
+                                    else -> error("Unexpected dedicated-folder write: $write")
+                                }
+                            }
+                            val lines = reviewedText.lines().filter { it.isNotBlank() }
+                            assertEquals(expectedOperations,lines.filter { it.startsWith("改名 ") || it.startsWith("整夹移动 ") })
+                            assertEquals(files.filter { it.parentFid == actualFolder.fid }.map { "最终文件：" + it.name }.toSet(),
+                                lines.filter { it.startsWith("最终文件：") }.toSet())
+                            assertEquals(1 + expectedOperations.size + files.count { it.parentFid == actualFolder.fid },lines.size)
+                        }
                         assertEquals(finalName,files.single { it.fid == "film" }.name)
                         assertEquals(actualFolder.fid,files.single { it.fid == "film" }.parentFid)
                         if (folderEntry) {
@@ -1543,12 +1586,79 @@ class LibraryPublicationUiTest {
                     }
                 }
             }
-            dialog().cancel()
+            if (foldReview && "确认执行" in labels())
+                assertTrue((dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick())
+            else dialog().cancel()
         }
         assertEquals(before,files.toList())
         assertTrue(writes.isEmpty())
         assertEquals(0,contentAttempts.get())
         panel.dispose()
+    }
+
+    /** Exercise actual header clicks in the shared review opened by the library selection. */
+    private fun assertPublicationFolds(originalFolder: String, originalName: String): String {
+        fun section(title: String): Pair<View, TextView> {
+            val header = contents().single { it.contentDescription == "$title，已收起，点击展开" }
+            assertTrue(header.isShown && header.isClickable)
+            val host = header.parent as ViewGroup
+            assertSame(header,host.getChildAt(0))
+            val body = host.getChildAt(1) as TextView
+            assertEquals(View.GONE,body.visibility)
+            assertFalse(body.isShown)
+            return header to body
+        }
+        val (pathHeader,pathBody) = section("完整上架路径")
+        val (planHeader,planBody) = section("查看执行计划")
+        fun height(header: View): Int {
+            val host = header.parent as View
+            host.measure(View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+            return host.measuredHeight
+        }
+        fun closed(title: String, header: View, body: View) {
+            assertEquals("$title，已收起，点击展开",header.contentDescription)
+            assertEquals(View.GONE,body.visibility)
+            assertFalse(body.isShown)
+        }
+        fun opened(title: String, header: View, body: View) {
+            assertEquals("$title，已展开，点击收起",header.contentDescription)
+            assertEquals(View.VISIBLE,body.visibility)
+            assertTrue(body.isShown)
+        }
+        // Both compact headers have the same layout and collapsed height.
+        val pathHeight = height(pathHeader)
+        val planHeight = height(planHeader)
+        assertEquals(pathHeight,planHeight)
+        assertTrue(pathHeader.performClick())
+        opened("完整上架路径",pathHeader,pathBody)
+        closed("查看执行计划",planHeader,planBody)
+        assertEquals("/Media/Movies/$folder/$finalName",pathBody.text.toString())
+        assertTrue(height(pathHeader) > pathHeight)
+        assertTrue(planHeader.performClick())
+        opened("查看执行计划",planHeader,planBody)
+        opened("完整上架路径",pathHeader,pathBody)
+        val planText = planBody.text.toString()
+        assertTrue(planText.startsWith("最终位置：/Media/Movies/$folder\n"))
+        assertTrue("改名 $originalFolder → $folder" in planText.lines())
+        assertTrue("改名 $originalName → $finalName" in planText.lines())
+        assertTrue("整夹移动 $folder" in planText.lines())
+        assertTrue("最终文件：$finalName" in planText.lines())
+        assertTrue(height(planHeader) > planHeight)
+        assertTrue(pathHeader.performClick())
+        closed("完整上架路径",pathHeader,pathBody)
+        opened("查看执行计划",planHeader,planBody)
+        assertEquals(pathHeight,height(pathHeader))
+        assertTrue(planHeader.performClick())
+        closed("查看执行计划",planHeader,planBody)
+        assertEquals(planHeight,height(planHeader))
+        assertEquals(planText,planBody.text.toString())
+        val visible = contents().filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+        assertTrue(visible.containsAll(listOf("目标目录","/Media/Movies/$folder","最终文件名",finalName,
+            "文件名里保留的参数","分辨率","1080p","上架资料","确认执行","取消")))
+        assertTrue(button().isEnabled)
+        assertTrue(writes.isEmpty())
+        return planText
     }
 
     private fun roundTrip(series: Boolean) {

@@ -1532,8 +1532,7 @@ internal class OrganizeWorkbenchPanel(
                     if (plannedReview) {
                         val planLabel = ui.caption("")
                         planLabels[sourceId] = planLabel
-                        if (folderScope != null) result.addView(planLabel)
-                        else result.addView(ui.collapsible("查看执行计划",planLabel,compact=true))
+                        result.addView(ui.collapsible("查看执行计划", planLabel, compact = true))
                     }
                     body.addView(result, LinearLayout.LayoutParams(-1, -2).apply {
                         topMargin = dp(3)
