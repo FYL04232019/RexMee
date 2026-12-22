@@ -1804,14 +1804,14 @@ class LibraryPublicationUiTest {
             signedPreviewProvider.requireTransferRecognitionCurrent(firstArg())
         }
         val signedRules = MediaOrganizerRules.parse("""{"schemaVersion":3,"sourceArea":"Library","targetArea":"Media","driveProvider":"quark","extensions":["avi","m2ts","m4v","mkv","mov","mp4","mpeg","mpg","mts","ts","webm","wmv"],"destinations":{"MOVIE":"movieWork","SERIES":"seriesSeason"},"steps":["verifySourceAndDestination","moveFile","verifyMove","recordPublished"],"markers":{"preserve":"[保全] ","restrict":"[受限] ","inherit":true,"precedence":["restrict","preserve"],"guard":["source","destination"],"rename":"drive.file.rename"},"work":{"actions":["organize","scrape","publish","return"],"identity":["tmdbId","review"],"placement":["reuseDedicated","stageSibling","stageUnderRoot"],"steps":["verifyInventory","collectOwned","renameReviewed","supplyMissing","moveFolder","verifyBoth"],"scrape":["supplyMissing"],"unknown":"retain","overwrite":false,"delete":false}}""", "test")
-        every { organizer.work<Any?>(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+        every { organizer.work<Any?>(any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
             val file = firstArg<ScannedCloudItem>()
             val action = secondArg<WorkTransfer.Action>()
             val targetFolder = args[2] as String?
             val session = WorkSession(signedRules,1L,1L,"fixture","fixture",
                 { readMovieScope(file,action,targetFolder,"fixture","fixture",reader){ false } },
                 conflicts, { })
-            arg<(WorkSession) -> Any?>(7)(session)
+            arg<(WorkSession) -> Any?>(8)(session)
         }
         every { organizer.workItems<Any?>(any(),any(),any(),any(),any(),any()) } answers {
             val items = firstArg<List<MediaAutoItem>>()
