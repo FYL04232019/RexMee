@@ -48,7 +48,6 @@ internal class MovieCandidatePosterRows(
                initialNamingLocale: String = "original",
                onNamingSelected: ((MovieTitleChoice) -> Unit)? = null,
                matchingSummary: String? = null,
-               showDivider: Boolean = true,
                autoSelectNamingLocale: String? = null,
                onNamingLoading: (Boolean) -> Unit = {}) {
         if (closed) return
@@ -179,9 +178,9 @@ internal class MovieCandidatePosterRows(
         if (onClick != null) line.setOnClickListener {
             if (!closed && valid()) onClick()
         }
-        host.addView(line, LinearLayout.LayoutParams(-1, -2))
-        if (showDivider)
-            host.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+        host.addView(line, ui.groupRow(line, 0, 1, role = GroupRole.CHOICE).apply {
+            if (host.childCount > 0) topMargin = dp(12)
+        })
         loadPoster(movie, poster, valid, posterToken)
     }
 

@@ -45,20 +45,7 @@ internal class TmdbCandidateReview(
     private val listHost = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
     }
-    // Standard single chevron: 48dp touch target, 24dp icon, no background.
-    private val toggleIcon = materialSymbolView(activity,
-        com.rexmee.app.R.drawable.ms_chevron_right,
-        RexMeeDialogs.palette(activity).accent).apply { rotation = 90f }
-    private val toggle = FrameLayout(activity).apply {
-        isClickable = true
-        isFocusable = true
-        addView(toggleIcon, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-    }
-    private val toggleRow = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
-        addView(toggle, LinearLayout.LayoutParams(dp(48), dp(48)))
-    }
+    private val alternativesHost = ui.column()
     private val searchInput: EditText = ui.input("搜索 TMDB 作品").apply {
         setText(hints?.primaryTitle.orEmpty())
         textSize = 14f
@@ -105,13 +92,7 @@ internal class TmdbCandidateReview(
             LinearLayout.LayoutParams(dp(46), dp(46)).apply { leftMargin = dp(8) })
         view.addView(searchRow)
         view.addView(selectedHost, LinearLayout.LayoutParams(-1, -2))
-        view.addView(toggleRow, LinearLayout.LayoutParams(-1, dp(48)))
-        view.addView(listHost, LinearLayout.LayoutParams(-1, -2))
-        toggle.setOnClickListener {
-            if (!valid()) return@setOnClickListener
-            expanded = !expanded
-            render()
-        }
+        ui.addSection(view, alternativesHost)
         searchInput.setOnEditorActionListener { _, action, _ ->
             if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
                 search()
@@ -163,17 +144,18 @@ internal class TmdbCandidateReview(
                 matchingSummary = hints?.let {
                     "匹配评分：" + candidatePolicy.score(current, it) +
                         (if (candidatePolicy.isExact(current, it)) " · 精确匹配" else "")
-                },
-                showDivider = false)
+                })
         }
         val ordered = ordered()
         val alternatives = ordered.filter { it.id != current?.id }
-        toggleRow.visibility = if (alternatives.isEmpty()) View.GONE else View.VISIBLE
-        toggle.contentDescription = if (expanded) "收起候选" else
-            "展开候选，共" + alternatives.size + "部"
-        toggleIcon.rotation = if (expanded) 270f else 90f
+        alternativesHost.removeAllViews()
+        (listHost.parent as? android.view.ViewGroup)?.removeView(listHost)
         listHost.removeAllViews()
-        listHost.visibility = if (expanded) View.VISIBLE else View.GONE
+        if (alternatives.isEmpty()) return
+        val fold = ui.collapsible("候选作品 · " + alternatives.size + " 部", listHost,
+            initiallyExpanded = expanded, role = GroupRole.CHOICE,
+            onExpandedChanged = { if (valid()) { expanded = it; render() } })
+        alternativesHost.addView(fold)
         if (!expanded) return
         for (movie in alternatives.take(candidatePolicy.maxCandidates)) {
             val row = LinearLayout(activity).apply {
@@ -195,7 +177,7 @@ internal class TmdbCandidateReview(
                     .apply { setPadding(dp(6), 0, 0, 0) })
             }
             row.setOnClickListener { choose(movie) }
-            ui.appendGroupRow(listHost, row)
+            ui.appendGroupRow(listHost, row, role = GroupRole.CHOICE)
         }
     }
 

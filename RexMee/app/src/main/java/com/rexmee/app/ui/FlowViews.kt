@@ -13,25 +13,48 @@ import kotlin.math.roundToInt
 import android.widget.LinearLayout
 import android.widget.TextView
 
-internal enum class FlowTone(val light: Int, val dark: Int) {
-    PREVIEW(0xD0F4EE, 0x144741),
-    ACTIVE(0xDCE9FF, 0x223D63),
-    DONE(0xDCF5D7, 0x20472C),
-    WARNING(0xFFE9BC, 0x543917),
-    ERROR(0xFFE1DF, 0x592B31);
+internal enum class FlowTone {
+    PREVIEW, ACTIVE, DONE, WARNING, ERROR;
+    fun fill(palette: RexMeeColors) = palette.flowFill(this)
+}
 
-    fun fill(palette: RexMeeColors) =
-        (if (Color.luminance(palette.surface) < .5f) dark else light) or Color.BLACK
+/** Paint only foregrounds on the grouped surface. Nested badges, independent
+ * buttons, image tiles and input fields keep their own contrasting surfaces.
+ * No business view/listener or displayed value is replaced. */
+private fun View.paintGroupForeground(ink: Int, disabledInk: Int, root: Boolean = true) {
+    if (!root && background != null && this !is android.widget.CompoundButton) return
+    when (this) {
+        is TextView -> {
+            setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                intArrayOf(disabledInk, ink)))
+            if (this is android.widget.CompoundButton) {
+                buttonTintList = ColorStateList.valueOf(if (isEnabled) ink else disabledInk)
+            }
+            if (this is android.widget.EditText) setHintTextColor(ink)
+            else {
+                setSingleLine(false)
+                maxLines = Int.MAX_VALUE
+                ellipsize = null
+            }
+        }
+        is android.widget.ImageView -> if (colorFilter != null) setColorFilter(ink)
+        is ViewGroup -> for (i in 0 until childCount) getChildAt(i).paintGroupForeground(ink, disabledInk, false)
+    }
 }
 
 internal fun View.flowBlock(tone: FlowTone, palette: RexMeeColors) {
     fun px(n: Int) = context.rexDp(n.toFloat()).toInt()
-    background = roundedFill(context, tone.fill(palette), 14f)
+    removeSurfaceShadow()
+    elevation = 0f
+    stateListAnimator = null
+    background = roundedFill(context, tone.fill(palette), 20f)
+    minimumHeight = maxOf(minimumHeight, px(48))
     setPadding(px(14), px(10), px(14), px(10))
+    paintGroupForeground(palette.flowInk(), palette.flowInk())
 }
 
 internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boolean = false,
-                                 role: GroupRole = GroupRole.NEUTRAL): LinearLayout.LayoutParams {
+                                 role: GroupRole = GroupRole.LIST): LinearLayout.LayoutParams {
     val ctx = row.context
     val palette = rowPalette()
     val outer = ctx.rexDp(20f).toFloat()
@@ -39,15 +62,22 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boo
     val top = if (index == 0) outer else inner
     val bottom = if (index == count - 1) outer else inner
     val shape = GradientDrawable().apply {
-        setColor(if (current && role == GroupRole.NEUTRAL) palette.selected else palette.groupFill(role))
+        setColor(when {
+            !row.isEnabled -> palette.groupDisabledFill(role)
+            current -> palette.groupSelectedFill(role)
+            else -> palette.groupFill(role)
+        })
         cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
     }
     row.removeSurfaceShadow()
     row.elevation = 0f
     row.stateListAnimator = null
     row.minimumHeight = maxOf(row.minimumHeight, ctx.rexDp(48f).toInt())
-    row.background = RippleDrawable(ColorStateList.valueOf(
-        if (role == GroupRole.NEUTRAL) palette.selected else 0x33FFFFFF), shape, null)
+    row.isSelected = current
+    row.backgroundTintList = null
+    row.background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape, null)
+    row.paintGroupForeground(if (row.isEnabled) palette.groupInk(role) else palette.groupDisabledInk(),
+        if (row.isEnabled) palette.groupInk(role) else palette.groupDisabledInk())
     return LinearLayout.LayoutParams(-1, -2).apply {
         if (index > 0) topMargin = ctx.rexDp(2f).toInt().coerceAtLeast(1)
     }

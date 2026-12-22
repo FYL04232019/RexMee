@@ -26,14 +26,30 @@ internal data class RexMeeColors(
 ) {
     /** Stable information roles; independent of execution status or selection. */
     fun groupFill(role: GroupRole): Int = when (role) {
-        GroupRole.NEUTRAL -> subtle
+        GroupRole.LIST -> 0xFF245AA6.toInt()
+        GroupRole.ACTION -> 0xFF4849B5.toInt()
+        GroupRole.CHOICE -> 0xFF006B91.toInt()
         GroupRole.TARGET -> 0xFF1669F2.toInt()
         GroupRole.PLAN -> 0xFF7041CC.toInt()
         GroupRole.PARAMETER -> 0xFF008477.toInt()
         GroupRole.ORIGINAL -> 0xFFB7590A.toInt()
         GroupRole.ASSET -> 0xFFB63C6B.toInt()
     }
-    fun groupInk(role: GroupRole): Int = if (role == GroupRole.NEUTRAL) text else Color.WHITE
+    fun groupInk(role: GroupRole): Int = Color.WHITE
+    fun groupSelectedFill(role: GroupRole): Int = darkenGroup(groupFill(role))
+    fun groupDisabledFill(role: GroupRole): Int = darkenGroup(groupFill(role), 0.52f)
+    fun groupDisabledInk(): Int = 0xFFDDE6F1.toInt()
+    private fun darkenGroup(fill: Int, amount: Float = 0.70f): Int =
+        Color.rgb((Color.red(fill) * amount).toInt(), (Color.green(fill) * amount).toInt(),
+            (Color.blue(fill) * amount).toInt())
+    fun flowFill(tone: FlowTone): Int = when (tone) {
+        FlowTone.PREVIEW -> 0xFF00776C.toInt()
+        FlowTone.ACTIVE -> 0xFF1669F2.toInt()
+        FlowTone.DONE -> 0xFF18753B.toInt()
+        FlowTone.WARNING -> 0xFF9D5104.toInt()
+        FlowTone.ERROR -> 0xFFB72B43.toInt()
+    }
+    fun flowInk(): Int = Color.WHITE
     fun secondaryActionFill(): Int = if (Color.luminance(surface) < .5f) selected else Color.rgb(228, 236, 247)
     fun secondaryActionInk(): Int = if (Color.luminance(surface) < .5f) text else Color.rgb(32, 52, 79)
     companion object {
@@ -49,7 +65,7 @@ internal data class RexMeeColors(
     }
 }
 
-internal enum class GroupRole { NEUTRAL, TARGET, PLAN, PARAMETER, ORIGINAL, ASSET }
+internal enum class GroupRole { LIST, ACTION, CHOICE, TARGET, PLAN, PARAMETER, ORIGINAL, ASSET }
 
 internal fun Context.rexDp(dp: Float): Float = dp * resources.displayMetrics.density
 

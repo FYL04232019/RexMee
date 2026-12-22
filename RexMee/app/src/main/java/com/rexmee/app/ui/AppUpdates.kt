@@ -170,10 +170,10 @@ internal class AppUpdates(
             setPadding(px(16), px(8), px(16), px(8))
             val versions = block(versionLabel(release.version),
                 "当前 ${versionLabel(currentVersion)}", newest = true)
-            addView(versions, ui.groupRow(versions, 0, 2, current = true))
+            addView(versions, ui.groupRow(versions, 0, 2, role = GroupRole.TARGET))
             val packageInfo = block(size?.let { "安装包 · $it" } ?: "安装包",
                 "安装后自动删除安装包", newest = false)
-            addView(packageInfo, ui.groupRow(packageInfo, 1, 2))
+            addView(packageInfo, ui.groupRow(packageInfo, 1, 2, role = GroupRole.TARGET))
         }
         display(RexMeeAlertBuilder(host).setTitle("发现新版本")
             .setView(body)

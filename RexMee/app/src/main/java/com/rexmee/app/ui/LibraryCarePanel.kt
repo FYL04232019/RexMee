@@ -94,7 +94,7 @@ internal class LibraryCarePanel(
             control(state.label).also {
                 it.gravity = Gravity.CENTER_VERTICAL
                 it.setPadding(dp(16), dp(8), dp(16), dp(8))
-                strip.addView(it, ui.groupRow(it, state.ordinal, LibraryCareState.entries.size))
+                strip.addView(it, ui.groupRow(it, state.ordinal, LibraryCareState.entries.size, role = GroupRole.CHOICE))
             }
         }
         val cancel = control("取消").apply {
@@ -104,11 +104,11 @@ internal class LibraryCarePanel(
         val footer = flowActions(colors, confirm, cancel)
         fun render() {
             for ((state, button) in options) {
-                button.isSelected = choice == state
-                button.setTextColor(if (button.isSelected) colors.accent else colors.secondaryText)
+                button.layoutParams = ui.groupRow(button, state.ordinal, LibraryCareState.entries.size,
+                    choice == state, GroupRole.CHOICE)
             }
             val warn = inherited.state != LibraryCareState.NORMAL
-            if (warn) hint.flowBlock(FlowTone.WARNING, colors) else hint.background = null
+            if (warn) hint.flowBlock(FlowTone.WARNING, colors) else { hint.background = null; hint.setTextColor(colors.secondaryText) }
             hint.text = if (warn) {
                 val lead = if (choice == LibraryCareState.NORMAL && own != choice) "移除本项标记后，" else ""
                 lead + "上级${inherited.state.label}仍然有效。"

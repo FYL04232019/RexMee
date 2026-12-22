@@ -58,8 +58,17 @@ class MediaCleanupUiTest {
     @Test fun cleanupLibrary() = exerciseCleanup("Library")
     @Test fun cleanupMedia() = exerciseCleanup("Media")
 
-    private fun exerciseCleanup(area: String) {
+    @Test @Config(qualifiers = "w320dp-h568dp-night")
+    fun cleanupLibraryDarkLarge() = exerciseCleanup("Library", true)
+
+    private fun exerciseCleanup(area: String, dark: Boolean = false) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.setTheme(if (dark) com.rexmee.app.R.style.RexMeeThemeDark else com.rexmee.app.R.style.RexMeeThemeLight)
+        if (dark) {
+            val res = activity.resources
+            @Suppress("DEPRECATION")
+            res.updateConfiguration(android.content.res.Configuration(res.configuration).apply { fontScale = 1.6f }, res.displayMetrics)
+        }
         val directory = java.nio.file.Files.createTempDirectory("cleanup").toFile()
         val store = ExtensionPackageStore(directory)
         fun install(name: String) {
@@ -140,7 +149,7 @@ class MediaCleanupUiTest {
             files.removeAll { it.fid == fid }
             if (fid == "empty") error("lost response")
         })
-        val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(false),
+        val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(dark),
             readFolder = reader, onSuggestFilename = { error("unexpected") },
             onCheckConflicts = conflicts, mediaOrganizer = mockk(relaxed = true), cleanup = provider, cleanupSession = { if (switched.get()) "other" else area })
         panelForCancel = panel
@@ -151,6 +160,24 @@ class MediaCleanupUiTest {
         val expected = listOf("清理", "刷新") + (if (area == "Media") listOf("批量整理") else emptyList()) + "默认片名"
         assertTrue("更多操作" in labels())
         assertEquals(expected, labels().filter { it in expected || it.startsWith("扫描全部") })
+        val menuRows = expected.map { title ->
+            contents().filterIsInstance<TextView>().single { it.text.toString() == title }.parent as View
+        }
+        val palette = RexMeeDialogs.palette(activity)
+        for ((i, row) in menuRows.withIndex()) {
+            val paint = (row.background as android.graphics.drawable.RippleDrawable).getDrawable(0)
+                as android.graphics.drawable.GradientDrawable
+            assertEquals(palette.groupFill(GroupRole.ACTION), paint.color!!.defaultColor)
+            assertEquals(255, android.graphics.Color.alpha(paint.color!!.defaultColor))
+            assertEquals(palette.groupInk(GroupRole.ACTION),
+                row.tree().filterIsInstance<TextView>().first().currentTextColor)
+            val outer = activity.rexDp(20f)
+            val inner = activity.rexDp(4f)
+            assertEquals(if (i == 0) outer else inner, paint.cornerRadii!![0], 0f)
+            assertEquals(if (i == menuRows.lastIndex) outer else inner, paint.cornerRadii!![4], 0f)
+            assertEquals(if (i == 0) 0 else activity.rexDp(2f).toInt(),
+                (row.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin)
+        }
         contents().single { it.contentDescription == "刷新" && it.isClickable }.performClick()
         await { !panel.isRunning() }
         assertTrue(writes.isEmpty())

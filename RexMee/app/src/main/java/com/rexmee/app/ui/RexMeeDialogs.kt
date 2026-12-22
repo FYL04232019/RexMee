@@ -102,6 +102,7 @@ internal object RexMeeDialogs {
         val dialog = bottomDialog(activity)
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val widgets = HubWidgets(activity, colors)
+        val role = if (selectedIndex == null) GroupRole.ACTION else GroupRole.CHOICE
         var groupStart = 0
         for (i in choices.indices) {
             val group = groups?.get(i)
@@ -163,7 +164,7 @@ internal object RexMeeDialogs {
             }
             val params = widgets.groupRow(row, i - groupStart,
                 if (groups == null) choices.size else
-                    (groupStart until choices.size).takeWhile { groups[it] == group }.size, current)
+                    (groupStart until choices.size).takeWhile { groups[it] == group }.size, selectedIndex == i, role)
             if (first && i > 0 && group.isNullOrEmpty()) params.topMargin = dp(activity, 12)
             rows.addView(row, params)
         }
@@ -215,7 +216,7 @@ internal object RexMeeDialogs {
                 setTextColor(colors.secondaryText)
             })
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
-            rows.addView(row, widgets.groupRow(row, index, choices.size))
+            rows.addView(row, widgets.groupRow(row, index, choices.size, choice.key == selectedKey, GroupRole.CHOICE))
         }
         showBottomMenu(activity, dialog, colors, title = null, rows = rows)
     }

@@ -29,16 +29,16 @@ internal fun pluginUpdateBody(host: Activity, name: String, version: String, pre
             setPadding(0, px(4), 0, 0)
         })
     }
-    body.addView(versions, ui.groupRow(versions, 0, 1, current = true))
+    body.addView(versions, ui.groupRow(versions, 0, 1, role = GroupRole.TARGET))
     if (risks.isNotBlank()) {
         body.addView(ui.text(risks, 14f, true).apply {
             flowBlock(FlowTone.ERROR, palette)
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
     }
     val detail = ui.text(details, 13f, secondary = true).apply {
         setPadding(px(4), 0, px(4), px(8))
         visibility = View.GONE
     }
-    ui.addSection(body, ui.collapsible("查看详情", detail, compact = true))
+    ui.addSection(body, ui.collapsible("查看详情", detail, compact = true, role = GroupRole.ORIGINAL))
     return ScrollView(host).apply { addView(body) }
 }

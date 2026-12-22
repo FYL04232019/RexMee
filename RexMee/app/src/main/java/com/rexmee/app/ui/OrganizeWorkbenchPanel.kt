@@ -111,7 +111,7 @@ internal class OrganizeWorkbenchPanel(
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
     private val status = ui.caption("")
     private val homeList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val selectionCard = ui.panel()
+    private val selectionCard = ui.column()
     private val selectionText = ui.text("", 16f, true).apply {
         maxLines = 2
         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -145,7 +145,7 @@ internal class OrganizeWorkbenchPanel(
         onRootAvailable = { available -> onRootAvailable(available && searchAllowed()) },
         canSelect = { !isRunning() },
         onBusyChanged = readBusySink())
-    private val browserCard = ui.panel()
+    private val browserCard = ui.column()
     // A task-only progress strip: never reserve a permanent card in Media.
     private enum class BatchPhase { IDLE, PREVIEW, EXECUTE, STOPPING }
     private var batchPhase = BatchPhase.IDLE
@@ -212,6 +212,7 @@ internal class OrganizeWorkbenchPanel(
         val step = ui.text("", 15f).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             setPadding(0, dp(12), 0, dp(12))
+            flowBlock(FlowTone.ACTIVE, colors)
         }
         val stop = ui.text("停止", 15f, true).apply {
             minimumHeight = dp(48)
@@ -333,8 +334,8 @@ internal class OrganizeWorkbenchPanel(
 
     init {
         // The organizing home uses the exact card grammar of Sources and Drives.
-        listOf("Library", "Media").forEach { area ->
-            val panel = ui.panel().apply {
+        listOf("Library", "Media").forEachIndexed { index, area ->
+            val panel = ui.listRow().apply {
                 contentDescription = "$area，进入资源库"
                 isClickable = true
                 isFocusable = true
@@ -361,9 +362,7 @@ internal class OrganizeWorkbenchPanel(
             row.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(ui.pill(if (area == "Library") "资源库" else "媒体库"))
             panel.addView(row)
-            homeList.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(10)
-            })
+            homeList.addView(panel, ui.groupRow(panel, index, 2, role = GroupRole.LIST))
         }
         view.addView(homeList)
         val batchRow = LinearLayout(activity).apply {
@@ -386,9 +385,11 @@ internal class OrganizeWorkbenchPanel(
         view.addView(browserCard, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(4)
         })
-        selectionCard.addView(selectionText)
-        selectionCard.addView(details)
-        selectionCard.addView(markRow, LinearLayout.LayoutParams(-1, -2))
+        selectionText.setPadding(dp(12), dp(8), dp(12), dp(8))
+        selectionCard.addView(selectionText, ui.groupRow(selectionText, 0, 1, role = GroupRole.ORIGINAL))
+        ui.addSection(selectionCard, details)
+        markRow.setPadding(dp(12), dp(8), dp(12), dp(8))
+        selectionCard.addView(markRow, ui.groupRow(markRow, 0, 1, role = GroupRole.ACTION).apply { topMargin = dp(12) })
         selectionCard.addView(status.apply { setPadding(0, dp(7), 0, dp(5)) })
         view.addView(selectionCard, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(12)
@@ -642,9 +643,9 @@ internal class OrganizeWorkbenchPanel(
         val info = runCatching { com.rexmee.app.core.LibraryResourcePolicy.inspect(activity, file) }.getOrNull()
         val origin = info?.origin?.takeIf { it.isNotEmpty() && it != file.path }
         val extra = if (origin == null) "" else "\n上级来源：" + origin
-        details.addView(ui.collapsible("文件详情", ui.caption(file.name + "\n" + file.path + extra), compact = true))
+        details.addView(ui.collapsible("文件详情", ui.caption(file.name + "\n" + file.path + extra), compact = true, role = GroupRole.ORIGINAL))
         markRow.text = "状态     " + (if (origin != null) "上级" else "") +
-            (info?.state?.label ?: "待核对") + "  ›"
+            (info?.state?.label ?: "待核对")
     }
 
     private fun markUpdated(item: ScannedCloudItem) {
@@ -730,8 +731,8 @@ internal class OrganizeWorkbenchPanel(
                 }
                 val details = ui.column()
                 ui.group(details, listOf(ui.field("目标目录", "/$area", GroupRole.TARGET)), GroupRole.TARGET)
-                ui.group(details, listOf(ui.field("已核实清理", "${outcome.cleared} 个目录", GroupRole.NEUTRAL, true),
-                    ui.field("跳过", "${outcome.skipped} 个", GroupRole.NEUTRAL, true)))
+                ui.group(details, listOf(ui.field("已核实清理", "${outcome.cleared} 个目录", GroupRole.LIST, true),
+                    ui.field("跳过", "${outcome.skipped} 个", GroupRole.LIST, true)))
                 RexMeeAlertBuilder(activity).setTitle(outcome.message).setView(details).show()
             }
         }.start()
@@ -913,14 +914,14 @@ internal class OrganizeWorkbenchPanel(
         }
         fun addCompanionChoices(owner: ScannedCloudItem) {
             if (publishing) return
-            body.addView(ui.collapsible("原路径", ui.caption(owner.path), compact = true))
+            body.addView(ui.collapsible("原路径", ui.caption(owner.path), compact = true, role = GroupRole.ORIGINAL))
             val candidates = MediaSidecarPlanner.candidates(mediaSnapshot, owner)
             if (candidates.isEmpty()) return
             body.addView(ui.subheading(if (multiple) "作品 $ordinal · 配套文件" else "配套文件"))
             val picked = mutableSetOf<String>()
             companionSelections[owner.fid] = picked
-            for (candidate in candidates) {
-                val check = CheckBox(activity).apply {
+            val choices = candidates.map { candidate ->
+                CheckBox(activity).apply {
                     minimumHeight = dp(48)
                     text = candidate.kind.label + " · " + candidate.source.name +
                         "\n" + candidate.reason
@@ -933,8 +934,8 @@ internal class OrganizeWorkbenchPanel(
                         else picked.remove(candidate.source.fid)
                     }
                 }
-                body.addView(check, LinearLayout.LayoutParams(-1, -2))
             }
+            ui.group(body, choices, GroupRole.CHOICE)
         }
         val pickers = mutableListOf<Pair<com.rexmee.app.core.MediaAutoReview, TmdbCandidateReview>>()
         dialog.setOnDismissListener {
@@ -963,8 +964,7 @@ internal class OrganizeWorkbenchPanel(
                 },
                 onNamingSelected = { choice ->
                     titleChoices[item.source.fid] = choice
-                },
-                showDivider = false)
+                })
             addFilenameSuggestion(item.source)
             addCompanionChoices(item.source)
         }
@@ -1156,13 +1156,13 @@ internal class OrganizeWorkbenchPanel(
                                 picker.setLocale(choice.key)
                             }
                         }
-                        body.addView(language)
+                        ui.group(body, listOf(language), GroupRole.CHOICE)
                         body.addView(ui.caption("仅影响图片候选排序，不修改现有片名或目录"))
                     }
                     ui.group(body, listOf(ui.text("选择海报与背景图", 15f, true).apply {
                         setPadding(dp(12), dp(8), dp(12), dp(8))
                         setOnClickListener { picker.showChoices() }
-                    }))
+                    }), GroupRole.ACTION)
                     val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
                         .setTitle("刮削资料补全与洗版审核")
                         .setView(body).setNegativeButton("取消", null)
@@ -1558,10 +1558,13 @@ internal class OrganizeWorkbenchPanel(
                         orientation = LinearLayout.VERTICAL
                     }
                     if (!publishing && item.companions.isNotEmpty()) {
-                        scrapeDetails.addView(ui.caption("已有配套文件：\n" +
-                            item.companions.joinToString("\n") {
-                                it.source.name + " → " + it.targetName
-                            }))
+                        scrapeDetails.addView(ui.subheading("已有配套文件"))
+                        item.companions.forEach { companion ->
+                            ui.group(scrapeDetails, listOf(
+                                ui.field("原名称", companion.source.name, GroupRole.ASSET),
+                                ui.field("新名称", companion.targetName, GroupRole.ASSET)
+                            ), GroupRole.ASSET)
+                        }
                     }
                     val known = if (transferring) planned?.plan?.review?.names?.values.orEmpty().toList()
                     else snapshot?.entries?.filter {
@@ -1598,7 +1601,7 @@ internal class OrganizeWorkbenchPanel(
                                 }
                             }
                         }
-                        ui.group(body, candidateRows)
+                        ui.group(body, candidateRows, GroupRole.CHOICE)
                         val role = GroupRole.ASSET
                         val assetLabels = List(3) { ui.groupText("", role) }
                         publicationAssets[sourceId] = assetLabels
@@ -1665,8 +1668,8 @@ internal class OrganizeWorkbenchPanel(
                     openChoices.setPadding(dp(12), dp(8), dp(12), dp(8))
                     openChoices.minimumHeight = dp(48)
                     if (scrapeDetails.childCount > 0)
-                        ui.addSection(body, ui.collapsible("刮削资料", scrapeDetails, compact = true))
-                    ui.group(body, listOf(openChoices))
+                        ui.addSection(body, ui.collapsible("刮削资料", scrapeDetails, compact = true, role = GroupRole.ASSET))
+                    ui.group(body, listOf(openChoices), GroupRole.ACTION)
                     // Keep review rows in the scroll body's vertical layout.
                     val reviewRows = (firstRow until body.childCount).map(body::getChildAt)
                     val skippedLabel = ui.caption("已跳过 · " + item.source.path)
@@ -1822,10 +1825,10 @@ internal class OrganizeWorkbenchPanel(
         val description = file.name + "\n路径：" + file.path + "\nFID：" + file.fid +
             (origin?.let { "\n上级来源：" + it } ?: "")
         val scroll = ScrollView(activity).apply {
-            addView(ui.collapsible("查看完整详情", ui.caption(description), compact = true))
+            addView(ui.collapsible("查看完整详情", ui.caption(description), compact = true, role = GroupRole.ORIGINAL))
         }
         val row = ui.text("状态    " + (if (origin != null) "上级" else "") +
-            (info?.state?.label ?: "待核对") + "  ›", 14f, true).apply {
+            (info?.state?.label ?: "待核对"), 14f, true).apply {
             minimumHeight = dp(48)
             gravity = android.view.Gravity.CENTER_VERTICAL
             setSingleLine(true)
@@ -1834,6 +1837,7 @@ internal class OrganizeWorkbenchPanel(
                 if (guardIdle()) care.selectSource(file)
             }
         }
+        ui.groupRow(row, 0, 1, role = GroupRole.ACTION)
         RexMeeDialogs.showBottomReview(activity, dialog, heading, scroll, row)
     }
 
@@ -1970,7 +1974,7 @@ internal class OrganizeWorkbenchPanel(
                             addView(ui.subheading("已核实 " + done.verified.size + " 步"))
                             approved?.let { ui.group(this, listOf(ui.field("目标位置", it.plan.finalPath, GroupRole.TARGET)), GroupRole.TARGET) }
                             if (done.verified.isNotEmpty()) addView(ui.collapsible("查看逐项记录",
-                                ui.column().apply { ui.group(this, done.verified.map { ui.field("已核实", it.name, GroupRole.NEUTRAL) }) }, compact = true))
+                                ui.column().apply { ui.group(this, done.verified.map { ui.field("已核实", it.name, GroupRole.LIST) }) }, compact = true))
                         }
                         RexMeeAlertBuilder(activity, tone)
                             .setTitle(if (complete) verb + "完成" else "操作未全部完成")

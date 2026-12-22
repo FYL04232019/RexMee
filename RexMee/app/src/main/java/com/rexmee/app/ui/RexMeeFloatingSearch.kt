@@ -18,7 +18,8 @@ import android.widget.TextView
 
 /**
  * A single page-level search entry, vertically aligned with the independent AI
- * circle. All optional actions are separate round pills, never a shared plate.
+ * circle. Independent controls remain floating pills; expanded scope choices
+ * use the same grouped rows as other choice menus.
  * Only UI ownership lives here: the hosting screen still performs its own search.
  */
 internal class RexMeeFloatingSearch(
@@ -49,7 +50,7 @@ internal class RexMeeFloatingSearch(
         clipToPadding = false
     }
     // The scroll viewport has no surface of its own. Every capsule remains
-    // individually rounded/shadowed; long source lists can scroll above the IME.
+    // on its own surface; long source lists can scroll above the IME.
     private val scroller = ScrollView(activity).apply {
         setBackgroundColor(Color.TRANSPARENT)
         clipChildren = false
@@ -294,27 +295,38 @@ internal class RexMeeFloatingSearch(
 
         if (expanded) {
             if (choicesOpen) {
-                // Selected source stays visible even if the list is long.
-                spec.choices.sortedByDescending { it.selected }.take(3).forEach { choice ->
-                    addPill(choice.title, onTap = {
+                // The expanded choices are a grouped list, not independent
+                // floating controls. Keep the original scope control separate.
+                val ui = HubWidgets(activity, colors)
+                val group = ui.column()
+                val choices = spec.choices.sortedByDescending { it.selected }.take(3)
+                val rows = choices.map { choice ->
+                    pill(choice.title, onTap = {
                         val value = currentQuery()
                         hideKeyboard()
                         choicesOpen = false
                         // The page callback may rebuild this shared controller.
                         choice.select(value)
-                    }, selected = choice.selected)
-                }
+                    }, selected = choice.selected).apply { isSelected = choice.selected }
+                }.toMutableList()
                 if (spec.choices.size > 3) {
-                    addPill("其他来源…", onTap = {
+                    rows.add(pill("其他来源…", onTap = {
                         val value = currentQuery()
                         RexMeeDialogs.options(activity, "选择来源",
-                            spec.choices.map { it.title }.toTypedArray()) { i ->
+                            spec.choices.map { it.title }.toTypedArray(),
+                            spec.choices.indexOfFirst { it.selected }.takeIf { it >= 0 }) { i ->
                             hideKeyboard()
                             choicesOpen = false
                             spec.choices[i].select(value)
                         }
-                    })
+                    }))
                 }
+                rows.forEachIndexed { index, row ->
+                    group.addView(row, ui.groupRow(row, index, rows.size, row.isSelected, GroupRole.CHOICE))
+                }
+                stack.addView(group, LinearLayout.LayoutParams(
+                    minOf(dp(280), activity.resources.displayMetrics.widthPixels - dp(36)),
+                    -2).apply { bottomMargin = dp(12) })
             }
             spec.scopeLabel?.let { label ->
                 val toggleChoices = {

@@ -22,7 +22,8 @@ assert 'DiscoveryPanel(this, palette, discoverySettings,' in main
 assert 'launchDiscoveryResourceSearch(title)' in main
 assert 'discoveryMode = false' in main
 assert 'private fun showResourceDetail(' in main
-assert 'siteItems.forEach { item ->' in main
+assert 'siteItems.forEachIndexed { index, item ->' in main
+assert 'groupRow(panel, index, siteItems.size)' in main
 assert 'openBrowser(url, siteSearch = true)' in main
 assert 'chooseSearchProvider(plugin.id)' in main
 assert 'CredentialVault()' in store

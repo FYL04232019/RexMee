@@ -20,7 +20,9 @@ assert 'QuarkWebSessionReader.probe(cookie, ua)' in verify
 assert 'quarkWebReadGeneration' in verify
 assert 'R.drawable.ms_folder' in files
 assert 'QuarkFileGlyph' not in files
-assert 'R.drawable.ms_chevron_right' in files
+assert 'R.drawable.ms_chevron_right' not in files
+assert 'ui.appendGroupRow(items, row)' in files
+assert 'if (activeQuery != null) openSearchResult(entry) else enter(entry)' in files
 assert 'android.R.drawable.ic_menu_agenda' not in files
 assert 'android.R.drawable.ic_menu_save' not in files
 assert 'minimumHeight = dp(60)' in files

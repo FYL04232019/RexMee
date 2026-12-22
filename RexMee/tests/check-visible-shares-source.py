@@ -7,7 +7,7 @@ version = (r / 'app/build.gradle.kts').read_text()
 assert 'versionCode = 43' in version and '0.6.6-m6-03-native-only-shell' in version
 search = p[p.index('private fun showSearch()'):p.index('private fun showOrganize()')]
 detail = p[p.index('private fun showResourceDetail'):p.index('private fun showSearch()')]
-card = search[search.index('siteItems.forEach { item ->'):search.index('if (siteItems.isEmpty()')]
+card = search[search.index('siteItems.forEachIndexed { index, item ->'):search.index('if (siteItems.isEmpty()')]
 for forbidden in ('statusLabel', 'statusRow', 'siteUiStatus(', 'resourceStatus(', 'displayShares(', '"查看详情', '"复制"', '"回复"', 'copySiteShare(', 'showSiteQuickReplies('):
     assert forbidden not in card, f'Found extra card content: {forbidden}'
 assert 'panel.setOnClickListener { showResourceDetail(item) }' in card

@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""0.7.139: governance for semantic group surfaces and actual list/menu routes."""
+from pathlib import Path
+import re
+
+root = Path(__file__).resolve().parents[1]
+ui = root / 'app/src/main/java/com/rexmee/app/ui'
+all_ui = {f.name: f.read_text() for f in ui.glob('*.kt')}
+source = '\n'.join(all_ui.values())
+tokens = all_ui['RexMeeUi.kt']
+flow = all_ui['FlowViews.kt']
+widgets = all_ui['HubWidgets.kt']
+dialogs = all_ui['RexMeeDialogs.kt']
+assert 'GroupRole.NEUTRAL' not in source
+assert not re.search(r'colors\.copy\s*\(\s*(?:subtle|selected)\s*=', source)
+colors = dict(re.findall(r'GroupRole\.(\w+) -> 0xFF([0-9A-F]{6})\.toInt\(\)', tokens))
+assert colors == dict(LIST='245AA6', ACTION='4849B5', CHOICE='006B91', TARGET='1669F2',
+                      PLAN='7041CC', PARAMETER='008477', ORIGINAL='B7590A', ASSET='B63C6B')
+status = dict(re.findall(r'FlowTone\.(\w+) -> 0xFF([0-9A-F]{6})\.toInt\(\)', tokens))
+assert status == dict(PREVIEW='00776C', ACTIVE='1669F2', DONE='18753B', WARNING='9D5104', ERROR='B72B43')
+def luminance(rgb):
+    xs = [int(rgb[i:i+2],16)/255 for i in (0,2,4)]
+    return sum(w*(v/12.92 if v<=0.04045 else ((v+0.055)/1.055)**2.4)
+               for w,v in zip((.2126,.7152,.0722), xs))
+for role, rgb in {**colors, **status}.items():
+    assert 1.05 / (luminance(rgb) + .05) >= 4.5, role
+assert 'palette.groupFill(role)' in flow and 'palette.groupSelectedFill(role)' in flow
+assert 'palette.groupDisabledFill(role)' in flow and 'paintGroupForeground' in flow
+assert 'palette.selected' not in flow.split('internal fun HubWidgets.groupRow',1)[1].split('internal fun styleFlowButtons',1)[0]
+assert all(x in flow for x in ('ctx.rexDp(20f)', 'ctx.rexDp(4f)', 'ctx.rexDp(2f)', 'ctx.rexDp(48f)', 'row.removeSurfaceShadow()'))
+assert 'groupRow(last, index - 1, index + 1, last.isSelected, role)' in widgets
+assert 'groupRow(row, index, index + 1, selected, role)' in widgets
+assert 'if (host.childCount > 0) topMargin = px(12)' in widgets
+assert 'body.visibility = if (expanded) View.VISIBLE else View.GONE' in widgets
+assert 'val role = if (selectedIndex == null) GroupRole.ACTION else GroupRole.CHOICE' in dialogs
+assert 'size, selectedIndex == i, role)' in dialogs
+assert 'choice.key == selectedKey, GroupRole.CHOICE' in dialogs
+assert 'flowBlock(tone, colors)' in dialogs
+# Audit actual routes rather than accepting a file merely containing groupRow.
+def region(file, start, end):
+    return all_ui[file].split(start,1)[1].split(end,1)[0]
+def check(file,start,end,required,forbidden=()):
+    body = region(file,start,end)
+    for item in required:
+        assert item in body, (file,start,item)
+    for item in forbidden:
+        assert item not in body, (file,start,item)
+check('MainActivity.kt','siteItems.forEachIndexed','// Search the already-selected source',
+      ['listRow()', 'groupRow(panel, index, siteItems.size)', 'showResourceDetail(item)', 'ui.chips(item.tags)'],
+      ['ui.panel()', 'bottomMargin = dp(10) })\n        }'])
+check('MainActivity.kt','legacy.forEachIndexed','/** U1 catalog',
+      ['groupRow(panel, index, legacy.size)', 'confirmDelete(record)'])
+check('MainActivity.kt','private fun showTrustedPluginCatalog()', 'private fun showTrustedCatalogEntry(',
+      ['ui.groupRow(card, position, items.size)', 'refreshRow(available)', 'showTrustedCatalogEntry(catalog, item', 'catalogRowRefresh.add(::refreshRow)'])
+check('MainActivity.kt','internal fun showCatalogSummary','private fun showTrustedPluginCatalog',
+      ['FlowTone.DONE', 'FlowTone.ACTIVE', '身份待核对'])
+check('MainActivity.kt','private fun showAbout()', 'private fun showPreviousCrash',
+      ['ui.collapsible("版本详情"', '检查更新'], ['ms_chevron_right','ui.divider()'])
+check('OrganizeWorkbenchPanel.kt','val scrapeDetails = LinearLayout(activity)','val known =',
+      ['ui.field("原名称", companion.source.name, GroupRole.ASSET)', 'ui.field("新名称", companion.targetName, GroupRole.ASSET)'],
+      ['→','joinToString'])
+assert 'private val browserCard = ui.column()' in all_ui['OrganizeWorkbenchPanel.kt']
+assert 'ui.appendGroupRow(host, row, checked)' in all_ui['LibraryMediaScanPanel.kt']
+assert 'ui.appendGroupRow(items, row)' in all_ui['QuarkNativeBrowserPanel.kt']
+assert 'ui.appendGroupRow(list, row, role = GroupRole.CHOICE)' in all_ui['QuarkTransferDialog.kt']
+assert 'ui.appendGroupRow(pageList, itemRow, role = GroupRole.CHOICE)' in all_ui['QuarkTransferDialog.kt']
+check('RexMeeFloatingSearch.kt','// The expanded choices','spec.scopeLabel?.let',
+      ['ui.groupRow(row, index, rows.size, row.isSelected, GroupRole.CHOICE)', 'choice.select(value)', 'spec.choices[i].select(value)'], ['addPill('])
+assert 'ui.collapsible("候选作品' in all_ui['TmdbCandidateReview.kt']
+assert 'ui.collapsible("协议", menu, role = GroupRole.CHOICE' in all_ui['ProviderPage.kt']
+assert 'ui.group(view, rows, GroupRole.CHOICE)' in all_ui['TmdbArtworkPicker.kt']
+assert 'ui.groupRow(row, i, names.size, chosen, GroupRole.CHOICE)' in all_ui['ProviderPage.kt']
+assert 'ui.groupRow(row, index, work.rows.size)' in all_ui['OrganizeResultSheet.kt']
+assert 'ui.groupRow(card, position, plugins.size)' in all_ui['ExtensionPluginManagementPanel.kt']
+assert 'showDivider' not in all_ui['MovieCandidatePosterRows.kt']
+assert 'ui.divider()' not in all_ui['MovieCandidatePosterRows.kt']
+print('PASS 0.7.139: opaque role/status tokens, contrast, shared selection/geometry and actual list/menu/fold routes')

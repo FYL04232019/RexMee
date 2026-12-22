@@ -195,7 +195,7 @@ internal class QuarkTransferDialog(
             addView(destinationLabel, LinearLayout.LayoutParams(0, -2, 1f))
             addView(changeDestination, LinearLayout.LayoutParams(-2, px(48)))
         }
-        add(footer, destinationRow, 0)
+        footer.addView(destinationRow, ui.groupRow(destinationRow, 0, 1, role = GroupRole.TARGET))
         val dialog = RexMeeDialogs.bottomDialog(activity)
         save = ui.action("转存", true) { confirmSave(dialog) }
         add(footer, flowActions(colors, save), 8)
@@ -442,15 +442,12 @@ internal class QuarkTransferDialog(
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (entry.directory) addView(materialSymbolView(activity,
-                    com.rexmee.app.R.drawable.ms_chevron_right, colors.secondaryText),
-                    LinearLayout.LayoutParams(px(20), px(20)))
             }
             val row = ui.row().apply {
                 addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(check, LinearLayout.LayoutParams(px(48), px(48)))
             }
-            add(list, row, 0)
+            ui.appendGroupRow(list, row, role = GroupRole.CHOICE)
         }
         more.visibility = if (shareMore) View.VISIBLE else View.GONE
         updateSelected()
@@ -534,12 +531,15 @@ internal class QuarkTransferDialog(
                                     LinearLayout.LayoutParams(px(24), px(24)).apply {
                                         rightMargin = px(8)
                                     })
-                                itemRow.addView(button(folder.name) {
+                                itemRow.setPadding(px(12), px(8), px(12), px(8))
+                                itemRow.addView(ui.text(folder.name), LinearLayout.LayoutParams(0, -2, 1f))
+                                itemRow.setOnClickListener {
                                     folders.add(Folder(folder.fid, folder.name))
                                     next = 1; hasMore = true; verified = false
                                     pageList.removeAllViews(); localTicket++; load()
-                                }, LinearLayout.LayoutParams(0, px(44), 1f))
-                                add(pageList, itemRow, 3)
+                                }
+                                itemRow.isFocusable = true
+                                ui.appendGroupRow(pageList, itemRow, role = GroupRole.CHOICE)
                             }
                         } else {
                             hasMore = false

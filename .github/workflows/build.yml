@@ -182,6 +182,7 @@ jobs:
           python3 tests/check-m6-47-tmdb-title-choice.py
           python3 tests/check-m6-48-review-preview.py
           python3 tests/check-m6-49-tmdb-review.py
+          python3 tests/check-global-solid-groups.py
           python3 tests/check-m6-50-review-layout.py
           python3 tests/check-m6-51-navigation-cleanup.py
           python3 tests/check-m6-52-compact-progress.py

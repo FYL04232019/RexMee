@@ -47,9 +47,9 @@ internal object OrganizeResultSheet {
 
         val status = column().apply {
             tag = "organize_result_status"
-            flowBlock(tone, colors)
             addView(fullText(title, 21f, true), params())
             addView(fullText(count, 14f, secondary = true), params(2))
+            flowBlock(tone, colors)
         }
         val body = column().apply {
             tag = "organize_result_body"

@@ -98,19 +98,21 @@ internal class ProviderPage(
 
     private fun form(old: AiProfile?, current: String?): View {
         val box = column()
-        val fields = HubWidgets(host, colors.copy(subtle = colors.selected))
         fun line(label: String, value: View, position: Int) = LinearLayout(host).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(px(12), 0, px(12), 0)
             addView(ui.text(label), LinearLayout.LayoutParams(px(80), -2))
             addView(value, LinearLayout.LayoutParams(0, -2, 1f))
-            box.addView(this, fields.groupRow(this, position, 4))
+            val rowIndex = if (position == 0) 0 else position - 2
+            val count = if (position == 0) 1 else 2
+            box.addView(this, ui.groupRow(this, rowIndex, count, role = GroupRole.PARAMETER).apply {
+                if (position == 2) topMargin = px(12)
+            })
         }
         fun field(label: String, value: String, position: Int) = ui.input(label).apply {
             setText(value)
             contentDescription = label
-            background = null
-            setPadding(0, px(6), 0, px(6))
+            setPadding(px(8), px(6), px(8), px(6))
             line(label, this, position)
         }
         box.addView(ui.subheading("连接").apply { setPadding(0, px(8), 0, px(12)) })
@@ -119,12 +121,9 @@ internal class ProviderPage(
         var index = if (old?.protocol == AiApiProtocol.ANTHROPIC_MESSAGES || preset == "Anthropic") 1 else 0
         val menu = column().apply { visibility = View.GONE }
         val protocol = ui.text(protocols[index], 15f)
-        line("协议", protocol, 1).apply {
-            contentDescription = "协议"
-            addView(materialSymbolView(host, com.rexmee.app.R.drawable.ms_chevron_right, colors.text)
-                .apply { rotation = 90f }, LinearLayout.LayoutParams(px(20), px(20)))
-            setOnClickListener { menu.visibility = if (menu.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-        }
+        val protocolFold = ui.collapsible("协议", menu, role = GroupRole.CHOICE,
+            summary = protocol, accessibilityLabel = "协议")
+        ui.addSection(box, protocolFold)
         protocols.forEachIndexed { i, value ->
             val option = ui.text(value).apply {
                 setPadding(px(16), 0, px(12), 0)
@@ -133,12 +132,15 @@ internal class ProviderPage(
                 setOnClickListener {
                     index = i
                     protocol.text = value
-                    menu.visibility = View.GONE
+                    for (j in protocols.indices) {
+                        val other = menu.getChildAt(j)
+                        other.layoutParams = ui.groupRow(other, j, protocols.size, j == index, GroupRole.CHOICE)
+                    }
+                    protocolFold.getChildAt(0).performClick()
                 }
             }
-            menu.addView(option, ui.groupRow(option, i, protocols.size, i == index))
+            menu.addView(option, ui.groupRow(option, i, protocols.size, i == index, GroupRole.CHOICE))
         }
-        box.addView(menu)
         val address = field("接口地址", old?.baseUrl ?: when (preset) {
             "DeepSeek" -> "https://api.deepseek.com"
             "OpenAI" -> "https://api.openai.com/v1"
@@ -195,8 +197,6 @@ internal class ModelRows(
     private val ui = HubWidgets(host, colors)
     private fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
     val view = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
-    private val highlight = HubWidgets(host, colors.copy(selected =
-        if (android.graphics.Color.luminance(colors.surface) < 0.5f) 0xff284c76.toInt() else 0xffcfe3ff.toInt()))
     private val status = ui.caption("")
     private val rows = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
     private val refresh = ui.text("刷新").apply { setTextColor(colors.accent); setOnClickListener { load() } }
@@ -250,13 +250,14 @@ internal class ModelRows(
                 contentDescription = name
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(px(12), px(6), px(12), px(6))
+                isEnabled = !missing
                 if (!missing) setOnClickListener {
                     store.select(profile.id, name)
                     draw()
                     picked(profile.copy(model = name))
                 }
             }
-            rows.addView(row, highlight.groupRow(row, i, names.size, chosen))
+            rows.addView(row, ui.groupRow(row, i, names.size, chosen, GroupRole.CHOICE))
         }
     }
 
