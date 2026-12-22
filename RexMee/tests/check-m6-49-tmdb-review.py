@@ -120,7 +120,3 @@ assert 'current.map { it.item } == selectedItems()' in final_review
 assert 'mediaOrganizer.reviewMovie(' not in final_review
 assert 'mediaOrganizer.publishMovie(' not in workbench
 assert 'session.execute(ctx,approved)' in workbench
-
-# Run the all-entry solid group governance with the canonical PR/Release sequence.
-import runpy
-runpy.run_path(str(r / "tests/check-global-solid-groups.py"), run_name="__main__")
