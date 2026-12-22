@@ -125,9 +125,9 @@ class AppUpdatesTest {
         assertEquals(2, group.childCount)
         assertEquals(2, versions.childCount)
         assertEquals(2, info.childCount)
-        assertEquals(palette.accent, newest.currentTextColor)
+        assertEquals(palette.groupInk(GroupRole.TARGET), newest.currentTextColor)
         assertTrue(newest.textSize > packageTitle.textSize)
-        for ((row, expected) in listOf(versions to palette.selected, info to palette.subtle)) {
+        for ((row, expected) in listOf(versions to palette.groupFill(GroupRole.TARGET), info to palette.groupFill(GroupRole.TARGET))) {
             val shape = (row.background as RippleDrawable).getDrawable(0) as GradientDrawable
             assertEquals(expected, shape.color!!.defaultColor)
             assertEquals(0f, row.elevation, 0f)
@@ -231,7 +231,7 @@ class AppUpdatesTest {
             val palette = RexMeeDialogs.palette(host)
             assertEquals(FlowTone.ACTIVE.fill(palette),
                 (card.background as GradientDrawable).color!!.defaultColor)
-            assertEquals(palette.text, card.currentTextColor)
+            assertEquals(palette.flowInk(), card.currentTextColor)
             assertEquals(0f, card.elevation, 0f)
             assertFalse(card.isClickable)
             assertTrue(card.compoundDrawables.all { it == null })

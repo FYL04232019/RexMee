@@ -124,6 +124,8 @@ class LibraryPublicationUiTest {
                 assertFalse(dialog() is AlertDialog)
                 val fill = label.background as android.graphics.drawable.GradientDrawable
                 assertEquals(tone.fill(RexMeeDialogs.palette(host)), requireNotNull(fill.color).defaultColor)
+                assertEquals(RexMeeDialogs.palette(host).flowInk(), label.currentTextColor)
+                assertEquals(255, android.graphics.Color.alpha(fill.color!!.defaultColor))
                 assertFalse(contents().any { it is android.widget.Button })
             }
             dialog().dismiss()
@@ -618,13 +620,17 @@ class LibraryPublicationUiTest {
         assertTrue(contrast(palette.accent,palette.buttonText) >= 4.5f)
         assertTrue(contrast(palette.secondaryActionFill(),palette.secondaryActionInk()) >= 4.5f)
         val multi = ui.column()
-        for (role in GroupRole.entries.filter { it != GroupRole.NEUTRAL }) {
+        for (role in GroupRole.entries) {
             val fill = palette.groupFill(role)
             val ink = palette.groupInk(role)
             val light = maxOf(android.graphics.Color.luminance(fill), android.graphics.Color.luminance(ink))
             val darkL = minOf(android.graphics.Color.luminance(fill), android.graphics.Color.luminance(ink))
             assertTrue((light + .05f) / (darkL + .05f) >= 4.5f)
             assertEquals(255,android.graphics.Color.alpha(fill))
+            assertTrue(contrast(palette.groupSelectedFill(role), ink) >= 4.5f)
+            assertTrue(contrast(palette.groupDisabledFill(role), palette.groupDisabledInk()) >= 4.5f)
+            assertNotEquals(fill, palette.groupSelectedFill(role))
+            assertNotEquals(fill, palette.groupDisabledFill(role))
             val name = "电影 (2016) - " + "BluRay-1080p-x265-10bit-".repeat(8) + ".mkv"
             ui.group(multi,listOf(ui.field("原名称",name,role),ui.field("新名称",name,role)),role)
         }
@@ -646,6 +652,10 @@ class LibraryPublicationUiTest {
         }
         val filename = ui.text("阿修罗 (2016) - " + "BluRay.1080P.x265.10bit.DTS.".repeat(8) + "mkv", 17f)
         list.addView(filename)
+        for (tone in FlowTone.entries) {
+            assertEquals(255, android.graphics.Color.alpha(tone.fill(palette)))
+            assertTrue(contrast(tone.fill(palette), palette.flowInk()) >= 4.5f)
+        }
         val warning = ui.text("目标已占用").apply { flowBlock(FlowTone.WARNING, palette) }
         val failure = ui.text("未核实").apply { flowBlock(FlowTone.ERROR, palette) }
         list.addView(warning)
@@ -3343,6 +3353,14 @@ class LibraryPublicationUiTest {
         invoke("showTrustedPluginCatalog")
         val screen = host.window.decorView
         val row = screen.tree().single { it.contentDescription == "Media Organizer · 可更新" }
+        val paint = (row.background as android.graphics.drawable.RippleDrawable).getDrawable(0)
+            as android.graphics.drawable.GradientDrawable
+        val palette = RexMeeDialogs.palette(host)
+        assertEquals(palette.groupFill(GroupRole.LIST), paint.color!!.defaultColor)
+        assertEquals(palette.groupInk(GroupRole.LIST), row.tree().filterIsInstance<TextView>()
+            .single { it.text == "Media Organizer" }.currentTextColor)
+        assertEquals(palette.groupInk(GroupRole.LIST), row.tree().filterIsInstance<TextView>()
+            .single { it.text == "v1.7.0" }.currentTextColor)
         val scroll = field("homeScroll").get(host) as android.widget.ScrollView
         val decor = host.window.decorView
         decor.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),

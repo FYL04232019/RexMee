@@ -46,7 +46,7 @@ internal class TmdbSettingsDialog(
                 isFocusable = true
                 setOnClickListener { dialog.dismiss(); run() }
             }
-            body.addView(row, HubWidgets(activity, colors).groupRow(row, index++, if (configured) 3 else 1))
+            body.addView(row, HubWidgets(activity, colors).groupRow(row, index++, if (configured) 3 else 1, role = GroupRole.ACTION))
         }
         action(if (configured) "修改读取令牌" else "配置读取令牌") { editToken() }
         if (configured) {

@@ -7,7 +7,7 @@ build=(r/'app/build.gradle.kts').read_text()
 assert 'versionCode = 43' in build and 'versionName = "0.6.6-m6-03-native-only-shell"' in build
 search=activity[activity.index('private fun showSearch()'):activity.index('private fun showOrganize()')]
 detail=activity[activity.index('private fun showResourceDetail('):activity.index('private fun showSearch()')]
-card=search[search.index('siteItems.forEach { item ->'):search.index('if (siteItems.isEmpty()')]
+card=search[search.index('siteItems.forEachIndexed { index, item ->'):search.index('if (siteItems.isEmpty()')]
 assert 'SearchPresentation.shareEntries(state.links, state.shareTexts).forEach { entry ->' in detail
 assert 'setOnClickListener { copyDetailShare(copiedValue, entry.isAppCommand) }' in detail
 assert 'ui.text(copiedValue, 14f)' in detail

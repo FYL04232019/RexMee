@@ -192,9 +192,10 @@ internal class TmdbArtworkPicker(
             render()
             onSelectionChanged()
         }
+        clear.isSelected = selected == null
         val rows = mutableListOf<android.view.View>(clear)
         if (items.isEmpty()) {
-            ui.group(view, rows)
+            ui.group(view, rows, GroupRole.CHOICE)
             view.addView(ui.caption("TMDB 没有可展示的候选；原流程不受影响"))
             return
         }
@@ -221,6 +222,7 @@ internal class TmdbArtworkPicker(
                 setPadding(dp(10), 0, 0, 0)
             }
             val picked = selected == item.filePath
+            row.isSelected = picked
             desc.addView(ui.text((if (picked) "● " else "○ ") +
                 (item.language ?: "无语言"), 13f, picked))
             desc.addView(ui.caption(item.width.toString() + "×" + item.height +
@@ -235,7 +237,7 @@ internal class TmdbArtworkPicker(
             }
             rows.add(row)
         }
-        ui.group(view, rows)
+        ui.group(view, rows, GroupRole.CHOICE)
     }
 
     private fun render() {

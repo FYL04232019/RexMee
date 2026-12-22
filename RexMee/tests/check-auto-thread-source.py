@@ -11,7 +11,7 @@ detail = p[p.index('private fun showResourceDetail('):p.index('private fun showS
 scanner = p[p.index('private fun startSiteDetailCheck('):p.index('private fun chooseSiteShare(')]
 assert 'RexMeeDestinations.SEARCH -> showSearch()' in nav
 assert 'startSiteDetailCheck' not in nav and 'nextHmxzAutoItem' not in p
-assert 'startSiteDetailCheck' not in search and 'loadUrl(' not in search.split('siteItems.forEach { item ->')[1].split('if (siteItems.isEmpty()')[0]
+assert 'startSiteDetailCheck' not in search and 'loadUrl(' not in search.split('siteItems.forEachIndexed { index, item ->')[1].split('if (siteItems.isEmpty()')[0]
 assert 'panel.setOnClickListener { showResourceDetail(item) }' in search
 assert 'if (checkedKey(item.hit.id, item.hit.sourceId) !in siteChecked) startSiteDetailCheck(item.hit.id)' in detail
 assert 'private fun startSiteDetailCheck(id: String)' in scanner

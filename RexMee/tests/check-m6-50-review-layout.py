@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-50: compact review dialog, score next to metadata, centered icon toggle."""
+"""M6-50: compact review dialog, score next to metadata, shared fold and solid candidate groups."""
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -11,33 +11,35 @@ gradle = (root / "app/build.gradle.kts").read_text()
 workflow = (root.parent / ".github/workflows/build.yml").read_text()
 
 assert "matchingSummary: String? = null" in poster
-assert "showDivider: Boolean = true" in poster
+assert "showDivider" not in poster
 assert 'labels.addView(ui.caption("TMDB ID：" + movie.id))' in poster
 assert "labels.addView(ui.caption(matchingSummary))" in poster
 assert poster.index('labels.addView(ui.caption("TMDB ID：" + movie.id))') < poster.index(
     "labels.addView(ui.caption(matchingSummary))") < poster.index(
     'labels.addView(ui.caption("文件：" + sourcePath)')
-assert "if (showDivider)" in poster
-assert "host.addView(ui.divider()" in poster
-assert 'showDivider = false' in panel
-assert 'showDivider = false' in picker
+assert "ui.groupRow(line, 0, 1, role = GroupRole.CHOICE)" in poster
+assert "ui.divider()" not in poster
+assert 'candidatePosterRows.addRow(body, movie' in panel
+assert 'posterRows.addRow(selectedHost, current' in picker
 
 # Search stays inside the current popup but appears ABOVE the poster/metadata.
 assert 'ui.input("搜索 TMDB 作品")' in picker
 assert picker.index("view.addView(searchRow)") < picker.index(
-    "view.addView(selectedHost") < picker.index("view.addView(toggleRow")
+    "view.addView(selectedHost") < picker.index("ui.addSection(view, alternativesHost)")
 assert "MetadataCapabilityHost.searchMovie(identity, apiToken)" in picker
 
-# Default collapsed single chevron: no separate fill, no text label, touch 48dp.
+# Shared fold controls visibility, preserves original initial state and review callbacks.
 assert "private var expanded = false" in picker
-assert "com.rexmee.app.R.drawable.ms_chevron_right" in picker
-assert "private val toggle = FrameLayout(activity)" in picker
-assert "LinearLayout.LayoutParams(dp(48), dp(48))" in picker
-assert "FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)" in picker
-assert "toggleIcon.rotation = if (expanded) 270f else 90f" in picker
-assert "toggle.contentDescription = if (expanded)" in picker
-assert "toggleRow.visibility = if (alternatives.isEmpty())" in picker
-assert 'toggle.text = if (expanded)' not in picker
+assert "expanded = byId.size > 1" in picker
+assert "ui.collapsible(" in picker
+assert "initiallyExpanded = expanded, role = GroupRole.CHOICE" in picker
+assert "onExpandedChanged = { if (valid()) { expanded = it; render() } }" in picker
+assert "if (alternatives.isEmpty()) return" in picker
+assert "if (!expanded) return" in picker
+assert "ms_chevron_right" not in picker and "toggleIcon" not in picker
+shared = (ui / "HubWidgets.kt").read_text()
+assert "body.visibility = if (expanded) View.VISIBLE else View.GONE" in shared
+assert 'toggle.text = if (expanded) "收起" else "展开"' in shared
 
 assert "matchingSummary = hints?.let" in picker
 assert '"匹配评分：" + candidatePolicy.score(movie, it)' in picker
@@ -50,4 +52,4 @@ assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "python3 tests/check-m6-50-review-layout.py" in workflow
-print("PASS M6-50: inline score, elevated search, single centered chevron and no preview divider")
+print("PASS M6-50: inline score, elevated search, shared fold and no preview divider")

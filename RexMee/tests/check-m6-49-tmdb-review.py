@@ -42,8 +42,8 @@ for phrase in (
     "var selected: DiscoveryTitle? = null",
     "var namingChoice: MovieTitleChoice? = null",
     "private var expanded = false",
-    "if (expanded) View.VISIBLE else View.GONE",
-    '"展开候选，共" + alternatives.size + "部"',
+    "initiallyExpanded = expanded, role = GroupRole.CHOICE",
+    'ui.collapsible("候选作品 · " + alternatives.size + " 部"',
     "fun close() { searchTicket++; rowGeneration++; namingPending = false }",
     "MetadataCapabilityHost.searchMovie(identity, apiToken)",
     "manualPolicy.query(input,hints)",
@@ -72,7 +72,7 @@ for phrase in (
     'ui.field("目标目录", targetLabel, targetRole)',
     'ui.field("命名审核提示", name.reviewNotes.joinToString("\\n"), GroupRole.PARAMETER)',
     'ui.collapsible("原文件名与原路径", original, compact = true, role = GroupRole.ORIGINAL)',
-    'ui.collapsible("刮削资料", scrapeDetails, compact = true)',
+    'ui.collapsible("刮削资料", scrapeDetails, compact = true, role = GroupRole.ASSET)',
     'ui.field(namingParameterLabel(parameter.field), parameter.value, role, short = true)',
     'ui.showReviewedPlan(label, plan)',
     'flowHeading(activity, if (publishing) "上架预览" else "整理与刮削审核", tone)',
@@ -87,7 +87,7 @@ assert 'picker.showChoices()' in final_review
 shared = (ui / "HubWidgets.kt").read_text()
 assert 'value.maxLines = Int.MAX_VALUE' in shared
 assert 'LinearLayout.LayoutParams(0, -2, 3f)' in shared
-assert 'groupRow(row, i, rows.size, role = role)' in shared
+assert 'groupRow(row, i, rows.size, current = row.isSelected, role = role)' in shared
 session = (core/"extensions/WorkSession.kt").read_text()
 assert "naming.metadataId == item.tmdbId" in session
 assert "it.id == item.tmdbId" in session
@@ -120,3 +120,7 @@ assert 'current.map { it.item } == selectedItems()' in final_review
 assert 'mediaOrganizer.reviewMovie(' not in final_review
 assert 'mediaOrganizer.publishMovie(' not in workbench
 assert 'session.execute(ctx,approved)' in workbench
+
+# Run the all-entry solid group governance with the canonical PR/Release sequence.
+import runpy
+runpy.run_path(str(r / "tests/check-global-solid-groups.py"), run_name="__main__")

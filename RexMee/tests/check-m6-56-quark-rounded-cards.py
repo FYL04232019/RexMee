@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M6-56: Quark folder browser renders two independent, white rounded cards."""
+"""M6-56: Quark folder browser renders independent search/breadcrumb, solid file groups."""
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -11,13 +11,15 @@ workflow = (root.parent / ".github/workflows/build.yml").read_text()
 # Neutral page background; no square-corner white monolith.
 assert 'setBackgroundColor(colors.surface)' not in quark
 assert 'setPadding(0, dp(8), 0, dp(20))' in quark
-assert quark.count('background = roundedFill(activity, colors.surface, 16f)') == 3
+assert quark.count('background = roundedFill(activity, colors.surface, 16f)') == 2
 assert 'private val breadcrumbCard = LinearLayout(activity).apply' in quark
 assert 'private val searchCard = LinearLayout(activity).apply' in quark
 assert 'private val filesCard = LinearLayout(activity).apply' in quark
 assert 'minimumHeight = dp(84)' in quark
 
-# Search is globally floating; folder path and files remain independent white cards.
+# Search is globally floating; actual file rows own the solid surface.
+assert "background =" not in quark.split("private val filesCard", 1)[1].split("private val searchField", 1)[0]
+assert "ui.appendGroupRow(items, row)" in quark
 assert 'breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))' in quark
 assert 'searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))' in quark
 assert 'filesCard.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })' in quark
@@ -59,4 +61,4 @@ assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 assert 'python3 tests/check-m6-56-quark-rounded-cards.py' in workflow
-print('PASS M6-56: Quark root and nested folders use separate 16dp rounded white cards')
+print('PASS M6-56: Quark root and nested folders use solid shared file rows with independent search and breadcrumb controls')

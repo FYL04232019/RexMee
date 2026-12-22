@@ -60,7 +60,7 @@ internal class QuarkNativeBrowserPanel(
     private val searchHandler = Handler(Looper.getMainLooper())
     private var pendingSearch: Runnable? = null
 
-    // The screen keeps its neutral canvas; each section owns one 16dp white card.
+    // File groups own their surface; independent search and breadcrumb retain their controls.
     val view = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(8), 0, dp(20))
@@ -78,8 +78,7 @@ internal class QuarkNativeBrowserPanel(
     }
     private val filesCard = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        background = roundedFill(activity, colors.surface, 16f)
-        setPadding(dp(16), dp(12), dp(16), dp(16))
+        setPadding(0, dp(12), 0, dp(16))
         minimumHeight = dp(84)
     }
     private val searchField = ui.input("搜索网盘文件").apply {
@@ -540,9 +539,6 @@ internal class QuarkNativeBrowserPanel(
         }
         row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
         if (entry.isDirectory) {
-            row.addView(materialSymbolView(activity,
-                com.rexmee.app.R.drawable.ms_chevron_right, colors.secondaryText),
-                LinearLayout.LayoutParams(dp(20), dp(32)))
             row.setOnClickListener {
                 if (activeQuery != null) openSearchResult(entry) else enter(entry)
             }

@@ -63,7 +63,7 @@ internal class ScopedOrganizeDestinationPicker(
             option("选择当前目录") { selected(current) }
         for (folder in listing.entries.filter { it.folder && it.parentFid == current.fid }
             .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }) {
-            option(folder.name + " ›") { browse(folder.path) }
+            option(folder.name) { browse(folder.path) }
         }
         if (pager.more(path)) option("加载更多") { browse(path, nextPage = true) }
         if (labels.isEmpty()) {

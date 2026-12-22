@@ -1153,33 +1153,10 @@ class MainActivity : Activity() {
             visibility = View.GONE
             setPadding(0, 0, 0, dp(12))
         }
-        val indicator = materialSymbolView(this, com.rexmee.app.R.drawable.ms_chevron_right,
-            palette.secondaryText).apply {
-                rotation = 90f
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-        val detailRow = ui.row().apply {
-            minimumHeight = dp(48)
-            isFocusable = true
-            addView(ui.text("版本详情", 15f), LinearLayout.LayoutParams(0, -2, 1f))
-            addView(indicator, LinearLayout.LayoutParams(dp(20), dp(20)))
-            contentDescription = "版本详情，已折叠"
-            setOnClickListener {
-                val expand = details.visibility == View.GONE
-                details.visibility = if (expand) View.VISIBLE else View.GONE
-                indicator.rotation = if (expand) -90f else 90f
-                contentDescription = if (expand) "版本详情，已展开" else "版本详情，已折叠"
-            }
-        }
+        details.visibility = View.VISIBLE
         val detailsScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
-            defaultFocusHighlightEnabled = false
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
-                addView(detailRow)
-                addView(details)
-            })
+            addView(ui.collapsible("版本详情", details, role = GroupRole.ORIGINAL))
         }
         val footer = flowActions(palette, ui.action("检查更新") {
             dialog.dismiss()
@@ -1485,7 +1462,7 @@ class MainActivity : Activity() {
                     isChecked = draft.startTab == id
                     setOnClickListener { draft = NavigationPolicy.selectStart(draft, id); redraw() }
                 }
-                body.addView(choice, ui.groupRow(choice, index, draft.visibleOrder.size, draft.startTab == id))
+                body.addView(choice, ui.groupRow(choice, index, draft.visibleOrder.size, draft.startTab == id, GroupRole.CHOICE))
             }
             body.addView(button("恢复默认五入口布局") {
                 draft = NavigationPolicy.default.copy(theme = draft.theme)
@@ -1675,7 +1652,7 @@ class MainActivity : Activity() {
         if (legacy.isNotEmpty()) {
             content.addView(ui.subheading("旧版配置").apply { setPadding(0, dp(12), 0, dp(8)) })
             
-            legacy.forEach { record ->
+            legacy.forEachIndexed { index, record ->
                 val panel = ui.panel().apply {
                     contentDescription = record.name + " · 旧版配置操作"
                     isClickable = true
@@ -1689,9 +1666,7 @@ class MainActivity : Activity() {
                     }
                     addView(ui.threadLabel(record.name))
                 }
-                content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
-                    bottomMargin = dp(10)
-                })
+                content.addView(panel, ui.groupRow(panel, index, legacy.size))
             }
         }
     }
@@ -1729,8 +1704,8 @@ class MainActivity : Activity() {
         panel.addView(ui.caption(families.joinToString(" · ") { (family, name) ->
             name + " " + catalog.byCategory(family).size
         }).apply { setPadding(0, dp(8), 0, 0) })
-        content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(10); bottomMargin = dp(12)
+        content.addView(panel, ui.groupRow(panel, 0, 1, role = GroupRole.ACTION).apply {
+            topMargin = dp(12); bottomMargin = dp(12)
         })
     }
 
@@ -1785,7 +1760,7 @@ class MainActivity : Activity() {
     internal fun showCatalogSummary(updates: Int, reviews: Int) {
         if (reviews > 0) {
             val prefix = if (updates > 0) "可更新 $updates 项 · " else ""
-            notice("${prefix}身份待核对 $reviews 项")
+            RexMeeAlertBuilder(this, FlowTone.WARNING).setTitle("${prefix}身份待核对 $reviews 项").show()
         } else if (updates > 0) {
             RexMeeDialogs.showStatus(this, "可更新 $updates 项", FlowTone.ACTIVE)
         } else {
@@ -1819,7 +1794,10 @@ class MainActivity : Activity() {
         for ((category, name) in sections) {
             val items = catalog.availableEntries.filter { it.category == category }
             if (items.isEmpty()) continue
-            content.addView(ui.subheading(name), LinearLayout.LayoutParams(-1, dp(44)))
+            content.addView(ui.subheading(name), LinearLayout.LayoutParams(-1, -2).apply {
+                if (content.childCount > 0) topMargin = dp(12)
+                bottomMargin = dp(12)
+            })
             for ((position, item) in items.withIndex()) {
                 val card = ui.panel().apply {
                     isClickable = true
@@ -3888,10 +3866,10 @@ class MainActivity : Activity() {
                         "EMPTY" -> "暂无资源"
                         else -> "加载或解析失败，可重试"
                     }
-                    share.addView(ui.caption("${platform.platform} · $status"))
-                    byProvider[platform.platform].orEmpty().forEach { entry ->
-                        share.addView(ui.caption("${entry.name}  ${entry.date}".trim()))
-                    }
+                    val rows = (listOf("${platform.platform} · $status") +
+                        byProvider[platform.platform].orEmpty().map { entry -> "${entry.name}  ${entry.date}".trim() })
+                        .map { groups.groupText(it, GroupRole.LIST).apply { setPadding(dp(12), dp(8), dp(12), dp(8)) } }
+                    groups.group(share, rows, GroupRole.LIST)
                 }
             }
             // Each raw share is an independent touch target: tap copies its exact,
@@ -4174,13 +4152,13 @@ class MainActivity : Activity() {
             content.addView(row, LinearLayout.LayoutParams(-1, dp(42)))
         } else if (siteStatus.isNotBlank() &&
             !siteStatus.contains("正在") && !siteStatus.contains("已解析")) {
-            val status = ui.panel()
-            status.addView(ui.caption(siteStatus))
-            content.addView(status, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+            val groups = HubWidgets(this, palette)
+            val status = groups.listRow().apply { addView(ui.caption(siteStatus)) }
+            content.addView(status, groups.groupRow(status, 0, 1).apply { bottomMargin = dp(12) })
         }
 
-        siteItems.forEach { item ->
-            val panel = ui.panel()
+        siteItems.forEachIndexed { index, item ->
+            val panel = HubWidgets(this, palette).listRow()
             panel.contentDescription = "${item.hit.title}，${activePluginName()}，打开资源详情"
             panel.isClickable = true
             panel.isFocusable = true
@@ -4193,7 +4171,7 @@ class MainActivity : Activity() {
             })
             if (item.tags.isNotEmpty()) panel.addView(ui.chips(item.tags),
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-            content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            content.addView(panel, HubWidgets(this, palette).groupRow(panel, index, siteItems.size))
         }
 
         // Search the already-selected source immediately after this screen is ready.
@@ -4431,7 +4409,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(6))
         }
         aiSettings.profiles().forEach { p ->
-            rows.addView(ModelRows(this, palette, aiSettings, p, false) { choice ->
+            ui.addSection(rows, ModelRows(this, palette, aiSettings, p, false) { choice ->
                 dialog.dismiss()
                 if (choice.id != active.id) {
                     aiHistory.clear()
