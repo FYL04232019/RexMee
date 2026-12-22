@@ -1,3 +1,5 @@
+> **历史记录（已归并，非现行规范）**：2026-12-22 起，[《RexMee UI 设计规范》](../../docs/UI-DESIGN-SPEC.md) 统一承接现行全局 UI 规则。本文完整保留早期设计及验收历史；不得据此恢复旧导航、默认配置、业务流程或 UI 样式。
+
 # RexMee UI v1.2 — Global Design & Navigation Specification
 
 **Status:** UI-01 implementation baseline (design-approved direction; subsequent phases remain pending implementation and device acceptance)  
