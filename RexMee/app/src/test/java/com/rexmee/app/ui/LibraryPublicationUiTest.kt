@@ -421,18 +421,18 @@ class LibraryPublicationUiTest {
         assertTrue(cards.all { it.isAttachedToWindow })
         choice.performClick()
         verify(exactly = 1) { provider.token(any(), any(), any()) }
-        dialog()?.cancel()
+        currentDialog()?.cancel()
         await { !locked() }
         verify(exactly = 0) { provider.saveBatch(any(), any(), any(), any(), any(), any(), any()) }
         all.first { it.contentDescription == "资源详情 · 更多操作" }.performClick()
         contents().first { it.contentDescription == "转存" }.performClick()
         contents().first { it.contentDescription?.contains(payloads[1]) == true && it.isClickable }.performClick()
-        await { "  完整名称.mkv " in labels() && dialog()?.isShowing == true }
+        await { "  完整名称.mkv " in labels() && currentDialog()?.isShowing == true }
         button().performClick()
         await { !locked() }
         assertEquals(View.GONE, overlay.visibility)
         verify(exactly = 1) { provider.saveBatch(any(), any(), any(), any(), any(), any(), any()) }
-        dialog()?.dismiss()
+        currentDialog()?.dismiss()
         assertEquals(payloads[0], clipboard.primaryClip!!.getItemAt(0).text.toString())
     }
 
@@ -446,7 +446,7 @@ class LibraryPublicationUiTest {
         }
         fun open() = RexMeeDialogs.actions(activity, "选择转存资源", rows)
         open()
-        dialog()?.dismiss()
+        currentDialog()?.dismiss()
         assertTrue(selected.isEmpty())
         for (i in listOf(1, 0)) {
             open()
@@ -468,7 +468,7 @@ class LibraryPublicationUiTest {
         tap(contents(), "配置")
         tap(contents(), "TMDB")
         assertTrue("配置读取令牌" in labels())
-        dialog()?.dismiss()
+        currentDialog()?.dismiss()
         tap(decor.tree(), "打开侧边导航")
         tap(decor.tree(), "插件管理")
         val title = decor.tree().filterIsInstance<TextView>().first { it.text.startsWith("全部插件") }
@@ -724,9 +724,30 @@ class LibraryPublicationUiTest {
 
     private fun View.tree(): List<View> = listOf(this) + if (this is ViewGroup)
         (0 until childCount).flatMap { getChildAt(it).tree() } else emptyList()
-    private fun dialog(): android.app.Dialog = ShadowDialog.getShownDialogs().lastOrNull { it.isShowing }
-        ?: ShadowDialog.getLatestDialog()
-    private fun contents() = dialog()?.window?.decorView?.tree().orEmpty()
+    // Polling may run before the first asynchronous review is displayed.
+    // Prefer the top visible dialog (including nested artwork sheets), but
+    // retain the latest dismissed dialog for existing dismissal assertions.
+    private fun currentDialog(): android.app.Dialog? =
+        ShadowDialog.getShownDialogs().lastOrNull { it.isShowing } ?: ShadowDialog.getLatestDialog()
+    private fun dialog(): android.app.Dialog = requireNotNull(currentDialog()) { "Expected a dialog" }
+    private fun contents() = currentDialog()?.window?.decorView?.tree().orEmpty()
+
+    @Test fun dialogLookupBeforeShowAndAfterNestedDismissal() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        assertNull(currentDialog())
+        assertTrue(contents().isEmpty())
+        val parent = RexMeeAlertBuilder(host).setTitle("原审核").show()
+        assertSame(parent, dialog())
+        val child = RexMeeAlertBuilder(host).setTitle("图片预览").show()
+        assertSame(child, dialog())
+        child.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertSame(parent, dialog())
+        assertTrue(parent.isShowing)
+        parent.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(dialog().isShowing)
+    }
     private fun labels() = contents().filterIsInstance<TextView>().map { it.text.toString() }
     // Inspect the entire inflated tree, including GONE views, not just the visible screen.
     private fun assertLegacyOrganizerAbsent(root: View) {
@@ -810,7 +831,7 @@ class LibraryPublicationUiTest {
         fun frame(v: View) = android.graphics.Bitmap.createBitmap(v.width, v.height,
             android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
         val footer = frame(save.parent as View)
-        for ((button, fill) in listOf(cancel to 0xffe4ecf7.toInt(), save to RexMeeColors.forDark(true).accent)) {
+        for ((button, fill) in listOf(cancel to 0xff174271.toInt(), save to RexMeeColors.forDark(true).accent)) {
             assertEquals(fill, footer.getPixel(button.left + 4, button.top + button.height / 2))
             assertEquals(0, android.graphics.Color.alpha(footer.getPixel(button.left, button.top)))
         }
@@ -1781,7 +1802,7 @@ class LibraryPublicationUiTest {
             button().performClick()
             await { label + "完成" in labels() }
             assertEquals(children,files.filter { it.parentFid=="work" })
-            dialog()?.dismiss()
+            currentDialog()?.dismiss()
             panel.dispose()
         }
         val target = if (series) "shows" else "movies"
@@ -2852,7 +2873,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("newRoot","Media",true,null,null,"0"))
         }
         target.performClick()
-        await { !panel.isRunning() && dialog()?.isShowing == true }
+        await { !panel.isRunning() && currentDialog()?.isShowing == true }
         val blocked = mode in setOf("exists","fileConflict","caseConflict","absent","disabled","old",
             "driveAbsent","driveDisabled","permission","incomplete","rootBefore")
         if (blocked) {
@@ -2880,7 +2901,7 @@ class LibraryPublicationUiTest {
                     HostDispatchException(HostDispatchError.PERMISSION_DENIED,"缺少授权")
             }
             button().performClick()
-            await { !panel.isRunning() && dialog()?.isShowing == true &&
+            await { !panel.isRunning() && currentDialog()?.isShowing == true &&
                 labels().none { it == "确认创建" } }
             val once = mode in setOf("success","unknown","unverified","wrongParent")
             assertEquals(if (once) listOf("media/$name") else emptyList<String>(),writes)
@@ -2889,7 +2910,7 @@ class LibraryPublicationUiTest {
                 assertTrue(labels().any { it.contains("不会自动重试") })
         }
         if (blocked) assertTrue(writes.isEmpty())
-        dialog()?.dismiss()
+        currentDialog()?.dismiss()
         assertEquals(0,contentAttempts.get())
         assertTrue(reads.all { it in setOf("0","media","newRoot") })
         panel.dispose()
