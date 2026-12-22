@@ -5,7 +5,6 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.rexmee.app.R
 import com.rexmee.app.core.MediaAutoOutcome
 import com.rexmee.app.core.extensions.OrganizeCompletion
 
@@ -71,9 +70,10 @@ internal object OrganizeResultSheet {
             work.finalPath?.let { path ->
                 group.addView(column().apply {
                     tag = "organize_result_location"
-                    flowBlock(FlowTone.ACTIVE, colors)
-                    addView(fullText("最终位置", 13f, secondary = true), params())
-                    addView(fullText(path, 16f).apply { tag = "organize_result_path" }, params(3))
+                    setPadding(px(12), px(8), px(12), px(8))
+                    ui.groupRow(this, 0, 1, role = GroupRole.TARGET)
+                    addView(ui.groupText("最终位置", GroupRole.TARGET, 13f, true), params())
+                    addView(ui.groupText(path, GroupRole.TARGET, 16f).apply { tag = "organize_result_path" }, params(3))
                 }, params(10))
             }
             for (notice in work.notices) {
@@ -104,30 +104,10 @@ internal object OrganizeResultSheet {
                 // Incomplete work and missing assets must not be concealed.
                 if (work.rows.isNotEmpty()) group.addView(rows, params(10))
             } else if (work.rows.isNotEmpty()) {
-                val toggle = LinearLayout(activity).apply {
-                    tag = "organize_result_toggle"
-                    orientation = LinearLayout.HORIZONTAL
-                    minimumHeight = px(48)
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(px(4), px(6), px(4), px(6))
-                    isClickable = true
-                    isFocusable = true
-                }
-                val label = fullText("查看详情", 16f, true)
-                val arrow = materialSymbolView(activity, R.drawable.ms_chevron_right, colors.text)
-                toggle.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
-                toggle.addView(arrow, LinearLayout.LayoutParams(px(24), px(24)))
-                fun display(expanded: Boolean) {
-                    rows.visibility = if (expanded) View.VISIBLE else View.GONE
-                    label.text = if (expanded) "收起详情" else "查看详情"
-                    arrow.rotation = if (expanded) -90f else 90f
-                    toggle.contentDescription = if (expanded) "收起详情，已展开" else "查看详情，已收起"
-                    toggle.isSelected = expanded
-                }
-                display(false)
-                toggle.setOnClickListener { display(rows.visibility != View.VISIBLE) }
-                group.addView(toggle, params(8))
-                group.addView(rows, params())
+                val fold = ui.collapsible("查看详情", rows, compact = true)
+                fold.getChildAt(0).tag = "organize_result_toggle"
+                ui.addSection(group, fold)
+
             }
             body.addView(group, params(16))
         }

@@ -24,7 +24,7 @@ assert 'R.drawable.ms_chevron_right' in files
 assert 'android.R.drawable.ic_menu_agenda' not in files
 assert 'android.R.drawable.ic_menu_save' not in files
 assert 'minimumHeight = dp(60)' in files
-assert 'setPadding(0, dp(11), 0, dp(11))' in files
+assert 'setPadding(dp(12), dp(8), dp(12), dp(8))' in files
 assert 'python3 tests/check-quark-native-browser-ui.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 print('PASS native Quark browser Material file icons and menu actions')

@@ -34,7 +34,7 @@ assert 'browsingFolder = browsingFolder.substringBeforeLast(' in scan
 assert 'view.addView(browserRows)' in scan
 
 # No change to selection and cloud write safety.
-assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))' in scan
+assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))' in scan
 assert 'onAutoSelected(selectedResources.values.toList())' in scan
 assert 'option("批量整理") { previewAutoMovies() }' in wb
 for code in (scan, wb):

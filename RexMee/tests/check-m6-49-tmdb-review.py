@@ -67,20 +67,14 @@ final_review = workbench.split("private fun showScrapeReview(", 1)[1].split(
 for phrase in (
     "val name = requireNotNull(item.approvedNaming)",
     "MediaScrapeNaming.requireCurrent(name)",
-    'addNamingField("原文件名", item.source.name)',
-    'addNamingField("最终文件名", finalName, primary = true)',
-    'addNamingField("目标目录", folder)',
-    'body.addNamingField("命名审核提示", name.reviewNotes.joinToString("\\n"))',
-    "addView(ui.text(value, if (primary) 17f else 14f, bold = primary).apply {",
-    'ui.collapsible("原文件名与原路径", original, compact = true)',
+    'ui.field("原文件名", item.source.name, GroupRole.ORIGINAL)',
+    'ui.field("最终文件名", finalLabel, targetRole)',
+    'ui.field("目标目录", targetLabel, targetRole)',
+    'ui.field("命名审核提示", name.reviewNotes.joinToString("\\n"), GroupRole.PARAMETER)',
+    'ui.collapsible("原文件名与原路径", original, compact = true, role = GroupRole.ORIGINAL)',
     'ui.collapsible("刮削资料", scrapeDetails, compact = true)',
-    "for ((index, parameter) in name.reviewParameters.withIndex())",
-    "ui.text(parameter.value).apply { includeFontPadding = false }",
-    "minimumHeight = dp(32)",
-    "isBaselineAligned = false",
-    "row.addView(label, LinearLayout.LayoutParams(dp(108), -2))",
-    "row.addView(value, LinearLayout.LayoutParams(-1, -2))",
-    "if (index < name.reviewParameters.lastIndex)",
+    'ui.field(namingParameterLabel(parameter.field), parameter.value, role, short = true)',
+    'ui.showReviewedPlan(label, plan)',
     'flowHeading(activity, if (publishing) "上架预览" else "整理与刮削审核", tone)',
     ".setCustomTitle(title)",
     "dialog.getButton(AlertDialog.BUTTON_POSITIVE)",
@@ -88,11 +82,12 @@ for phrase in (
     "startAutoMovies(preview.copy(items = items), approved)",
 ):
     assert phrase in final_review, phrase
-assert final_review.index('addNamingField("最终文件名"') < final_review.index('ui.collapsible("原文件名与原路径"')
-assert 'scrapeDetails.addView(openChoices)' in final_review
-parameter_table = final_review.split("for ((index, parameter) in name.reviewParameters.withIndex())", 1)[1].split(
-    "if (name.reviewNotes.isNotEmpty())", 1)[0]
-assert "LinearLayout.LayoutParams(0, -2," not in parameter_table
+assert final_review.index('ui.field("最终文件名"') < final_review.index('ui.collapsible("原文件名与原路径"')
+assert 'picker.showChoices()' in final_review
+shared = (ui / "HubWidgets.kt").read_text()
+assert 'value.maxLines = Int.MAX_VALUE' in shared
+assert 'LinearLayout.LayoutParams(0, -2, 3f)' in shared
+assert 'groupRow(row, i, rows.size, role = role)' in shared
 session = (core/"extensions/WorkSession.kt").read_text()
 assert "naming.metadataId == item.tmdbId" in session
 assert "it.id == item.tmdbId" in session
@@ -105,12 +100,12 @@ assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 # Multi-item review keeps full-width, wrap-content rows inside one scroll body.
 assert 'addView(body, FrameLayout.LayoutParams(-1, -2))' in final_review
-assert 'body.addView(result, LinearLayout.LayoutParams(-1, -2)' in final_review
+assert 'ui.group(body, listOf(ui.field("目标目录", targetLabel, targetRole)' in final_review
 assert 'val reviewRows = (firstRow until body.childCount).map(body::getChildAt)' in final_review
 assert 'body.addView(conflictNotice)' in final_review
 assert 'body.addView(skip, LinearLayout.LayoutParams(-2, -2).apply { skip.minimumHeight = dp(48) })' in final_review
 flow = (ui / "FlowViews.kt").read_text()
-assert 'roundedFill(context, if (primary) palette.accent else Color.rgb(228, 236, 247), 999f)' in flow
+assert 'roundedFill(context, if (primary) palette.accent else palette.secondaryActionFill(), 999f)' in flow
 assert 'val pad = px(16)' in flow and 'minWidth = px(48)' in flow
 assert 'minHeight = px(48)' in flow
 assert 'textSize = 19f' in flow and 'flowBlock(tone, palette)' in flow

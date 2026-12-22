@@ -136,7 +136,7 @@ internal class ProviderPage(
                     menu.visibility = View.GONE
                 }
             }
-            menu.addView(option, ui.groupRow(option, 1, 3))
+            menu.addView(option, ui.groupRow(option, i, protocols.size, i == index))
         }
         box.addView(menu)
         val address = field("接口地址", old?.baseUrl ?: when (preset) {

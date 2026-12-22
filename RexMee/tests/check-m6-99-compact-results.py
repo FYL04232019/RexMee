@@ -25,8 +25,9 @@ assert "MediaResultFormatter.compact(outcome.reportLines)" not in ui
 assert "completion?.updates" in sheet
 assert "work.rows.count { it.status.updated }" in completion
 assert "work.finalPath?.let { path ->" in sheet
-assert sheet.count("fullText(path, 16f)") == 1
-assert "display(false)" in sheet and "rows.visibility" in sheet
+assert sheet.count("ui.groupText(path, GroupRole.TARGET, 16f)") == 1
+assert 'ui.collapsible("查看详情", rows, compact = true)' in sheet
+assert "if (work.needsAttention)" in sheet
 assert "ui.groupRow(row, index, work.rows.size)" in sheet
 assert "outcome.reportLines" not in sheet and "take(80)" not in sheet
 assert "result.assetResults)" in ui

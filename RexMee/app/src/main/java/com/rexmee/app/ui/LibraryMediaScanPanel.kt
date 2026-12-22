@@ -622,7 +622,7 @@ internal class LibraryMediaScanPanel(
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(11), 0, dp(11))
+            setPadding(dp(12), dp(8), dp(8), dp(8))
             minimumHeight = dp(60)
             isFocusable = true
             contentDescription = (if (item.folder) "文件夹 " else "文件 ") + item.name
@@ -634,20 +634,19 @@ internal class LibraryMediaScanPanel(
             LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(12) })
         val labels = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         labels.addView(ui.text(item.name, 14f, item.folder).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
         })
         labels.addView(ui.caption(rowStatus(item) +
             (if (searchField.text.toString().isNotBlank()) " · " + item.path else "")).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.MIDDLE
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
         })
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
         // Official Google Material Symbols only, bundled as Android vectors.
         // Tapping the circle selects; tapping the file/folder body retains browsing.
         val checked = selectedResources.containsKey(item.fid)
         row.isSelected = checked
-        if (checked) row.background = roundedFill(activity, colors.selected, 12f)
         val circleControl = FrameLayout(activity).apply {
             isClickable = true
             isFocusable = true
@@ -684,8 +683,8 @@ internal class LibraryMediaScanPanel(
             row.isClickable = true
             row.setOnClickListener { if (!scanning) onMediaFileTap(item) }
         }
-        row.addView(circleControl, LinearLayout.LayoutParams(dp(44), dp(44)))
-        host.addView(row)
+        row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))
+        ui.appendGroupRow(host, row, checked)
     }
 
     private fun addItem(host: LinearLayout, item: ScannedCloudItem) {
@@ -739,7 +738,7 @@ internal class LibraryMediaScanPanel(
             line.contentDescription = "选择 Media 资源：" + item.path
             line.setOnClickListener { onMediaFileTap(item) }
         }
-        host.addView(line)
+        ui.appendGroupRow(host, line)
     }
 
     private fun addPreview(s: ScanSuggestion) {
@@ -751,7 +750,6 @@ internal class LibraryMediaScanPanel(
         line.addView(ui.caption("现有：" + s.original))
         line.addView(ui.caption("建议：" + (s.suggested ?: "无法安全推断，等待人工核验")))
         line.addView(ui.caption(s.reason))
-        previewRows.addView(line)
-        previewRows.addView(ui.divider(), LinearLayout.LayoutParams(-1, dp(1)))
+        ui.appendGroupRow(previewRows, line)
     }
 }

@@ -24,11 +24,23 @@ internal data class RexMeeColors(
     val text: Int, val secondaryText: Int, val accent: Int,
     val outline: Int, val selected: Int, val buttonText: Int
 ) {
+    /** Stable information roles; independent of execution status or selection. */
+    fun groupFill(role: GroupRole): Int = when (role) {
+        GroupRole.NEUTRAL -> subtle
+        GroupRole.TARGET -> 0xFF1669F2.toInt()
+        GroupRole.PLAN -> 0xFF7041CC.toInt()
+        GroupRole.PARAMETER -> 0xFF008477.toInt()
+        GroupRole.ORIGINAL -> 0xFFB7590A.toInt()
+        GroupRole.ASSET -> 0xFFB63C6B.toInt()
+    }
+    fun groupInk(role: GroupRole): Int = if (role == GroupRole.NEUTRAL) text else Color.WHITE
+    fun secondaryActionFill(): Int = if (Color.luminance(surface) < .5f) selected else Color.rgb(228, 236, 247)
+    fun secondaryActionInk(): Int = if (Color.luminance(surface) < .5f) text else Color.rgb(32, 52, 79)
     companion object {
         fun forDark(dark: Boolean) = if (dark) RexMeeColors(
             Color.rgb(9, 19, 35), Color.rgb(17, 31, 49), Color.rgb(25, 43, 64),
             Color.rgb(244, 248, 255), Color.rgb(170, 187, 207), Color.rgb(62, 156, 255),
-            Color.rgb(47, 66, 86), Color.rgb(23, 66, 113), Color.WHITE
+            Color.rgb(47, 66, 86), Color.rgb(23, 66, 113), Color.BLACK
         ) else RexMeeColors(
             Color.rgb(246, 247, 249), Color.WHITE, Color.rgb(239, 244, 250),
             Color.rgb(22, 34, 52), Color.rgb(103, 117, 134), Color.rgb(22, 105, 242),
@@ -36,6 +48,8 @@ internal data class RexMeeColors(
         )
     }
 }
+
+internal enum class GroupRole { NEUTRAL, TARGET, PLAN, PARAMETER, ORIGINAL, ASSET }
 
 internal fun Context.rexDp(dp: Float): Float = dp * resources.displayMetrics.density
 

@@ -39,20 +39,6 @@ internal fun pluginUpdateBody(host: Activity, name: String, version: String, pre
         setPadding(px(4), 0, px(4), px(8))
         visibility = View.GONE
     }
-    val toggle = ui.text("查看详情", 14f).apply {
-        setTextColor(palette.accent)
-        minimumHeight = px(48)
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(px(4), 0, px(4), 0)
-        isClickable = true
-        isFocusable = true
-        setOnClickListener {
-            val expanded = detail.visibility != View.VISIBLE
-            detail.visibility = if (expanded) View.VISIBLE else View.GONE
-            text = if (expanded) "收起详情" else "查看详情"
-        }
-    }
-    body.addView(toggle, LinearLayout.LayoutParams(-1, -2))
-    body.addView(detail, LinearLayout.LayoutParams(-1, -2))
+    ui.addSection(body, ui.collapsible("查看详情", detail, compact = true))
     return ScrollView(host).apply { addView(body) }
 }

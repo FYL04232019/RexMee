@@ -102,7 +102,6 @@ internal object RexMeeDialogs {
         val dialog = bottomDialog(activity)
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val widgets = HubWidgets(activity, colors)
-        val counts = groups?.groupingBy { it }?.eachCount()
         var groupStart = 0
         for (i in choices.indices) {
             val group = groups?.get(i)
@@ -163,7 +162,8 @@ internal object RexMeeDialogs {
                     LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20)))
             }
             val params = widgets.groupRow(row, i - groupStart,
-                if (group == null) choices.size else counts?.get(group) ?: choices.size, current)
+                if (groups == null) choices.size else
+                    (groupStart until choices.size).takeWhile { groups[it] == group }.size, current)
             if (first && i > 0 && group.isNullOrEmpty()) params.topMargin = dp(activity, 12)
             rows.addView(row, params)
         }
