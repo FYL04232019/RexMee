@@ -1076,7 +1076,8 @@ class LibraryPublicationUiTest {
     @Test fun officialPackagesRoundTripThroughSelectedActions() = roundTrip(false)
     @Test fun officialSeriesSeasonRoundTrip() = roundTrip(true)
 
-    private fun signedOrganizer(ctx: android.content.Context, mode: String = "current"): MediaOrganizerProvider {
+    private fun signedOrganizer(ctx: android.content.Context, mode: String = "current",
+                                folderReader: (String,Int,String?,String?) -> QuarkDrivePage = reader): MediaOrganizerProvider {
         val store = com.rexmee.app.storage.ExtensionPackageStore(java.nio.file.Files.createTempDirectory("work").toFile())
         val path = when (mode) {
             "old" -> "../tests/fixtures/plugins/MediaOrganizer/1.5.0/MediaOrganizer.rxp"
@@ -1100,7 +1101,7 @@ class LibraryPublicationUiTest {
                 it.manifest.version,mode != "disabled",
                 capabilities=listOf(UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY))) }))
         val dispatcher = HostCapabilityDispatcher({registry},{ if (it.family == PluginFamily.EXTENSION) installed?.packageHash else hash })
-        return MediaOrganizerProvider(store,dispatcher,reader)
+        return MediaOrganizerProvider(store,dispatcher,folderReader)
     }
 
     @Test fun organizePreviewAbsentDoesNotFallback() = unavailableOrganizePreview("absent")
@@ -1161,18 +1162,35 @@ class LibraryPublicationUiTest {
      * The obsolete publication outcome's re-review callback directly invokes previewMovies;
      * exercise that exact callback target with an already selected source too.
      */
+    @Test fun selectedFolderReusesUnnormalizedDedicatedFidAndAttachments() = transferRecognitionEntry(true,"folderReuse")
+    @Test fun selectedFolderRetainsMixedItemsWithoutDescending() = transferRecognitionEntry(true,"folderMixed")
+    @Test fun selectedFolderOnlySuppliesMissingNfo() = transferRecognitionEntry(true,"folderMissing")
+    @Test fun selectedFolderCanonicalOnlyMovesFolder() = transferRecognitionEntry(true,"folderCanonical")
+    @Test fun selectedFolderMultipleWorksRequireExplicitChoice() = transferRecognitionEntry(true,"folderMulti")
+    @Test fun selectedFolderVersionsUseOneWorkAndKeepBothFids() = transferRecognitionEntry(true,"folderVersions")
+    @Test fun selectedFolderNoVideoStopsBeforeReview() = transferRecognitionEntry(true,"folderEmpty")
+    @Test fun selectedFolderEpisodeDoesNotEnterMovieFlow() = transferRecognitionEntry(true,"folderEpisodes")
+    @Test fun selectedFolderIncompleteListingStops() = transferRecognitionEntry(true,"folderIncomplete")
+    @Test fun selectedFolderConflictDisablesConfirmation() = transferRecognitionEntry(true,"folderConflict")
+    @Test fun selectedFolderCancelDoesNotWrite() = transferRecognitionEntry(true,"folderCancel")
+    @Test fun selectedFolderLateSourceChangeDoesNotWrite() = transferRecognitionEntry(true,"folderSourceChanged")
+    @Test fun selectedFolderLateTargetChangeDoesNotWrite() = transferRecognitionEntry(true,"folderTargetChanged")
+
     private fun transferRecognitionEntry(publishing: Boolean, mode: String) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
         val area = if (publishing) "Library" else "Media"
         val dedicatedReturn = mode in setOf("returnExecute","returnCompanions","returnConflict","returnChanged")
-        val dedicatedPublish = mode in setOf("publishExecute","publishCompanions","publishChanged")
+        val folderEntry = mode.startsWith("folder")
+        val dedicatedPublish = folderEntry || mode in setOf("publishExecute","publishCompanions","publishChanged")
         val dedicated = dedicatedReturn || dedicatedPublish
+        val directoryName = if (mode == "folderCanonical") folder else if (folderEntry) "raw-download" else "Arrival.2016"
         val root = if (dedicated) "sourceWork" else if (publishing) "lib" else "media"
         val known = mode in setOf("known","publishKnownExecute")
-        val name = if (known) finalName else "Arrival.2016.mkv"
+        val name = if (known || mode == "folderCanonical") finalName else if (mode == "folderEpisodes")
+            "Arrival.S01E01.mkv" else "Arrival.2016.mkv"
         val file = ScannedCloudItem(area,"film",root,
-            if (dedicated) "/$area/Arrival.2016/$name" else "/$area/$name",name,false,source.size)
+            if (dedicated) "/$area/$directoryName/$name" else "/$area/$name",name,false,source.size)
         files.removeAll { it.fid == "film" }
         files.add(QuarkDriveEntry(file.fid,name,false,file.size,null,root))
         if (dedicatedReturn) {
@@ -1188,12 +1206,23 @@ class LibraryPublicationUiTest {
             }
         }
         if (dedicatedPublish) {
-            files.add(QuarkDriveEntry(root,"Arrival.2016",true,null,null,"lib"))
-            for (asset in listOf("poster.jpg","fanart.jpg","movie.nfo","Arrival.2016.zh.srt").filterNot {
-                mode == "publishCompanions" && it == "poster.jpg" })
+            files.add(QuarkDriveEntry(root,directoryName,true,null,null,"lib"))
+            val subtitle = if (mode == "folderCanonical") "$folder.zh.srt" else "Arrival.2016.zh.srt"
+            for (asset in listOf("poster.jpg","fanart.jpg","movie.nfo",subtitle).filterNot {
+                mode == "publishCompanions" && it == "poster.jpg" || mode == "folderMissing" && it == "movie.nfo" })
                 files.add(QuarkDriveEntry(asset,asset,false,42L,null,root))
         }
-        val canWrite = mode in setOf("returnExecute","returnCompanions","publishExecute","publishCompanions","publishKnownExecute")
+        if (mode == "folderEmpty") files.removeAll { it.fid == "film" }
+        if (mode == "folderMixed") {
+            files.add(QuarkDriveEntry("junk","unrelated.txt",false,9,null,root))
+            files.add(QuarkDriveEntry("nested","nested",true,null,null,root))
+            files.add(QuarkDriveEntry("nestedFilm","NotSelected.mkv",false,9,null,"nested"))
+        }
+        if (mode == "folderMulti") files.add(QuarkDriveEntry("otherFilm","Other.2000 {tmdb-12}.mkv",false,321L,null,root))
+        if (mode == "folderVersions") files.add(QuarkDriveEntry("version","Arrival.2016.2160p.mkv",false,321L,null,root))
+        if (mode == "folderConflict") files.add(QuarkDriveEntry("occupied",folder,true,null,null,"movies"))
+        val canWrite = mode in setOf("returnExecute","returnCompanions","publishExecute","publishCompanions","publishKnownExecute",
+            "folderReuse","folderMixed","folderMissing","folderCanonical","folderVersions")
         val confirmedReturn = java.util.concurrent.atomic.AtomicBoolean(false)
         val checkedTargets = java.util.concurrent.CopyOnWriteArrayList<String>()
         val returnConflicts: PublicationConflicts = { targets, inventory ->
@@ -1205,11 +1234,16 @@ class LibraryPublicationUiTest {
             conflicts(targets,inventory)
         }
         val before = files.toList()
+        val scopedReader: (String,Int,String?,String?) -> QuarkDrivePage = { id,page,cookie,agent ->
+            val result = reader(id,page,cookie,agent)
+            if (mode == "folderIncomplete" && id == root) result.copy(total = result.entries.size + 1)
+            else result
+        }
         val organizer = signedOrganizer(ctx,when (mode) {
             "known","transferOldReReview" -> "transferOld"
             "absent","disabled","transferOld" -> mode
             else -> "current"
-        })
+        },scopedReader)
         mockkObject(LibraryResourcePolicy,MetadataCapabilityHost,QuarkDriveBrowser,QuarkFileMove,
             QuarkMovieOrganizer,QuarkScrapeAssetUploader,MediaScrapeNaming)
         every { LibraryResourcePolicy.rules(any()) } returns rules
@@ -1271,24 +1305,54 @@ class LibraryPublicationUiTest {
             "https://fixture.invalid/back.jpg")
         every { MediaScrapeNaming.propose(name,"Arrival",2016,movie.id) } returns
             ScrapeReadyMovieName(folder,finalName,null,movie.id,name,packageHash="fixture")
+        if (mode == "folderVersions") every { MediaScrapeNaming.propose("Arrival.2016.2160p.mkv","Arrival",2016,movie.id) } returns
+            ScrapeReadyMovieName(folder,"$folder-2160p.mkv",null,movie.id,"Arrival.2016.2160p.mkv",packageHash="fixture")
         every { MediaScrapeNaming.requireCurrent(any()) } just Runs
-        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=scopedReader,
             onSuggestFilename={ filename ->
                 FilenameAnalysis("org.rexmee.media-intelligence","fixture",ExtensionMediaEngine.SUGGEST,
-                    filename,"Arrival",2016,"mkv","",emptyList(),emptyList(),null)
+                    filename,if (filename.startsWith("Other")) "Other" else "Arrival",
+                    if (filename.startsWith("Other")) 2000 else 2016,"mkv","",emptyList(),emptyList(),null)
             },onCheckConflicts=returnConflicts,mediaOrganizer=organizer)
         activity.setContentView(panel.view)
         panel.view.tree().first { it.contentDescription == "$area，进入资源库" }.performClick()
-        if (dedicated) {
-            fun folderRow() = panel.view.tree().find { it.contentDescription == "选择资源：Arrival.2016" }
+        if (dedicated && !folderEntry) {
+            fun folderRow() = panel.view.tree().find { it.contentDescription == "选择资源：$directoryName" }
             await { folderRow() != null && !panel.isRunning() }
             (folderRow()!!.parent as View).performClick()
         }
-        fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
+        fun row() = panel.view.tree().find { it.contentDescription == "选择资源：" + (if (folderEntry) directoryName else name) }
         await { row() != null && !panel.isRunning() }
         row()!!.performClick()
         panel.selectedActions().single { it.label == (if (publishing) "上架" else "下架") }.run()
         val next = if (publishing) "查看上架预览" else "下一步"
+        if (mode in setOf("folderEmpty","folderEpisodes","folderIncomplete")) {
+            await { "上架预览失败" in labels() }
+            assertFalse("确认执行" in labels())
+            assertTrue(writes.isEmpty())
+            assertEquals(before,files.toList())
+            assertEquals(0,contentAttempts.get())
+            panel.dispose()
+            return
+        }
+        if (mode == "folderMulti") {
+            await { "选择上架作品" in labels() }
+            assertFalse(next in labels())
+            contents().single { it.contentDescription == name }.performClick()
+        }
+        if (mode == "folderCanonical") {
+            await { "作品目录审核" in labels() }
+            assertTrue(writes.isEmpty())
+            confirmedReturn.set(true)
+            button().performClick()
+            await { "上架完成" in labels() }
+            assertEquals(listOf("move:$root:movies"),writes)
+            assertEquals(root,files.single { it.fid == "film" }.parentFid)
+            assertEquals("movies",files.single { it.fid == root }.parentFid)
+            assertEquals(0,contentAttempts.get())
+            panel.dispose()
+            return
+        }
         if (mode in setOf("absent","disabled","transferOld","transferOldReReview")) {
             await { "预览失败" in labels() || "流程已停止" in labels() || "暂时无法上架" in labels() }
             if (mode == "transferOldReReview") {
@@ -1353,9 +1417,22 @@ class LibraryPublicationUiTest {
                 await { "确认执行" in labels() }
                 assertTrue(writes.isEmpty())
                 if (publishing) {
+                    if (mode == "folderConflict") {
+                        assertFalse(button().isEnabled)
+                        assertTrue(labels().any { "冲突" in it || "相同作品 ID" in it })
+                        assertTrue(writes.isEmpty())
+                        panel.dispose()
+                        return
+                    }
                     assertTrue(labels().any { "/Media/Movies/$folder" in it })
                     assertTrue(button().isEnabled)
-                    if (mode == "publishChanged") {
+                    if (mode == "folderSourceChanged") {
+                        files.add(QuarkDriveEntry("changed","late.txt",false,1L,null,root))
+                        button().performClick()
+                        await { "流程已停止" in labels() || "操作未全部完成" in labels() }
+                        assertTrue(writes.isEmpty())
+                        files.removeAll { it.fid == "changed" }
+                    } else if (mode == "publishChanged" || mode == "folderTargetChanged") {
                         files.add(QuarkDriveEntry("lateTarget",folder,true,null,null,"movies"))
                         button().performClick()
                         await { "发现冲突" in labels() || "流程已停止" in labels() }
@@ -1389,6 +1466,29 @@ class LibraryPublicationUiTest {
                         val actualFolder = files.single { it.parentFid == "movies" && it.name == folder }
                         assertEquals(finalName,files.single { it.fid == "film" }.name)
                         assertEquals(actualFolder.fid,files.single { it.fid == "film" }.parentFid)
+                        if (folderEntry) {
+                            assertEquals(if (mode == "folderMixed") "createdWork" else root,actualFolder.fid)
+                            for (asset in listOf("poster.jpg","fanart.jpg","Arrival.2016.zh.srt")) {
+                                assertEquals(actualFolder.fid,files.single { it.fid == asset }.parentFid)
+                            }
+                            if (mode == "folderMissing") assertEquals(listOf("upload:movie.nfo"),writes.filter { it.startsWith("upload:") })
+                            else {
+                                assertEquals(actualFolder.fid,files.single { it.fid == "movie.nfo" }.parentFid)
+                                assertFalse(writes.any { it.startsWith("upload:") })
+                            }
+                            if (mode == "folderMixed") {
+                                assertEquals(root,files.single { it.fid == "junk" }.parentFid)
+                                assertEquals(root,files.single { it.fid == "nested" }.parentFid)
+                                assertFalse("nested" in reads)
+                            } else assertFalse(writes.any { it.startsWith("create:") })
+                            if (mode == "folderVersions") {
+                                assertEquals(actualFolder.fid,files.single { it.fid == "version" }.parentFid)
+                                assertEquals("$folder-2160p.mkv",files.single { it.fid == "version" }.name)
+                            }
+                            assertEquals(0,contentAttempts.get())
+                            panel.dispose()
+                            return
+                        }
                         assertEquals(setOf(finalName,"fanart.jpg","movie.nfo",
                             if (mode == "publishCompanions") "poster.png" else "poster.jpg") +
                             if (mode == "publishExecute") setOf("$folder.zh.srt") else emptySet(),

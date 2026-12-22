@@ -32,6 +32,7 @@ import com.rexmee.app.core.DiscoveryTitle
 import com.rexmee.app.core.ApprovedScrape
 import com.rexmee.app.core.ScrapeResumePreview
 import com.rexmee.app.core.extensions.WorkTransfer
+import com.rexmee.app.core.extensions.FolderPublicationScope
 import com.rexmee.app.core.extensions.WorkApproval
 import com.rexmee.app.core.MediaAutoItem
 import com.rexmee.app.core.MediaAutoObjectProgress
@@ -102,6 +103,7 @@ internal class OrganizeWorkbenchPanel(
     private var atHome = true
     private var scanResult: DualScanResult? = null
     private var selected: ScannedCloudItem? = null
+    private var folderPublication: FolderPublicationScope? = null
     private enum class Operation { NONE, PUBLISH, RETURN, ROOTS }
     private var operation = Operation.NONE
     private var publicationPageVisible = false
@@ -445,6 +447,7 @@ internal class OrganizeWorkbenchPanel(
         activeArea = area
         atHome = false
         selected = null
+        folderPublication = null
         operation = Operation.NONE
         val cached = if (area == "Library") scanResult?.library else scanResult?.media
         val needsRead = cached == null || (!cached.recursive &&
@@ -502,6 +505,10 @@ internal class OrganizeWorkbenchPanel(
                             if (guardIdle()) selectAndOpen(item, Operation.RETURN)
                         }
                 }
+            } else if (activeArea == "Library") {
+                add("上架", com.rexmee.app.R.drawable.ms_publish) {
+                    if (guardIdle()) selectAndOpen(item, Operation.PUBLISH)
+                }
             } else if (activeArea == "Media") {
                 add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) {
                     organizeSelectedResources()
@@ -551,6 +558,7 @@ internal class OrganizeWorkbenchPanel(
         scanner.clearSelection()
         atHome = true
         selected = null
+        folderPublication = null
         operation = Operation.NONE
         showActivePanel()
         onPageChanged(null)
@@ -588,9 +596,10 @@ internal class OrganizeWorkbenchPanel(
         // Preserve selection only if FID, path, name and size still match a complete scan.
         val area = if (activeArea == "Library") newResult.library else newResult.media
         selected = if (old != null && area.readable(old) && old.area == activeArea)
-            area.entries.singleOrNull { !it.folder && it.fid == old.fid &&
+            area.entries.singleOrNull { it.folder == old.folder && it.fid == old.fid &&
                 it.path == old.path && it.name == old.name && it.size == old.size }
         else null
+        folderPublication = null
         operation = Operation.NONE
         status.text = if (area.complete || area.browsedPaths.isNotEmpty()) "" else area.message
         if (selected != null) {
@@ -603,13 +612,14 @@ internal class OrganizeWorkbenchPanel(
     private fun selectFile(file: ScannedCloudItem) {
         if (!guardIdle()) return
         val area = if (file.area == "Library") scanResult?.library else scanResult?.media
-        if (file.folder || area?.readable(file) != true || file.area != activeArea) {
+        if ((file.folder && file.area != "Library") || area?.readable(file) != true || file.area != activeArea) {
             status.text = "文件不在当前已读取的目录中，请刷新。"
             return
         }
         // Item detail is a different screen; exit the selector before opening.
         if (scanner.selectionActive()) scanner.clearSelection()
         selected = file
+        folderPublication = null
         operation = Operation.NONE
         showSelectedActions()
         status.text = ""
@@ -619,6 +629,7 @@ internal class OrganizeWorkbenchPanel(
     private fun returnToResources() {
         if (!guardIdle()) return
         selected = null
+        folderPublication = null
         operation = Operation.NONE
         showActivePanel()
         scanner.openCurrentFolder()
@@ -738,6 +749,7 @@ internal class OrganizeWorkbenchPanel(
         val area = if (publishing) "Library" else "Media"
         if (!guardIdle() || atHome || activeArea != area) return
         if (publishing && (selected == null || selectedTargets?.singleOrNull() != selected)) return
+        val folderScope = if (publishing) folderPublication else null
         val organizing = !publishing && (workDirection == null || workDirection == WorkTransfer.Action.ORGANIZE)
         // The explicit task owns its scan; ordinary browsing never requires a full inventory.
         val token = try { DiscoverySettingsStore(activity.applicationContext).token() }
@@ -768,6 +780,8 @@ internal class OrganizeWorkbenchPanel(
                         descend = selectedTargets.filter { it.folder }.map { it.path }.toSet(),
                         expectedDirectories = selectedTargets.filter { it.folder }.associate { it.path to it.fid })
                     check(media.complete) { media.message }
+                    folderScope?.verify(media)
+                    folderScope?.hash?.let(mediaOrganizer::requireTransferRecognitionCurrent)
                     reviewedArea = media
                     return media
                 }
@@ -1235,6 +1249,7 @@ internal class OrganizeWorkbenchPanel(
         val returning = mediaSnapshot.name == "Media" && workDirection == WorkTransfer.Action.RETURN
         val publishing = mediaSnapshot.name == "Library"
         val transferring = returning || publishing
+        val folderScope = if (publishing) folderPublication else null
         if (transferring && (preview.items.size != 1 || preview.items.single().source != selected)) return
         batchBusy = true
         batchCancel = false
@@ -1250,7 +1265,8 @@ internal class OrganizeWorkbenchPanel(
                     val naming = MediaScrapeNaming.propose(item.source.name, item.title,
                         item.year, item.tmdbId)
                     val chosen = companionSelections[item.source.fid].orEmpty()
-                    val associations = MediaSidecarPlanner.candidates(mediaSnapshot, item.source,
+                    val associations = if (folderScope != null) emptyList() else
+                        MediaSidecarPlanner.candidates(mediaSnapshot, item.source,
                         item.tmdbId.takeIf { publishing })
                         .filter { it.selectable && (if (publishing) it.suggested else it.source.fid in chosen) }
                         .map { candidate ->
@@ -1316,8 +1332,10 @@ internal class OrganizeWorkbenchPanel(
                     val item = items.single()
                     val action = if (publishing) WorkTransfer.Action.PUBLISH else WorkTransfer.Action.RETURN
                     mediaOrganizer.work(item.source, action, requireNotNull(item.approvedNaming).folder,
-                        cookie, agent, { batchCancel || disposed }, onCheckConflicts) {
-                        listOf(requireNotNull(it.review(item.source, action, item)))
+                        cookie, agent, { batchCancel || disposed }, onCheckConflicts,
+                        folderPublication = folderScope != null) {
+                        listOf(requireNotNull(if (folderScope == null) it.review(item.source, action, item)
+                            else it.review(item.source, action, item, folderScope)))
                     }
                 } else mediaOrganizer.workItems(items,cookie,agent,{ batchCancel || disposed },onCheckConflicts) {
                     it.reviewBatch(items)
@@ -1514,7 +1532,8 @@ internal class OrganizeWorkbenchPanel(
                     if (plannedReview) {
                         val planLabel = ui.caption("")
                         planLabels[sourceId] = planLabel
-                        result.addView(ui.collapsible("查看执行计划",planLabel,compact=true))
+                        if (folderScope != null) result.addView(planLabel)
+                        else result.addView(ui.collapsible("查看执行计划",planLabel,compact=true))
                     }
                     body.addView(result, LinearLayout.LayoutParams(-1, -2).apply {
                         topMargin = dp(3)
@@ -1578,11 +1597,15 @@ internal class OrganizeWorkbenchPanel(
                     val hasPoster = known.any { it.startsWith("poster.", true) }
                     val hasFanart = known.any { it.startsWith("fanart.", true) }
                     val hasNfo = known.any { it.equals("movie.nfo", true) }
-                    fun keptArtwork(slot: String) = publicationCompanions.getValue(sourceId).any {
+                    fun keptArtwork(slot: String) = if (folderScope != null)
+                        plans?.getOrNull()?.singleOrNull { it.source.fid == sourceId }?.plan?.review?.names?.values
+                            .orEmpty().any { it.substringBeforeLast('.').equals(slot,true) }
+                    else publicationCompanions.getValue(sourceId).any {
                         it.targetName.substringBeforeLast('.').equals(slot,true)
                     }
                     if (publishing) {
-                        val candidates = MediaSidecarPlanner.candidates(mediaSnapshot,item.source,item.tmdbId)
+                        val candidates = if (folderScope != null) emptyList()
+                            else MediaSidecarPlanner.candidates(mediaSnapshot,item.source,item.tmdbId)
                         if (candidates.isNotEmpty()) body.addView(ui.subheading("配套文件"))
                         for (candidate in candidates) {
                             val choice = MediaCompanionSelection(candidate.source,
@@ -1733,7 +1756,7 @@ internal class OrganizeWorkbenchPanel(
                             if (transferring) {
                                 val frozen = approved.single()
                                 check(frozen.action == (if (publishing) WorkTransfer.Action.PUBLISH else WorkTransfer.Action.RETURN) &&
-                                    frozen.source == selected)
+                                    frozen.source == selected && frozen.folderScope == folderScope)
                                 workDirection = null
                                 reviewFolder(frozen.source, frozen.action, frozen.item, frozen, preview.transferRecognitionHash)
                             } else startAutoMovies(preview.copy(items = items), approved)
@@ -1849,12 +1872,52 @@ internal class OrganizeWorkbenchPanel(
             actual.name == file.name && actual.area == file.area) openOperation(next)
     }
 
+    /** The UI only chooses a folder and displays the organizer's work candidates. */
+    private fun openFolderPublication(folder: ScannedCloudItem) {
+        if (!guardIdle() || atHome || activeArea != "Library" || !folder.folder) return
+        selected = folder
+        folderPublication = null
+        batchBusy = true
+        batchCancel = false
+        showBatchProgress(BatchPhase.PREVIEW)
+        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        Thread {
+            val result = runCatching {
+                mediaOrganizer.folderPublicationCandidates(folder,cookie,agent,
+                    { batchCancel || disposed }) { name -> runCatching { onSuggestFilename(name) }.getOrNull() }
+            }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                if (batchCancel || atHome || activeArea != "Library" || selected != folder) return@runOnUiThread
+                result.onFailure {
+                    RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("上架预览失败")
+                        .setMessage(it.message ?: "无法核实选中目录").show()
+                }.onSuccess { works ->
+                    fun choose(scope: FolderPublicationScope) {
+                        if (!guardIdle() || selected != folder || atHome || activeArea != "Library") return
+                        folderPublication = scope
+                        selected = scope.representative
+                        reviewFolder(scope.representative,WorkTransfer.Action.PUBLISH)
+                    }
+                    if (works.size == 1) choose(works.single())
+                    else RexMeeDialogs.actions(activity,"选择上架作品",works.map { scope ->
+                        RexMeeDialogs.Action(scope.label, { choose(scope) })
+                    })
+                }
+            }
+        }.start()
+    }
+
     private var workDirection: WorkTransfer.Action? = null
 
     private fun reviewFolder(file: ScannedCloudItem, action: WorkTransfer.Action,
                              item: MediaAutoItem? = null, approved: WorkApproval? = null,
                              recognitionHash: String? = null) {
         if (!guardIdle() || atHome || activeArea != file.area) return
+        val folderScope = if (action == WorkTransfer.Action.PUBLISH) approved?.folderScope ?: folderPublication else null
         batchBusy = true
         batchCancel = false
         showBatchProgress(if (approved == null) BatchPhase.PREVIEW else BatchPhase.EXECUTE)
@@ -1873,8 +1936,11 @@ internal class OrganizeWorkbenchPanel(
             var outcome: WorkTransfer.Result? = null
             val result = runCatching {
                 recognitionHash?.let(mediaOrganizer::requireTransferRecognitionCurrent)
-                mediaOrganizer.work(file,action,item?.approvedNaming?.folder,cookie,agent,{ batchCancel || disposed },onCheckConflicts) { session ->
-                    if (approved == null) session.review(file,action,item).also { cloudId = session.recognizedId }
+                folderScope?.hash?.let(mediaOrganizer::requireTransferRecognitionCurrent)
+                mediaOrganizer.work(file,action,item?.approvedNaming?.folder,cookie,agent,{ batchCancel || disposed },onCheckConflicts,
+                    folderPublication = folderScope != null) { session ->
+                    if (approved == null) (if (folderScope == null) session.review(file,action,item)
+                        else session.review(file,action,item,folderScope)).also { cloudId = session.recognizedId }
                     else {
                         outcome = session.execute(ctx,approved) { batchCancel || disposed }
                         approved
@@ -1886,14 +1952,15 @@ internal class OrganizeWorkbenchPanel(
                 batchBusy = false
                 hideBatchProgress()
                 val done = outcome
-                val reReview = action == WorkTransfer.Action.PUBLISH && approved?.item != null &&
+                val reReview = action == WorkTransfer.Action.PUBLISH && approved != null && (approved.item != null || folderScope != null) &&
                     !batchCancel && (done == null || done.issue != null && done.verified.isEmpty() && !done.uncertain)
                 if (approved != null && !reReview) invalidateAfterCloudAction()
                 if (approved == null && (batchCancel || atHome || activeArea != file.area)) return@runOnUiThread
                 val review = result.getOrNull()
                 fun reopenPublication() {
                     val review = requireNotNull(approved)
-                    if (recognitionHash == null) reviewFolder(review.source,action)
+                    if (folderScope != null) openFolderPublication(folderScope.folder)
+                    else if (recognitionHash == null) reviewFolder(review.source,action)
                     else previewMovies(listOf(review.source), publishing = true)
                 }
                 when {
@@ -1989,7 +2056,8 @@ internal class OrganizeWorkbenchPanel(
                 return
             }
             if (file != null) {
-                reviewFolder(file, WorkTransfer.Action.PUBLISH)
+                if (file.folder) openFolderPublication(file)
+                else reviewFolder(file, WorkTransfer.Action.PUBLISH)
                 return
             }
         }
@@ -2001,6 +2069,7 @@ internal class OrganizeWorkbenchPanel(
         if (!guardIdle() || activeArea != "Media") return
         operation = Operation.ROOTS
         selected = null
+        folderPublication = null
         status.text = "仅在确认后创建缺少的标准分类目录；不会自动移动资源。"
         showActivePanel()
     }
@@ -2030,6 +2099,7 @@ internal class OrganizeWorkbenchPanel(
         scanResult = null
         scanner.invalidateSnapshot()
         selected = null
+        folderPublication = null
         status.text = "正在核对云端操作结果。旧位置已失效，刷新当前目录即可。"
         // Leave the active operation pane visible so its success / pending feedback
         // and GET-only recovery button remain reachable after the worker completes.

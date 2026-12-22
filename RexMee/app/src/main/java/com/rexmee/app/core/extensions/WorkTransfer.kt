@@ -27,7 +27,7 @@ internal object WorkTransfer {
     }
     data class Review(val action: Action, val video: String, val folder: String,
                       val names: Map<String,String>, val missing: Set<String>,
-                      val destination: String?, val dedicated: Boolean)
+                      val destination: String?, val dedicated: Boolean, val selectedFolder: Boolean = false)
     enum class Kind { CREATE, MOVE, RENAME, SUPPLY, TRANSFER }
     data class Step(val kind: Kind, val id: String, val parent: String, val name: String)
     data class Plan(val before: Inventory, val review: Review, val steps: List<Step>,
@@ -54,7 +54,7 @@ internal object WorkTransfer {
         // If a mixed source itself has the canonical name, it occupies the
         // sibling staging name. Stage the selected work inside that source,
         // then move the new folder out; never rename or move the mixed source.
-        val staging = if (root || (r.action == Action.ORGANIZE && !reusable &&
+        val staging = if (root || ((r.action == Action.ORGANIZE || r.selectedFolder) && !reusable &&
             r.destination != null && r.destination != source.parent &&
             source.name.equals(r.folder,true))) source.id else source.parent
         val target = r.destination ?: staging
