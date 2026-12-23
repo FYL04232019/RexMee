@@ -1,8 +1,5 @@
 package com.rexmee.app.ui
 
-import android.content.res.ColorStateList
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -63,6 +60,7 @@ internal object GroupedRowColors {
 
     fun bind(view: View, palette: RexMeeColors, role: GroupRole,
              top: Float, bottom: Float, selected: Boolean) {
+        SurfaceInk.releaseOrdinary(view)
         val old = bindings[view]
         val row = Row(palette, role, top, bottom, selected)
         bindings[view] = row
@@ -75,7 +73,7 @@ internal object GroupedRowColors {
         })
         if (view.isAttachedToWindow) register(view.rootView)
     }
-    private fun register(root: View) {
+    fun register(root: View) {
         if (roots.put(root, Unit) != null) return
         val weak = WeakReference(root)
         root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {

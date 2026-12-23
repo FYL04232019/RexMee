@@ -63,6 +63,23 @@ class DiffusionTest {
         }
     }
 
+    @Test fun relatedPageMeshesStayApartAtEveryPoint() {
+        for (dark in listOf(false,true)) {
+            val fields = PageRoute.entries.associateWith { Diffusion.page(it,dark).pixels() }
+            var minimum = Double.MAX_VALUE
+            for (edge in PageColorPool.relatedRoutes) {
+                val (a,b) = edge.toList()
+                val first = fields.getValue(a)
+                val second = fields.getValue(b)
+                val distance = first.indices.minOf { GroupColorPool.distance(first[it],second[it]) }
+                assertTrue("related page mesh $a/$b dark=$dark dE=$distance",
+                    distance >= PageColorPool.MIN_ROUTE_DISTANCE)
+                minimum = minOf(minimum,distance)
+            }
+            println("DiscoveryLayout Related dark=$dark edges=${PageColorPool.relatedRoutes.size} dE=$minimum")
+        }
+    }
+
     private fun View.tree(): List<View> = listOf(this) + if (this is ViewGroup)
         (0 until childCount).flatMap { getChildAt(it).tree() } else emptyList()
 
@@ -100,11 +117,24 @@ class DiffusionTest {
             val activity = controller.get()
             val root = activity.window.decorView
             val tag = if (dark) "dark" else "light"
+            val bars = android.view.WindowInsets.Builder()
+                .setInsets(android.view.WindowInsets.Type.statusBars(),android.graphics.Insets.of(0,24,0,0))
+                .setInsets(android.view.WindowInsets.Type.navigationBars(),android.graphics.Insets.of(0,0,0,20))
+                .build()
+            val shell = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+            shell.dispatchApplyWindowInsets(bars)
             val frame = render(root,"sources-$tag")
             assertTrue(root.tree().filterIsInstance<ObjectCardIcon>().size>=2)
             assertTrue((0..319).map { x -> frame.getPixel(x,325) }.distinct().size>12)
             val menu = root.tree().single { it.contentDescription == "打开主菜单" }
             assertTrue(menu.width>=48 && menu.height>=48)
+            val point = IntArray(2)
+            menu.getLocationInWindow(point)
+            assertTrue(point[1]>=24)
+            val nav = root.tree().first { it.contentDescription?.startsWith("网盘，")==true }
+            nav.getLocationInWindow(point)
+            assertTrue(point[1]+nav.height<=568-20)
+            assertTrue(nav.width>=48 && nav.height>=48)
             fun advance() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
                 .idleFor(java.time.Duration.ofMillis(350))
             fun open() = run {
@@ -114,6 +144,9 @@ class DiffusionTest {
             val dialog = open()
             advance()
             val decor = dialog.window!!.decorView
+            val sheet = decor.tree().first { it.contentDescription=="收起弹层" }.parent as View
+            sheet.dispatchApplyWindowInsets(bars)
+            assertTrue(sheet.paddingBottom>=20)
             render(decor,"menu-$tag")
             val rows = decor.tree().filter { GroupedRowColors.identityIndex(it)!=null }
             assertEquals(listOf("整理","AI","插件管理","设置","关于"),rows.map { it.contentDescription.toString() })
@@ -126,6 +159,7 @@ class DiffusionTest {
             val again = open()
             advance()
             val next = again.window!!.decorView
+            next.tree().first { it.contentDescription=="收起弹层" }.let { (it.parent as View).dispatchApplyWindowInsets(bars) }
             render(next,"menu-return-$tag")
             val reopened = next.tree().filter { GroupedRowColors.identityIndex(it)!=null }
             assertEquals(rows.map { GroupedRowColors.identityIndex(it) }, reopened.map { GroupedRowColors.identityIndex(it) })

@@ -7,11 +7,9 @@ import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.RenderEffect
 import android.graphics.Shader
-import android.graphics.drawable.RippleDrawable
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.graphics.Typeface
@@ -668,6 +666,7 @@ class MainActivity : Activity() {
         shell.addView(browser, FrameLayout.LayoutParams(-1, -1))
         shell.addView(root, FrameLayout.LayoutParams(-1, -1))
         setContentView(shell)
+        SurfaceInk.install(browser,palette)
         pageBackdrop = PageBackdrop(palette, root, homeScroll, content, loadingOverlay)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             shell.setOnApplyWindowInsetsListener { view, insets ->
@@ -2995,7 +2994,7 @@ class MainActivity : Activity() {
                 siteFormVisible = true
                 endSiteBrowserBusy()
                 browser.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-                browser.setBackgroundColor(palette.surface)
+                browser.background = palette.panel(this@MainActivity,Diffusion.Panel.BROWSER,0f)
                 browser.bringToFront()
                 guidance.setTextColor(palette.text)
                 guidance.setPadding(dp(16), dp(28), dp(16), dp(8))

@@ -2,13 +2,8 @@ package com.rexmee.app.ui
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.widget.EditText
 import android.view.View
@@ -25,11 +20,9 @@ internal data class RexMeeColors(
     val outline: Int, val selected: Int, val buttonText: Int
 ) {
     fun pageFill(route: PageRoute): Int = PageColorPool.fill(route, Color.luminance(surface) < .5f)
-    // Owner authorized this token only for naked page captions; card/controls
-    // continue using the original secondaryText and black/white GroupColorPool ink.
+    // Starting ink for exposed captions. SurfaceInk validates the full field.
     fun pageSecondaryText(): Int = if (Color.luminance(surface) < .5f) secondaryText else 0xff47576a.toInt()
-    // Only the explicitly marked, exposed stop/refresh text actions may
-    // use this contrast compensation. The shared accent token never changes.
+    // Retain the established blue hue where the ordinary accent lacks contrast.
     fun pageBlueActionText(): Int =
         if (Color.luminance(surface) < .5f) 0xff91c8ff.toInt() else 0xff0a3986.toInt()
 

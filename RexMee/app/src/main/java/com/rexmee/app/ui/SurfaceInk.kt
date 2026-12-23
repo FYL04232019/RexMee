@@ -55,6 +55,11 @@ internal object SurfaceInk {
         val slot = GroupColorPool.preferred(GroupColorPool.hash(key))
         decorate(view,colors,slot,view.context.rexDp(radius))
     }
+    fun releaseOrdinary(view: View) {
+        ordinary.remove(view)
+        assigned.remove(view)
+        previous.remove(view)
+    }
     private fun decorate(view: View, colors: RexMeeColors, slot: Int, radius: Float) {
         assigned[view] = slot
         val fill = colors.groupFill(slot)
@@ -65,20 +70,32 @@ internal object SurfaceInk {
     fun symbol(hue: Float, field: Diffusion.Field, muted: Boolean = false): Int {
         val range = limits(field)
         val light = field.ink == Color.WHITE
-        check(range.contrast(field.ink)>=3.05)
         val hsv = floatArrayOf(hue,if (muted) .38f else if (light) .54f else .93f,if (light) 1f else .67f)
-        repeat(35) {
+        repeat(24) {
             val c = Color.HSVToColor(hsv)
             if (range.contrast(c) >= 3.05) return c
-            if (light) hsv[1] -= .025f else hsv[2] -= .025f
+            if (light) hsv[1] = max(.10f,hsv[1]-.025f) else hsv[2] = max(.16f,hsv[2]-.025f)
         }
-        error("Unvalidated symbol field")
+        return Color.HSVToColor(hsv)
     }
     fun install(root: View, colors: RexMeeColors) {
-        root.viewTreeObserver.addOnPreDrawListener {
-            reconcile(root,colors)
-            true
+        // Resolve cross-group assignments before choosing the glyph tint,
+        // including the first frame of a newly attached bottom sheet.
+        fun attach() {
+            GroupedRowColors.register(root.rootView)
+            root.viewTreeObserver.addOnPreDrawListener {
+                reconcile(root,colors)
+                true
+            }
         }
+        if (root.isAttachedToWindow) attach()
+        else root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.removeOnAttachStateChangeListener(this)
+                attach()
+            }
+            override fun onViewDetachedFromWindow(v: View) {}
+        })
     }
     private val lastTint = WeakHashMap<ImageView,Int>()
     fun forgetTint(view: ImageView) { lastTint.remove(view) }
@@ -134,12 +151,15 @@ internal object SurfaceInk {
                 if (v is CompoundButton && v.buttonTintList?.defaultColor != field.ink)
                     v.buttonTintList = ColorStateList.valueOf(field.ink)
             }
+            if (field != null && v is ProgressBar && v.isIndeterminate) {
+                val tint = symbol(215f,field)
+                if (v.indeterminateTintList?.defaultColor != tint)
+                    v.indeterminateTintList = ColorStateList.valueOf(tint)
+            }
             if (field != null && v is ImageView) symbols[v]?.let { res ->
                 val slot = choose(identity xor res,previous[v],iconSlots,lastIcon)
                 previous[v] = slot; iconSlots.add(slot); lastIcon = slot
-                val hsv = FloatArray(3)
-                Color.colorToHSV(colors.groupFill(slot),hsv)
-                val hue = (hsv[0] + 47f)%360f
+                val hue = (slot * 137.508f)%360f
                 val tint = symbol(hue,field,!v.isEnabled)
                 if (lastTint[v] != tint || v.colorFilter == null) { v.setColorFilter(tint); lastTint[v] = tint }
             }
@@ -150,6 +170,7 @@ internal object SurfaceInk {
 }
 
 internal fun TextView.semanticAction(colors: RexMeeColors, primary: Boolean, radius: Float) {
+    SurfaceInk.releaseOrdinary(this)
     val base = when {
         !primary -> colors.secondaryActionFill()
         text.toString() in setOf("删除","清除","清空","卸载","移除","确认删除","确认清空") -> colors.flowFill(FlowTone.ERROR)

@@ -3,10 +3,7 @@ package com.rexmee.app.ui
 import android.app.Activity
 import com.rexmee.app.core.MovieTitleChoice
 import android.app.Dialog
-import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue

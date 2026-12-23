@@ -76,7 +76,7 @@ internal object Diffusion {
     }
     private fun harmony(hue: Float, dark: Boolean, seed: Int, panel: Boolean): Field {
         val ink = if (dark) Color.WHITE else Color.BLACK
-        val turns = if (seed and 1 == 0) 1f else -1f
+        val turns = if (!panel || seed and 1 == 0) 1f else -1f
         val offsets = floatArrayOf(-38f,19f,50f,-16f,2f)
         val chroma = floatArrayOf(.47f,.38f,.54f,.43f,.33f)
         val colors = offsets.indices.map { i ->
@@ -96,11 +96,15 @@ internal object Diffusion {
         }
         return Field(colors,ink,seed,true)
     }
+    // A permutation of the twelve hue sectors, constrained by the paired
+    // route graph. Keep mesh direction aligned between related pages so
+    // their edges cannot cross the same hue at the same screen position.
+    private val sectors = intArrayOf(6,8,10,4,9,5,11,7,1,0,2,3)
     fun page(route: PageRoute, dark: Boolean): Field {
         // Keep the route graph and its paired identities across both themes.
         // Spread hues evenly so two close legacy swatches cannot collapse.
         val slot = PageColorPool.index(route)
-        return harmony((slot*150f+15f)%360f,dark,slot,false)
+        return harmony((sectors[slot]*150f+15f)%360f,dark,slot,false)
     }
     enum class Panel { LEADING, TITLE, ACTION, NAVIGATION, ASSISTANT, SELECTION, SHEET, FOOTER,
         SEARCH, BREADCRUMB, COMPOSER, BROWSER, LOADING, MODEL }
