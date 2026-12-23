@@ -65,7 +65,6 @@ internal class TmdbSettingsDialog(
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            setPadding(dp(18), dp(12), dp(18), dp(12))
         }
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL

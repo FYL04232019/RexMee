@@ -73,7 +73,7 @@ internal class MediaReturnPanel(
         selectedControls.addView(sourceText.apply { setPadding(0, dp(8), 0, dp(6)) })
         selectedControls.addView(targetButton, LinearLayout.LayoutParams(-1, dp(48)))
         selectedControls.addView(targetText.apply { setPadding(0, dp(5), 0, dp(8)) })
-        selectedControls.addView(reason, LinearLayout.LayoutParams(-1, dp(50)))
+        selectedControls.addView(reason, LinearLayout.LayoutParams(-1, -2))
         selectedControls.addView(returnButton, LinearLayout.LayoutParams(-1, dp(48)).apply {
             topMargin = dp(8)
         })

@@ -130,7 +130,7 @@ internal class QuarkTransferDialog(
         }
         passRow = ui.row().apply {
             visibility = View.GONE
-            addView(pass, LinearLayout.LayoutParams(0, px(48), 1f))
+            addView(pass, LinearLayout.LayoutParams(0, -2, 1f))
             addView(textAction("重试") { retryWithPasscode() }, LinearLayout.LayoutParams(-2, px(48)))
         }
         retryRead = textAction("重试") {

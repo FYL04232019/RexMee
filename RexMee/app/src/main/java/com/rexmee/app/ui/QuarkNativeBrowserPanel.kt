@@ -101,7 +101,7 @@ internal class QuarkNativeBrowserPanel(
     init {
         val searchRow = RexMeeSearchBar.create(activity, colors, searchField,
             "执行网盘搜索") { submitSearch() }
-        searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))
+        searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, -2))
         filesCard.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })
         filesCard.addView(items)
         filesCard.addView(moreButton, LinearLayout.LayoutParams(-1, dp(44)).apply {

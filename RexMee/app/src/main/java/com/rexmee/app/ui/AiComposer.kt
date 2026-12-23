@@ -17,7 +17,7 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
                           onSubmit: (String) -> Unit) : FrameLayout(host) {
     private fun px(n: Int) = context.rexDp(n.toFloat()).toInt()
     private val ui = HubWidgets(host, colors)
-    private val input = ui.input("输入消息…", multiline = true)
+    private val input = ui.input("输入消息…", multiline = true, role = InputRole.COMPOUND_FIELD)
     private val label = ui.text(model, 13f)
     private var keyboard = false
 
@@ -26,7 +26,6 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
         val column = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
         addView(column, LayoutParams(-1, -2))
         input.apply {
-            background = null
             minLines = 1
             isEnabled = !busy
             setText(draft)

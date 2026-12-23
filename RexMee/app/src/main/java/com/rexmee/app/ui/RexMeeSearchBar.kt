@@ -41,7 +41,7 @@ internal object RexMeeSearchBar {
                 rightMargin = dp(8)
             })
         }
-        row.addView(field, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+        row.addView(field, LinearLayout.LayoutParams(0, -2, 1f).apply {
             rightMargin = dp(8)
         })
         val button = FrameLayout(context).apply {

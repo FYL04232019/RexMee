@@ -25,7 +25,7 @@ assert 'minimumHeight = dp(84)' in quark
 assert "background =" not in quark.split("private val filesCard", 1)[1].split("private val searchField", 1)[0]
 assert "ui.appendGroupRow(items, row)" in quark
 assert 'breadcrumbCard.showPath(stack.mapIndexed' in quark
-assert 'searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))' in quark
+assert 'searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, -2))' in quark
 assert 'filesCard.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })' in quark
 assert 'filesCard.addView(items)' in quark
 assert 'filesCard.addView(moreButton, LinearLayout.LayoutParams(-1, dp(44)).apply' in quark

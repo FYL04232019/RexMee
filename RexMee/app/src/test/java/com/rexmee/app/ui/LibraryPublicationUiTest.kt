@@ -999,6 +999,18 @@ class LibraryPublicationUiTest {
         assertEquals(4, connectionGroup.childCount)
         assertNull(control("名称").background)
         assertNull(control("接口地址").background)
+        for (name in listOf("名称","接口地址","API Key")) {
+            val editor = control(name) as EditText
+            val fieldRow = editor.parent as View
+            assertNull(editor.background)
+            assertTrue(editor.minHeight <= 0)
+            assertEquals(0,editor.minimumHeight)
+            assertEquals(0,editor.paddingTop+editor.paddingBottom+editor.paddingLeft+editor.paddingRight)
+            assertTrue(fieldRow.isClickable)
+            assertTrue(fieldRow.height >= host.rexDp(48f).toInt())
+            assertEquals(host.rexDp(12f).toInt(),fieldRow.paddingTop)
+            assertEquals(host.rexDp(12f).toInt(),fieldRow.paddingBottom)
+        }
         assertTrue(connectionGroup.getChildAt(1).contentDescription == "协议")
         val addressTop = (control("接口地址").parent as View).top
         control("协议").performClick()

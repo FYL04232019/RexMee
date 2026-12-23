@@ -85,24 +85,35 @@ internal fun View.cleanSurfaceShadow(context: Context, heightDp: Float) {
     clipToOutline = false
 }
 
-/** All app-owned EditText widgets share a borderless, focus-aware single-layer fill. */
-internal fun flatTextInput(context: Context, colors: RexMeeColors): EditText = EditText(context).apply {
+/** All app-owned EditText widgets use one input factory; only a painted standalone field owns its own surface.
+ * A card field is reached via its whole row. A compound field (composer/model
+ * actions) owns its independent touch area but inherits the composite surface. */
+internal enum class InputRole { STANDALONE, CARD_FIELD, COMPOUND_FIELD }
+
+internal fun flatTextInput(context: Context, colors: RexMeeColors,
+                           role: InputRole = InputRole.STANDALONE): EditText = EditText(context).apply {
     textSize = 15f
-    setTextColor(colors.text)
-    setHintTextColor(colors.pageSecondaryText())
     backgroundTintList = null
-    // Standalone input: same diffuse field as ordinary controls; focus is a state variant.
     val fill = colors.groupFill(GroupColorPool.preferred(GroupColorPool.hash("input")))
     val field = Diffusion.single(fill)
-    background = DiffuseDrawable(field, fill, interactive = true).apply { cornerRadius = context.rexDp(12f) }
+    // Keep the existing preferred ink; SurfaceInk reconciles embedded text
+    // and hints against the actual parent surface, including focus changes.
     setTextColor(field.ink)
     setHintTextColor(field.ink)
-    backgroundTintList = null
-    minHeight = context.rexDp(48f).toInt()
-    minimumHeight = context.rexDp(48f).toInt()
-    val h = context.rexDp(12f).toInt()
-    val v = context.rexDp(10f).toInt()
-    setPadding(h, v, h, v)
+    background = if (role == InputRole.STANDALONE)
+        DiffuseDrawable(field, fill, interactive = true).apply { cornerRadius = context.rexDp(12f) }
+        else null
+    val minimum = if (role == InputRole.CARD_FIELD) 0 else context.rexDp(48f).toInt()
+    minHeight = minimum
+    minimumHeight = minimum
+    if (role == InputRole.CARD_FIELD) {
+        includeFontPadding = false
+        setPadding(0, 0, 0, 0)
+    } else {
+        val h = context.rexDp(12f).toInt()
+        val v = context.rexDp(10f).toInt()
+        setPadding(h, v, h, v)
+    }
 }
 
 /**
