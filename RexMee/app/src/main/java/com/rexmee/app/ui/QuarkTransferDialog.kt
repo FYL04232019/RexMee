@@ -400,10 +400,12 @@ internal class QuarkTransferDialog(
         up.visibility = if (shareFolders.size > 1) View.VISIBLE else View.GONE
         for (entry in shareEntries) {
             val selectedHere = selected?.fid == entry.fid && selectedParent == shareFolders.last().id
-            val check = android.widget.RadioButton(activity).apply {
-                isChecked = selectedHere
+            val check = selectionIndicator(activity, colors, selectedHere, multiple = false).apply {
+                isClickable = true
+                isFocusable = true
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 contentDescription = "选择 " + entry.name
-                buttonTintList = ColorStateList(
+                compoundDrawableTintList = ColorStateList(
                     arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                     intArrayOf(colors.accent, colors.secondaryText))
             }
@@ -443,7 +445,7 @@ internal class QuarkTransferDialog(
             }
             val row = ui.row().apply {
                 addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(check, LinearLayout.LayoutParams(px(48), px(48)))
+                addView(check, LinearLayout.LayoutParams(check.selectionSlotWidth(), check.selectionSlotHeight()))
             }
             row.colorKey("share-file:" + entry.fid)
             ui.appendGroupRow(list, row, role = GroupRole.CHOICE)

@@ -644,16 +644,15 @@ internal class LibraryMediaScanPanel(
             ellipsize = null
         })
         row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-        // Official Google Material Symbols only, bundled as Android vectors.
-        // Tapping the circle selects; tapping the file/folder body retains browsing.
+        // Tapping the checkbox selects; tapping the file/folder body retains browsing.
         val checked = selectedResources.containsKey(item.fid)
         row.isSelected = checked
+        val checkedIndicator = selectionIndicator(activity, colors, checked, multiple = true)
         val circleControl = FrameLayout(activity).apply {
             isClickable = true
             isFocusable = true
             contentDescription = (if (checked) "取消选择：" else "选择资源：") + item.name
-            addView(selectionIndicator(activity, colors, checked, multiple = true),
-                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            addCenteredSelection(checkedIndicator)
             accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
@@ -687,7 +686,8 @@ internal class LibraryMediaScanPanel(
             row.isClickable = true
             row.setOnClickListener { if (!scanning) onMediaFileTap(item) }
         }
-        row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))
+        row.addView(circleControl, LinearLayout.LayoutParams(checkedIndicator.selectionSlotWidth(),
+            checkedIndicator.selectionSlotHeight()))
         row.colorKey("cloud:" + item.fid)
         host.colorScope("library-media:" + item.area + ":" + browsingFolder)
         ui.appendGroupRow(host, row, checked)

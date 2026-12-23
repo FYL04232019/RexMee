@@ -1,5 +1,6 @@
 package com.rexmee.app.ui
 
+import android.animation.ValueAnimator
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.View
@@ -27,6 +28,16 @@ internal class PageBackdrop(
 
     private data class Applied(val original: android.content.res.ColorStateList, val ink: Int)
     private val adjusted = WeakHashMap<TextView, Applied>()
+    private var discoveryField: Diffusion.Field? = null
+    private var discoveryAccent: Int? = null
+    private var transition: ValueAnimator? = null
+    private var transitionGeneration = 0
+
+    private fun cancelTransition() {
+        transitionGeneration++
+        transition?.cancel()
+        transition = null
+    }
 
     init {
         show(route)
@@ -37,15 +48,56 @@ internal class PageBackdrop(
         }
     }
     fun show(next: PageRoute) {
+        cancelTransition()
+        discoveryField = null
+        discoveryAccent = null
         route = next
         fill = colors.pageFill(next)
         // Both are the same continuous page, including viewport filler and
         // floating navigation gaps. Loading preserves its spinner/touch barrier.
-        val field = Diffusion.page(next, dark)
+        paintField(Diffusion.page(next, dark))
+    }
+
+    private fun paintField(field: Diffusion.Field) {
         root.background = DiffuseDrawable(field,fill)
         scroll.background = null
         loading.background = DiffuseDrawable(field,fill)
         paintExposedText()
+    }
+
+    /** The category and selected strip receive the same transition frames.
+     * Leaving Discover cancels the animator, so stale callbacks cannot tint
+     * another destination or overwrite a newly selected category. */
+    fun showDiscovery(category: com.rexmee.app.core.DiscoveryCategory,
+                      animate: Boolean, updateSelectedAccent: (Int) -> Unit) {
+        if (route != PageRoute.DISCOVER) return
+        val from = discoveryField
+        val fromAccent = discoveryAccent
+        cancelTransition()
+        val target = DiscoveryPalette.field(category, dark)
+        val targetAccent = DiscoveryPalette.accent(category, dark)
+        val generation = transitionGeneration
+        fun frame(field: Diffusion.Field, accent: Int) {
+            if (route != PageRoute.DISCOVER || generation != transitionGeneration) return
+            discoveryField = field
+            discoveryAccent = accent
+            fill = field.stops.last()
+            paintField(field)
+            updateSelectedAccent(accent)
+        }
+        if (!animate || from == null || fromAccent == null || from == target) {
+            frame(target, targetAccent)
+        } else {
+            transition = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 200L
+                addUpdateListener { value ->
+                    val t = value.animatedValue as Float
+                    frame(DiscoveryPalette.blend(from,target,t),
+                        DiscoveryPalette.blendColor(fromAccent,targetAccent,t))
+                }
+                start()
+            }
+        }
     }
 
     internal fun paintExposedText() {
