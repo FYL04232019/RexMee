@@ -629,11 +629,9 @@ internal class LibraryMediaScanPanel(
             isFocusable = true
             contentDescription = (if (item.folder) "文件夹 " else "文件 ") + item.name
         }
-        row.addView(materialSymbolView(activity,
+        row.addView(ui.objectIcon(
             if (item.folder) com.rexmee.app.R.drawable.ms_folder
-            else QuarkFileTypeIcons.resourceFor(item.name),
-            if (item.folder) colors.accent else colors.secondaryText),
-            LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(12) })
+            else QuarkFileTypeIcons.resourceFor(item.name)), ui.objectIconParams())
         val labels = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         labels.addView(ui.text(item.name, 14f, item.folder).apply {
             maxLines = Int.MAX_VALUE
@@ -702,11 +700,9 @@ internal class LibraryMediaScanPanel(
             setPadding(dp(indent * 8), dp(7), 0, dp(7))
         }
         val top = ui.row()
-        top.addView(materialSymbolView(activity,
+        top.addView(ui.objectIcon(
             if (item.folder) com.rexmee.app.R.drawable.ms_folder
-            else QuarkFileTypeIcons.resourceFor(item.name),
-            if (item.folder) colors.accent else colors.secondaryText),
-            LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(8) })
+            else QuarkFileTypeIcons.resourceFor(item.name)), ui.objectIconParams())
         top.addView(ui.text(item.name, 12f, item.folder).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END

@@ -24,6 +24,11 @@ internal data class RexMeeColors(
     val text: Int, val secondaryText: Int, val accent: Int,
     val outline: Int, val selected: Int, val buttonText: Int
 ) {
+    fun pageFill(route: PageRoute): Int = PageColorPool.fill(route, Color.luminance(surface) < .5f)
+    // Owner authorized this token only for naked page captions; card/controls
+    // continue using the original secondaryText and black/white GroupColorPool ink.
+    fun pageSecondaryText(): Int = if (Color.luminance(surface) < .5f) secondaryText else 0xff47576a.toInt()
+
     /** One indexed color family in both themes; identity is independent of GroupRole. */
     fun groupColors(): IntArray = GroupColorPool.colors(Color.luminance(surface) < .5f)
     fun groupFill(identity: Int): Int = groupColors()[identity]
@@ -302,3 +307,26 @@ internal fun centeredLoadingLayer(context: Context, colors: RexMeeColors): Frame
         }
         addView(spinner, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
     }
+
+/** Only existing left-side object icons in ordinary grouped cards use this
+ * container. Independent action and state icons keep their original components. */
+internal class ObjectCardIcon(context: Context, resource: Int, private val colors: RexMeeColors) :
+    FrameLayout(context) {
+    private val symbol = materialSymbolView(context, resource, colors.accent)
+    internal var identityIndex = -1
+        private set
+    internal var pairing = ObjectIconPool.pair(0, Color.luminance(colors.surface) < .5f)
+        private set
+    init {
+        val size = context.rexDp(24f).toInt()
+        addView(symbol, LayoutParams(size, size, Gravity.CENTER))
+        applyIdentity(0)
+    }
+    internal fun applyIdentity(index: Int) {
+        if (identityIndex == index) return
+        identityIndex = index
+        pairing = ObjectIconPool.pair(index, Color.luminance(colors.surface) < .5f)
+        background = roundedFill(context, pairing.circle, 24f)
+        symbol.setColorFilter(pairing.symbol)
+    }
+}

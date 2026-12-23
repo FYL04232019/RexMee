@@ -436,8 +436,7 @@ internal class QuarkTransferDialog(
                 }
                 val icon = if (entry.directory) com.rexmee.app.R.drawable.ms_folder
                     else QuarkFileTypeIcons.resourceFor(entry.name)
-                addView(materialSymbolView(activity, icon, colors.secondaryText),
-                    LinearLayout.LayoutParams(px(24), px(24)).apply { rightMargin = px(12) })
+                addView(ui.objectIcon(icon), ui.objectIconParams())
                 addView(ui.text(entry.name, 16f).apply {
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
@@ -527,11 +526,8 @@ internal class QuarkTransferDialog(
                             message.visibility = View.GONE
                             for (folder in result.entries.filter { it.isDirectory }) {
                                 val itemRow = ui.row()
-                                itemRow.addView(materialSymbolView(activity,
-                                    com.rexmee.app.R.drawable.ms_folder, colors.accent),
-                                    LinearLayout.LayoutParams(px(24), px(24)).apply {
-                                        rightMargin = px(8)
-                                    })
+                                itemRow.addView(ui.objectIcon(com.rexmee.app.R.drawable.ms_folder),
+                                    ui.objectIconParams())
                                 itemRow.setPadding(px(12), px(8), px(12), px(8))
                                 itemRow.addView(ui.text(folder.name), LinearLayout.LayoutParams(0, -2, 1f))
                                 itemRow.setOnClickListener {

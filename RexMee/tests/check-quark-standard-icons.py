@@ -24,7 +24,11 @@ for name in ('video_file','image','folder_zip','graphic_eq','description',
     assert 'R.drawable.ms_'+name in ui
 assert 'QuarkFileGlyph' not in ui and 'lucide_' not in ui
 assert 'QuarkFileTypeIcons.resourceFor(entry.name)' in ui
-assert 'setColorFilter(if (entry.isDirectory) colors.accent else colors.secondaryText)' in ui
+assert 'ui.objectIcon(if (entry.isDirectory)' in ui
+assert 'row.addView(icon, ui.objectIconParams())' in ui
+shared=(root/'app/src/main/java/com/rexmee/app/ui/RexMeeUi.kt').read_text().split('internal class ObjectCardIcon',1)[1]
+assert 'materialSymbolView(context, resource' in shared
+assert 'symbol.setColorFilter(pairing.symbol)' in shared and 'ObjectIconPool.pair' in shared
 assert '"mkv", "mp4"' in ui and '"jpg", "jpeg"' in ui
 assert '"zip", "rar"' in ui and '"apk", "aab"' in ui
 license_text=(root/'licenses/MATERIAL-SYMBOLS-APACHE-2.0.txt').read_text()

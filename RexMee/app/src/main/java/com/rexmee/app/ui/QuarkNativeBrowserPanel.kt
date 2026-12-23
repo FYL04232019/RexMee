@@ -17,7 +17,6 @@ import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.widget.Button
-import android.widget.ImageView
 import android.widget.LinearLayout
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkDriveBrowser
@@ -44,6 +43,7 @@ internal class QuarkNativeBrowserPanel(
     private val onBusyChanged: (Boolean) -> Unit = {},
     private val rootTitle: String = "夸克网盘",
     private val onFolderChanged: (String, Boolean) -> Unit = { _, _ -> },
+    private val onBrowsePageChanged: (PageRoute) -> Unit = {},
 ) {
     private data class Folder(val fid: String, val title: String)
     private val stack = mutableListOf(Folder("0", "根目录"))
@@ -352,6 +352,11 @@ internal class QuarkNativeBrowserPanel(
     }
 
     private fun reload() {
+        if (!disposed) onBrowsePageChanged(when {
+            activeQuery != null -> PageRoute.DRIVE_SEARCH
+            stack.size == 1 -> PageRoute.DRIVE_ROOT
+            else -> PageRoute.DRIVE_FOLDER
+        })
         generation++
         loading = false
         listing.reset()
@@ -511,17 +516,11 @@ internal class QuarkNativeBrowserPanel(
             isFocusable = true
             contentDescription = (if (entry.isDirectory) "文件夹 " else "文件 ") + entry.name
         }
-        val icon: View = ImageView(activity).apply {
-            // Official Google Material Symbols Outlined for folders and every file type.
-            setImageResource(if (entry.isDirectory)
-                com.rexmee.app.R.drawable.ms_folder else QuarkFileTypeIcons.resourceFor(entry.name))
-            setColorFilter(if (entry.isDirectory) colors.accent else colors.secondaryText)
-            scaleType = ImageView.ScaleType.FIT_CENTER
+        val icon = ui.objectIcon(if (entry.isDirectory)
+            com.rexmee.app.R.drawable.ms_folder else QuarkFileTypeIcons.resourceFor(entry.name)).apply {
             contentDescription = if (entry.isDirectory) "文件夹" else "文件类型"
         }
-        row.addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-            rightMargin = dp(12)
-        })
+        row.addView(icon, ui.objectIconParams())
         val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(ui.text(entry.name, 14f, entry.isDirectory).apply {
             maxLines = Int.MAX_VALUE

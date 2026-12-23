@@ -31,6 +31,21 @@ internal object GroupedRowColors {
     private val related = object : LinkedHashMap<Long, Int>(128, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Int>?) = size > 8192
     }
+    private val iconPreferences = object : LinkedHashMap<GroupColorPool.Key, Int>(128, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<GroupColorPool.Key, Int>?) = size > 8192
+    }
+    private val relatedIcons = object : LinkedHashMap<Long, Int>(128, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Int>?) = size > 8192
+    }
+    private fun objectIcon(view: View): ObjectCardIcon? {
+        if (view is ObjectCardIcon) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) {
+            val child = view.getChildAt(i)
+            if (bindings.containsKey(child)) continue
+            objectIcon(child)?.let { return it }
+        }
+        return null
+    }
     fun key(view: View, key: String) { keys[view] = GroupColorPool.hash(key) }
     fun scope(view: View, scope: String) { scopes[view] = GroupColorPool.hash(scope) }
     private fun firstLabel(view: View): String? {
@@ -121,6 +136,26 @@ internal object GroupedRowColors {
                 if (keys.containsKey(view)) related[key.identity] = index
             }
         }
+        // All existing object icons share the same cross-group/page allocation.
+        // This runs AFTER the unmodified card allocator.
+        val iconRows = rows.mapNotNull { (key, view) ->
+            val icon = objectIcon(view) ?: return@mapNotNull null
+            val card = bindings[view]?.index ?: return@mapNotNull null
+            Triple(ObjectIconPool.Item(key, card), view, icon)
+        }
+        val iconPrior = iconRows.filterNot { it.first.key in repeated }.mapNotNull { (item, view, _) ->
+            (iconPreferences[item.key] ?: if (keys.containsKey(view)) relatedIcons[item.key.identity] else null)
+                ?.let { item.key to it }
+        }.toMap()
+        val iconAssignments = ObjectIconPool.assign(iconRows.map { it.first }, iconPrior)
+        iconRows.forEachIndexed { i, (item, view, icon) ->
+            val index = iconAssignments[i]
+            icon.applyIdentity(index)
+            if (item.key !in repeated) {
+                iconPreferences[item.key] = index
+                if (keys.containsKey(view)) relatedIcons[item.key.identity] = index
+            }
+        }
     }
     private fun paint(view: View, row: Row, index: Int) {
         row.index = index; row.enabled = view.isEnabled
@@ -140,5 +175,9 @@ internal object GroupedRowColors {
         val ripple = if (ink == -1) 0x24000000 else 0x24ffffff
         view.background = RippleDrawable(ColorStateList.valueOf(ripple), shape, null)
         view.paintGroupForeground(ink, ink)
+        objectIcon(view)?.let { icon ->
+            if (icon.identityIndex < 0 || !ObjectIconPool.compatibleWithCard(index, icon.identityIndex))
+                icon.applyIdentity(ObjectIconPool.initial(index, row.identity))
+        }
     }
 }

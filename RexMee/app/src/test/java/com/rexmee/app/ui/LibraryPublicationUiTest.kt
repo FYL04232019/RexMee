@@ -511,6 +511,7 @@ class LibraryPublicationUiTest {
         val bytes = java.io.File("../../plugins/drives/Quark.rxp").readBytes()
         val digest = ExtensionPackageInspector.sha256(bytes)
         drive.install(drive.preview(bytes.inputStream(),digest).first,bytes,digest)
+        drive.setAdded("quark",true)
         val extension = MainActivity::class.java.getDeclaredField("extensionPackageStore").apply { isAccessible = true }
             .get(activity) as com.rexmee.app.storage.ExtensionPackageStore
         java.io.File("../../plugins/metadata/MediaOrganizer.rxp").inputStream().use {
@@ -521,18 +522,36 @@ class LibraryPublicationUiTest {
         fun tap(list: List<View>, name: String) {
             assertTrue(name, list.first { it.contentDescription == name && it.isClickable }.performClick())
         }
+        val backdrop = MainActivity::class.java.getDeclaredField("pageBackdrop").apply { isAccessible = true }
+            .get(activity) as PageBackdrop
         val nav = decor.tree().first { it.isClickable && it.contentDescription?.toString()?.startsWith("来源，") == true }
         nav.performClick()
+        assertEquals(PageRoute.SOURCES,backdrop.route)
+        val sourceBackground = backdrop.fill
         val sourceRows = decor.tree().filter { it.contentDescription?.toString()?.endsWith("，来源操作") == true }
         assertEquals(2,sourceRows.size)
         GroupedRowColors.reconcile(decor)
         assertGroupColorSequence(sourceRows,palette)
+        assertObjectIconSequence(sourceRows, palette)
+        val sourceIcons = sourceRows.associate {
+            it.contentDescription.toString().substringBefore("，") to it.tree().filterIsInstance<ObjectCardIcon>().single().identityIndex
+        }
         val sourceColors = sourceRows.associate {
             it.contentDescription.toString().substringBefore("，") to GroupedRowColors.identityIndex(it)
         }
         sourceRows.first().performClick()
         assertTrue(labels().isNotEmpty())
         currentDialog()?.dismiss()
+        decor.tree().first { it.isClickable && it.contentDescription?.toString()?.startsWith("网盘，") == true }.performClick()
+        assertEquals(PageRoute.DRIVES,backdrop.route)
+        assertNotEquals(sourceBackground,backdrop.fill)
+        val driveRows = decor.tree().filter { it.contentDescription?.toString()?.endsWith("，查看网盘详情") == true }
+        assertEquals(1,driveRows.size)
+        GroupedRowColors.reconcile(decor)
+        assertObjectIconSequence(driveRows,palette)
+        val driveIcon = driveRows.single().tree().filterIsInstance<ObjectCardIcon>().single().identityIndex
+        decor.tree().first { it.isClickable && it.contentDescription?.toString()?.startsWith("来源，") == true }.performClick()
+        assertEquals(sourceBackground,backdrop.fill)
         tap(decor.tree(), "打开侧边导航")
         tap(decor.tree(), "设置")
         assertTrue(labels().containsAll(listOf("导航", "主题", "配置")))
@@ -542,11 +561,29 @@ class LibraryPublicationUiTest {
         currentDialog()?.dismiss()
         tap(decor.tree(), "打开侧边导航")
         tap(decor.tree(), "插件管理")
+        assertEquals(PageRoute.PLUGINS,backdrop.route)
+        assertNotEquals(sourceBackground,backdrop.fill)
         val title = decor.tree().filterIsInstance<TextView>().first { it.text.startsWith("全部插件") }
         GroupedRowColors.reconcile(decor)
         val pluginRows = decor.tree().filter { it.contentDescription?.toString()?.endsWith(" · 插件操作") == true }
         assertTrue(pluginRows.size >= 4)
         assertGroupColorSequence(listOf(title.parent as View) + pluginRows,palette)
+        assertObjectIconSequence(pluginRows, palette)
+        val drivePluginRow = pluginRows.single { it.contentDescription.toString().startsWith("夸克网盘 ·") }
+        val drivePluginIcon = drivePluginRow.tree().filterIsInstance<ObjectCardIcon>().single()
+        // Cross-page pairing keeps the same identity unless the new card or neighbors conflict.
+        val at = pluginRows.indexOf(drivePluginRow)
+        val neighboring = listOfNotNull(pluginRows.getOrNull(at-1),pluginRows.getOrNull(at+1))
+            .map { it.tree().filterIsInstance<ObjectCardIcon>().single().identityIndex }
+        if (ObjectIconPool.compatibleWithCard(requireNotNull(GroupedRowColors.identityIndex(drivePluginRow)),driveIcon)
+            && driveIcon !in pluginRows.filter { it !== drivePluginRow }.map { it.tree().filterIsInstance<ObjectCardIcon>().single().identityIndex }
+            && neighboring.all { ObjectIconPool.compatibleNeighbors(driveIcon,it) }) {
+            assertEquals(driveIcon,drivePluginIcon.identityIndex)
+        }
+        pluginRows.filter { it.contentDescription.toString().substringBefore(" ·") in sourceIcons }.forEach {
+            assertEquals(sourceIcons[it.contentDescription.toString().substringBefore(" ·")],
+                it.tree().filterIsInstance<ObjectCardIcon>().single().identityIndex)
+        }
         pluginRows.filter { it.contentDescription.toString().substringBefore(" ·") in sourceColors }.forEach {
             assertEquals(sourceColors[it.contentDescription.toString().substringBefore(" ·")],
                 GroupedRowColors.identityIndex(it))
@@ -1074,10 +1111,35 @@ class LibraryPublicationUiTest {
         } finally { panel.dispose() }
     }
 
+    private fun assertObjectIconSequence(rows: List<View>, palette: RexMeeColors) {
+        val icons = rows.map { row ->
+            val icon = row.tree().filterIsInstance<ObjectCardIcon>().single()
+            val p = icon.layoutParams as android.widget.LinearLayout.LayoutParams
+            fun px(dp: Int) = icon.context.rexDp(dp.toFloat()).toInt()
+            assertEquals(px(48), p.width)
+            assertEquals(px(48), p.height)
+            assertEquals(px(12), p.rightMargin)
+            val fill = icon.background as android.graphics.drawable.GradientDrawable
+            assertEquals(icon.context.rexDp(24f), fill.cornerRadius, .01f)
+            assertEquals(icon.pairing.circle, fill.color!!.defaultColor)
+            assertEquals(px(24), icon.getChildAt(0).layoutParams.width)
+            assertEquals(px(24), icon.getChildAt(0).layoutParams.height)
+            assertFalse(icon.isClickable)
+            val card = requireNotNull(GroupedRowColors.identityIndex(row))
+            assertTrue(ObjectIconPool.compatibleWithCard(card, icon.identityIndex))
+            assertTrue(GroupColorPool.contrast(icon.pairing.circle, icon.pairing.symbol) >= 3.0)
+            assertTrue(GroupColorPool.distance(palette.groupFill(card), icon.pairing.circle) >= GroupColorPool.MIN_DISTANCE)
+            icon.identityIndex
+        }
+        icons.chunked(ObjectIconPool.size).forEach { assertEquals(it.size, it.distinct().size) }
+        icons.zipWithNext().forEach { (a,b) -> assertTrue(ObjectIconPool.compatibleNeighbors(a,b)) }
+    }
+
     @Test fun nativeDrivePaginationUsesOneMulticolorAllocation() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val colors = RexMeeColors.forDark(false)
         val calls = mutableListOf<Pair<String,Int>>()
+        val routes = mutableListOf<PageRoute>()
         val browser = QuarkNativeBrowserPanel(activity, HubWidgets(activity, colors), { true }, colors,
             readFolder = { id, page, _, _ ->
                 synchronized(calls) { calls.add(id to page) }
@@ -1087,21 +1149,32 @@ class LibraryPublicationUiTest {
                 } else emptyList()
                 QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ,rows,if (id == "0") 36 else 0,
                     id == "0" && page == 1)
-            }, searchDrive = reader, resolveSearchPath = { _, _, _ -> null })
+            }, searchDrive = reader, resolveSearchPath = { _, _, _ -> null }, onBrowsePageChanged = { routes.add(it) })
         activity.setContentView(browser.view)
         fun rows() = browser.view.tree().filter { it.contentDescription?.toString()?.startsWith("文件夹 目录 ") == true }
         browser.loadRoot()
         await { rows().size == 18 }
+        assertEquals(PageRoute.DRIVE_ROOT,routes.last())
         GroupedRowColors.reconcile(browser.view)
         assertGroupColorSequence(rows(),colors)
+        assertObjectIconSequence(rows(), colors)
+        val firstIcons = rows().map { it.tree().filterIsInstance<ObjectCardIcon>().single().identityIndex }
         val first = rows().map { GroupedRowColors.identityIndex(it) }
         browser.view.tree().filterIsInstance<android.widget.Button>().single { it.text == "加载更多" }.performClick()
         await { rows().size == 36 }
+        assertEquals(PageRoute.DRIVE_ROOT,routes.last())
         GroupedRowColors.reconcile(browser.view)
         assertGroupColorSequence(rows(),colors)
         assertEquals(first, rows().take(18).map { GroupedRowColors.identityIndex(it) })
+        assertObjectIconSequence(rows(), colors)
+        assertEquals(firstIcons, rows().take(18).map { it.tree().filterIsInstance<ObjectCardIcon>().single().identityIndex })
+
         rows().first().performClick()
         await { synchronized(calls) { calls.contains("fixture-0" to 1) } }
+        assertEquals(PageRoute.DRIVE_FOLDER,routes.last())
+        assertTrue(browser.back())
+        await { rows().size >= 18 }
+        assertEquals(PageRoute.DRIVE_ROOT,routes.last())
         browser.dispose()
         assertTrue(writes.isEmpty())
     }
@@ -1172,12 +1245,18 @@ class LibraryPublicationUiTest {
                 if (enabled) title.rootAction { panel.returnToRoot() } else title.rootAction(null)
             })
         activity.setContentView(panel.view)
+        GroupedRowColors.reconcile(panel.view)
+        assertObjectIconSequence(panel.view.tree().filter {
+            it.contentDescription?.toString()?.endsWith("，进入资源库") == true
+        }, RexMeeColors.forDark(false))
         fun row(name: String) = panel.view.tree().find { it.contentDescription == "文件夹 $name" }
         fun path(value: String) = await { !panel.isRunning() &&
             panel.view.tree().filterIsInstance<TextView>().any { it.text.toString() == value } }
         for ((area, label) in listOf("Library" to "资源库", "Media" to "媒体库")) {
             panel.view.tree().first { it.contentDescription == area + "，进入资源库" }.performClick()
             await { !panel.isRunning() && row("同名") != null }
+            GroupedRowColors.reconcile(panel.view)
+            assertObjectIconSequence(listOf(requireNotNull(row("同名"))), RexMeeColors.forDark(false))
             assertFalse(title.performClick())
             row("同名")!!.performClick()
             path("/$area/同名")

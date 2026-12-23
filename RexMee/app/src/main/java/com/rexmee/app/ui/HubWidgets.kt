@@ -22,6 +22,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             text = value
             textSize = size
             setTextColor(if (secondary) colors.secondaryText else colors.text)
+            if (secondary) PageTextRoles.markSecondary(this)
             if (bold) typeface = Typeface.DEFAULT_BOLD
             setLineSpacing(0f, 1.1f)
         }
@@ -190,6 +191,9 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             setOnClickListener { onClick() }
         }
 
+    fun objectIcon(resource: Int) = ObjectCardIcon(context, resource, colors)
+    fun objectIconParams() = LinearLayout.LayoutParams(px(48), px(48)).apply { rightMargin = px(12) }
+
     /** The whole plugin card opens its actions. */
     fun pluginCard(
         name: String, version: String, enabled: Boolean, iconRes: Int,
@@ -202,14 +206,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             setOnClickListener { onActions() }
         }
         val line = row()
-        val iconBox = FrameLayout(context).apply {
-            background = roundedFill(context, colors.selected, 24f)
-            addView(materialSymbolView(context, iconRes, colors.accent),
-                FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER))
-        }
-        line.addView(iconBox, LinearLayout.LayoutParams(px(48), px(48)).apply {
-            rightMargin = px(12)
-        })
+        line.addView(objectIcon(iconRes), objectIconParams())
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL

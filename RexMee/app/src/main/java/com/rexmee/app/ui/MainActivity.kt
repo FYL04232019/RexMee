@@ -159,6 +159,7 @@ class MainActivity : Activity() {
     private val diagnosticExportRequestCode = 3503
     private var versionTapCount = 0
     private var lastVersionTapAt = 0L
+    private lateinit var pageBackdrop: PageBackdrop
     private lateinit var home: LinearLayout
     private lateinit var browser: LinearLayout
     private lateinit var tabs: RexMeeShadowHost
@@ -692,6 +693,7 @@ class MainActivity : Activity() {
         val maxDrawerPx = minOf(dp(320), (resources.displayMetrics.widthPixels * 0.80f).toInt())
         shell.addView(drawer, FrameLayout.LayoutParams(maxDrawerPx, -1, Gravity.START))
         setContentView(shell)
+        pageBackdrop = PageBackdrop(palette, root, homeScroll, content, loadingOverlay)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             shell.setOnApplyWindowInsetsListener { view, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars())
@@ -904,6 +906,15 @@ class MainActivity : Activity() {
     }
 
     private fun setMainToolbar(id: Int) {
+        val route = when (id) {
+            RexMeeDestinations.SEARCH -> PageRoute.DISCOVER
+            RexMeeDestinations.SOURCES -> PageRoute.SOURCES
+            RexMeeDestinations.DRIVES -> PageRoute.DRIVES
+            RexMeeDestinations.ORGANIZE -> PageRoute.ORGANIZE
+            RexMeeDestinations.AI -> PageRoute.AI
+            else -> return
+        }
+        pageBackdrop.show(route)
         when (id) {
             RexMeeDestinations.SEARCH -> setToolbar("发现")
             RexMeeDestinations.SOURCES -> setToolbar("来源",
@@ -1515,6 +1526,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSourceHome() {
+        pageBackdrop.show(PageRoute.SOURCES)
         val ui = HubWidgets(this, palette)
         val items = sourceHomeItems()
         if (items.isEmpty()) {
@@ -1532,12 +1544,7 @@ class MainActivity : Activity() {
                 setOnClickListener { showSourceActions(item) }
             }
             val row = ui.row()
-            val mark = FrameLayout(this).apply {
-                background = roundedFill(this@MainActivity, palette.selected, 13f)
-                addView(RexMeeTabIcon(this@MainActivity, RexMeeDestinations.SOURCES, palette.accent),
-                    FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER))
-            }
-            row.addView(mark, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(12) })
+            row.addView(ui.objectIcon(com.rexmee.app.R.drawable.ms_language), ui.objectIconParams())
             val body = column()
             body.addView(ui.threadLabel(item.name))
             body.addView(ui.caption(item.domain).apply { setPadding(0, dp(5), 0, 0) })
@@ -1632,6 +1639,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSourcePluginManagement() {
+        pageBackdrop.show(PageRoute.PLUGINS)
         catalogScreenActive = false
         catalogRowRefresh.clear()
         showingSourcePluginManagement = true
@@ -1782,6 +1790,7 @@ class MainActivity : Activity() {
             notice("插件目录验证失败：" + (e.message ?: "可信目录不可用"))
             return
         }
+        pageBackdrop.show(PageRoute.CATALOG)
         showingSourcePluginManagement = true
         catalogScreenActive = true
         activeTab = RexMeeDestinations.SOURCES
@@ -2226,6 +2235,7 @@ class MainActivity : Activity() {
     )
 
     private fun showDriveHome() {
+        pageBackdrop.show(PageRoute.DRIVES)
         val ui = HubWidgets(this, palette)
         val items = driveHomeItems()
 
@@ -2247,12 +2257,7 @@ class MainActivity : Activity() {
                 setOnClickListener { showDriveDetail(item) }
             }
             val row = ui.row()
-            val iconBox = FrameLayout(this).apply {
-                background = roundedFill(this@MainActivity, palette.selected, 13f)
-                addView(RexMeeTabIcon(this@MainActivity, RexMeeDestinations.DRIVES, palette.accent),
-                    FrameLayout.LayoutParams(dp(25), dp(25), android.view.Gravity.CENTER))
-            }
-            row.addView(iconBox, LinearLayout.LayoutParams(dp(52), dp(52)).apply { rightMargin = dp(12) })
+            row.addView(ui.objectIcon(com.rexmee.app.R.drawable.ms_cloud), ui.objectIconParams())
             val body = column()
             body.addView(ui.threadLabel(item.name))
             body.addView(ui.caption(item.domain).apply { setPadding(0, dp(5), 0, 0) })
@@ -2313,6 +2318,7 @@ class MainActivity : Activity() {
 
     /** Native detail shell, never an HTML mirror. File operations require a provider. */
     private fun showDriveDetail(item: DriveHomeItem) {
+        pageBackdrop.show(PageRoute.DRIVE_ROOT)
         activeQuarkVerificationStatus = null
         activeQuarkBrowser?.dispose()
         activeQuarkBrowser = null
@@ -2348,6 +2354,7 @@ class MainActivity : Activity() {
                 },
                 onBusyChanged = loadingSink(),
                 rootTitle = item.name,
+                onBrowsePageChanged = { route -> if (activeDriveDetail == item) pageBackdrop.show(route) },
                 onFolderChanged = { folderTitle, root ->
                     if (activeDriveDetail == item) {
                         updateDriveFolderToolbar(item, folderTitle, root)
@@ -3833,6 +3840,7 @@ class MainActivity : Activity() {
     }
 
     private fun showResourceDetail(item: SiteResultItem) {
+        pageBackdrop.show(PageRoute.RESOURCE_DETAIL)
         siteDetailId = item.hit.id
         floatingSearch.configure(null)
         // Only reading the selected detail is permitted. Cached results avoid
@@ -4068,6 +4076,7 @@ class MainActivity : Activity() {
 
     /** Discover is the main destination. Resource search stays a nested screen. */
     private fun showSearch() {
+        pageBackdrop.show(if (discoveryMode) PageRoute.DISCOVER else PageRoute.RESOURCE_SEARCH)
         if (discoveryMode) {
             activeSearchRefresh = null
             val panel = DiscoveryPanel(this, palette, discoverySettings,
@@ -4236,6 +4245,7 @@ class MainActivity : Activity() {
     private fun showOrganizeHomeToolbar(
         drives: List<OrganizeDrive>, current: OrganizeDrive, select: (OrganizeDrive) -> Unit
     ) {
+        pageBackdrop.show(PageRoute.ORGANIZE)
         if (drives.size < 2) {
             setToolbar("整理")
             return
@@ -4253,6 +4263,7 @@ class MainActivity : Activity() {
     private var selectedOrganizeDrive: String? = null
 
     private fun showOrganize() {
+        pageBackdrop.show(PageRoute.ORGANIZE)
         val drives = organizeDrives()
         val currentDrive = drives.find { it.id == selectedOrganizeDrive } ?: drives.firstOrNull()
         if (currentDrive == null) {
@@ -4316,6 +4327,7 @@ class MainActivity : Activity() {
                 if (activeOrganizeWorkbench != null && activeOrganizeWorkbench === workbench) bindOrganizeRoot(available)
             },
             onPublicationPageChanged = { publishing ->
+                pageBackdrop.show(if (publishing) PageRoute.PUBLICATION else PageRoute.LIBRARY)
                 toolbarTitle.text = if (publishing) "上架至 Media" else areaTitle("Library")
                 if (publishing) homeScroll.scrollTo(0, 0)
             },
@@ -4323,6 +4335,7 @@ class MainActivity : Activity() {
                 if (area == null) {
                     updateHomeToolbar()
                 } else {
+                    pageBackdrop.show(if (area == "Library") PageRoute.LIBRARY else PageRoute.MEDIA)
                     setToolbar(areaTitle(area),
                         back = { workbench.navigateBack() },
                         actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
@@ -4351,6 +4364,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAi() {
+        pageBackdrop.show(PageRoute.AI)
         chatDock.removeAllViews()
         val ui = HubWidgets(this, palette)
         val profile = try { aiSettings.active() } catch (_: Exception) { null }
@@ -4458,6 +4472,7 @@ class MainActivity : Activity() {
             changed = { aiHistory.clear(); aiStatus = "" },
             test = ::testAi, message = ::notice,
             toolbar = { title, detail, tap ->
+                pageBackdrop.show(if (detail) PageRoute.PROVIDER_DETAIL else PageRoute.PROVIDERS)
                 setToolbar(title, back = page::back,
                     actionIcon = when {
                         tap == null -> null

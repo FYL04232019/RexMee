@@ -14,9 +14,15 @@ assert "Google Material Symbols Outlined" in standard and "48×48dp" in standard
 assert "fun pluginCard(" in hub
 card = hub.split("fun pluginCard(", 1)[1].split("fun backAction(", 1)[0]
 for token in ["panel()", "setOnClickListener { onActions() }",
-              "px(48)", "px(24)", 'caption("v" + version)',
-              '"已启用" else "未启用"', "colors.accent", "contentDescription"]:
+              "px(48)", "objectIcon(iconRes)", "objectIconParams()", 'caption("v" + version)',
+              '"已启用" else "未启用"', "contentDescription"]:
     assert token in card, token
+assert 'LinearLayout.LayoutParams(px(48), px(48))' in hub
+assert 'rightMargin = px(12)' in hub
+shared = (code / "RexMeeUi.kt").read_text().split("internal class ObjectCardIcon",1)[1]
+assert 'context.rexDp(24f)' in shared and 'pairing.circle, 24f' in shared
+assert 'materialSymbolView(context, resource' in shared and 'symbol.setColorFilter(pairing.symbol)' in shared
+assert 'ObjectIconPool.pair' in shared
 manager = main.split("private fun showSourcePluginManagement()", 1)[1].split(
     "private fun driveHomeItems()", 1)[0]
 for token in ["showUnifiedPluginOverview(ui)", "showSitePluginManager(ui)",
