@@ -835,9 +835,11 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, 0, dp(5), 0)
         })
-        selectAll.addView(selectionIndicator(this, palette, allCurrentFolder, multiple = true),
-            LinearLayout.LayoutParams(dp(24), dp(24)))
-        toolbarActions.addView(selectAll, LinearLayout.LayoutParams(dp(88), dp(48)))
+        val allIndicator = selectionIndicator(this, palette, allCurrentFolder, multiple = true)
+        selectAll.addView(allIndicator, LinearLayout.LayoutParams(allIndicator.selectionSlotWidth(),
+            allIndicator.selectionSlotHeight()))
+        selectAll.minimumWidth = dp(88)
+        toolbarActions.addView(selectAll, LinearLayout.LayoutParams(-2, allIndicator.selectionSlotHeight()))
 
         // Every button below is wired to its existing guarded workbench action.
         organizeSelectionActionRow.removeAllViews()
@@ -1391,8 +1393,10 @@ class MainActivity : Activity() {
                     colorKey("navigation:$id")
                 }
                 row.addView(ui.text(RexMeeDestinations.title(id), 15f), LinearLayout.LayoutParams(0, -2, 1f))
-                val check = CheckBox(this).apply {
-                    isChecked = id in draft.visible
+                val check = selectionIndicator(this, palette, id in draft.visible, multiple = true).apply {
+                    isClickable = true
+                    isFocusable = true
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                     contentDescription = "显示" + RexMeeDestinations.title(id)
                     background = null
                     setOnClickListener {
@@ -1400,7 +1404,7 @@ class MainActivity : Activity() {
                         catch (error: IllegalArgumentException) { isChecked = true; notice(error.message ?: "不能隐藏") }
                     }
                 }
-                row.addView(check, LinearLayout.LayoutParams(dp(48), dp(48)))
+                row.addView(check, LinearLayout.LayoutParams(check.selectionSlotWidth(), check.selectionSlotHeight()))
                 row.setOnLongClickListener {
                     if (id !in draft.visible) false else {
                         activeDrag = id
@@ -4092,7 +4096,10 @@ class MainActivity : Activity() {
             activeSearchRefresh = null
             val panel = DiscoveryPanel(this, palette, discoverySettings,
                 searchResource = { title -> launchDiscoveryResourceSearch(title) },
-                onBusyChanged = loadingSink(), viewport = homeScroll)
+                onBusyChanged = loadingSink(), viewport = homeScroll,
+                onCategoryChanged = { category, animate, tint ->
+                    pageBackdrop.showDiscovery(category, animate, tint)
+                })
             activeDiscoveryPanel = panel
             panel.attach(content)
             configureDiscoverySearch(panel)

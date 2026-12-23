@@ -23,7 +23,7 @@ assert 'fun row(): LinearLayout = RexMeeActionRow(context)' in hub
 assert 'fun row(): LinearLayout = RexMeeActionRow(context)' in search
 assert 'val tools = RexMeeActionRow(activity)' in auth
 assert 'val footer = flowActions(colors, retry)' in auth
-assert 'row.addView(check, LinearLayout.LayoutParams(dp(48), dp(48)))' in main
+assert 'row.addView(check, LinearLayout.LayoutParams(check.selectionSlotWidth(), check.selectionSlotHeight()))' in main
 assert 'val reorder = column()' in main
 # These are the screenshot-proven sites; each inherits the shared policy.
 assert 'val header = RexMeeShadowHost(this).apply' in main
@@ -37,7 +37,7 @@ assert 'ui.action("‹ 上一级")' not in drive
 assert 'ui.action("刷新")' not in drive
 assert 'val row = ui.row()' in transfer
 assert 'addView(details, LinearLayout.LayoutParams(0, -2, 1f))' in transfer
-assert 'addView(check, LinearLayout.LayoutParams(px(48), px(48)))' in transfer
+assert 'addView(check, LinearLayout.LayoutParams(check.selectionSlotWidth(), check.selectionSlotHeight()))' in transfer
 assert 'python3 tests/check-global-action-spacing.py' in workflow
 # No change to transfer interface, provider host, signing identity or APK type.
 assert 'provider.save(ref, t, parent, entry, target.id, c, agent)' in transfer

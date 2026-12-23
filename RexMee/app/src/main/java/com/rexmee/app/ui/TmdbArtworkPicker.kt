@@ -182,7 +182,7 @@ internal class TmdbArtworkPicker(
             "当前已有" + label + "：不选择即保留；选择后确认同名洗版"
             else "当前缺失" + label + "：不选择即使用默认补全"))
         val clear = radioChoice(activity, RexMeeDialogs.palette(activity), if (existing) "保留已有" else "使用默认", selected == null).apply {
-            setPadding(dp(8), dp(10), dp(8), dp(10))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             isClickable = true
             isFocusable = true
             setTextColor(RexMeeDialogs.palette(activity).accent)

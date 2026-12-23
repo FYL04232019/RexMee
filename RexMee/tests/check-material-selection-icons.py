@@ -25,12 +25,12 @@ for icon,label in [
     assert f'add("{label}", com.rexmee.app.R.drawable.{icon})' in selected, (icon, label)
 for text in [
     'selectionIndicator(activity, colors, checked, multiple = true)',
-    'FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)',
+    'addCenteredSelection(checkedIndicator)',
     'setOnClickListener { toggleSelected(item) }',
 ]:
     assert text in scan,text
 for text in [
-    'selectionIndicator(this, palette, allCurrentFolder, multiple = true)','LinearLayout.LayoutParams(dp(24), dp(24))',
+    'selectionIndicator(this, palette, allCurrentFolder, multiple = true)','LinearLayout.LayoutParams(allIndicator.selectionSlotWidth(),',
     'R.drawable.ms_close','cell.addView(materialSymbolView(this, action.iconRes, palette.accent)',
 ]:
     assert text in main,text
@@ -47,4 +47,16 @@ assert 'if (MediaDirectoryRules.video(item.name))' in wb
 assert "returner.canReturn(item)" not in wb and "Operation.RETURN" in wb
 assert 'picked.any { it.folder || MediaDirectoryRules.video(it.name) }' in wb
 assert 'onCloudMutation = { invalidateAfterCloudAction() }' in wb
+selector=(ui/"RexMeeSelection.kt").read_text()
+assert "native.intrinsicWidth" in selector and "InsetDrawable(native, left, 0, slot - nativeWidth - left, 0)" in selector
+assert "context.rexDp(48f)" in selector and "compoundDrawables[2]?.intrinsicHeight" in selector
+assert "addCenteredSelection(indicator)" in selector
+assert "checkedIndicator.selectionSlotHeight()" in scan
+assert "allIndicator.selectionSlotHeight()" in main
+assert "selectionIndicator(this, palette, id in draft.visible, multiple = true)" in main
+assert "selectionIndicator(activity, colors, selectedHere, multiple = false)" in (ui/"QuarkTransferDialog.kt").read_text()
+top_selection = main.split("val selectAll = LinearLayout",1)[1].split("organizeSelectionActionRow.removeAllViews()",1)[0]
+assert "LinearLayout.LayoutParams(dp(24), dp(24))" not in top_selection
+for source in (scan,selector):
+    assert "FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)" not in source
 print("PASS M6-39: official vector resources map to the existing guarded resource operations")

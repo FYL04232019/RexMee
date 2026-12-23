@@ -15,9 +15,9 @@ assert 'setBackgroundColor(palette.background)' not in dock
 assert 'elevation = 0f' in dock
 assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.SELECTION, 20f)' in dock
 circle=scan.split('val circleControl = FrameLayout(activity).apply {',1)[1].split('row.addView(circleControl,',1)[0]
-assert 'FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)' in circle
-assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))' in scan
-assert 'LinearLayout.LayoutParams(dp(24), dp(24)))' in main
+assert 'addCenteredSelection(checkedIndicator)' in circle
+assert 'row.addView(circleControl, LinearLayout.LayoutParams(checkedIndicator.selectionSlotWidth(),' in scan
+assert 'LinearLayout.LayoutParams(allIndicator.selectionSlotWidth(),' in main
 assert 'selectionIndicator(activity, colors, checked, multiple = true)' in scan
 actions=wb.split('fun selectedActions(): List<SelectionAction> {',1)[1].split('return choices',1)[0]
 for old in ['add("资源信息"', 'add("查看详情"', 'add("自动整理"', 'add("自动整理所选"']:

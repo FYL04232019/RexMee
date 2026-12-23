@@ -29,7 +29,9 @@ internal class DiscoveryPanel(private val activity: Activity,
     private val colors: RexMeeColors, private val store: DiscoverySettingsStore,
     private val searchResource: (String) -> Unit,
     private val onBusyChanged: (Boolean) -> Unit = {},
-    private val viewport: ScrollView
+    private val viewport: ScrollView,
+    private val onCategoryChanged: (DiscoveryCategory, Boolean, (Int) -> Unit) -> Unit =
+        { category, _, apply -> apply(DiscoveryPalette.accent(category, colors.darkTheme)) }
 ) {
     private val ui = SearchWidgets(activity, colors)
     private val images = Executors.newFixedThreadPool(4)
@@ -140,7 +142,7 @@ internal class DiscoveryPanel(private val activity: Activity,
             })
             chip to indicator
         }
-        fun updateSelectedCategory() {
+        fun updateSelectedCategory(animate: Boolean = false) {
             chips.forEachIndexed { index, (chip, indicator) ->
                 val selected = DiscoveryCategory.entries[index] == category
                 chip.isSelected = selected
@@ -149,6 +151,22 @@ internal class DiscoveryPanel(private val activity: Activity,
                 chip.paint.isFakeBoldText = selected
                 chip.invalidate()
                 indicator.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+                if (!selected) {
+                    val base = colors.groupFill(slots[index])
+                    chip.background = badgeSurface(base, 7, 15)
+                    chip.setTextColor(colors.groupInk(base))
+                }
+            }
+            val selectedCategory = category
+            onCategoryChanged(selectedCategory, animate) { accent ->
+                if (!disposed && category == selectedCategory) {
+                    val (chip, indicator) = chips[selectedCategory.ordinal]
+                    chip.background = badgeSurface(accent, 7, 15)
+                    chip.setTextColor(colors.groupInk(accent))
+                    // Small bar uses the same colour identity, not an unrelated
+                    // generic accent. The original size and shape stay intact.
+                    indicator.background = roundedFill(activity, accent, 2f)
+                }
             }
         }
         chips.forEachIndexed { index, (chip, _) ->
@@ -158,7 +176,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                     category = item
                     val wasSearching = titleQuery != null
                     titleQuery = null
-                    updateSelectedCategory()
+                    updateSelectedCategory(animate = true)
                     resetResults()
                     if (wasSearching && !store.configured()) setup() else fetch()
                 }

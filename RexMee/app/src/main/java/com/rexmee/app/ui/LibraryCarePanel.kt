@@ -93,7 +93,7 @@ internal class LibraryCarePanel(
         val options = LibraryCareState.entries.associateWith { state ->
             radioChoice(activity, colors, state.label, choice == state).also {
                 it.gravity = Gravity.CENTER_VERTICAL
-                it.setPadding(dp(16), dp(8), dp(16), dp(8))
+                it.setPadding(dp(12), dp(8), dp(12), dp(8))
                 it.colorKey("library-care:" + state.name)
                 strip.addView(it, ui.groupRow(it, state.ordinal, LibraryCareState.entries.size, role = GroupRole.CHOICE))
             }

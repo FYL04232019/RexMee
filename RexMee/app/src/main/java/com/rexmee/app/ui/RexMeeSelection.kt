@@ -2,6 +2,7 @@ package com.rexmee.app.ui
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.CheckBox
@@ -13,7 +14,14 @@ import android.widget.RadioButton
 /** Keep the native stateful control drawable at the physical trailing edge
  * without forcing RTL (which is ignored when the application disables RTL). */
 internal fun <T : CompoundButton> T.trailingChoice(colors: RexMeeColors): T = apply {
-    val indicator = requireNotNull(buttonDrawable).mutate()
+    val native = requireNotNull(buttonDrawable).mutate()
+    // The platform drawable includes its own transparent inset. Retain its
+    // intrinsic size and native state list; center it in a common slot rather
+    // than setting a 24dp child View which clips the native drawing.
+    val nativeWidth = native.intrinsicWidth.coerceAtLeast(1)
+    val slot = maxOf(context.rexDp(48f).toInt(), nativeWidth)
+    val left = (slot - nativeWidth) / 2
+    val indicator = InsetDrawable(native, left, 0, slot - nativeWidth - left, 0)
     setButtonDrawable(null as android.graphics.drawable.Drawable?)
     setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null)
     compoundDrawablePadding = context.rexDp(8f).toInt()
@@ -49,27 +57,34 @@ internal fun radioChoice(context: Context, colors: RexMeeColors, label: String,
  * Visual indicator itself is not a second action; the caller owns semantics. */
 internal fun selectionIndicator(context: Context, colors: RexMeeColors,
                                 checked: Boolean, multiple: Boolean): CompoundButton =
-    (if (multiple) CheckBox(context) else RadioButton(context)).apply {
+    (if (multiple) CheckBox(context) else RadioButton(context)).trailingChoice(colors).apply {
         isChecked = checked
         isClickable = false
         isFocusable = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        minimumWidth = 0
-        minimumHeight = 0
         setPadding(0, 0, 0, 0)
-        background = null
-        buttonTintList = ColorStateList.valueOf(colors.text)
+        compoundDrawablePadding = 0
+        minimumWidth = selectionSlotWidth()
+        minimumHeight = selectionSlotHeight()
     }
+
+internal fun CompoundButton.selectionSlotWidth(): Int =
+    maxOf(context.rexDp(48f).toInt(), compoundDrawables[2]?.intrinsicWidth ?: 0)
+
+internal fun CompoundButton.selectionSlotHeight(): Int =
+    maxOf(context.rexDp(48f).toInt(), compoundDrawables[2]?.intrinsicHeight ?: 0)
+
+internal fun FrameLayout.addCenteredSelection(indicator: CompoundButton) {
+    addView(indicator, FrameLayout.LayoutParams(indicator.selectionSlotWidth(),
+        indicator.selectionSlotHeight(), Gravity.CENTER))
+}
 
 internal fun LinearLayout.addSelectionIndicator(colors: RexMeeColors, checked: Boolean,
                                                 multiple: Boolean = false): CompoundButton {
     val indicator = selectionIndicator(context, colors, checked, multiple)
-    val hitSize = context.rexDp(48f).toInt()
-    val indicatorSize = context.rexDp(24f).toInt()
-    val holder = FrameLayout(context).apply {
-        addView(indicator, FrameLayout.LayoutParams(indicatorSize, indicatorSize, Gravity.CENTER))
-    }
-    addView(holder, LinearLayout.LayoutParams(hitSize, hitSize))
+    val holder = FrameLayout(context).apply { addCenteredSelection(indicator) }
+    addView(holder, LinearLayout.LayoutParams(indicator.selectionSlotWidth(),
+        indicator.selectionSlotHeight()))
     accessibilityDelegate = object : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
