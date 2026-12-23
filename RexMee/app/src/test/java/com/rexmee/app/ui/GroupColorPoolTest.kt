@@ -65,7 +65,7 @@ class GroupColorPoolTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w320dp-h568dp-night")
+@Config(sdk = [34], application = android.app.Application::class, qualifiers = "w320dp-h568dp-night")
 class GroupedColorViewTest {
     @Test fun crossGroupAppendRefreshFoldAndClicksKeepRealRows() {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()

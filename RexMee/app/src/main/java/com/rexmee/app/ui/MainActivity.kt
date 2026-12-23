@@ -4023,7 +4023,7 @@ class MainActivity : Activity() {
         val siteChoices = sitePluginStore.registry().enabled()
             .filter { SitePluginCapability.SEARCH_NAVIGATION in it.capabilities }
         val source = siteChoices.find { it.id == sourceId }
-        val tmdb = RexMeeFloatingSearch.Choice("TMDB", selected = source == null, key = "plugin:extension:tmdb") { query ->
+        val tmdb = RexMeeFloatingSearch.Choice("TMDB", selected = source == null, key = "plugin:extension:" + com.rexmee.app.core.extensions.MetadataPluginPolicy.PLUGIN_ID) { query ->
             configureDiscoverySearch(panel, keyword = query, keepExpanded = true)
         }
         val alternatives = siteChoices.map { site ->

@@ -97,12 +97,14 @@ internal object GroupColorPool {
                 val key = keys[i]
                 val preferred = preferred(key.identity)
                 val prior = previous[key]
+                val nextPrior = keys.getOrNull(i+1)?.let { previous[it] }
                 val before = if (i == 0) -1 else result[i-1]
                 val candidates = (0 until size).filter { c ->
                     !used[c] && (before < 0 || compatible(before, c))
                 }.sortedWith(compareBy<Int>(
                     { if (start > 0 && i-last[it] < size/2) 1 else 0 },
                     { if (it == prior) 0 else 1 },
+                    { if (nextPrior == null || compatible(it, nextPrior)) 0 else 1 },
                     { if (it in reserved && it != prior) 1 else 0 },
                     { if (start > 0) last[it] else 0 },
                     { if (it == preferred) 0 else 1 },

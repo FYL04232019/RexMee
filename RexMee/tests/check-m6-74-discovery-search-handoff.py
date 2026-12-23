@@ -23,7 +23,7 @@ discover = screen.split("if (discoveryMode) {", 1)[1].split("siteDetailId = null
 assert "configureDiscoverySearch(panel)" in discover
 picker = main.split("private fun configureDiscoverySearch(", 1)[1].split(
     "/** Discover is the main destination", 1)[0]
-assert 'Choice("TMDB", selected = source == null, key = "plugin:extension:tmdb")' in picker
+assert 'Choice("TMDB", selected = source == null, key = "plugin:extension:" + com.rexmee.app.core.extensions.MetadataPluginPolicy.PLUGIN_ID)' in picker
 assert "choices = listOf(tmdb) + alternatives" in picker
 assert "panel.searchTitles(query)" in picker and "launchDiscoveryResourceSearch(query)" in picker
 assert "onCollapse = source?.let" in picker and "active?.onCollapse?.invoke()" in floating
