@@ -1,7 +1,7 @@
 # RexMee — App 内图标系统规范
 
 - **文档 ID**：UI-ICON-01
-- **版本**：v1.4（与《RexMee UI 设计规范》v2.7 对齐）
+- **版本**：v1.5（与《RexMee UI 设计规范》v2.8 对齐）
 - **建立日期**：2026-11-11
 - **适用范围**：RexMee Android App 内所有导航、操作、状态、文件类型和插件管理图标
 - **规范地位**：图标的统一设计与验收依据；纳入 `main` 后对新增/修改界面生效
@@ -87,8 +87,9 @@
 | 添加、关闭、后退、前进 | `ms_add`、`ms_close`、`ms_arrow_back`、`ms_arrow_forward` |
 | 刷新 / 打开外部浏览器 | `ms_refresh` / `ms_open_in_new` |
 | 更多层级 / 详情 / 过滤 | `ms_chevron_right` / `ms_info` / `ms_filter_list` |
+| 展开 / 收起 | 复用 `ms_chevron_right`，收起状态向下（+90°），展开状态向上（-90°）；24dp，视觉右端边距 12dp，整行点击，保留实际状态和无障碍语义；不用文字替代开合图标 |
 | 正确 / 错误（状态反馈） | `ms_check_circle`、`ms_error_outline`、`ms_check_circle_filled` |
-| 列表单选 / 复选 | 24dp 视觉基准、≥48dp 触达，按 UI-DESIGN §2 统一右端圆形 / 方形；原生控件按实际 drawable 尺寸测量并完整居中绘制，不裁切、不改变真实状态 |
+| 列表单选 / 复选 | 24dp 视觉基准、≥48dp 触达，按 UI-DESIGN §2 统一右端圆形 / 方形；原生控件按实际 drawable 尺寸与图形留白测量并完整绘制，卡片 12dp 可见右边距不重复叠加透明 inset，不裁切、不改变真实状态 |
 | 文件夹 / 视频 / 图片 / 压缩包 / 文档 | `ms_folder`、`ms_video_file`、`ms_image`、`ms_folder_zip`、`ms_description` |
 | 音频 / 表格 / 代码 / 安装包 / 可执行文件 | `ms_graphic_eq`、`ms_table_chart`、`ms_code`、`ms_apk_document`、`ms_terminal` |
 | 其他已批准的文件/操作图标 | 以 `res/drawable/ms_*.xml` 中实际存在、带官方来源说明的资源为准 |
