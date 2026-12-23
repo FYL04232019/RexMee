@@ -1790,11 +1790,11 @@ class MainActivity : Activity() {
     internal fun showCatalogSummary(updates: Int, reviews: Int) {
         if (reviews > 0) {
             val prefix = if (updates > 0) "可更新 $updates 项 · " else ""
-            RexMeeAlertBuilder(this, FlowTone.WARNING).setTitle("${prefix}身份待核对 $reviews 项").show()
+            RexMeeDialogs.updateStatus(this, "${prefix}身份待核对 $reviews 项", FlowTone.WARNING).show()
         } else if (updates > 0) {
-            RexMeeDialogs.showStatus(this, "可更新 $updates 项", FlowTone.ACTIVE)
+            RexMeeDialogs.updateStatus(this, "可更新 $updates 项", FlowTone.ACTIVE).show()
         } else {
-            RexMeeDialogs.showStatus(this, "已是最新", FlowTone.DONE)
+            RexMeeDialogs.updateStatus(this, "已是最新版", FlowTone.DONE).show()
         }
     }
 

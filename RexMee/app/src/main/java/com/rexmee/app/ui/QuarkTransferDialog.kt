@@ -425,7 +425,7 @@ internal class QuarkTransferDialog(
             }
             check.setOnClickListener { toggleSelection() }
             val details = ui.row().apply {
-                minimumHeight = px(56)
+                minimumHeight = px(48)
                 isFocusable = true
                 contentDescription = if (entry.directory) "进入 " + entry.name else entry.name
                 setOnClickListener {

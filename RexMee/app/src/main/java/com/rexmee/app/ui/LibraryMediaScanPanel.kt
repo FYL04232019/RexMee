@@ -626,7 +626,7 @@ internal class LibraryMediaScanPanel(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             applyCardGeometry()
-            minimumHeight = dp(60)
+            minimumHeight = dp(48)
             isFocusable = true
             contentDescription = (if (item.folder) "文件夹 " else "文件 ") + item.name
         }

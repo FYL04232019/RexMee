@@ -18,8 +18,11 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
 
-private data class ChoiceInk(val width: Int, val height: Int, val right: Int, val visibleHeight: Int)
+private data class ChoiceInk(val width: Int, val height: Int, val right: Int, val top: Int, val bottom: Int) {
+    val visibleHeight get() = bottom - top
+}
 private val choiceInks = WeakHashMap<CompoundButton, ChoiceInk>()
+private val selectionOnly = WeakHashMap<CompoundButton, Boolean>()
 
 /** Measure the union of the native checked/unchecked outline at its
  * intrinsic size, not a hard-coded icon or theme-dependent inner padding. */
@@ -56,12 +59,23 @@ private fun nativeChoiceInk(native: Drawable): ChoiceInk {
     }
     // Legacy framework test graphics can return transparent pixels. Never
     // discard drawable bounds in that case; keep the entire native input.
-    return ChoiceInk(w,h,if (right > 0) right else w, if (bottom > top) bottom-top else h)
+    return ChoiceInk(w,h,if (right > 0) right else w, if (bottom > top) top else 0, if (bottom > top) bottom else h)
 }
 
-internal fun CompoundButton.choiceVerticalInset(target: Int): Int {
+/** The indicator may be the direct child or a holder (the click target).
+ * Only indicator-only controls are recognized; labelled native choices are full rows. */
+internal fun View.embeddedChoice(): CompoundButton? {
+    val control = when (this) {
+        is CompoundButton -> this
+        is FrameLayout -> if (childCount == 1) getChildAt(0) as? CompoundButton else null
+        else -> null
+    }
+    return control?.takeIf { selectionOnly.containsKey(it) }
+}
+
+internal fun CompoundButton.choiceVerticalInset(target: Int, slotHeight: Int): Int {
     val glyph = choiceInks[this] ?: return target
-    return (target - (glyph.height - glyph.visibleHeight) / 2).coerceAtLeast(0)
+    return (target - (slotHeight - glyph.visibleHeight).coerceAtLeast(0) / 2).coerceAtLeast(0)
 }
 
 /** Keep the native stateful control drawable at the physical trailing edge
@@ -79,7 +93,11 @@ internal fun <T : CompoundButton> T.trailingChoice(colors: RexMeeColors): T = ap
     // Keep a 1px safety margin for antialiasing and state changes.
     val right = 1 - (glyph.width - glyph.right)
     val left = slot - glyph.width - right
-    val indicator = InsetDrawable(native, left, 0, right, 0)
+    // Remove only verified transparent vertical inset, keeping native bounds
+    // and one physical pixel of safety on both edges. Never scale the glyph.
+    val top = 1 - glyph.top
+    val bottom = 1 - (glyph.height - glyph.bottom)
+    val indicator = InsetDrawable(native, left, top, right, bottom)
     setButtonDrawable(null as android.graphics.drawable.Drawable?)
     setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null)
     compoundDrawablePadding = CardGeometry.px(context, CardGeometry.COMPONENT_DP)
@@ -116,6 +134,7 @@ internal fun selectionIndicator(context: Context, colors: RexMeeColors,
                                 checked: Boolean, multiple: Boolean): CompoundButton =
     (if (multiple) CheckBox(context) else RadioButton(context)).trailingChoice(colors).apply {
         isChecked = checked
+        selectionOnly[this] = true
         isClickable = false
         isFocusable = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -139,9 +158,15 @@ internal fun FrameLayout.addCenteredSelection(indicator: CompoundButton) {
 internal fun LinearLayout.addSelectionIndicator(colors: RexMeeColors, checked: Boolean,
                                                 multiple: Boolean = false): CompoundButton {
     val indicator = selectionIndicator(context, colors, checked, multiple)
-    val holder = FrameLayout(context).apply { addCenteredSelection(indicator) }
-    addView(holder, LinearLayout.LayoutParams(indicator.selectionSlotWidth(),
-        indicator.selectionSlotHeight()))
+    // The caller owns the entire row click, so this is a visual slot only.
+    // Its measured height is the full native draw area after removing known
+    // transparent inset; the surrounding card supplies the visual margins.
+    val visualHeight = requireNotNull(indicator.compoundDrawables[2]).intrinsicHeight.coerceAtLeast(1)
+    indicator.minimumHeight = visualHeight
+    val holder = FrameLayout(context).apply {
+        addView(indicator, FrameLayout.LayoutParams(indicator.selectionSlotWidth(), visualHeight, Gravity.CENTER))
+    }
+    addView(holder, LinearLayout.LayoutParams(indicator.selectionSlotWidth(), visualHeight))
     accessibilityDelegate = object : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)

@@ -54,7 +54,8 @@ assert action_rows.count("addSelectionIndicator(") == 1
 assert "if (selectedIndex != null)" in action_rows
 assert "row.addSelectionIndicator(colors, selectedIndex == i)" in action_rows
 assert "gravity = Gravity.START or Gravity.CENTER_VERTICAL" in sheet
-assert "minimumHeight = dp(activity, 52)" in sheet
+assert "minimumHeight = dp(activity, 48)" in sheet
+assert "minimumHeight = dp(activity, 52)" not in sheet and "minimumHeight = dp(activity, 66)" not in sheet
 assert 'onSelected(i)' in sheet
 assert 'R.drawable.ms_close' not in sheet
 assert "AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS" in sheet

@@ -109,6 +109,33 @@ class ChoiceRenderingTest {
                 assertTrue("physical card edge to native ink must be 12dp", kotlin.math.abs(actualCardRight-(12*density).roundToIntForChoice()) <= (3*density).toInt().coerceAtLeast(1))
                 root.removeView(row)
 
+                // Passive indicator inside the actual shared group row: no
+                // independent 48dp height stacked beneath card padding.
+                val passiveRow = LinearLayout(host).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    isClickable = true
+                    addView(android.widget.TextView(host).apply { text = "项目"; textSize = 15f },
+                        LinearLayout.LayoutParams(0,-2,1f))
+                }
+                val passive = passiveRow.addSelectionIndicator(colors, checked, multiple)
+                passive.isEnabled = enabled
+                passive.tintChoice(tint)
+                root.addView(passiveRow, HubWidgets(host, colors).groupRow(passiveRow,0,1,checked,GroupRole.CHOICE))
+                root.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+                root.layout(0,0,width,root.measuredHeight)
+                passive.jumpDrawablesToCurrentState()
+                val passiveInk = ink(bitmap(passive))
+                assertEquals(expected.bounds.width(),passiveInk.bounds.width())
+                assertEquals(expected.bounds.height(),passiveInk.bounds.height())
+                assertTrue(kotlin.math.abs(expected.pixels-passiveInk.pixels) <= maxOf(4,expected.pixels/12))
+                assertTrue(passiveRow.height >= (48*density).toInt())
+                assertTrue("large-font row grows only for actual content",
+                    passiveRow.height <= maxOf(passiveRow.getChildAt(0).measuredHeight+(24*density).toInt(),
+                        (48*density).toInt())+(4*density).toInt())
+                root.removeView(passiveRow)
+
                 // Labelled native selection controls use the same end slot.
                 val labelled: CompoundButton = if (multiple) CheckBox(host).trailingChoice(colors)
                     else radioChoice(host,colors,"项目",checked)
@@ -128,5 +155,74 @@ class ChoiceRenderingTest {
             }
         }
     }
+    @Test fun compactRowsUseContentAndKeepIndependentTarget() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        host.setTheme(com.rexmee.app.R.style.RexMeeThemeLight)
+        val ui = HubWidgets(host, RexMeeColors.forDark(false))
+        val colors = ui.rowPalette()
+        val root = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
+        host.setContentView(root)
+        for (multiple in listOf(false,true)) for (independent in listOf(false,true)) {
+            val row = LinearLayout(host).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isClickable = true
+                addView(ui.text("选项",15f), LinearLayout.LayoutParams(0,-2,1f))
+            }
+            val indicator = if (independent) selectionIndicator(host,colors,true,multiple).apply {
+                isClickable = true
+                row.addView(this, LinearLayout.LayoutParams(selectionSlotWidth(),selectionSlotHeight()))
+            } else row.addSelectionIndicator(colors,true,multiple)
+            root.addView(row,ui.groupRow(row,0,1,role=GroupRole.CHOICE))
+            root.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+            root.layout(0,0,320,root.measuredHeight)
+            assertTrue("normal single-line row must not be 72dp: ${row.height}", row.height in 48..54)
+            if (independent) assertTrue(indicator.height >= 48 && indicator.width >= 48)
+            assertTrue(indicator.isChecked)
+            // Multiline labels are not constrained by a fixed row height.
+            (row.getChildAt(0) as android.widget.TextView).text = "第一行\n第二行\n第三行"
+            root.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+            root.layout(0,0,320,root.measuredHeight)
+            assertTrue(row.height >= row.getChildAt(0).height + 24)
+            root.removeView(row)
+        }
+        val labelled = radioChoice(host,colors,"浅色",true)
+        root.addView(labelled,ui.groupRow(labelled,0,1,true,GroupRole.CHOICE))
+        root.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+        root.layout(0,0,320,root.measuredHeight)
+        assertTrue("labelled single-line row must be content-driven: ${labelled.height}", labelled.height in 48..54)
+    }
+
+    @Test fun exteriorThemeOptionsUseCompactSharedRowsAndKeepSelection() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        host.setTheme(com.rexmee.app.R.style.RexMeeThemeLight)
+        var picked = -1
+        val dialog = requireNotNull(RexMeeDialogs.options(host,"外观主题",
+            arrayOf("跟随系统","浅色","深色"),0) { picked=it })
+        fun views(view: View): Sequence<View> = sequence {
+            yield(view)
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount)
+                yieldAll(views(view.getChildAt(i)))
+        }
+        val decor = dialog.window!!.decorView
+        val rows = listOf("跟随系统","浅色","深色").map { title ->
+            views(decor).filterIsInstance<android.widget.TextView>()
+                .single { it.text.toString() == title }.parent as LinearLayout
+        }
+        for ((index,row) in rows.withIndex()) {
+            row.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+            row.layout(0,0,320,row.measuredHeight)
+            assertTrue("theme row ${row.height}dp",row.height in 48..54)
+            val radio = views(row).filterIsInstance<RadioButton>().single()
+            assertEquals(index == 0,radio.isChecked)
+        }
+        rows[1].performClick()
+        assertEquals(1,picked)
+        assertFalse(dialog.isShowing)
+    }
+
     private fun Float.roundToIntForChoice() = kotlin.math.round(this).toInt()
 }
