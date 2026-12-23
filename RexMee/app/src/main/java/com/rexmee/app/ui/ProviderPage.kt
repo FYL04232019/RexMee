@@ -100,48 +100,73 @@ internal class ProviderPage(
 
     private fun form(old: AiProfile?, current: String?): View {
         val box = column().apply { colorScope("provider:" + (old?.id ?: preset.orEmpty())) }
-        fun line(label: String, value: View, position: Int) = LinearLayout(host).apply {
+        val connection = column()
+        val fields = mutableMapOf<Int, View>()
+        val protocolOptions = mutableListOf<RadioButton>()
+        var protocolExpanded = false
+        val protocols = listOf("OpenAI Chat Completions", "Anthropic Messages")
+        var index = if (old?.protocol == AiApiProtocol.ANTHROPIC_MESSAGES || preset == "Anthropic") 1 else 0
+        val protocol = ui.text(protocols[index], 15f)
+        val toggle = ui.text("展开", 13f)
+        val protocolHeader = LinearLayout(host).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(12), 0, px(12), 0)
-            addView(ui.text(label), LinearLayout.LayoutParams(px(80), -2))
-            addView(value, LinearLayout.LayoutParams(0, -2, 1f))
-            val rowIndex = if (position == 0) 0 else position - 2
-            val count = if (position == 0) 1 else 2
-            box.addView(this, ui.groupRow(this, rowIndex, count, role = GroupRole.PARAMETER).apply {
-                if (position == 2) topMargin = px(12)
-            })
+            setPadding(px(12), px(8), px(12), px(8))
+            isClickable = true
+            isFocusable = true
+            colorKey("provider-protocol")
+            val labels = column().apply {
+                addView(ui.text("协议", 15f, true))
+                addView(protocol)
+            }
+            addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(toggle)
+        }
+        fun drawConnection() {
+            connection.removeAllViews()
+            val views = mutableListOf<View>(fields.getValue(0), protocolHeader)
+            if (protocolExpanded) views.addAll(protocolOptions)
+            views.add(fields.getValue(2))
+            views.add(fields.getValue(3))
+            views.forEachIndexed { i, row ->
+                val chosen = row is RadioButton && protocolOptions.indexOf(row) == index
+                connection.addView(row, ui.groupRow(row, i, views.size, chosen,
+                    if (row is RadioButton) GroupRole.CHOICE else GroupRole.PARAMETER))
+            }
+            protocolHeader.contentDescription = "协议"
+            if (android.os.Build.VERSION.SDK_INT >= 30) protocolHeader.stateDescription = protocols[index] + if (protocolExpanded) "，已展开" else "，已收起"
+            toggle.text = if (protocolExpanded) "收起" else "展开"
         }
         fun field(label: String, value: String, position: Int) = ui.input(label).apply {
             setText(value)
             contentDescription = label
+            background = null
             setPadding(px(8), px(6), px(8), px(6))
-            line(label, this, position)
+            val field = this
+            fields[position] = LinearLayout(host).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(px(12), 0, px(12), 0)
+                colorKey("connection:" + label)
+                addView(ui.text(label), LinearLayout.LayoutParams(px(80), -2))
+                addView(field, LinearLayout.LayoutParams(0, -2, 1f))
+            }
         }
         box.addView(ui.subheading("连接").apply { setPadding(0, px(8), 0, px(12)) })
         val name = field("名称", old?.name ?: preset?.takeUnless { it == "自定义" }.orEmpty(), 0)
-        val protocols = listOf("OpenAI Chat Completions", "Anthropic Messages")
-        var index = if (old?.protocol == AiApiProtocol.ANTHROPIC_MESSAGES || preset == "Anthropic") 1 else 0
-        val menu = column().apply { visibility = View.GONE }
-        val protocol = ui.text(protocols[index], 15f)
-        val protocolFold = ui.collapsible("协议", menu, role = GroupRole.CHOICE,
-            summary = protocol, accessibilityLabel = "协议")
-        ui.addSection(box, protocolFold)
         protocols.forEachIndexed { i, value ->
-            val option = ui.text(value).apply {
-                setPadding(px(16), 0, px(12), 0)
-                minimumHeight = px(44)
-                gravity = Gravity.CENTER_VERTICAL
+            protocolOptions.add(radioChoice(host, colors, value, i == index).apply {
+                colorKey("protocol:" + value)
                 setOnClickListener {
                     index = i
                     protocol.text = value
-                    for (j in protocols.indices) {
-                        val other = menu.getChildAt(j)
-                        other.layoutParams = ui.groupRow(other, j, protocols.size, j == index, GroupRole.CHOICE)
-                    }
-                    protocolFold.getChildAt(0).performClick()
+                    protocolExpanded = false
+                    drawConnection()
                 }
-            }
-            menu.addView(option, ui.groupRow(option, i, protocols.size, i == index, GroupRole.CHOICE))
+            })
+        }
+        protocolHeader.setOnClickListener {
+            protocolExpanded = !protocolExpanded
+            drawConnection()
         }
         val address = field("接口地址", old?.baseUrl ?: when (preset) {
             "DeepSeek" -> "https://api.deepseek.com"
@@ -155,6 +180,8 @@ internal class ProviderPage(
             isSaveEnabled = false
             if (old != null && store.hasKey(old)) hint = "已加密保存，留空不变"
         }
+        drawConnection()
+        box.addView(connection, LinearLayout.LayoutParams(-1, -2))
         address.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -184,8 +211,6 @@ internal class ProviderPage(
         box.addView(flowActions(colors, save, cancel),
             LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = px(12)
-                leftMargin = -px(16)
-                rightMargin = -px(16)
             })
         return box
     }
@@ -252,7 +277,7 @@ internal class ModelRows(
         names.forEachIndexed { i, name ->
             val chosen = active?.model == name
             val missing = remote != null && name !in available
-            val row = ui.text(if (missing) "$name · 列表中不可用" else name).apply {
+            val row = radioChoice(host, colors, if (missing) "$name · 列表中不可用" else name, chosen).apply {
                 contentDescription = name
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(px(12), px(6), px(12), px(6))

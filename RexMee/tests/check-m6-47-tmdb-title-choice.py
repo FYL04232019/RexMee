@@ -56,8 +56,8 @@ for item in [
 ]:
     assert item in rows,item
 assert "setPaintFlags" not in rows
-assert 'R.drawable.ms_radio_button_unchecked' in sheet
-assert 'R.drawable.ms_check_circle_filled' in sheet
+assert 'row.addSelectionIndicator(colors, choice.key == selectedKey)' in sheet
+assert 'row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))' in sheet
 assert 'fun titleOptions(activity: Activity, choices: List<MovieTitleChoice>' in sheet
 assert "onSelected(choice)" in sheet
 for item in [

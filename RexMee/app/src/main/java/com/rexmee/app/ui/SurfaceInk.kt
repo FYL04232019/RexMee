@@ -148,8 +148,7 @@ internal object SurfaceInk {
                     v.setTextColor(target)
                 }
                 if (v is EditText && range.contrast(v.currentHintTextColor)<4.5) v.setHintTextColor(field.ink)
-                if (v is CompoundButton && v.buttonTintList?.defaultColor != field.ink)
-                    v.buttonTintList = ColorStateList.valueOf(field.ink)
+                if (v is CompoundButton) v.tintChoice(field.ink)
             }
             if (field != null && v is ProgressBar && v.isIndeterminate) {
                 val tint = symbol(215f,field)

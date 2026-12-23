@@ -46,9 +46,9 @@ for literal in [
     "addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))",
     "setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)",
     "addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND or",
-    "R.drawable.ms_check_circle_filled",
-    "materialSymbolView(activity",
-    "colors.accent",
+    "row.addSelectionIndicator(colors, selectedIndex == i)",
+    "row.addSelectionIndicator(colors, choice.key == selectedKey)",
+    "selectedIndex != null",
 ]:
     assert literal in helper,literal
 

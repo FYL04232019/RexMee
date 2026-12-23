@@ -50,9 +50,9 @@ text_actions=sheets.split("fun actions(",1)[1].split("fun options(",1)[0]
 assert "selectedIndex = null" in text_actions
 assert "iconFor(" not in sheets
 action_rows = sheet.split("val rows = LinearLayout(activity)", 1)[1].split("showBottomMenu(activity, dialog, colors, title, rows)", 1)[0]
-assert action_rows.count("materialSymbolView(") == 1
-assert "if (selectedIndex == i)" in action_rows
-assert "R.drawable.ms_check_circle_filled" in action_rows
+assert action_rows.count("addSelectionIndicator(") == 1
+assert "if (selectedIndex != null)" in action_rows
+assert "row.addSelectionIndicator(colors, selectedIndex == i)" in action_rows
 assert "gravity = Gravity.START or Gravity.CENTER_VERTICAL" in sheet
 assert "minimumHeight = dp(activity, 52)" in sheet
 assert 'onSelected(i)' in sheet

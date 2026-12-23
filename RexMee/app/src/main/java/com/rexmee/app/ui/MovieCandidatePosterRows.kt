@@ -49,7 +49,8 @@ internal class MovieCandidatePosterRows(
                onNamingSelected: ((MovieTitleChoice) -> Unit)? = null,
                matchingSummary: String? = null,
                autoSelectNamingLocale: String? = null,
-               onNamingLoading: (Boolean) -> Unit = {}) {
+               onNamingLoading: (Boolean) -> Unit = {},
+               selectionChecked: Boolean? = null) {
         if (closed) return
         val line = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -175,6 +176,7 @@ internal class MovieCandidatePosterRows(
             labels.addView(ui.caption("文件：" + sourcePath).apply { maxLines = 4 })
         }
         line.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+        if (selectionChecked != null) line.addSelectionIndicator(ui.rowPalette(), selectionChecked)
         if (onClick != null) line.setOnClickListener {
             if (!closed && valid()) onClick()
         }

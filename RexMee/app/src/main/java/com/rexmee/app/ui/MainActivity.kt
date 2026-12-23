@@ -835,11 +835,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, 0, dp(5), 0)
         })
-        selectAll.addView(materialSymbolView(this,
-            if (allCurrentFolder) com.rexmee.app.R.drawable.ms_check_circle_filled
-            else com.rexmee.app.R.drawable.ms_radio_button_unchecked,
-            if (allCurrentFolder) palette.accent else palette.secondaryText),
-            LinearLayout.LayoutParams(dp(20), dp(20)))
+        selectAll.addView(selectionIndicator(this, palette, allCurrentFolder, multiple = true),
+            LinearLayout.LayoutParams(dp(24), dp(24)))
         toolbarActions.addView(selectAll, LinearLayout.LayoutParams(dp(88), dp(48)))
 
         // Every button below is wired to its existing guarded workbench action.
@@ -1374,51 +1371,128 @@ class MainActivity : Activity() {
         fun redraw() {
             val oldY = scroller.scrollY
             body.removeAllViews()
-            body.addView(muted("显示 3–5 个主入口。隐藏的模块可从左侧导航进入。"))
-            body.addView(label("显示与排序", 17f, true))
-            draft.order.forEachIndexed { index, id ->
-                val row = RexMeeActionRow(this).apply {
-                    setPadding(0, dp(5), 0, dp(5))
+            body.addView(muted("显示 3–5 个主入口。隐藏的模块可从主菜单进入。"))
+            ui.addSection(body, label("显示与排序", 17f, true))
+            val reorder = column()
+            val dragRows = mutableMapOf<Int, View>()
+            val rowIds = draft.order.toList()
+            var activeDrag: Int? = null
+            var proposed = -1
+            fun clearTranslations() {
+                dragRows.values.forEach { it.translationY = 0f; it.alpha = 1f }
+            }
+            rowIds.forEachIndexed { index, id ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(48)
+                    setPadding(dp(12), 0, dp(12), 0)
+                    isFocusable = true
+                    colorKey("navigation:$id")
                 }
+                row.addView(ui.text(RexMeeDestinations.title(id), 15f), LinearLayout.LayoutParams(0, -2, 1f))
                 val check = CheckBox(this).apply {
-                    text = RexMeeDestinations.title(id)
-                    textSize = 15f
-                    setTextColor(palette.text)
                     isChecked = id in draft.visible
+                    contentDescription = "显示" + RexMeeDestinations.title(id)
+                    background = null
                     setOnClickListener {
                         try { draft = NavigationPolicy.toggle(draft, id, isChecked); redraw() }
                         catch (error: IllegalArgumentException) { isChecked = true; notice(error.message ?: "不能隐藏") }
                     }
                 }
-                row.addView(check, LinearLayout.LayoutParams(0, dp(52), 1f))
-                val pos = draft.visibleOrder.indexOf(id)
-                val up = button("↑") {
-                    draft = NavigationPolicy.moveVisible(draft, id, -1); redraw()
-                }.apply { isEnabled = pos > 0 }
-                val down = button("↓") {
-                    draft = NavigationPolicy.moveVisible(draft, id, 1); redraw()
-                }.apply { isEnabled = pos >= 0 && pos < draft.visibleOrder.size - 1 }
-                row.addView(up, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(6) })
-                row.addView(down, LinearLayout.LayoutParams(dp(48), dp(48)))
-                row.colorKey("navigation:$id")
-                body.addView(row, ui.groupRow(row, index, draft.order.size))
+                row.addView(check, LinearLayout.LayoutParams(dp(48), dp(48)))
+                row.setOnLongClickListener {
+                    if (id !in draft.visible) false else {
+                        activeDrag = id
+                        proposed = draft.visibleOrder.indexOf(id)
+                        val started = row.startDragAndDrop(android.content.ClipData.newPlainText("", ""),
+                            View.DragShadowBuilder(row), id, 0)
+                        if (!started) activeDrag = null
+                        started
+                    }
+                }
+                // Accessibility exposes reorder actions without adding visible arrow buttons.
+                row.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        val position = draft.visibleOrder.indexOf(id)
+                        if (position > 0) info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                            android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, "上移"))
+                        if (position >= 0 && position < draft.visibleOrder.lastIndex)
+                            info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                                android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, "下移"))
+                    }
+                    override fun performAccessibilityAction(host: View, action: Int, args: android.os.Bundle?): Boolean {
+                        val direction = when (action) {
+                            android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> -1
+                            android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> 1
+                            else -> return super.performAccessibilityAction(host, action, args)
+                        }
+                        if (id !in draft.visible) return false
+                        draft = NavigationPolicy.moveVisible(draft, id, direction)
+                        redraw()
+                        return true
+                    }
+                }
+                dragRows[id] = row
+                reorder.addView(row, ui.groupRow(row, index, rowIds.size))
             }
-            body.addView(label("默认启动页面", 17f, true))
+            reorder.setOnDragListener { _, event ->
+                val id = activeDrag
+                when (event.action) {
+                    android.view.DragEvent.ACTION_DRAG_STARTED -> id != null && event.localState == id
+                    android.view.DragEvent.ACTION_DRAG_LOCATION -> {
+                        if (id == null) return@setOnDragListener false
+                        val visible = draft.visibleOrder
+                        val target = visible.indices.minByOrNull { ix ->
+                            val row = dragRows.getValue(visible[ix])
+                            kotlin.math.abs(event.y - (row.top + row.height / 2f))
+                        } ?: return@setOnDragListener false
+                        proposed = target
+                        val order = visible.toMutableList().apply { remove(id); add(target, id) }
+                        for (i in visible.indices) {
+                            val row = dragRows.getValue(visible[i])
+                            val next = dragRows.getValue(order[i])
+                            next.translationY = (row.top - next.top).toFloat()
+                            next.alpha = if (order[i] == id) 0f else 1f
+                        }
+                        val screen = IntArray(2)
+                        reorder.getLocationOnScreen(screen)
+                        val scrollLocation = IntArray(2)
+                        scroller.getLocationOnScreen(scrollLocation)
+                        val y = screen[1] + event.y - scrollLocation[1]
+                        if (y < dp(44)) scroller.smoothScrollBy(0, -dp(24))
+                        else if (y > scroller.height - dp(44)) scroller.smoothScrollBy(0, dp(24))
+                        true
+                    }
+                    android.view.DragEvent.ACTION_DROP -> {
+                        if (id != null && proposed >= 0) draft = NavigationPolicy.moveVisibleTo(draft, id, proposed)
+                        true
+                    }
+                    android.view.DragEvent.ACTION_DRAG_ENDED -> {
+                        clearTranslations()
+                        activeDrag = null
+                        if (event.result) reorder.post { redraw() }
+                        true
+                    }
+                    else -> true
+                }
+            }
+            ui.addSection(body, reorder)
+            ui.addSection(body, label("默认启动页面", 17f, true))
+            val startRows = column()
             draft.visibleOrder.forEachIndexed { index, id ->
-                val choice = RadioButton(this).apply {
-                    text = RexMeeDestinations.title(id)
-                    textSize = 15f
-                    setTextColor(palette.text)
-                    isChecked = draft.startTab == id
+                val choice = radioChoice(this, palette, RexMeeDestinations.title(id), draft.startTab == id).apply {
                     setOnClickListener { draft = NavigationPolicy.selectStart(draft, id); redraw() }
                 }
                 choice.colorKey("startup:$id")
-                body.addView(choice, ui.groupRow(choice, index, draft.visibleOrder.size, draft.startTab == id, GroupRole.CHOICE))
+                startRows.addView(choice, ui.groupRow(choice, index, draft.visibleOrder.size, draft.startTab == id, GroupRole.CHOICE))
             }
-            body.addView(button("恢复默认五入口布局") {
+            body.addView(startRows, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            ui.addSection(body, button("恢复默认五入口布局") {
                 draft = NavigationPolicy.default.copy(theme = draft.theme)
                 redraw()
-            }, LinearLayout.LayoutParams(-1, dp(52)))
+            })
             scroller.post { scroller.scrollTo(0, oldY) }
         }
         redraw()
@@ -2458,7 +2532,7 @@ class MainActivity : Activity() {
     }
 
     private fun promptQuarkTransfer() {
-        val input = EditText(this).apply {
+        val input = flatTextInput(this, palette).apply {
             hint = "https://pan.quark.cn/s/..."
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or

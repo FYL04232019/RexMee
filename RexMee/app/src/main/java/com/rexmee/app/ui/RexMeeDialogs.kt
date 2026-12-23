@@ -162,15 +162,7 @@ internal object RexMeeDialogs {
                     setPadding(dp(activity, 8), 0, 0, 0)
                 })
             }
-            val current = groups != null && selectedIndex == i
-            if (current) {
-                row.contentDescription = "$titleText，当前"
-                row.addView(widgets.text("当前", 13f).apply { setTextColor(colors.accent) })
-            } else if (selectedIndex == i) {
-                row.addView(materialSymbolView(activity,
-                    com.rexmee.app.R.drawable.ms_check_circle_filled, colors.accent),
-                    LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20)))
-            }
+            if (selectedIndex != null) row.addSelectionIndicator(colors, selectedIndex == i)
             row.colorKey(keys?.get(i) ?: "operation:$titleText")
             val params = widgets.groupRow(row, i - groupStart,
                 if (groups == null) choices.size else
@@ -205,14 +197,7 @@ internal object RexMeeDialogs {
                     onSelected(choice)
                 }
             }
-            row.addView(materialSymbolView(activity,
-                if (choice.key == selectedKey)
-                    com.rexmee.app.R.drawable.ms_check_circle_filled
-                else com.rexmee.app.R.drawable.ms_radio_button_unchecked,
-                if (choice.key == selectedKey) colors.accent else colors.secondaryText),
-                LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22)).apply {
-                    rightMargin = dp(activity, 14)
-                })
+
             val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             texts.addView(TextView(activity).apply {
                 text = choice.title
@@ -227,6 +212,7 @@ internal object RexMeeDialogs {
                 setTextColor(colors.secondaryText)
             })
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addSelectionIndicator(colors, choice.key == selectedKey)
             row.colorKey("title:" + choice.key)
             rows.addView(row, widgets.groupRow(row, index, choices.size, choice.key == selectedKey, GroupRole.CHOICE))
         }
@@ -321,7 +307,6 @@ internal object RexMeeDialogs {
                          scroll: ScrollView, footer: View) {
         val colors = palette(activity)
         val sheet = bottomSheet(activity, dialog, colors, contentPadding = 20, scroll = scroll)
-        if (footer.background == null) footer.background = colors.panel(activity, Diffusion.Panel.FOOTER, 0f)
         sheet.addView(ReviewContent(activity, heading, scroll, footer), LinearLayout.LayoutParams(-1, -2))
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -341,13 +326,21 @@ internal object RexMeeDialogs {
             addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
 
+        private val sectionGap = dp(activity, 12)
+        private var headingGap = 0
+        private var footerGap = 0
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val available = MeasureSpec.getSize(heightMeasureSpec)
             val bounded = MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED
             val natural = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             footer.measure(widthMeasureSpec, natural)
             heading.measure(widthMeasureSpec, natural)
-            val fixedHeight = heading.measuredHeight + footer.measuredHeight
+            val hasHeading = heading.visibility == View.VISIBLE && heading.measuredHeight > 0
+            val hasFooter = footer.visibility == View.VISIBLE && footer.measuredHeight > 0
+            val hasScroll = scroll.visibility == View.VISIBLE && scroll.childCount > 0 && scroll.getChildAt(0).visibility == View.VISIBLE
+            headingGap = if (hasHeading && (hasScroll || hasFooter)) sectionGap else 0
+            footerGap = if (hasFooter && hasScroll) sectionGap else 0
+            val fixedHeight = heading.measuredHeight + footer.measuredHeight + headingGap + footerGap
             val listHeight = if (bounded) MeasureSpec.makeMeasureSpec(
                 (available - fixedHeight).coerceAtLeast(0), MeasureSpec.AT_MOST) else natural
             scroll.measure(widthMeasureSpec, listHeight)
@@ -360,10 +353,10 @@ internal object RexMeeDialogs {
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             val width = right - left
-            val listTop = heading.measuredHeight
-            val footerTop = listTop + scroll.measuredHeight
-            heading.layout(0, 0, width, listTop)
-            scroll.layout(0, listTop, width, footerTop)
+            val listTop = heading.measuredHeight + headingGap
+            val footerTop = listTop + scroll.measuredHeight + footerGap
+            heading.layout(0, 0, width, heading.measuredHeight)
+            scroll.layout(0, listTop, width, listTop + scroll.measuredHeight)
             footer.layout(0, footerTop, width, footerTop + footer.measuredHeight)
         }
     }

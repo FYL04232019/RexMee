@@ -83,7 +83,7 @@ internal class LibraryCarePanel(
         }
         body.addView(hint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         if (inherited.state != LibraryCareState.NORMAL)
-            body.addView(ui.collapsible("查看上级来源", ui.caption(inherited.origin), compact = true))
+            ui.addSection(body, ui.collapsible("查看上级来源", ui.caption(inherited.origin), compact = true))
         fun control(title: String) = ui.text(title, 15f, true).apply {
             gravity = Gravity.CENTER
             minimumHeight = dp(48)
@@ -91,7 +91,7 @@ internal class LibraryCarePanel(
             isFocusable = true
         }
         val options = LibraryCareState.entries.associateWith { state ->
-            control(state.label).also {
+            radioChoice(activity, colors, state.label, choice == state).also {
                 it.gravity = Gravity.CENTER_VERTICAL
                 it.setPadding(dp(16), dp(8), dp(16), dp(8))
                 it.colorKey("library-care:" + state.name)
@@ -116,7 +116,7 @@ internal class LibraryCarePanel(
             } else "仅修改网盘名称，不移动文件。"
         }
         options.forEach { (state, button) ->
-            button.setOnClickListener { if (!busy && confirm.isEnabled) { choice = state; render() } }
+            button.setOnClickListener { if (!busy && confirm.isEnabled) { choice = state }; render() }
         }
         render()
         confirm.setOnClickListener {

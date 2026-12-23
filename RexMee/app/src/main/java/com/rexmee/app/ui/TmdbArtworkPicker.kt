@@ -181,7 +181,7 @@ internal class TmdbArtworkPicker(
         view.addView(ui.caption(if (existing)
             "当前已有" + label + "：不选择即保留；选择后确认同名洗版"
             else "当前缺失" + label + "：不选择即使用默认补全"))
-        val clear = ui.caption((if (selected == null) "● " else "○ ") + if (existing) "保留已有" else "使用默认").apply {
+        val clear = radioChoice(activity, RexMeeDialogs.palette(activity), if (existing) "保留已有" else "使用默认", selected == null).apply {
             setPadding(dp(8), dp(10), dp(8), dp(10))
             isClickable = true
             isFocusable = true
@@ -224,13 +224,13 @@ internal class TmdbArtworkPicker(
             }
             val picked = selected == item.filePath
             row.isSelected = picked
-            desc.addView(ui.text((if (picked) "● " else "○ ") +
-                (item.language ?: "无语言"), 13f, picked))
+            desc.addView(ui.text(item.language ?: "无语言", 13f, picked))
             desc.addView(ui.caption(item.width.toString() + "×" + item.height +
                 " · 评分 " + String.format(java.util.Locale.US, "%.1f", item.rating) +
                 " · " + item.votes + " 票"))
             desc.addView(ui.caption("点图片看大图，点此行选择"))
             row.addView(desc, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addSelectionIndicator(RexMeeDialogs.palette(activity), picked)
             row.setOnClickListener {
                 if (backdrop) backdropPath = item.filePath else posterPath = item.filePath
                 render()

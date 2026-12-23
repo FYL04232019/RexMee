@@ -23,7 +23,8 @@ assert 'fun row(): LinearLayout = RexMeeActionRow(context)' in hub
 assert 'fun row(): LinearLayout = RexMeeActionRow(context)' in search
 assert 'val tools = RexMeeActionRow(activity)' in auth
 assert 'val footer = flowActions(colors, retry)' in auth
-assert 'val row = RexMeeActionRow(this).apply' in main
+assert 'row.addView(check, LinearLayout.LayoutParams(dp(48), dp(48)))' in main
+assert 'val reorder = column()' in main
 # These are the screenshot-proven sites; each inherits the shared policy.
 assert 'val header = RexMeeShadowHost(this).apply' in main
 assert 'toolbarActions = LinearLayout(this).apply' in main

@@ -65,7 +65,7 @@ class LibraryPublicationUiTest {
             footer.draw(android.graphics.Canvas(frame))
             val y = a.top + a.height / 2
             val base = android.graphics.Bitmap.createBitmap(footer.width,footer.height,android.graphics.Bitmap.Config.ARGB_8888)
-            (footer.background as DiffuseDrawable).draw(android.graphics.Canvas(base))
+            assertNull(footer.background) // The parent sheet owns the single background.
             fun painted(x: Int) = frame.getPixel(x,y) != base.getPixel(x,y)
             val last = (a.right - 1 downTo a.left).first { painted(it) }
             val first = (b.left until b.right).first { painted(it) }
@@ -390,9 +390,14 @@ class LibraryPublicationUiTest {
             it.contentDescription?.toString()?.startsWith("展开搜索站点列表") == true
         }.performClick()
         val rows = search.view.tree().filterIsInstance<TextView>().filter {
-            it.text.toString() in listOf("✓  当前来源", names[1], names[2], "其他来源…")
+            it.text.toString() in listOf(names[0], names[1], names[2], "其他来源…")
         }
         assertEquals(4, rows.size)
+        val nativeChoices = rows.filterIsInstance<android.widget.RadioButton>()
+        assertEquals(3, nativeChoices.size)
+        assertTrue(nativeChoices.first().isChecked)
+        assertEquals(1, nativeChoices.count { it.isChecked })
+        assertTrue(nativeChoices.all { it.buttonDrawable == null && it.compoundDrawables[2] != null })
         GroupedRowColors.reconcile(search.view)
         assertGroupColorSequence(rows, palette)
         for ((i, row) in rows.withIndex()) {
@@ -986,14 +991,25 @@ class LibraryPublicationUiTest {
             val own = frame(button)
             assertEquals(own.getPixel(4, button.height/2), footer.getPixel(button.left+4,button.top+button.height/2))
             assertEquals(0,android.graphics.Color.alpha(own.getPixel(0,0)))
-            assertEquals(255,android.graphics.Color.alpha(footer.getPixel(button.left,button.top)))
+            assertEquals(0,android.graphics.Color.alpha(footer.getPixel(button.left,button.top)))
+            assertNull((button.parent as View).background)
             assertTrue(SurfaceInk.limits(surface.active).contrast((button as TextView).currentTextColor) >= 4.5)
         }
+        val connectionGroup = (control("名称").parent as View).parent as ViewGroup
+        assertEquals(4, connectionGroup.childCount)
+        assertNull(control("名称").background)
+        assertNull(control("接口地址").background)
+        assertTrue(connectionGroup.getChildAt(1).contentDescription == "协议")
         val addressTop = (control("接口地址").parent as View).top
         control("协议").performClick()
         layout()
         assertTrue(root.height > height)
         assertTrue((control("接口地址").parent as View).top > addressTop)
+        assertEquals(6, connectionGroup.childCount)
+        val protocolOptions = (0 until connectionGroup.childCount).map { connectionGroup.getChildAt(it) }.filterIsInstance<android.widget.RadioButton>()
+        assertEquals(2, protocolOptions.size)
+        assertEquals(1, protocolOptions.count { it.isChecked })
+        assertTrue(protocolOptions.all { it.buttonDrawable == null && it.compoundDrawables[0] == null && it.compoundDrawables[2] != null })
         page.back()
         control("Alpha，alpha.invalid").performClick()
         assertFalse(has("ephemeral"))
@@ -1278,7 +1294,7 @@ class LibraryPublicationUiTest {
         }, RexMeeColors.forDark(false))
         fun row(name: String) = panel.view.tree().find { it.contentDescription == "文件夹 $name" }
         fun path(value: String) = await { !panel.isRunning() &&
-            panel.view.tree().filterIsInstance<TextView>().any { it.text.toString() == value } }
+            panel.view.tree().filterIsInstance<RexMeePathBar>().any { it.contentDescription?.toString() == value } }
         for ((area, label) in listOf("Library" to "资源库", "Media" to "媒体库")) {
             panel.view.tree().first { it.contentDescription == area + "，进入资源库" }.performClick()
             await { !panel.isRunning() && row("同名") != null }

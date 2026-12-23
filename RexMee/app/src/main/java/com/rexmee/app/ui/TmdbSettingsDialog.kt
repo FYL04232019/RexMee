@@ -46,21 +46,21 @@ internal class TmdbSettingsDialog(
                 isFocusable = true
                 setOnClickListener { dialog.dismiss(); run() }
             }
-            body.addView(row, HubWidgets(activity, colors).groupRow(row, index++, if (configured) 3 else 1, role = GroupRole.ACTION))
+            body.addView(row, HubWidgets(activity, colors).groupRow(row, index++, if (configured) 3 else 1, role = GroupRole.ACTION).apply { if (index == 1) topMargin = dp(12) })
         }
         action(if (configured) "修改读取令牌" else "配置读取令牌") { editToken() }
         if (configured) {
             action("测试连接") { testConnection() }
             action("清除令牌") { confirmClear() }
         }
-        body.addView(ui.caption(
+        HubWidgets(activity, colors).addSection(body, ui.caption(
             "This product uses the TMDB API but is not endorsed or certified by TMDB."
         ))
         dialog.show()
     }
 
     private fun editToken() {
-        val input = EditText(activity).apply {
+        val input = flatTextInput(activity, colors).apply {
             hint = "TMDB API Read Access Token"
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD

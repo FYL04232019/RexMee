@@ -49,7 +49,7 @@ internal class MediaMaintenancePanel(
             topMargin = dp(8)
         })
         rootControls.addView(createSeries, LinearLayout.LayoutParams(-1, dp(48)).apply {
-            topMargin = dp(6)
+            topMargin = dp(8)
         })
         view.addView(status.apply { setPadding(0, dp(12), 0, dp(8)) })
         view.addView(writeFeedback.apply { setPadding(0, dp(8), 0, dp(10)) })

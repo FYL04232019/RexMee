@@ -26,7 +26,7 @@ internal fun View.paintGroupForeground(ink: Int, disabledInk: Int, root: Boolean
             setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
                 intArrayOf(disabledInk, ink)))
             if (this is android.widget.CompoundButton) {
-                buttonTintList = ColorStateList.valueOf(if (isEnabled) ink else disabledInk)
+                tintChoice(if (isEnabled) ink else disabledInk)
             }
             if (this is android.widget.EditText) setHintTextColor(ink)
             else {
@@ -64,6 +64,7 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boo
     row.stateListAnimator = null
     row.minimumHeight = maxOf(row.minimumHeight, ctx.rexDp(48f).toInt())
     row.isSelected = current
+    if (row is android.widget.RadioButton) row.isChecked = current
     GroupedRowColors.bind(row, palette, role, top, bottom, current)
     return LinearLayout.LayoutParams(-1, -2).apply {
         if (index > 0) topMargin = ctx.rexDp(2f).toInt().coerceAtLeast(1)
@@ -77,7 +78,7 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
     if (original is FlowFooter || buttons.any { it.parent !== original }) return
     val container = original.parent as? ViewGroup ?: return
     val index = container.indexOfChild(original)
-    val footer = FlowFooter(original.context,palette).apply { id = original.id }
+    val footer = FlowFooter(original.context).apply { id = original.id }
     // Keep AlertController's actual buttons, including their listeners and enabled state.
     for (button in buttons) {
         val primary = button === dialog.getButton(AlertDialog.BUTTON_POSITIVE)
@@ -95,7 +96,7 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
 /** Own the painted bounds independently of the platform button bar and its spacer. */
 internal fun flowActions(palette: RexMeeColors, primary: android.widget.TextView,
                          cancel: android.widget.TextView? = null): ViewGroup =
-    FlowFooter(primary.context,palette).apply {
+    FlowFooter(primary.context).apply {
         listOfNotNull(cancel, primary).forEach {
             it.paintFlowAction(palette, it === primary)
             addView(it, -2, -2)
@@ -125,8 +126,9 @@ private fun android.widget.TextView.paintFlowAction(palette: RexMeeColors, prima
         }
 }
 
-private class FlowFooter(context: android.content.Context, palette: RexMeeColors) : ViewGroup(context) {
-    init { background = palette.panel(context, Diffusion.Panel.FOOTER, 0f) }
+internal class FlowFooter(context: android.content.Context) : ViewGroup(context) {
+    // Layout only: the sheet or page paints the single background.
+    init { background = null }
     private val gap = context.rexDp(8f).roundToInt()
     private val side = context.rexDp(16f).roundToInt()
     private var stacked = false

@@ -47,8 +47,8 @@ internal class MediaInventoryAuditPanel(
         view.addView(summary.apply { setPadding(0, dp(6), 0, dp(10)) })
         val issues = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         issues.addView(rows)
-        issues.addView(moreButton, LinearLayout.LayoutParams(-1, dp(44)))
-        view.addView(ui.collapsible("详细审计问题", issues, initiallyExpanded = false))
+        issues.addView(moreButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        ui.addSection(view, ui.collapsible("详细审计问题", issues, initiallyExpanded = false))
         moreButton.visibility = View.GONE
     }
 

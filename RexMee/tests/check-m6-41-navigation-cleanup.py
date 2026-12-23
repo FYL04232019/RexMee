@@ -14,10 +14,10 @@ assert 'private val browserBack' not in scan
 assert 'location.addView(browserBack' not in scan
 assert 'browserBack.visibility' not in scan
 assert 'ui.backAction("上一级")' not in scan
-assert 'view.addView(browserPath.apply {' in scan
-assert 'LinearLayout.LayoutParams(-1, dp(40)).apply {' in scan
-assert 'browserPath.text = browsingFolder +' in scan
-assert 'browserPath.setOnClickListener { showFolderNavigator() }' in scan
+assert 'view.addView(browserPath, LinearLayout.LayoutParams(-1, -2).apply {' in scan
+assert 'private val browserPath = RexMeePathBar(activity, colors)' in scan
+assert 'browserPath.showPath(browsingFolder.trim(' in scan
+assert 'onWholePath = if (selecting) ::showFolderNavigator else null' in scan
 
 # Global toolbar's physical and Android back use the same folder-scoped method.
 assert 'back = { workbench.navigateBack() }' in main

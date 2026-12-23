@@ -301,15 +301,20 @@ internal class RexMeeFloatingSearch(
                 val ui = HubWidgets(activity, colors)
                 val group = ui.column()
                 val choices = spec.choices.sortedByDescending { it.selected }.take(3)
-                val rows = choices.map { choice ->
-                    pill(choice.title, onTap = {
-                        val value = currentQuery()
-                        hideKeyboard()
-                        choicesOpen = false
-                        // The page callback may rebuild this shared controller.
-                        choice.select(value)
-                    }, selected = choice.selected).apply { isSelected = choice.selected; colorKey(choice.key) }
-                }.toMutableList()
+                val rows = mutableListOf<TextView>()
+                choices.forEach { choice ->
+                    rows.add(radioChoice(activity, colors, choice.title, choice.selected).apply {
+                        isSelected = choice.selected
+                        colorKey(choice.key)
+                        setOnClickListener {
+                            val value = currentQuery()
+                            hideKeyboard()
+                            choicesOpen = false
+                            // The page callback may rebuild this shared controller.
+                            choice.select(value)
+                        }
+                    })
+                }
                 if (spec.choices.size > 3) {
                     rows.add(pill("其他来源…", onTap = {
                         val value = currentQuery()
@@ -351,14 +356,14 @@ internal class RexMeeFloatingSearch(
                 }
             }
 
-            val input = EditText(activity).apply {
+            val input = flatTextInput(activity, colors).apply {
                 isSingleLine = true
                 imeOptions = EditorInfo.IME_ACTION_SEARCH
                 hint = spec.placeholder
                 textSize = 14f
                 setTextColor(colors.text)
                 setHintTextColor(colors.secondaryText)
-                background = colors.panel(activity,Diffusion.Panel.SEARCH,25f)
+                (background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(25f)
                 cleanSurfaceShadow(activity, 1.5f)
                 setPadding(dp(16), 0, dp(16), 0)
                 setText(typed)

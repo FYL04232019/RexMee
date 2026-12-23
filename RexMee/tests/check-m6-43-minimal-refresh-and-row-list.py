@@ -23,7 +23,7 @@ assert 'host.addView(ui.divider()' not in browser+legacy
 assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))' in browser
 assert 'row.setOnClickListener' in browser
 assert 'fun toggleSelectAllCurrent()' in scanner
-assert 'browserPath.text = browsingFolder +' in scanner
+assert 'browserPath.showPath(browsingFolder.trim(' in scanner
 
 assert 'fun refreshFromPull(): Boolean' in wb
 assert 'scanner.scanActiveArea()' in wb

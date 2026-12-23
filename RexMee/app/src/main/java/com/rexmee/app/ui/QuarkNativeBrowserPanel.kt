@@ -65,12 +65,7 @@ internal class QuarkNativeBrowserPanel(
         orientation = LinearLayout.VERTICAL
         setPadding(0, dp(8), 0, dp(20))
     }
-    private val breadcrumbCard = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        background = colors.panel(activity,Diffusion.Panel.BREADCRUMB,16f)
-        setPadding(dp(16), dp(8), dp(16), dp(8))
-        visibility = View.GONE
-    }
+    private val breadcrumbCard = RexMeePathBar(activity, colors).apply { visibility = View.GONE }
     private val searchCard = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         background = colors.panel(activity,Diffusion.Panel.SEARCH,16f)
@@ -96,17 +91,6 @@ internal class QuarkNativeBrowserPanel(
             true
         }
     }
-    private val breadcrumbItems = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-    }
-    private val breadcrumb = HorizontalScrollView(activity).apply {
-        isHorizontalScrollBarEnabled = false
-        visibility = View.GONE
-        // White path card is the sole path background; no nested grey-blue pill.
-        setPadding(0, 0, 0, 0)
-        addView(breadcrumbItems)
-    }
     private val status = ui.caption("").apply { visibility = View.GONE }
     private val items = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val moreButton: Button = ui.action("加载更多") { loadNext() }
@@ -117,7 +101,6 @@ internal class QuarkNativeBrowserPanel(
     init {
         val searchRow = RexMeeSearchBar.create(activity, colors, searchField,
             "执行网盘搜索") { submitSearch() }
-        breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))
         searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))
         filesCard.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })
         filesCard.addView(items)
@@ -266,30 +249,9 @@ internal class QuarkNativeBrowserPanel(
         // Search row moved to the single independent circle above AI.
         searchCard.visibility = View.GONE
         breadcrumbCard.visibility = if (root) View.GONE else View.VISIBLE
-        breadcrumb.visibility = breadcrumbCard.visibility
-        breadcrumbItems.removeAllViews()
-        if (!root) stack.forEachIndexed { index, folder ->
-            if (index > 0) {
-                breadcrumbItems.addView(ui.caption(" / ").apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                })
-            }
-            val label = if (index == 0) rootTitle else folder.title
-            val part = ui.text(label, 13f, index == stack.lastIndex).apply {
-                setTextColor(if (index == stack.lastIndex) colors.text else colors.secondaryText)
-                gravity = Gravity.CENTER_VERTICAL
-                maxLines = 1
-                isSingleLine = true
-                if (index < stack.lastIndex) {
-                    isClickable = true
-                    isFocusable = true
-                    contentDescription = "返回到" + label
-                    setOnClickListener { navigateTo(index) }
-                }
-            }
-            breadcrumbItems.addView(part, LinearLayout.LayoutParams(-2, dp(44)))
-        }
-        if (!root) breadcrumb.post { breadcrumb.fullScroll(View.FOCUS_RIGHT) }
+        if (!root) breadcrumbCard.showPath(stack.mapIndexed { index, folder ->
+            if (index == 0) rootTitle else folder.title
+        }, navigate = ::navigateTo)
         onFolderChanged(if (root) rootTitle else stack.last().title, root)
     }
 
