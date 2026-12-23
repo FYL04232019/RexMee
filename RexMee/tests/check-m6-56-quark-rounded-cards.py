@@ -11,7 +11,7 @@ workflow = (root.parent / ".github/workflows/build.yml").read_text()
 # Neutral page background; no square-corner white monolith.
 assert 'setBackgroundColor(colors.surface)' not in quark
 assert 'setPadding(0, dp(8), 0, dp(20))' in quark
-assert quark.count('background = roundedFill(activity, colors.surface, 16f)') == 2
+assert all(quark.count('background = colors.panel(activity,Diffusion.Panel.'+role+',16f)') == 1 for role in ('SEARCH','BREADCRUMB'))
 assert 'private val breadcrumbCard = LinearLayout(activity).apply' in quark
 assert 'private val searchCard = LinearLayout(activity).apply' in quark
 assert 'private val filesCard = LinearLayout(activity).apply' in quark

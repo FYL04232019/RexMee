@@ -18,10 +18,13 @@ assert 'SOURCES -> "来源"' in nav
 assert '"全部功能"' not in ui
 assert 'showAllFeatures' not in ui
 assert 'header.addView(button("设置")' not in ui
-assert 'RexMeeMenuIcon(' in ui and 'private fun openDrawer()' in ui and 'private fun closeDrawer()' in ui
-assert 'drawerScrim.setOnClickListener' in ui or 'setOnClickListener { closeDrawer() }' in ui
-assert 'drawerVisible -> closeDrawer()' in ui
-drawer = ui.split('private fun openDrawer() {', 1)[1].split('private fun closeDrawer()', 1)[0]
+assert 'RexMeeMenuIcon(' in ui and 'if (back == null) openMainMenu() else back()' in ui
+assert all(s not in ui for s in ('drawerScrim','openDrawer','closeDrawer','gestureStartX <','drawerVisible'))
+assert 'menuVisible -> mainMenu?.dismiss()' in ui
+dialogs = (root/'app/src/main/java/com/rexmee/app/ui/RexMeeDialogs.kt').read_text()
+assert 'optionSheet(activity, "RexMee"' in dialogs and 'setOnClickListener { dialog.cancel() }' in dialogs
+drawer = ui.split('private fun openMainMenu() {',1)[1].split('private fun touchStartsInHomeScroll',1)[0]
+assert 'mainMenu = RexMeeDialogs.mainMenu(this, entries)' in drawer
 assert 'navigationConfig.order.filterNot { it in navigationConfig.visible }' in drawer
 assert 'entry(RexMeeDestinations.title(id)) { showTab(id) }' in drawer
 order = ['entry("插件管理")', 'entry("设置")', 'entry("关于")']
@@ -33,4 +36,4 @@ assert 'internal class RexMeeMenuIcon' in icons
 assert 'plugins.filter { it.id !in linked }' in core and 'singleOrNull()' in core
 assert 'com.rexmee.app.core.SourceHomeIndex' in ui
 # Version identity is validated centrally in the signed Release workflow.
-print('PASS source cards, drawer, native-only site operations')
+print('PASS source cards, bottom menu, native-only site operations')

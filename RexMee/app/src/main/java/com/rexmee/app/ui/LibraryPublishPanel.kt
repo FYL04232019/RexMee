@@ -309,12 +309,8 @@ internal class LibraryPublishPanel(
             null -> "选择电影 / 剧集分类"
         }
         targetButton.text = if (t == null) "选择 Media 目标文件夹" else "更改目标文件夹"
-        typeButton.setTextColor(if (kind == null) colors.buttonText else colors.accent)
-        typeButton.backgroundTintList = android.content.res.ColorStateList.valueOf(
-            if (kind == null) colors.accent else colors.selected)
-        targetButton.setTextColor(if (t == null) colors.buttonText else colors.accent)
-        targetButton.backgroundTintList = android.content.res.ColorStateList.valueOf(
-            if (t == null) colors.accent else colors.selected)
+        typeButton.semanticAction(colors,kind == null,12f)
+        targetButton.semanticAction(colors,t == null,12f)
         targetText.text = t?.path.orEmpty()
         workflowBody.visibility = if (s == null) View.GONE else View.VISIBLE
         movieMatch.view.visibility = if (kind == PublishMediaType.SERIES) View.GONE else View.VISIBLE

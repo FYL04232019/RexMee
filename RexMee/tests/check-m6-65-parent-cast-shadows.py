@@ -11,24 +11,13 @@ workflow=(r.parent/'.github/workflows/build.yml').read_text()
 host=ui.split('internal class RexMeeShadowHost(',1)[1].split('internal fun View.cleanSurfaceShadow(',1)[0]
 helper=ui.split('internal fun View.cleanSurfaceShadow(',1)[1].split('/** All app-owned EditText',1)[0]
 
-# Parent paints before children: unlike background drawing, shadow is not
-# restricted to the component's exact rect.
-for text in ['setWillNotDraw(false)','clipChildren = false','clipToPadding = false',
-             'override fun onDraw(canvas: Canvas)','super.onDraw(canvas)',
-             'drawShadowsOf(canvas, getChildAt(i))','offsetDescendantRectToMyCoords(child, bounds)',
-             'canvas.drawRoundRect(shadowRect, spec.radius, spec.radius, shadowPaint)',
-             'shadowPaint.clearShadowLayer()']:
-    assert text in host, text
-assert host.index('shadowPaint.setShadowLayer(farBlur') < host.index('shadowPaint.setShadowLayer(nearBlur')
-assert 'if (child is android.view.ViewGroup)' in host
-
-# No replacement of the actual surface background and no native elevation.
-for text in ['val original = background as? GradientDrawable',
-             'val fill = original.color?.defaultColor',
-             'radius = original.cornerRadius','rexmeeShadowSpecs[this]',
-             'elevation = 0f','clipToOutline = false']:
-    assert text in helper, text
-assert 'background =' not in helper
+# v2.5: parent stays transparent, children alone paint inside their paths.
+for text in ['clipChildren = false','clipToPadding = false','stateListAnimator = null','translationZ = 0f','elevation = 0f']:
+    assert text in host
+for text in ['override fun onDraw(', 'setShadowLayer(', 'drawShadowsOf(', 'rexmeeShadowSpecs', 'drawChild(']:
+    assert text not in host
+assert 'background =' not in helper and 'clipToOutline = false' in helper
+assert 'SurfaceInk.ordinary(this,"panel",colors,16f)' in hub and 'SurfaceInk.ordinary(this,"panel",colors,16f)' in search
 assert 'RexMeeLayeredShadowDrawable' not in ui
 assert main.count('RexMeeShadowHost(this).apply') == 3
 assert 'val header = RexMeeShadowHost(this).apply' in main
@@ -43,4 +32,4 @@ assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1))
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
-print('PASS M6-65: shadow cast behind components, no boxed edge, unchanged geometry/colors')
+print('PASS M6-65: no cast shadows, no boxed edge, unchanged geometry/colors')

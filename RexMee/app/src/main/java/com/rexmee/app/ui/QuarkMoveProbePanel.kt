@@ -56,8 +56,8 @@ internal class QuarkMoveProbePanel(
         checkButton.isEnabled = !busy && !disposed
         forward.isEnabled = !busy && !disposed
         reverse.isEnabled = !busy && !disposed
-        forward.alpha = if (fromLibrary) 1f else 0.56f
-        reverse.alpha = if (fromLibrary) 0.56f else 1f
+        forward.isSelected = fromLibrary
+        reverse.isSelected = !fromLibrary
     }
 
     fun dispose() {

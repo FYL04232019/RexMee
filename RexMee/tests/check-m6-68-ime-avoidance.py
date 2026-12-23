@@ -38,7 +38,7 @@ assert 'choicesOpen = !choicesOpen' in search
 assert 'spec.choices.sortedByDescending { it.selected }.take(3)' in search
 assert 'isVerticalScrollBarEnabled = false' in search
 assert 'setBackgroundColor(Color.TRANSPARENT)' in search
-assert 'colors.subtle' in search and 'colors.surface' in search
+assert 'SurfaceInk.ordinary(this,"search",colors,28f)' in search and 'colors.panel(activity,Diffusion.Panel.SEARCH,25f)' in search
 
 # No change to the anchor location, original search actions, or drawer system.
 assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main

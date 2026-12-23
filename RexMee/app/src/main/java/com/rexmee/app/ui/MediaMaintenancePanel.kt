@@ -80,8 +80,6 @@ internal class MediaMaintenancePanel(
             (a.complete || "/Media" in a.browsedPaths)
         createMovies.isEnabled = rootReady
         createSeries.isEnabled = rootReady
-        createMovies.alpha = if (createMovies.isEnabled) 1f else 0.42f
-        createSeries.alpha = if (createSeries.isEnabled) 1f else 0.42f
         summary.text = if (rootReady)
             "选择要创建的标准分类目录，将先核实网盘清单"
         else "请先完成 Media 只读扫描"

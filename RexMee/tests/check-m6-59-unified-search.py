@@ -16,7 +16,7 @@ for token in (
     "field: EditText", "onSearch: () -> Unit", "RexMeeActionRow(context)",
     "LinearLayout.LayoutParams(0, dp(48), 1f)",
     "rightMargin = dp(8)", "FrameLayout(context).apply",
-    "background = roundedFill(context, colors.selected, 12f)",
+    "SurfaceInk.ordinary(this,description,colors,12f)",
     "com.rexmee.app.R.drawable.ms_search, colors.accent",
     "FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)",
     "LinearLayout.LayoutParams(dp(48), dp(48))",

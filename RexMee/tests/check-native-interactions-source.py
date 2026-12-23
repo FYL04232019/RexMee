@@ -7,7 +7,7 @@ for token in ('private fun showSourceDetail(', 'private fun showDriveDetail(',
               'private fun showNativeAccountDialog(', 'private fun showSiteReplyDialog(',
               'private fun extractSiteResults(', 'private fun inspectSiteThread(',
               'private fun startSiteDetailCheck(', 'private fun showSourceHome(',
-              'private fun showDriveHome(', 'private fun openDrawer('):
+              'private fun showDriveHome(', 'private fun openMainMenu('):
     assert token in s, token
 assert 'private fun openExternal(' not in s
 assert 'Intent.ACTION_VIEW' not in s

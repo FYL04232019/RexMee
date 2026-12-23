@@ -30,7 +30,7 @@ assert 'scopeIcon = com.rexmee.app.R.drawable.ms_filter_list' in main
 assert 'val scopeIcon: Int? = null' in floating
 assert 'private fun addIconPill(iconRes: Int, description: String, onTap: () -> Unit)' in floating
 assert 'materialSymbolView(activity, iconRes, colors.accent)' in floating
-assert 'background = roundedFill(activity, colors.selected, 24f)' in floating
+assert 'SurfaceInk.ordinary(this,"filter:$iconRes",colors,24f)' in floating
 assert 'addIconPill(spec.scopeIcon,' in floating
 assert 'if (spec.choices.isNotEmpty())' in floating
 assert 'spec.scopeLabel?.let { label ->' in floating

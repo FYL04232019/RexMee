@@ -31,7 +31,7 @@ internal data class RexMeeColors(
     // Only the explicitly marked, exposed stop/refresh text actions may
     // use this contrast compensation. The shared accent token never changes.
     fun pageBlueActionText(): Int =
-        if (Color.luminance(surface) < .5f) 0xff72b6ff.toInt() else 0xff1052c0.toInt()
+        if (Color.luminance(surface) < .5f) 0xff91c8ff.toInt() else 0xff0a3986.toInt()
 
     /** One indexed color family in both themes; identity is independent of GroupRole. */
     fun groupColors(): IntArray = GroupColorPool.colors(Color.luminance(surface) < .5f)
@@ -46,8 +46,9 @@ internal data class RexMeeColors(
         FlowTone.WARNING -> 0xFF9D5104.toInt()
         FlowTone.ERROR -> 0xFFB72B43.toInt()
     }
+    fun posterScore() = 0xFFB74810.toInt()
     fun flowInk(): Int = Color.WHITE
-    fun secondaryActionFill(): Int = if (Color.luminance(surface) < .5f) selected else Color.rgb(228, 236, 247)
+    fun secondaryActionFill(): Int = if (Color.luminance(surface) < .5f) selected else Color.rgb(139, 192, 242)
     fun secondaryActionInk(): Int = if (Color.luminance(surface) < .5f) text else Color.rgb(32, 52, 79)
     companion object {
         fun forDark(dark: Boolean) = if (dark) RexMeeColors(
@@ -74,109 +75,20 @@ internal fun roundedFill(context: Context, fill: Int, radius: Float = 14f): Grad
         cornerRadius = context.rexDp(radius)
     }
 
-/**
- * Shadows belong to the layout behind each surface, never to its background.
- * Drawing in the same bounded background was the source of clipped grey rims.
- * Existing fills, radii, positions and colors are kept untouched.
- */
-private data class RexMeeShadowSpec(
-    val fill: Int, val radius: Float, val floating: Boolean
-)
-private val rexmeeShadowSpecs = java.util.WeakHashMap<View, RexMeeShadowSpec>()
+/** The former shadow hosts retain their layout and clipping contract only. */
+internal class RexMeeShadowHost(context: Context) : android.widget.LinearLayout(context) {
+    init { clipChildren = false; clipToPadding = false }
+}
+internal class RexMeeChromeLayer(context: Context) : FrameLayout(context)
 
 internal fun View.removeSurfaceShadow() {
-    if (rexmeeShadowSpecs.remove(this) != null) (parent as? View)?.invalidate()
-}
-
-internal class RexMeeShadowHost(context: Context) : android.widget.LinearLayout(context) {
-    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val shadowRect = RectF()
-
-    init {
-        setWillNotDraw(false)
-        clipChildren = false
-        clipToPadding = false
-    }
-
-    // The full-screen chrome host paints the top/bottom shadows itself. Other
-    // containers continue using their original local shadow drawing contract.
-    internal var drawOwnShadows: Boolean = true
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (drawOwnShadows) {
-            for (i in 0 until childCount) drawShadowsOf(canvas, getChildAt(i))
-        }
-    }
-
-    internal fun drawShadowsInto(canvas: Canvas, coordinateRoot: android.view.ViewGroup) {
-        for (i in 0 until childCount) {
-            drawShadowsOf(canvas, getChildAt(i), coordinateRoot)
-        }
-    }
-
-    private fun drawShadowsOf(canvas: Canvas, child: View,
-                              coordinateRoot: android.view.ViewGroup = this) {
-        if (child.visibility != View.VISIBLE || child.width <= 0 || child.height <= 0) return
-        rexmeeShadowSpecs[child]?.let { spec ->
-            val bounds = android.graphics.Rect(0, 0, child.width, child.height)
-            if (coordinateRoot === this) offsetDescendantRectToMyCoords(child, bounds)
-            else coordinateRoot.offsetDescendantRectToMyCoords(child, bounds)
-            shadowRect.set(bounds)
-            val d = resources.displayMetrics.density
-            // Parent-first drawing: the normal opaque child will cover the filled
-            // shapes, leaving only clean, freely expanding shadows around its edge.
-            shadowPaint.color = spec.fill
-            shadowPaint.alpha = 255
-            val farBlur = (if (spec.floating) 12f else 8f) * d
-            val farY = (if (spec.floating) 3f else 2f) * d
-            val nearBlur = (if (spec.floating) 5f else 3f) * d
-            val nearY = (if (spec.floating) 1.2f else 0.8f) * d
-            val farColor = Color.argb(if (spec.floating) 18 else 10, 2, 6, 23)
-            val nearColor = Color.argb(if (spec.floating) 15 else 8, 2, 6, 23)
-            shadowPaint.setShadowLayer(farBlur, 0f, farY, farColor)
-            canvas.drawRoundRect(shadowRect, spec.radius, spec.radius, shadowPaint)
-            shadowPaint.setShadowLayer(nearBlur, 0f, nearY, nearColor)
-            canvas.drawRoundRect(shadowRect, spec.radius, spec.radius, shadowPaint)
-            shadowPaint.clearShadowLayer()
-        }
-        // Toolbar action lives one level deeper than the title/leading pills.
-        if (child is android.view.ViewGroup) {
-            for (i in 0 until child.childCount) {
-                drawShadowsOf(canvas, child.getChildAt(i), coordinateRoot)
-            }
-        }
-    }
-}
-
-/**
- * Top/bottom chrome shadows are rendered against a full-screen canvas, not
- * inside their 56dp/72dp parent bounds. This is a drawing-only layer: the
- * floating controls remain in their original place and touch order.
- */
-internal class RexMeeChromeLayer(context: Context) : FrameLayout(context) {
-    internal var topChrome: RexMeeShadowHost? = null
-    internal var bottomChrome: RexMeeShadowHost? = null
-
-    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        if (child.visibility == View.VISIBLE &&
-            (child === topChrome || child === bottomChrome)) {
-            (child as RexMeeShadowHost).drawShadowsInto(canvas, this)
-        }
-        return super.drawChild(canvas, child, drawingTime)
-    }
-}
-
-internal fun View.cleanSurfaceShadow(context: Context, heightDp: Float) {
-    val original = background as? GradientDrawable ?: return
-    val fill = original.color?.defaultColor ?: return
-    rexmeeShadowSpecs[this] = RexMeeShadowSpec(
-        fill = fill, radius = original.cornerRadius, floating = heightDp >= 3f
-    )
-    // No native elevation and no custom background: only the parent casts shadow.
     stateListAnimator = null
     translationZ = 0f
     elevation = 0f
+}
+
+internal fun View.cleanSurfaceShadow(context: Context, heightDp: Float) {
+    removeSurfaceShadow()
     clipToOutline = false
 }
 
@@ -184,7 +96,7 @@ internal fun View.cleanSurfaceShadow(context: Context, heightDp: Float) {
 internal fun flatTextInput(context: Context, colors: RexMeeColors): EditText = EditText(context).apply {
     textSize = 15f
     setTextColor(colors.text)
-    setHintTextColor(colors.secondaryText)
+    setHintTextColor(colors.pageSecondaryText())
     backgroundTintList = null
     background = StateListDrawable().apply {
         addState(intArrayOf(android.R.attr.state_focused), roundedFill(context, colors.selected, 12f))
@@ -203,17 +115,15 @@ internal fun flatTextInput(context: Context, colors: RexMeeColors): EditText = E
  * default Button carries a StateListAnimator even when elevation is assigned 0;
  * when the view changes state that animator may reapply a raised shadow.
  *
- * Keep exactly one borderless rounded fill and a clipped, flat pressed ripple.
- * System AlertDialog action buttons are intentionally not restyled here.
+ * Press feedback uses the same opaque field as the shared footer.
  */
 internal fun flatActionButton(
-    context: Context, value: String, ink: Int, fill: Int,
+    context: Context, value: String, palette: RexMeeColors, primary: Boolean,
     fontSizeSp: Float = 13f, onClick: () -> Unit
 ): Button = Button(context).apply {
     text = value
     isAllCaps = false
     textSize = fontSizeSp
-    setTextColor(ink)
     minWidth = 0
     minimumWidth = 0
     minHeight = context.rexDp(48f).toInt()
@@ -224,12 +134,9 @@ internal fun flatActionButton(
     elevation = 0f
     translationZ = 0f
     backgroundTintList = null
-    background = RippleDrawable(
-        ColorStateList.valueOf(Color.argb(34, Color.red(ink), Color.green(ink), Color.blue(ink))),
-        roundedFill(context, fill, 12f),
-        roundedFill(context, Color.WHITE, 12f)
-    )
-    backgroundTintList = null
+    if (primary) semanticAction(palette,true,12f)
+    else if (value == "取消") semanticAction(palette,false,12f)
+    else SurfaceInk.ordinary(this,"action:$value",palette,12f)
     setOnClickListener { onClick() }
 }
 
@@ -240,6 +147,7 @@ internal fun flatActionButton(
 internal fun materialSymbolView(context: Context, resId: Int, ink: Int): android.widget.ImageView =
     android.widget.ImageView(context).apply {
         setImageResource(resId)
+        SurfaceInk.register(this,resId)
         setColorFilter(ink)
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
     }
@@ -256,6 +164,7 @@ internal class RexMeeTabIcon(context: Context, destination: Int, ink: Int) :
             else -> com.rexmee.app.R.drawable.ms_draft
         }
         setImageResource(icon)
+        SurfaceInk.register(this,icon)
         setColorFilter(ink)
         scaleType = ScaleType.FIT_CENTER
     }
@@ -265,6 +174,7 @@ internal class RexMeeMenuIcon(context: Context, ink: Int) :
     android.widget.ImageView(context) {
     init {
         setImageResource(com.rexmee.app.R.drawable.ms_menu)
+        SurfaceInk.register(this,com.rexmee.app.R.drawable.ms_menu)
         setColorFilter(ink)
         scaleType = ScaleType.FIT_CENTER
     }
@@ -282,6 +192,7 @@ internal class RexMeeBrowserIcon(context: Context, action: BrowserAction, ink: I
             BrowserAction.EXTERNAL -> com.rexmee.app.R.drawable.ms_open_in_new
         }
         setImageResource(icon)
+        SurfaceInk.register(this,icon)
         setColorFilter(ink)
         scaleType = ScaleType.FIT_CENTER
     }
@@ -302,7 +213,7 @@ internal fun centeredLoadingLayer(context: Context, colors: RexMeeColors): Frame
         visibility = View.GONE
         isClickable = true // Block stale content actions during a fresh read.
         isFocusable = true
-        setBackgroundColor(colors.background)
+        background = colors.panel(context, Diffusion.Panel.LOADING, 0f)
         val size = context.rexDp(36f).toInt()
         val spinner = ProgressBar(context).apply {
             isIndeterminate = true
@@ -330,7 +241,12 @@ internal class ObjectCardIcon(context: Context, resource: Int, private val color
         if (identityIndex == index) return
         identityIndex = index
         pairing = ObjectIconPool.pair(index, Color.luminance(colors.surface) < .5f)
-        background = roundedFill(context, pairing.circle, 24f)
+        val field = Diffusion.single(pairing.circle,index)
+        val hsv = FloatArray(3)
+        Color.colorToHSV(pairing.symbol,hsv)
+        if (SurfaceInk.limits(field).contrast(pairing.symbol) < 3)
+            pairing = pairing.copy(symbol = SurfaceInk.symbol(hsv[0], field))
+        background = DiffuseDrawable(field,pairing.circle).apply { cornerRadius = context.rexDp(24f) }
         symbol.setColorFilter(pairing.symbol)
     }
 }

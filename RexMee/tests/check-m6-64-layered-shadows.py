@@ -10,27 +10,16 @@ search = (ui_dir / 'SearchWidgets.kt').read_text()
 gradle = (root / 'app/build.gradle.kts').read_text()
 workflow = (root.parent / '.github/workflows/build.yml').read_text()
 
-# M6-64 introduced tunable shadow layers; M6-65 moves them to parent canvas.
-host = ui.split('internal class RexMeeShadowHost(', 1)[1].split('internal fun View.cleanSurfaceShadow(', 1)[0]
-helper = ui.split('internal fun View.cleanSurfaceShadow(', 1)[1].split('/** All app-owned EditText', 1)[0]
-for expected in [
-    'shadowPaint.setShadowLayer(farBlur, 0f, farY, farColor)',
-    'shadowPaint.setShadowLayer(nearBlur, 0f, nearY, nearColor)',
-    'shadowPaint.clearShadowLayer()',
-    'canvas.drawRoundRect(shadowRect, spec.radius, spec.radius, shadowPaint)',
-    'override fun onDraw(canvas: Canvas)',
-    'offsetDescendantRectToMyCoords(child, bounds)'
-]:
-    assert expected in host, expected
-assert 'Color.argb(if (spec.floating) 18 else 10, 2, 6, 23)' in host
-assert 'Color.argb(if (spec.floating) 15 else 8, 2, 6, 23)' in host
-for forbidden in ['setStroke(', 'BlurMaskFilter', 'drawColor(', 'RenderEffect']:
-    assert forbidden not in host
-assert 'background as? GradientDrawable' in helper
-assert 'rexmeeShadowSpecs[this]' in helper
-for expected in ['elevation = 0f', 'clipToOutline = false',
-                 'stateListAnimator = null']:
-    assert expected in helper, expected
+# v2.5 replaces layered shadow volume with one opaque mesh.
+host = ui.split('internal class RexMeeShadowHost(',1)[1].split('/** All app-owned EditText',1)[0]
+mesh = (ui_dir/'Diffusion.kt').read_text()
+for forbidden in ('setShadowLayer','drawRoundRect','BlurMaskFilter','RenderEffect','setStroke(', 'rexmeeShadowSpecs'):
+    assert forbidden not in host + mesh
+for expected in ('BitmapShader(', 'Path.Direction.CW','canvas.drawPath(path,paint)','Shader.TileMode.CLAMP','val weights by lazy'):
+    assert expected in mesh
+for expected in ('elevation = 0f','translationZ = 0f','clipToOutline = false','stateListAnimator = null'):
+    assert expected in host
+helper = host.split("internal fun View.removeSurfaceShadow()",1)[1] if "internal fun View.removeSurfaceShadow()" in host else host
 assert 'elevation = context.rexDp(heightDp)' not in helper
 assert 'Color.rgb(246, 247, 249), Color.WHITE, Color.rgb(239, 244, 250)' in ui
 assert 'Color.rgb(9, 19, 35), Color.rgb(17, 31, 49), Color.rgb(25, 43, 64)' in ui
@@ -50,4 +39,4 @@ assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1))
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow
-print('PASS M6-64: script-style double shadows hosted by parent, unchanged palette and geometry')
+print('PASS M6-64: opaque mesh without double shadows, unchanged palette and geometry')

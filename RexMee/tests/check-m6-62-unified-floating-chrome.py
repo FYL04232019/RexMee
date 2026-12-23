@@ -16,11 +16,11 @@ bottom = shell.split("tabs = RexMeeShadowHost(this).apply",1)[1].split("root.add
 assert 'header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(56), dp(56)).apply' in header
 assert 'toolbarTitle = label("", 21f, true).apply' in header
 assert 'gravity = Gravity.CENTER' in header
-assert 'background = roundedFill(this@MainActivity, palette.subtle, 28f)' in header
+assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.LEADING, 28f)' in header
 assert 'header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(56), 1f).apply {' in header
 assert 'header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(56)))' in header
 assert 'toolbarActions.addView(control, LinearLayout.LayoutParams(dp(56), dp(56)))' in top
-assert 'background = roundedFill(this@MainActivity, palette.subtle, 28f)' in top
+assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 28f)' in top
 assert header.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 2
 assert 'cleanSurfaceShadow(this@MainActivity, 3f)' in top
 
@@ -38,7 +38,7 @@ assert 'window.navigationBarColor = palette.background' in main
 assert 'navigationConfig.visibleOrder.filter { it != RexMeeDestinations.AI }' in nav
 assert 'tabs.addView(segments, LinearLayout.LayoutParams(0, dp(56), 1f))' in nav
 assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply' in nav
-assert 'roundedFill(this@MainActivity, palette.surface, 25f)' in nav
+assert 'DiffuseDrawable(Diffusion.single(palette.groupFill' in nav and 'this@MainActivity.rexDp(25f)' in nav
 assert nav.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 2
 assert 'addView(iconHolder, LinearLayout.LayoutParams(dp(28), dp(24)))' in nav
 assert 'RexMeeTabIcon(this@MainActivity, id,' in nav

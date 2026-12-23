@@ -58,6 +58,7 @@ internal object GroupedRowColors {
     }
     private fun identity(view: View, row: Row): Long = keys[view] ?: GroupColorPool.hash(
         "label:${row.role}:" + (firstLabel(view) ?: view.javaClass.name))
+    fun stableKey(view: View) = keys[view]
     fun identityIndex(view: View): Int? = bindings[view]?.index
 
     fun bind(view: View, palette: RexMeeColors, role: GroupRole,
@@ -166,14 +167,11 @@ internal object GroupedRowColors {
             else -> palette.groupFill(index)
         }
         val ink = palette.groupInk(fill)
-        val shape = GradientDrawable().apply {
-            setColor(fill)
+        val shape = DiffuseDrawable(Diffusion.single(fill,index), fill, true).apply {
             cornerRadii = floatArrayOf(row.top,row.top,row.top,row.top,row.bottom,row.bottom,row.bottom,row.bottom)
         }
         view.backgroundTintList = null
-        // Press blends toward the endpoint opposite the ink; contrast cannot decrease.
-        val ripple = if (ink == -1) 0x24000000 else 0x24ffffff
-        view.background = RippleDrawable(ColorStateList.valueOf(ripple), shape, null)
+        view.background = shape
         view.paintGroupForeground(ink, ink)
         objectIcon(view)?.let { icon ->
             if (icon.identityIndex < 0 || !ObjectIconPool.compatibleWithCard(index, icon.identityIndex))

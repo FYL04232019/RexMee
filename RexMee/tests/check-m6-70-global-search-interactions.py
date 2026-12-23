@@ -28,7 +28,7 @@ assert 'val value = currentQuery().trim()' in floating
 assert 'val selected: Boolean = false' in floating
 assert 'if (selected) "✓  $text" else text' in floating
 assert 'if (selected) colors.accent else colors.text' in floating
-assert 'if (selected) colors.selected else colors.subtle' in floating
+assert 'isSelected = selected' in floating and 'SurfaceInk.ordinary(this,"filter:$text",colors,24f)' in floating
 assert 'spec.choices.sortedByDescending { it.selected }.take(3)' in floating
 assert 'selected = spec.id == activeSearchPluginId' in main
 assert 'floatingSearch.reopenWithoutKeyboard()' in main

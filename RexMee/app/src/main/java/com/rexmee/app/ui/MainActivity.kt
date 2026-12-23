@@ -184,9 +184,8 @@ class MainActivity : Activity() {
     private fun organizeRunning(): Boolean = activeOrganizeWorkbench?.isRunning() == true
 
     private var showingSourcePluginManagement = false
-    private lateinit var drawer: LinearLayout
-    private lateinit var drawerScrim: View
-    private var drawerVisible = false
+    private var mainMenu: android.app.Dialog? = null
+    private val menuVisible get() = mainMenu?.isShowing == true
     private var gestureStartX = 0f
     private var gestureStartY = 0f
     private lateinit var aiSettings: AiSettingsStore
@@ -433,7 +432,7 @@ class MainActivity : Activity() {
         providerBack?.let { it(); return }
         when {
             ::floatingSearch.isInitialized && floatingSearch.dismissOneLayer() -> Unit
-            drawerVisible -> closeDrawer()
+            menuVisible -> mainMenu?.dismiss()
             activeTab == RexMeeDestinations.AI &&
                 (chatDock.getChildAt(0) as? AiComposer)?.collapse() == true -> Unit
             webView != null -> {
@@ -500,21 +499,18 @@ class MainActivity : Activity() {
     }
 
     private fun button(value: String, tap: () -> Unit): Button =
-        flatActionButton(this, value, palette.text, palette.subtle, 14f, tap)
+        flatActionButton(this, value, palette, false, 14f, tap)
 
     private fun column(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
     }
 
-    /** One global left drawer. Bottom destinations never duplicate inside it. */
+    /** One shared bottom menu. Bottom destinations never duplicate inside it. */
     private fun buildShell() {
-        val root = column().apply { setBackgroundColor(palette.background) }
+        val root = column()
         home = column()
         // Floating chrome is layered over the scroll surface, never a full-width bar.
         val header = RexMeeShadowHost(this).apply {
-            // Its own 56dp canvas clips shadow blur. The full-screen layer
-            // paints chrome shadows immediately before drawing this child.
-            drawOwnShadows = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
@@ -524,7 +520,7 @@ class MainActivity : Activity() {
         toolbarLeading = FrameLayout(this).apply {
             isFocusable = true
             isClickable = true
-            background = roundedFill(this@MainActivity, palette.subtle, 28f)
+            background = palette.panel(this@MainActivity, Diffusion.Panel.LEADING, 28f)
             cleanSurfaceShadow(this@MainActivity, 3f)
         }
         header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
@@ -532,7 +528,7 @@ class MainActivity : Activity() {
         })
         toolbarTitle = label("", 21f, true).apply {
             gravity = Gravity.CENTER
-            background = roundedFill(this@MainActivity, palette.subtle, 28f)
+            background = palette.panel(this@MainActivity, Diffusion.Panel.TITLE, 28f)
             cleanSurfaceShadow(this@MainActivity, 3f)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -576,7 +572,6 @@ class MainActivity : Activity() {
             clipChildren = false
             isFillViewport = false
             addView(scrollBody, FrameLayout.LayoutParams(-1, -2))
-            setBackgroundColor(palette.background)
         }
         val contentHost = FrameLayout(this).apply {
             clipChildren = false
@@ -588,7 +583,6 @@ class MainActivity : Activity() {
         searchBackdropLayer = RexMeeChromeLayer(this).apply {
             clipChildren = false
             clipToPadding = false
-            topChrome = header
         }
         contentHost.addView(searchBackdropLayer, FrameLayout.LayoutParams(-1, -1))
         searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
@@ -625,7 +619,7 @@ class MainActivity : Activity() {
         val selectionCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(12), dp(10), dp(10))
-            background = roundedFill(this@MainActivity, palette.surface, 20f)
+            background = palette.panel(this@MainActivity, Diffusion.Panel.SELECTION, 20f)
             elevation = 0f // No heavy shadow at the four corners
         }
         organizeSelectionActionRow = LinearLayout(this).apply {
@@ -637,8 +631,6 @@ class MainActivity : Activity() {
         organizeSelectionDock.addView(selectionCard, LinearLayout.LayoutParams(-1, -2))
         home.addView(organizeSelectionDock, LinearLayout.LayoutParams(-1, -2))
         tabs = RexMeeShadowHost(this).apply {
-            // 72dp navigation canvas clips the custom shadow otherwise.
-            drawOwnShadows = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(4), dp(18), dp(12))
@@ -646,7 +638,6 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
-        (searchBackdropLayer as RexMeeChromeLayer).bottomChrome = tabs
         searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))
         // An invisible clickable modal barrier prevents taps, scrolling, drawer
         // swipes and pull-refresh over the blurred page. No tinted backdrop.
@@ -676,22 +667,6 @@ class MainActivity : Activity() {
         }
         shell.addView(browser, FrameLayout.LayoutParams(-1, -1))
         shell.addView(root, FrameLayout.LayoutParams(-1, -1))
-        drawerScrim = View(this).apply {
-            setBackgroundColor(android.graphics.Color.argb(115, 0, 0, 0))
-            visibility = View.GONE
-            isClickable = true
-            setOnClickListener { closeDrawer() }
-        }
-        shell.addView(drawerScrim, FrameLayout.LayoutParams(-1, -1))
-        drawer = column().apply {
-            setBackgroundColor(palette.surface)
-            visibility = View.GONE
-            isFocusable = true
-            isFocusableInTouchMode = true
-            setPadding(dp(18), dp(16), dp(18), dp(20))
-        }
-        val maxDrawerPx = minOf(dp(320), (resources.displayMetrics.widthPixels * 0.80f).toInt())
-        shell.addView(drawer, FrameLayout.LayoutParams(maxDrawerPx, -1, Gravity.START))
         setContentView(shell)
         pageBackdrop = PageBackdrop(palette, root, homeScroll, content, loadingOverlay)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -731,8 +706,6 @@ class MainActivity : Activity() {
                     endParams.height = endHeight
                     scrollEndSpacer.layoutParams = endParams
                 }
-                drawer.setPadding(dp(18), dp(16) + bars.top,
-                    dp(18), dp(20) + bars.bottom)
                 organizeSelectionDock.setPadding(dp(18), dp(12),
                     dp(18), dp(20) + bars.bottom)
                 floatingSearch.onSystemNavigationInset(bars.bottom)
@@ -791,19 +764,19 @@ class MainActivity : Activity() {
         toolbarTitle.text = title
         toolbarTitle.gravity = Gravity.CENTER
         toolbarLeading.removeAllViews()
-        toolbarLeading.contentDescription = if (back == null) "打开侧边导航" else "返回"
+        toolbarLeading.contentDescription = if (back == null) "打开主菜单" else "返回"
         val leadingIcon = if (back == null) RexMeeMenuIcon(this, palette.text)
             else materialSymbolView(this, com.rexmee.app.R.drawable.ms_arrow_back, palette.text)
         toolbarLeading.addView(leadingIcon,
             FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
-        toolbarLeading.setOnClickListener { if (back == null) openDrawer() else back() }
+        toolbarLeading.setOnClickListener { if (back == null) openMainMenu() else back() }
         toolbarActions.removeAllViews()
         if (actionIcon != null && action != null) {
             val control = FrameLayout(this).apply {
                 contentDescription = actionLabel
                 isClickable = true
                 isFocusable = true
-                background = roundedFill(this@MainActivity, palette.subtle, 28f)
+                background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 28f)
                 cleanSurfaceShadow(this@MainActivity, 3f)
                 addView(materialSymbolView(this@MainActivity, actionIcon, palette.accent).apply {
                     if (verticalDots) rotation = 90f
@@ -848,6 +821,7 @@ class MainActivity : Activity() {
         }
         toolbarActions.removeAllViews()
         val selectAll = LinearLayout(this).apply {
+            background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 24f)
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             isClickable = true
@@ -931,48 +905,24 @@ class MainActivity : Activity() {
     }
 
     /** Draw real, reachable navigation actions. No hidden tab is lost. */
-    private fun openDrawer() {
-        if (drawerVisible) return
-        drawer.removeAllViews()
-        drawer.addView(label("RexMee", 24f, true).apply { setPadding(dp(8), dp(10), 0, dp(30)) })
-        fun entry(name: String, run: () -> Unit) {
-            val cell = TextView(this).apply {
-                text = name
-                textSize = 16f
-                setTextColor(palette.text)
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(18), 0, dp(12), 0)
-                background = roundedFill(this@MainActivity, palette.subtle, 12f)
-                isClickable = true
-                isFocusable = true
-                contentDescription = name
-                setOnClickListener { closeDrawer(); run() }
-            }
-            drawer.addView(cell, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
-        }
-        navigationConfig.order.filterNot { it in navigationConfig.visible }.forEach { id ->
+    private fun openMainMenu() {
+        if (menuVisible) return
+        val entries = mutableListOf<RexMeeDialogs.Action>()
+        fun entry(name: String, run: () -> Unit) { entries.add(RexMeeDialogs.Action(name, run)) }
+        navigationConfig.order.filterNot { it in navigationConfig.visible }.distinct().forEach { id ->
             entry(RexMeeDestinations.title(id)) { showTab(id) }
         }
         entry("插件管理") { showSourcePluginManagement() }
         entry("设置") { showSettings() }
         entry("关于") { showAbout() }
-        drawerScrim.visibility = View.VISIBLE
-        drawer.visibility = View.VISIBLE
-        drawerVisible = true
-        drawer.requestFocus()
-    }
-
-    private fun closeDrawer() {
-        drawerVisible = false
-        drawer.visibility = View.GONE
-        drawerScrim.visibility = View.GONE
+        mainMenu = RexMeeDialogs.mainMenu(this, entries)
     }
 
     /** A shared downward pull only from the TOP of the visible native page.
      * No dependency on AndroidX and no gesture interception inside WebView.
      */
     private fun touchStartsInHomeScroll(ev: MotionEvent): Boolean {
-        if (drawerVisible || webView != null || home.visibility != View.VISIBLE ||
+        if (menuVisible || webView != null || home.visibility != View.VISIBLE ||
             homeScroll.visibility != View.VISIBLE) return false
         val xy = IntArray(2)
         homeScroll.getLocationOnScreen(xy)
@@ -984,7 +934,7 @@ class MainActivity : Activity() {
      * A pull never posts a cloud write, sends AI, replies or starts login.
      */
     private fun refreshCurrentScreen(): Boolean {
-        if (drawerVisible || webView != null || isFinishing || isDestroyed) return false
+        if (menuVisible || webView != null || isFinishing || isDestroyed) return false
         return when (activeTab) {
             RexMeeDestinations.SOURCES -> {
                 if (showingSourcePluginManagement) {
@@ -1060,7 +1010,7 @@ class MainActivity : Activity() {
     /** Search expansion makes the whole blurred page non-interactive. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (::floatingSearch.isInitialized && floatingSearch.isExpanded) {
-            // Skip drawer, pull refresh and underlying page gesture handlers.
+            // Skip pull refresh and underlying page gesture handlers.
             // The transparent blocker receives all touches outside search.
             return super.dispatchTouchEvent(ev)
         }
@@ -1097,17 +1047,6 @@ class MainActivity : Activity() {
                             Toast.LENGTH_SHORT).show()
                     }
                     return true
-                }
-                if (webView == null && kotlin.math.abs(dx) > dp(75) &&
-                    kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.7f) {
-                    if (!drawerVisible && gestureStartX < dp(26) && dx > 0) {
-                        openDrawer()
-                        return true
-                    }
-                    if (drawerVisible && dx < 0) {
-                        closeDrawer()
-                        return true
-                    }
                 }
             }
         }
@@ -1309,7 +1248,7 @@ class MainActivity : Activity() {
         activeTab = index
         activeDriveDetail = null
         showingSourcePluginManagement = false
-        if (drawerVisible) closeDrawer()
+        if (menuVisible) mainMenu?.dismiss()
         if (webView != null) closeBrowser() // cancel an offscreen site operation on navigation
         // Navigation away from a detail screen cancels its one pending read.
         stopSiteDetailCheck()
@@ -1362,7 +1301,7 @@ class MainActivity : Activity() {
             val segments = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = roundedFill(this@MainActivity, palette.subtle, 28f)
+                background = palette.panel(this@MainActivity, Diffusion.Panel.NAVIGATION, 28f)
                 cleanSurfaceShadow(this@MainActivity, 3f)
                 setPadding(dp(3), dp(3), dp(3), dp(3))
             }
@@ -1370,7 +1309,7 @@ class MainActivity : Activity() {
                 val selected = id == activeTab
                 val item = tabItem(id, selected).apply {
                     background = if (selected)
-                        roundedFill(this@MainActivity, palette.surface, 25f) else null
+                        DiffuseDrawable(Diffusion.single(palette.groupFill(GroupColorPool.preferred(GroupColorPool.hash("nav:$id")))), interactive = true).apply { cornerRadius = this@MainActivity.rexDp(25f) } else null
                 }
                 segments.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
             }
@@ -1381,8 +1320,7 @@ class MainActivity : Activity() {
         if (RexMeeDestinations.AI in navigationConfig.visible) {
             val selected = activeTab == RexMeeDestinations.AI
             val ai = tabItem(RexMeeDestinations.AI, selected).apply {
-                background = roundedFill(this@MainActivity,
-                    if (selected) palette.selected else palette.subtle, 28f)
+                background = palette.panel(this@MainActivity, Diffusion.Panel.ASSISTANT, 28f)
                 cleanSurfaceShadow(this@MainActivity, 3f)
             }
             tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
@@ -1499,7 +1437,7 @@ class MainActivity : Activity() {
     private fun card(body: LinearLayout.() -> Unit) {
         val box = column().apply {
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = roundedFill(this@MainActivity, palette.surface, 14f)
+            SurfaceInk.ordinary(this, "card", palette, 14f)
             cleanSurfaceShadow(this@MainActivity, 1.5f)
             body()
         }
@@ -1515,7 +1453,7 @@ class MainActivity : Activity() {
     )
 
     private fun homeAddIcon(description: String, tap: () -> Unit): View = FrameLayout(this).apply {
-        background = roundedFill(this@MainActivity, palette.selected, 14f)
+        SurfaceInk.ordinary(this, description, palette, 14f)
         contentDescription = description
         isClickable = true
         isFocusable = true
@@ -4381,7 +4319,7 @@ class MainActivity : Activity() {
             val row = ui.row()
             val bubble = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = roundedFill(this@MainActivity, if (mine) palette.selected else palette.surface, 14f)
+                SurfaceInk.ordinary(this, "message:$mine:" + message.content.hashCode(), palette, 14f)
                 setPadding(dp(13), dp(12), dp(13), dp(12))
             }
             bubble.addView(ui.caption(if (mine) "你" else profile.name))

@@ -28,8 +28,8 @@ assert 'setBackgroundColor(palette.surface)' not in shell.split("tabs = RexMeeSh
 # Title has no enclosing card; original leading/menu/back and action icons survive.
 assert 'toolbarTitle = label("", 21f, true)' in shell
 assert 'header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(56), 1f).apply {' in shell
-assert 'background = roundedFill(this@MainActivity, palette.subtle, 28f)' in shell
-assert 'background = roundedFill(this@MainActivity, palette.subtle, 28f)' in top
+assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.LEADING, 28f)' in shell
+assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 28f)' in top
 assert 'com.rexmee.app.R.drawable.ms_arrow_back' in top
 assert 'RexMeeMenuIcon(this, palette.text)' in top
 assert 'materialSymbolView(this@MainActivity, actionIcon, palette.accent)' in top
@@ -39,8 +39,8 @@ assert 'toolbarActions.addView(control, LinearLayout.LayoutParams(dp(56), dp(56)
 assert 'navigationConfig.visibleOrder.filter { it != RexMeeDestinations.AI }' in nav
 assert 'primary.forEach { id ->' in nav
 assert 'segments.addView(item, LinearLayout.LayoutParams(0, -1, 1f))' in nav
-assert 'roundedFill(this@MainActivity, palette.subtle, 28f)' in nav
-assert 'roundedFill(this@MainActivity, palette.surface, 25f)' in nav
+assert 'palette.panel(this@MainActivity, Diffusion.Panel.NAVIGATION, 28f)' in nav
+assert 'DiffuseDrawable(Diffusion.single(palette.groupFill' in nav and 'this@MainActivity.rexDp(25f)' in nav
 assert 'tabs.addView(segments, LinearLayout.LayoutParams(0, dp(56), 1f))' in nav
 assert 'if (RexMeeDestinations.AI in navigationConfig.visible)' in nav
 assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply' in nav

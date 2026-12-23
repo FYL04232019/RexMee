@@ -13,7 +13,7 @@ assert 'setPadding(dp(18), dp(12), dp(18), dp(20))' in dock
 assert 'setBackgroundColor(Color.TRANSPARENT)' in dock
 assert 'setBackgroundColor(palette.background)' not in dock
 assert 'elevation = 0f' in dock
-assert 'background = roundedFill(this@MainActivity, palette.surface, 20f)' in dock
+assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.SELECTION, 20f)' in dock
 circle=scan.split('val circleControl = FrameLayout(activity).apply {',1)[1].split('row.addView(circleControl,',1)[0]
 assert 'FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)' in circle
 assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))' in scan

@@ -167,8 +167,7 @@ class MediaCleanupUiTest {
         GroupedRowColors.reconcile(requireNotNull(menuRows.first().rootView))
         assertGroupColorSequence(menuRows, palette)
         for ((i, row) in menuRows.withIndex()) {
-            val paint = (row.background as android.graphics.drawable.RippleDrawable).getDrawable(0)
-                as android.graphics.drawable.GradientDrawable
+            val paint = row.background as DiffuseDrawable
             assertEquals(palette.groupFill(requireNotNull(GroupedRowColors.identityIndex(row))), paint.color!!.defaultColor)
             assertEquals(255, android.graphics.Color.alpha(paint.color!!.defaultColor))
             assertEquals(palette.groupInk(paint.color!!.defaultColor),

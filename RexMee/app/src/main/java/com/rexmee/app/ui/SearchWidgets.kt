@@ -32,7 +32,7 @@ internal class SearchWidgets(private val context: Context, private val colors: R
 
     fun panel(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        background = roundedFill(context, colors.surface, 16f)
+        SurfaceInk.ordinary(this,"panel",colors,16f)
         cleanSurfaceShadow(context, 1.5f)
         setPadding(px(16), px(16), px(16), px(16))
     }
@@ -47,9 +47,7 @@ internal class SearchWidgets(private val context: Context, private val colors: R
     }
 
     fun action(value: String, prominent: Boolean = false, onClick: () -> Unit): Button =
-        flatActionButton(context, value,
-            if (prominent) colors.buttonText else colors.accent,
-            if (prominent) colors.accent else colors.selected, 13f, onClick)
+        flatActionButton(context, value, colors, prominent, 13f, onClick)
 
     /** Shared Material Symbols return control for the Search detail screen. */
     fun backAction(label: String, onClick: () -> Unit): LinearLayout =

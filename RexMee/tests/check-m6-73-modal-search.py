@@ -42,7 +42,7 @@ assert gesture.index("if (::floatingSearch.isInitialized && floatingSearch.isExp
 modal = gesture.split("if (::floatingSearch.isInitialized && floatingSearch.isExpanded)",1)[1].split(
     "when (ev.actionMasked)",1)[0]
 assert "return super.dispatchTouchEvent(ev)" in modal
-assert "refreshCurrentScreen()" in gesture and "openDrawer()" in gesture
+assert "refreshCurrentScreen()" in gesture and "openMainMenu()" not in gesture and "gestureStartX <" not in gesture
 assert "outsideSearchTouch" not in main
 assert "blankOutsideFloatingSearch(" not in main
 assert "interactiveAt(" not in main
@@ -61,7 +61,7 @@ assert "spec.submit(value)" in floating
 assert "if (!expanded)" in floating and "currentQuery().isNotBlank()" in floating
 
 back = main.split("override fun onBackPressed() {",1)[1].split("private fun dp(",1)[0]
-assert back.index("floatingSearch.dismissOneLayer()") < back.index("drawerVisible -> closeDrawer()")
+assert back.index("floatingSearch.dismissOneLayer()") < back.index("menuVisible -> mainMenu?.dismiss()")
 assert back.index("floatingSearch.dismissOneLayer()") < back.index("webView != null ->")
 
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

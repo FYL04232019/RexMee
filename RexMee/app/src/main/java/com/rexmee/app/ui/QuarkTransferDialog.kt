@@ -223,7 +223,7 @@ internal class QuarkTransferDialog(
     private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
     private fun textAction(label: String, onClick: () -> Unit) =
-        flatActionButton(activity, label, colors.accent, Color.TRANSPARENT, 14f, onClick)
+        flatActionButton(activity, label, colors, false, 14f, onClick)
 
     private fun retryWithPasscode() {
         if (busy || saving) return
@@ -313,7 +313,6 @@ internal class QuarkTransferDialog(
         changeDestination.isEnabled = !saving
         save.text = if (selected == null) "转存" else "转存（1 项）"
         save.isEnabled = selected != null && destination != null && stoken != null && !busy && !saving
-        save.alpha = if (save.isEnabled) 1f else 0.46f
     }
 
     private fun readTokenAndRoot() {
@@ -464,9 +463,7 @@ internal class QuarkTransferDialog(
         add(holder, location, 0); add(holder, message); add(holder, pageList); add(holder, moreButton)
         val pickerHost = FrameLayout(activity).apply { minimumHeight = px(300) }
         pickerHost.addView(holder)
-        val pickerLoading = centeredLoadingLayer(activity, colors).apply {
-            setBackgroundColor(colors.surface)
-        }
+        val pickerLoading = centeredLoadingLayer(activity, colors)
         pickerHost.addView(pickerLoading, FrameLayout.LayoutParams(-1, -1))
         val picker = RexMeeAlertBuilder(activity).setTitle("选择保存位置")
             .setView(ScrollView(activity).apply { addView(pickerHost) })

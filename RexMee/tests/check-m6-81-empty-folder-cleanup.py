@@ -29,7 +29,7 @@ assert 'need(url.protocol == "https" && url.host == HOST' in core
 assert 'put("action_type", 2)' in core and 'JSONArray().put(fid)' in core
 assert 'instanceFollowRedirects = false' in core and 'setFixedLengthStreamingMode' in core
 # Stable drawer entries and genuine installed metadata in About.
-drawer = main.split('private fun openDrawer() {', 1)[1].split('private fun closeDrawer()', 1)[0]
+drawer = main.split('private fun openMainMenu() {', 1)[1].split('private fun touchStartsInHomeScroll', 1)[0]
 entries = ['entry("插件管理")', 'entry("设置")', 'entry("关于")']
 assert all(e in drawer for e in entries),drawer
 assert [drawer.index(e) for e in entries] == sorted(drawer.index(e) for e in entries)
