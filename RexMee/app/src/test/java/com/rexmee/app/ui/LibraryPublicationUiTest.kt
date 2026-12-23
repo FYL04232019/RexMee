@@ -120,14 +120,20 @@ class LibraryPublicationUiTest {
         fun checkResult(updates: Int, reviews: Int, expected: String, tone: FlowTone?) {
             host.showCatalogSummary(updates, reviews)
             val label = contents().filterIsInstance<TextView>().single { it.text.toString() == expected }
+            val palette = RexMeeDialogs.palette(host)
+            val semantic = tone ?: FlowTone.WARNING
+            val fill = label.background as DiffuseDrawable
+            assertTrue(fill.semanticStatus)
+            assertEquals(semantic.fill(palette), requireNotNull(fill.color).defaultColor)
+            assertEquals(Diffusion.single(semantic.fill(palette), ink=palette.flowInk()), fill.field)
+            assertTrue(fill.field.strength().meets())
+            assertEquals(palette.flowInk(),label.currentTextColor)
+            assertTrue(SurfaceInk.limits(fill.field).contrast(label.currentTextColor)>=4.5)
+            assertEquals(255,android.graphics.Color.alpha(fill.color!!.defaultColor))
             if (tone == null) {
                 assertTrue(dialog() is AlertDialog)
             } else {
                 assertFalse(dialog() is AlertDialog)
-                val fill = label.background as android.graphics.drawable.GradientDrawable
-                assertEquals(tone.fill(RexMeeDialogs.palette(host)), requireNotNull(fill.color).defaultColor)
-                assertEquals(RexMeeDialogs.palette(host).flowInk(), label.currentTextColor)
-                assertEquals(255, android.graphics.Color.alpha(fill.color!!.defaultColor))
                 assertFalse(contents().any { it is android.widget.Button })
             }
             dialog().dismiss()

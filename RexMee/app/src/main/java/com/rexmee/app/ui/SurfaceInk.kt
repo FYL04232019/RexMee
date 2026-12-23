@@ -116,7 +116,7 @@ internal object SurfaceInk {
                 GroupColorPool.distance(colors.groupFill(it),colors.groupFill(before))
             }
         }
-        fun walk(v: View, parent: Diffusion.Field?, key: Long) {
+        fun walk(v: View, parent: Diffusion.Field?, parentSemantic: Boolean, key: Long) {
             if (v.visibility != View.VISIBLE || v is android.webkit.WebView || v is ObjectCardIcon) return
             val identity = GroupedRowColors.stableKey(v) ?: key
             val bg = v.background
@@ -126,18 +126,24 @@ internal object SurfaceInk {
                 used.add(slot); last = slot; previous[v] = slot
                 if (assigned[v] != slot) decorate(v,colors,slot,bg.cornerRadius)
             }
-            val field = when (val surface = v.background) {
+            val surface = v.background
+            val field = when (surface) {
                 is DiffuseDrawable -> surface.active
                 null -> parent
                 is android.graphics.drawable.ColorDrawable -> if (Color.alpha(surface.color)==0) parent else null
                 else -> if (v is CompoundButton) parent else null
             }
+            // Semantic state icons and text retain the fixed state ink. Nested
+            // independently painted controls still resolve their own fields.
+            val semantic = if (surface is DiffuseDrawable) surface.semanticStatus
+                else field != null && field === parent && parentSemantic
             if (field != null && v is TextView) {
                 val current = v.currentTextColor
                 val old = originals[v]
                 val original = if (old?.second == current) old.first else current
                 val range = limits(field)
                 val target = when {
+                    semantic -> field.ink
                     PageTextRoles.isBareBlueAction(v) && field.multi && range.contrast(colors.pageBlueActionText())>=4.5 -> colors.pageBlueActionText()
                     Color.alpha(original)==255 && range.contrast(original)>=4.5 -> original
                     original == colors.accent && range.contrast(colors.pageBlueActionText())>=4.5 -> colors.pageBlueActionText()
@@ -151,20 +157,22 @@ internal object SurfaceInk {
                 if (v is CompoundButton) v.tintChoice(field.ink)
             }
             if (field != null && v is ProgressBar && v.isIndeterminate) {
-                val tint = symbol(215f,field)
+                val tint = if (semantic) field.ink else symbol(215f,field)
                 if (v.indeterminateTintList?.defaultColor != tint)
                     v.indeterminateTintList = ColorStateList.valueOf(tint)
             }
             if (field != null && v is ImageView) symbols[v]?.let { res ->
-                val slot = choose(identity xor res,previous[v],iconSlots,lastIcon)
-                previous[v] = slot; iconSlots.add(slot); lastIcon = slot
-                val hue = (slot * 137.508f)%360f
-                val tint = symbol(hue,field,!v.isEnabled)
+                val tint = if (semantic) field.ink else {
+                    val slot = choose(identity xor res,previous[v],iconSlots,lastIcon)
+                    previous[v] = slot; iconSlots.add(slot); lastIcon = slot
+                    val hue = (slot * 137.508f)%360f
+                    symbol(hue,field,!v.isEnabled)
+                }
                 if (lastTint[v] != tint || v.colorFilter == null) { v.setColorFilter(tint); lastTint[v] = tint }
             }
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i),field,identity)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i),field,semantic,identity)
         }
-        walk(root,null,0L)
+        walk(root,null,false,0L)
     }
 }
 

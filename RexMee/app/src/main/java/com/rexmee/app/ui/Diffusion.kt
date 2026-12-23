@@ -166,7 +166,8 @@ internal object Diffusion {
 }
 
 internal class DiffuseDrawable(val field: Diffusion.Field, base: Int = field.stops.last(),
-                               private val interactive: Boolean = false) : GradientDrawable() {
+                               private val interactive: Boolean = false,
+                               val semanticStatus: Boolean = false) : GradientDrawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
     private val path = Path()
     private var mode = 0

@@ -233,8 +233,12 @@ class AppUpdatesTest {
             assertNotNull(text(root, "检查更新"))
             val card = requireNotNull(text(root, "已是最新版"))
             val palette = RexMeeDialogs.palette(host)
-            assertEquals(FlowTone.ACTIVE.fill(palette),
-                (card.background as GradientDrawable).color!!.defaultColor)
+            val status = card.background as DiffuseDrawable
+            assertTrue(status.semanticStatus)
+            assertEquals(FlowTone.DONE.fill(palette),status.color!!.defaultColor)
+            assertEquals(Diffusion.single(FlowTone.DONE.fill(palette),ink=palette.flowInk()),status.field)
+            assertTrue(status.field.strength().meets())
+            assertTrue(SurfaceInk.limits(status.field).contrast(card.currentTextColor) >= 4.5)
             assertEquals(palette.flowInk(), card.currentTextColor)
             assertEquals(0f, card.elevation, 0f)
             assertFalse(card.isClickable)

@@ -45,7 +45,16 @@ internal fun View.flowBlock(tone: FlowTone, palette: RexMeeColors) {
     removeSurfaceShadow()
     elevation = 0f
     stateListAnimator = null
-    background = roundedFill(context, tone.fill(palette), 20f)
+    // A state block has a fixed semantic identity, never an ordinary color
+    // allocation. Reused rows must release their former decoration.
+    GroupedRowColors.release(this)
+    SurfaceInk.releaseOrdinary(this)
+    val fill = tone.fill(palette)
+    val field = Diffusion.single(fill, ink = palette.flowInk())
+    backgroundTintList = null
+    background = DiffuseDrawable(field, fill, semanticStatus = true).apply {
+        cornerRadius = context.rexDp(20f)
+    }
     minimumHeight = maxOf(minimumHeight, px(48))
     applyCardGeometry()
     paintGroupForeground(palette.flowInk(), palette.flowInk())

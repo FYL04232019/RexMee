@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 296
-        versionName = "0.7.147-m6-198-global-input-layout"
+        versionCode = 297
+        versionName = "0.7.148-m6-199-global-status-cards"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

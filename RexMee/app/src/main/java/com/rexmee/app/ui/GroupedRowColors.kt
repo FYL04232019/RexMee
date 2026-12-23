@@ -17,6 +17,7 @@ internal object GroupedRowColors {
                            var index: Int = -1, var enabled: Boolean = true, var identity: Long = 0,
                            var reconciled: Boolean = false)
     private val bindings = WeakHashMap<View, Row>()
+    private val listeners = WeakHashMap<View, Unit>()
     private val keys = WeakHashMap<View, Long>()
     private val scopes = WeakHashMap<View, Long>()
     private val roots = WeakHashMap<View, Unit>()
@@ -57,6 +58,8 @@ internal object GroupedRowColors {
         "label:${row.role}:" + (firstLabel(view) ?: view.javaClass.name))
     fun stableKey(view: View) = keys[view]
     fun identityIndex(view: View): Int? = bindings[view]?.index
+    /** A reused view now represents a fixed semantic surface, not a group row. */
+    fun release(view: View) { bindings.remove(view) }
 
     fun bind(view: View, palette: RexMeeColors, role: GroupRole,
              top: Float, bottom: Float, selected: Boolean) {
@@ -67,7 +70,7 @@ internal object GroupedRowColors {
         val id = identity(view, row)
         row.identity = id
         paint(view, row, if (old != null && old.index >= 0 && old.identity == id) old.index else GroupColorPool.preferred(id))
-        if (old == null) view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        if (listeners.put(view, Unit) == null) view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = register(v.rootView)
             override fun onViewDetachedFromWindow(v: View) {}
         })

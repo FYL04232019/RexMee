@@ -45,6 +45,16 @@ assert 'val role = if (selectedIndex == null) GroupRole.ACTION else GroupRole.CH
 assert 'size, selectedIndex == i, role)' in dialogs
 assert 'choice.key == selectedKey, GroupRole.CHOICE' in dialogs
 assert 'flowBlock(tone, colors)' in dialogs
+# Complete state cards keep the fixed token but use the global diffusion;
+# result subtitles, true update status, and small badges remain distinct.
+status_card = flow.split('internal fun View.flowBlock(',1)[1].split('internal fun HubWidgets.groupRow',1)[0]
+assert 'Diffusion.single(fill, ink = palette.flowInk())' in status_card
+assert 'semanticStatus = true' in status_card
+assert 'roundedFill(' not in status_card
+assert 'GroupedRowColors.release(this)' in status_card
+assert 'SurfaceInk.releaseOrdinary(this)' in status_card
+assert 'subheading("已是最新版").apply {\n                flowBlock(FlowTone.DONE, palette)' in all_ui['AppUpdates.kt']
+
 # Audit actual routes rather than accepting a file merely containing groupRow.
 def region(file, start, end):
     return all_ui[file].split(start,1)[1].split(end,1)[0]
