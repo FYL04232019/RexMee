@@ -457,6 +457,7 @@ internal class DiscoveryPanel(private val activity: Activity,
         val oldWidth = dp((activity.resources.configuration.screenWidthDp / 4).coerceIn(64, 96))
         val width = ((oldWidth * .85f + 1) / 2).toInt() * 2
         val thumbnail = RexMeeArtworkView(activity).apply {
+            ArtworkGeometry.clipViewport(this, colors.subtle)
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageDrawable(source.drawable?.constantState?.newDrawable(resources))
         }

@@ -41,12 +41,12 @@ internal object CardGeometry {
         if (row.orientation == LinearLayout.HORIZONTAL) {
             children.forEachIndexed { index, child ->
                 val lp = child.layoutParams as? LinearLayout.LayoutParams ?: return@forEachIndexed
-                val prev = children.getOrNull(index - 1)
-                val actionPair = prev is Button && child is Button
-                val gap = if (index == 0) 0 else px(row.context, if (actionPair) ACTION_DP else COMPONENT_DP)
-                if (lp.leftMargin != gap || lp.rightMargin != 0) {
-                    lp.leftMargin = gap
-                    lp.rightMargin = 0
+                val next = children.getOrNull(index + 1)
+                val actionPair = child is Button && next is Button
+                val gap = if (next == null) 0 else px(row.context, if (actionPair) ACTION_DP else COMPONENT_DP)
+                if (lp.leftMargin != 0 || lp.rightMargin != gap) {
+                    lp.leftMargin = 0
+                    lp.rightMargin = gap
                     child.layoutParams = lp
                 }
                 // Existing label columns sometimes use their own left padding as

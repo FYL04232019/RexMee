@@ -13,10 +13,13 @@ import android.widget.ImageView
 internal object ArtworkGeometry {
     const val RADIUS_DP = 8f
     fun radius(context: Context) = context.rexDp(RADIUS_DP)
+    fun clipViewport(view: View, fill: Int) {
+        view.background = roundedFill(view.context, fill, RADIUS_DP)
+        view.outlineProvider = ViewOutlineProvider.BACKGROUND
+        view.clipToOutline = true
+    }
     fun frame(context: Context, fill: Int) = FrameLayout(context).apply {
-        background = roundedFill(context, fill, RADIUS_DP)
-        outlineProvider = ViewOutlineProvider.BACKGROUND
-        clipToOutline = true
+        clipViewport(this, fill)
     }
 }
 
