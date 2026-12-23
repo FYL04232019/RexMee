@@ -187,6 +187,7 @@ internal class OrganizeWorkbenchPanel(
     private val batchStop = ui.text("停止", 14f, true).apply {
         gravity = Gravity.CENTER
         setTextColor(colors.accent)
+        PageTextRoles.markBareBlueAction(this)
         isClickable = true
         isFocusable = true
         contentDescription = "停止自动整理（完成当前核验后）"
@@ -342,16 +343,9 @@ internal class OrganizeWorkbenchPanel(
                 setOnClickListener { openArea(area) }
             }
             val row = ui.row().apply { gravity = Gravity.CENTER_VERTICAL }
-            val iconBox = FrameLayout(activity).apply {
-                background = roundedFill(activity, colors.selected, 13f)
-                addView(materialSymbolView(activity,
-                    if (area == "Library") com.rexmee.app.R.drawable.ms_folder
-                    else com.rexmee.app.R.drawable.ms_video_file, colors.accent),
-                    FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER))
-            }
-            row.addView(iconBox, LinearLayout.LayoutParams(dp(52), dp(52)).apply {
-                rightMargin = dp(12)
-            })
+            row.addView(ui.objectIcon(
+                if (area == "Library") com.rexmee.app.R.drawable.ms_folder
+                else com.rexmee.app.R.drawable.ms_video_file), ui.objectIconParams())
             val body = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
             }
