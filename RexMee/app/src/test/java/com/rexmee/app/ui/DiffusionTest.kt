@@ -105,11 +105,14 @@ class DiffusionTest {
             assertTrue((0..319).map { x -> frame.getPixel(x,325) }.distinct().size>12)
             val menu = root.tree().single { it.contentDescription == "打开主菜单" }
             assertTrue(menu.width>=48 && menu.height>=48)
+            fun advance() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(java.time.Duration.ofMillis(350))
             fun open() = run {
                 assertTrue(menu.performClick())
                 requireNotNull(ShadowDialog.getLatestDialog()).also { assertTrue(it.isShowing) }
             }
             val dialog = open()
+            advance()
             val decor = dialog.window!!.decorView
             render(decor,"menu-$tag")
             val rows = decor.tree().filter { GroupedRowColors.identityIndex(it)!=null }
@@ -118,8 +121,10 @@ class DiffusionTest {
             assertTrue(rows.all { it.height>=48 && it.isClickable && it.isFocusable })
             assertTrue(decor.tree().any { it.contentDescription == "收起弹层" })
             dialog.onBackPressed()
+            advance()
             assertFalse(dialog.isShowing)
             val again = open()
+            advance()
             val next = again.window!!.decorView
             render(next,"menu-return-$tag")
             val reopened = next.tree().filter { GroupedRowColors.identityIndex(it)!=null }

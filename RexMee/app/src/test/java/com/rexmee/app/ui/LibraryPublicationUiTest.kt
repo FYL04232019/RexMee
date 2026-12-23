@@ -711,19 +711,27 @@ class LibraryPublicationUiTest {
             } else ui.pluginCard("插件 $index", "1.0", true, com.rexmee.app.R.drawable.ms_chevron_right) {}
             rows.addView(card, ui.groupRow(card, index, count))
         }
-        fun shadows(): android.graphics.Bitmap {
+        fun paintCards(): android.graphics.Bitmap {
             shadowHost.measure(exact(320), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             shadowHost.layout(0, 0, shadowHost.measuredWidth, shadowHost.measuredHeight)
             val bitmap = android.graphics.Bitmap.createBitmap(shadowHost.width, shadowHost.height,
                 android.graphics.Bitmap.Config.ARGB_8888)
-            shadowHost.drawShadowsInto(android.graphics.Canvas(bitmap), shadowHost)
+            shadowHost.draw(android.graphics.Canvas(bitmap))
             return bitmap
         }
-        val grouped = shadows()
-        assertTrue(grouped.sameAs(android.graphics.Bitmap.createBitmap(grouped.width, grouped.height, grouped.config!!)))
+        val grouped = paintCards()
+        // No parent shadow may bleed into the 2dp exposed seams or corners.
+        assertEquals(0,android.graphics.Color.alpha(grouped.getPixel(0,0)))
+        for (i in 2 until rows.childCount) {
+            val gap = rows.getChildAt(i-1).bottom until rows.getChildAt(i).top
+            assertEquals(px(2),gap.count())
+            for (y in gap) for (x in 0 until grouped.width)
+                assertEquals(0,android.graphics.Color.alpha(grouped.getPixel(x,y)))
+        }
         val standalone = ui.panel().apply { minimumHeight = px(64) }
         shadowHost.addView(standalone)
-        val separate = shadows()
+        val separate = paintCards()
+        assertEquals(0,android.graphics.Color.alpha(separate.getPixel(0,standalone.top)))
         assertTrue(android.graphics.Color.alpha(separate.getPixel(px(100), standalone.top + px(30))) > 0)
         val list = android.widget.LinearLayout(host).apply { orientation = android.widget.LinearLayout.VERTICAL }
         for (count in listOf(1, 3)) repeat(count) { i ->
