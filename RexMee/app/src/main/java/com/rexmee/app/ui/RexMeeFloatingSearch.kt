@@ -383,7 +383,7 @@ internal class RexMeeFloatingSearch(
             field = input
             stack.addView(input, LinearLayout.LayoutParams(
                 minOf(dp(280), activity.resources.displayMetrics.widthPixels - dp(36)),
-                dp(48)).apply { bottomMargin = dp(8) })
+                -2).apply { bottomMargin = dp(8) })
         }
 
         val button = FrameLayout(activity).apply {

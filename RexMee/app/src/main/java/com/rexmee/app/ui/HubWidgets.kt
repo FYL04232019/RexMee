@@ -232,7 +232,37 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             addView(text(label, 13f).apply { setTextColor(colors.accent) })
             setOnClickListener { onClick() }
         }
-    fun input(hintValue: String, multiline: Boolean = false) = flatTextInput(context, colors).apply {
+    /** A single editable row, not a second independent input-shaped card.
+     * Only the unhandled label/row area forwards to the editor. Native editor
+     * touch, cursor placement, selection and long press stay untouched. */
+    fun editableField(label: String, editor: EditText, key: String = "field:$label"): LinearLayout =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
+            colorKey(key)
+            minimumHeight = px(48)
+            val name = text(label).apply {
+                // The editor already carries the accessible field label.
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            editor.contentDescription = label
+            addView(name, LinearLayout.LayoutParams(px(80), -2))
+            addView(editor, LinearLayout.LayoutParams(0, -2, 1f))
+            applyCardGeometry()
+            setOnClickListener {
+                if (editor.isEnabled && editor.requestFocus()) {
+                    val ime = context.getSystemService(Context.INPUT_METHOD_SERVICE)
+                        as? android.view.inputmethod.InputMethodManager
+                    ime?.showSoftInput(editor, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+    fun input(hintValue: String, multiline: Boolean = false,
+              role: InputRole = InputRole.STANDALONE) = flatTextInput(context, colors, role).apply {
         hint = hintValue
         if (multiline) {
             minLines = 2; maxLines = 5

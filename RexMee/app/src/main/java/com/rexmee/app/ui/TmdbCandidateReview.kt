@@ -82,14 +82,14 @@ internal class TmdbCandidateReview(
             setPadding(0, dp(6), 0, dp(6))
         }
         searchRow.addView(searchInput,
-            LinearLayout.LayoutParams(0, dp(46), 1f))
+            LinearLayout.LayoutParams(0, -2, 1f))
         val actionHolder = FrameLayout(activity).apply {
             addView(searchButton, FrameLayout.LayoutParams(-1, -1))
             addView(searchSpinner,
                 FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         }
         searchRow.addView(actionHolder,
-            LinearLayout.LayoutParams(dp(46), dp(46)).apply { leftMargin = dp(8) })
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(8) })
         view.addView(searchRow)
         view.addView(selectedHost, LinearLayout.LayoutParams(-1, -2))
         ui.addSection(view, alternativesHost)

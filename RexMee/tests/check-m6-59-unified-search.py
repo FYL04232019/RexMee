@@ -14,7 +14,7 @@ workflow = (root.parent / ".github/workflows/build.yml").read_text()
 for token in (
     "internal object RexMeeSearchBar", "fun create(",
     "field: EditText", "onSearch: () -> Unit", "RexMeeActionRow(context)",
-    "LinearLayout.LayoutParams(0, dp(48), 1f)",
+    "LinearLayout.LayoutParams(0, -2, 1f)",
     "rightMargin = dp(8)", "FrameLayout(context).apply",
     "SurfaceInk.ordinary(this,description,colors,12f)",
     "com.rexmee.app.R.drawable.ms_search, colors.accent",

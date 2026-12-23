@@ -137,19 +137,9 @@ internal class ProviderPage(
             if (android.os.Build.VERSION.SDK_INT >= 30) protocolHeader.stateDescription = protocols[index] + if (protocolExpanded) "，已展开" else "，已收起"
             toggle.showFoldState(protocolExpanded)
         }
-        fun field(label: String, value: String, position: Int) = ui.input(label).apply {
+        fun field(label: String, value: String, position: Int) = ui.input(label, role = InputRole.CARD_FIELD).apply {
             setText(value)
-            contentDescription = label
-            background = null
-            setPadding(px(8), px(6), px(8), px(6))
-            val field = this
-            fields[position] = LinearLayout(host).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(12), 0, px(12), 0)
-                colorKey("connection:" + label)
-                addView(ui.text(label), LinearLayout.LayoutParams(px(80), -2))
-                addView(field, LinearLayout.LayoutParams(0, -2, 1f))
-            }
+            fields[position] = ui.editableField(label, this, "connection:" + label)
         }
         box.addView(ui.subheading("连接").apply { setPadding(0, px(8), 0, px(12)) })
         val name = field("名称", old?.name ?: preset?.takeUnless { it == "自定义" }.orEmpty(), 0)
@@ -244,9 +234,8 @@ internal class ModelRows(
         view.addView(status)
         view.addView(rows)
         if (editable) {
-            val input = ui.input("输入模型名称").apply {
+            val input = ui.input("输入模型名称", role = InputRole.COMPOUND_FIELD).apply {
                 contentDescription = "输入模型名称"
-                background = null
             }
             view.addView(LinearLayout(host).apply {
                 gravity = Gravity.CENTER_VERTICAL

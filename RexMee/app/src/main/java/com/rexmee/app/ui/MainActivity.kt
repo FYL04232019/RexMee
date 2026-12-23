@@ -2542,7 +2542,6 @@ class MainActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
             filters = arrayOf(android.text.InputFilter.LengthFilter(2048))
-            setPadding(dp(18), dp(12), dp(18), dp(12))
         }
         RexMeeAlertBuilder(this).setTitle("转存夸克分享")
                         .setView(input)

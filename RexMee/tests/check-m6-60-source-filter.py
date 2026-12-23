@@ -18,7 +18,7 @@ assert 'onLeading: (() -> Unit)? = null' in shared
 assert 'if (leadingIcon != null && onLeading != null)' in shared
 assert 'LinearLayout.LayoutParams(dp(48), dp(48)).apply {' in shared
 assert 'rightMargin = dp(8)' in shared
-assert 'LinearLayout.LayoutParams(0, dp(48), 1f)' in shared
+assert 'LinearLayout.LayoutParams(0, -2, 1f)' in shared
 assert 'LinearLayout.LayoutParams(dp(48), dp(48))' in shared
 
 assert 'choices = availablePlugins.map { spec ->' in search
