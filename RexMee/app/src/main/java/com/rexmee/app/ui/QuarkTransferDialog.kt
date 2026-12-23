@@ -447,6 +447,7 @@ internal class QuarkTransferDialog(
                 addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(check, LinearLayout.LayoutParams(px(48), px(48)))
             }
+            row.colorKey("share-file:" + entry.fid)
             ui.appendGroupRow(list, row, role = GroupRole.CHOICE)
         }
         more.visibility = if (shareMore) View.VISIBLE else View.GONE
@@ -539,6 +540,7 @@ internal class QuarkTransferDialog(
                                     pageList.removeAllViews(); localTicket++; load()
                                 }
                                 itemRow.isFocusable = true
+                                itemRow.colorKey("cloud:" + folder.fid)
                                 ui.appendGroupRow(pageList, itemRow, role = GroupRole.CHOICE)
                             }
                         } else {

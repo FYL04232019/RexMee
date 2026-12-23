@@ -178,6 +178,7 @@ internal class MovieCandidatePosterRows(
         if (onClick != null) line.setOnClickListener {
             if (!closed && valid()) onClick()
         }
+        line.colorKey("tmdb:" + movie.id)
         host.addView(line, ui.groupRow(line, 0, 1, role = GroupRole.CHOICE).apply {
             if (host.childCount > 0) topMargin = dp(12)
         })

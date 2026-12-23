@@ -125,9 +125,11 @@ class AppUpdatesTest {
         assertEquals(2, group.childCount)
         assertEquals(2, versions.childCount)
         assertEquals(2, info.childCount)
-        assertEquals(palette.groupInk(GroupRole.TARGET), newest.currentTextColor)
+        GroupedRowColors.reconcile(root)
+        assertGroupColorSequence(listOf(versions, info), palette)
+        assertEquals(palette.groupInk(palette.groupFill(requireNotNull(GroupedRowColors.identityIndex(versions)))), newest.currentTextColor)
         assertTrue(newest.textSize > packageTitle.textSize)
-        for ((row, expected) in listOf(versions to palette.groupFill(GroupRole.TARGET), info to palette.groupFill(GroupRole.TARGET))) {
+        for ((row, expected) in listOf(versions, info).map { it to palette.groupFill(requireNotNull(GroupedRowColors.identityIndex(it))) }) {
             val shape = (row.background as RippleDrawable).getDrawable(0) as GradientDrawable
             assertEquals(expected, shape.color!!.defaultColor)
             assertEquals(0f, row.elevation, 0f)

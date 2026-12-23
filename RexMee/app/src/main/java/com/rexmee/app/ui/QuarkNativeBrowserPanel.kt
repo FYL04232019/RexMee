@@ -555,6 +555,8 @@ internal class QuarkNativeBrowserPanel(
                 dialog.show()
             }
         }
+        row.colorKey("cloud:" + entry.fid)
+        items.colorScope("quark-folder:" + stack.last().fid + ":" + (if (activeQuery == null) "browse" else "search"))
         ui.appendGroupRow(items, row)
     }
 }

@@ -362,6 +362,7 @@ internal class OrganizeWorkbenchPanel(
             row.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(ui.pill(if (area == "Library") "资源库" else "媒体库"))
             panel.addView(row)
+            panel.colorKey("area:$area")
             homeList.addView(panel, ui.groupRow(panel, index, 2, role = GroupRole.LIST))
         }
         view.addView(homeList)
@@ -677,7 +678,7 @@ internal class OrganizeWorkbenchPanel(
                 val languages = com.rexmee.app.storage.DefaultMovieTitle.languages
                 val keys = languages.keys.toList()
                 RexMeeDialogs.options(activity, "默认片名", languages.values.toTypedArray(),
-                    keys.indexOf(preference.key())) { index ->
+                    keys.indexOf(preference.key()), keys = keys) { index ->
                     preference.set(keys[index])
                 }
             }
@@ -1514,8 +1515,8 @@ internal class OrganizeWorkbenchPanel(
                     val targetRole = GroupRole.TARGET
                     val targetLabel = ui.groupText(folder, targetRole)
                     val finalLabel = ui.groupText(finalName, targetRole, 15f, true)
-                    ui.group(body, listOf(ui.field("目标目录", targetLabel, targetRole),
-                        ui.field("最终文件名", finalLabel, targetRole)), targetRole)
+                    ui.group(body, listOf(ui.field("目标目录", targetLabel, targetRole).apply { colorKey("target:$sourceId:directory") },
+                        ui.field("最终文件名", finalLabel, targetRole).apply { colorKey("target:$sourceId:filename") }), targetRole)
                     if (transferring) returnTargets[sourceId] = targetLabel to finalLabel
                     if (publishing) {
                         val pathLabel = ui.groupText("", targetRole).apply {
@@ -1526,7 +1527,7 @@ internal class OrganizeWorkbenchPanel(
                         ui.addSection(body, ui.collapsible("完整上架路径", pathLabel, compact = true, role = targetRole))
                     }
                     if (plannedReview) {
-                        val planRows = ui.column()
+                        val planRows = ui.column().apply { colorScope("review:$sourceId") }
                         planLabels[sourceId] = planRows
                         val fold = ui.collapsible("查看执行计划", planRows, compact = true, role = GroupRole.PLAN)
                         planHeaders[sourceId] = (fold.getChildAt(0) as LinearLayout).getChildAt(0) as TextView
@@ -1588,6 +1589,7 @@ internal class OrganizeWorkbenchPanel(
                                 MediaSidecarPlanner.targetName(name.filename,candidate),candidate.kind)
                             val selections = publicationCompanions.getValue(sourceId)
                             CheckBox(activity).apply {
+                                colorKey("cloud:" + candidate.source.fid)
                                 minimumHeight = dp(48)
                                 text = candidate.kind.label + " · " + candidate.source.name + "\n" +
                                     (if (candidate.selectable) "目标：" + choice.targetName else candidate.reason)

@@ -30,6 +30,7 @@ internal class RexMeeFloatingSearch(
     internal data class Choice(
         val title: String,
         val selected: Boolean = false,
+        val key: String = title,
         val select: (String) -> Unit
     )
     internal data class Spec(
@@ -307,14 +308,14 @@ internal class RexMeeFloatingSearch(
                         choicesOpen = false
                         // The page callback may rebuild this shared controller.
                         choice.select(value)
-                    }, selected = choice.selected).apply { isSelected = choice.selected }
+                    }, selected = choice.selected).apply { isSelected = choice.selected; colorKey(choice.key) }
                 }.toMutableList()
                 if (spec.choices.size > 3) {
                     rows.add(pill("其他来源…", onTap = {
                         val value = currentQuery()
                         RexMeeDialogs.options(activity, "选择来源",
                             spec.choices.map { it.title }.toTypedArray(),
-                            spec.choices.indexOfFirst { it.selected }.takeIf { it >= 0 }) { i ->
+                            spec.choices.indexOfFirst { it.selected }.takeIf { it >= 0 }, keys = spec.choices.map { it.key }) { i ->
                             hideKeyboard()
                             choicesOpen = false
                             spec.choices[i].select(value)

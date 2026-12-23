@@ -1305,6 +1305,7 @@ class MainActivity : Activity() {
         drawNavigation()
         setMainToolbar(index)
         content.removeAllViews()
+        content.colorScope("tab:$index")
         chatDock.removeAllViews()
         if (switched) homeScroll.scrollTo(0, 0)
         when (index) {
@@ -1451,6 +1452,7 @@ class MainActivity : Activity() {
                 }.apply { isEnabled = pos >= 0 && pos < draft.visibleOrder.size - 1 }
                 row.addView(up, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(6) })
                 row.addView(down, LinearLayout.LayoutParams(dp(48), dp(48)))
+                row.colorKey("navigation:$id")
                 body.addView(row, ui.groupRow(row, index, draft.order.size))
             }
             body.addView(label("默认启动页面", 17f, true))
@@ -1462,6 +1464,7 @@ class MainActivity : Activity() {
                     isChecked = draft.startTab == id
                     setOnClickListener { draft = NavigationPolicy.selectStart(draft, id); redraw() }
                 }
+                choice.colorKey("startup:$id")
                 body.addView(choice, ui.groupRow(choice, index, draft.visibleOrder.size, draft.startTab == id, GroupRole.CHOICE))
             }
             body.addView(button("恢复默认五入口布局") {
@@ -1546,6 +1549,7 @@ class MainActivity : Activity() {
                 else -> "未启用"
             }))
             panel.addView(row)
+            panel.colorKey(item.pluginId?.let { "plugin:site:$it" } ?: "source:" + (item.recordId ?: item.website))
             content.addView(panel, ui.groupRow(panel, index, items.size))
         }
     }
@@ -1635,6 +1639,7 @@ class MainActivity : Activity() {
         drawNavigation()
         setToolbar("插件管理", back = { showTab(RexMeeDestinations.SOURCES) })
         content.removeAllViews()
+        content.colorScope("plugins")
         homeScroll.scrollTo(0, 0)
         val ui = HubWidgets(this, palette)
         showUnifiedPluginOverview(ui)
@@ -1666,6 +1671,7 @@ class MainActivity : Activity() {
                     }
                     addView(ui.threadLabel(record.name))
                 }
+                panel.colorKey("legacy:" + record.id)
                 content.addView(panel, ui.groupRow(panel, index, legacy.size))
             }
         }
@@ -1704,6 +1710,7 @@ class MainActivity : Activity() {
         panel.addView(ui.caption(families.joinToString(" · ") { (family, name) ->
             name + " " + catalog.byCategory(family).size
         }).apply { setPadding(0, dp(8), 0, 0) })
+        panel.colorKey("plugin-overview")
         content.addView(panel, ui.groupRow(panel, 0, 1, role = GroupRole.ACTION).apply {
             topMargin = dp(12); bottomMargin = dp(12)
         })
@@ -1781,6 +1788,7 @@ class MainActivity : Activity() {
         drawNavigation()
         setToolbar("插件目录", back = { showSourcePluginManagement() })
         content.removeAllViews()
+        content.colorScope("catalog")
         catalogRowRefresh.clear()
         homeScroll.scrollTo(0, 0)
         val ui = HubWidgets(this, palette)
@@ -1839,6 +1847,7 @@ class MainActivity : Activity() {
                 refreshRow(available)
                 catalogRowRefresh.add(::refreshRow)
                 card.addView(line)
+                card.colorKey("plugin:" + item.family.name.lowercase(java.util.Locale.ROOT) + ":" + item.id)
                 content.addView(card, ui.groupRow(card, position, items.size))
             }
         }
@@ -2256,6 +2265,7 @@ class MainActivity : Activity() {
                 leftMargin = dp(8)
             })
             panel.addView(row)
+            panel.colorKey(item.pluginId?.let { "plugin:drive:$it" } ?: "drive:" + (item.recordId ?: item.website))
             content.addView(panel, ui.groupRow(panel, index, items.size))
         }
     }
@@ -2265,7 +2275,8 @@ class MainActivity : Activity() {
         val available = drivePluginStore.all().filter { it.id !in existing }
         val choices = available.map { "添加 ${it.name}" } +
             listOf("导入网盘插件（.rxp）", "添加自定义网页入口")
-        RexMeeDialogs.options(this, "添加网盘", choices.toTypedArray()) { which ->
+        RexMeeDialogs.options(this, "添加网盘", choices.toTypedArray(),
+            keys = available.map { "plugin:drive:" + it.id } + listOf("operation:import-drive", "operation:custom-drive")) { which ->
             when {
                 which < available.size -> {
                     val plugin = available[which]
@@ -2316,6 +2327,7 @@ class MainActivity : Activity() {
             actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
             actionLabel = "网盘操作") { showDriveActions(item) }
         content.removeAllViews()
+        content.colorScope("drive:" + (item.pluginId ?: item.website))
         homeScroll.scrollTo(0, 0)
         val isQuark = item.pluginId == "quark" ||
             com.rexmee.app.core.DriveWebLoginPolicy.isQuarkDriveUrl(item.website)
@@ -2783,6 +2795,7 @@ class MainActivity : Activity() {
                 com.rexmee.app.R.drawable.ms_cloud) {
                 showDrivePluginActions(spec.id)
             }
+            card.colorKey("plugin:drive:" + spec.id)
             cards.add(card)
         }
         cards.forEachIndexed { position, card ->
@@ -2838,6 +2851,7 @@ class MainActivity : Activity() {
                 registry.isEnabled(spec.id), com.rexmee.app.R.drawable.ms_language) {
                 showSitePluginActions(spec.id)
             }
+            card.colorKey("plugin:site:" + spec.id)
             content.addView(card, ui.groupRow(card, position, plugins.size))
         }
     }
@@ -3829,6 +3843,7 @@ class MainActivity : Activity() {
         val state = siteChecked[checkedKey(item.hit.id, item.hit.sourceId)]
         val inspecting = siteActiveDetailScanId == item.hit.id
         content.removeAllViews()
+        content.colorScope("resource:" + item.hit.sourceId + ":" + item.hit.id)
         homeScroll.scrollTo(0, 0)
         val hero = groups.column()
         hero.addView(ui.text(item.hit.title, 18f, true), LinearLayout.LayoutParams(-1, -2))
@@ -3924,6 +3939,7 @@ class MainActivity : Activity() {
                 if (!effectiveCode.isNullOrBlank()) {
                     copyTile.addView(ui.caption("提取码：$effectiveCode"))
                 }
+                copyTile.colorKey("share:" + copiedValue)
                 share.addView(copyTile, groups.groupRow(copyTile, index, entries.size).apply {
                     if (index == 0) topMargin = dp(12)
                 })
@@ -4008,11 +4024,11 @@ class MainActivity : Activity() {
         val siteChoices = sitePluginStore.registry().enabled()
             .filter { SitePluginCapability.SEARCH_NAVIGATION in it.capabilities }
         val source = siteChoices.find { it.id == sourceId }
-        val tmdb = RexMeeFloatingSearch.Choice("TMDB", selected = source == null) { query ->
+        val tmdb = RexMeeFloatingSearch.Choice("TMDB", selected = source == null, key = "plugin:extension:" + com.rexmee.app.core.extensions.MetadataPluginPolicy.PLUGIN_ID) { query ->
             configureDiscoverySearch(panel, keyword = query, keepExpanded = true)
         }
         val alternatives = siteChoices.map { site ->
-            RexMeeFloatingSearch.Choice(site.name, selected = site.id == source?.id) { query ->
+            RexMeeFloatingSearch.Choice(site.name, selected = site.id == source?.id, key = "plugin:site:" + site.id) { query ->
                 configureDiscoverySearch(panel, site.id, query, keepExpanded = true)
             }
         }
@@ -4126,7 +4142,7 @@ class MainActivity : Activity() {
             scopeIcon = com.rexmee.app.R.drawable.ms_filter_list,
             choices = availablePlugins.map { spec ->
                 RexMeeFloatingSearch.Choice(
-                    spec.name, selected = spec.id == activeSearchPluginId
+                    spec.name, selected = spec.id == activeSearchPluginId, key = "plugin:site:" + spec.id
                 ) { keyword ->
                     if (activeSearchPluginId != spec.id) {
                         siteItems = emptyList()
@@ -4171,6 +4187,7 @@ class MainActivity : Activity() {
             })
             if (item.tags.isNotEmpty()) panel.addView(ui.chips(item.tags),
                 LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            panel.colorKey("resource:" + item.hit.sourceId + ":" + item.hit.id)
             content.addView(panel, HubWidgets(this, palette).groupRow(panel, index, siteItems.size))
         }
 
@@ -4227,7 +4244,7 @@ class MainActivity : Activity() {
             actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
             actionLabel = "接入的网盘") {
             RexMeeDialogs.options(this, "接入的网盘", drives.map { it.name }.toTypedArray(),
-                selectedIndex = drives.indexOf(current)) { index ->
+                selectedIndex = drives.indexOf(current), keys = drives.map { "plugin:drive:" + it.id }) { index ->
                 select(drives[index])
             }
         }

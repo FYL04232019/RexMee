@@ -282,7 +282,9 @@ internal class LibraryMediaScanPanel(
         for (folder in folders) choices.add(folder.name to folder.path)
         if (choices.isEmpty()) return
         RexMeeDialogs.options(activity, "目录导航 · " + browsingFolder,
-            choices.map { it.first }.toTypedArray()) { index ->
+            choices.map { it.first }.toTypedArray(), keys = choices.map { choice ->
+                folders.firstOrNull { it.path == choice.second }?.let { "cloud:" + it.fid } ?: "operation:parent"
+            }) { index ->
             if (disposed || scanning || !selecting) return@options
             browsingFolder = choices[index].second
             searchField.setText("")
@@ -684,6 +686,8 @@ internal class LibraryMediaScanPanel(
             row.setOnClickListener { if (!scanning) onMediaFileTap(item) }
         }
         row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))
+        row.colorKey("cloud:" + item.fid)
+        host.colorScope("library-media:" + item.area + ":" + browsingFolder)
         ui.appendGroupRow(host, row, checked)
     }
 
@@ -738,6 +742,7 @@ internal class LibraryMediaScanPanel(
             line.contentDescription = "选择 Media 资源：" + item.path
             line.setOnClickListener { onMediaFileTap(item) }
         }
+        line.colorKey("cloud:" + item.fid)
         ui.appendGroupRow(host, line)
     }
 

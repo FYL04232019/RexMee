@@ -1,0 +1,144 @@
+package com.rexmee.app.ui
+
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.widget.TextView
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
+
+/** Presentation metadata only (hashed keys, weak View references, bounded
+ * process-memory preferences). No tags used by business code are overwritten. */
+internal fun View.colorKey(key: String) { GroupedRowColors.key(this, key) }
+internal fun View.colorScope(scope: String) { GroupedRowColors.scope(this, scope) }
+internal object GroupedRowColors {
+    private data class Row(val palette: RexMeeColors, val role: GroupRole,
+                           val top: Float, val bottom: Float, val selected: Boolean,
+                           var index: Int = -1, var enabled: Boolean = true, var identity: Long = 0,
+                           var reconciled: Boolean = false)
+    private val bindings = WeakHashMap<View, Row>()
+    private val keys = WeakHashMap<View, Long>()
+    private val scopes = WeakHashMap<View, Long>()
+    private val roots = WeakHashMap<View, Unit>()
+    private val preferences = object : LinkedHashMap<GroupColorPool.Key, Int>(128, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<GroupColorPool.Key, Int>?) = size > 8192
+    }
+    // Related screens prefer an already assigned object identity when there
+    // is no existing preference specific to the new list context.
+    private val related = object : LinkedHashMap<Long, Int>(128, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Int>?) = size > 8192
+    }
+    fun key(view: View, key: String) { keys[view] = GroupColorPool.hash(key) }
+    fun scope(view: View, scope: String) { scopes[view] = GroupColorPool.hash(scope) }
+    private fun firstLabel(view: View): String? {
+        if (view is TextView && view !is android.widget.EditText)
+            return view.text.toString().takeIf { it.isNotBlank() }
+        if (view is ViewGroup) for (i in 0 until view.childCount) {
+            firstLabel(view.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+    private fun identity(view: View, row: Row): Long = keys[view] ?: GroupColorPool.hash(
+        "label:${row.role}:" + (firstLabel(view) ?: view.javaClass.name))
+    fun identityIndex(view: View): Int? = bindings[view]?.index
+
+    fun bind(view: View, palette: RexMeeColors, role: GroupRole,
+             top: Float, bottom: Float, selected: Boolean) {
+        val old = bindings[view]
+        val row = Row(palette, role, top, bottom, selected)
+        bindings[view] = row
+        val id = identity(view, row)
+        row.identity = id
+        paint(view, row, if (old != null && old.index >= 0 && old.identity == id) old.index else GroupColorPool.preferred(id))
+        if (old == null) view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = register(v.rootView)
+            override fun onViewDetachedFromWindow(v: View) {}
+        })
+        if (view.isAttachedToWindow) register(view.rootView)
+    }
+    private fun register(root: View) {
+        if (roots.put(root, Unit) != null) return
+        val weak = WeakReference(root)
+        root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            private var last = emptyList<Pair<GroupColorPool.Key, WeakReference<View>>>()
+            override fun onPreDraw(): Boolean {
+                val view = weak.get() ?: return true
+                val rows = collect(view)
+                val same = rows.size == last.size && rows.indices.all {
+                    rows[it].second === last[it].second.get() && rows[it].first == last[it].first
+                }
+                if (!same) {
+                    applyRows(rows)
+                    last = rows.map { it.first to WeakReference(it.second) }
+                } else rows.forEach { (_, child) ->
+                    val row = bindings[child] ?: return@forEach
+                    if (!row.reconciled || row.enabled != child.isEnabled) {
+                        paint(child, row, row.index)
+                        row.reconciled = true
+                    }
+                }
+                return true
+            }
+        })
+        root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) { roots.remove(v) }
+        })
+    }
+    /** One window traversal, not one allocator per visual section. GONE
+     * sections do not consume visible colors; on expansion existing preferences
+     * are honored unless a new adjacency/uniqueness conflict requires repair. */
+    private fun collect(root: View): List<Pair<GroupColorPool.Key, View>> {
+        val result = mutableListOf<Pair<GroupColorPool.Key, View>>()
+        fun visit(view: View, scope: Long) {
+            if (view.visibility != View.VISIBLE) return
+            val own = scopes[view] ?: scope
+            bindings[view]?.let { result.add(GroupColorPool.Key(own, identity(view,it)) to view) }
+            if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i), own)
+        }
+        visit(root, GroupColorPool.hash(root.context.javaClass.name))
+        return result
+    }
+    internal fun reconcile(root: View) = applyRows(collect(root))
+    private fun applyRows(rows: List<Pair<GroupColorPool.Key, View>>) {
+        val keyList = rows.map { it.first }
+        val repeated = keyList.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        val prior = rows.filterNot { it.first in repeated }.mapNotNull { (key, view) ->
+            (preferences[key] ?: if (keys.containsKey(view)) related[key.identity] else null)?.let { key to it }
+        }.toMap()
+        val assignments = GroupColorPool.assign(keyList, prior)
+        rows.forEachIndexed { i, (key, view) ->
+            val row = bindings[view] ?: return@forEachIndexed
+            val index = assignments[i]
+            if (!row.reconciled || row.index != index || row.enabled != view.isEnabled) paint(view,row,index)
+            row.reconciled = true
+            row.identity = key.identity
+            if (key !in repeated) {
+                preferences[key] = index
+                if (keys.containsKey(view)) related[key.identity] = index
+            }
+        }
+    }
+    private fun paint(view: View, row: Row, index: Int) {
+        row.index = index; row.enabled = view.isEnabled
+        val palette = row.palette
+        val fill = when {
+            !view.isEnabled -> palette.groupDisabledFill(index)
+            row.selected -> palette.groupSelectedFill(index)
+            else -> palette.groupFill(index)
+        }
+        val ink = palette.groupInk(fill)
+        val shape = GradientDrawable().apply {
+            setColor(fill)
+            cornerRadii = floatArrayOf(row.top,row.top,row.top,row.top,row.bottom,row.bottom,row.bottom,row.bottom)
+        }
+        view.backgroundTintList = null
+        // Press blends toward the endpoint opposite the ink; contrast cannot decrease.
+        val ripple = if (ink == -1) 0x24000000 else 0x24ffffff
+        view.background = RippleDrawable(ColorStateList.valueOf(ripple), shape, null)
+        view.paintGroupForeground(ink, ink)
+    }
+}

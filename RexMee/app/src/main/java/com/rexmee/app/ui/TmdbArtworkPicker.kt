@@ -192,6 +192,7 @@ internal class TmdbArtworkPicker(
             render()
             onSelectionChanged()
         }
+        clear.colorKey("tmdb-artwork-default:$backdrop")
         clear.isSelected = selected == null
         val rows = mutableListOf<android.view.View>(clear)
         if (items.isEmpty()) {
@@ -235,6 +236,7 @@ internal class TmdbArtworkPicker(
                 render()
                 onSelectionChanged()
             }
+            row.colorKey("tmdb-artwork:$backdrop:" + item.filePath)
             rows.add(row)
         }
         ui.group(view, rows, GroupRole.CHOICE)

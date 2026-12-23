@@ -155,6 +155,7 @@ internal class TmdbCandidateReview(
         val fold = ui.collapsible("候选作品 · " + alternatives.size + " 部", listHost,
             initiallyExpanded = expanded, role = GroupRole.CHOICE,
             onExpandedChanged = { if (valid()) { expanded = it; render() } })
+        fold.getChildAt(0).colorKey("tmdb-candidates")
         alternativesHost.addView(fold)
         if (!expanded) return
         for (movie in alternatives.take(candidatePolicy.maxCandidates)) {
@@ -177,6 +178,7 @@ internal class TmdbCandidateReview(
                     .apply { setPadding(dp(6), 0, 0, 0) })
             }
             row.setOnClickListener { choose(movie) }
+            row.colorKey("tmdb:" + movie.id)
             ui.appendGroupRow(listHost, row, role = GroupRole.CHOICE)
         }
     }

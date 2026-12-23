@@ -164,12 +164,14 @@ class MediaCleanupUiTest {
             contents().filterIsInstance<TextView>().single { it.text.toString() == title }.parent as View
         }
         val palette = RexMeeDialogs.palette(activity)
+        GroupedRowColors.reconcile(requireNotNull(menuRows.first().rootView))
+        assertGroupColorSequence(menuRows, palette)
         for ((i, row) in menuRows.withIndex()) {
             val paint = (row.background as android.graphics.drawable.RippleDrawable).getDrawable(0)
                 as android.graphics.drawable.GradientDrawable
-            assertEquals(palette.groupFill(GroupRole.ACTION), paint.color!!.defaultColor)
+            assertEquals(palette.groupFill(requireNotNull(GroupedRowColors.identityIndex(row))), paint.color!!.defaultColor)
             assertEquals(255, android.graphics.Color.alpha(paint.color!!.defaultColor))
-            assertEquals(palette.groupInk(GroupRole.ACTION),
+            assertEquals(palette.groupInk(paint.color!!.defaultColor),
                 row.tree().filterIsInstance<TextView>().first().currentTextColor)
             val outer = activity.rexDp(20f)
             val inner = activity.rexDp(4f)
