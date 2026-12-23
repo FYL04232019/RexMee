@@ -47,7 +47,7 @@ internal object GroupColorPool {
         fun mix(shift: Int) = (channel(fill, shift) * (1 - amount) + endpoint * amount).roundToInt()
         return 0xff000000.toInt() or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
     }
-    private fun lab(c: Int): DoubleArray {
+    internal fun lab(c: Int): DoubleArray {
         val r = linear(c,16); val g = linear(c,8); val b = linear(c,0)
         fun f(v: Double) = if (v > .008856) v.pow(1.0/3) else 7.787 * v + 16.0/116
         val x = f((.4124564*r + .3575761*g + .1804375*b)/.95047)

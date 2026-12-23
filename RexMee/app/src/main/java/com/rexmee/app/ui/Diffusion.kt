@@ -24,28 +24,70 @@ internal object Diffusion {
             IntArray(w.size) { (w[it]*65536/total).roundToInt() }
         }
     }
-    data class Field(val stops: List<Int>, val ink: Int, val seed: Int, val multi: Boolean = false) {
-        fun pixels(): IntArray {
-            val table = weights
-            return IntArray(N*N) { i ->
-                val w = table[i]
-                var r = 32768; var g = 32768; var b = 32768
-                for (j in w.indices) {
-                    val c = stops[j]
-                    r += w[j] * (c shr 16 and 255)
-                    g += w[j] * (c shr 8 and 255)
-                    b += w[j] * (c and 255)
-                }
-                rgb(r shr 16,g shr 16,b shr 16)
+    const val MIN_LIGHTNESS_SPREAD = 6.0
+    const val MIN_COLOR_SPREAD = 8.0
+    data class Strength(val lightness: Double, val distance: Double) {
+        fun meets(margin: Double = 0.0) =
+            lightness >= MIN_LIGHTNESS_SPREAD + margin && distance >= MIN_COLOR_SPREAD + margin
+    }
+    /** Visible nine points in the actual interpolated field, inside rounded
+     * rectangular, circular and pill surfaces, not the unclipped corners. */
+    private val innerPositions = listOf(.25, .50, .75).map { (it*(N-1)).roundToInt() }
+    data class Field(val stops: List<Int>, val ink: Int, val seed: Int, val multi: Boolean = false,
+                     val strengthControlled: Boolean = false) {
+        private fun pixelAt(i: Int): Int {
+            val w = weights[i]
+            var r = 32768; var g = 32768; var b = 32768
+            for (j in w.indices) {
+                val c = stops[j]
+                r += w[j] * (c shr 16 and 255)
+                g += w[j] * (c shr 8 and 255)
+                b += w[j] * (c and 255)
             }
+            return rgb(r shr 16,g shr 16,b shr 16)
+        }
+        fun pixels(): IntArray = IntArray(N*N) { pixelAt(it) }
+        fun strength(): Strength {
+            val samples = innerPositions.flatMap { y -> innerPositions.map { x -> pixelAt(y*N+x) } }
+            return measureStrength(samples)
         }
         // Selection, press and disabled states stay in the same hue family.
         fun state(mode: Int): Field {
             if (mode == 0) return this
             val scale = when (mode) { 1 -> 1.09f; 2 -> .54f; else -> .87f }
             val dv = when (mode) { 1 -> .075f; 2 -> -.04f; else -> -.115f }
-            return copy(stops = stops.map { shift(it,0f,scale,dv,ink) })
+            val transformed = copy(stops = stops.map { shift(it,0f,scale,dv,ink) })
+            return if (strengthControlled && mode != 2) ensureStrength(transformed) else transformed
         }
+    }
+    internal fun measureStrength(samples: List<Int>): Strength {
+        val labs = samples.map(GroupColorPool::lab)
+        val spread = labs.maxOf { it[0] } - labs.minOf { it[0] }
+        val distance = labs.maxOf { a -> labs.maxOf { b ->
+            sqrt(a.indices.sumOf { (a[it]-b[it]).pow(2) })
+        } }
+        return Strength(spread,distance)
+    }
+    private val strengthCache = LruCache<Field,Field>(256)
+    /** Preserve compliant surfaces. Strengthen the same field's bright and
+     * dark anchors only as much as needed; keep its center, hue and all
+     * existing ink-contrast clamps. No geometry or palette replacement. */
+    private fun ensureStrength(field: Field): Field {
+        strengthCache.get(field)?.let { return it }
+        if (field.strength().meets()) return field.also { strengthCache.put(field,it) }
+        var best = field
+        for (step in 1..12) {
+            val v = step*.025f
+            val delta = listOf(v,-v,.7f*v,-v,0f)
+            val candidate = field.copy(stops = field.stops.mapIndexed { i,c ->
+                if (i == 4) c else shift(c,0f,1f,delta[i],field.ink)
+            })
+            if (candidate.strength().meets(.25)) return candidate.also { strengthCache.put(field,it) }
+            if (candidate.strength().meets()) best = candidate
+        }
+        // All supported colors and enabled states are covered by regressions.
+        // Leave the highest passing same-hue field if rounding prevents margin.
+        return best.also { strengthCache.put(field,it) }
     }
     private fun rgb(r: Int,g: Int,b: Int) = -0x1000000 or (r shl 16) or (g shl 8) or b
     private fun shift(c: Int, hue: Float, scale: Float, dv: Float, ink: Int): Int {
@@ -67,15 +109,15 @@ internal object Diffusion {
         }
         return result
     }
-    fun single(base: Int, seed: Int = base): Field {
-        val ink = GroupColorPool.ink(base)
+    fun single(base: Int, seed: Int = base, ink: Int = GroupColorPool.ink(base)): Field {
         val sign = if (seed and 1 == 0) 1f else -1f
-        return Field(listOf(shift(base,-5f*sign,.88f,.105f,ink), shift(base,3f*sign,1.08f,-.04f,ink),
+        return ensureStrength(Field(listOf(shift(base,-5f*sign,.88f,.105f,ink), shift(base,3f*sign,1.08f,-.04f,ink),
             shift(base,6f*sign,.91f,.055f,ink),shift(base,-3f*sign,1.13f,-.129f,ink),
-            shift(base,0f,1f,0f,ink)),ink,seed)
+            shift(base,0f,1f,0f,ink)),ink,seed,strengthControlled = true))
     }
-    /** Fixed semantic badges use the same mesh, not the random object allocator.
-     * Constrain each anchor for the approved white foreground. */
+    /** The approved orange-gold score uses its existing two-tone anchors.
+     * It shares the exact mesh and contrast constraint, not the single-hue
+     * lightness floor; its chromatic spread is independently verified. */
     fun fixedBadge(anchors: List<Int>, seed: Int): Field {
         require(anchors.size == points.size)
         return Field(anchors.map { shift(it,0f,1f,0f,Color.WHITE) }, Color.WHITE, seed)

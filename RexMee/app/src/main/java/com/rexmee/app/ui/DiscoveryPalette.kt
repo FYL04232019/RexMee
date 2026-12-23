@@ -17,15 +17,8 @@ internal object DiscoveryPalette {
     private fun hue(category: DiscoveryCategory): Float =
         FloatArray(3).also { Color.colorToHSV(categoryBase(category),it) }[0]
 
-    fun categoryBadge(category: DiscoveryCategory): Diffusion.Field {
-        val base = categoryBase(category)
-        val hsv = FloatArray(3).also { Color.colorToHSV(base,it) }
-        val hueOffsets = floatArrayOf(-5f, 2f, 5f, -2f, 0f)
-        val values = floatArrayOf(.08f,-.06f,.045f,-.10f,0f)
-        val anchors = hueOffsets.indices.map { i -> Color.HSVToColor(floatArrayOf(
-            (hsv[0]+hueOffsets[i]+360f)%360f, hsv[1], (hsv[2]+values[i]).coerceIn(.3f,.99f))) }
-        return Diffusion.fixedBadge(anchors, 200 + category.ordinal)
-    }
+    fun categoryBadge(category: DiscoveryCategory): Diffusion.Field =
+        Diffusion.single(categoryBase(category), 200 + category.ordinal, Color.WHITE)
 
     /** Same warm orange/gold identity in every poster and theme. */
     fun ratingBadge(): Diffusion.Field = Diffusion.fixedBadge(listOf(
