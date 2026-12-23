@@ -1,7 +1,7 @@
 # RexMee — App 内图标系统规范
 
 - **文档 ID**：UI-ICON-01
-- **版本**：v1.2（与《RexMee UI 设计规范》v2.5 对齐）
+- **版本**：v1.3（与《RexMee UI 设计规范》v2.6 对齐）
 - **建立日期**：2026-11-11
 - **适用范围**：RexMee Android App 内所有导航、操作、状态、文件类型和插件管理图标
 - **规范地位**：图标的统一设计与验收依据；纳入 `main` 后对新增/修改界面生效
@@ -64,7 +64,7 @@
 
 **交互状态契约**：
 - 默认：保持原图形和操作语义，以经全域对比验证的颜色呈现。
-- 选中：保留真实 `selected/checked` 语义或文字/标记，使用稳定身份的状态变体；不得只靠颜色、重新抽色或添加无关图形。
+- 选中：保留真实 `selected/checked` 语义和稳定身份的状态变体，不得只靠颜色或重新抽色。全局 App 自有列表选择控件按 UI-DESIGN §2：右端单选圆形（实心圆点/空心圆圈）、复选方形（勾选/未勾选）；可使用原生 Android 对应控件，保留 48dp 触达及对比要求。状态反馈图标与列表选择控件不混用，主导航高亮不加列表选择图标。
 - 按下/焦点：保留原生按压反馈与无障碍焦点，不改变图标尺寸、粗细或执行两次操作。
 - 禁用：不可点击，不被当作可用操作；使用经浅/深主题及实际背景检查的禁用状态，不仅通过透明度伪装。
 - 错误、成功、警告：对应真实业务状态与语义图标；禁止以绿色勾选宣称未经验证的登录、转存、识别或云端写入完成。
@@ -86,7 +86,8 @@
 | 添加、关闭、后退、前进 | `ms_add`、`ms_close`、`ms_arrow_back`、`ms_arrow_forward` |
 | 刷新 / 打开外部浏览器 | `ms_refresh` / `ms_open_in_new` |
 | 更多层级 / 详情 / 过滤 | `ms_chevron_right` / `ms_info` / `ms_filter_list` |
-| 正确 / 错误 / 未选中 / 已选中 | `ms_check_circle`、`ms_error_outline`、`ms_radio_button_unchecked`、`ms_check_circle_filled` |
+| 正确 / 错误（状态反馈） | `ms_check_circle`、`ms_error_outline`、`ms_check_circle_filled` |
+| 列表单选 / 复选 | 按 UI-DESIGN §2 统一右端圆形 / 方形，优先复用系统原生控件；非装饰图标，不改变真实状态 |
 | 文件夹 / 视频 / 图片 / 压缩包 / 文档 | `ms_folder`、`ms_video_file`、`ms_image`、`ms_folder_zip`、`ms_description` |
 | 音频 / 表格 / 代码 / 安装包 / 可执行文件 | `ms_graphic_eq`、`ms_table_chart`、`ms_code`、`ms_apk_document`、`ms_terminal` |
 | 其他已批准的文件/操作图标 | 以 `res/drawable/ms_*.xml` 中实际存在、带官方来源说明的资源为准 |
