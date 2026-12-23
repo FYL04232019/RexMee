@@ -48,7 +48,8 @@ assert "returner.canReturn(item)" not in wb and "Operation.RETURN" in wb
 assert 'picked.any { it.folder || MediaDirectoryRules.video(it.name) }' in wb
 assert 'onCloudMutation = { invalidateAfterCloudAction() }' in wb
 selector=(ui/"RexMeeSelection.kt").read_text()
-assert "native.intrinsicWidth" in selector and "InsetDrawable(native, left, 0, slot - nativeWidth - left, 0)" in selector
+assert "native.intrinsicWidth" in selector and "InsetDrawable(native, left, 0, right, 0)" in selector
+assert "nativeChoiceInk(native)" in selector and "glyph.width - glyph.right" in selector
 assert "context.rexDp(48f)" in selector and "compoundDrawables[2]?.intrinsicHeight" in selector
 assert "addCenteredSelection(indicator)" in selector
 assert "checkedIndicator.selectionSlotHeight()" in scan

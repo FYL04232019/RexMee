@@ -12,7 +12,7 @@ gradle = (r/"app/build.gradle.kts").read_text()
 workflow = (r.parent/".github/workflows/build.yml").read_text()
 for token in [
     'class MovieCandidatePosterRows(', 'fun addRow(',
-    'ImageView(activity)', 'LinearLayout.LayoutParams(dp(62), dp(92))',
+    'RexMeeArtworkView(activity)', 'LinearLayout.LayoutParams(dp(62), dp(92))',
     'ui.text(movie.title, 14f, true)', 'ui.caption("原名："',
     'movie.year', 'movie.id', 'movie.posterPath',
     'DiscoveryCatalog.posterUrl(movie.posterPath)',

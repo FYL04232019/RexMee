@@ -39,7 +39,9 @@ assert "if (!expanded) return" in picker
 assert "ms_chevron_right" not in picker and "toggleIcon" not in picker
 shared = (ui / "HubWidgets.kt").read_text()
 assert "body.visibility = if (expanded) View.VISIBLE else View.GONE" in shared
-assert 'toggle.text = if (expanded) "收起" else "展开"' in shared
+assert 'toggle.showFoldState(expanded)' in shared
+fold = (ui / "RexMeeFoldIndicator.kt").read_text()
+assert "ms_chevron_right" in fold and "if (expanded) -90f else 90f" in fold
 
 assert "matchingSummary = hints?.let" in picker
 assert '"匹配评分：" + candidatePolicy.score(movie, it)' in picker

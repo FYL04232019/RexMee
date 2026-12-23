@@ -36,6 +36,9 @@ class DiscoveryCategoryPaletteTest {
                 val palette = RexMeeColors.forDark(dark)
                 assertTrue(SurfaceInk.limits(f).contrast(palette.text) >= 4.5)
                 assertTrue(SurfaceInk.limits(f).contrast(DiscoveryPalette.accent(category,dark)) >= 3)
+                val badge = DiscoveryPalette.categoryBadge(category)
+                assertTrue(SurfaceInk.limits(badge).contrast(Color.WHITE) >= 4.5)
+                assertTrue(SurfaceInk.limits(DiscoveryPalette.ratingBadge()).contrast(Color.WHITE) >= 4.5)
             }
             for (from in categories) for (to in categories) {
                 if (from == to) continue
@@ -80,7 +83,12 @@ class DiscoveryCategoryPaletteTest {
                     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
                     assertEquals(DiscoveryPalette.field(c,dark),(root.background as DiffuseDrawable).field)
                     assertEquals((root.background as DiffuseDrawable).field,(overlay.background as DiffuseDrawable).field)
-                    assertEquals(DiscoveryPalette.accent(c,dark),(chip.getValue(c).background as DiffuseDrawable).color!!.defaultColor)
+                    for ((identity, tabView) in chip) {
+                        val badge = tabView.background as DiffuseDrawable
+                        assertEquals(DiscoveryPalette.categoryBadge(identity),badge.field)
+                        assertEquals(badge.field,badge.active)
+                        assertEquals(Color.WHITE,tabView.currentTextColor)
+                    }
                     val tab = chip.getValue(c).parent as LinearLayout
                     assertEquals(View.VISIBLE,tab.getChildAt(1).visibility)
                     assertEquals(DiscoveryPalette.accent(c,dark),(tab.getChildAt(1).background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)

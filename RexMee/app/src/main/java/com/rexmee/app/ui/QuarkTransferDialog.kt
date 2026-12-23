@@ -97,7 +97,7 @@ internal class QuarkTransferDialog(
     private fun line() = ui.divider().apply { minimumHeight = px(1) }
     private fun box(): LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(px(4), px(5), px(4), px(5))
+        applyCardGeometry()
     }
     private fun add(parent: LinearLayout, v: View, margin: Int = 8) {
         parent.addView(v, LinearLayout.LayoutParams(-1, -2).apply {

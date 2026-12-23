@@ -142,7 +142,7 @@ internal class TmdbArtworkPicker(
 
     private fun imageView(item: TmdbArtworkChoice, backdrop: Boolean,
                           large: Boolean): ImageView {
-        val iv = ImageView(activity).apply {
+        val iv = RexMeeArtworkView(activity).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "TMDB " + (if (backdrop) "背景图" else "海报")
             setImageResource(com.rexmee.app.R.drawable.ms_image)
@@ -204,7 +204,7 @@ internal class TmdbArtworkPicker(
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), dp(5), dp(4), dp(5))
+                applyCardGeometry()
                 isClickable = true
                 isFocusable = true
             }
@@ -220,7 +220,7 @@ internal class TmdbArtworkPicker(
                 if (backdrop) dp(116) else dp(72), if (backdrop) dp(72) else dp(104)))
             val desc = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), 0, 0, 0)
+                setPadding(0, 0, 0, 0)
             }
             val picked = selected == item.filePath
             row.isSelected = picked

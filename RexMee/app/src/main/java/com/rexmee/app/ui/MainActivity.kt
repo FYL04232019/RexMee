@@ -1388,7 +1388,7 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = dp(48)
-                    setPadding(dp(12), 0, dp(12), 0)
+                    applyCardGeometry()
                     isFocusable = true
                     colorKey("navigation:$id")
                 }
@@ -1512,8 +1512,8 @@ class MainActivity : Activity() {
     }
 
     private fun card(body: LinearLayout.() -> Unit) {
-        val box = column().apply {
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+        val box = RexMeeCardColumn(this).apply {
+            applyCardGeometry()
             SurfaceInk.ordinary(this, "card", palette, 14f)
             cleanSurfaceShadow(this@MainActivity, 1.5f)
             body()

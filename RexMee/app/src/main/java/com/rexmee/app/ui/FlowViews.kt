@@ -47,7 +47,7 @@ internal fun View.flowBlock(tone: FlowTone, palette: RexMeeColors) {
     stateListAnimator = null
     background = roundedFill(context, tone.fill(palette), 20f)
     minimumHeight = maxOf(minimumHeight, px(48))
-    setPadding(px(14), px(10), px(14), px(10))
+    applyCardGeometry()
     paintGroupForeground(palette.flowInk(), palette.flowInk())
 }
 
@@ -66,6 +66,7 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boo
     row.isSelected = current
     if (row is android.widget.RadioButton) row.isChecked = current
     GroupedRowColors.bind(row, palette, role, top, bottom, current)
+    row.applyCardGeometry()
     return LinearLayout.LayoutParams(-1, -2).apply {
         if (index > 0) topMargin = ctx.rexDp(2f).toInt().coerceAtLeast(1)
     }

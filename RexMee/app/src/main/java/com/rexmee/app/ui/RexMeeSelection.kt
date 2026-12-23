@@ -3,6 +3,13 @@ package com.rexmee.app.ui
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.InsetDrawable
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import java.util.WeakHashMap
+
 import android.view.Gravity
 import android.view.View
 import android.widget.CheckBox
@@ -11,28 +18,78 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
 
+private data class ChoiceInk(val width: Int, val height: Int, val right: Int, val visibleHeight: Int)
+private val choiceInks = WeakHashMap<CompoundButton, ChoiceInk>()
+
+/** Measure the union of the native checked/unchecked outline at its
+ * intrinsic size, not a hard-coded icon or theme-dependent inner padding. */
+private fun nativeChoiceInk(native: Drawable): ChoiceInk {
+    val w = native.intrinsicWidth.coerceAtLeast(1)
+    val h = native.intrinsicHeight.coerceAtLeast(1)
+    val originalState = native.state.copyOf()
+    val originalBounds = Rect(native.bounds)
+    val bitmap = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+    var right = 0
+    var top = h
+    var bottom = 0
+    try {
+        native.setBounds(0,0,w,h)
+        for (enabled in listOf(true,false)) for (checked in listOf(true,false)) {
+            native.state = intArrayOf(if (enabled) android.R.attr.state_enabled else -android.R.attr.state_enabled,
+                if (checked) android.R.attr.state_checked else -android.R.attr.state_checked)
+            native.jumpToCurrentState()
+            bitmap.eraseColor(Color.TRANSPARENT)
+            native.draw(Canvas(bitmap))
+            for (y in 0 until h) for (x in 0 until w) {
+                if (Color.alpha(bitmap.getPixel(x,y)) > 16) {
+                    right = maxOf(right,x+1)
+                    top = minOf(top,y)
+                    bottom = maxOf(bottom,y+1)
+                }
+            }
+        }
+    } finally {
+        native.state = originalState
+        native.jumpToCurrentState()
+        native.bounds = originalBounds
+        bitmap.recycle()
+    }
+    // Legacy framework test graphics can return transparent pixels. Never
+    // discard drawable bounds in that case; keep the entire native input.
+    return ChoiceInk(w,h,if (right > 0) right else w, if (bottom > top) bottom-top else h)
+}
+
+internal fun CompoundButton.choiceVerticalInset(target: Int): Int {
+    val glyph = choiceInks[this] ?: return target
+    return (target - (glyph.height - glyph.visibleHeight) / 2).coerceAtLeast(0)
+}
+
 /** Keep the native stateful control drawable at the physical trailing edge
  * without forcing RTL (which is ignored when the application disables RTL). */
 internal fun <T : CompoundButton> T.trailingChoice(colors: RexMeeColors): T = apply {
     val native = requireNotNull(buttonDrawable).mutate()
     // The platform drawable includes its own transparent inset. Retain its
-    // intrinsic size and native state list; center it in a common slot rather
+    // intrinsic size and native state list; align the visible ink in a common slot rather
     // than setting a 24dp child View which clips the native drawing.
-    val nativeWidth = native.intrinsicWidth.coerceAtLeast(1)
-    val slot = maxOf(context.rexDp(48f).toInt(), nativeWidth)
-    val left = (slot - nativeWidth) / 2
-    val indicator = InsetDrawable(native, left, 0, slot - nativeWidth - left, 0)
+    val glyph = nativeChoiceInk(native)
+    choiceInks[this] = glyph
+    val slot = maxOf(context.rexDp(48f).toInt(), glyph.width)
+    // Right-align the ACTUAL visible figure inside the slot. A negative
+    // trailing inset moves only transparent native pixels out of the slot.
+    // Keep a 1px safety margin for antialiasing and state changes.
+    val right = 1 - (glyph.width - glyph.right)
+    val left = slot - glyph.width - right
+    val indicator = InsetDrawable(native, left, 0, right, 0)
     setButtonDrawable(null as android.graphics.drawable.Drawable?)
     setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null)
-    compoundDrawablePadding = context.rexDp(8f).toInt()
+    compoundDrawablePadding = CardGeometry.px(context, CardGeometry.COMPONENT_DP)
     textDirection = View.TEXT_DIRECTION_FIRST_STRONG
     gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
     background = null
     backgroundTintList = null
     compoundDrawableTintList = ColorStateList.valueOf(colors.text)
     minimumHeight = context.rexDp(48f).toInt()
-    setPadding(context.rexDp(12f).toInt(), context.rexDp(6f).toInt(),
-        context.rexDp(12f).toInt(), context.rexDp(6f).toInt())
+    applyCardGeometry()
 }
 
 /** Tint the original native indicator regardless of whether it is a standalone

@@ -90,13 +90,13 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             setPadding(px(12), px(8), px(12), px(8))
         }
         val label = groupText(title, role, if (compact) 15f else 16f, !compact)
-        val toggle = groupText("", role, 13f).apply { setPadding(px(8), 0, 0, 0) }
+        val toggle = foldIndicator(context, colors.text)
         val heading = if (summary == null) label else column().apply {
             addView(label)
             addView(summary)
         }
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(toggle)
+        header.addView(toggle, toggle.foldIndicatorParams())
         host.addView(header, groupRow(header, 0, 1, role = role))
         // A plain body is the continuation of this group's header. Structured
         // child groups remain separate so their role and geometry stay intact.
@@ -108,7 +108,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         fun display(expanded: Boolean) {
             body.visibility = if (expanded) View.VISIBLE else View.GONE
             if (body is TextView) header.layoutParams = groupRow(header, 0, if (expanded) 2 else 1, role = role)
-            toggle.text = if (expanded) "收起" else "展开"
+            toggle.showFoldState(expanded)
             header.contentDescription = accessibilityLabel ?: (title + if (expanded) "，已展开，点击收起" else "，已收起，点击展开")
             header.isSelected = expanded
         }
@@ -134,14 +134,14 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         })
     }
     /** Unpainted row; only groupRow owns its final surface. */
-    fun listRow(): LinearLayout = column().apply {
-        setPadding(px(16), px(12), px(16), px(12))
+    fun listRow(): LinearLayout = RexMeeCardColumn(context).apply {
+        applyCardGeometry()
     }
-    fun panel(): LinearLayout = LinearLayout(context).apply {
+    fun panel(): LinearLayout = RexMeeCardColumn(context).apply {
         orientation = LinearLayout.VERTICAL
         SurfaceInk.ordinary(this,"panel",colors,16f)
         cleanSurfaceShadow(context, 1.5f)
-        setPadding(px(16), px(15), px(16), px(15))
+        applyCardGeometry()
     }
     enum class Tone { NEUTRAL, SUCCESS, INFO, SERIES, YEAR, SCORE, WARNING }
 

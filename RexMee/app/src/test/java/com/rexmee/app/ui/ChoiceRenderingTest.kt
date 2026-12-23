@@ -104,7 +104,7 @@ class ChoiceRenderingTest {
                 assertTrue("native shape must not lose pixels",
                     kotlin.math.abs(expected.pixels-rendered.pixels) <= maxOf(4,expected.pixels/12))
                 assertTrue(rendered.bounds.left > 0 && rendered.bounds.right < indicator.width)
-                assertTrue(kotlin.math.abs(rendered.bounds.centerX()-indicator.width/2) <= (3*density).toInt().coerceAtLeast(1))
+                assertTrue("actual visible indicator at trailing edge", indicator.width-rendered.bounds.right <= (3*density).toInt().coerceAtLeast(1))
                 root.removeView(row)
 
                 // Labelled native selection controls use the same end slot.
@@ -121,8 +121,8 @@ class ChoiceRenderingTest {
                 val shape = ink(bitmap(labelled))
                 assertEquals(expected.bounds.width(),shape.bounds.width())
                 assertEquals(expected.bounds.height(),shape.bounds.height())
-                val endCenter = width-labelled.paddingRight-labelled.selectionSlotWidth()/2
-                assertTrue(kotlin.math.abs(shape.bounds.centerX()-endCenter) <= (3*density).toInt().coerceAtLeast(1))
+                val expectedEnd = width-labelled.paddingRight
+                assertTrue("visible right-edge inset", kotlin.math.abs(shape.bounds.right-expectedEnd) <= (3*density).toInt().coerceAtLeast(1))
             }
         }
     }
