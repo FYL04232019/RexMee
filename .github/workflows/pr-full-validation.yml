@@ -104,6 +104,24 @@ jobs:
           set -euo pipefail
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
 
+      # Reuse the protected main SDK cache read-only. It contains exactly the
+      # same two pinned jars checked by the existing release verifier.
+      - name: Restore the verified Robolectric SDK cache read-only
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/rexmee-robolectric-sdk
+          key: rexmee-robolectric-sdk-v1-${{ hashFiles('RexMee/gradle/robolectric-sdk-cache.py') }}
+
+      - name: Verify restored Robolectric SDK before tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cache="$RUNNER_TEMP/rexmee-robolectric-sdk"
+          if [[ -d "$cache" ]]; then
+            python3 RexMee/gradle/robolectric-sdk-cache.py verify "$cache"
+            echo "REXMEE_VERIFIED_ROBOLECTRIC_SDK=$cache" >> "$GITHUB_ENV"
+          fi
+
       - name: JVM, lint, unsigned Release and APK assets once
         shell: bash
         run: |
