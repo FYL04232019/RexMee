@@ -39,11 +39,11 @@ assert 'beginAuthorizedSiteAction(plugin.id, SitePluginAction.SEARCH)' in discov
 assert 'choices = availablePlugins.map { spec ->' in discover
 assert 'searchField.addTextChangedListener' in organize
 assert 'displayRows()' in organize
-assert 'view.addView(browserPath.apply {' in organize
+assert 'view.addView(browserPath, LinearLayout.LayoutParams(-1, -2).apply {' in organize
 assert 'searchHandler.postDelayed(next, 400L)' in drive
 assert 'private fun submitSearch()' in drive
 assert 'if (query == null) readFolder(fid, page, cookie, ua) else searchDrive(query, page, cookie, ua)' in drive
-assert 'breadcrumbCard.addView(breadcrumb,' in drive
+assert 'breadcrumbCard.showPath(stack.mapIndexed' in drive
 assert 'setPadding(dp(16), dp(12), dp(16), dp(12))' in drive
 assert 'requestMethod = "POST"' not in shared
 

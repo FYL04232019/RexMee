@@ -130,6 +130,7 @@ internal class TmdbCandidateReview(
                 valid = { valid() && rowGeneration == generation && selected?.id == current.id },
                 sourcePath = sourcePath.takeIf { showSelectedSource },
                 posterToken = token,
+                selectionChecked = true,
                 initialNamingTitle = namingChoice?.title
                     ?: current.originalTitle.ifBlank { current.title },
                 initialNamingLocale = namingChoice?.key ?: "original",
@@ -177,6 +178,7 @@ internal class TmdbCandidateReview(
                 row.addView(ui.caption("匹配评分：" + candidatePolicy.score(movie, it))
                     .apply { setPadding(dp(6), 0, 0, 0) })
             }
+            row.addSelectionIndicator(ui.rowPalette(), false)
             row.setOnClickListener { choose(movie) }
             row.colorKey("tmdb:" + movie.id)
             ui.appendGroupRow(listHost, row, role = GroupRole.CHOICE)

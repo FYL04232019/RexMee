@@ -47,7 +47,7 @@ assert 'ui.action("刷新")' not in quark
 assert 'view.addView(toolbar)' not in quark
 assert 'items.addView(ui.divider()' not in quark
 assert 'ui.appendGroupRow(items, row)' in quark
-assert 'breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))' in quark
+assert 'breadcrumbCard.showPath(stack.mapIndexed' in quark
 assert 'private fun navigateTo(index: Int)' in quark
 assert 'updateFolderChrome()' in quark
 

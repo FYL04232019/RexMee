@@ -909,14 +909,14 @@ internal class OrganizeWorkbenchPanel(
         }
         fun addCompanionChoices(owner: ScannedCloudItem) {
             if (publishing) return
-            body.addView(ui.collapsible("原路径", ui.caption(owner.path), compact = true, role = GroupRole.ORIGINAL))
+            ui.addSection(body, ui.collapsible("原路径", ui.caption(owner.path), compact = true, role = GroupRole.ORIGINAL))
             val candidates = MediaSidecarPlanner.candidates(mediaSnapshot, owner)
             if (candidates.isEmpty()) return
             body.addView(ui.subheading(if (multiple) "作品 $ordinal · 配套文件" else "配套文件"))
             val picked = mutableSetOf<String>()
             companionSelections[owner.fid] = picked
             val choices = candidates.map { candidate ->
-                CheckBox(activity).apply {
+                CheckBox(activity).trailingChoice(colors).apply {
                     minimumHeight = dp(48)
                     text = candidate.kind.label + " · " + candidate.source.name +
                         "\n" + candidate.reason
@@ -975,7 +975,7 @@ internal class OrganizeWorkbenchPanel(
                 requireCurrent = { requireRecognitionCurrent(preview) },
                 manualPolicy = review.manualPolicy)
             pickers.add(review to picker)
-            body.addView(picker.view, LinearLayout.LayoutParams(-1, -2))
+            ui.addSection(body, picker.view)
             addFilenameSuggestion(review.source, manualSearch = review.hints == null)
             addCompanionChoices(review.source)
         }
@@ -1581,7 +1581,7 @@ internal class OrganizeWorkbenchPanel(
                             val choice = MediaCompanionSelection(candidate.source,
                                 MediaSidecarPlanner.targetName(name.filename,candidate),candidate.kind)
                             val selections = publicationCompanions.getValue(sourceId)
-                            CheckBox(activity).apply {
+                            CheckBox(activity).trailingChoice(colors).apply {
                                 colorKey("cloud:" + candidate.source.fid)
                                 minimumHeight = dp(48)
                                 text = candidate.kind.label + " · " + candidate.source.name + "\n" +
@@ -1827,6 +1827,7 @@ internal class OrganizeWorkbenchPanel(
             minimumHeight = dp(48)
             gravity = android.view.Gravity.CENTER_VERTICAL
             setSingleLine(true)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             setOnClickListener {
                 dialog.dismiss()
                 if (guardIdle()) care.selectSource(file)
@@ -1968,7 +1969,7 @@ internal class OrganizeWorkbenchPanel(
                             if (done.uncertain) addView(ui.text("最后一步未核实，请刷新后重新预览"))
                             addView(ui.subheading("已核实 " + done.verified.size + " 步"))
                             approved?.let { ui.group(this, listOf(ui.field("目标位置", it.plan.finalPath, GroupRole.TARGET)), GroupRole.TARGET) }
-                            if (done.verified.isNotEmpty()) addView(ui.collapsible("查看逐项记录",
+                            if (done.verified.isNotEmpty()) ui.addSection(this, ui.collapsible("查看逐项记录",
                                 ui.column().apply { ui.group(this, done.verified.map { ui.field("已核实", it.name, GroupRole.LIST) }) }, compact = true))
                         }
                         RexMeeAlertBuilder(activity, tone)

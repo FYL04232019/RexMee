@@ -65,7 +65,7 @@ class LibraryPublicationUiTest {
             footer.draw(android.graphics.Canvas(frame))
             val y = a.top + a.height / 2
             val base = android.graphics.Bitmap.createBitmap(footer.width,footer.height,android.graphics.Bitmap.Config.ARGB_8888)
-            (footer.background as DiffuseDrawable).draw(android.graphics.Canvas(base))
+            assertNull(footer.background) // The parent sheet owns the single background.
             fun painted(x: Int) = frame.getPixel(x,y) != base.getPixel(x,y)
             val last = (a.right - 1 downTo a.left).first { painted(it) }
             val first = (b.left until b.right).first { painted(it) }
@@ -986,14 +986,25 @@ class LibraryPublicationUiTest {
             val own = frame(button)
             assertEquals(own.getPixel(4, button.height/2), footer.getPixel(button.left+4,button.top+button.height/2))
             assertEquals(0,android.graphics.Color.alpha(own.getPixel(0,0)))
-            assertEquals(255,android.graphics.Color.alpha(footer.getPixel(button.left,button.top)))
+            assertEquals(0,android.graphics.Color.alpha(footer.getPixel(button.left,button.top)))
+            assertNull((button.parent as View).background)
             assertTrue(SurfaceInk.limits(surface.active).contrast((button as TextView).currentTextColor) >= 4.5)
         }
+        val connectionGroup = (control("名称").parent as View).parent as ViewGroup
+        assertEquals(4, connectionGroup.childCount)
+        assertNull(control("名称").background)
+        assertNull(control("接口地址").background)
+        assertTrue(connectionGroup.getChildAt(1).contentDescription == "协议")
         val addressTop = (control("接口地址").parent as View).top
         control("协议").performClick()
         layout()
         assertTrue(root.height > height)
         assertTrue((control("接口地址").parent as View).top > addressTop)
+        assertEquals(6, connectionGroup.childCount)
+        val protocolOptions = (0 until connectionGroup.childCount).map { connectionGroup.getChildAt(it) }.filterIsInstance<android.widget.RadioButton>()
+        assertEquals(2, protocolOptions.size)
+        assertEquals(1, protocolOptions.count { it.isChecked })
+        assertTrue(protocolOptions.all { it.layoutDirection == View.LAYOUT_DIRECTION_RTL })
         page.back()
         control("Alpha，alpha.invalid").performClick()
         assertFalse(has("ephemeral"))

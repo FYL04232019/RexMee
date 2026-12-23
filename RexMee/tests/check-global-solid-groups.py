@@ -76,7 +76,8 @@ assert 'ui.appendGroupRow(pageList, itemRow, role = GroupRole.CHOICE)' in all_ui
 check('RexMeeFloatingSearch.kt','// The expanded choices','spec.scopeLabel?.let',
       ['ui.groupRow(row, index, rows.size, row.isSelected, GroupRole.CHOICE)', 'choice.select(value)', 'spec.choices[i].select(value)'], ['addPill('])
 assert 'ui.collapsible("候选作品' in all_ui['TmdbCandidateReview.kt']
-assert 'ui.collapsible("协议", menu, role = GroupRole.CHOICE' in all_ui['ProviderPage.kt']
+assert 'connection.addView(row, ui.groupRow(row, i, views.size, chosen,' in all_ui['ProviderPage.kt']
+assert 'if (protocolExpanded) views.addAll(protocolOptions)' in all_ui['ProviderPage.kt']
 assert 'ui.group(view, rows, GroupRole.CHOICE)' in all_ui['TmdbArtworkPicker.kt']
 assert 'ui.groupRow(row, i, names.size, chosen, GroupRole.CHOICE)' in all_ui['ProviderPage.kt']
 assert 'ui.groupRow(row, index, work.rows.size)' in all_ui['OrganizeResultSheet.kt']

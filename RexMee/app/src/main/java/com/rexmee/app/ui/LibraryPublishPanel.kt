@@ -81,7 +81,7 @@ internal class LibraryPublishPanel(
     private val targetButton = ui.action("选择 Media 目标文件夹", true) { chooseTarget() }
     private val organizeButton = ui.action("执行单步正式整理", true) { confirmOrganize() }
     private val publishButton = ui.action("确认单资源上架", true) { confirm() }
-    private val approved = CheckBox(activity).apply {
+    private val approved = CheckBox(activity).trailingChoice(colors).apply {
         text = "我已核对资源身份、现有文件名及发布资格，确认可以上架"
         textSize = 13f
         setTextColor(colors.text)

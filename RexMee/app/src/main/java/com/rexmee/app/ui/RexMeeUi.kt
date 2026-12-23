@@ -91,10 +91,12 @@ internal fun flatTextInput(context: Context, colors: RexMeeColors): EditText = E
     setTextColor(colors.text)
     setHintTextColor(colors.pageSecondaryText())
     backgroundTintList = null
-    background = StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_focused), roundedFill(context, colors.selected, 12f))
-        addState(intArrayOf(), roundedFill(context, colors.subtle, 12f))
-    }
+    // Standalone input: same diffuse field as ordinary controls; focus is a state variant.
+    val fill = colors.groupFill(GroupColorPool.preferred(GroupColorPool.hash("input")))
+    val field = Diffusion.single(fill)
+    background = DiffuseDrawable(field, fill, interactive = true).apply { cornerRadius = context.rexDp(12f) }
+    setTextColor(field.ink)
+    setHintTextColor(field.ink)
     backgroundTintList = null
     minHeight = context.rexDp(48f).toInt()
     minimumHeight = context.rexDp(48f).toInt()

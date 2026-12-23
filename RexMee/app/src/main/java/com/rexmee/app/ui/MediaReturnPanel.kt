@@ -48,7 +48,7 @@ internal class MediaReturnPanel(
     private val status = ui.caption("未选择下架资源。")
     private val targetButton = ui.action("选择 Library 回库目录") { chooseTarget() }
     private val returnButton = ui.action("核对并下架回库", true) { confirm() }
-    private val reason = EditText(activity).apply {
+    private val reason = flatTextInput(activity, colors).apply {
         hint = "下架原因（必填）"
         setSingleLine(true)
         textSize = 13f

@@ -11,8 +11,12 @@ workflow = (root.parent / ".github/workflows/build.yml").read_text()
 # Neutral page background; no square-corner white monolith.
 assert 'setBackgroundColor(colors.surface)' not in quark
 assert 'setPadding(0, dp(8), 0, dp(20))' in quark
-assert all(quark.count('background = colors.panel(activity,Diffusion.Panel.'+role+',16f)') == 1 for role in ('SEARCH','BREADCRUMB'))
-assert 'private val breadcrumbCard = LinearLayout(activity).apply' in quark
+assert quark.count('background = colors.panel(activity,Diffusion.Panel.SEARCH,16f)') == 1
+pathbar=(root / 'app/src/main/java/com/rexmee/app/ui/RexMeePathBar.kt').read_text()
+assert 'background = colors.panel(context, Diffusion.Panel.BREADCRUMB, 16f)' in pathbar
+assert 'HorizontalScrollView(context)' in pathbar
+assert 'setOnClickListener { navigate(index) }' in pathbar
+assert 'private val breadcrumbCard = RexMeePathBar(activity, colors).apply' in quark
 assert 'private val searchCard = LinearLayout(activity).apply' in quark
 assert 'private val filesCard = LinearLayout(activity).apply' in quark
 assert 'minimumHeight = dp(84)' in quark
@@ -20,7 +24,7 @@ assert 'minimumHeight = dp(84)' in quark
 # Search is globally floating; actual file rows own the solid surface.
 assert "background =" not in quark.split("private val filesCard", 1)[1].split("private val searchField", 1)[0]
 assert "ui.appendGroupRow(items, row)" in quark
-assert 'breadcrumbCard.addView(breadcrumb, LinearLayout.LayoutParams(-1, dp(44)))' in quark
+assert 'breadcrumbCard.showPath(stack.mapIndexed' in quark
 assert 'searchCard.addView(searchRow, LinearLayout.LayoutParams(-1, dp(48)))' in quark
 assert 'filesCard.addView(status.apply { setPadding(0, dp(4), 0, dp(8)) })' in quark
 assert 'filesCard.addView(items)' in quark
@@ -31,12 +35,12 @@ assert 'view.addView(filesCard, LinearLayout.LayoutParams(-1, -2))' in quark
 assert quark.count('bottomMargin = dp(12)') == 2
 assert 'searchCard.visibility = View.GONE' in quark
 assert 'breadcrumbCard.visibility = if (root) View.GONE else View.VISIBLE' in quark
-assert 'breadcrumb.visibility = breadcrumbCard.visibility' in quark
+assert 'navigate = ::navigateTo)' in quark
 assert 'background = roundedFill(activity, colors.subtle, 12f)' not in quark
 
 # Breadcrumb behavior and source visibility must survive purely visual refactoring.
 for fragment in (
-    'setOnClickListener { navigateTo(index) }',
+    'navigate = ::navigateTo)',
     'while (stack.lastIndex > index) stack.removeAt(stack.lastIndex)',
     'onFolderChanged(if (root) rootTitle else stack.last().title, root)',
     'entries.forEach(::addEntry)',

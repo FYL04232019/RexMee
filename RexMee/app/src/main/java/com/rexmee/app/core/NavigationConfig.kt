@@ -69,6 +69,20 @@ object NavigationPolicy {
         return current.copy(order = newOrder)
     }
 
+    /** Drag uses the same visible-slot swaps as the previous move buttons. */
+    fun moveVisibleTo(current: NavigationConfig, id: Int, target: Int): NavigationConfig {
+        val position = current.visibleOrder.indexOf(id)
+        if (position < 0 || target !in current.visibleOrder.indices) return current
+        var result = current
+        var cursor = position
+        while (cursor != target) {
+            val direction = if (cursor < target) 1 else -1
+            result = moveVisible(result, id, direction)
+            cursor += direction
+        }
+        return result
+    }
+
     fun selectStart(current: NavigationConfig, id: Int): NavigationConfig {
         require(id in current.visible) { "默认页面必须显示在主导航中" }
         return current.copy(startTab = id)

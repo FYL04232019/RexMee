@@ -58,13 +58,13 @@ internal class QuarkTransferDialog(
     private var cookie: String? = null
     private var ua: String? = null
     private lateinit var status: TextView
-    private lateinit var breadcrumb: TextView
+    private lateinit var breadcrumb: RexMeePathBar
     private lateinit var up: View
     private lateinit var passRow: View
     private lateinit var pass: EditText
     private lateinit var retryRead: View
     private lateinit var changeDestination: View
-    private var selectedCheck: CheckBox? = null
+    private var selectedCheck: android.widget.CompoundButton? = null
     private lateinit var destinationLabel: TextView
     private lateinit var list: LinearLayout
     private lateinit var more: android.widget.Button
@@ -138,7 +138,7 @@ internal class QuarkTransferDialog(
         }.apply {
             visibility = View.GONE
         }
-        breadcrumb = ui.caption("分享根目录")
+        breadcrumb = RexMeePathBar(activity, colors).apply { showPath(listOf("分享根目录")) }
         up = FrameLayout(activity).apply {
             addView(materialSymbolView(activity, com.rexmee.app.R.drawable.ms_arrow_back,
                 colors.accent), FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
@@ -396,11 +396,11 @@ internal class QuarkTransferDialog(
     private fun renderShare() {
         list.removeAllViews()
         selectedCheck = null
-        breadcrumb.text = shareFolders.joinToString(" / ") { it.label }
+        breadcrumb.showPath(shareFolders.map { it.label })
         up.visibility = if (shareFolders.size > 1) View.VISIBLE else View.GONE
         for (entry in shareEntries) {
             val selectedHere = selected?.fid == entry.fid && selectedParent == shareFolders.last().id
-            val check = CheckBox(activity).apply {
+            val check = android.widget.RadioButton(activity).apply {
                 isChecked = selectedHere
                 contentDescription = "选择 " + entry.name
                 buttonTintList = ColorStateList(
@@ -456,7 +456,7 @@ internal class QuarkTransferDialog(
         if (saving) return
         val folders = mutableListOf(Folder("0", "根目录"))
         val pageList = box()
-        val location = ui.caption("根目录")
+        val location = RexMeePathBar(activity, colors).apply { showPath(listOf("根目录")) }
         val message = ui.caption("").apply { visibility = View.GONE }
         val moreButton = button("加载更多文件夹") {}
         val holder = box()
@@ -474,7 +474,7 @@ internal class QuarkTransferDialog(
         var inFlight = false
         var verified = false
         lateinit var load: () -> Unit
-        fun renderPath() { location.text = folders.joinToString(" / ") { it.label } }
+        fun renderPath() { location.showPath(folders.map { it.label }) }
         val up = button("‹ 上一级") {
             if (folders.size > 1 && !inFlight) {
                 folders.removeAt(folders.lastIndex); next = 1; hasMore = true; verified = false

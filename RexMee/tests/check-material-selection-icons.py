@@ -24,13 +24,13 @@ for icon,label in [
 ]:
     assert f'add("{label}", com.rexmee.app.R.drawable.{icon})' in selected, (icon, label)
 for text in [
-    'R.drawable.ms_radio_button_unchecked',
-    'R.drawable.ms_check_circle_filled',
+    'selectionIndicator(activity, colors, checked, multiple = true)',
+    'FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)',
     'setOnClickListener { toggleSelected(item) }',
 ]:
     assert text in scan,text
 for text in [
-    'R.drawable.ms_radio_button_unchecked','R.drawable.ms_check_circle_filled',
+    'selectionIndicator(this, palette, allCurrentFolder, multiple = true)','LinearLayout.LayoutParams(dp(24), dp(24))',
     'R.drawable.ms_close','cell.addView(materialSymbolView(this, action.iconRes, palette.accent)',
 ]:
     assert text in main,text

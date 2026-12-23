@@ -80,7 +80,7 @@ internal class LibraryMediaScanPanel(
     // Persist selection across folder navigation, never across a cloud rescan.
     private val selectedResources = LinkedHashMap<String, ScannedCloudItem>()
     private val browserRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val browserPath = ui.caption("/Library")
+    private val browserPath = RexMeePathBar(activity, colors)
     private val browserEmpty = ui.caption("").apply { visibility = View.GONE }
     private val browserMore = ui.action("加载更多") {
         if (!scanning && searchField.text.isNullOrBlank() && currentArea()?.recursive != true &&
@@ -109,15 +109,11 @@ internal class LibraryMediaScanPanel(
             // Search controls are hosted by the global floating-search controller.
             // Keep searchField as the read-only snapshot filter owner.
             // Single path line: the global header Back handles folder navigation.
-            view.addView(browserPath.apply {
-                gravity = Gravity.CENTER_VERTICAL
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.START
-            }, LinearLayout.LayoutParams(-1, dp(40)).apply {
+            view.addView(browserPath, LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = dp(8)
+                bottomMargin = dp(12)
             })
             // Breadcrumb is the folder navigator while taps toggle selection.
-            browserPath.setOnClickListener { showFolderNavigator() }
             view.addView(status.apply {
                 maxLines = 2
                 visibility = View.GONE
@@ -127,7 +123,7 @@ internal class LibraryMediaScanPanel(
             view.addView(browserEmpty)
             view.addView(browserRows)
             view.addView(browserMore, LinearLayout.LayoutParams(-1, dp(44)).apply {
-                topMargin = dp(8)
+                topMargin = dp(12)
             })
             browserMore.visibility = View.GONE
             searchField.addTextChangedListener(object : TextWatcher {
@@ -167,7 +163,7 @@ internal class LibraryMediaScanPanel(
         val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         body.addView(counter.apply { setPadding(0, dp(6), 0, dp(10)) })
         body.addView(rows)
-        body.addView(more, LinearLayout.LayoutParams(-1, dp(44)))
+        body.addView(more, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
         return ui.collapsible(title, body,
             initiallyExpanded = title.startsWith("Library") && primaryArea == "Library")
     }
@@ -223,8 +219,7 @@ internal class LibraryMediaScanPanel(
 
     private fun updateSelectionBar() {
         if (!workbenchMode) return
-        browserPath.isClickable = selecting
-        browserPath.setTextColor(if (selecting) colors.accent else colors.secondaryText)
+        updateBrowserPath()
         val entries = if (activeArea == "Library") result?.library?.entries.orEmpty()
             else result?.media?.entries.orEmpty()
         val current = filtered(entries)
@@ -405,6 +400,13 @@ internal class LibraryMediaScanPanel(
         if (workbenchMode) displayRows()
     }
 
+    private fun updateBrowserPath() {
+        browserPath.showPath(browsingFolder.trim('/').split('/').filter { it.isNotEmpty() },
+            separator = "/", prefix = "/",
+            suffix = if (searchField.text.toString().isNotBlank()) " · 搜索全部目录" else "",
+            onWholePath = if (selecting) ::showFolderNavigator else null)
+    }
+
     private fun displayRows() {
         if (!workbenchMode) return
         val area = if (activeArea == "Library") result?.library else result?.media
@@ -415,8 +417,7 @@ internal class LibraryMediaScanPanel(
         }
         shownLibrary = 0; shownMedia = 0
         browserRows.removeAllViews()
-        browserPath.text = browsingFolder +
-            (if (searchField.text.toString().isNotBlank()) " · 搜索全部目录" else "")
+        updateBrowserPath()
         more(activeArea)
         updateEmptyState(filtered(area?.entries.orEmpty()).size, area?.complete == true)
         onRootAvailable(canReturnToRoot())
@@ -651,12 +652,15 @@ internal class LibraryMediaScanPanel(
             isClickable = true
             isFocusable = true
             contentDescription = (if (checked) "取消选择：" else "选择资源：") + item.name
-            val circleRes = if (checked)
-                com.rexmee.app.R.drawable.ms_check_circle_filled
-            else com.rexmee.app.R.drawable.ms_radio_button_unchecked
-            addView(materialSymbolView(activity, circleRes,
-                if (checked) colors.accent else colors.secondaryText),
-                FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            addView(selectionIndicator(activity, colors, checked, multiple = true),
+                FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.isCheckable = true
+                    info.isChecked = checked
+                }
+            }
             setOnClickListener { toggleSelected(item) }
         }
         if (item.folder) {

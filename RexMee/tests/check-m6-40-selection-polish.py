@@ -15,10 +15,10 @@ assert 'setBackgroundColor(palette.background)' not in dock
 assert 'elevation = 0f' in dock
 assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.SELECTION, 20f)' in dock
 circle=scan.split('val circleControl = FrameLayout(activity).apply {',1)[1].split('row.addView(circleControl,',1)[0]
-assert 'FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)' in circle
+assert 'FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)' in circle
 assert 'row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))' in scan
-assert 'LinearLayout.LayoutParams(dp(20), dp(20)))' in main
-assert 'ms_radio_button_unchecked' in scan and 'ms_check_circle_filled' in scan
+assert 'LinearLayout.LayoutParams(dp(24), dp(24)))' in main
+assert 'selectionIndicator(activity, colors, checked, multiple = true)' in scan
 actions=wb.split('fun selectedActions(): List<SelectionAction> {',1)[1].split('return choices',1)[0]
 for old in ['add("资源信息"', 'add("查看详情"', 'add("自动整理"', 'add("自动整理所选"']:
     assert old not in actions,old

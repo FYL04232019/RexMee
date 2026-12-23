@@ -18,8 +18,8 @@ for x in [
     'toolbarTitle.text = "已选择" + count + "项"',
     'toolbarLeading.contentDescription = "退出多选"',
     'R.drawable.ms_close',
-    'R.drawable.ms_check_circle_filled',
-    'R.drawable.ms_radio_button_unchecked',
+    'selectionIndicator(this, palette, allCurrentFolder, multiple = true)',
+    'LinearLayout.LayoutParams(dp(24), dp(24))',
     'activeOrganizeWorkbench?.toggleSelectAllCurrentFolder()',
     'activeOrganizeWorkbench?.leaveMultiSelection()',
     'activeOrganizeWorkbench?.selectedActions().orEmpty()',
@@ -35,10 +35,10 @@ for x in [
     'current.all { selectedResources.containsKey(it.fid) }',
     'selectedResources.remove(item.fid)', 'selectedResources[item.fid] = item',
     'onSelectionChanged(selecting, selectedResources.size, allCurrent, activeArea)',
-    'com.rexmee.app.R.drawable.ms_check_circle_filled',
-    'com.rexmee.app.R.drawable.ms_radio_button_unchecked',
+    'FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)',
+    'selectionIndicator(activity, colors, checked, multiple = true)',
     'setOnClickListener { toggleSelected(item) }',
-    'browserPath.setOnClickListener { showFolderNavigator() }',
+    'onWholePath = if (selecting) ::showFolderNavigator else null',
 ]:
     assert x in scan,x
 assert 'selectionBar' not in scan
