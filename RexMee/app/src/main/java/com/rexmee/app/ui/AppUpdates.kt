@@ -133,7 +133,7 @@ internal class AppUpdates(
             orientation = LinearLayout.VERTICAL
             setPadding(px(16), px(8), px(16), px(8))
             addView(HubWidgets(host, palette).subheading("已是最新版").apply {
-                flowBlock(FlowTone.ACTIVE, palette)
+                flowBlock(FlowTone.DONE, palette)
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = px(48)
             }, LinearLayout.LayoutParams(-1, -2))
