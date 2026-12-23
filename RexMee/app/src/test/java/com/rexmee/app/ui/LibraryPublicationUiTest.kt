@@ -511,6 +511,12 @@ class LibraryPublicationUiTest {
         val bytes = java.io.File("../../plugins/drives/Quark.rxp").readBytes()
         val digest = ExtensionPackageInspector.sha256(bytes)
         drive.install(drive.preview(bytes.inputStream(),digest).first,bytes,digest)
+        val extension = MainActivity::class.java.getDeclaredField("extensionPackageStore").apply { isAccessible = true }
+            .get(activity) as com.rexmee.app.storage.ExtensionPackageStore
+        java.io.File("../../plugins/metadata/MediaOrganizer.rxp").inputStream().use {
+            extension.install(extension.preview(it, com.rexmee.app.storage.ExtensionInstallOrigin.OFFICIAL_CATALOG),
+                approvePublisher = true)
+        }
         val palette = RexMeeDialogs.palette(activity)
         fun tap(list: List<View>, name: String) {
             assertTrue(name, list.first { it.contentDescription == name && it.isClickable }.performClick())
@@ -521,6 +527,9 @@ class LibraryPublicationUiTest {
         assertEquals(2,sourceRows.size)
         GroupedRowColors.reconcile(decor)
         assertGroupColorSequence(sourceRows,palette)
+        val sourceColors = sourceRows.associate {
+            it.contentDescription.toString().substringBefore("，") to GroupedRowColors.identityIndex(it)
+        }
         sourceRows.first().performClick()
         assertTrue(labels().isNotEmpty())
         currentDialog()?.dismiss()
@@ -536,8 +545,12 @@ class LibraryPublicationUiTest {
         val title = decor.tree().filterIsInstance<TextView>().first { it.text.startsWith("全部插件") }
         GroupedRowColors.reconcile(decor)
         val pluginRows = decor.tree().filter { it.contentDescription?.toString()?.endsWith(" · 插件操作") == true }
-        assertTrue(pluginRows.size >= 3)
+        assertTrue(pluginRows.size >= 4)
         assertGroupColorSequence(listOf(title.parent as View) + pluginRows,palette)
+        pluginRows.filter { it.contentDescription.toString().substringBefore(" ·") in sourceColors }.forEach {
+            assertEquals(sourceColors[it.contentDescription.toString().substringBefore(" ·")],
+                GroupedRowColors.identityIndex(it))
+        }
         assertTrue((title.parent as View).performClick())
         assertTrue(labels().containsAll(listOf("官方目录", "检查更新", "导入插件")))
     }

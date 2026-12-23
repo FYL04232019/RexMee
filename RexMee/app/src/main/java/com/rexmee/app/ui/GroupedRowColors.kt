@@ -25,6 +25,11 @@ internal object GroupedRowColors {
     private val preferences = object : LinkedHashMap<GroupColorPool.Key, Int>(128, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<GroupColorPool.Key, Int>?) = size > 8192
     }
+    // Related screens prefer an already assigned object identity when there
+    // is no existing preference specific to the new list context.
+    private val related = object : LinkedHashMap<Long, Int>(128, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Int>?) = size > 8192
+    }
     fun key(view: View, key: String) { keys[view] = GroupColorPool.hash(key) }
     fun scope(view: View, scope: String) { scopes[view] = GroupColorPool.hash(scope) }
     private fun firstLabel(view: View): String? {
@@ -97,13 +102,18 @@ internal object GroupedRowColors {
     private fun applyRows(rows: List<Pair<GroupColorPool.Key, View>>) {
         val keyList = rows.map { it.first }
         val repeated = keyList.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
-        val prior = keyList.distinct().filterNot { it in repeated }.mapNotNull { key -> preferences[key]?.let { key to it } }.toMap()
+        val prior = rows.filterNot { it.first in repeated }.mapNotNull { (key, view) ->
+            (preferences[key] ?: if (keys.containsKey(view)) related[key.identity] else null)?.let { key to it }
+        }.toMap()
         val assignments = GroupColorPool.assign(keyList, prior)
         rows.forEachIndexed { i, (key, view) ->
             val row = bindings[view] ?: return@forEachIndexed
             val index = assignments[i]
             if (row.index != index || row.enabled != view.isEnabled) paint(view,row,index)
-            if (key !in repeated) preferences[key] = index
+            if (key !in repeated) {
+                preferences[key] = index
+                if (keys.containsKey(view)) related[key.identity] = index
+            }
         }
     }
     private fun paint(view: View, row: Row, index: Int) {
