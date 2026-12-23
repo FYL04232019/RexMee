@@ -28,6 +28,10 @@ internal data class RexMeeColors(
     // Owner authorized this token only for naked page captions; card/controls
     // continue using the original secondaryText and black/white GroupColorPool ink.
     fun pageSecondaryText(): Int = if (Color.luminance(surface) < .5f) secondaryText else 0xff47576a.toInt()
+    // Only the explicitly marked, exposed stop/refresh text actions may
+    // use this contrast compensation. The shared accent token never changes.
+    fun pageBlueActionText(): Int =
+        if (Color.luminance(surface) < .5f) 0xff72b6ff.toInt() else 0xff1052c0.toInt()
 
     /** One indexed color family in both themes; identity is independent of GroupRole. */
     fun groupColors(): IntArray = GroupColorPool.colors(Color.luminance(surface) < .5f)

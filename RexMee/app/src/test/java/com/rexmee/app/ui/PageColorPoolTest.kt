@@ -20,6 +20,13 @@ class PageColorPoolTest {
         for (dark in listOf(false,true)) {
             val palette = RexMeeColors.forDark(dark)
             val tones = PageColorPool.colors(dark)
+            val originalHsv = FloatArray(3)
+            val actionHsv = FloatArray(3)
+            Color.colorToHSV(palette.accent,originalHsv)
+            Color.colorToHSV(palette.pageBlueActionText(),actionHsv)
+            assertEquals(originalHsv[0],actionHsv[0],1f)
+            assertTrue(actionHsv[1] > .4f)
+            assertEquals(255,Color.alpha(palette.pageBlueActionText()))
             assertEquals(12,tones.distinct().size)
             assertEquals(tones.size,PageRoute.entries.take(tones.size).map { PageColorPool.index(it) }.distinct().size)
             for (fill in tones) {
@@ -27,6 +34,7 @@ class PageColorPoolTest {
                 assertTrue(GroupColorPool.contrast(fill,palette.text) >= 4.5)
                 assertTrue(GroupColorPool.contrast(fill,palette.pageSecondaryText()) >= 4.5)
                 assertTrue(GroupColorPool.contrast(fill,palette.accent) >= 3)
+                assertTrue(GroupColorPool.contrast(fill,palette.pageBlueActionText()) >= 4.5)
                 for (i in 0 until GroupColorPool.size) {
                     assertTrue(GroupColorPool.distance(fill,palette.groupFill(i)) >= 22)
                     assertTrue(GroupColorPool.distance(fill,palette.groupSelectedFill(i)) >= PageColorPool.MIN_ROUTE_DISTANCE)
@@ -37,6 +45,60 @@ class PageColorPoolTest {
                 val (a,b) = edge.toList()
                 assertTrue("related $a/$b",GroupColorPool.distance(palette.pageFill(a),palette.pageFill(b)) >= PageColorPool.MIN_ROUTE_DISTANCE)
             }
+        }
+    }
+
+    @Test fun onlyMarkedBareBlueActionCompensatesAndKeepsCallback() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        for (dark in listOf(false,true)) {
+            val palette = RexMeeColors.forDark(dark)
+            val ui = HubWidgets(host,palette)
+            val root = ui.column()
+            val content = ui.column()
+            val scroll = ScrollView(host).apply { addView(content) }
+            root.addView(scroll)
+            host.setContentView(root)
+            var taps = 0
+            val stop = ui.text("停止").apply {
+                setTextColor(palette.accent)
+                PageTextRoles.markBareBlueAction(this)
+                setOnClickListener { taps++ }
+            }
+            val refresh = ui.text("刷新").apply {
+                setTextColor(palette.accent)
+                PageTextRoles.markBareBlueAction(this)
+                setOnClickListener { taps++ }
+            }
+            val other = ui.text("未标记蓝色").apply { setTextColor(palette.accent) }
+            val surfaced = ui.column().apply { setBackgroundColor(palette.surface) }
+            content.addView(stop)
+            content.addView(refresh)
+            content.addView(other)
+            content.addView(surfaced)
+            val controller = PageBackdrop(palette,root,scroll,content,View(host))
+            fun expected() = if (GroupColorPool.contrast(controller.fill,palette.accent) >= 4.5)
+                palette.accent else palette.pageBlueActionText()
+            for (route in PageRoute.entries) {
+                controller.show(route)
+                assertEquals(expected(),stop.currentTextColor)
+                assertEquals(expected(),refresh.currentTextColor)
+                assertTrue(GroupColorPool.contrast(controller.fill,stop.currentTextColor) >= 4.5)
+                assertTrue(GroupColorPool.contrast(controller.fill,refresh.currentTextColor) >= 4.5)
+                assertEquals(palette.accent,other.currentTextColor)
+                assertTrue(stop.performClick())
+                assertTrue(refresh.performClick())
+            }
+            // A marked control on an opaque surface, e.g. a picker, keeps
+            // its original accent. Moving back to the page reapplies contrast.
+            content.removeView(refresh)
+            surfaced.addView(refresh)
+            controller.paintExposedText()
+            assertEquals(palette.accent,refresh.currentTextColor)
+            surfaced.removeView(refresh)
+            content.addView(refresh)
+            controller.paintExposedText()
+            assertEquals(expected(),refresh.currentTextColor)
+            assertEquals(PageRoute.entries.size * 2,taps)
         }
     }
 

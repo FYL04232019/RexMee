@@ -201,7 +201,11 @@ internal class ModelRows(
     val view = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
     private val status = ui.caption("")
     private val rows = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
-    private val refresh = ui.text("刷新").apply { setTextColor(colors.accent); setOnClickListener { load() } }
+    private val refresh = ui.text("刷新").apply {
+        setTextColor(colors.accent)
+        PageTextRoles.markBareBlueAction(this)
+        setOnClickListener { load() }
+    }
     private var generation = 0
     private var remote: List<String>? = null
 

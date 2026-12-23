@@ -47,7 +47,6 @@ internal class PageBackdrop(
     }
 
     internal fun paintExposedText() {
-        if (dark) return // existing dark secondary ink passes the entire pool
         fun noSurface(view: View): Boolean {
             val bg = view.background
             return view === content || bg == null || (bg is ColorDrawable && Color.alpha(bg.color) == 0)
@@ -72,11 +71,26 @@ internal class PageBackdrop(
             if (view.visibility != View.VISIBLE || !noSurface(view)) return
             if (view is TextView && view !is Button && view !is EditText && view !is CompoundButton) {
                 val current = view.currentTextColor
-                val secondary = current == colors.secondaryText || PageTextRoles.isSecondary(view)
-                if (current != colors.pageSecondaryText() && secondary &&
-                    GroupColorPool.contrast(fill,current) < 4.5) {
-                    adjusted[view] = Applied(view.textColors,colors.pageSecondaryText())
-                    view.setTextColor(colors.pageSecondaryText())
+                if (PageTextRoles.isBareBlueAction(view)) {
+                    // Only adjust the two approved accent-colored text actions;
+                    // never recolor another ink/state supplied by the caller.
+                    val previous = adjusted[view]
+                    if (previous != null && current == previous.ink &&
+                        GroupColorPool.contrast(fill, colors.accent) >= 4.5) {
+                        view.setTextColor(previous.original)
+                        adjusted.remove(view)
+                    } else if (current == colors.accent && GroupColorPool.contrast(fill,current) < 4.5) {
+                        val ink = colors.pageBlueActionText()
+                        adjusted[view] = Applied(view.textColors,ink)
+                        view.setTextColor(ink)
+                    }
+                } else {
+                    val secondary = current == colors.secondaryText || PageTextRoles.isSecondary(view)
+                    if (!dark && current != colors.pageSecondaryText() && secondary &&
+                        GroupColorPool.contrast(fill,current) < 4.5) {
+                        adjusted[view] = Applied(view.textColors,colors.pageSecondaryText())
+                        view.setTextColor(colors.pageSecondaryText())
+                    }
                 }
             }
             if (view is ViewGroup) for (i in 0 until view.childCount) visit(view.getChildAt(i))
@@ -85,10 +99,13 @@ internal class PageBackdrop(
     }
 }
 
-/** Explicit role for existing secondary labels with a specialized ink (e.g.
- * discovery year). No persistent tags or other view/business metadata. */
+/** Explicit roles for existing secondary labels and the only two approved
+ * bare blue actions. No persistent tags or other view/business metadata. */
 internal object PageTextRoles {
     private val secondary = WeakHashMap<TextView, Unit>()
+    private val bareBlueActions = WeakHashMap<TextView, Unit>()
     fun markSecondary(view: TextView) { secondary[view] = Unit }
     fun isSecondary(view: TextView) = secondary.containsKey(view)
+    fun markBareBlueAction(view: TextView) { bareBlueActions[view] = Unit }
+    fun isBareBlueAction(view: TextView) = bareBlueActions.containsKey(view)
 }

@@ -231,6 +231,8 @@ class LibraryPublicationUiTest {
         model().performClick()
         assertTrue(labels().toString(), labels().containsAll(listOf("选择模型", before.name, before.model, "刷新")))
         assertFalse(labels().contains("当前"))
+        val modelPickerRefresh = contents().filterIsInstance<TextView>().single { it.text.toString() == "刷新" }
+        assertEquals(RexMeeDialogs.palette(activity).accent,modelPickerRefresh.currentTextColor)
         dialog().dismiss()
         root.tree().first { it.contentDescription == "AI 设置" }.performClick()
         contents().first { it.contentDescription == "服务商，DeepSeek" }.performClick()
@@ -248,6 +250,14 @@ class LibraryPublicationUiTest {
         assertTrue(root.tree().filterIsInstance<TextView>().map { it.text.toString() }
             .containsAll(listOf("连接", "模型", "刷新")))
         assertFalse(root.tree().any { it is android.widget.Spinner })
+        val pageBackdrop = MainActivity::class.java.getDeclaredField("pageBackdrop").apply { isAccessible = true }
+            .get(activity) as PageBackdrop
+        assertEquals(PageRoute.PROVIDER_DETAIL,pageBackdrop.route)
+        pageBackdrop.paintExposedText()
+        val pageRefresh = root.tree().filterIsInstance<TextView>().single { it.text.toString() == "刷新" }
+        assertTrue(PageTextRoles.isBareBlueAction(pageRefresh))
+        assertTrue(GroupColorPool.contrast(pageBackdrop.fill,pageRefresh.currentTextColor) >= 4.5)
+        assertTrue(pageRefresh.isClickable)
         val cancel = root.tree().filterIsInstance<TextView>().first { it.text.toString() == "取消" }
         val save = root.tree().filterIsInstance<TextView>().first { it.text.toString() == "保存" }
         assertSame(cancel.parent, save.parent)
@@ -3391,7 +3401,13 @@ class LibraryPublicationUiTest {
             if (mode == "cancelAfterFirst") {
                 try {
                     await { firstTransfer.get() }
-                    panel.view.tree().filterIsInstance<TextView>().single { it.text.toString()=="停止" && it.isShown }.performClick()
+                    val pageBackdrop = PageBackdrop(RexMeeColors.forDark(dark),panel.view,View(activity),
+                        panel.view,View(activity))
+                    pageBackdrop.show(PageRoute.MEDIA)
+                    val stop = panel.view.tree().filterIsInstance<TextView>().single { it.text.toString()=="停止" && it.isShown }
+                    assertTrue(PageTextRoles.isBareBlueAction(stop))
+                    assertTrue(GroupColorPool.contrast(pageBackdrop.fill,stop.currentTextColor) >= 4.5)
+                    assertTrue(stop.performClick())
                 } finally { releaseTransfer.release() }
                 await { "整理未完成" in labels() }
                 assertEquals(1,files.count { it.parentFid=="movies" && it.isDirectory })

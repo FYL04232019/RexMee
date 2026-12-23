@@ -187,6 +187,7 @@ internal class OrganizeWorkbenchPanel(
     private val batchStop = ui.text("停止", 14f, true).apply {
         gravity = Gravity.CENTER
         setTextColor(colors.accent)
+        PageTextRoles.markBareBlueAction(this)
         isClickable = true
         isFocusable = true
         contentDescription = "停止自动整理（完成当前核验后）"
