@@ -30,11 +30,11 @@ internal class SearchWidgets(private val context: Context, private val colors: R
 
     fun caption(value: String): TextView = text(value, 12f, secondary = true)
 
-    fun panel(): LinearLayout = LinearLayout(context).apply {
+    fun panel(): LinearLayout = RexMeeCardColumn(context).apply {
         orientation = LinearLayout.VERTICAL
         SurfaceInk.ordinary(this,"panel",colors,16f)
         cleanSurfaceShadow(context, 1.5f)
-        setPadding(px(16), px(16), px(16), px(16))
+        applyCardGeometry()
     }
 
     fun chips(values: List<String>): HorizontalScrollView = HorizontalScrollView(context).apply {

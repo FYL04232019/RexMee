@@ -21,7 +21,8 @@ internal class RexMeePathBar(context: Context, private val colors: RexMeeColors)
     init {
         orientation = VERTICAL
         background = colors.panel(context, Diffusion.Panel.BREADCRUMB, 16f)
-        setPadding(dp(16), dp(8), dp(16), dp(8))
+        setPadding(CardGeometry.px(context, CardGeometry.INSET_DP), dp(8),
+            CardGeometry.px(context, CardGeometry.INSET_DP), dp(8))
         addView(scroll, LayoutParams(-1, dp(44)))
     }
     fun showPath(parts: List<String>, separator: String = " / ", prefix: String = "",

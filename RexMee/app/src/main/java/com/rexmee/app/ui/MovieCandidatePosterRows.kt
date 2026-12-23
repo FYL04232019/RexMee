@@ -55,19 +55,15 @@ internal class MovieCandidatePosterRows(
         val line = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(7), dp(4), dp(7))
+            applyCardGeometry()
             isClickable = onClick != null
             isFocusable = onClick != null
         }
-        val poster = ImageView(activity).apply {
+        val poster = RexMeeArtworkView(activity).apply {
             setImageResource(com.rexmee.app.R.drawable.ms_image)
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "TMDB 海报：" + movie.title
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                cornerRadius = dp(10).toFloat()
-            }
-            clipToOutline = true
+
         }
         val posterParams = if (onNamingSelected != null)
             LinearLayout.LayoutParams(dp(84), dp(126))
@@ -75,7 +71,7 @@ internal class MovieCandidatePosterRows(
         line.addView(poster, posterParams)
         val labels = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), 0, 0, 0)
+            setPadding(0, 0, 0, 0)
         }
         labels.addView(ui.text(movie.title, 14f, true))
         if (onNamingSelected == null) {

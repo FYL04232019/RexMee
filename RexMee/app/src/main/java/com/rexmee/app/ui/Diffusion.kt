@@ -74,6 +74,12 @@ internal object Diffusion {
             shift(base,6f*sign,.91f,.055f,ink),shift(base,-3f*sign,1.13f,-.129f,ink),
             shift(base,0f,1f,0f,ink)),ink,seed)
     }
+    /** Fixed semantic badges use the same mesh, not the random object allocator.
+     * Constrain each anchor for the approved white foreground. */
+    fun fixedBadge(anchors: List<Int>, seed: Int): Field {
+        require(anchors.size == points.size)
+        return Field(anchors.map { shift(it,0f,1f,0f,Color.WHITE) }, Color.WHITE, seed)
+    }
     private fun harmony(hue: Float, dark: Boolean, seed: Int, panel: Boolean): Field {
         val ink = if (dark) Color.WHITE else Color.BLACK
         val turns = if (!panel || seed and 1 == 0) 1f else -1f

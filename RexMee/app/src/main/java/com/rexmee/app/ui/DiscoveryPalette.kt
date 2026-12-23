@@ -7,12 +7,30 @@ import kotlin.math.roundToInt
 /** Stable, coordinated category identities. These fields use exactly the
  * same five-point Diffusion raster and destination drawing as every page. */
 internal object DiscoveryPalette {
-    private fun hue(category: DiscoveryCategory) = when (category) {
-        DiscoveryCategory.TRENDING -> 206f
-        DiscoveryCategory.MOVIES -> 153f
-        DiscoveryCategory.SERIES -> 272f
-        DiscoveryCategory.TOP_RATED -> 35f
+    fun categoryBase(category: DiscoveryCategory): Int = when (category) {
+        DiscoveryCategory.TRENDING -> 0xFFCD5A13.toInt()
+        DiscoveryCategory.MOVIES -> 0xFF1A76D8.toInt()
+        DiscoveryCategory.SERIES -> 0xFF943FD0.toInt()
+        DiscoveryCategory.TOP_RATED -> 0xFF0C8B65.toInt()
     }
+
+    private fun hue(category: DiscoveryCategory): Float =
+        FloatArray(3).also { Color.colorToHSV(categoryBase(category),it) }[0]
+
+    fun categoryBadge(category: DiscoveryCategory): Diffusion.Field {
+        val base = categoryBase(category)
+        val hsv = FloatArray(3).also { Color.colorToHSV(base,it) }
+        val hueOffsets = floatArrayOf(-5f, 2f, 5f, -2f, 0f)
+        val values = floatArrayOf(.08f,-.06f,.045f,-.10f,0f)
+        val anchors = hueOffsets.indices.map { i -> Color.HSVToColor(floatArrayOf(
+            (hsv[0]+hueOffsets[i]+360f)%360f, hsv[1], (hsv[2]+values[i]).coerceIn(.3f,.99f))) }
+        return Diffusion.fixedBadge(anchors, 200 + category.ordinal)
+    }
+
+    /** Same warm orange/gold identity in every poster and theme. */
+    fun ratingBadge(): Diffusion.Field = Diffusion.fixedBadge(listOf(
+        0xFFDF9508.toInt(), 0xFFB74810.toInt(), 0xFFD67E0D.toInt(),
+        0xFFBB5810.toInt(), 0xFFCC6D0A.toInt()),210)
 
     fun field(category: DiscoveryCategory, dark: Boolean): Diffusion.Field {
         val base = hue(category)
@@ -28,7 +46,7 @@ internal object DiscoveryPalette {
             100 + category.ordinal, multi = true)
     }
 
-    /** Darker or lighter same-hue selected chip/underline as appropriate;
+    /** Darker or lighter same-hue underline as appropriate;
      * retain high contrast against the page even during category interpolation. */
     fun accent(category: DiscoveryCategory, dark: Boolean): Int =
         Color.HSVToColor(floatArrayOf(hue(category),

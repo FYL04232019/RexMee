@@ -10,10 +10,8 @@ gradle = (root / "app/build.gradle.kts").read_text()
 workflow = (root.parent / ".github/workflows/build.yml").read_text()
 
 for token in (
-    "background = GradientDrawable().apply",
-    "setColor(Color.TRANSPARENT)",
-    "cornerRadius = dp(10).toFloat()",
-    "clipToOutline = true",
+    "RexMeeArtworkView(activity)",
+    "scaleType = ImageView.ScaleType.CENTER_CROP",
     "val posterParams = if (onNamingSelected != null)",
     "LinearLayout.LayoutParams(dp(84), dp(126))",
     "else LinearLayout.LayoutParams(dp(62), dp(92))",
@@ -27,6 +25,8 @@ for token in (
 ):
     assert token in poster, token
 
+artwork = (ui / "RexMeeArtwork.kt").read_text()
+assert "RADIUS_DP = 8f" in artwork and "clip.addRoundRect(bounds, radius, radius" in artwork
 assert 'setTitle("预览审核")' in organize
 assert 'setTitle("确认整理")' not in organize
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")' in organize

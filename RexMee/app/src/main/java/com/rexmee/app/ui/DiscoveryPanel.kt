@@ -106,20 +106,16 @@ internal class DiscoveryPanel(private val activity: Activity,
             clipToPadding = false
             setPadding(0, dp(2), dp(2), dp(1))
         }
-        val categoriesById = DiscoveryCategory.entries.map {
-            GroupColorPool.Key(0,GroupColorPool.hash("category:" + it.name))
-        }
-        val slots = GroupColorPool.assign(categoriesById)
         val chips = DiscoveryCategory.entries.map { item ->
-            val base = colors.groupFill(slots[item.ordinal])
+            val field = DiscoveryPalette.categoryBadge(item)
             val chip = ui.text(item.label, 12f).apply {
                 includeFontPadding = false
                 gravity = Gravity.CENTER
                 isSingleLine = true
                 minWidth = dp(74)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
-                setTextColor(colors.groupInk(base))
-                background = badgeSurface(base, 7, 15)
+                setTextColor(Color.WHITE)
+                background = badgeSurface(field, 7, 15)
                 isClickable = true
                 isFocusable = true
             }
@@ -151,18 +147,11 @@ internal class DiscoveryPanel(private val activity: Activity,
                 chip.paint.isFakeBoldText = selected
                 chip.invalidate()
                 indicator.visibility = if (selected) View.VISIBLE else View.INVISIBLE
-                if (!selected) {
-                    val base = colors.groupFill(slots[index])
-                    chip.background = badgeSurface(base, 7, 15)
-                    chip.setTextColor(colors.groupInk(base))
-                }
             }
             val selectedCategory = category
             onCategoryChanged(selectedCategory, animate) { accent ->
                 if (!disposed && category == selectedCategory) {
-                    val (chip, indicator) = chips[selectedCategory.ordinal]
-                    chip.background = badgeSurface(accent, 7, 15)
-                    chip.setTextColor(colors.groupInk(accent))
+                    val (_, indicator) = chips[selectedCategory.ordinal]
                     // Small bar uses the same colour identity, not an unrelated
                     // generic accent. The original size and shape stay intact.
                     indicator.background = roundedFill(activity, accent, 2f)
@@ -348,8 +337,8 @@ internal class DiscoveryPanel(private val activity: Activity,
     }
 
 
-    private fun badgeSurface(base: Int, smallRadius: Int, largeRadius: Int) =
-        DiffuseDrawable(Diffusion.single(base),base,true).apply {
+    private fun badgeSurface(field: Diffusion.Field, smallRadius: Int, largeRadius: Int) =
+        DiffuseDrawable(field).apply {
             val small = dp(smallRadius).toFloat()
             val large = dp(largeRadius).toFloat()
             cornerRadii = floatArrayOf(small, small, large, large, small, small, large, large)
@@ -381,13 +370,10 @@ internal class DiscoveryPanel(private val activity: Activity,
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(2), dp(4), dp(2), dp(10))
             }
-            val posterFrame = FrameLayout(activity).apply {
-                background = roundedFill(activity, colors.subtle, 6f)
-                outlineProvider = ViewOutlineProvider.BACKGROUND
-                clipToOutline = true
+            val posterFrame = ArtworkGeometry.frame(activity, colors.subtle).apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
-            val poster = ImageView(activity).apply {
+            val poster = RexMeeArtworkView(activity).apply {
                 setImageResource(com.rexmee.app.R.drawable.ms_image)
                 scaleType = ImageView.ScaleType.CENTER_CROP
             }
@@ -400,7 +386,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                     typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     setLineSpacing(0f, 1f)
                     setPadding(dp(6), dp(1), dp(6), dp(1))
-                    background = badgeSurface(colors.posterScore(), 5, 10)
+                    background = badgeSurface(DiscoveryPalette.ratingBadge(), 5, 10)
                 }
                 posterFrame.addView(ratingBadge,
                     FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
@@ -470,9 +456,8 @@ internal class DiscoveryPanel(private val activity: Activity,
         val gap = dp(12)
         val oldWidth = dp((activity.resources.configuration.screenWidthDp / 4).coerceIn(64, 96))
         val width = ((oldWidth * .85f + 1) / 2).toInt() * 2
-        val thumbnail = ImageView(activity).apply {
-            background = roundedFill(activity, colors.subtle, 8f)
-            clipToOutline = true
+        val thumbnail = RexMeeArtworkView(activity).apply {
+            ArtworkGeometry.clipViewport(this, colors.subtle)
             scaleType = ImageView.ScaleType.CENTER_CROP
             setImageDrawable(source.drawable?.constantState?.newDrawable(resources))
         }

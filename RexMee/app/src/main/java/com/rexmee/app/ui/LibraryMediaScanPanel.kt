@@ -625,7 +625,7 @@ internal class LibraryMediaScanPanel(
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(8), dp(8))
+            applyCardGeometry()
             minimumHeight = dp(60)
             isFocusable = true
             contentDescription = (if (item.folder) "文件夹 " else "文件 ") + item.name

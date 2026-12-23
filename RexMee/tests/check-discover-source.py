@@ -46,8 +46,10 @@ assert 'action("测试连接")' in tmdb_settings
 assert 'action("清除令牌")' in tmdb_settings
 assert 'fun dispose()' in panel
 # Discovery layout keeps the artwork clear and puts its metadata below it.
-assert 'clipToOutline = true' in panel
-assert 'GradientDrawable.Orientation' not in panel and 'DiffuseDrawable(Diffusion.single(base)' in panel
+artwork=(root/'app/src/main/java/com/rexmee/app/ui/RexMeeArtwork.kt').read_text()
+assert 'ArtworkGeometry.frame(activity, colors.subtle)' in panel and 'RexMeeArtworkView(activity)' in panel
+assert 'clipToOutline = true' in artwork and 'RADIUS_DP = 8f' in artwork
+assert 'GradientDrawable.Orientation' not in panel and 'DiffuseDrawable(field)' in panel
 assert 'floatArrayOf(small, small, large, large, small, small, large, large)' in panel
 assert 'Color.WHITE' in panel
 assert 'if (selected) View.VISIBLE else View.INVISIBLE' in panel
@@ -59,7 +61,7 @@ assert 'BOTTOM_TOP' not in panel and 'Gravity.BOTTOM' not in panel
 assert 'FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END)' in panel
 rating_badge = panel.split('val ratingBadge = ', 1)[1].split('posterFrame.addView(ratingBadge', 1)[0]
 assert 'ui.text(String.format(Locale.US, "%.1f", score), 9f, true)' in rating_badge
-assert 'badgeSurface(colors.posterScore(), 5, 10)' in rating_badge
+assert 'badgeSurface(DiscoveryPalette.ratingBadge(), 5, 10)' in rating_badge
 assert 'Typeface.create("sans-serif", Typeface.BOLD)' in rating_badge
 assert 'setLineSpacing(0f, 1f)' in rating_badge
 assert all(name not in rating_badge for name in ('minHeight', 'minimumHeight', 'setMinHeight', 'setMinimumHeight', 'setLineHeight'))

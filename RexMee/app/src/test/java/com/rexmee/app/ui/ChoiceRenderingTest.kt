@@ -82,7 +82,7 @@ class ChoiceRenderingTest {
                 val holder = FrameLayout(host).apply { addCenteredSelection(indicator) }
                 val row = LinearLayout(host).apply {
                     gravity = android.view.Gravity.CENTER_VERTICAL
-                    setPadding(12,0,12,0)
+                    setPadding((12*density).roundToIntForChoice(),0,(12*density).roundToIntForChoice(),0)
                     addView(android.widget.TextView(host).apply { text = "多字段长标题" },
                         LinearLayout.LayoutParams(0,-2,1f))
                     addView(holder, LinearLayout.LayoutParams(indicator.selectionSlotWidth(),indicator.selectionSlotHeight()))
@@ -104,7 +104,9 @@ class ChoiceRenderingTest {
                 assertTrue("native shape must not lose pixels",
                     kotlin.math.abs(expected.pixels-rendered.pixels) <= maxOf(4,expected.pixels/12))
                 assertTrue(rendered.bounds.left > 0 && rendered.bounds.right < indicator.width)
-                assertTrue(kotlin.math.abs(rendered.bounds.centerX()-indicator.width/2) <= (3*density).toInt().coerceAtLeast(1))
+                assertTrue("actual visible indicator at trailing edge", indicator.width-rendered.bounds.right <= (3*density).toInt().coerceAtLeast(1))
+                val actualCardRight = row.width - (holder.left + indicator.left + rendered.bounds.right)
+                assertTrue("physical card edge to native ink must be 12dp", kotlin.math.abs(actualCardRight-(12*density).roundToIntForChoice()) <= (3*density).toInt().coerceAtLeast(1))
                 root.removeView(row)
 
                 // Labelled native selection controls use the same end slot.
@@ -121,8 +123,8 @@ class ChoiceRenderingTest {
                 val shape = ink(bitmap(labelled))
                 assertEquals(expected.bounds.width(),shape.bounds.width())
                 assertEquals(expected.bounds.height(),shape.bounds.height())
-                val endCenter = width-labelled.paddingRight-labelled.selectionSlotWidth()/2
-                assertTrue(kotlin.math.abs(shape.bounds.centerX()-endCenter) <= (3*density).toInt().coerceAtLeast(1))
+                val expectedEnd = width-labelled.paddingRight
+                assertTrue("visible right-edge inset", kotlin.math.abs(shape.bounds.right-expectedEnd) <= (3*density).toInt().coerceAtLeast(1))
             }
         }
     }

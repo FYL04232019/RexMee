@@ -166,7 +166,7 @@ internal class TmdbCandidateReview(
                 minimumHeight = dp(48)
                 isClickable = true
                 isFocusable = true
-                setPadding(dp(4), dp(5), dp(4), dp(5))
+                applyCardGeometry()
             }
             val labels = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL

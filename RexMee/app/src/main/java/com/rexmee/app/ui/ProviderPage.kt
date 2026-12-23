@@ -107,11 +107,11 @@ internal class ProviderPage(
         val protocols = listOf("OpenAI Chat Completions", "Anthropic Messages")
         var index = if (old?.protocol == AiApiProtocol.ANTHROPIC_MESSAGES || preset == "Anthropic") 1 else 0
         val protocol = ui.text(protocols[index], 15f)
-        val toggle = ui.text("展开", 13f)
+        val toggle = foldIndicator(host, colors.text)
         val protocolHeader = LinearLayout(host).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(12), px(8), px(12), px(8))
+            applyCardGeometry()
             isClickable = true
             isFocusable = true
             colorKey("provider-protocol")
@@ -120,7 +120,7 @@ internal class ProviderPage(
                 addView(protocol)
             }
             addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(toggle)
+            addView(toggle, toggle.foldIndicatorParams())
         }
         fun drawConnection() {
             connection.removeAllViews()
@@ -135,7 +135,7 @@ internal class ProviderPage(
             }
             protocolHeader.contentDescription = "协议"
             if (android.os.Build.VERSION.SDK_INT >= 30) protocolHeader.stateDescription = protocols[index] + if (protocolExpanded) "，已展开" else "，已收起"
-            toggle.text = if (protocolExpanded) "收起" else "展开"
+            toggle.showFoldState(protocolExpanded)
         }
         fun field(label: String, value: String, position: Int) = ui.input(label).apply {
             setText(value)
@@ -280,7 +280,7 @@ internal class ModelRows(
             val row = radioChoice(host, colors, if (missing) "$name · 列表中不可用" else name, chosen).apply {
                 contentDescription = name
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(px(12), px(6), px(12), px(6))
+                applyCardGeometry()
                 isEnabled = !missing
                 if (!missing) setOnClickListener {
                     store.select(profile.id, name)
