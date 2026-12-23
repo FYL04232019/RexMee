@@ -42,6 +42,7 @@ internal class ProviderPage(
     }
 
     fun render() {
+        list.colorScope("provider-list")
         fetched.clear()
         list.removeAllViews()
         val profiles = store.profiles()
@@ -98,7 +99,7 @@ internal class ProviderPage(
     }
 
     private fun form(old: AiProfile?, current: String?): View {
-        val box = column()
+        val box = column().apply { colorScope("provider:" + (old?.id ?: preset.orEmpty())) }
         fun line(label: String, value: View, position: Int) = LinearLayout(host).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(px(12), 0, px(12), 0)
@@ -258,7 +259,7 @@ internal class ModelRows(
                     picked(profile.copy(model = name))
                 }
             }
-            row.colorKey("model:" + name)
+            row.colorKey("model:" + profile.id + ":" + name)
             rows.addView(row, ui.groupRow(row, i, names.size, chosen, GroupRole.CHOICE))
         }
     }

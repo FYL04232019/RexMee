@@ -15,6 +15,7 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
         single(field("执行计划", "未核实", role))
         return
     }
+    host.colorScope("review:" + approval.source.fid)
     val plan = approval.plan
     val entries = plan.before.rows.associateBy { it.id }.toMutableMap()
     fun path(id: String): String {
@@ -52,17 +53,19 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
             Kind.TRANSFER -> "整夹移动"
         }
         val rows = mutableListOf<View>()
-        val title = field(label, step.name, role).apply { tag = "review_step_$index" }
+        val stepKey = "plan:" + step.kind.name + ":" + step.id + ":" + step.parent
+        val title = field(label, step.name, role).apply { colorKey("$stepKey:title"); tag = "review_step_$index" }
         if (step.kind == Kind.RENAME) {
             rows.add(groupText(label, role, 16f, true).apply {
+                colorKey("$stepKey:heading")
                 val h = context.rexDp(12f).toInt()
                 val v = context.rexDp(8f).toInt()
                 setPadding(h, v, h, v)
             })
-            rows.add(field("原名称", old?.name ?: "未核实", role))
-            rows.add(field("新名称", step.name, role).apply { tag = "review_step_$index" })
+            rows.add(field("原名称", old?.name ?: "未核实", role).apply { colorKey("$stepKey:original") })
+            rows.add(field("新名称", step.name, role).apply { colorKey("$stepKey:final"); tag = "review_step_$index" })
         } else rows.add(title)
-        if (step.kind != Kind.RENAME && step.kind != Kind.SUPPLY) rows.add(field("目标目录", target, role))
+        if (step.kind != Kind.RENAME && step.kind != Kind.SUPPLY) rows.add(field("目标目录", target, role).apply { colorKey("$stepKey:target") })
         pendingRows.addAll(rows)
         // Keep a display-only view of the names and parents of preceding steps,
         // so the following step's target follows the exact reviewed sequence.
@@ -79,8 +82,8 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
         single(field("执行计划", "已到位，无需写入", role))
     group(host, approval.artwork.map { field("已选同名图片替换", it.name, role) }, role)
     group(host, approval.missingAssets.map { field("待补全", it, role) }, role)
-    group(host, plan.review.names.values.map { field("最终文件", it, role).apply { tag = "review_final_file" } }, role)
+    group(host, plan.review.names.entries.map { (id, name) -> field("最终文件", name, role).apply { colorKey("plan-final:$id"); tag = "review_final_file" } }, role)
     group(host, plan.retained.filter { it.id != WorkBatchTransfer.PENDING_MOVIES }.map {
-        field("原位保留", it.name, role)
+        field("原位保留", it.name, role).apply { colorKey("plan-retained:" + it.id) }
     }, role)
 }

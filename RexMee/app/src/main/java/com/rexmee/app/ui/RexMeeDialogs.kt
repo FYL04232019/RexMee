@@ -83,12 +83,12 @@ internal object RexMeeDialogs {
     fun actions(activity: Activity, title: String, choices: List<Action>,
                 values: Map<String, String> = emptyMap()) =
         optionSheet(activity, title, choices.map { it.label }, selectedIndex = null, hints = choices.map { it.hint },
-            values = choices.map { values[it.label] }, keys = choices.map { it.key }) { choice ->
+            values = choices.map { values[it.label] }, keys = choices.map { if (it.key == it.label) "operation:" + it.key else it.key }) { choice ->
             choices[choice].run()
         }
 
     fun options(activity: Activity, title: String, choices: Array<String>,
-                selectedIndex: Int? = null, keys: List<String> = choices.asList(), onSelected: (Int) -> Unit) =
+                selectedIndex: Int? = null, keys: List<String>? = null, onSelected: (Int) -> Unit) =
         optionSheet(activity, title, choices.asList(), selectedIndex, keys = keys, onSelected = onSelected)
 
     fun groupedOptions(activity: Activity, title: String, choices: List<String>,
@@ -97,7 +97,7 @@ internal object RexMeeDialogs {
 
     private fun optionSheet(activity: Activity, title: String, choices: List<String>,
                             selectedIndex: Int?, hints: List<String?> = emptyList(),
-                            groups: List<String>? = null, values: List<String?> = emptyList(), keys: List<String> = choices, onSelected: (Int) -> Unit) {
+                            groups: List<String>? = null, values: List<String?> = emptyList(), keys: List<String>? = null, onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
         val colors = palette(activity)
         val dialog = bottomDialog(activity)
@@ -164,7 +164,7 @@ internal object RexMeeDialogs {
                     com.rexmee.app.R.drawable.ms_check_circle_filled, colors.accent),
                     LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20)))
             }
-            row.colorKey(if (keys[i].startsWith("plugin:")) keys[i] else "operation:" + keys[i])
+            row.colorKey(keys?.get(i) ?: "operation:$titleText")
             val params = widgets.groupRow(row, i - groupStart,
                 if (groups == null) choices.size else
                     (groupStart until choices.size).takeWhile { groups[it] == group }.size, selectedIndex == i, role)

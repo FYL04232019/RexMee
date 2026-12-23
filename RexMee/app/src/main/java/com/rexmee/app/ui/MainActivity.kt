@@ -2275,7 +2275,8 @@ class MainActivity : Activity() {
         val available = drivePluginStore.all().filter { it.id !in existing }
         val choices = available.map { "添加 ${it.name}" } +
             listOf("导入网盘插件（.rxp）", "添加自定义网页入口")
-        RexMeeDialogs.options(this, "添加网盘", choices.toTypedArray()) { which ->
+        RexMeeDialogs.options(this, "添加网盘", choices.toTypedArray(),
+            keys = available.map { "plugin:drive:" + it.id } + listOf("operation:import-drive", "operation:custom-drive")) { which ->
             when {
                 which < available.size -> {
                     val plugin = available[which]
@@ -4243,7 +4244,7 @@ class MainActivity : Activity() {
             actionIcon = com.rexmee.app.R.drawable.ms_more_horiz,
             actionLabel = "接入的网盘") {
             RexMeeDialogs.options(this, "接入的网盘", drives.map { it.name }.toTypedArray(),
-                selectedIndex = drives.indexOf(current)) { index ->
+                selectedIndex = drives.indexOf(current), keys = drives.map { "plugin:drive:" + it.id }) { index ->
                 select(drives[index])
             }
         }

@@ -99,5 +99,13 @@ class GroupedColorViewTest {
         GroupedRowColors.reconcile(list)
         assertGroupColorSequence(recreated,palette)
         assertEquals(ids,recreated.take(24).map { GroupedRowColors.identityIndex(it) })
+        // Some existing result rows are assembled after groupRow binds their geometry.
+        val late = ui.column().apply { colorKey("fixture:late") }
+        list.addView(late,ui.groupRow(late,0,1))
+        val text = ui.text("真实完整结果")
+        late.addView(text)
+        GroupedRowColors.reconcile(list)
+        val lateId = requireNotNull(GroupedRowColors.identityIndex(late))
+        assertEquals(palette.groupInk(palette.groupFill(lateId)),text.currentTextColor)
     }
 }

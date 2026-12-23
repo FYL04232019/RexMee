@@ -34,7 +34,7 @@ assert 'MIN_DISTANCE = 22.0' in pool and 'compatible(before, c)' in pool and '!u
 assert 'row.colorKey("cloud:" + entry.fid)' in all_ui['QuarkNativeBrowserPanel.kt']
 assert 'panel.colorKey(item.pluginId' in all_ui['MainActivity.kt']
 assert 'card.colorKey("plugin:extension:" + manifest.id)' in all_ui['ExtensionPluginManagementPanel.kt']
-assert 'keys[i]' in dialogs
+assert 'keys?.get(i)' in dialogs
 assert 'palette.selected' not in flow.split('internal fun HubWidgets.groupRow',1)[1].split('internal fun styleFlowButtons',1)[0]
 assert all(x in flow for x in ('ctx.rexDp(20f)', 'ctx.rexDp(4f)', 'ctx.rexDp(2f)', 'ctx.rexDp(48f)', 'row.removeSurfaceShadow()'))
 assert 'groupRow(last, index - 1, index + 1, last.isSelected, role)' in widgets

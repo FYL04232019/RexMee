@@ -53,8 +53,10 @@ internal class ScopedOrganizeDestinationPicker(
         else listing.entries.singleOrNull { it.folder && it.path == path } ?: return
         val labels = mutableListOf<String>()
         val actions = mutableListOf<() -> Unit>()
-        fun option(label: String, run: () -> Unit) {
+        val keys = mutableListOf<String>()
+        fun option(label: String, key: String = "operation:$label", run: () -> Unit) {
             labels.add(label)
+            keys.add(key)
             actions.add(run)
         }
         if (path != rootPath)
@@ -63,14 +65,14 @@ internal class ScopedOrganizeDestinationPicker(
             option("选择当前目录") { selected(current) }
         for (folder in listing.entries.filter { it.folder && it.parentFid == current.fid }
             .sortedBy { it.name.lowercase(java.util.Locale.ROOT) }) {
-            option(folder.name) { browse(folder.path) }
+            option(folder.name, "cloud:" + folder.fid) { browse(folder.path) }
         }
         if (pager.more(path)) option("加载更多") { browse(path, nextPage = true) }
         if (labels.isEmpty()) {
             onError("当前目录没有可选目标")
             return
         }
-        RexMeeDialogs.options(activity, path, labels.toTypedArray()) { index ->
+        RexMeeDialogs.options(activity, path, labels.toTypedArray(), keys = keys) { index ->
             if (valid()) actions.getOrNull(index)?.invoke()
         }
     }

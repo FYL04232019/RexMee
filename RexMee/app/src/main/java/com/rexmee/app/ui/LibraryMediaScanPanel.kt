@@ -282,7 +282,9 @@ internal class LibraryMediaScanPanel(
         for (folder in folders) choices.add(folder.name to folder.path)
         if (choices.isEmpty()) return
         RexMeeDialogs.options(activity, "目录导航 · " + browsingFolder,
-            choices.map { it.first }.toTypedArray()) { index ->
+            choices.map { it.first }.toTypedArray(), keys = choices.map { choice ->
+                folders.firstOrNull { it.path == choice.second }?.let { "cloud:" + it.fid } ?: "operation:parent"
+            }) { index ->
             if (disposed || scanning || !selecting) return@options
             browsingFolder = choices[index].second
             searchField.setText("")

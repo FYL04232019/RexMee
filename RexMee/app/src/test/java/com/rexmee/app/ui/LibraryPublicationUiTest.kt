@@ -953,6 +953,7 @@ class LibraryPublicationUiTest {
         assertEquals(control("shared").height, control("other").height)
         fun fill(): Int = frame(control("shared")).let { it.getPixel(5, it.height / 2) }
         val modelPalette = RexMeeColors.forDark(true)
+        GroupedRowColors.reconcile(root)
         val modelIdentity = requireNotNull(GroupedRowColors.identityIndex(control("shared")))
         assertEquals(modelPalette.groupFill(modelIdentity), fill())
         assertFalse(control("shared").isSelected)
@@ -963,6 +964,7 @@ class LibraryPublicationUiTest {
         layout()
         assertEquals(first, shape("shared"))
         assertEquals(second, shape("other"))
+        GroupedRowColors.reconcile(root)
         assertEquals(modelIdentity, GroupedRowColors.identityIndex(control("shared")))
         assertEquals(modelPalette.groupSelectedFill(modelIdentity), fill())
         assertTrue(control("shared").isSelected)

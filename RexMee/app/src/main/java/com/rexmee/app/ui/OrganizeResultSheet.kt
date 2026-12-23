@@ -65,15 +65,19 @@ internal object OrganizeResultSheet {
                 addView(fullText("分类目录：已创建并核实 /Media/Movies", 13f, secondary = true), params(8))
         }
         for (work in works) {
-            val group = column().apply { tag = "organize_result_work" }
+            val group = column().apply {
+                tag = "organize_result_work"
+                colorScope("result:" + (work.finalPath ?: work.title))
+            }
             group.addView(fullText(work.title, 18f, true), params())
             work.finalPath?.let { path ->
                 group.addView(column().apply {
                     tag = "organize_result_location"
                     setPadding(px(12), px(8), px(12), px(8))
-                    ui.groupRow(this, 0, 1, role = GroupRole.TARGET)
                     addView(ui.groupText("最终位置", GroupRole.TARGET, 13f, true), params())
                     addView(ui.groupText(path, GroupRole.TARGET, 16f).apply { tag = "organize_result_path" }, params(3))
+                    colorKey("result-location")
+                    ui.groupRow(this, 0, 1, role = GroupRole.TARGET)
                 }, params(10))
             }
             for (notice in work.notices) {

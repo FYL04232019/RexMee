@@ -17,7 +17,8 @@ internal fun View.colorScope(scope: String) { GroupedRowColors.scope(this, scope
 internal object GroupedRowColors {
     private data class Row(val palette: RexMeeColors, val role: GroupRole,
                            val top: Float, val bottom: Float, val selected: Boolean,
-                           var index: Int = -1, var enabled: Boolean = true, var identity: Long = 0)
+                           var index: Int = -1, var enabled: Boolean = true, var identity: Long = 0,
+                           var reconciled: Boolean = false)
     private val bindings = WeakHashMap<View, Row>()
     private val keys = WeakHashMap<View, Long>()
     private val scopes = WeakHashMap<View, Long>()
@@ -74,7 +75,10 @@ internal object GroupedRowColors {
                     last = rows.map { it.first to WeakReference(it.second) }
                 } else rows.forEach { (_, child) ->
                     val row = bindings[child] ?: return@forEach
-                    if (row.enabled != child.isEnabled) paint(child, row, row.index)
+                    if (!row.reconciled || row.enabled != child.isEnabled) {
+                        paint(child, row, row.index)
+                        row.reconciled = true
+                    }
                 }
                 return true
             }
@@ -109,7 +113,9 @@ internal object GroupedRowColors {
         rows.forEachIndexed { i, (key, view) ->
             val row = bindings[view] ?: return@forEachIndexed
             val index = assignments[i]
-            if (row.index != index || row.enabled != view.isEnabled) paint(view,row,index)
+            if (!row.reconciled || row.index != index || row.enabled != view.isEnabled) paint(view,row,index)
+            row.reconciled = true
+            row.identity = key.identity
             if (key !in repeated) {
                 preferences[key] = index
                 if (keys.containsKey(view)) related[key.identity] = index
