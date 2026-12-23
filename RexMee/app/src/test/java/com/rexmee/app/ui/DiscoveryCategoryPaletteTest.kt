@@ -83,7 +83,7 @@ class DiscoveryCategoryPaletteTest {
                     assertEquals(DiscoveryPalette.accent(c,dark),(chip.getValue(c).background as DiffuseDrawable).color!!.defaultColor)
                     val tab = chip.getValue(c).parent as LinearLayout
                     assertEquals(View.VISIBLE,tab.getChildAt(1).visibility)
-                    assertEquals(DiscoveryPalette.accent(c,dark),(tab.getChildAt(1).background as DiffuseDrawable).color!!.defaultColor)
+                    assertEquals(DiscoveryPalette.accent(c,dark),(tab.getChildAt(1).background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
                     assertTrue(chip.filterKeys { it != c }.values.none { it.isSelected })
                 }
                 chip.getValue(DiscoveryCategory.TRENDING).performClick()
