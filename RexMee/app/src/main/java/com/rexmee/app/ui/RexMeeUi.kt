@@ -24,24 +24,12 @@ internal data class RexMeeColors(
     val text: Int, val secondaryText: Int, val accent: Int,
     val outline: Int, val selected: Int, val buttonText: Int
 ) {
-    /** Stable information roles; independent of execution status or selection. */
-    fun groupFill(role: GroupRole): Int = when (role) {
-        GroupRole.LIST -> 0xFF245AA6.toInt()
-        GroupRole.ACTION -> 0xFF4849B5.toInt()
-        GroupRole.CHOICE -> 0xFF006B91.toInt()
-        GroupRole.TARGET -> 0xFF1669F2.toInt()
-        GroupRole.PLAN -> 0xFF7041CC.toInt()
-        GroupRole.PARAMETER -> 0xFF008477.toInt()
-        GroupRole.ORIGINAL -> 0xFFB7590A.toInt()
-        GroupRole.ASSET -> 0xFFB63C6B.toInt()
-    }
-    fun groupInk(role: GroupRole): Int = Color.WHITE
-    fun groupSelectedFill(role: GroupRole): Int = darkenGroup(groupFill(role))
-    fun groupDisabledFill(role: GroupRole): Int = darkenGroup(groupFill(role), 0.52f)
-    fun groupDisabledInk(): Int = 0xFFDDE6F1.toInt()
-    private fun darkenGroup(fill: Int, amount: Float = 0.70f): Int =
-        Color.rgb((Color.red(fill) * amount).toInt(), (Color.green(fill) * amount).toInt(),
-            (Color.blue(fill) * amount).toInt())
+    /** One indexed color family in both themes; identity is independent of GroupRole. */
+    fun groupColors(): IntArray = GroupColorPool.colors(Color.luminance(surface) < .5f)
+    fun groupFill(identity: Int): Int = groupColors()[identity]
+    fun groupInk(fill: Int): Int = GroupColorPool.ink(fill)
+    fun groupSelectedFill(identity: Int): Int = GroupColorPool.variant(groupFill(identity), .14)
+    fun groupDisabledFill(identity: Int): Int = GroupColorPool.variant(groupFill(identity), .27)
     fun flowFill(tone: FlowTone): Int = when (tone) {
         FlowTone.PREVIEW -> 0xFF00776C.toInt()
         FlowTone.ACTIVE -> 0xFF1669F2.toInt()

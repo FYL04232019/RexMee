@@ -684,6 +684,8 @@ internal class LibraryMediaScanPanel(
             row.setOnClickListener { if (!scanning) onMediaFileTap(item) }
         }
         row.addView(circleControl, LinearLayout.LayoutParams(dp(48), dp(48)))
+        row.colorKey("cloud:" + item.fid)
+        host.colorScope("library-media:" + item.area + ":" + browsingFolder)
         ui.appendGroupRow(host, row, checked)
     }
 
@@ -738,6 +740,7 @@ internal class LibraryMediaScanPanel(
             line.contentDescription = "选择 Media 资源：" + item.path
             line.setOnClickListener { onMediaFileTap(item) }
         }
+        line.colorKey("cloud:" + item.fid)
         ui.appendGroupRow(host, line)
     }
 

@@ -75,20 +75,21 @@ internal object RexMeeDialogs {
         })
     }
 
-    data class Action(val label: String, val hint: String?, val run: () -> Unit) {
-        constructor(label: String, run: () -> Unit) : this(label, null, run)
+    data class Action(val label: String, val hint: String?, val key: String, val run: () -> Unit) {
+        constructor(label: String, run: () -> Unit) : this(label, null, label, run)
+        constructor(label: String, hint: String?, run: () -> Unit) : this(label, hint, label, run)
     }
 
     fun actions(activity: Activity, title: String, choices: List<Action>,
                 values: Map<String, String> = emptyMap()) =
         optionSheet(activity, title, choices.map { it.label }, selectedIndex = null, hints = choices.map { it.hint },
-            values = choices.map { values[it.label] }) { choice ->
+            values = choices.map { values[it.label] }, keys = choices.map { it.key }) { choice ->
             choices[choice].run()
         }
 
     fun options(activity: Activity, title: String, choices: Array<String>,
-                selectedIndex: Int? = null, onSelected: (Int) -> Unit) =
-        optionSheet(activity, title, choices.asList(), selectedIndex, onSelected = onSelected)
+                selectedIndex: Int? = null, keys: List<String> = choices.asList(), onSelected: (Int) -> Unit) =
+        optionSheet(activity, title, choices.asList(), selectedIndex, keys = keys, onSelected = onSelected)
 
     fun groupedOptions(activity: Activity, title: String, choices: List<String>,
                        groups: List<String>, current: Int, footer: String, onSelected: (Int) -> Unit) =
@@ -96,11 +97,12 @@ internal object RexMeeDialogs {
 
     private fun optionSheet(activity: Activity, title: String, choices: List<String>,
                             selectedIndex: Int?, hints: List<String?> = emptyList(),
-                            groups: List<String>? = null, values: List<String?> = emptyList(), onSelected: (Int) -> Unit) {
+                            groups: List<String>? = null, values: List<String?> = emptyList(), keys: List<String> = choices, onSelected: (Int) -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
         val colors = palette(activity)
         val dialog = bottomDialog(activity)
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        rows.colorScope("menu:$title")
         val widgets = HubWidgets(activity, colors)
         val role = if (selectedIndex == null) GroupRole.ACTION else GroupRole.CHOICE
         var groupStart = 0
@@ -162,6 +164,7 @@ internal object RexMeeDialogs {
                     com.rexmee.app.R.drawable.ms_check_circle_filled, colors.accent),
                     LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20)))
             }
+            row.colorKey(if (keys[i].startsWith("plugin:")) keys[i] else "operation:" + keys[i])
             val params = widgets.groupRow(row, i - groupStart,
                 if (groups == null) choices.size else
                     (groupStart until choices.size).takeWhile { groups[it] == group }.size, selectedIndex == i, role)
@@ -216,6 +219,7 @@ internal object RexMeeDialogs {
                 setTextColor(colors.secondaryText)
             })
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+            row.colorKey("title:" + choice.key)
             rows.addView(row, widgets.groupRow(row, index, choices.size, choice.key == selectedKey, GroupRole.CHOICE))
         }
         showBottomMenu(activity, dialog, colors, title = null, rows = rows)

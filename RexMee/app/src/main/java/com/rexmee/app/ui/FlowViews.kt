@@ -21,7 +21,7 @@ internal enum class FlowTone {
 /** Paint only foregrounds on the grouped surface. Nested badges, independent
  * buttons, image tiles and input fields keep their own contrasting surfaces.
  * No business view/listener or displayed value is replaced. */
-private fun View.paintGroupForeground(ink: Int, disabledInk: Int, root: Boolean = true) {
+internal fun View.paintGroupForeground(ink: Int, disabledInk: Int, root: Boolean = true) {
     if (!root && background != null && this !is android.widget.CompoundButton) return
     when (this) {
         is TextView -> {
@@ -61,23 +61,12 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boo
     val inner = ctx.rexDp(4f).toFloat()
     val top = if (index == 0) outer else inner
     val bottom = if (index == count - 1) outer else inner
-    val shape = GradientDrawable().apply {
-        setColor(when {
-            !row.isEnabled -> palette.groupDisabledFill(role)
-            current -> palette.groupSelectedFill(role)
-            else -> palette.groupFill(role)
-        })
-        cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
-    }
     row.removeSurfaceShadow()
     row.elevation = 0f
     row.stateListAnimator = null
     row.minimumHeight = maxOf(row.minimumHeight, ctx.rexDp(48f).toInt())
     row.isSelected = current
-    row.backgroundTintList = null
-    row.background = RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), shape, null)
-    row.paintGroupForeground(if (row.isEnabled) palette.groupInk(role) else palette.groupDisabledInk(),
-        if (row.isEnabled) palette.groupInk(role) else palette.groupDisabledInk())
+    GroupedRowColors.bind(row, palette, role, top, bottom, current)
     return LinearLayout.LayoutParams(-1, -2).apply {
         if (index > 0) topMargin = ctx.rexDp(2f).toInt().coerceAtLeast(1)
     }

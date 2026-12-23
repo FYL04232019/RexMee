@@ -94,6 +94,7 @@ internal class LibraryCarePanel(
             control(state.label).also {
                 it.gravity = Gravity.CENTER_VERTICAL
                 it.setPadding(dp(16), dp(8), dp(16), dp(8))
+                it.colorKey("library-care:" + state.name)
                 strip.addView(it, ui.groupRow(it, state.ordinal, LibraryCareState.entries.size, role = GroupRole.CHOICE))
             }
         }

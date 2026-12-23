@@ -70,6 +70,7 @@ internal class ProviderPage(
                     render()
                 }
             }
+            header.colorKey("provider:" + profile.id)
             list.addView(header, ui.groupRow(header, i, profiles.size))
         }
         if (profiles.isEmpty()) list.addView(ui.action("添加服务商") { add() })
@@ -257,6 +258,7 @@ internal class ModelRows(
                     picked(profile.copy(model = name))
                 }
             }
+            row.colorKey("model:" + name)
             rows.addView(row, ui.groupRow(row, i, names.size, chosen, GroupRole.CHOICE))
         }
     }

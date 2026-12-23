@@ -13,19 +13,28 @@ widgets = all_ui['HubWidgets.kt']
 dialogs = all_ui['RexMeeDialogs.kt']
 assert 'GroupRole.NEUTRAL' not in source
 assert not re.search(r'colors\.copy\s*\(\s*(?:subtle|selected)\s*=', source)
-colors = dict(re.findall(r'GroupRole\.(\w+) -> 0xFF([0-9A-F]{6})\.toInt\(\)', tokens))
-assert colors == dict(LIST='245AA6', ACTION='4849B5', CHOICE='006B91', TARGET='1669F2',
-                      PLAN='7041CC', PARAMETER='008477', ORIGINAL='B7590A', ASSET='B63C6B')
+pool = all_ui['GroupColorPool.kt']
+coordinator = all_ui['GroupedRowColors.kt']
+assert not re.search(r'GroupRole\.\w+ -> 0xFF', tokens)
+for theme in ('light', 'dark'):
+    block = pool.split(f'private val {theme} = intArrayOf(', 1)[1].split('\n    )',1)[0]
+    values = re.findall(r'0xff([0-9a-f]{6})\.toInt', block)
+    assert len(set(values)) >= 24, theme
 status = dict(re.findall(r'FlowTone\.(\w+) -> 0xFF([0-9A-F]{6})\.toInt\(\)', tokens))
 assert status == dict(PREVIEW='00776C', ACTIVE='1669F2', DONE='18753B', WARNING='9D5104', ERROR='B72B43')
 def luminance(rgb):
     xs = [int(rgb[i:i+2],16)/255 for i in (0,2,4)]
     return sum(w*(v/12.92 if v<=0.04045 else ((v+0.055)/1.055)**2.4)
                for w,v in zip((.2126,.7152,.0722), xs))
-for role, rgb in {**colors, **status}.items():
+for role, rgb in status.items():
     assert 1.05 / (luminance(rgb) + .05) >= 4.5, role
-assert 'palette.groupFill(role)' in flow and 'palette.groupSelectedFill(role)' in flow
-assert 'palette.groupDisabledFill(role)' in flow and 'paintGroupForeground' in flow
+assert 'GroupedRowColors.bind(row, palette, role' in flow
+assert all(x in coordinator for x in ('palette.groupFill(index)', 'palette.groupSelectedFill(index)', 'palette.groupDisabledFill(index)', 'paintGroupForeground', 'GroupColorPool.assign', 'onPreDraw', 'collect(root)'))
+assert 'MIN_DISTANCE = 22.0' in pool and 'compatible(before, c)' in pool and '!used[c]' in pool
+assert 'row.colorKey("cloud:" + entry.fid)' in all_ui['QuarkNativeBrowserPanel.kt']
+assert 'panel.colorKey(item.pluginId' in all_ui['MainActivity.kt']
+assert 'card.colorKey("plugin:extension:" + manifest.id)' in all_ui['ExtensionPluginManagementPanel.kt']
+assert 'keys[i]' in dialogs
 assert 'palette.selected' not in flow.split('internal fun HubWidgets.groupRow',1)[1].split('internal fun styleFlowButtons',1)[0]
 assert all(x in flow for x in ('ctx.rexDp(20f)', 'ctx.rexDp(4f)', 'ctx.rexDp(2f)', 'ctx.rexDp(48f)', 'row.removeSurfaceShadow()'))
 assert 'groupRow(last, index - 1, index + 1, last.isSelected, role)' in widgets
@@ -74,4 +83,4 @@ assert 'ui.groupRow(row, index, work.rows.size)' in all_ui['OrganizeResultSheet.
 assert 'ui.groupRow(card, position, plugins.size)' in all_ui['ExtensionPluginManagementPanel.kt']
 assert 'showDivider' not in all_ui['MovieCandidatePosterRows.kt']
 assert 'ui.divider()' not in all_ui['MovieCandidatePosterRows.kt']
-print('PASS 0.7.139: opaque role/status tokens, contrast, shared selection/geometry and actual list/menu/fold routes')
+print('PASS 0.7.140: opaque multicolor identity/fixed status tokens, contrast, shared selection/geometry and actual list/menu/fold routes')

@@ -148,6 +148,7 @@ internal class ExtensionPluginManagementPanel(
                 }
                 RexMeeDialogs.actions(activity, manifest.name, actions)
             }
+            card.colorKey("plugin:extension:" + manifest.id)
             content.addView(card, ui.groupRow(card, position, plugins.size))
         }
     }

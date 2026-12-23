@@ -32,7 +32,6 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
     fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     fun groupText(value: String, role: GroupRole, size: Float = 14f, bold: Boolean = false) =
         text(value, size, bold).apply {
-            setTextColor(colors.groupInk(role))
             setSingleLine(false)
             maxLines = Int.MAX_VALUE
             ellipsize = null
@@ -41,12 +40,12 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
 
     fun field(label: String, value: TextView, role: GroupRole, short: Boolean = false): LinearLayout =
         LinearLayout(context).apply {
+            colorKey("field:$role:$label")
             orientation = if (short) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             isBaselineAligned = false
             setPadding(px(12), px(8), px(12), px(8))
             val labelView = groupText(label, role, if (short) 14f else 13f, true)
-            value.setTextColor(colors.groupInk(role))
             value.setSingleLine(false)
             value.maxLines = Int.MAX_VALUE
             value.ellipsize = null
@@ -60,7 +59,11 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         }
 
     fun field(label: String, value: String, role: GroupRole, short: Boolean = false): LinearLayout =
-        field(label, groupText(value, role), role, short)
+        field(label, groupText(value, role), role, short).apply {
+            // For repeated metadata without an object ID, the actual field value
+            // disambiguates the same label; caller-supplied IDs take precedence.
+            colorKey("field:$role:$label:$value")
+        }
 
     fun group(host: LinearLayout, rows: List<View>, role: GroupRole = GroupRole.LIST) {
         if (rows.isEmpty()) return
@@ -78,6 +81,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
                     onExpandedChanged: (Boolean) -> Unit = {}): LinearLayout {
         val host = column()
         val header = LinearLayout(context).apply {
+            colorKey("fold:$role:$title")
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
@@ -88,7 +92,6 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         val toggle = groupText("", role, 13f).apply { setPadding(px(8), 0, 0, 0) }
         val heading = if (summary == null) label else column().apply {
             addView(label)
-            summary.setTextColor(colors.groupInk(role))
             addView(summary)
         }
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
@@ -97,6 +100,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         // A plain body is the continuation of this group's header. Structured
         // child groups remain separate so their role and geometry stay intact.
         if (body is TextView) {
+            body.colorKey("fold-body:$role:$title")
             body.setPadding(px(12), px(8), px(12), px(8))
             host.addView(body, groupRow(body, 1, 2, role = role))
         } else host.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })

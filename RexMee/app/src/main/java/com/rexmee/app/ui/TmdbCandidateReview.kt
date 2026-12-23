@@ -177,6 +177,7 @@ internal class TmdbCandidateReview(
                     .apply { setPadding(dp(6), 0, 0, 0) })
             }
             row.setOnClickListener { choose(movie) }
+            row.colorKey("tmdb:" + movie.id)
             ui.appendGroupRow(listHost, row, role = GroupRole.CHOICE)
         }
     }

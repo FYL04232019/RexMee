@@ -381,12 +381,15 @@ class LibraryPublicationUiTest {
             it.text.toString() in listOf("✓  当前来源", names[1], names[2], "其他来源…")
         }
         assertEquals(4, rows.size)
+        GroupedRowColors.reconcile(search.view)
+        assertGroupColorSequence(rows, palette)
         for ((i, row) in rows.withIndex()) {
             val paint = (row.background as android.graphics.drawable.RippleDrawable).getDrawable(0)
                 as android.graphics.drawable.GradientDrawable
-            assertEquals(if (i == 0) palette.groupSelectedFill(GroupRole.CHOICE)
-                else palette.groupFill(GroupRole.CHOICE), paint.color!!.defaultColor)
-            assertEquals(palette.groupInk(GroupRole.CHOICE), row.currentTextColor)
+            val identity = requireNotNull(GroupedRowColors.identityIndex(row))
+            assertEquals(if (i == 0) palette.groupSelectedFill(identity)
+                else palette.groupFill(identity), paint.color!!.defaultColor)
+            assertEquals(palette.groupInk(paint.color!!.defaultColor), row.currentTextColor)
             assertEquals(if (i == 0) 0 else activity.rexDp(2f).toInt(),
                 (row.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin)
         }
@@ -499,9 +502,28 @@ class LibraryPublicationUiTest {
     @Test fun settingsAndPluginMenusUseRealRows() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         val decor = activity.window.decorView
+        val store = com.rexmee.app.storage.SitePluginStore(activity.applicationContext)
+        for (name in listOf("FilmyHub", "HMXZ")) {
+            val file = java.io.File("../../plugins/sites/$name.rxp")
+            file.inputStream().use { store.install(it) }
+        }
+        val drive = com.rexmee.app.storage.DrivePluginStore(activity.applicationContext)
+        val bytes = java.io.File("../../plugins/drives/Quark.rxp").readBytes()
+        val digest = ExtensionPackageInspector.sha256(bytes)
+        drive.install(drive.preview(bytes.inputStream(),digest).first,bytes,digest)
+        val palette = RexMeeDialogs.palette(activity)
         fun tap(list: List<View>, name: String) {
             assertTrue(name, list.first { it.contentDescription == name && it.isClickable }.performClick())
         }
+        val nav = decor.tree().first { it.isClickable && it.contentDescription?.toString()?.startsWith("来源，") == true }
+        nav.performClick()
+        val sourceRows = decor.tree().filter { it.contentDescription?.toString()?.endsWith("，来源操作") == true }
+        assertEquals(2,sourceRows.size)
+        GroupedRowColors.reconcile(decor)
+        assertGroupColorSequence(sourceRows,palette)
+        sourceRows.first().performClick()
+        assertTrue(labels().isNotEmpty())
+        currentDialog()?.dismiss()
         tap(decor.tree(), "打开侧边导航")
         tap(decor.tree(), "设置")
         assertTrue(labels().containsAll(listOf("导航", "主题", "配置")))
@@ -512,6 +534,10 @@ class LibraryPublicationUiTest {
         tap(decor.tree(), "打开侧边导航")
         tap(decor.tree(), "插件管理")
         val title = decor.tree().filterIsInstance<TextView>().first { it.text.startsWith("全部插件") }
+        GroupedRowColors.reconcile(decor)
+        val pluginRows = decor.tree().filter { it.contentDescription?.toString()?.endsWith(" · 插件操作") == true }
+        assertTrue(pluginRows.size >= 3)
+        assertGroupColorSequence(listOf(title.parent as View) + pluginRows,palette)
         assertTrue((title.parent as View).performClick())
         assertTrue(labels().containsAll(listOf("官方目录", "检查更新", "导入插件")))
     }
@@ -648,8 +674,8 @@ class LibraryPublicationUiTest {
             assertEquals(px(if (i == count - 1) 20 else 4), radii[4].toInt())
             assertEquals(if (i == 0) 0 else px(2), params.topMargin)
         }
-        // The five roles are real opaque fills; verify measured geometry and
-        // readable long fields on the same small-screen/font-scale fixture.
+        // v2.2: all palette identities are opaque and readable; every ordinary role
+        // still uses the same measured group geometry on the small-screen fixture.
         fun contrast(fill: Int, ink: Int): Float {
             val first = android.graphics.Color.luminance(fill)
             val second = android.graphics.Color.luminance(ink)
@@ -658,20 +684,25 @@ class LibraryPublicationUiTest {
         assertTrue(contrast(palette.accent,palette.buttonText) >= 4.5f)
         assertTrue(contrast(palette.secondaryActionFill(),palette.secondaryActionInk()) >= 4.5f)
         val multi = ui.column()
+        assertTrue(palette.groupColors().distinct().size >= 24)
+        for (identity in palette.groupColors().indices) {
+            val fill = palette.groupFill(identity)
+            assertEquals(255, android.graphics.Color.alpha(fill))
+            for (stateFill in listOf(fill, palette.groupSelectedFill(identity), palette.groupDisabledFill(identity))) {
+                assertTrue(contrast(stateFill, palette.groupInk(stateFill)) >= 4.5f)
+            }
+            assertNotEquals(fill, palette.groupSelectedFill(identity))
+            assertNotEquals(fill, palette.groupDisabledFill(identity))
+        }
         for (role in GroupRole.entries) {
-            val fill = palette.groupFill(role)
-            val ink = palette.groupInk(role)
-            val light = maxOf(android.graphics.Color.luminance(fill), android.graphics.Color.luminance(ink))
-            val darkL = minOf(android.graphics.Color.luminance(fill), android.graphics.Color.luminance(ink))
-            assertTrue((light + .05f) / (darkL + .05f) >= 4.5f)
-            assertEquals(255,android.graphics.Color.alpha(fill))
-            assertTrue(contrast(palette.groupSelectedFill(role), ink) >= 4.5f)
-            assertTrue(contrast(palette.groupDisabledFill(role), palette.groupDisabledInk()) >= 4.5f)
-            assertNotEquals(fill, palette.groupSelectedFill(role))
-            assertNotEquals(fill, palette.groupDisabledFill(role))
             val name = "电影 (2016) - " + "BluRay-1080p-x265-10bit-".repeat(8) + ".mkv"
             ui.group(multi,listOf(ui.field("原名称",name,role),ui.field("新名称",name,role)),role)
         }
+        GroupedRowColors.reconcile(multi)
+        assertGroupColorSequence((0 until multi.childCount).flatMap { i ->
+            val group = multi.getChildAt(i) as ViewGroup
+            (0 until group.childCount).map { group.getChildAt(it) }
+        }, palette)
         multi.measure(exact(320),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
         multi.layout(0,0,multi.measuredWidth,multi.measuredHeight)
         for (i in 0 until multi.childCount) {
@@ -909,7 +940,8 @@ class LibraryPublicationUiTest {
         assertEquals(control("shared").height, control("other").height)
         fun fill(): Int = frame(control("shared")).let { it.getPixel(5, it.height / 2) }
         val modelPalette = RexMeeColors.forDark(true)
-        assertEquals(modelPalette.groupFill(GroupRole.CHOICE), fill())
+        val modelIdentity = requireNotNull(GroupedRowColors.identityIndex(control("shared")))
+        assertEquals(modelPalette.groupFill(modelIdentity), fill())
         assertFalse(control("shared").isSelected)
         control("shared").performClick()
         slow.countDown()
@@ -918,7 +950,8 @@ class LibraryPublicationUiTest {
         layout()
         assertEquals(first, shape("shared"))
         assertEquals(second, shape("other"))
-        assertEquals(modelPalette.groupSelectedFill(GroupRole.CHOICE), fill())
+        assertEquals(modelIdentity, GroupedRowColors.identityIndex(control("shared")))
+        assertEquals(modelPalette.groupSelectedFill(modelIdentity), fill())
         assertTrue(control("shared").isSelected)
         assertEquals(beta.id, AiSettingsStore(host).active().id)
         assertEquals(4, count.get())
@@ -1024,6 +1057,38 @@ class LibraryPublicationUiTest {
                 assertEquals(before, card.tree().filterIsInstance<TextView>().map { it.textSize to it.currentTextColor })
             }
         } finally { panel.dispose() }
+    }
+
+    @Test fun nativeDrivePaginationUsesOneMulticolorAllocation() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val colors = RexMeeColors.forDark(false)
+        val calls = mutableListOf<Pair<String,Int>>()
+        val browser = QuarkNativeBrowserPanel(activity, HubWidgets(activity, colors), { true }, colors,
+            readFolder = { id, page, _, _ ->
+                synchronized(calls) { calls.add(id to page) }
+                val start = (page - 1) * 18
+                val rows = if (id == "0") (start until start + 18).map {
+                    QuarkDriveEntry("fixture-$it", "目录 $it", true, null, null, id)
+                } else emptyList()
+                QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ,rows,if (id == "0") 36 else 0,
+                    id == "0" && page == 1)
+            }, searchDrive = reader, resolveSearchPath = { _, _, _ -> null })
+        activity.setContentView(browser.view)
+        fun rows() = browser.view.tree().filter { it.contentDescription?.toString()?.startsWith("文件夹 目录 ") == true }
+        browser.loadRoot()
+        await { rows().size == 18 }
+        GroupedRowColors.reconcile(browser.view)
+        assertGroupColorSequence(rows(),colors)
+        val first = rows().map { GroupedRowColors.identityIndex(it) }
+        browser.view.tree().filterIsInstance<android.widget.Button>().single { it.text == "加载更多" }.performClick()
+        await { rows().size == 36 }
+        GroupedRowColors.reconcile(browser.view)
+        assertGroupColorSequence(rows(),colors)
+        assertEquals(first, rows().take(18).map { GroupedRowColors.identityIndex(it) })
+        rows().first().performClick()
+        await { synchronized(calls) { calls.contains("fixture-0" to 1) } }
+        browser.dispose()
+        assertTrue(writes.isEmpty())
     }
 
     @Test fun nativeDriveCardDropsLateChild() {
@@ -3402,10 +3467,10 @@ class LibraryPublicationUiTest {
         val paint = (row.background as android.graphics.drawable.RippleDrawable).getDrawable(0)
             as android.graphics.drawable.GradientDrawable
         val palette = RexMeeDialogs.palette(host)
-        assertEquals(palette.groupFill(GroupRole.LIST), paint.color!!.defaultColor)
-        assertEquals(palette.groupInk(GroupRole.LIST), row.tree().filterIsInstance<TextView>()
+        assertEquals(palette.groupFill(requireNotNull(GroupedRowColors.identityIndex(row))), paint.color!!.defaultColor)
+        assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
             .single { it.text == "Media Organizer" }.currentTextColor)
-        assertEquals(palette.groupInk(GroupRole.LIST), row.tree().filterIsInstance<TextView>()
+        assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
             .single { it.text == "v1.7.0" }.currentTextColor)
         val scroll = field("homeScroll").get(host) as android.widget.ScrollView
         val decor = host.window.decorView

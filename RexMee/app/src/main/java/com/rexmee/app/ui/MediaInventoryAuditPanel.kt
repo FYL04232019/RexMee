@@ -135,6 +135,7 @@ internal class MediaInventoryAuditPanel(
             if (issue.suggestion != null)
                 line.addView(ui.caption("参考路径：" + issue.suggestion +
                     "（非自动重命名／Move）"))
+            line.colorKey("audit:" + issue.code + ":" + issue.path)
             ui.appendGroupRow(rows, line)
         }
         shown = end
