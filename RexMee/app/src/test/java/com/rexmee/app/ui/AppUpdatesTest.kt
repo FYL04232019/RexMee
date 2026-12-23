@@ -130,7 +130,7 @@ class AppUpdatesTest {
         assertEquals(palette.groupInk(palette.groupFill(requireNotNull(GroupedRowColors.identityIndex(versions)))), newest.currentTextColor)
         assertTrue(newest.textSize > packageTitle.textSize)
         for ((row, expected) in listOf(versions, info).map { it to palette.groupFill(requireNotNull(GroupedRowColors.identityIndex(it))) }) {
-            val shape = (row.background as RippleDrawable).getDrawable(0) as GradientDrawable
+            val shape = row.background as DiffuseDrawable
             assertEquals(expected, shape.color!!.defaultColor)
             assertEquals(0f, row.elevation, 0f)
             assertFalse(row.isClickable)
@@ -216,8 +216,10 @@ class AppUpdatesTest {
             find(root) { it is TextView && it.text.toString() == value } as? TextView
         fun manualCheck(): AlertDialog {
             val root = host.window.decorView
-            requireNotNull(find(root) { it.contentDescription == "打开侧边导航" }).performClick()
-            requireNotNull(text(root, "关于")).performClick()
+            requireNotNull(find(root) { it.contentDescription == "打开主菜单" }).performClick()
+            val menu = requireNotNull(ShadowDialog.getLatestDialog())
+            requireNotNull(find(menu.window!!.decorView) { it.contentDescription == "关于" && it.isClickable }).performClick()
+            assertFalse(menu.isShowing)
             val about = requireNotNull(ShadowDialog.getLatestDialog())
             var target: View = requireNotNull(text(about.window!!.decorView, "检查更新"))
             while (!target.isClickable) target = target.parent as View

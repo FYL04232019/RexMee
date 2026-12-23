@@ -10,7 +10,7 @@ assert 'private fun setToolbar(' in main
 assert 'private fun setMainToolbar(id: Int)' in main
 assert 'setMainToolbar(index)' in main
 assert 'header.addView(label("RexMee"' not in main
-assert 'drawer.addView(label("RexMee", 24f, true)' in main
+assert 'mainMenu = RexMeeDialogs.mainMenu(this, entries)' in main
 assert all('setToolbar("'+name+'"' in main for name in ("发现","来源","网盘","整理","AI"))
 assert 'RexMeeMenuIcon(this, palette.text)' in main
 assert 'com.rexmee.app.R.drawable.ms_arrow_back' in main

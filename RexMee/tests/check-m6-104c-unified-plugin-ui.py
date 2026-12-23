@@ -20,7 +20,7 @@ for token in ["panel()", "setOnClickListener { onActions() }",
 assert 'LinearLayout.LayoutParams(px(48), px(48))' in hub
 assert 'rightMargin = px(12)' in hub
 shared = (code / "RexMeeUi.kt").read_text().split("internal class ObjectCardIcon",1)[1]
-assert 'context.rexDp(24f)' in shared and 'pairing.circle, 24f' in shared
+assert 'context.rexDp(24f)' in shared and 'DiffuseDrawable(field,pairing.circle)' in shared and 'cornerRadius = context.rexDp(24f)' in shared
 assert 'materialSymbolView(context, resource' in shared and 'symbol.setColorFilter(pairing.symbol)' in shared
 assert 'ObjectIconPool.pair' in shared
 manager = main.split("private fun showSourcePluginManagement()", 1)[1].split(

@@ -1425,7 +1425,6 @@ internal class OrganizeWorkbenchPanel(
                                         ap.plan.review.names[ap.source.fid] == naming.filename
                                 }
                             } == true)
-                        alpha = if (isEnabled) 1f else 0.5f
                     }
                     for ((id,label) in planLabels) {
                         val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }

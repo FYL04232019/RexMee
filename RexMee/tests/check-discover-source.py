@@ -47,7 +47,7 @@ assert 'action("清除令牌")' in tmdb_settings
 assert 'fun dispose()' in panel
 # Discovery layout keeps the artwork clear and puts its metadata below it.
 assert 'clipToOutline = true' in panel
-assert 'GradientDrawable.Orientation.TL_BR' in panel
+assert 'GradientDrawable.Orientation' not in panel and 'DiffuseDrawable(Diffusion.single(base)' in panel
 assert 'floatArrayOf(small, small, large, large, small, small, large, large)' in panel
 assert 'Color.WHITE' in panel
 assert 'if (selected) View.VISIBLE else View.INVISIBLE' in panel
@@ -59,7 +59,7 @@ assert 'BOTTOM_TOP' not in panel and 'Gravity.BOTTOM' not in panel
 assert 'FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END)' in panel
 rating_badge = panel.split('val ratingBadge = ', 1)[1].split('posterFrame.addView(ratingBadge', 1)[0]
 assert 'ui.text(String.format(Locale.US, "%.1f", score), 9f, true)' in rating_badge
-assert '0xFFB74810.toInt(), 0xFFDF9508.toInt()' in rating_badge
+assert 'badgeSurface(colors.posterScore(), 5, 10)' in rating_badge
 assert 'Typeface.create("sans-serif", Typeface.BOLD)' in rating_badge
 assert 'setLineSpacing(0f, 1f)' in rating_badge
 assert all(name not in rating_badge for name in ('minHeight', 'minimumHeight', 'setMinHeight', 'setMinimumHeight', 'setLineHeight'))
@@ -68,7 +68,7 @@ assert 'ui.text(movie.title, 11f, true)' in panel
 assert 'isSingleLine = true' in panel and 'ellipsize = TextUtils.TruncateAt.END' in panel
 assert 'footer.addView(posterTitle, LinearLayout.LayoutParams(0, -2, 1f))' in panel
 assert 'val year = ui.text(movie.year, 10f, secondary = true)' in panel
-assert '0xFF536579.toInt()' in panel
+assert 'colors.pageSecondaryText()' in panel
 assert panel.index('col.addView(posterFrame') < panel.index('col.addView(footer')
 assert 'posterFrame.addView(footer' not in panel
 assert 'if (series) "剧集" else "电影"' in panel

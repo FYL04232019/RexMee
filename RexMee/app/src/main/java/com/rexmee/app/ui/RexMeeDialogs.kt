@@ -3,10 +3,7 @@ package com.rexmee.app.ui
 import android.app.Activity
 import com.rexmee.app.core.MovieTitleChoice
 import android.app.Dialog
-import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
@@ -63,6 +60,12 @@ internal object RexMeeDialogs {
                 val panel = host.getChildAt(0) ?: return true
                 styleFlowButtons(dialog, palette(activity))
                 val focused = panel.findFocus()
+                // Only AlertController's chrome. Preserve the supplied custom view.
+                panel.background = null
+                if (panel is ViewGroup) for (i in 0 until panel.childCount) {
+                    val child = panel.getChildAt(i)
+                    if (child.background !is DiffuseDrawable) child.background = null
+                }
                 host.removeView(panel)
                 val sheet = bottomSheet(activity, dialog, palette(activity), contentPadding = 0)
                 sheet.addView(panel, LinearLayout.LayoutParams(-1, -2))
@@ -95,10 +98,14 @@ internal object RexMeeDialogs {
                        groups: List<String>, current: Int, footer: String, onSelected: (Int) -> Unit) =
         optionSheet(activity, title, choices + footer, current, groups = groups + "", onSelected = onSelected)
 
+    fun mainMenu(activity: Activity, choices: List<Action>): Dialog? =
+        optionSheet(activity, "RexMee", choices.map { it.label }, null,
+            keys = choices.map { "main:" + it.key }) { choices[it].run() }
+
     private fun optionSheet(activity: Activity, title: String, choices: List<String>,
                             selectedIndex: Int?, hints: List<String?> = emptyList(),
-                            groups: List<String>? = null, values: List<String?> = emptyList(), keys: List<String>? = null, onSelected: (Int) -> Unit) {
-        if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return
+                            groups: List<String>? = null, values: List<String?> = emptyList(), keys: List<String>? = null, onSelected: (Int) -> Unit): Dialog? {
+        if (activity.isFinishing || activity.isDestroyed || choices.isEmpty()) return null
         val colors = palette(activity)
         val dialog = bottomDialog(activity)
         val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -172,6 +179,7 @@ internal object RexMeeDialogs {
             rows.addView(row, params)
         }
         showBottomMenu(activity, dialog, colors, title, rows)
+        return dialog
     }
 
     /** Compact two-line TMDB title radio sheet. No linked-text decoration. */
@@ -313,6 +321,7 @@ internal object RexMeeDialogs {
                          scroll: ScrollView, footer: View) {
         val colors = palette(activity)
         val sheet = bottomSheet(activity, dialog, colors, contentPadding = 20, scroll = scroll)
+        if (footer.background == null) footer.background = colors.panel(activity, Diffusion.Panel.FOOTER, 0f)
         sheet.addView(ReviewContent(activity, heading, scroll, footer), LinearLayout.LayoutParams(-1, -2))
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -366,8 +375,8 @@ internal object RexMeeDialogs {
         val topRadius = dp(activity, 22).toFloat()
         val contentBottom = dp(activity, 10)
         val sheet = BottomMenuLayout(activity, scroll, expanded, dialog::cancel).apply {
-            background = GradientDrawable().apply {
-                setColor(colors.surface)
+            SurfaceInk.install(this, colors)
+            background = colors.panel(activity, Diffusion.Panel.SHEET, 0f).apply {
                 cornerRadii = floatArrayOf(topRadius, topRadius, topRadius, topRadius, 0f, 0f, 0f, 0f)
             }
             setPadding(side, 0, side, contentBottom)
@@ -403,8 +412,8 @@ internal object RexMeeDialogs {
                     return true
                 }
             }
-            background = roundedFill(activity, colors.secondaryText, 2f)
-            alpha = 0.38f
+            background = roundedFill(activity, colors.text, 2f)
+
         }
         sheet.addView(handle, LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 4)).apply {
             gravity = Gravity.CENTER_HORIZONTAL

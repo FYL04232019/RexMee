@@ -40,7 +40,7 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
         }
         column.addView(input, LinearLayout.LayoutParams(-1, -2))
         label.apply {
-            background = roundedFill(host, colors.subtle, 20f)
+            SurfaceInk.ordinary(this,"model",colors,20f)
             setPadding(px(12), px(7), px(12), px(7))
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -53,13 +53,18 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
         val action = FrameLayout(host).apply {
             contentDescription = if (busy) "停止" else "发送"
             isFocusable = true
-            addView(View(host).apply { background = roundedFill(host, colors.accent, 20f) },
-                LayoutParams(px(36), px(36), Gravity.CENTER))
+            val disk = FrameLayout(host).apply {
+                background = DiffuseDrawable(Diffusion.single(colors.accent), interactive = true).apply {
+                    cornerRadius = host.rexDp(20f)
+                }
+                isDuplicateParentStateEnabled = true
+            }
+            addView(disk, LayoutParams(px(36), px(36), Gravity.CENTER))
             if (busy) {
-                addView(View(host).apply { background = roundedFill(host, Color.WHITE, 3f) },
+                disk.addView(View(host).apply { background = roundedFill(host, colors.buttonText, 3f) },
                     LayoutParams(px(14), px(14), Gravity.CENTER))
             } else {
-                addView(materialSymbolView(host, R.drawable.ms_arrow_back, Color.WHITE).apply {
+                disk.addView(materialSymbolView(host, R.drawable.ms_arrow_back, Color.WHITE).apply {
                     rotation = 90f
                 }, LayoutParams(px(24), px(24), Gravity.CENTER))
             }
@@ -73,7 +78,7 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
     }
 
     private fun expand(editing: Boolean) {
-        background = roundedFill(context, colors.surface, if (editing) 20f else 48f)
+        background = colors.panel(context,Diffusion.Panel.COMPOSER,if (editing) 20f else 48f)
         label.visibility = if (editing) VISIBLE else GONE
         input.maxLines = if (editing) 4 else 1
         input.setPadding(px(16), px(9), px(if (editing) 16 else 52), px(9))

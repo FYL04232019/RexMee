@@ -64,7 +64,9 @@ class LibraryPublicationUiTest {
                 android.graphics.Bitmap.Config.ARGB_8888)
             footer.draw(android.graphics.Canvas(frame))
             val y = a.top + a.height / 2
-            fun painted(x: Int) = android.graphics.Color.alpha(frame.getPixel(x, y)) > 127
+            val base = android.graphics.Bitmap.createBitmap(footer.width,footer.height,android.graphics.Bitmap.Config.ARGB_8888)
+            (footer.background as DiffuseDrawable).draw(android.graphics.Canvas(base))
+            fun painted(x: Int) = frame.getPixel(x,y) != base.getPixel(x,y)
             val last = (a.right - 1 downTo a.left).first { painted(it) }
             val first = (b.left until b.right).first { painted(it) }
             assertEquals(px(8), first - last - 1)
@@ -394,8 +396,7 @@ class LibraryPublicationUiTest {
         GroupedRowColors.reconcile(search.view)
         assertGroupColorSequence(rows, palette)
         for ((i, row) in rows.withIndex()) {
-            val paint = (row.background as android.graphics.drawable.RippleDrawable).getDrawable(0)
-                as android.graphics.drawable.GradientDrawable
+            val paint = row.background as DiffuseDrawable
             val identity = requireNotNull(GroupedRowColors.identityIndex(row))
             assertEquals(if (i == 0) palette.groupSelectedFill(identity)
                 else palette.groupFill(identity), paint.color!!.defaultColor)
@@ -562,15 +563,16 @@ class LibraryPublicationUiTest {
         val driveIcon = driveRows.single().tree().filterIsInstance<ObjectCardIcon>().single().identityIndex
         decor.tree().first { it.isClickable && it.contentDescription?.toString()?.startsWith("来源，") == true }.performClick()
         assertEquals(sourceBackground,backdrop.fill)
-        tap(decor.tree(), "打开侧边导航")
-        tap(decor.tree(), "设置")
+        tap(decor.tree(), "打开主菜单")
+        assertTrue(labels().containsAll(listOf("插件管理","设置","关于")))
+        tap(contents(), "设置")
         assertTrue(labels().containsAll(listOf("导航", "主题", "配置")))
         tap(contents(), "配置")
         tap(contents(), "TMDB")
         assertTrue("配置读取令牌" in labels())
         currentDialog()?.dismiss()
-        tap(decor.tree(), "打开侧边导航")
-        tap(decor.tree(), "插件管理")
+        tap(decor.tree(), "打开主菜单")
+        tap(contents(), "插件管理")
         assertEquals(PageRoute.PLUGINS,backdrop.route)
         assertNotEquals(sourceBackground,backdrop.fill)
         val title = decor.tree().filterIsInstance<TextView>().first { it.text.startsWith("全部插件") }
@@ -709,27 +711,35 @@ class LibraryPublicationUiTest {
             } else ui.pluginCard("插件 $index", "1.0", true, com.rexmee.app.R.drawable.ms_chevron_right) {}
             rows.addView(card, ui.groupRow(card, index, count))
         }
-        fun shadows(): android.graphics.Bitmap {
+        fun paintCards(): android.graphics.Bitmap {
             shadowHost.measure(exact(320), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             shadowHost.layout(0, 0, shadowHost.measuredWidth, shadowHost.measuredHeight)
             val bitmap = android.graphics.Bitmap.createBitmap(shadowHost.width, shadowHost.height,
                 android.graphics.Bitmap.Config.ARGB_8888)
-            shadowHost.drawShadowsInto(android.graphics.Canvas(bitmap), shadowHost)
+            shadowHost.draw(android.graphics.Canvas(bitmap))
             return bitmap
         }
-        val grouped = shadows()
-        assertTrue(grouped.sameAs(android.graphics.Bitmap.createBitmap(grouped.width, grouped.height, grouped.config!!)))
+        val grouped = paintCards()
+        // No parent shadow may bleed into the 2dp exposed seams or corners.
+        assertEquals(0,android.graphics.Color.alpha(grouped.getPixel(0,0)))
+        for (i in 2 until rows.childCount) {
+            val gap = rows.getChildAt(i-1).bottom until rows.getChildAt(i).top
+            assertEquals(px(2),gap.count())
+            for (y in gap) for (x in 0 until grouped.width)
+                assertEquals(0,android.graphics.Color.alpha(grouped.getPixel(x,y)))
+        }
         val standalone = ui.panel().apply { minimumHeight = px(64) }
         shadowHost.addView(standalone)
-        val separate = shadows()
+        val separate = paintCards()
+        assertEquals(0,android.graphics.Color.alpha(separate.getPixel(0,standalone.top)))
         assertTrue(android.graphics.Color.alpha(separate.getPixel(px(100), standalone.top + px(30))) > 0)
         val list = android.widget.LinearLayout(host).apply { orientation = android.widget.LinearLayout.VERTICAL }
         for (count in listOf(1, 3)) repeat(count) { i ->
             val row = ui.text("选项").apply { setOnClickListener { } }
             val params = ui.groupRow(row, i, count)
             list.addView(row, params)
-            val ripple = row.background as android.graphics.drawable.RippleDrawable
-            val radii = requireNotNull((ripple.getDrawable(0) as android.graphics.drawable.GradientDrawable).cornerRadii)
+            val surface = row.background as DiffuseDrawable
+            val radii = requireNotNull(surface.cornerRadii)
             assertEquals(px(if (i == 0) 20 else 4), radii[0].toInt())
             assertEquals(px(if (i == count - 1) 20 else 4), radii[4].toInt())
             assertEquals(if (i == 0) 0 else px(2), params.topMargin)
@@ -971,8 +981,13 @@ class LibraryPublicationUiTest {
             android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
         val footer = frame(save.parent as View)
         for ((button, fill) in listOf(cancel to 0xff174271.toInt(), save to RexMeeColors.forDark(true).accent)) {
-            assertEquals(fill, footer.getPixel(button.left + 4, button.top + button.height / 2))
-            assertEquals(0, android.graphics.Color.alpha(footer.getPixel(button.left, button.top)))
+            val surface = button.background as DiffuseDrawable
+            assertEquals(fill,surface.color!!.defaultColor)
+            val own = frame(button)
+            assertEquals(own.getPixel(4, button.height/2), footer.getPixel(button.left+4,button.top+button.height/2))
+            assertEquals(0,android.graphics.Color.alpha(own.getPixel(0,0)))
+            assertEquals(255,android.graphics.Color.alpha(footer.getPixel(button.left,button.top)))
+            assertTrue(SurfaceInk.limits(surface.active).contrast((button as TextView).currentTextColor) >= 4.5)
         }
         val addressTop = (control("接口地址").parent as View).top
         control("协议").performClick()
@@ -1002,7 +1017,8 @@ class LibraryPublicationUiTest {
         val modelPalette = RexMeeColors.forDark(true)
         GroupedRowColors.reconcile(root)
         val modelIdentity = requireNotNull(GroupedRowColors.identityIndex(control("shared")))
-        assertEquals(modelPalette.groupFill(modelIdentity), fill())
+        assertEquals(modelPalette.groupFill(modelIdentity), (control("shared").background as DiffuseDrawable).color!!.defaultColor)
+        assertTrue(GroupColorPool.contrast(fill(),modelPalette.groupInk(modelPalette.groupFill(modelIdentity))) >= 4.5)
         assertFalse(control("shared").isSelected)
         control("shared").performClick()
         slow.countDown()
@@ -1013,7 +1029,8 @@ class LibraryPublicationUiTest {
         assertEquals(second, shape("other"))
         GroupedRowColors.reconcile(root)
         assertEquals(modelIdentity, GroupedRowColors.identityIndex(control("shared")))
-        assertEquals(modelPalette.groupSelectedFill(modelIdentity), fill())
+        assertEquals(modelPalette.groupSelectedFill(modelIdentity), (control("shared").background as DiffuseDrawable).color!!.defaultColor)
+        assertTrue(GroupColorPool.contrast(fill(),modelPalette.groupInk(modelPalette.groupFill(modelIdentity))) >= 4.5)
         assertTrue(control("shared").isSelected)
         assertEquals(beta.id, AiSettingsStore(host).active().id)
         assertEquals(4, count.get())
@@ -3574,8 +3591,7 @@ class LibraryPublicationUiTest {
         invoke("showTrustedPluginCatalog")
         val screen = host.window.decorView
         val row = screen.tree().single { it.contentDescription == "Media Organizer · 可更新" }
-        val paint = (row.background as android.graphics.drawable.RippleDrawable).getDrawable(0)
-            as android.graphics.drawable.GradientDrawable
+        val paint = row.background as DiffuseDrawable
         val palette = RexMeeDialogs.palette(host)
         assertEquals(palette.groupFill(requireNotNull(GroupedRowColors.identityIndex(row))), paint.color!!.defaultColor)
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()

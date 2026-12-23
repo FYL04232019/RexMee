@@ -15,22 +15,14 @@ chrome = ui.split('internal class RexMeeChromeLayer(',1)[1].split(
 shell = main.split('private fun buildShell() {',1)[1].split(
     'private fun setSearchBackgroundBlur(',1)[0]
 
-# Root cause: shadow painted in its *own* 56dp/72dp View.onDraw canvas clips
-# at its render node bounds. clipChildren=false on ancestors cannot fix it.
-assert 'internal var drawOwnShadows: Boolean = true' in shadow
-assert 'if (drawOwnShadows)' in shadow
-assert 'internal fun drawShadowsInto(canvas: Canvas, coordinateRoot: android.view.ViewGroup)' in shadow
-assert 'coordinateRoot.offsetDescendantRectToMyCoords(child, bounds)' in shadow
-assert 'drawShadowsOf(canvas, child.getChildAt(i), coordinateRoot)' in shadow
-assert 'override fun drawChild(canvas: Canvas, child: View, drawingTime: Long)' in chrome
-assert 'child === topChrome || child === bottomChrome' in chrome
-assert '(child as RexMeeShadowHost).drawShadowsInto(canvas, this)' in chrome
-assert chrome.index('drawShadowsInto(canvas, this)') < chrome.index(
-    'return super.drawChild(canvas, child, drawingTime)')
+# v2.5: crisp outlines, no shadow drawing even on the full-screen canvas.
+assert 'clipChildren = false' in shadow and 'clipToPadding = false' in shadow
+assert 'FrameLayout(context)' in chrome
+for legacy in ('drawOwnShadows','drawShadowsInto','drawShadowsOf','setShadowLayer','override fun drawChild','topChrome','bottomChrome'):
+    assert legacy not in shadow+chrome+shell
 assert 'private lateinit var tabs: RexMeeShadowHost' in main
-assert 'topChrome = header' in shell
-assert '(searchBackdropLayer as RexMeeChromeLayer).bottomChrome = tabs' in shell
-assert shell.count('drawOwnShadows = false') == 2
+for role in ('LEADING','TITLE','ACTION','NAVIGATION','ASSISTANT'):
+    assert 'palette.panel(this@MainActivity, Diffusion.Panel.'+role+', 28f)' in main
 assert 'searchBackdropLayer = RexMeeChromeLayer(this).apply {' in shell
 assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
 assert shell.index('searchBackdropLayer.addView(homeScroll') < shell.index(
@@ -48,4 +40,4 @@ assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-77-chrome-shadow-canvas.py' in wf
-print('PASS M6-77: chrome shadows are drawn on full-screen canvas before controls')
+print('PASS M6-77: opaque chrome and preserved overlay order')

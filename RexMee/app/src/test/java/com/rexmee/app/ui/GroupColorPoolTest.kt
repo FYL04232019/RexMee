@@ -18,7 +18,7 @@ internal fun assertGroupColorSequence(rows: List<View>, palette: RexMeeColors) {
     identities.chunked(GroupColorPool.size).forEach { assertEquals(it.size, it.distinct().size) }
     identities.zipWithNext().forEach { (a,b) -> assertTrue("adjacent $a/$b", GroupColorPool.compatible(a,b)) }
     rows.forEachIndexed { i, row ->
-        val fill = ((row.background as RippleDrawable).getDrawable(0) as GradientDrawable).color!!.defaultColor
+        val fill = (row.background as DiffuseDrawable).color!!.defaultColor
         val id = identities[i]
         assertTrue(fill in listOf(palette.groupFill(id),palette.groupSelectedFill(id),palette.groupDisabledFill(id)))
         assertEquals(255, android.graphics.Color.alpha(fill))

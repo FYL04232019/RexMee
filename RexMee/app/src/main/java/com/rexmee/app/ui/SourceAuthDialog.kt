@@ -96,11 +96,12 @@ internal class SourceAuthDialog(private val activity: Activity) {
         }
         content.addView(title, LinearLayout.LayoutParams(-1, dp(35)))
 
-        val tools = RexMeeActionRow(activity)
+        val tools = RexMeeActionRow(activity).apply { background = colors.panel(activity,Diffusion.Panel.BROWSER,0f) }
         fun navButton(iconRes: Int, description: String): ImageButton = ImageButton(activity).apply {
             // The actual graphic is an official Google Material Symbols Outlined vector.
             setImageResource(iconRes)
             setColorFilter(colors.text)
+            SurfaceInk.register(this,iconRes)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             background = null
             contentDescription = description
@@ -177,7 +178,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         content.addView(site, LinearLayout.LayoutParams(-1, 0, 1f))
 
         if (onContinue != null) {
-            val retry = flatActionButton(activity, "完成并重试", colors.buttonText, colors.accent) {
+            val retry = flatActionButton(activity, "完成并重试", colors, true) {
                 CookieManager.getInstance().flush()
                 dialog.dismiss()
                 // Explicitly retry the original operation without assuming login succeeded.

@@ -15,13 +15,11 @@ assert 'Color.rgb(246, 247, 249), Color.WHITE, Color.rgb(239, 244, 250)' in ui
 assert 'Color.rgb(9, 19, 35), Color.rgb(17, 31, 49), Color.rgb(25, 43, 64)' in ui
 assert 'Color.rgb(22, 34, 52), Color.rgb(103, 117, 134), Color.rgb(22, 105, 242)' in ui
 
-# Original fill and radius are left on each child; its parent renders the shadow.
-helper = ui.split('internal fun View.cleanSurfaceShadow(', 1)[1].split('/** All app-owned EditText', 1)[0]
-for code in ('background as? GradientDrawable', 'original.color?.defaultColor',
-             'original.cornerRadius', 'rexmeeShadowSpecs[this]',
-             'elevation = 0f', 'clipToOutline = false'):
-    assert code in helper, code
-assert 'background =' not in helper
+# v2.5 prohibits both system and synthetic shadows.
+helper = ui.split('internal fun View.removeSurfaceShadow()',1)[1].split('/** All app-owned EditText',1)[0]
+for code in ('stateListAnimator = null','translationZ = 0f','elevation = 0f','clipToOutline = false'):
+    assert code in helper
+assert 'setShadowLayer(' not in ui and 'background =' not in helper
 assert 'elevation = context.rexDp(heightDp)' not in helper
 assert 'RexMeeLayeredShadowDrawable' not in ui
 
@@ -35,9 +33,9 @@ assert top.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 1
 assert nav.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 2
 assert 'clipChildren = false' in shell and 'clipToPadding = false' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
-assert 'roundedFill(this@MainActivity, palette.subtle, 28f)' in nav
-assert 'roundedFill(this@MainActivity, palette.surface, 25f)' in nav
-assert 'roundedFill(this@MainActivity,' in nav
+assert 'palette.panel(this@MainActivity, Diffusion.Panel.NAVIGATION, 28f)' in nav
+assert 'DiffuseDrawable(Diffusion.single(palette.groupFill' in nav and 'this@MainActivity.rexDp(25f)' in nav
+assert 'palette.panel(this@MainActivity, Diffusion.Panel.ASSISTANT, 28f)' in nav
 assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in nav
 
 # Reused card factories: no shadows on icons, chip labels or the selected segment.

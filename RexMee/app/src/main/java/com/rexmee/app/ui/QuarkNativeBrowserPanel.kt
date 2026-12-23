@@ -67,13 +67,13 @@ internal class QuarkNativeBrowserPanel(
     }
     private val breadcrumbCard = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        background = roundedFill(activity, colors.surface, 16f)
+        background = colors.panel(activity,Diffusion.Panel.BREADCRUMB,16f)
         setPadding(dp(16), dp(8), dp(16), dp(8))
         visibility = View.GONE
     }
     private val searchCard = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        background = roundedFill(activity, colors.surface, 16f)
+        background = colors.panel(activity,Diffusion.Panel.SEARCH,16f)
         setPadding(dp(16), dp(12), dp(16), dp(12))
     }
     private val filesCard = LinearLayout(activity).apply {

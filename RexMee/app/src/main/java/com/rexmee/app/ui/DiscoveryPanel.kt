@@ -6,7 +6,6 @@ import android.app.Activity
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -105,29 +104,25 @@ internal class DiscoveryPanel(private val activity: Activity,
             clipToPadding = false
             setPadding(0, dp(2), dp(2), dp(1))
         }
+        val categoriesById = DiscoveryCategory.entries.map {
+            GroupColorPool.Key(0,GroupColorPool.hash("category:" + it.name))
+        }
+        val slots = GroupColorPool.assign(categoriesById)
         val chips = DiscoveryCategory.entries.map { item ->
-            val gradient = when (item) {
-                DiscoveryCategory.TRENDING -> intArrayOf(0xFFF59235.toInt(), 0xFFCD5A13.toInt(), 0xFFB74908.toInt())
-                DiscoveryCategory.MOVIES -> intArrayOf(0xFF49A1FF.toInt(), 0xFF1A76D8.toInt(), 0xFF105CBB.toInt())
-                DiscoveryCategory.SERIES -> intArrayOf(0xFFBC75F7.toInt(), 0xFF943FD0.toInt(), 0xFF7726B4.toInt())
-                DiscoveryCategory.TOP_RATED -> intArrayOf(0xFF3BBC8D.toInt(), 0xFF0C8B65.toInt(), 0xFF007653.toInt())
-            }
+            val base = colors.groupFill(slots[item.ordinal])
             val chip = ui.text(item.label, 12f).apply {
                 includeFontPadding = false
                 gravity = Gravity.CENTER
                 isSingleLine = true
                 minWidth = dp(74)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
-                setTextColor(Color.WHITE)
-                background = diagonalBadge(gradient, 7, 15).apply {
-                    setStroke(dp(1), 0x33FFFFFF)
-                }
-                elevation = dp(2).toFloat()
+                setTextColor(colors.groupInk(base))
+                background = badgeSurface(base, 7, 15)
                 isClickable = true
                 isFocusable = true
             }
             val indicator = View(activity).apply {
-                background = roundedFill(activity, gradient[1], 2f)
+                background = roundedFill(activity, colors.text, 2f)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             val tab = LinearLayout(activity).apply {
@@ -178,7 +173,7 @@ internal class DiscoveryPanel(private val activity: Activity,
         searchHeader = ui.row().apply {
             visibility = View.GONE
             addView(searchTitle, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(flatActionButton(activity, "返回榜单", colors.accent, Color.TRANSPARENT) {
+            addView(flatActionButton(activity, "返回榜单", colors, false) {
                 clearTitleSearch()
             })
         }
@@ -335,8 +330,8 @@ internal class DiscoveryPanel(private val activity: Activity,
     }
 
 
-    private fun diagonalBadge(gradient: IntArray, smallRadius: Int, largeRadius: Int) =
-        GradientDrawable(GradientDrawable.Orientation.TL_BR, gradient).apply {
+    private fun badgeSurface(base: Int, smallRadius: Int, largeRadius: Int) =
+        DiffuseDrawable(Diffusion.single(base),base,true).apply {
             val small = dp(smallRadius).toFloat()
             val large = dp(largeRadius).toFloat()
             cornerRadii = floatArrayOf(small, small, large, large, small, small, large, large)
@@ -387,7 +382,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                     typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     setLineSpacing(0f, 1f)
                     setPadding(dp(6), dp(1), dp(6), dp(1))
-                    background = diagonalBadge(intArrayOf(0xFFB74810.toInt(), 0xFFDF9508.toInt()), 5, 10)
+                    background = badgeSurface(colors.posterScore(), 5, 10)
                 }
                 posterFrame.addView(ratingBadge,
                     FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
@@ -411,7 +406,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                 val year = ui.text(movie.year, 10f, secondary = true).apply {
                     includeFontPadding = false
                     isSingleLine = true
-                    if (Color.luminance(colors.background) >= 0.3) setTextColor(0xFF536579.toInt())
+                    setTextColor(colors.pageSecondaryText())
                 }
                 footer.addView(year, LinearLayout.LayoutParams(-2, -2).apply {
                     marginStart = dp(4)

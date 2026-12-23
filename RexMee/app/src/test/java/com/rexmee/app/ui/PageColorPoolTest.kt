@@ -156,9 +156,9 @@ class PageColorPoolTest {
             val controller = PageBackdrop(palette,root,scroll,content,overlay)
             val first = palette.pageFill(PageRoute.SOURCES)
             controller.show(PageRoute.SOURCES)
-            assertEquals(first,(root.background as ColorDrawable).color)
-            assertEquals(first,(scroll.background as ColorDrawable).color)
-            assertEquals(first,(overlay.background as ColorDrawable).color)
+            assertEquals(first,(root.background as DiffuseDrawable).color!!.defaultColor)
+            assertNull(scroll.background) // 2dp seams and viewport reveal the same continuous field
+            assertEquals((root.background as DiffuseDrawable).field,(overlay.background as DiffuseDrawable).field)
             assertEquals(palette.text,header.currentTextColor)
             assertTrue(GroupColorPool.contrast(first,caption.currentTextColor) >= 4.5)
             controller.show(PageRoute.PLUGINS)

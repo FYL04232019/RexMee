@@ -139,7 +139,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
     }
     fun panel(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        background = roundedFill(context, colors.surface, 16f)
+        SurfaceInk.ordinary(this,"panel",colors,16f)
         cleanSurfaceShadow(context, 1.5f)
         setPadding(px(16), px(15), px(16), px(15))
     }
@@ -160,7 +160,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             Tone.SERIES -> if (dark) 0xFF412C60 to 0xFFE0C7FF else 0xFFEFE3FF to 0xFF6834A3
             Tone.YEAR -> if (dark) 0xFF284523 to 0xFFD2F7AD else 0xFFE2F6CE to 0xFF33671B
             Tone.WARNING -> if (dark) 0xFF543516 to 0xFFFFD599 else 0xFFFFEAC5 to 0xFF854300
-            Tone.SCORE -> 0xFFFF8A00 to 0xFFFFFFFF
+            Tone.SCORE -> 0xFFFF8A00 to 0xFF402000
         }
         includeFontPadding = false
         gravity = Gravity.CENTER
@@ -176,13 +176,11 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
     }
 
     fun action(value: String, primary: Boolean = false, onClick: () -> Unit): Button =
-        flatActionButton(context, value,
-            if (primary) colors.buttonText else colors.accent,
-            if (primary) colors.accent else colors.selected, 13f, onClick)
+        flatActionButton(context, value, colors, primary, 13f, onClick)
     /** App-owned icon controls only use bundled Google Material Symbols vectors. */
     fun iconAction(resource: Int, description: String, onClick: () -> Unit): FrameLayout =
         FrameLayout(context).apply {
-            background = roundedFill(context, colors.selected, 12f)
+            SurfaceInk.ordinary(this,description,colors,12f)
             contentDescription = description
             isClickable = true
             isFocusable = true
@@ -225,7 +223,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = roundedFill(context, colors.selected, 12f)
+            SurfaceInk.ordinary(this,"back:$label",colors,12f)
             contentDescription = "返回" + label
             isClickable = true
             isFocusable = true

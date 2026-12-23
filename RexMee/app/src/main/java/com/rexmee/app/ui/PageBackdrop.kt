@@ -30,6 +30,7 @@ internal class PageBackdrop(
 
     init {
         show(route)
+        SurfaceInk.install(root, colors)
         content.viewTreeObserver.addOnPreDrawListener {
             paintExposedText()
             true
@@ -40,9 +41,10 @@ internal class PageBackdrop(
         fill = colors.pageFill(next)
         // Both are the same continuous page, including viewport filler and
         // floating navigation gaps. Loading preserves its spinner/touch barrier.
-        root.setBackgroundColor(fill)
-        scroll.setBackgroundColor(fill)
-        loading.setBackgroundColor(fill)
+        val field = Diffusion.page(next, dark)
+        root.background = DiffuseDrawable(field,fill)
+        scroll.background = null
+        loading.background = DiffuseDrawable(field,fill)
         paintExposedText()
     }
 

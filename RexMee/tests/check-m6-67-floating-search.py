@@ -20,7 +20,7 @@ assert 'LinearLayout.LayoutParams(dp(56), dp(56))' in floating
 assert 'com.rexmee.app.R.drawable.ms_search' in floating
 assert 'cleanSurfaceShadow(activity, 3f)' in floating
 assert 'cleanSurfaceShadow(activity, 1.5f)' in floating
-assert 'colors.subtle' in floating and 'colors.surface' in floating
+assert 'SurfaceInk.ordinary(this,"search",colors,28f)' in floating and 'colors.panel(activity,Diffusion.Panel.SEARCH,25f)' in floating
 assert 'private val stack = RexMeeShadowHost(activity)' in floating
 assert 'setBackgroundColor(Color.TRANSPARENT)' in floating
 assert 'if (expanded) {' in floating

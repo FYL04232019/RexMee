@@ -41,7 +41,7 @@ for token in [
     'RexMeeDestinations.ORGANIZE','activeOrganizeWorkbench?.refreshFromPull()',
     'organizeSelectionShown || organizeRunning()',
     'RexMeeDestinations.AI','if (aiBusy) false','showAi()',
-    'if (drawerVisible || webView != null',
+    'if (menuVisible || webView != null',
 ]:
     assert token in refresh,token
 assert 'activeSearchRefresh = { searchNow(siteQuery) }' in main

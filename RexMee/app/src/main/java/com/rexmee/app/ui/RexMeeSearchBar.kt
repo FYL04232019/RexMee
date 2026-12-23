@@ -25,7 +25,7 @@ internal object RexMeeSearchBar {
         val row = RexMeeActionRow(context)
         if (leadingIcon != null && onLeading != null) {
             val toggle = FrameLayout(context).apply {
-                background = roundedFill(context, colors.selected, 12f)
+                SurfaceInk.ordinary(this,leadingDescription,colors,12f)
                 contentDescription = leadingDescription
                 isClickable = true
                 isFocusable = true
@@ -45,7 +45,7 @@ internal object RexMeeSearchBar {
             rightMargin = dp(8)
         })
         val button = FrameLayout(context).apply {
-            background = roundedFill(context, colors.selected, 12f)
+            SurfaceInk.ordinary(this,description,colors,12f)
             contentDescription = description
             isClickable = true
             isFocusable = true

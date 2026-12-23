@@ -21,7 +21,7 @@ gradle = (root / "app/build.gradle.kts").read_text()
 assert 'internal fun centeredLoadingLayer(' in common
 assert 'FrameLayout.LayoutParams(size, size, Gravity.CENTER)' in common
 assert 'contentDescription = "加载中"' in common
-assert 'setBackgroundColor(colors.background)' in common
+assert 'colors.panel(context, Diffusion.Panel.LOADING, 0f)' in common
 assert 'isClickable = true' in common
 assert 'private lateinit var loadingOverlay: FrameLayout' in main
 assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in main

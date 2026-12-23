@@ -225,7 +225,7 @@ internal class ModelRows(
             }
             view.addView(LinearLayout(host).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                background = roundedFill(host, colors.selected, 12f)
+                background = colors.panel(host,Diffusion.Panel.MODEL,12f)
                 addView(input, LinearLayout.LayoutParams(0,-2,1f))
                 addView(ui.iconAction(com.rexmee.app.R.drawable.ms_add, "添加模型") {
                     try {

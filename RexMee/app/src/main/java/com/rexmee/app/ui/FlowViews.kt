@@ -4,8 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -37,7 +35,7 @@ internal fun View.paintGroupForeground(ink: Int, disabledInk: Int, root: Boolean
                 ellipsize = null
             }
         }
-        is android.widget.ImageView -> if (colorFilter != null) setColorFilter(ink)
+        is android.widget.ImageView -> if (colorFilter != null) { SurfaceInk.forgetTint(this); setColorFilter(ink) }
         is ViewGroup -> for (i in 0 until childCount) getChildAt(i).paintGroupForeground(ink, disabledInk, false)
     }
 }
@@ -79,7 +77,7 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
     if (original is FlowFooter || buttons.any { it.parent !== original }) return
     val container = original.parent as? ViewGroup ?: return
     val index = container.indexOfChild(original)
-    val footer = FlowFooter(original.context).apply { id = original.id }
+    val footer = FlowFooter(original.context,palette).apply { id = original.id }
     // Keep AlertController's actual buttons, including their listeners and enabled state.
     for (button in buttons) {
         val primary = button === dialog.getButton(AlertDialog.BUTTON_POSITIVE)
@@ -97,7 +95,7 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
 /** Own the painted bounds independently of the platform button bar and its spacer. */
 internal fun flowActions(palette: RexMeeColors, primary: android.widget.TextView,
                          cancel: android.widget.TextView? = null): ViewGroup =
-    FlowFooter(primary.context).apply {
+    FlowFooter(primary.context,palette).apply {
         listOfNotNull(cancel, primary).forEach {
             it.paintFlowAction(palette, it === primary)
             addView(it, -2, -2)
@@ -117,12 +115,7 @@ private fun android.widget.TextView.paintFlowAction(palette: RexMeeColors, prima
             stateListAnimator = null
             elevation = 0f
             backgroundTintList = null
-            val ink = if (primary) palette.buttonText else palette.secondaryActionInk()
-            setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(Color.argb(140, Color.red(ink), Color.green(ink), Color.blue(ink)), ink)))
-            background = RippleDrawable(ColorStateList.valueOf(palette.selected),
-                roundedFill(context, if (primary) palette.accent else palette.secondaryActionFill(), 999f),
-                roundedFill(context, Color.WHITE, 999f))
+            semanticAction(palette,primary,999f)
             val pad = px(16)
             setPadding(pad, px(6), pad, px(6))
             minHeight = px(48)
@@ -132,7 +125,8 @@ private fun android.widget.TextView.paintFlowAction(palette: RexMeeColors, prima
         }
 }
 
-private class FlowFooter(context: android.content.Context) : ViewGroup(context) {
+private class FlowFooter(context: android.content.Context, palette: RexMeeColors) : ViewGroup(context) {
+    init { background = palette.panel(context, Diffusion.Panel.FOOTER, 0f) }
     private val gap = context.rexDp(8f).roundToInt()
     private val side = context.rexDp(16f).roundToInt()
     private var stacked = false

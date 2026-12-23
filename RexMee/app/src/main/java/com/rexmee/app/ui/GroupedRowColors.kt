@@ -1,8 +1,5 @@
 package com.rexmee.app.ui
 
-import android.content.res.ColorStateList
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -58,10 +55,12 @@ internal object GroupedRowColors {
     }
     private fun identity(view: View, row: Row): Long = keys[view] ?: GroupColorPool.hash(
         "label:${row.role}:" + (firstLabel(view) ?: view.javaClass.name))
+    fun stableKey(view: View) = keys[view]
     fun identityIndex(view: View): Int? = bindings[view]?.index
 
     fun bind(view: View, palette: RexMeeColors, role: GroupRole,
              top: Float, bottom: Float, selected: Boolean) {
+        SurfaceInk.releaseOrdinary(view)
         val old = bindings[view]
         val row = Row(palette, role, top, bottom, selected)
         bindings[view] = row
@@ -74,7 +73,7 @@ internal object GroupedRowColors {
         })
         if (view.isAttachedToWindow) register(view.rootView)
     }
-    private fun register(root: View) {
+    fun register(root: View) {
         if (roots.put(root, Unit) != null) return
         val weak = WeakReference(root)
         root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
@@ -166,14 +165,11 @@ internal object GroupedRowColors {
             else -> palette.groupFill(index)
         }
         val ink = palette.groupInk(fill)
-        val shape = GradientDrawable().apply {
-            setColor(fill)
+        val shape = DiffuseDrawable(Diffusion.single(fill,index), fill, true).apply {
             cornerRadii = floatArrayOf(row.top,row.top,row.top,row.top,row.bottom,row.bottom,row.bottom,row.bottom)
         }
         view.backgroundTintList = null
-        // Press blends toward the endpoint opposite the ink; contrast cannot decrease.
-        val ripple = if (ink == -1) 0x24000000 else 0x24ffffff
-        view.background = RippleDrawable(ColorStateList.valueOf(ripple), shape, null)
+        view.background = shape
         view.paintGroupForeground(ink, ink)
         objectIcon(view)?.let { icon ->
             if (icon.identityIndex < 0 || !ObjectIconPool.compatibleWithCard(index, icon.identityIndex))
