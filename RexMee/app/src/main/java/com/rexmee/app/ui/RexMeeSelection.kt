@@ -10,18 +10,30 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
 
-/** Common native choice appearance. The leading content is LTR even though
- * the platform compound button is laid out on the trailing edge. */
+/** Keep the native stateful control drawable at the physical trailing edge
+ * without forcing RTL (which is ignored when the application disables RTL). */
 internal fun <T : CompoundButton> T.trailingChoice(colors: RexMeeColors): T = apply {
-    layoutDirection = View.LAYOUT_DIRECTION_RTL
+    val indicator = requireNotNull(buttonDrawable).mutate()
+    setButtonDrawable(null as android.graphics.drawable.Drawable?)
+    setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null)
+    compoundDrawablePadding = context.rexDp(8f).toInt()
     textDirection = View.TEXT_DIRECTION_FIRST_STRONG
     gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
     background = null
     backgroundTintList = null
-    buttonTintList = ColorStateList.valueOf(colors.text)
+    compoundDrawableTintList = ColorStateList.valueOf(colors.text)
     minimumHeight = context.rexDp(48f).toInt()
     setPadding(context.rexDp(12f).toInt(), context.rexDp(6f).toInt(),
         context.rexDp(12f).toInt(), context.rexDp(6f).toInt())
+}
+
+/** Tint the original native indicator regardless of whether it is a standalone
+ * button drawable or has been moved to the right of the row's label. */
+internal fun CompoundButton.tintChoice(ink: Int) {
+    val color = ColorStateList.valueOf(ink)
+    if (buttonDrawable == null && compoundDrawables[2] != null) {
+        if (compoundDrawableTintList?.defaultColor != ink) compoundDrawableTintList = color
+    } else if (buttonTintList?.defaultColor != ink) buttonTintList = color
 }
 
 internal fun radioChoice(context: Context, colors: RexMeeColors, label: String,

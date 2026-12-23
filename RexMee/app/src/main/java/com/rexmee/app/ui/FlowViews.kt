@@ -26,7 +26,7 @@ internal fun View.paintGroupForeground(ink: Int, disabledInk: Int, root: Boolean
             setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
                 intArrayOf(disabledInk, ink)))
             if (this is android.widget.CompoundButton) {
-                buttonTintList = ColorStateList.valueOf(if (isEnabled) ink else disabledInk)
+                tintChoice(if (isEnabled) ink else disabledInk)
             }
             if (this is android.widget.EditText) setHintTextColor(ink)
             else {

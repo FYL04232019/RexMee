@@ -60,11 +60,16 @@ class GlobalComponentsTest {
             root.measure(exact, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             root.layout(0,0,320,root.measuredHeight)
             SurfaceInk.reconcile(root, colors)
-            assertEquals(View.LAYOUT_DIRECTION_RTL, checked.layoutDirection)
             assertTrue(checked.isChecked && !unchecked.isChecked)
             assertTrue(checkbox.isChecked)
-            assertTrue(checked.compoundPaddingRight >= checked.paddingRight + checked.buttonDrawable!!.intrinsicWidth)
-            assertTrue(checkbox.compoundPaddingRight >= checkbox.paddingRight + checkbox.buttonDrawable!!.intrinsicWidth)
+            for (choice in listOf(checked, unchecked, checkbox)) {
+                assertNull(choice.buttonDrawable)
+                assertNull(choice.compoundDrawables[0])
+                val indicator = requireNotNull(choice.compoundDrawables[2])
+                assertTrue(indicator.isStateful)
+                assertTrue(choice.compoundPaddingRight >= choice.paddingRight + indicator.intrinsicWidth)
+                assertEquals(choice.isChecked, indicator.state.contains(android.R.attr.state_checked))
+            }
             val list = root.getChildAt(0) as LinearLayout
             assertEquals(2, unchecked.top - checked.bottom)
             assertEquals(12, input.top - list.bottom)

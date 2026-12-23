@@ -390,9 +390,14 @@ class LibraryPublicationUiTest {
             it.contentDescription?.toString()?.startsWith("展开搜索站点列表") == true
         }.performClick()
         val rows = search.view.tree().filterIsInstance<TextView>().filter {
-            it.text.toString() in listOf("✓  当前来源", names[1], names[2], "其他来源…")
+            it.text.toString() in listOf(names[0], names[1], names[2], "其他来源…")
         }
         assertEquals(4, rows.size)
+        val nativeChoices = rows.filterIsInstance<android.widget.RadioButton>()
+        assertEquals(3, nativeChoices.size)
+        assertTrue(nativeChoices.first().isChecked)
+        assertEquals(1, nativeChoices.count { it.isChecked })
+        assertTrue(nativeChoices.all { it.buttonDrawable == null && it.compoundDrawables[2] != null })
         GroupedRowColors.reconcile(search.view)
         assertGroupColorSequence(rows, palette)
         for ((i, row) in rows.withIndex()) {
@@ -1004,7 +1009,7 @@ class LibraryPublicationUiTest {
         val protocolOptions = (0 until connectionGroup.childCount).map { connectionGroup.getChildAt(it) }.filterIsInstance<android.widget.RadioButton>()
         assertEquals(2, protocolOptions.size)
         assertEquals(1, protocolOptions.count { it.isChecked })
-        assertTrue(protocolOptions.all { it.layoutDirection == View.LAYOUT_DIRECTION_RTL })
+        assertTrue(protocolOptions.all { it.buttonDrawable == null && it.compoundDrawables[0] == null && it.compoundDrawables[2] != null })
         page.back()
         control("Alpha，alpha.invalid").performClick()
         assertFalse(has("ephemeral"))
@@ -1289,7 +1294,7 @@ class LibraryPublicationUiTest {
         }, RexMeeColors.forDark(false))
         fun row(name: String) = panel.view.tree().find { it.contentDescription == "文件夹 $name" }
         fun path(value: String) = await { !panel.isRunning() &&
-            panel.view.tree().filterIsInstance<TextView>().any { it.text.toString() == value } }
+            panel.view.tree().filterIsInstance<RexMeePathBar>().any { it.contentDescription?.toString() == value } }
         for ((area, label) in listOf("Library" to "资源库", "Media" to "媒体库")) {
             panel.view.tree().first { it.contentDescription == area + "，进入资源库" }.performClick()
             await { !panel.isRunning() && row("同名") != null }
