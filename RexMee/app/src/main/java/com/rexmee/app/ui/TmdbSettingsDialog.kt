@@ -53,7 +53,7 @@ internal class TmdbSettingsDialog(
             action("测试连接") { testConnection() }
             action("清除令牌") { confirmClear() }
         }
-        ui.addSection(body, ui.caption(
+        HubWidgets(activity, colors).addSection(body, ui.caption(
             "This product uses the TMDB API but is not endorsed or certified by TMDB."
         ))
         dialog.show()
