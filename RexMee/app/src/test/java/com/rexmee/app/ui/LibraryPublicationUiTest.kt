@@ -130,16 +130,13 @@ class LibraryPublicationUiTest {
             assertEquals(palette.flowInk(),label.currentTextColor)
             assertTrue(SurfaceInk.limits(fill.field).contrast(label.currentTextColor)>=4.5)
             assertEquals(255,android.graphics.Color.alpha(fill.color!!.defaultColor))
-            if (tone == null) {
-                assertTrue(dialog() is AlertDialog)
-            } else {
-                assertFalse(dialog() is AlertDialog)
-                assertFalse(contents().any { it is android.widget.Button })
-            }
+            assertTrue(dialog() is AlertDialog)
+            assertTrue(contents().filterIsInstance<TextView>().any { it.text.toString() == "检查更新" })
+            assertFalse(contents().any { it is android.widget.Button && it.visibility == View.VISIBLE })
             dialog().dismiss()
         }
         checkResult(3, 0, "可更新 3 项", FlowTone.ACTIVE)
-        checkResult(0, 0, "已是最新", FlowTone.DONE)
+        checkResult(0, 0, "已是最新版", FlowTone.DONE)
         checkResult(0, 1, "身份待核对 1 项", null)
         checkResult(2, 1, "可更新 2 项 · 身份待核对 1 项", null)
     }

@@ -127,7 +127,7 @@ internal object RexMeeDialogs {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(activity, 52)
+                minimumHeight = dp(activity, 48)
                 setPadding(dp(activity, 14), dp(activity, 7),
                     dp(activity, 14), dp(activity, 7))
                 isClickable = true
@@ -186,7 +186,7 @@ internal object RexMeeDialogs {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(activity, 66)
+                minimumHeight = dp(activity, 48)
                 setPadding(dp(activity, 12), dp(activity, 8),
                     dp(activity, 12), dp(activity, 8))
                 isClickable = true
@@ -271,6 +271,20 @@ internal object RexMeeDialogs {
             minimumHeight = dp(activity, 48)
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(activity, 6) })
         showBottomSheet(activity, dialog, sheet, colors)
+    }
+
+    /** Same title and result-card hierarchy for App and plugin update checks. */
+    fun updateStatus(activity: Activity, message: String, tone: FlowTone): android.app.AlertDialog {
+        val colors = palette(activity)
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 8))
+            addView(HubWidgets(activity, colors).subheading(message).apply {
+                flowBlock(tone, colors)
+                gravity = Gravity.CENTER_VERTICAL
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        return RexMeeAlertBuilder(activity).setTitle("检查更新").setView(body).create()
     }
 
     fun showModelPicker(activity: Activity, dialog: Dialog, heading: View, rows: View) {

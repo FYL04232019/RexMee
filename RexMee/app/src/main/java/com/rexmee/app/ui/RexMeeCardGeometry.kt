@@ -19,17 +19,34 @@ internal object CardGeometry {
 
     fun apply(view: View) {
         val inset = px(view.context, INSET_DP)
-        val vertical = when {
-            view is CompoundButton && view.compoundDrawables[2] != null ->
-                view.choiceVerticalInset(inset)
-            view is LinearLayout && view.orientation == LinearLayout.HORIZONTAL &&
-                view.childCount == 2 && view.getChildAt(0) is TextView &&
-                view.getChildAt(1) is CompoundButton ->
-                (inset - (view.getChildAt(1) as CompoundButton).selectionSlotHeight() / 4).coerceAtLeast(0)
-            else -> inset
-        }
-        view.setPadding(inset, vertical, inset, vertical)
+        // The clickable row owns the minimum height. Embedded selection controls
+        // retain their own visual/interactive slot; add visual insets around
+        // the content, not another 24dp around an already padded touch target.
+        val horizontal = (view as? LinearLayout)?.takeIf { it.orientation == LinearLayout.HORIZONTAL }
+        val embedded = horizontal?.let { row ->
+            (0 until row.childCount).map(row::getChildAt)
+                .filter { it.visibility != View.GONE && it.embeddedChoice() != null }
+        }.orEmpty()
+        val hasChoice = embedded.isNotEmpty()
+        view.setPadding(inset, if (hasChoice) 0 else inset, inset, if (hasChoice) 0 else inset)
         if (view is LinearLayout) layoutChildren(view)
+        if (hasChoice && horizontal != null) {
+            horizontal.isBaselineAligned = false
+            horizontal.gravity = android.view.Gravity.CENTER_VERTICAL or
+                (horizontal.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
+            for (index in 0 until horizontal.childCount) {
+                val child = horizontal.getChildAt(index)
+                val lp = child.layoutParams as? LinearLayout.LayoutParams ?: continue
+                val choice = child.embeddedChoice()
+                val vertical = if (choice == null) inset else
+                    choice.choiceVerticalInset(inset, lp.height.takeIf { it > 0 } ?: choice.selectionSlotHeight())
+                if (lp.topMargin != vertical || lp.bottomMargin != vertical) {
+                    lp.topMargin = vertical
+                    lp.bottomMargin = vertical
+                    child.layoutParams = lp
+                }
+            }
+        }
     }
 
     /** Normalize visual gaps on direct painted-card contents. Bare nested text

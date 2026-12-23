@@ -53,7 +53,10 @@ assert 'semanticStatus = true' in status_card
 assert 'roundedFill(' not in status_card
 assert 'GroupedRowColors.release(this)' in status_card
 assert 'SurfaceInk.releaseOrdinary(this)' in status_card
-assert 'subheading("已是最新版").apply {\n                flowBlock(FlowTone.DONE, palette)' in all_ui['AppUpdates.kt']
+assert 'RexMeeDialogs.updateStatus(host, "已是最新版", FlowTone.DONE)' in all_ui['AppUpdates.kt']
+assert 'RexMeeDialogs.updateStatus(this, "已是最新版", FlowTone.DONE)' in all_ui['MainActivity.kt']
+assert 'subheading(message).apply {\n                flowBlock(tone, colors)' in dialogs
+assert 'setTitle("检查更新").setView(body)' in dialogs
 
 # Audit actual routes rather than accepting a file merely containing groupRow.
 def region(file, start, end):

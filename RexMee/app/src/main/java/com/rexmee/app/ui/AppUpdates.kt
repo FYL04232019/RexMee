@@ -127,18 +127,7 @@ internal class AppUpdates(
     }
 
     private fun showUpToDate() {
-        val palette = RexMeeDialogs.palette(host)
-        fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
-        val body = LinearLayout(host).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(px(16), px(8), px(16), px(8))
-            addView(HubWidgets(host, palette).subheading("已是最新版").apply {
-                flowBlock(FlowTone.DONE, palette)
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = px(48)
-            }, LinearLayout.LayoutParams(-1, -2))
-        }
-        display(RexMeeAlertBuilder(host).setTitle("检查更新").setView(body).create())
+        display(RexMeeDialogs.updateStatus(host, "已是最新版", FlowTone.DONE))
     }
 
     private fun offer(release: OfficialRelease, currentVersion: String) {
