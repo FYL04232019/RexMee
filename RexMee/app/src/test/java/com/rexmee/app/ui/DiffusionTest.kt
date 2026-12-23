@@ -37,6 +37,7 @@ class DiffusionTest {
             for (base in fields) for (mode in 0..3) {
                 val f = base.state(mode)
                 val limits = SurfaceInk.limits(f)
+                if (f.strengthControlled && mode != 2) assertTrue("strength ${f.strength()} mode=$mode $f", f.strength().meets())
                 val ratio = limits.contrast(f.ink)
                 assertTrue("text $ratio $f",ratio >= 4.5)
                 text = minOf(text,ratio)
@@ -55,12 +56,65 @@ class DiffusionTest {
                 val icon = ObjectCardIcon(RuntimeEnvironment.getApplication(),com.rexmee.app.R.drawable.ms_folder,colors)
                 icon.applyIdentity(i)
                 val f = (icon.background as DiffuseDrawable).field
+                assertTrue("object strength $i ${f.strength()}",f.strength().meets())
                 val ratio = SurfaceInk.limits(f).contrast(icon.pairing.symbol)
                 assertTrue("object $ratio $i",ratio>=3)
                 symbol = minOf(symbol,ratio)
             }
             println("DiscoveryLayout Diffusion dark=$dark fields=${fields.size} states=4 cells=${(Diffusion.N-1)*(Diffusion.N-1)} text=$text symbol=$symbol")
         }
+    }
+
+    @Test fun actualCategoryAndFooterButtonsShareVisibleSingleHueStrength() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        fun checkRendered(field: Diffusion.Field, width: Int, height: Int, radius: Float) {
+            assertTrue(field.strengthControlled)
+            assertTrue("field ${field.strength()}", field.strength().meets())
+            val drawable = DiffuseDrawable(field).apply {
+                cornerRadius = radius
+                setBounds(0,0,width,height)
+            }
+            val raster = Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
+            drawable.draw(Canvas(raster))
+            val samples = listOf(.25,.50,.75).flatMap { y -> listOf(.25,.50,.75).map { x ->
+                raster.getPixel((width*x).toInt(),(height*y).toInt())
+            } }
+            assertTrue(samples.all { Color.alpha(it)==255 })
+            val actual = Diffusion.measureStrength(samples)
+            // Allow half a Lab unit for filtered 8-bit destination sampling.
+            assertTrue("raster $actual $width x $height", actual.meets(-.5))
+            assertTrue(samples.all { GroupColorPool.contrast(it,field.ink) >= 4.5 })
+        }
+        for (dark in listOf(false,true)) {
+            val colors = RexMeeColors.forDark(dark)
+            val primary = TextView(host).apply { text = "保存布局"; semanticAction(colors,true,999f) }
+            val cancel = TextView(host).apply { text = "取消"; semanticAction(colors,false,999f) }
+            val danger = TextView(host).apply { text = "删除"; semanticAction(colors,true,999f) }
+            val footer = flowActions(colors,primary,cancel)
+            assertEquals(2,footer.childCount)
+            listOf(primary,cancel,danger).forEach { button ->
+                val field = (button.background as DiffuseDrawable).field
+                checkRendered(field,if (button==cancel) 68 else 96,48,24f)
+                assertTrue(SurfaceInk.limits(field).contrast(button.currentTextColor)>=4.5)
+            }
+            for (category in DiscoveryCategory.entries) {
+                val field = DiscoveryPalette.categoryBadge(category)
+                assertEquals(Color.WHITE,field.ink)
+                assertEquals(Diffusion.single(DiscoveryPalette.categoryBase(category),200+category.ordinal,Color.WHITE),field)
+                checkRendered(field,74,32,7f)
+            }
+            for (i in 0 until ObjectIconPool.size) {
+                val field = Diffusion.single(ObjectIconPool.pair(i,dark).circle,i)
+                checkRendered(field,48,48,24f)
+            }
+        }
+        // Fixed orange-gold is a distinct approved chromatic gradient.
+        val rating = DiscoveryPalette.ratingBadge()
+        assertEquals(Diffusion.fixedBadge(listOf(0xFFDF9508.toInt(),0xFFB74810.toInt(),0xFFD67E0D.toInt(),
+            0xFFBB5810.toInt(),0xFFCC6D0A.toInt()),210),rating)
+        assertFalse(rating.strengthControlled)
+        assertTrue(rating.strength().distance >= Diffusion.MIN_COLOR_SPREAD)
+        assertTrue(SurfaceInk.limits(rating).contrast(Color.WHITE)>=4.5)
     }
 
     @Test fun relatedPageMeshesStayApartAtEveryPoint() {
