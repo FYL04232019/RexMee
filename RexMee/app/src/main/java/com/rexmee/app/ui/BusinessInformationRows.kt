@@ -17,9 +17,6 @@ internal data class BusinessAssetRow(val label: String, val name: String,
 internal fun HubWidgets.auditSummary(value: String, tone: FlowTone = FlowTone.PREVIEW): TextView =
     caption(value).apply {
         tag = "business_audit_summary"
-        val h = context.rexDp(12f).toInt()
-        val v = context.rexDp(8f).toInt()
-        setPadding(h,v,h,v)
         flowBlock(tone,rowPalette())
     }
 
@@ -27,31 +24,28 @@ internal fun HubWidgets.businessActionRow(title: String, value: String?,
     action: String, role: GroupRole, heading: Boolean = false, inlineValue: Boolean = false): LinearLayout {
     val label = groupText(title, role, if (heading) 16f else 14f, true)
     val ctx = label.context
-    return LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        val h = ctx.rexDp(12f).toInt()
-        val v = ctx.rexDp(8f).toInt()
-        setPadding(h,v,h,v)
-        val left: View = if (value.isNullOrBlank()) label else if (inlineValue)
-            LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(label,LinearLayout.LayoutParams(0,-2,1f).apply { rightMargin = ctx.rexDp(8f).toInt() })
-                addView(groupText(value,role).apply { tag = "business_asset_value"; setTextIsSelectable(true) },
-                    LinearLayout.LayoutParams(0,-2,2.6f))
-            } else column().apply {
-                addView(label)
-                addView(groupText(value, role).apply { setTextIsSelectable(true) })
-            }
-        addView(left, LinearLayout.LayoutParams(0,-2,1f))
-        if (action.isNotBlank()) addView(groupText(action, role, 13f).apply {
+    val actionText = action.takeIf { it.isNotBlank() }?.let {
+        groupText(it, role, 13f).apply {
             gravity = Gravity.END
             tag = "business_action"
             maxWidth = (ctx.resources.displayMetrics.widthPixels * .45f).toInt()
-        }, LinearLayout.LayoutParams(-2,-2).apply {
-            leftMargin = ctx.rexDp(8f).toInt()
-        })
+        }
+    }
+    val row = if (inlineValue && !value.isNullOrBlank()) InformationColumns(ctx,label,
+        groupText(value,role).apply { tag = "business_asset_value"; setTextIsSelectable(true) },
+        actionText)
+    else LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        val left: View = if (value.isNullOrBlank()) label else column().apply {
+            addView(label)
+            addView(groupText(value, role).apply { setTextIsSelectable(true) })
+        }
+        addView(left, LinearLayout.LayoutParams(0,-2,1f))
+        actionText?.let { addView(it, LinearLayout.LayoutParams(-2,-2)) }
+    }
+    return row.apply {
+        applyCardGeometry()
         colorKey("business:$title:$value")
         if (heading) tag = "business_heading"
     }
@@ -147,3 +141,10 @@ internal fun businessAssetLabel(name: String): String = when (name.substringBefo
     "movie", "tvshow" -> if (name.endsWith(".nfo",true) || name == "movie") "NFO" else name
     else -> if (name.endsWith(".nfo",true)) "NFO" else "配套文件"
 }
+
+/** Only the already-confirmed ordinary match explanation is redundant.
+ * Preserve the input reason for uncertain/disabled or other candidate states. */
+internal fun companionReviewLabel(candidate: com.rexmee.app.core.MediaSidecarCandidate): String =
+    businessAssetDisplayLabel(candidate.kind.label) + " · " + candidate.source.name +
+        if (candidate.suggested && candidate.selectable && candidate.reason == "与正片或专属作品目录相符")
+            "" else candidate.reason.takeIf { it.isNotBlank() }?.let { "\n$it" }.orEmpty()

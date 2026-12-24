@@ -71,7 +71,8 @@ for phrase in (
     'ui.showUnverifiedInformation(label,enriched.single { it.source.fid == id }',
     'val information = ui.column().apply { colorScope("review:$sourceId") }',
     'ui.addSection(body, information)',
-    'flowHeading(activity, if (publishing) "上架预览" else "整理与刮削审核", tone)',
+    'val title = flowHeading(activity,reviewHeading)',
+    'reviewHeading.updateSummary(',
     ".setCustomTitle(title)",
     "dialog.getButton(AlertDialog.BUTTON_POSITIVE)",
     "styleFlowButtons(dialog, colors)",
@@ -92,7 +93,8 @@ for obsolete in ("完整上架路径", "原文件名与原路径", "查看执行
 assert 'picker.showChoices()' in final_review
 shared = (ui / "HubWidgets.kt").read_text()
 assert 'value.maxLines = Int.MAX_VALUE' in shared
-assert 'LinearLayout.LayoutParams(0, -2, 3f)' in shared
+assert 'InformationColumns(context,labelView,value)' in shared
+assert 'InformationColumns(ctx,label,' in components
 assert 'groupRow(row, i, rows.size, current = row.isSelected, role = role)' in shared
 session = (core/"extensions/WorkSession.kt").read_text()
 assert "naming.metadataId == item.tmdbId" in session
@@ -114,7 +116,8 @@ flow = (ui / "FlowViews.kt").read_text()
 assert 'semanticAction(palette,primary,999f)' in flow
 assert 'val pad = px(16)' in flow and 'minWidth = px(48)' in flow
 assert 'minHeight = px(48)' in flow
-assert 'textSize = 19f' in flow and 'flowBlock(tone, palette)' in flow
+assert 'textSize = 21f' in flow and 'flowBlock(tone, palette)' in flow
+assert 'class FlowStatusCard' in flow and 'fun updateSummary' in flow
 assert "python3 tests/check-m6-49-tmdb-review.py" in workflow
 print("PASS M6-49: reviewable scored TMDB candidates, no search short-circuit, in-dialog search, guarded confirm")
 

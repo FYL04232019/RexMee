@@ -58,6 +58,20 @@ assert 'RexMeeDialogs.updateStatus(this, "已是最新版", FlowTone.DONE)' in a
 assert 'subheading(message).apply {\n                flowBlock(tone, colors)' in dialogs
 assert 'setTitle("检查更新").setView(body)' in dialogs
 
+# Same-state summary has one painted surface. Distinct warnings are kept.
+assert 'class FlowStatusCard(' in flow
+assert 'flowBlock(tone, palette)' in flow.split('class FlowStatusCard(', 1)[1]
+assert 'fun updateSummary(' in flow and 'applyCardGeometry()' in flow
+assert 'FlowStatusCard(activity,colors,title,tone,count)' in all_ui['OrganizeResultSheet.kt']
+assert 'FlowStatusCard(activity,colors,title,FlowTone.ACTIVE,' in all_ui['OrganizeWorkbenchPanel.kt']
+assert 'flowHeading(activity,"作品目录审核",FlowTone.PREVIEW,' in all_ui['OrganizeWorkbenchPanel.kt']
+assert 'reviewHeading.updateSummary(' in all_ui['OrganizeWorkbenchPanel.kt']
+assert 'flowHeading(activity,"预览审核",FlowTone.PREVIEW,summary)' in all_ui['LibraryMovieMatchPanel.kt']
+assert 'InformationColumns(context,labelView,value)' in widgets
+assert 'InformationColumns(ctx,label,' in all_ui['BusinessInformationRows.kt']
+assert 'val labelWidth = (inner * .30f).toInt()' in all_ui['InformationColumns.kt']
+assert 'companionReviewLabel(candidate)' in all_ui['OrganizeWorkbenchPanel.kt']
+
 # Audit actual routes rather than accepting a file merely containing groupRow.
 def region(file, start, end):
     return all_ui[file].split(start,1)[1].split(end,1)[0]

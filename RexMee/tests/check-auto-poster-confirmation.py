@@ -27,7 +27,7 @@ assert 'confirmMovie(' not in manual
 for token in [
     'candidatePosterRows.addRow(body, movie, item.year,',
     'showAutoPosterConfirmation(preview, selectedTargets != null, token,',
-    'setTitle("预览审核")',
+    'flowHeading(activity,"预览审核",FlowTone.PREVIEW,summary)',
     'sourcePath = if (publishing) item.source.name else null', 'posterToken = token',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")',
     'showScrapeReview(preview.copy(items = approvedItems), token,',

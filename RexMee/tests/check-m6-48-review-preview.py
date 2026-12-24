@@ -27,7 +27,7 @@ for token in (
 
 artwork = (ui / "RexMeeArtwork.kt").read_text()
 assert "RADIUS_DP = 8f" in artwork and "clip.addRoundRect(bounds, radius, radius" in artwork
-assert 'setTitle("预览审核")' in organize
+assert 'flowHeading(activity,"预览审核",FlowTone.PREVIEW,summary)' in organize
 assert 'setTitle("确认整理")' not in organize
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")' in organize
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")' not in organize
@@ -36,7 +36,10 @@ assert 'showScrapeReview(preview.copy(items = approvedItems), token,' in organiz
 assert 'startAutoMovies(preview.copy(items = items), approved)' in organize
 assert 'candidatePosterRows.addRow(body, movie, item.year,' in organize
 assert 'sourcePath = if (publishing) item.source.name else null' in organize
-assert 'ui.collapsible("原路径", ui.caption(owner.path)' in organize
+assert 'ui.collapsible("原路径", ui.caption(owner.path)' not in organize
+assert 'val identity = if ((sourceNames[owner.name] ?: 0) > 1) owner.path else owner.name' in organize
+assert 'text = companionReviewLabel(candidate)' in organize
+assert '核对片名与配套文件，下一步' not in organize
 assert 'onNamingSelected = { choice ->' in organize
 assert 'requestMethod = "POST"' not in poster + organize
 

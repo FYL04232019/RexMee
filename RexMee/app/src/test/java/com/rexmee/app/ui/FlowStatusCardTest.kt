@@ -99,7 +99,42 @@ class FlowStatusCardTest {
         for (tone in FlowTone.entries) {
             val heading = flowHeading(host,"状态标题",tone).getChildAt(0)
             assertState(heading,tone,palette)
-            assertEquals(Color.WHITE,(heading as TextView).currentTextColor)
+            assertEquals(Color.WHITE,(heading.findViewWithTag<TextView>("flow_status_title")).currentTextColor)
+            assertEquals(View.GONE,heading.findViewWithTag<TextView>("flow_status_summary").visibility)
         }
     }
+    @Test fun sharedReviewTitleAndSummaryRemainOneSurfaceAcrossDynamicUpdates() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val palette = RexMeeDialogs.palette(host)
+        val card = FlowStatusCard(host,palette,"预览审核",FlowTone.PREVIEW,"待审核 1 项 · 跳过 0 项")
+        val title = card.findViewWithTag<TextView>("flow_status_title")
+        val summary = card.findViewWithTag<TextView>("flow_status_summary")
+        assertSame(card,title.parent)
+        assertSame(card,summary.parent)
+        assertNull(title.background)
+        assertNull(summary.background)
+        assertState(card,FlowTone.PREVIEW,palette)
+        assertEquals(Color.WHITE,summary.currentTextColor)
+        fun measure() {
+            card.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+            card.layout(0,0,card.measuredWidth,card.measuredHeight)
+        }
+        measure()
+        assertEquals(4,summary.top-title.bottom)
+        assertEquals(12,title.top)
+        assertEquals(12,card.height-summary.bottom)
+        val both = card.height
+        card.updateSummary(null)
+        measure()
+        assertEquals(View.GONE,summary.visibility)
+        assertTrue(card.height < both)
+        card.updateSummary("将执行 3 项 · 已跳过 1 项")
+        measure()
+        assertEquals(View.VISIBLE,summary.visibility)
+        assertEquals("将执行 3 项 · 已跳过 1 项",summary.text.toString())
+        assertEquals(4,summary.top-title.bottom)
+        assertEquals(Color.WHITE,summary.currentTextColor)
+    }
+
 }
