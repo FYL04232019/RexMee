@@ -59,7 +59,7 @@ class HostCapabilityAcceptanceU3dTest {
         val actual = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, name)
         return gate.completeTyped(typed, HostCapabilityOutput.FilenameResult(
             actual.pluginId, actual.pluginVersion, actual.capability, actual.originalName,
-            actual.tags.size, actual.suggestedName
+            actual.tags.size
         )) as HostCapabilityOutput.FilenameResult
     }
 
@@ -74,7 +74,7 @@ class HostCapabilityAcceptanceU3dTest {
             val gate = HostCapabilityDispatcher(
                 registry = { mediaRegistry(store) },
                 verifiedEvidence = { entry -> store.find(entry.legacyId)?.packageHash })
-            val adapter = OrganizeFilenameSuggestions(store, gate)
+            val adapter = MediaFilenameCapabilities(store, gate)
             val promotion = " 『韩×影特效字幕公众号： Movie、徒』 "
             val turtle = "[x265 高码]红海龟.La tortue rouge.2016.BluRay.1080P.H265.10bit.无台词"
             fun plan() = adapter.plan(turtle + promotion + ".mp4", "红海龟", 2016, 337703, catalog)
@@ -124,7 +124,7 @@ class HostCapabilityAcceptanceU3dTest {
         }
     }
 
-    @Test fun organizeSuggestionRequiresEnabledOfficialSignerAndReturnsFilenameAdvice() {
+    @Test fun organizeParseRequiresEnabledOfficialSignerAndReturnsOnlyRecognition() {
         val folder = Files.createTempDirectory("rexmee-organize-suggestions-").toFile()
         try {
             val store = ExtensionPackageStore(folder)
@@ -136,32 +136,86 @@ class HostCapabilityAcceptanceU3dTest {
             val gate = HostCapabilityDispatcher(
                 registry = { mediaRegistry(store) },
                 verifiedEvidence = { entry -> store.find(entry.legacyId)?.packageHash })
-            val suggestions = OrganizeFilenameSuggestions(store, gate)
+            val suggestions = MediaFilenameCapabilities(store, gate)
             val filename = "Avatar.2009.2160p.WEB-DL.H265.mkv"
-            rejects(HostDispatchError.NOT_ENABLED) { suggestions.suggest(filename, trusted) }
+            rejects(HostDispatchError.NOT_ENABLED) { suggestions.parse(filename, trusted) }
 
             store.setEnabled(installed.manifest.id, true)
             val wrongSigner = catalog.toString(Charsets.UTF_8)
                 .replace(requireNotNull(trusted.find(PluginFamily.EXTENSION,
                     installed.manifest.id)?.publisherFingerprint), "f".repeat(64))
             assertThrows(IllegalArgumentException::class.java) {
-                suggestions.suggest(filename, TrustedPluginCatalog.parse(wrongSigner.toByteArray()))
+                suggestions.parse(filename, TrustedPluginCatalog.parse(wrongSigner.toByteArray()))
             }
-            val result = suggestions.suggest(filename, trusted)
+            val result = suggestions.parse(filename, trusted)
             assertEquals(installed.manifest.id, result.pluginId)
             assertEquals("1.1.0", result.pluginVersion)
             assertEquals("Avatar", result.title)
             assertEquals(2009, requireNotNull(result.year))
             assertEquals("2160p", result.fields()["resolution"])
-            assertEquals("Avatar.2009.2160p.WEB-DL.H.265.mkv", result.suggestedName)
-            val undated = suggestions.suggest("Avatar.mkv", trusted)
+            assertEquals(filename, result.originalName)
+            assertEquals(ExtensionMediaEngine.PARSE, result.capability)
+            val undated = suggestions.parse("Avatar.mkv", trusted)
             assertNull(undated.year)
-            assertEquals("Avatar.mkv", undated.suggestedName)
+            assertEquals("Avatar.mkv", undated.originalName)
             store.setEnabled(installed.manifest.id, false)
-            rejects(HostDispatchError.NOT_ENABLED) { suggestions.suggest(filename, trusted) }
+            rejects(HostDispatchError.NOT_ENABLED) { suggestions.parse(filename, trusted) }
         } finally {
             folder.deleteRecursively()
         }
+    }
+
+    @Test fun legacyAdvisoryDeclarationCannotBeInvokedOrSelected() {
+        val folder = Files.createTempDirectory("rexmee-retired-advice-").toFile()
+        try {
+            val store = ExtensionPackageStore(folder)
+            val installed = store.install(store.preview(ByteArrayInputStream(archive("1.1.0"))), approvePublisher = true)
+            store.setEnabled(installed.manifest.id, true)
+            val gate = HostCapabilityDispatcher({ mediaRegistry(store) },
+                { entry -> store.find(entry.legacyId)?.packageHash })
+            val cap = UnifiedPluginCapability("media.naming.suggest")
+            val key = "extensions:" + installed.manifest.id
+            val request = HostCapabilityRequest(cap, key, setOf(HostPermission.LOCAL_FILENAME_RULES), true)
+            val state = gate.state(key, cap)
+            assertTrue(state.declared)
+            assertFalse(state.supported)
+            assertFalse(state.callable)
+            assertFalse(HostCapabilityContracts.inputValid(cap, HostCapabilityInput.Filename("Avatar.2009.mkv")))
+            assertTrue(runCatching { gate.begin(request) }.isFailure)
+            assertTrue(runCatching { gate.beginTyped(request, HostCapabilityInput.Filename("Avatar.2009.mkv")) }.isFailure)
+            assertTrue(runCatching { store.runMediaCapability(installed.manifest.id, cap.id, "Avatar.2009.mkv") }.isFailure)
+            assertEquals("1.1.0", receipt(store, gate, installed.manifest.id, "Avatar.2009.mkv").pluginVersion)
+        } finally { folder.deleteRecursively() }
+    }
+
+    @Test fun signedAdvisoryRetirementPreservesParsingAndCanonicalPlanAcrossUpgrade() {
+        val folder = Files.createTempDirectory("rexmee-naming-retirement-").toFile()
+        try {
+            val store = ExtensionPackageStore(folder)
+            val previous = java.io.File("../tests/fixtures/plugins/MediaIntelligence/1.6.0/MediaIntelligence.rxp").readBytes()
+            val current = java.io.File("../../plugins/metadata/MediaIntelligence.rxp").readBytes()
+            val old = store.install(store.preview(ByteArrayInputStream(previous)), approvePublisher = true)
+            val id = old.manifest.id
+            store.setEnabled(id, true)
+            val file = "Zootopia.2.2025.2160p.x265.10bit.DDP5.1.English.Cantonese.Taiwanes.CHS.ENG.mp4"
+            val before = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, file)
+            val approved = store.runMovieNaming(id, file, "疯狂动物城2", 2025, 1084242)
+            val update = store.preview(ByteArrayInputStream(current))
+            val now = store.install(update, approvePublisher = false)
+            assertEquals("1.7.0", now.manifest.version)
+            assertEquals(old.publisherFingerprint, now.publisherFingerprint)
+            assertTrue(now.enabled)
+            assertEquals(setOf("media.filename.parse", "media.naming.plan"),
+                now.manifest.capabilities.map { it.id }.toSet())
+            val after = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, file)
+            assertEquals(before.copy(pluginVersion = after.pluginVersion), after)
+            val canonical = store.runMovieNaming(id, file, "疯狂动物城2", 2025, 1084242)
+            assertEquals(approved.folder, canonical.folder)
+            assertEquals(approved.filename, canonical.filename)
+            assertEquals("疯狂动物城2 (2025) {tmdb-1084242} - 2160p.x265.10bit.DDP5.1.mp4",
+                canonical.filename)
+            assertTrue(runCatching { store.runMediaCapability(id, "media.naming.suggest", file) }.isFailure)
+        } finally { folder.deleteRecursively() }
     }
 
     @Test fun signedMediaPackageInstallUpgradeRollbackDisableAndReenableInvalidateOldResults() {
@@ -194,7 +248,7 @@ class HostCapabilityAcceptanceU3dTest {
             rejects(HostDispatchError.STALE) {
                 gate.completeTyped(beforeUpgrade, HostCapabilityOutput.FilenameResult(
                     old.pluginId, old.pluginVersion, old.capability, old.originalName,
-                    old.tags.size, old.suggestedName))
+                    old.tags.size))
             }
             assertEquals("1.1.0", receipt(store, gate, id, input.name).pluginVersion)
 
@@ -205,7 +259,7 @@ class HostCapabilityAcceptanceU3dTest {
             store.setEnabled(id, false)
             rejects(HostDispatchError.STALE) {
                 gate.completeTyped(beforeDisable, HostCapabilityOutput.FilenameResult(
-                    id, "1.0.0", request.capability.id, input.name, 0, null))
+                    id, "1.0.0", request.capability.id, input.name, 0))
             }
             rejects(HostDispatchError.NOT_ENABLED) { gate.beginTyped(request, input) }
 
@@ -215,7 +269,7 @@ class HostCapabilityAcceptanceU3dTest {
             assertFalse(gate.isCurrent(pending.invocation))
             rejects(HostDispatchError.STALE) {
                 gate.completeTyped(pending, HostCapabilityOutput.FilenameResult(
-                    id, "1.0.0", request.capability.id, input.name, 0, null))
+                    id, "1.0.0", request.capability.id, input.name, 0))
             }
             assertEquals("1.1.0", receipt(store, gate, id, input.name).pluginVersion)
             val restarted = ExtensionPackageStore(folder)
@@ -332,7 +386,7 @@ class HostCapabilityAcceptanceU3dTest {
             Triple(PluginFamily.EXTENSION, "metadata.movie.images", HostPermission.METADATA_HOST_READ),
             Triple(PluginFamily.EXTENSION, "metadata.image.download", HostPermission.METADATA_HOST_READ),
             Triple(PluginFamily.EXTENSION, "media.filename.parse", HostPermission.LOCAL_FILENAME_RULES),
-            Triple(PluginFamily.EXTENSION, "media.naming.suggest", HostPermission.LOCAL_FILENAME_RULES),
+            Triple(PluginFamily.EXTENSION, "media.naming.plan", HostPermission.LOCAL_FILENAME_RULES),
             Triple(PluginFamily.EXTENSION, "compute.i32.binary", HostPermission.ISOLATED_WASM))
         assertEquals(16, matrix.size)
         matrix.forEach { (family, id, permission) ->
@@ -349,6 +403,7 @@ class HostCapabilityAcceptanceU3dTest {
                     id.startsWith("metadata.") -> HostCapabilityInput.MetadataRead(id)
                     id == "media.stream.inspect" ->
                         HostCapabilityInput.SelectedMedia("fid_123", "Movie.2026.mkv")
+                    id == "media.naming.plan" -> HostCapabilityInput.MovieNaming("Movie.2026.mkv", "Movie", 2026, 123)
                     id == "compute.i32.binary" -> HostCapabilityInput.I32Binary(5, 7)
                     else -> HostCapabilityInput.Filename("Movie.2026.mkv")
                 }
@@ -361,7 +416,7 @@ class HostCapabilityAcceptanceU3dTest {
                 HostCapabilityPolicy.requiresGesture(permission))
         }
         for (id in listOf("cloud.file.write", "cloud.file.delete", "cookies.export",
-            "network.raw.request", "plugin.dex.execute", "media.stream.inspect")) {
+            "network.raw.request", "plugin.dex.execute", "media.stream.inspect", "media.naming.suggest")) {
             PluginFamily.values().forEach { family ->
                 assertNull(HostCapabilityPolicy.permission(family, UnifiedPluginCapability(id)))
             }
@@ -375,7 +430,7 @@ class HostCapabilityAcceptanceU3dTest {
         val extCaps = listOf("metadata.catalog.discover", "metadata.movie.search",
             "metadata.movie.detail", "metadata.movie.titles",
             "metadata.movie.images", "metadata.image.download",
-            "media.filename.parse", "media.naming.suggest",
+            "media.filename.parse", "media.naming.plan",
             "compute.i32.binary")
         val site = UnifiedPluginEntry(PluginFamily.SITE, "filmy-hub", "Source",
             "1.0.0", true, capabilities = siteCaps.map { UnifiedPluginCapability(it) })
@@ -404,6 +459,7 @@ class HostCapabilityAcceptanceU3dTest {
                     id.startsWith("metadata.") -> HostCapabilityInput.MetadataRead(id)
                     id == "media.stream.inspect" ->
                         HostCapabilityInput.SelectedMedia("fid_123", "Movie.2026.mkv")
+                    id == "media.naming.plan" -> HostCapabilityInput.MovieNaming("Movie.2026.mkv", "Movie", 2026, 123)
                     id == "compute.i32.binary" -> HostCapabilityInput.I32Binary(5, 7)
                     else -> HostCapabilityInput.Filename("Movie.2026.mkv")
                 }

@@ -40,25 +40,26 @@ class ExtensionMediaEngineM6101CTest {
         assertEquals("filename", result.evidence)
         assertTrue(result.tags.any { it.original == "H265" &&
             filename.substring(it.start, it.endExclusive) == "H265" })
-        assertNull(result.suggestedName)
+        assertEquals(ExtensionMediaEngine.PARSE, result.capability)
+        assertEquals(filename, result.originalName)
     }
 
-    @Test fun suggestionCanonicalizesOnlyKnownLabelsUnknownSuffixSurvivesByteForByte() {
+    @Test fun parsingPreservesKnownOriginalLabelsAndUnknownSuffixByteForByte() {
         val raw = "The.Matrix.1999.2160p.WEB-DL.H265.UNSEEN.audioXYZ-NTb.mkv"
-        val result = parse(raw, action = ExtensionMediaEngine.SUGGEST)
+        val result = parse(raw)
         assertEquals(".2160p.WEB-DL.H265.UNSEEN.audioXYZ-NTb", result.originalSuffix)
         assertTrue(result.unknownTokens.any { it.original == "UNSEEN" })
         assertTrue(result.unknownTokens.any { it.original == "audioXYZ" })
-        assertEquals("The.Matrix.1999.2160p.WEB-DL.H.265.UNSEEN.audioXYZ-NTb.mkv",
-            result.suggestedName)
-        assertFalse(result.suggestedName!!.contains("undefined"))
+        assertEquals(raw, result.originalName)
+        assertTrue(result.tags.any { it.original == "H265" && it.canonical == "H.265" })
+        assertThrows(IllegalArgumentException::class.java) { parse(raw, action = "media.naming.suggest") }
     }
 
     @Test fun unknownYearReturnsSafeOriginalFilenameWithoutFakeIdentity() {
         val original = "Unknown.Movie.2160p.WEB-DL.H265.mkv"
-        val result = parse(original, action = ExtensionMediaEngine.SUGGEST)
+        val result = parse(original)
         assertNull(result.year)
-        assertEquals(original, result.suggestedName)
+        assertEquals(original, result.originalName)
         assertTrue(result.fields().isEmpty())
         assertEquals("", result.originalSuffix)
     }
@@ -69,7 +70,7 @@ class ExtensionMediaEngineM6101CTest {
         assertEquals(".WEIRD.XYZ.AV1.AAC2.0", result.originalSuffix)
         assertTrue(result.unknownTokens.any { it.original == "WEIRD" })
         assertTrue(result.unknownTokens.any { it.original == "AV1" })
-        assertEquals(filename, parse(filename, action = ExtensionMediaEngine.SUGGEST).suggestedName)
+        assertEquals(filename, result.originalName)
     }
 
     @Test fun legacyTokensRulesStillExecuteAndNewRulesChangeResult() {
@@ -123,7 +124,7 @@ class ExtensionMediaEngineM6101CTest {
             assertEquals("1.0.0", v1.pluginVersion)
             assertNull(v1.fields()["videoCodec"])
             try {
-                storage.runMediaCapability(id, ExtensionMediaEngine.SUGGEST, "Avatar.2009.mkv")
+                storage.runMediaCapability(id, "media.naming.suggest", "Avatar.2009.mkv")
                 fail("v1 must not invoke undeclared capability")
             } catch (_: IllegalArgumentException) { }
 
@@ -133,8 +134,9 @@ class ExtensionMediaEngineM6101CTest {
                 "Avatar.2009.H265.mkv")
             assertEquals("1.1.0", v11.pluginVersion)
             assertEquals("H.265", v11.fields()["videoCodec"])
-            assertNotNull(storage.runMediaCapability(id, ExtensionMediaEngine.SUGGEST,
-                "Avatar.2009.H265.mkv").suggestedName)
+            assertThrows(IllegalArgumentException::class.java) {
+                storage.runMediaCapability(id, "media.naming.suggest", "Avatar.2009.H265.mkv")
+            }
 
             assertTrue(runCatching { storage.preview(ByteArrayInputStream(fixture("1.0.0"))) }.isFailure)
             assertEquals("1.1.0", storage.find(id)!!.manifest.version)
@@ -165,7 +167,7 @@ class ExtensionMediaEngineM6101CTest {
                 firstResult.originalSuffix)
 
             val update = store.preview(ByteArrayInputStream(load("1.1.0")))
-            assertEquals(setOf(ExtensionMediaEngine.SUGGEST), update.newCapabilities)
+            assertEquals(setOf("media.naming.suggest"), update.newCapabilities)
             val next = store.install(update, approvePublisher = false)
             assertEquals(listOf(next.packageHash + ".rxp"),
                 dir.resolve(next.manifest.id + "/objects").list().orEmpty().filter { it.endsWith(".rxp") })
@@ -178,11 +180,11 @@ class ExtensionMediaEngineM6101CTest {
             assertEquals("NTb", parsed.fields()["releaseGroup"])
             assertTrue(parsed.unknownTokens.any { it.original == "WEIRD" })
 
-            val proposed = store.runMediaCapability(id, ExtensionMediaEngine.SUGGEST, name)
-            assertEquals("Avatar.2009.2160p.WEB-DL.H.265.DDP5.1.Atmos.WEIRD-NTb.mkv",
-                proposed.suggestedName)
-            assertTrue(proposed.suggestedName!!.contains("WEIRD-NTb"))
-            assertEquals(name, proposed.originalName)
+            assertThrows(IllegalArgumentException::class.java) {
+                store.runMediaCapability(id, "media.naming.suggest", name)
+            }
+            assertTrue(parsed.originalSuffix.contains("WEIRD-NTb"))
+            assertEquals(name, parsed.originalName)
 
             assertEquals(next.packageHash, store.find(id)!!.packageHash)
         } finally {

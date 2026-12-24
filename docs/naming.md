@@ -4,7 +4,7 @@
 
 ## 规则来源
 
-[官方签名包](../plugins/metadata/MediaIntelligence.rxp) 内的 `rules/filename.json → movieNaming.orderedFields[].values` 是别名表。每行是一个等价组。1.6.0 的 [发布输入](../RexMee/publisher-inputs/MediaIntelligence/1.6.0/unsigned.zip) 可用于逐行核对。更新词项时在插件维护，禁止界面另建识别表。旧包没有有序表时提示更新，禁止截取原文兜底。
+[官方签名包](../plugins/metadata/MediaIntelligence.rxp) 内的 `rules/filename.json → movieNaming.orderedFields[].values` 是别名表。每行是一个等价组。1.7.0 的 [发布输入](../RexMee/publisher-inputs/MediaIntelligence/1.7.0/unsigned.zip) 可用于逐行核对。更新词项时在插件维护，禁止界面另建识别表。旧包没有有序表时提示更新，禁止截取原文兜底。
 
 [命名解释器](../RexMee/app/src/main/java/com/rexmee/app/core/extensions/MovieNamingRuleEngine.kt) 按边界忽略大小写、优先最长匹配，排除已确认片名和 TMDB 标识。按下表渲染。组内保留首次出现顺序，按完整规范值去重。未命中项和语言、字幕标记、修订版、发布组不输出、不借 NFO 转存。
 

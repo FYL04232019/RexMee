@@ -85,7 +85,7 @@ import com.rexmee.app.core.plugins.HostCapabilityDispatcher
 import com.rexmee.app.core.plugins.HostProviderPreferences
 import com.rexmee.app.core.plugins.HostProviderPreferenceBackend
 import com.rexmee.app.core.plugins.HostProviderSelectionStatus
-import com.rexmee.app.core.plugins.OrganizeFilenameSuggestions
+import com.rexmee.app.core.plugins.MediaFilenameCapabilities
 import com.rexmee.app.core.extensions.OrganizeConflictRules
 import com.rexmee.app.core.plugins.HostDispatchError
 import com.rexmee.app.core.plugins.HostDispatchException
@@ -320,7 +320,7 @@ class MainActivity : Activity() {
             selectedProvider = { capability -> providerPreferences.resolve(capability) }
         )
         com.rexmee.app.core.MetadataCapabilityHost.bind(extensionPackageStore, capabilityDispatcher)
-        val organizerNaming = OrganizeFilenameSuggestions(extensionPackageStore, capabilityDispatcher)
+        val organizerNaming = MediaFilenameCapabilities(extensionPackageStore, capabilityDispatcher)
         val namingCatalog by lazy { readTrustedPluginCatalog() }
         com.rexmee.app.core.MediaScrapeNaming.bind(
             { name, title, year, tmdbId -> organizerNaming.plan(name, title, year, tmdbId, namingCatalog) },
@@ -4308,7 +4308,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        val filenameSuggestions = OrganizeFilenameSuggestions(extensionPackageStore, capabilityDispatcher)
+        val filenameCapabilities = MediaFilenameCapabilities(extensionPackageStore, capabilityDispatcher)
         val catalog by lazy { runCatching { readTrustedPluginCatalog() } }
         workbench = OrganizeWorkbenchPanel(this, palette,
             cleanup = com.rexmee.app.core.plugins.MediaCleanupProvider(
@@ -4316,8 +4316,8 @@ class MainActivity : Activity() {
             mediaOrganizer = com.rexmee.app.core.plugins.MediaOrganizerProvider(
                 extensionPackageStore, capabilityDispatcher, currentDrive.readFolder),
             readFolder = currentDrive.readFolder,
-            onSuggestFilename = { name ->
-                filenameSuggestions.suggest(name, catalog.getOrThrow())
+            onParseFilename = { name ->
+                filenameCapabilities.parse(name, catalog.getOrThrow())
             },
             onCheckConflicts = check@{ targets, inventory ->
                 val ticket = try {

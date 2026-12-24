@@ -188,9 +188,11 @@ internal class LibraryMovieMatchPanel(
                 body.addView(review.view, LinearLayout.LayoutParams(-1, -2))
                 if (token.isNullOrBlank()) body.addView(ui.caption("请先配置 TMDB Token"))
                 else if (candidates.isFailure) body.addView(ui.caption("TMDB 查询失败，请重新搜索"))
-                body.addView(ui.caption(result.fold(
-                    { reviewFilenameDetails(it, file) }, { filenameAnalysisFailure(it) }
-                )).apply { setPadding(0, dp(4), 0, dp(8)) })
+                result.exceptionOrNull()?.let { error ->
+                    body.addView(ui.caption(filenameAnalysisFailure(error)))
+                }
+                if (result.isSuccess && hints == null)
+                    body.addView(ui.caption("Media Intelligence 未识别出片名，请手动搜索"))
                 confirm.isEnabled = true
             }
         }.start()

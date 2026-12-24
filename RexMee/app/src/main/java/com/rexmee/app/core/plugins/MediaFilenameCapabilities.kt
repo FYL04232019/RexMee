@@ -7,15 +7,15 @@ import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
 import com.rexmee.app.storage.OfficialPluginPublisherRecovery
 
-/** Advisory filename-only result from the official Media Intelligence publisher. */
-internal class OrganizeFilenameSuggestions(
+/** Pure filename parsing and authoritative confirmed naming from the verified publisher. */
+internal class MediaFilenameCapabilities(
     private val store: ExtensionPackageStore,
     private val dispatcher: HostCapabilityDispatcher
 ) {
-    fun suggest(filename: String, catalog: TrustedPluginCatalog): FilenameAnalysis {
+    fun parse(filename: String, catalog: TrustedPluginCatalog): FilenameAnalysis {
         val official = requireNotNull(catalog.find(PluginFamily.EXTENSION, PROVIDER_ID))
         val fingerprint = requireNotNull(official.publisherFingerprint)
-        val capability = UnifiedPluginCapability(ExtensionMediaEngine.SUGGEST)
+        val capability = UnifiedPluginCapability(ExtensionMediaEngine.PARSE)
         val ticket = dispatcher.beginTyped(HostCapabilityRequest(
             capability = capability,
             providerKey = "extensions:" + PROVIDER_ID,
@@ -31,7 +31,7 @@ internal class OrganizeFilenameSuggestions(
             val analysis = store.runMediaCapability(PROVIDER_ID, capability.id, filename)
             dispatcher.completeTyped(ticket, HostCapabilityOutput.FilenameResult(
                 analysis.pluginId, analysis.pluginVersion, analysis.capability,
-                analysis.originalName, analysis.tags.size, analysis.suggestedName
+                analysis.originalName, analysis.tags.size
             ))
             return analysis
         } finally {

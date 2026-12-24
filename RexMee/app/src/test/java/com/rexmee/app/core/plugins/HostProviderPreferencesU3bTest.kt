@@ -11,7 +11,7 @@ class HostProviderPreferencesU3bTest {
         override fun remove(key: String) { data.remove(key) }
     }
     private val siteCap = UnifiedPluginCapability("site.search.navigate")
-    private val mediaCap = UnifiedPluginCapability("media.naming.suggest")
+    private val mediaCap = UnifiedPluginCapability("media.filename.parse")
     private fun entry(family: PluginFamily, id: String, version: String = "1.0.0",
                       enabled: Boolean = true, fingerprint: String? = null,
                       capability: UnifiedPluginCapability = siteCap) =
@@ -56,7 +56,7 @@ class HostProviderPreferencesU3bTest {
         current = current.copy(publisherFingerprint = "c".repeat(64))
         assertEquals(HostProviderSelectionStatus.REVIEW_REQUIRED, choices.resolve(mediaCap).status)
         current = current.copy(publisherFingerprint = "a".repeat(64),
-            capabilities = listOf(UnifiedPluginCapability("media.filename.parse")))
+            capabilities = listOf(UnifiedPluginCapability("media.naming.plan")))
         assertEquals(HostProviderSelectionStatus.REVIEW_REQUIRED, choices.resolve(mediaCap).status)
         current = current.copy(capabilities = listOf(mediaCap))
         assertEquals(HostProviderSelectionStatus.READY, choices.resolve(mediaCap).status)

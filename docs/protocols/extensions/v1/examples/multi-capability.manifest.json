@@ -20,9 +20,9 @@
       "entry": "parseFilename"
     },
     {
-      "id": "media.naming.suggest",
+      "id": "media.naming.plan",
       "version": 1,
-      "entry": "suggestName"
+      "entry": "planMovieName"
     }
   ],
   "permissions": {

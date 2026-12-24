@@ -5,7 +5,7 @@ package com.rexmee.app.core
  * Preserve release tags and the original extension rather than silently discarding streams.
  */
 data class MovieOrganizePlan(
-    val suggestedName: String,
+    val targetName: String,
     val suggestedFolder: String,
     val folderExistingFid: String?,
     val namingRequired: Boolean,

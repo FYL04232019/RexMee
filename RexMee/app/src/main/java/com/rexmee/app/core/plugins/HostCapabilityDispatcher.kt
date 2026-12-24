@@ -54,7 +54,6 @@ object HostCapabilityPolicy {
         "metadata.movie.images" to HostPermission.METADATA_HOST_READ,
         "metadata.image.download" to HostPermission.METADATA_HOST_READ,
         "media.filename.parse" to HostPermission.LOCAL_FILENAME_RULES,
-        "media.naming.suggest" to HostPermission.LOCAL_FILENAME_RULES,
         "media.naming.plan" to HostPermission.LOCAL_FILENAME_RULES,
         com.rexmee.app.core.extensions.OrganizeConflictRules.CAPABILITY to HostPermission.LOCAL_ORGANIZE_RULES,
         "media.folder.cleanup" to HostPermission.LOCAL_CLEANUP_RULES,

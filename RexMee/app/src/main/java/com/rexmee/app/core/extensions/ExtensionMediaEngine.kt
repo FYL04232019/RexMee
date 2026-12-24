@@ -9,7 +9,7 @@ import java.util.Locale
  *
  * Rule schema:
  * {"schemaVersion":1,"entries":[{"field":"videoCodec","value":"H.265",
- * "aliases":["H265","x265"]}],"naming":{"separator":".","normalizeKnown":true}}
+ * "aliases":["H265","x265"]}]}
  *
  * The M6-101B demo {"tokens":{"H265":"H.265"}} is also supported.
  */
@@ -29,7 +29,6 @@ data class FilenameAnalysis(
     val originalSuffix: String,
     val tags: List<FilenameTag>,
     val unknownTokens: List<FilenameUnknown>,
-    val suggestedName: String?,
     val evidence: String = "filename",
     val searchTitles: List<String> = listOf(title)
 ) {
@@ -40,7 +39,6 @@ data class FilenameAnalysis(
 
 object ExtensionMediaEngine {
     const val PARSE = "media.filename.parse"
-    const val SUGGEST = "media.naming.suggest"
 
     private val yearPattern = Regex("(?<![0-9])(?:19[0-9]{2}|20[0-9]{2})(?![0-9])")
     private val fieldNames = setOf("resolution", "source", "videoCodec", "audio", "spatialAudio", "hdr",
@@ -49,8 +47,6 @@ object ExtensionMediaEngine {
     private data class Rule(val field: String, val value: String, val aliases: List<String>)
     private data class Config(
         val rules: List<Rule>,
-        val separator: String,
-        val normalizeKnown: Boolean,
         val leadingLabelTokens: Set<String>,
         val separateLeadingHanTitle: Boolean
     )
@@ -106,10 +102,6 @@ object ExtensionMediaEngine {
                 }
             }
         }
-        val naming = json.optJSONObject("naming")
-        val separator = naming?.optString("separator", ".") ?: "."
-        require(separator == "." || separator == " " || separator == "_") { "命名分隔符不支持" }
-        val normalize = naming?.optBoolean("normalizeKnown", false) ?: false
         val search = json.optJSONObject("search")
         val leadingTokens = search?.optJSONArray("leadingLabelTokens")
         require((leadingTokens?.length() ?: 0) <= 48) { "片名前缀词条过多" }
@@ -120,7 +112,7 @@ object ExtensionMediaEngine {
             }
             token.lowercase(Locale.ROOT)
         }.toSet()
-        return Config(rules, separator, normalize, labelTokens,
+        return Config(rules, labelTokens,
             search?.optBoolean("separateLeadingHanTitle", false) ?: false)
     }
 
@@ -169,7 +161,7 @@ object ExtensionMediaEngine {
         pluginVersion: String,
         capability: String
     ): FilenameAnalysis {
-        require(capability == PARSE || capability == SUGGEST) { "不支持的媒体能力" }
+        require(capability == PARSE) { "不支持的媒体能力" }
         require(filename.length in 1..1024 && filename.none {
             it == '/' || it == '\\' || it == '\n' || it == '\r' || it == '\u0000'
         }) { "请输入有效的文件名" }
@@ -259,29 +251,8 @@ object ExtensionMediaEngine {
                     previous.start, token.endExclusive)
             } else combinedUnknown += token
         }
-        var proposal: String? = null
-        if (capability == SUGGEST) {
-            proposal = if (year == null || title.isBlank()) filename else {
-                val cleanTitle = title.replace(Regex("[._ ]+"), cfg.separator)
-                val rebuiltSuffix = if (!cfg.normalizeKnown) suffix else {
-                    val out = StringBuilder()
-                    var previous = suffixStart
-                    for (tag in sorted) {
-                        // Only known, literal fields are canonicalized. Unknown bytes stay in place.
-                        if (tag.start < previous || tag.field == "releaseGroup") continue
-                        out.append(stem.substring(previous, tag.start))
-                        out.append(if (tag.field == "tag") tag.original else tag.canonical)
-                        previous = tag.endExclusive
-                    }
-                    out.append(stem.substring(previous))
-                    out.toString()
-                }
-                cleanTitle + cfg.separator + year.toString() + rebuiltSuffix +
-                    if (extension.isNotEmpty()) "." + extension else ""
-            }
-        }
         return FilenameAnalysis(pluginId, pluginVersion, capability, filename,
-            queries.first(), year, extension, suffix, sorted, combinedUnknown, proposal,
+            queries.first(), year, extension, suffix, sorted, combinedUnknown,
             searchTitles = queries)
     }
 }

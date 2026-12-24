@@ -157,7 +157,7 @@ private fun MediaOrganizerRules.publishReviewed(ctx: Context, review: Publicatio
     fun prepare(operation: String) {
         val step = QuarkMovieOrganizer.prepare(ctx, snapshot, source, review.parent, name)
         check(step.operation == operation && step.plan.suggestedFolder == review.path &&
-            step.plan.suggestedName == name.filename) { "整理计划发生变化" }
+            step.plan.targetName == name.filename) { "整理计划发生变化" }
         guard()
         val result = QuarkMovieOrganizer.execute(ctx, snapshot, source, review.parent,
             true, cookie, agent, step, current)

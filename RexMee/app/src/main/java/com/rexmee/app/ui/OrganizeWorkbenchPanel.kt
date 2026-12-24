@@ -74,7 +74,7 @@ internal class OrganizeWorkbenchPanel(
     private val onSearchContextChanged: (String?) -> Unit = {},
     private val onSelectionChanged: (Boolean, Int, Boolean, String) -> Unit = { _, _, _, _ -> },
     private val readFolder: (String, Int, String?, String?) -> com.rexmee.app.core.QuarkDrivePage,
-    private val onSuggestFilename: (String) -> FilenameAnalysis,
+    private val onParseFilename: (String) -> FilenameAnalysis,
     private val onCheckConflicts: (List<OrganizeConflictTarget>, ScannedArea) ->
         List<OrganizeConflictStatus>?,
     private val mediaOrganizer: com.rexmee.app.core.plugins.MediaOrganizerProvider,
@@ -760,11 +760,11 @@ internal class OrganizeWorkbenchPanel(
         val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
         Thread {
             var reviewedArea: com.rexmee.app.core.ScannedArea? = null
-            val filenameSuggestions = mutableMapOf<String, Result<FilenameAnalysis>>()
+            val filenameAnalyses = mutableMapOf<String, Result<FilenameAnalysis>>()
             fun analyzeFilename(name: String): FilenameAnalysis? {
                 if (batchCancel || disposed) return null
-                return filenameSuggestions.getOrPut(name) {
-                    runCatching { onSuggestFilename(name) }
+                return filenameAnalyses.getOrPut(name) {
+                    runCatching { onParseFilename(name) }
                 }.getOrNull()
             }
             val preview = try {
@@ -818,14 +818,6 @@ internal class OrganizeWorkbenchPanel(
                 }
                 return@Thread
             }
-            val selectedFiles = selectedTargets.orEmpty().filterNot { it.folder }.toSet()
-            val reviewedFiles = (preview.items.map { it.source } + preview.reviews.map { it.source })
-                .filter { it in selectedFiles }.toSet()
-            for (file in reviewedFiles) {
-                if (batchCancel || disposed) break
-                analyzeFilename(file.name)
-            }
-
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 batchBusy = false
@@ -836,7 +828,7 @@ internal class OrganizeWorkbenchPanel(
                     return@runOnUiThread
                 }
                 showAutoPosterConfirmation(preview, selectedTargets != null, token,
-                    reviewedArea ?: return@runOnUiThread, reviewedFiles, filenameSuggestions)
+                    reviewedArea ?: return@runOnUiThread, filenameAnalyses)
 
             }
         }.start()
@@ -855,8 +847,7 @@ internal class OrganizeWorkbenchPanel(
                                            selectedOnly: Boolean,
                                            token: String?,
                                            mediaSnapshot: com.rexmee.app.core.ScannedArea,
-                                           filenameReviewFiles: Set<ScannedCloudItem>,
-                                           filenameSuggestions: Map<String, Result<FilenameAnalysis>>) {
+                                           filenameAnalyses: Map<String, Result<FilenameAnalysis>>) {
         if (disposed || atHome || activeArea != mediaSnapshot.name) return
         val publishing = mediaSnapshot.name == "Library"
         val body = LinearLayout(activity).apply {
@@ -883,18 +874,13 @@ internal class OrganizeWorkbenchPanel(
         val pendingTitles = mutableSetOf<String>()
         val defaultLocale = com.rexmee.app.storage.DefaultMovieTitle(activity).key()
         val companionSelections = mutableMapOf<String, MutableSet<String>>()
-        fun addFilenameSuggestion(owner: ScannedCloudItem, manualSearch: Boolean = false) {
-            val result = filenameSuggestions[owner.name] ?: return
-            val analysis = result.getOrElse { error ->
+        fun addRecognitionWarning(owner: ScannedCloudItem, manualSearch: Boolean = false) {
+            val result = filenameAnalyses[owner.name] ?: return
+            result.exceptionOrNull()?.let { error ->
                 body.addView(ui.caption(filenameAnalysisFailure(error)))
                 return
             }
-            if (manualSearch) {
-                body.addView(ui.caption("Media Intelligence 未识别出片名，请手动搜索"))
-            }
-            if (owner !in filenameReviewFiles) return
-            val details = reviewFilenameDetails(analysis, owner)
-            body.addView(ui.caption(details).apply { setPadding(0, dp(4), 0, dp(8)) })
+            if (manualSearch) body.addView(ui.caption("Media Intelligence 未识别出片名，请手动搜索"))
         }
         val multiple = preview.items.size + preview.reviews.size > 1
         if (multiple && !publishing && preview.reviews.isNotEmpty())
@@ -960,7 +946,6 @@ internal class OrganizeWorkbenchPanel(
                 onNamingSelected = { choice ->
                     titleChoices[item.source.fid] = choice
                 })
-            addFilenameSuggestion(item.source)
             addCompanionChoices(item.source)
         }
 
@@ -976,7 +961,7 @@ internal class OrganizeWorkbenchPanel(
                 manualPolicy = review.manualPolicy)
             pickers.add(review to picker)
             ui.addSection(body, picker.view)
-            addFilenameSuggestion(review.source, manualSearch = review.hints == null)
+            addRecognitionWarning(review.source, manualSearch = review.hints == null)
             addCompanionChoices(review.source)
         }
 
@@ -1857,7 +1842,7 @@ internal class OrganizeWorkbenchPanel(
         Thread {
             val result = runCatching {
                 mediaOrganizer.folderPublicationCandidates(folder,cookie,agent,
-                    { batchCancel || disposed }) { name -> runCatching { onSuggestFilename(name) }.getOrNull() }
+                    { batchCancel || disposed }) { name -> runCatching { onParseFilename(name) }.getOrNull() }
             }
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
@@ -2075,16 +2060,5 @@ internal class OrganizeWorkbenchPanel(
         // Leave the active operation pane visible so its success / pending feedback
         // and GET-only recovery button remain reachable after the worker completes.
         showActivePanel()
-    }
-}
-
-internal fun reviewFilenameDetails(analysis: FilenameAnalysis, owner: ScannedCloudItem) = buildString {
-    append("Media Intelligence · 文件名推断")
-    if (analysis.title.isNotBlank()) append("\n").append(analysis.title)
-    analysis.year?.let { append(" · ").append(it) }
-    val tags = analysis.tags.map { it.canonical }.distinct()
-    if (tags.isNotEmpty()) append("\n").append(tags.joinToString(" · ", limit = 6))
-    analysis.suggestedName?.takeIf { it != owner.name }?.let {
-        append("\n命名建议：").append(it)
     }
 }
