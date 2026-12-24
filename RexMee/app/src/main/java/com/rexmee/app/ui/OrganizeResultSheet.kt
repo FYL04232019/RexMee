@@ -45,11 +45,8 @@ internal object OrganizeResultSheet {
                 hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             }
 
-        val status = column().apply {
+        val status = FlowStatusCard(activity,colors,title,tone,count).apply {
             tag = "organize_result_status"
-            addView(fullText(title, 21f, true), params())
-            addView(fullText(count, 14f, secondary = true), params(2))
-            flowBlock(tone, colors)
         }
         val body = column().apply {
             tag = "organize_result_body"

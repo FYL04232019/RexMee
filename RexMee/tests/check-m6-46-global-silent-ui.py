@@ -63,7 +63,7 @@ for forbidden in (
     "多个服务商独立保存 Key",
 ):
     assert forbidden not in ui_source,forbidden
-assert 'setTitle("预览审核")' in wb
+assert 'flowHeading(activity,"预览审核",FlowTone.PREVIEW,summary)' in wb
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")' in wb
 assert "showScrapeReview(preview.copy(items = approvedItems), token," in wb
 assert "hasPending()" not in wb

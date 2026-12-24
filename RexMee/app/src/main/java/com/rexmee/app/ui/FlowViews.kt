@@ -179,22 +179,52 @@ internal class FlowFooter(context: android.content.Context) : ViewGroup(context)
     }
 }
 
-internal fun flowHeading(host: Activity, title: CharSequence, tone: FlowTone): LinearLayout {
-    val palette = RexMeeDialogs.palette(host)
+/** One semantic surface for a title and its own real summary. Other warnings or
+ * distinct information remain separate. The summary may change during review. */
+internal class FlowStatusCard(context: android.content.Context, palette: RexMeeColors,
+    title: CharSequence, tone: FlowTone, summary: CharSequence? = null) : LinearLayout(context) {
+    private val summaryView = TextView(context).apply {
+        tag = "flow_status_summary"
+        textSize = 14f
+        setLineSpacing(0f, 1.1f)
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    init {
+        orientation = VERTICAL
+        tag = "flow_status_card"
+        addView(TextView(context).apply {
+            tag = "flow_status_title"
+            text = title
+            textSize = 21f
+            setLineSpacing(0f, 1.1f)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        }, LayoutParams(-1, -2))
+        addView(summaryView, LayoutParams(-1, -2))
+        updateSummary(summary)
+        flowBlock(tone, palette)
+    }
+
+    fun updateSummary(summary: CharSequence?) {
+        summaryView.text = summary ?: ""
+        summaryView.visibility = if (summary.isNullOrBlank()) View.GONE else View.VISIBLE
+        // Geometry is calculated from visible children, also on a subsequent
+        // dynamic transition from an empty to a non-empty summary.
+        applyCardGeometry()
+    }
+}
+
+internal fun flowHeading(host: Activity, card: FlowStatusCard): LinearLayout {
     val margin = host.rexDp(16f).toInt()
     return LinearLayout(host).apply {
         setPadding(margin, margin / 2, margin, margin / 2)
-        addView(TextView(host).apply {
-            text = title
-            textSize = 19f
-            setTextColor(palette.text)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            gravity = Gravity.CENTER_VERTICAL
-            flowBlock(tone, palette)
-            if (android.os.Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
-        }, LinearLayout.LayoutParams(-1, -2))
+        addView(card, LinearLayout.LayoutParams(-1, -2))
     }
 }
+
+internal fun flowHeading(host: Activity, title: CharSequence, tone: FlowTone,
+    summary: CharSequence? = null): LinearLayout =
+    flowHeading(host, FlowStatusCard(host,RexMeeDialogs.palette(host),title,tone,summary))
 
 internal fun transferPreview(host: Activity, colors: RexMeeColors, path: String,
                              names: List<String>, warning: String? = null): View {
@@ -203,10 +233,7 @@ internal fun transferPreview(host: Activity, colors: RexMeeColors, path: String,
     return ui.column().apply {
         setPadding(px(16), px(8), px(16), px(8))
         ui.group(this, listOf(ui.field("目标目录", path, GroupRole.TARGET)), GroupRole.TARGET)
-        val count = ui.groupText("待转存 ${names.size} 项", GroupRole.PLAN, 16f, true).apply {
-            setPadding(px(12), px(8), px(12), px(8))
-        }
-        ui.group(this, listOf(count) + names.map { name ->
+        ui.group(this, names.map { name ->
             ui.groupText(name, GroupRole.PLAN).apply { setPadding(px(12), px(8), px(12), px(8)) }
         }, GroupRole.PLAN)
         warning?.let { addView(ui.caption(it).apply { flowBlock(FlowTone.WARNING, colors) }) }

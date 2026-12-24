@@ -39,25 +39,22 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
         }
 
-    fun field(label: String, value: TextView, role: GroupRole, short: Boolean = false): LinearLayout =
-        LinearLayout(context).apply {
-            colorKey("field:$role:$label")
-            orientation = if (short) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+    fun field(label: String, value: TextView, role: GroupRole, short: Boolean = false): LinearLayout {
+        val labelView = groupText(label, role, if (short) 14f else 13f, true)
+        value.setSingleLine(false)
+        value.maxLines = Int.MAX_VALUE
+        value.ellipsize = null
+        val row = if (short) InformationColumns(context,labelView,value) else LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            isBaselineAligned = false
-            setPadding(px(12), px(8), px(12), px(8))
-            val labelView = groupText(label, role, if (short) 14f else 13f, true)
-            value.setSingleLine(false)
-            value.maxLines = Int.MAX_VALUE
-            value.ellipsize = null
-            if (short) {
-                addView(labelView, LinearLayout.LayoutParams(0, -2, 2f).apply { rightMargin = px(8) })
-                addView(value, LinearLayout.LayoutParams(0, -2, 3f))
-            } else {
-                addView(labelView, LinearLayout.LayoutParams(-1, -2))
-                addView(value, LinearLayout.LayoutParams(-1, -2))
-            }
+            addView(labelView, LinearLayout.LayoutParams(-1, -2))
+            addView(value, LinearLayout.LayoutParams(-1, -2))
         }
+        return row.apply {
+            colorKey("field:$role:$label")
+            applyCardGeometry()
+        }
+    }
 
     fun field(label: String, value: String, role: GroupRole, short: Boolean = false): LinearLayout =
         field(label, groupText(value, role), role, short).apply {

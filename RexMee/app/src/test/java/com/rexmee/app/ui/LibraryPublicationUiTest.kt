@@ -30,6 +30,17 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class LibraryPublicationUiTest {
+    @Test fun companionPreviewOmitsOnlyOrdinaryConfirmedMatchExplanation() {
+        val file = ScannedCloudItem("Media","poster","work","/Media/Movies/Example/poster.jpg","poster.jpg",false,null)
+        val candidate = MediaSidecarCandidate(file,MediaSidecarKind.POSTER,true,"与正片或专属作品目录相符",true)
+        assertEquals("海报 · poster.jpg",companionReviewLabel(candidate))
+        val uncertain = candidate.copy(suggested = false,reason = "未确认归属，留在原位",selectable = false)
+        assertEquals("海报 · poster.jpg\n未确认归属，留在原位",companionReviewLabel(uncertain))
+        assertEquals("海报 · poster.jpg\n需要人工核对",companionReviewLabel(candidate.copy(reason = "需要人工核对")))
+        assertTrue(candidate.selectable && candidate.suggested)
+        assertFalse(uncertain.selectable)
+    }
+
     @Test @Config(qualifiers = "w320dp-h568dp")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun artworkDisplayOrderingIsStableAndPresentationOnly() {
@@ -141,6 +152,14 @@ class LibraryPublicationUiTest {
         val summary = layout.tree().single { it.tag == "business_audit_summary" }
         assertTrue(summary.background is DiffuseDrawable)
         val texts = layout.tree().filterIsInstance<TextView>()
+        val columns = layout.tree().filterIsInstance<InformationColumns>()
+        assertEquals(2,columns.size)
+        assertEquals(columns[0].getChildAt(1).left,columns[1].getChildAt(1).left)
+        for (row in columns) {
+            assertEquals(px(12),row.paddingTop)
+            assertEquals(px(12),row.paddingBottom)
+            assertTrue(row.getChildAt(1).width > 0)
+        }
         val target = texts.single { it.tag == "business_target_name" }
         assertEquals(long,target.text.toString())
         assertTrue(target.lineCount > 1)
@@ -494,6 +513,11 @@ class LibraryPublicationUiTest {
                 decor.viewTreeObserver.dispatchOnPreDraw()
             }
             assertTrue(labels().containsAll(listOf("目标目录", "/Library", "待转存 $n 项") + entries.map { it.name }))
+            val title = decor.findViewWithTag<TextView>("flow_status_title")
+            val summary = decor.findViewWithTag<TextView>("flow_status_summary")
+            assertEquals("转存预览",title.text.toString())
+            assertEquals("待转存 $n 项",summary.text.toString())
+            assertSame(title.parent,summary.parent)
             if (n == 1) sheet.cancel() else sheet.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(finished)
@@ -1815,6 +1839,10 @@ class LibraryPublicationUiTest {
         }
         if (mode == "folderCanonical") {
             await { "作品目录审核" in labels() }
+            val reviewTitle = contents().filterIsInstance<TextView>().single { it.tag == "flow_status_title" }
+            val reviewSummary = contents().filterIsInstance<TextView>().single { it.tag == "flow_status_summary" }
+            assertSame(reviewTitle.parent,reviewSummary.parent)
+            assertTrue(reviewSummary.text.toString().contains(" · 共 "))
             assertTrue(writes.isEmpty())
             confirmedReturn.set(true)
             button().performClick()
@@ -1915,7 +1943,7 @@ class LibraryPublicationUiTest {
                         val shown = contents().filterIsInstance<TextView>().filter { it.isShown }
                         if (mode == "folderMissing") {
                             val nfo = shown.single { it.tag == "business_asset_value" && it.text.toString() == "movie.nfo" }
-                            val row = (nfo.parent as View).parent as ViewGroup
+                            val row = nfo.parent as InformationColumns
                             assertTrue(row.tree().filterIsInstance<TextView>().any { it.tag == "business_action" && it.text == "生成" })
                         }
                         if (mode == "folderMixed") {
@@ -2131,7 +2159,7 @@ class LibraryPublicationUiTest {
         val renamePairs = mutableListOf<Pair<String,String>>()
         if ("重命名" in action(1)) renamePairs.add(oldName.text.toString() to name.text.toString())
         for (asset in assets) {
-            val row = (asset.parent as View).parent as ViewGroup
+            val row = asset.parent as InformationColumns
             val operation = row.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
             if ("重命名" in operation) {
                 val value = asset.text.toString()
@@ -2800,7 +2828,14 @@ class LibraryPublicationUiTest {
             if (tagged) {
                 verify(exactly=0) { MetadataCapabilityHost.searchMovie(any(),any()) }
                 assertTrue((if (berlin) "柏林谍变" else "阿修罗") in labels())
-                assertTrue("配套文件" in labels() && "原路径" in labels())
+                assertTrue("配套文件" in labels())
+                assertFalse("原路径" in labels())
+                assertFalse(labels().any { it.contains("核对片名与配套文件，下一步") || it.contains("与正片或专属作品目录相符") })
+                val titleView = contents().filterIsInstance<TextView>().single { it.tag == "flow_status_title" }
+                val summaryView = contents().filterIsInstance<TextView>().single { it.tag == "flow_status_summary" }
+                assertEquals("预览审核",titleView.text.toString())
+                assertTrue(summaryView.text.toString().startsWith("待审核 "))
+                assertSame(titleView.parent,summaryView.parent)
                 assertFalse("目标路径" in labels())
                 assertTrue(contents().any { it is android.widget.ImageView })
                 fun renderStep(label: String) {
@@ -2850,8 +2885,8 @@ class LibraryPublicationUiTest {
                 }
                 for (label in listOf("海报","背景图","NFO")) {
                     val row = contents().filterIsInstance<TextView>().filter { it.text == label }
-                        .map { (it.parent as View).parent as ViewGroup }
-                        .first { node -> node.tree().filterIsInstance<TextView>()
+                        .map { it.parent as ViewGroup }
+                        .single { node -> (0 until node.childCount).map(node::getChildAt).filterIsInstance<TextView>()
                             .any { it.tag == "business_action" && it.text.toString() in listOf("保留","待核实") } }
                     val action = row.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
                     if (action == "待核实") {
@@ -3589,7 +3624,7 @@ class LibraryPublicationUiTest {
                 contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
                 await { button().isEnabled && contents().filterIsInstance<TextView>().any {
                     it.tag == "business_asset_value" && it.text.toString().startsWith("poster.jpg") &&
-                        ((it.parent as View).parent as ViewGroup).tree().filterIsInstance<TextView>().any { action ->
+                        (it.parent as InformationColumns).tree().filterIsInstance<TextView>().any { action ->
                             action.tag == "business_action" && "替换" in action.text
                         }
                 } }

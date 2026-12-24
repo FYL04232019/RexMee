@@ -117,7 +117,8 @@ internal class QuarkDirectTransfer(
         }
         onLoading(false)
         var confirmed = false
-        RexMeeAlertBuilder(activity).setTitle("转存预览")
+        RexMeeAlertBuilder(activity,FlowTone.PREVIEW)
+            .setCustomTitle(flowHeading(activity,"转存预览",FlowTone.PREVIEW,"待转存 ${preview.entries.size} 项"))
             .setView(transferPreview(activity, colors, "/Library", preview.entries.map { it.name }))
             .setNegativeButton("取消", null)
             .setPositiveButton("确认转存") { _, _ ->

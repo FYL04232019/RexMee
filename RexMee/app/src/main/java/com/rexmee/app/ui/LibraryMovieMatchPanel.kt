@@ -95,11 +95,12 @@ internal class LibraryMovieMatchPanel(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(8))
         }
-        ui.addSection(body,ui.auditSummary(if (bound == null) "待审核 1 项" else
-            "已绑定 TMDB #" + bound.id + " · " + bound.title))
+        val summary = if (bound == null) "待审核 1 项" else
+            "已绑定 TMDB #" + bound.id + " · " + bound.title
         val spinner = inlineLoadingSpinner(activity, colors)
         body.addView(spinner, LinearLayout.LayoutParams(-1, dp(48)))
-        val dialog = RexMeeAlertBuilder(activity).setTitle("预览审核")
+        val dialog = RexMeeAlertBuilder(activity,FlowTone.PREVIEW)
+            .setCustomTitle(flowHeading(activity,"预览审核",FlowTone.PREVIEW,summary))
             .setView(body).setNegativeButton("取消", null)
             .setNeutralButton("剧集", null)
             .setPositiveButton("确认", null).create()
