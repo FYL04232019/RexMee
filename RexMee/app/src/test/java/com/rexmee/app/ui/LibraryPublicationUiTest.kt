@@ -1829,13 +1829,13 @@ class LibraryPublicationUiTest {
                     if (mode == "folderMissing" || mode == "folderMixed") {
                         val shown = contents().filterIsInstance<TextView>().filter { it.isShown }
                         if (mode == "folderMissing") {
-                            val nfo = shown.single { it.tag == "business_asset_value" && it.text == "movie.nfo" }
+                            val nfo = shown.single { it.tag == "business_asset_value" && it.text.toString() == "movie.nfo" }
                             val row = (nfo.parent as View).parent as ViewGroup
                             assertTrue(row.tree().filterIsInstance<TextView>().any { it.tag == "business_action" && it.text == "生成" })
                         }
                         if (mode == "folderMixed") {
                             assertTrue(shown.any { it.tag == "business_action" && "归入作品夹" in it.text })
-                            assertTrue(shown.any { it.tag == "business_target_path" && it.text == "/Media/Movies/$folder" })
+                            assertTrue(shown.any { it.tag == "business_target_path" && it.text.toString() == "/Media/Movies/$folder" })
                         }
                         assertTrue(writes.isEmpty())
                     }
@@ -2031,9 +2031,9 @@ class LibraryPublicationUiTest {
         assertEquals("重命名",action(1))
         assertTrue(shown.indexOf(target) < shown.indexOf(original))
         assertTrue(shown.indexOf(name) < shown.indexOf(oldName))
-        assertEquals(1,shown.count { it.text == finalName })
-        assertEquals(1,shown.count { it.text == target.text })
-        assertFalse(shown.any { it.text in listOf("完整上架路径","原文件名与原路径","查看执行计划","上架资料","最终文件") })
+        assertEquals(1,shown.count { it.text.toString() == finalName })
+        assertEquals(1,shown.count { it.text.toString() == target.text.toString() })
+        assertFalse(shown.any { it.text.toString() in listOf("完整上架路径","原文件名与原路径","查看执行计划","上架资料","最终文件") })
         assertTrue(shown.map { it.text.toString() }.containsAll(listOf(
             "目标路径","原始路径","目标名称","原始名称","分辨率","1080p","确认执行","取消")))
         assertTrue(button().isEnabled)
@@ -2750,8 +2750,12 @@ class LibraryPublicationUiTest {
                     val row = contents().filterIsInstance<TextView>().filter { it.text == label }
                         .map { (it.parent as View).parent as ViewGroup }
                         .first { node -> node.tree().filterIsInstance<TextView>()
-                            .any { it.tag == "business_action" && it.text == "保留" } }
-                    assertTrue(row.tree().filterIsInstance<TextView>().any { it.text == "保留" })
+                            .any { it.tag == "business_action" && it.text.toString() in listOf("保留","待核实") } }
+                    val action = row.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
+                    if (action == "待核实") {
+                        assertFalse(button().isEnabled)
+                        assertTrue("执行计划未核实" in labels())
+                    } else assertEquals("保留", action)
                 }
                 dialog().cancel()
                 assertTrue(writes.isEmpty())
@@ -3473,8 +3477,12 @@ class LibraryPublicationUiTest {
                 val choice = contents().filterIsInstance<TextView>().first { it.text.toString() == "点图片看大图，点此行选择" }
                 ((choice.parent as View).parent as View).performClick()
                 contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
-                await { button().isEnabled && labels().any { it == "poster.jpg" } &&
-                    contents().any { it.tag == "business_action" && (it as? TextView)?.text?.contains("替换") == true } }
+                await { button().isEnabled && contents().filterIsInstance<TextView>().any {
+                    it.tag == "business_asset_value" && it.text.toString().startsWith("poster.jpg") &&
+                        ((it.parent as View).parent as ViewGroup).tree().filterIsInstance<TextView>().any { action ->
+                            action.tag == "business_action" && "替换" in action.text
+                        }
+                } }
             }
             assertTrue(button().isEnabled)
             button().performClick()

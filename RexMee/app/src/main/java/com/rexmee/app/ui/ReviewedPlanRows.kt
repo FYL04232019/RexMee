@@ -6,6 +6,7 @@ import com.rexmee.app.core.extensions.WorkApproval
 import com.rexmee.app.core.extensions.WorkBatchTransfer
 import com.rexmee.app.core.extensions.WorkTransfer.Kind
 import com.rexmee.app.core.extensions.WorkTransfer
+import com.rexmee.app.core.MediaAutoItem
 
 /** Read-only presentation of the frozen plan, not a plan builder. Group by
  * actual objects; never change order, permission, or canonical inputs to execution. */
@@ -115,4 +116,27 @@ internal fun reviewedStepAction(kind: Kind): String = when (kind) {
     Kind.RENAME -> "重命名"
     Kind.SUPPLY -> "补齐"
     Kind.TRANSFER -> "整夹移动"
+}
+
+/** Show real supplied naming data and the already-requested conflict target
+ * when an execution plan is not available. No executable plan/fallback is
+ * synthesized; no action is claimed. A transfer without a target stays unknown. */
+internal fun HubWidgets.showUnverifiedInformation(host: LinearLayout, item: MediaAutoItem,
+    requestedTarget: String?) {
+    host.removeAllViews()
+    host.colorScope("review:" + item.source.fid)
+    addSection(host,auditSummary("执行计划未核实",FlowTone.WARNING))
+    val naming = item.approvedNaming
+    businessDirectory(host,requestedTarget?.substringBeforeLast('/'),
+        item.source.path.substringBeforeLast('/'),"待核实")
+    businessFile(host,naming?.filename,item.source.name,"待核实",fullPath = requestedTarget)
+    if (naming != null) {
+        businessParameters(host,naming.reviewParameters)
+        if (naming.reviewNotes.isNotEmpty()) group(host,listOf(field("命名审核提示",
+            naming.reviewNotes.joinToString("\n"),GroupRole.PARAMETER)),GroupRole.PARAMETER)
+    }
+    businessAssets(host,item.companions.map {
+        BusinessAssetRow(if (it.kind.label == "封面") "海报" else it.kind.label,
+            it.targetName,"待核实",original = it.source.name)
+    })
 }

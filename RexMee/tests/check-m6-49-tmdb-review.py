@@ -67,7 +67,8 @@ final_review = workbench.split("private fun showScrapeReview(", 1)[1].split(
 for phrase in (
     "val name = requireNotNull(item.approvedNaming)",
     "MediaScrapeNaming.requireCurrent(name)",
-    'ui.showReviewedPlan(label, plan.takeUnless { checkingConflicts })',
+    'ui.showReviewedPlan(label,plan)',
+    'ui.showUnverifiedInformation(label,enriched.single { it.source.fid == id }',
     'val information = ui.column().apply { colorScope("review:$sourceId") }',
     'ui.addSection(body, information)',
     'flowHeading(activity, if (publishing) "上架预览" else "整理与刮削审核", tone)',

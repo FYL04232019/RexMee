@@ -1394,7 +1394,9 @@ internal class OrganizeWorkbenchPanel(
                     }
                     for ((id,label) in planLabels) {
                         val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }
-                        ui.showReviewedPlan(label, plan.takeUnless { checkingConflicts })
+                        if (plan != null && !checkingConflicts) ui.showReviewedPlan(label,plan)
+                        else ui.showUnverifiedInformation(label,enriched.single { it.source.fid == id },
+                            targetsBySource[id]?.singleOrNull { it.sourceId == id }?.path)
                     }
                     itemUpdates.forEach { it() }
                 }
