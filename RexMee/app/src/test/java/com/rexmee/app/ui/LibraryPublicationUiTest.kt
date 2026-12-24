@@ -2038,15 +2038,32 @@ class LibraryPublicationUiTest {
             "目标路径","原始路径","目标名称","原始名称","分辨率","1080p","确认执行","取消")))
         assertTrue(button().isEnabled)
         assertTrue(writes.isEmpty())
-        // Reconstruct operation identities from visible groups for the existing
-        // exact fake-drive comparison; the UI no longer duplicates the steps.
+        // Reconstruct actual rename identities from all displayed object groups,
+        // including companions. The UI is grouped by object, while the frozen
+        // plan executes the dedicated directory rename, FID-ordered file
+        // renames, then whole-folder transfer. Verify both independently.
+        val assets = shown.filter { it.tag == "business_asset_value" }
+        val renamePairs = mutableListOf<Pair<String,String>>()
+        if ("重命名" in action(1)) renamePairs.add(oldName.text.toString() to name.text.toString())
+        for (asset in assets) {
+            val row = (asset.parent as View).parent as ViewGroup
+            val operation = row.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
+            if ("重命名" in operation) {
+                val value = asset.text.toString()
+                assertTrue("原始名称：" in value)
+                renamePairs.add(value.substringAfter("原始名称：") to value.substringBefore(" · ").substringBefore("\n"))
+            }
+        }
+        val sourceParent = files.single { it.fid == "film" }.parentFid
         return buildString {
             appendLine("最终位置：" + target.text)
             if ("重命名" in action(0)) appendLine("改名 ${original.text.toString().substringAfterLast('/')} → ${target.text.toString().substringAfterLast('/')}")
-            if ("重命名" in action(1)) appendLine("改名 ${oldName.text} → ${name.text}")
+            for ((old,new) in renamePairs.sortedBy { (old,_) ->
+                files.single { it.parentFid == sourceParent && it.name == old }.fid
+            }) appendLine("改名 $old → $new")
             if ("整夹移动" in action(0)) appendLine("整夹移动 ${target.text.toString().substringAfterLast('/')}")
             appendLine("最终文件：" + name.text)
-            shown.filter { it.tag == "business_asset_value" }.forEach {
+            assets.forEach {
                 appendLine("最终文件：" + it.text.toString().substringBefore(" · ").substringBefore("\n"))
             }
         }
