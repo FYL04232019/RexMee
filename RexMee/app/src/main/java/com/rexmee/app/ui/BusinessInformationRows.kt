@@ -114,14 +114,26 @@ internal fun HubWidgets.businessParameters(host: LinearLayout, parameters: List<
         parameters.map { field(labels[it.field] ?: it.field,it.value,role,short = true) },role)
 }
 
+/** Display order is independent of the reviewed/executable sequence.
+ * Stable sort preserves each kind's original relative order and all unknown rows. */
+internal fun businessAssetDisplayLabel(label: String): String =
+    if (label == "封面") "海报" else label
+
+internal fun businessAssetDisplayRank(label: String): Int = when (businessAssetDisplayLabel(label)) {
+    "海报" -> 0
+    "背景图" -> 1
+    "NFO" -> 2
+    else -> 3
+}
+
 internal fun HubWidgets.businessAssets(host: LinearLayout, assets: List<BusinessAssetRow>) {
     if (assets.isEmpty()) return
     val role = GroupRole.ASSET
-    val rows = listOf(businessActionRow("刮削资料",null,"",role,true)) + assets.map { asset ->
+    val rows = listOf(businessActionRow("刮削资料",null,"",role,true)) + assets.sortedBy { businessAssetDisplayRank(it.label) }.map { asset ->
         val value = listOfNotNull(asset.name.takeIf { it.isNotBlank() },asset.source)
             .joinToString(" · ") + (asset.original?.takeIf { it != asset.name }
                 ?.let { "\n原始名称：$it" } ?: "")
-        businessActionRow(asset.label,value,asset.action,role,inlineValue = true).apply {
+        businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true).apply {
             colorKey("asset:${asset.label}:${asset.name}")
         }
     }

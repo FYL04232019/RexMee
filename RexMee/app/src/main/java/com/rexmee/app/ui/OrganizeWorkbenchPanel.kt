@@ -901,10 +901,10 @@ internal class OrganizeWorkbenchPanel(
             body.addView(ui.subheading(if (multiple) "作品 $ordinal · 配套文件" else "配套文件"))
             val picked = mutableSetOf<String>()
             companionSelections[owner.fid] = picked
-            val choices = candidates.map { candidate ->
+            val choices = candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }.map { candidate ->
                 CheckBox(activity).trailingChoice(colors).apply {
                     minimumHeight = dp(48)
-                    text = candidate.kind.label + " · " + candidate.source.name +
+                    text = businessAssetDisplayLabel(candidate.kind.label) + " · " + candidate.source.name +
                         "\n" + candidate.reason
                     textSize = 12f
                     isEnabled = candidate.selectable
@@ -1085,7 +1085,6 @@ internal class OrganizeWorkbenchPanel(
                     ui.group(body,listOf(ui.field("TMDB ID",review.item.tmdbId.toString(),GroupRole.TARGET,true),
                         ui.field("电影",details?.title ?: review.item.title,GroupRole.TARGET)),GroupRole.TARGET)
                     ui.group(body,review.retained.map { ui.field("原位保留",it,GroupRole.ORIGINAL) },GroupRole.ORIGINAL)
-                    body.addView(ui.caption("不选择图片：补全缺失项并保留已有图片。选择已存在的图片：经确认同名洗版，不留副本。"))
                     val summary = ui.column()
                     ui.addSection(body, summary)
                     var approved: ApprovedScrape? = mediaOrganizer.confirmScrape(review,null,null)
@@ -1116,7 +1115,8 @@ internal class OrganizeWorkbenchPanel(
                         })
                     if (review.titleChoices.isNotEmpty()) {
                         var locale = review.item.selectedLocale
-                        val language = ui.text("图片候选语言（点选）： " + locale, 14f, true).apply {
+                        val language = ui.text("图片候选语言（点选）： " +
+                            (com.rexmee.app.storage.DefaultMovieTitle.languages[locale] ?: locale), 14f, true).apply {
                             setTextColor(colors.accent)
                             setPadding(0, dp(14), 0, dp(10))
                             isClickable = true
@@ -1471,14 +1471,14 @@ internal class OrganizeWorkbenchPanel(
                         val candidates = if (folderScope != null) emptyList()
                             else MediaSidecarPlanner.candidates(mediaSnapshot,item.source,item.tmdbId)
                         if (candidates.isNotEmpty()) body.addView(ui.subheading("配套文件"))
-                        val candidateRows = candidates.map { candidate ->
+                        val candidateRows = candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }.map { candidate ->
                             val choice = MediaCompanionSelection(candidate.source,
                                 MediaSidecarPlanner.targetName(name.filename,candidate),candidate.kind)
                             val selections = publicationCompanions.getValue(sourceId)
                             CheckBox(activity).trailingChoice(colors).apply {
                                 colorKey("cloud:" + candidate.source.fid)
                                 minimumHeight = dp(48)
-                                text = candidate.kind.label + " · " + candidate.source.name + "\n" +
+                                text = businessAssetDisplayLabel(candidate.kind.label) + " · " + candidate.source.name + "\n" +
                                     (if (candidate.selectable) "目标：" + choice.targetName else candidate.reason)
                                 setTextColor(colors.text)
                                 isEnabled = candidate.selectable

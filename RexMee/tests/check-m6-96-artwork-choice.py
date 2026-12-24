@@ -16,7 +16,13 @@ panel = (ui / "OrganizeWorkbenchPanel.kt").read_text()
 gradle = (r / "app/build.gradle.kts").read_text()
 assert '"/images"' in gallery and 'take(MAX_VISIBLE_CANDIDATES)' in gallery
 assert 'const val MAX_VISIBLE_CANDIDATES = 15' in gallery
-assert 'TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES' in picker
+# Candidate count is enforced by the gallery, not a user-facing heading.
+assert 'val items = gallery?.visible(backdrop, locale, originalLanguage).orEmpty()' in picker
+assert 'for (item in items)' in picker
+assert '候选（最多' not in picker
+assert 'val action = if (!existing) "补齐" else if (selected == null) "保留" else "替换"' in picker
+assert 'rows.add(ui.groupText("TMDB 暂无可展示的候选"' in picker
+assert 'val rows = mutableListOf<android.view.View>(heading, clear)' in picker
 assert 'TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES' in panel
 assert '?language=' not in gallery and 'include_image_language=' not in gallery
 assert 'selectedLocale' in gallery and 'originalLanguage' in gallery
