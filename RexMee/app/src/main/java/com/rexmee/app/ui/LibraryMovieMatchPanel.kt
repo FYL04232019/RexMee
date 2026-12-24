@@ -95,7 +95,7 @@ internal class LibraryMovieMatchPanel(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(8))
         }
-        body.addView(ui.caption(if (bound == null) "待审核 1 项" else
+        ui.addSection(body,ui.auditSummary(if (bound == null) "待审核 1 项" else
             "已绑定 TMDB #" + bound.id + " · " + bound.title))
         val spinner = inlineLoadingSpinner(activity, colors)
         body.addView(spinner, LinearLayout.LayoutParams(-1, dp(48)))

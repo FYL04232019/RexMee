@@ -91,9 +91,9 @@ internal class LibraryMediaScanPanel(
     private val status = ui.caption("").apply { visibility = View.GONE }
     private val libraryButton = ui.action("扫描 Library") { start(ScanScope.LIBRARY) }
     private val mediaButton = ui.action("扫描 Media") { start(ScanScope.MEDIA) }
-    private val libCount = ui.caption("尚未读取")
-    private val medCount = ui.caption("尚未读取")
-    private val previewCount = ui.caption("尚未扫描")
+    private val libCount = ui.auditSummary("尚未读取")
+    private val medCount = ui.auditSummary("尚未读取")
+    private val previewCount = ui.auditSummary("尚未扫描")
     private val libRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val medRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val previewRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -161,7 +161,7 @@ internal class LibraryMediaScanPanel(
     private fun section(title: String, counter: TextView,
                         rows: LinearLayout, more: View): LinearLayout {
         val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(counter.apply { setPadding(0, dp(6), 0, dp(10)) })
+        ui.addSection(body,counter)
         body.addView(rows)
         body.addView(more, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
         return ui.collapsible(title, body,
@@ -447,13 +447,16 @@ internal class LibraryMediaScanPanel(
         shownLibrary = 0; shownMedia = 0; shownPreview = 0
         libRows.removeAllViews(); medRows.removeAllViews(); previewRows.removeAllViews()
         libCount.text = summary(snapshot.library, lastLibraryAt)
+        libCount.flowBlock(if (snapshot.library.complete) FlowTone.PREVIEW else FlowTone.WARNING,colors)
         medCount.text = summary(snapshot.media, lastMediaAt)
+        medCount.flowBlock(if (snapshot.media.complete) FlowTone.PREVIEW else FlowTone.WARNING,colors)
         previewCount.text = if (audit.complete)
             audit.videoCount.toString() + " 个视频 · " +
             audit.reviewCount + " 个待审核问题 · " +
             audit.unclassifiedCount + " 个未归类视频" +
             if (audit.omittedFindings > 0) "（问题列表仅展示前 600 条）" else ""
         else "Media 扫描未完整完成，不能输出标准化建议"
+        previewCount.flowBlock(if (audit.complete) FlowTone.PREVIEW else FlowTone.WARNING,colors)
         if (workbenchMode) displayRows()
         else { more("Library"); more("Media"); more("Preview") }
     }

@@ -1,6 +1,7 @@
 package com.rexmee.app.core.extensions
 
 import com.rexmee.app.core.extensions.WorkTransfer.Kind
+import com.rexmee.app.core.MovieNamingReviewParameter
 
 /** Read-only projection of the frozen approval and verified execution result.
  * No new reads, writes, naming decisions or interpretation of display text. */
@@ -12,13 +13,16 @@ internal data class OrganizeCompletion(
         UPDATED(true), UNCHANGED, SUPPLIED(true), REPLACED(true), MISSING, VERIFIED_STEP
     }
 
-    data class Row(val label: String, val status: Status)
+    data class Row(val label: String, val status: Status,
+        val name: String? = null, val originalName: String? = null)
     data class Work(
         val title: String,
         val finalPath: String?,
         val rows: List<Row>,
         val notices: List<String>,
-        val completed: Boolean
+        val completed: Boolean,
+        val originalPath: String? = null,
+        val parameters: List<MovieNamingReviewParameter> = emptyList()
     ) {
         val needsAttention: Boolean
             get() = !completed || notices.isNotEmpty() || rows.any { it.status == Status.MISSING }
@@ -76,13 +80,14 @@ internal data class OrganizeCompletion(
                                 plan.before.path(fid) != plan.finalPath + "/" + name -> Status.UPDATED
                                 else -> Status.UNCHANGED
                             }
-                            add(Row(if (fid == approval.source.fid) "正片" else assetLabel(name), status))
+                            add(Row(if (fid == approval.source.fid) "正片" else assetLabel(name), status,
+                                name,plan.before.one(fid).name))
                         }
                         val supplied = result.verified.filter { it.kind == Kind.SUPPLY }.map { it.name }.toSet()
                         for (step in plan.steps.filter { it.kind == Kind.SUPPLY }) {
-                            add(Row(assetLabel(step.name), if (step.name in supplied) Status.SUPPLIED else Status.MISSING))
+                            add(Row(assetLabel(step.name), if (step.name in supplied) Status.SUPPLIED else Status.MISSING, step.name))
                         }
-                        for (slot in approval.missingAssets) add(Row(assetLabel(slot), Status.MISSING))
+                        for (slot in approval.missingAssets) add(Row(assetLabel(slot), Status.MISSING, slot))
                     }
                     // Keep the specific download failure reason, without parsing
                     // it to determine a row, status or success count.
@@ -95,7 +100,9 @@ internal data class OrganizeCompletion(
                             else -> 4
                         }
                     }
-                    Work(title, plan.finalPath, ordered, result.missing, true)
+                    Work(title, plan.finalPath, ordered, result.missing, true,
+                        plan.before.path(plan.before.one(approval.source.fid).parent),
+                        item.approvedNaming?.reviewParameters.orEmpty())
                 }
             }
             return OrganizeCompletion(works, execution.categoryCreated)

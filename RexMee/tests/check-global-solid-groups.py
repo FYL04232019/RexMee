@@ -78,9 +78,10 @@ check('MainActivity.kt','internal fun showCatalogSummary','private fun showTrust
       ['FlowTone.DONE', 'FlowTone.ACTIVE', '身份待核对'])
 check('MainActivity.kt','private fun showAbout()', 'private fun showPreviousCrash',
       ['ui.collapsible("版本详情"', '检查更新'], ['ms_chevron_right','ui.divider()'])
-check('OrganizeWorkbenchPanel.kt','val scrapeDetails = LinearLayout(activity)','val known =',
-      ['ui.field("原名称", companion.source.name, GroupRole.ASSET)', 'ui.field("新名称", companion.targetName, GroupRole.ASSET)'],
-      ['→','joinToString'])
+check('ReviewedPlanRows.kt','val assets = mutableListOf<BusinessAssetRow>()','businessAssets(host,assets)',
+    ['plan.review.names.filterKeys', 'entries[id]?.name', 'assets.add(BusinessAssetRow', 'plan.steps.filter { it.kind == Kind.SUPPLY }'])
+assert 'businessActionRow(asset.label,value,asset.action,role,inlineValue = true)' in all_ui['BusinessInformationRows.kt']
+assert 'group(host,rows,role)' in all_ui['BusinessInformationRows.kt']
 assert 'private val browserCard = ui.column()' in all_ui['OrganizeWorkbenchPanel.kt']
 assert 'ui.appendGroupRow(host, row, checked)' in all_ui['LibraryMediaScanPanel.kt']
 assert 'ui.appendGroupRow(items, row)' in all_ui['QuarkNativeBrowserPanel.kt']
@@ -93,7 +94,7 @@ assert 'connection.addView(row, ui.groupRow(row, i, views.size, chosen,' in all_
 assert 'if (protocolExpanded) views.addAll(protocolOptions)' in all_ui['ProviderPage.kt']
 assert 'ui.group(view, rows, GroupRole.CHOICE)' in all_ui['TmdbArtworkPicker.kt']
 assert 'ui.groupRow(row, i, names.size, chosen, GroupRole.CHOICE)' in all_ui['ProviderPage.kt']
-assert 'ui.groupRow(row, index, work.rows.size)' in all_ui['OrganizeResultSheet.kt']
+assert 'ui.businessAssets(rows,work.rows.filter' in all_ui['OrganizeResultSheet.kt']
 assert 'ui.groupRow(card, position, plugins.size)' in all_ui['ExtensionPluginManagementPanel.kt']
 assert 'showDivider' not in all_ui['MovieCandidatePosterRows.kt']
 assert 'ui.divider()' not in all_ui['MovieCandidatePosterRows.kt']

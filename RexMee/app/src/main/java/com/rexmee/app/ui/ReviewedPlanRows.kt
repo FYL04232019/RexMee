@@ -5,85 +5,114 @@ import android.widget.LinearLayout
 import com.rexmee.app.core.extensions.WorkApproval
 import com.rexmee.app.core.extensions.WorkBatchTransfer
 import com.rexmee.app.core.extensions.WorkTransfer.Kind
+import com.rexmee.app.core.extensions.WorkTransfer
 
-/** Presentation of the frozen plan only: never reconstruct a plan from labels or issue I/O. */
-internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkApproval?) {
+/** Read-only presentation of the frozen plan, not a plan builder. Group by
+ * actual objects; never change order, permission, or canonical inputs to execution. */
+internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkApproval?,
+    verifiedResult: WorkTransfer.Result? = null) {
     host.removeAllViews()
-    val role = GroupRole.PLAN
-    fun single(vararg rows: View) = group(host, rows.toList(), role)
     if (approval == null) {
-        single(field("执行计划", "未核实", role))
+        addSection(host,auditSummary("执行计划未核实",FlowTone.WARNING))
         return
     }
     host.colorScope("review:" + approval.source.fid)
+    val result = verifiedResult != null
+    check(verifiedResult == null || verifiedResult.issue == null && !verifiedResult.uncertain)
     val plan = approval.plan
-    val entries = plan.before.rows.associateBy { it.id }.toMutableMap()
-    fun path(id: String): String {
-        if (id.isEmpty()) return "/"
-        val parts = mutableListOf<String>()
-        val seen = mutableSetOf<String>()
-        var cursor = id
-        while (cursor.isNotEmpty()) {
-            val entry = entries[cursor] ?: return "未核实"
-            if (!seen.add(cursor)) return "未核实"
-            parts.add(entry.name)
-            cursor = entry.parent
-        }
-        return parts.asReversed().joinToString("/", "/")
+    val before = plan.before
+    val entries = before.rows.associateBy { it.id }
+    val primary = plan.review.video
+    val primaryParent = entries[primary]?.parent
+    val movedDirectory = plan.steps.firstOrNull { it.kind == Kind.TRANSFER && entries[it.id]?.directory == true }?.id
+    val originalDirectory = (movedDirectory ?: primaryParent)?.let { before.path(it) }
+    val directorySteps = plan.steps.filter {
+        it.kind == Kind.CREATE || it.kind == Kind.TRANSFER ||
+            (it.kind == Kind.RENAME && entries[it.id]?.directory == true)
     }
+    val dirActions = directorySteps.map { when(it.kind) {
+        Kind.CREATE -> "创建"
+        Kind.RENAME -> "重命名"
+        Kind.TRANSFER -> "整夹移动"
+        else -> error("Unexpected directory step")
+    }}.distinct()
+    val extra = mutableListOf<View>()
     if (plan.review.destination == WorkBatchTransfer.PENDING_MOVIES)
-        single(field("创建缺失分类目录", "/Media/Movies（本次仅一次）", role))
-    val pendingRows = mutableListOf<View>()
-    var pendingKind: Kind? = null
-    fun flush() {
-        group(host, pendingRows.toList(), role)
-        pendingRows.clear()
+        extra.add(field("创建缺失分类目录","/Media/Movies（本次仅一次）",GroupRole.TARGET))
+    // If a work must be staged in a different parent, retain that distinct
+    // condition, without repeating the final path or recreating business logic.
+    for (step in directorySteps.filter { it.kind == Kind.CREATE }) {
+        val staging = runCatching { before.path(step.parent) }.getOrNull()
+        val created = staging?.trimEnd('/')?.plus("/")?.plus(step.name)
+        if (created != null && created != plan.finalPath)
+            extra.add(field("创建位置",created,GroupRole.TARGET))
     }
-    for ((index, step) in plan.steps.withIndex()) {
-        if (pendingKind != step.kind || step.kind == Kind.RENAME) flush()
-        pendingKind = step.kind
-        val old = entries[step.id]
-        val target = path(step.parent)
-        val label = when (step.kind) {
-            Kind.CREATE -> "创建作品目录"
+    businessDirectory(host,plan.finalPath,originalDirectory,
+        dirActions.joinToString(" · ").ifEmpty { "保留" }.let { if (result) "已核实 · $it" else it },
+        result = result, extra = extra)
+
+    // A reviewed representative and explicitly supplied version names are
+    // videos; series approvals contain only episode names in review.names.
+    val primaryIds = if (approval.item == null && movedDirectory != null &&
+        movedDirectory != primaryParent) plan.review.names.keys
+    else setOf(primary) + approval.versionNamings.keys
+    fun actions(id: String): List<String> = plan.steps.filter { it.id == id }.mapNotNull {
+        when (it.kind) {
+            Kind.RENAME -> "重命名"
             Kind.MOVE -> "归入作品夹"
-            Kind.RENAME -> if (old?.directory == true) "目录重命名" else
-                if (step.id == plan.review.video) "正片重命名" else "文件重命名"
-            Kind.SUPPLY -> "补齐"
-            Kind.TRANSFER -> "整夹移动"
+            else -> null
         }
-        val rows = mutableListOf<View>()
-        val stepKey = "plan:" + step.kind.name + ":" + step.id + ":" + step.parent
-        val title = field(label, step.name, role).apply { colorKey("$stepKey:title"); tag = "review_step_$index" }
-        if (step.kind == Kind.RENAME) {
-            rows.add(groupText(label, role, 16f, true).apply {
-                colorKey("$stepKey:heading")
-                val h = context.rexDp(12f).toInt()
-                val v = context.rexDp(8f).toInt()
-                setPadding(h, v, h, v)
-            })
-            rows.add(field("原名称", old?.name ?: "未核实", role).apply { colorKey("$stepKey:original") })
-            rows.add(field("新名称", step.name, role).apply { colorKey("$stepKey:final"); tag = "review_step_$index" })
-        } else rows.add(title)
-        if (step.kind != Kind.RENAME && step.kind != Kind.SUPPLY) rows.add(field("目标目录", target, role).apply { colorKey("$stepKey:target") })
-        pendingRows.addAll(rows)
-        // Keep a display-only view of the names and parents of preceding steps,
-        // so the following step's target follows the exact reviewed sequence.
-        when (step.kind) {
-            Kind.CREATE -> entries[step.id] = com.rexmee.app.core.extensions.WorkTransfer.Entry(
-                step.id, step.parent, step.name, directory = true)
-            Kind.MOVE, Kind.RENAME, Kind.TRANSFER -> if (old != null)
-                entries[step.id] = old.copy(parent = step.parent, name = step.name)
-            Kind.SUPPLY -> Unit
+    }.distinct()
+
+    for ((id,name) in plan.review.names.filterKeys { it in primaryIds }) {
+        val parentInWork = if (movedDirectory != null && movedDirectory != primaryParent)
+            entries[id]?.parent?.let { before.path(it) }?.takeIf { it.startsWith(originalDirectory + "/") }
+                ?.removePrefix(originalDirectory + "/") else null
+        val fullPath = plan.finalPath.trimEnd('/') + "/" + (parentInWork?.let { "$it/" } ?: "") + name
+        businessFile(host,name,entries[id]?.name,actions(id).joinToString(" · ").ifEmpty { "保留" }
+            .let { if (result) "已核实 · $it" else it },result = result,fullPath = fullPath,relativeDir = parentInWork)
+        val naming = approval.versionNamings[id] ?: approval.item?.approvedNaming?.takeIf { id == primary }
+        if (naming != null) {
+            businessParameters(host,naming.reviewParameters)
+            if (naming.reviewNotes.isNotEmpty()) group(host,listOf(field("命名审核提示",
+                naming.reviewNotes.joinToString("\n"),GroupRole.PARAMETER)),GroupRole.PARAMETER)
         }
     }
-    flush()
+    val assets = mutableListOf<BusinessAssetRow>()
+    for ((id,name) in plan.review.names.filterKeys { it !in primaryIds }) {
+        val picked = approval.artwork.any { it.fid == id }
+        val label = approval.item?.companions?.firstOrNull { it.source.fid == id }?.kind?.label
+            ?.let { if (it == "封面") "海报" else it } ?: businessAssetLabel(name)
+        val action = (actions(id) + if (picked) listOf("替换") else emptyList())
+            .distinct().joinToString(" · ").ifEmpty { "保留" }
+        assets.add(BusinessAssetRow(label,name,if (result) "已核实 · $action" else action,if (picked) "TMDB" else null,entries[id]?.name))
+    }
+    for (step in plan.steps.filter { it.kind == Kind.SUPPLY }) {
+        val nfo = step.name.endsWith(".nfo",true)
+        val action = if (result) {
+            if (verifiedResult!!.verified.any { it.kind == Kind.SUPPLY && it.name == step.name })
+                if (nfo) "已生成" else "已补齐"
+            else "未核实"
+        } else if (nfo) "生成" else "补齐"
+        assets.add(BusinessAssetRow(businessAssetLabel(step.name),step.name,action,
+            if (nfo) null else "TMDB"))
+    }
+    for (slot in approval.missingAssets)
+        assets.add(BusinessAssetRow(businessAssetLabel(slot),slot,"待补全"))
+    businessAssets(host,assets)
     if (plan.steps.isEmpty() && approval.artwork.isEmpty())
-        single(field("执行计划", "已到位，无需写入", role))
-    group(host, approval.artwork.map { field("已选同名图片替换", it.name, role) }, role)
-    group(host, approval.missingAssets.map { field("待补全", it, role) }, role)
-    group(host, plan.review.names.entries.map { (id, name) -> field("最终文件", name, role).apply { colorKey("plan-final:$id"); tag = "review_final_file" } }, role)
-    group(host, plan.retained.filter { it.id != WorkBatchTransfer.PENDING_MOVIES }.map {
-        field("原位保留", it.name, role).apply { colorKey("plan-retained:" + it.id) }
-    }, role)
+        addSection(host,auditSummary("已到位，无需写入"))
+    // Unselected files/outer wrapper content is never moved. Preserve these
+    // distinct facts, not a second copy of the reviewed filenames.
+    group(host,plan.retained.filter { it.id != WorkBatchTransfer.PENDING_MOVIES }.map {
+        businessActionRow("原位保留",it.name,"保留",GroupRole.LIST).apply { colorKey("plan-retained:" + it.id) }
+    })
+}
+
+internal fun reviewedStepAction(kind: Kind): String = when (kind) {
+    Kind.CREATE -> "创建"
+    Kind.MOVE -> "归入作品夹"
+    Kind.RENAME -> "重命名"
+    Kind.SUPPLY -> "补齐"
+    Kind.TRANSFER -> "整夹移动"
 }

@@ -33,12 +33,13 @@ assert "OrganizeCompletion.from(approvals,execution,replaced)" in session
 assert "val result = execution.items.getOrNull(index)" in completion
 assert "index >= execution.completed || result == null" in completion
 assert "Work(title, null, rows, notices, false)" in completion
-assert "Work(title, plan.finalPath, ordered, result.missing, true)" in completion
+assert "Work(title, plan.finalPath, ordered, result.missing, true," in completion
 assert "result.verified.filter { it.kind == Kind.SUPPLY }" in completion
 assert '"整理完成"' in sheet and '"整理未完成"' in sheet
 assert "outcome.reportLines" not in sheet and "MediaResultFormatter" not in sheet
 assert "work.needsAttention" in sheet and "FlowTone.WARNING" in sheet
 assert "result.assetResults)" in panel
+assert "result.records.map" in panel
 assert 'val report = "完成 " + outcome.finished' not in panel
 assert "云端 GET 已核对新文件（目录、名称、FID、大小）" not in panel
 assert "QuarkSidecarReplacement.replace(" in scrape

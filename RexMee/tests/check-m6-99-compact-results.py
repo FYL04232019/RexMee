@@ -24,11 +24,11 @@ assert "OrganizeResultSheet.show(activity, outcome, preview.items.size)" in ui
 assert "MediaResultFormatter.compact(outcome.reportLines)" not in ui
 assert "completion?.updates" in sheet
 assert "work.rows.count { it.status.updated }" in completion
-assert "work.finalPath?.let { path ->" in sheet
-assert sheet.count("ui.groupText(path, GroupRole.TARGET, 16f)") == 1
+assert "if (work.finalPath != null) ui.businessDirectory(group,work.finalPath" in sheet
+assert sheet.count("ui.businessDirectory(group,work.finalPath") == 1
 assert 'ui.collapsible("查看详情", rows, compact = true)' in sheet
 assert "if (work.needsAttention)" in sheet
-assert "ui.groupRow(row, index, work.rows.size)" in sheet
+assert "ui.businessAssets(rows,work.rows.filter" in sheet
 assert "outcome.reportLines" not in sheet and "take(80)" not in sheet
 assert "result.assetResults)" in ui
 assert "outcome.reportLines.take(80).joinToString" not in ui

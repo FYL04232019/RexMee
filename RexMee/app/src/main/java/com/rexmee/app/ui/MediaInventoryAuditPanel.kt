@@ -32,7 +32,7 @@ internal class MediaInventoryAuditPanel(
     private val pageSize = 25
     val view = ui.panel()
     private val status = ui.caption("").apply { visibility = View.GONE }
-    private val summary = ui.caption("")
+    private val summary = ui.auditSummary("")
     private val roots = ui.caption("")
     private val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val scanButton = ui.action("扫描并审计 Media（只读）", true) { scan() }
@@ -44,7 +44,7 @@ internal class MediaInventoryAuditPanel(
         view.addView(scanButton, LinearLayout.LayoutParams(-1, dp(48)))
         view.addView(status.apply { setPadding(0, dp(10), 0, dp(8)) })
         view.addView(roots.apply { setPadding(0, dp(6), 0, dp(8)) })
-        view.addView(summary.apply { setPadding(0, dp(6), 0, dp(10)) })
+        ui.addSection(view,summary)
         val issues = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         issues.addView(rows)
         issues.addView(moreButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
@@ -100,6 +100,7 @@ internal class MediaInventoryAuditPanel(
         val r = report ?: return
         status.text = if (r.complete) "" else "审计扫描未完成"
         status.visibility = if (r.complete) View.GONE else View.VISIBLE
+        summary.flowBlock(if (r.complete) FlowTone.PREVIEW else FlowTone.WARNING,colors)
         if (!r.complete) {
             roots.text = "目录识别不可用"
             summary.text = "本次扫描不完整：不输出风险结论、不可据此整理。"

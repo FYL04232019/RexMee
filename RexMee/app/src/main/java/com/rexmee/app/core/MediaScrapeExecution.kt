@@ -4,11 +4,15 @@ import android.content.Context
 import com.rexmee.app.core.extensions.PublicationAssets
 import java.util.Locale
 
+internal data class MediaScrapeAssetRecord(val label: String, val name: String?,
+    val status: String, val detail: String? = null)
+
 internal data class MediaScrapeOutcome(
     val verifiedWrites: Int = 0,
     val missing: List<String> = emptyList(),
     val stoppedReason: String? = null,
-    val assetResults: List<String> = emptyList()
+    val assetResults: List<String> = emptyList(),
+    val records: List<MediaScrapeAssetRecord> = emptyList()
 )
 
 /** Complete existing-file awareness + real TMDB poster, fanart and NFO generation. */
