@@ -174,6 +174,7 @@ object QuarkDualLibraryScanner {
                 val child = ScannedCloudItem(area, row.fid, id, "$path/${row.name}",
                     row.name, row.isDirectory, row.sizeBytes)
                 if (child.fid == rootId || child.path.length > MAX_PATH ||
+                    (descend.isNotEmpty() && row.parentFid != null && row.parentFid != id) ||
                     row.name.isBlank() || '/' in row.name ||
                     items[child.fid]?.let { it != child } == true)
                     throw Halt("目录身份或路径异常：" + path)
@@ -226,7 +227,11 @@ object QuarkDualLibraryScanner {
             while (pending.isNotEmpty()) {
                 if (cancelled()) throw Halt("扫描已取消")
                 val folder = pending.removeFirst()
-                if (!expanded.add(folder.path)) continue
+                if (!expanded.add(folder.path)) {
+                    if (listings[folder.path]?.first != folder.id)
+                        throw Halt("目录身份不唯一：" + folder.path)
+                    continue
+                }
                 if (expanded.size > MAX_FOLDERS || folder.depth > MAX_DEPTH)
                     throw Halt("选中目录递归读取超限")
                 for (child in list(folder.id, folder.path)) {

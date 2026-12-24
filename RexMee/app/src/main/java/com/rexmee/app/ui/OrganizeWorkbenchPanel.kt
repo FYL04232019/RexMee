@@ -1876,7 +1876,8 @@ internal class OrganizeWorkbenchPanel(
                     }
                     if (works.size == 1) choose(works.single())
                     else RexMeeDialogs.actions(activity,"选择上架作品",works.map { scope ->
-                        RexMeeDialogs.Action(scope.label, { choose(scope) })
+                        RexMeeDialogs.Action(if (scope.folder == folder) scope.label else
+                            scope.folder.path.removePrefix(folder.path + "/") + " / " + scope.label, { choose(scope) })
                     })
                 }
             }

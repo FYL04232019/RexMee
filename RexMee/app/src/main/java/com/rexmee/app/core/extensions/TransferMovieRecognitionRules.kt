@@ -72,6 +72,12 @@ internal class TransferMovieRecognitionRules private constructor(
         }
     }
 
+    internal fun hasVideos(rows: Collection<ScannedCloudItem>) = rows.any { !it.folder && video(it.name) }
+
+    internal fun hasMovies(rows: Collection<ScannedCloudItem>) = rows.any {
+        !it.folder && video(it.name) && MediaNaming.episodeIdentity(it.name) == null
+    }
+
     /** Resolve the selected folder to work candidates using this signed recipe's
      * supported videos and filename identity hints. Recognition still receives a
      * verified single representative; versions of a known work stay together.
