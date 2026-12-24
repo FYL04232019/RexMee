@@ -1943,7 +1943,7 @@ class LibraryPublicationUiTest {
                         val shown = contents().filterIsInstance<TextView>().filter { it.isShown }
                         if (mode == "folderMissing") {
                             val nfo = shown.single { it.tag == "business_asset_value" && it.text.toString() == "movie.nfo" }
-                            val row = (nfo.parent as View).parent as ViewGroup
+                            val row = nfo.parent as InformationColumns
                             assertTrue(row.tree().filterIsInstance<TextView>().any { it.tag == "business_action" && it.text == "生成" })
                         }
                         if (mode == "folderMixed") {
@@ -2159,7 +2159,7 @@ class LibraryPublicationUiTest {
         val renamePairs = mutableListOf<Pair<String,String>>()
         if ("重命名" in action(1)) renamePairs.add(oldName.text.toString() to name.text.toString())
         for (asset in assets) {
-            val row = (asset.parent as View).parent as ViewGroup
+            val row = asset.parent as InformationColumns
             val operation = row.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
             if ("重命名" in operation) {
                 val value = asset.text.toString()
@@ -2885,8 +2885,8 @@ class LibraryPublicationUiTest {
                 }
                 for (label in listOf("海报","背景图","NFO")) {
                     val row = contents().filterIsInstance<TextView>().filter { it.text == label }
-                        .map { (it.parent as View).parent as ViewGroup }
-                        .first { node -> node.tree().filterIsInstance<TextView>()
+                        .map { it.parent as ViewGroup }
+                        .single { node -> (0 until node.childCount).map(node::getChildAt).filterIsInstance<TextView>()
                             .any { it.tag == "business_action" && it.text.toString() in listOf("保留","待核实") } }
                     val action = row.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
                     if (action == "待核实") {
@@ -3624,7 +3624,7 @@ class LibraryPublicationUiTest {
                 contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
                 await { button().isEnabled && contents().filterIsInstance<TextView>().any {
                     it.tag == "business_asset_value" && it.text.toString().startsWith("poster.jpg") &&
-                        ((it.parent as View).parent as ViewGroup).tree().filterIsInstance<TextView>().any { action ->
+                        (it.parent as InformationColumns).tree().filterIsInstance<TextView>().any { action ->
                             action.tag == "business_action" && "替换" in action.text
                         }
                 } }
