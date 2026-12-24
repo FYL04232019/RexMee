@@ -67,14 +67,10 @@ final_review = workbench.split("private fun showScrapeReview(", 1)[1].split(
 for phrase in (
     "val name = requireNotNull(item.approvedNaming)",
     "MediaScrapeNaming.requireCurrent(name)",
-    'ui.field("原文件名", item.source.name, GroupRole.ORIGINAL)',
-    'ui.field("最终文件名", finalLabel, targetRole)',
-    'ui.field("目标目录", targetLabel, targetRole)',
-    'ui.field("命名审核提示", name.reviewNotes.joinToString("\\n"), GroupRole.PARAMETER)',
-    'ui.collapsible("原文件名与原路径", original, compact = true, role = GroupRole.ORIGINAL)',
-    'ui.collapsible("刮削资料", scrapeDetails, compact = true, role = GroupRole.ASSET)',
-    'ui.field(namingParameterLabel(parameter.field), parameter.value, role, short = true)',
-    'ui.showReviewedPlan(label, plan)',
+    'ui.showReviewedPlan(label,plan)',
+    'ui.showUnverifiedInformation(label,enriched.single { it.source.fid == id }',
+    'val information = ui.column().apply { colorScope("review:$sourceId") }',
+    'ui.addSection(body, information)',
     'flowHeading(activity, if (publishing) "上架预览" else "整理与刮削审核", tone)',
     ".setCustomTitle(title)",
     "dialog.getButton(AlertDialog.BUTTON_POSITIVE)",
@@ -82,7 +78,17 @@ for phrase in (
     "startAutoMovies(preview.copy(items = items), approved)",
 ):
     assert phrase in final_review, phrase
-assert final_review.index('ui.field("最终文件名"') < final_review.index('ui.collapsible("原文件名与原路径"')
+rows = (ui / "ReviewedPlanRows.kt").read_text()
+components = (ui / "BusinessInformationRows.kt").read_text()
+for phrase in ("businessDirectory(host", "businessFile(host", "businessParameters(host", "businessAssets(host"):
+    assert phrase in rows, phrase
+for title in ("目录信息", "正片文件", "命名参数", "刮削资料"):
+    assert title in components, title
+assert components.index('"目标路径"') < components.index('"原始路径"')
+assert components.index('"目标名称"') < components.index('"原始名称"')
+assert 'ui.auditSummary(' in workbench
+for obsolete in ("完整上架路径", "原文件名与原路径", "查看执行计划", "上架资料"):
+    assert obsolete not in final_review, obsolete
 assert 'picker.showChoices()' in final_review
 shared = (ui / "HubWidgets.kt").read_text()
 assert 'value.maxLines = Int.MAX_VALUE' in shared
@@ -100,7 +106,7 @@ assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 # Multi-item review keeps full-width, wrap-content rows inside one scroll body.
 assert 'addView(body, FrameLayout.LayoutParams(-1, -2))' in final_review
-assert 'ui.group(body, listOf(ui.field("目标目录", targetLabel, targetRole)' in final_review
+assert 'ui.addSection(body, information)' in final_review
 assert 'val reviewRows = (firstRow until body.childCount).map(body::getChildAt)' in final_review
 assert 'body.addView(conflictNotice)' in final_review
 assert 'body.addView(skip, LinearLayout.LayoutParams(-2, -2).apply { skip.minimumHeight = dp(48) })' in final_review

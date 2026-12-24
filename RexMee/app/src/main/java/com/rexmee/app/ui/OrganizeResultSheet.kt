@@ -8,7 +8,7 @@ import android.widget.TextView
 import com.rexmee.app.core.MediaAutoOutcome
 import com.rexmee.app.core.extensions.OrganizeCompletion
 
-/** Only the completion sheet of movie organization. Other flows retain their UI. */
+/** Verified movie organization results rendered through the shared information rows. */
 internal object OrganizeResultSheet {
     fun show(activity: Activity, outcome: MediaAutoOutcome, requested: Int, onDismiss: () -> Unit) {
         val colors = RexMeeDialogs.palette(activity)
@@ -70,40 +70,32 @@ internal object OrganizeResultSheet {
                 colorScope("result:" + (work.finalPath ?: work.title))
             }
             group.addView(fullText(work.title, 18f, true), params())
-            work.finalPath?.let { path ->
-                group.addView(column().apply {
-                    tag = "organize_result_location"
-                    setPadding(px(12), px(8), px(12), px(8))
-                    addView(ui.groupText("最终位置", GroupRole.TARGET, 13f, true), params())
-                    addView(ui.groupText(path, GroupRole.TARGET, 16f).apply { tag = "organize_result_path" }, params(3))
-                    colorKey("result-location")
-                    ui.groupRow(this, 0, 1, role = GroupRole.TARGET)
-                }, params(10))
-            }
+            if (work.finalPath != null) ui.businessDirectory(group,work.finalPath,work.originalPath,
+                "已核实",result = true,locationTag = true)
             for (notice in work.notices) {
                 group.addView(fullText(notice, 14f, true), params(8))
             }
             val rows = column().apply { tag = "organize_result_details" }
-            for ((index, detail) in work.rows.withIndex()) {
-                val label = when (detail.status) {
-                    OrganizeCompletion.Status.UPDATED -> "已整理并核验"
-                    OrganizeCompletion.Status.UNCHANGED -> if (detail.label == "正片") "原本已整理好" else "原本已就绪"
-                    OrganizeCompletion.Status.SUPPLIED -> "已补全"
-                    OrganizeCompletion.Status.REPLACED -> "已替换"
-                    OrganizeCompletion.Status.MISSING -> "缺失（待补全）"
-                    OrganizeCompletion.Status.VERIFIED_STEP -> "已核实"
-                }
-                val row = LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(px(12), px(10), px(12), px(10))
-                    addView(fullText(detail.label, 14f), LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(fullText(label, 13f, secondary = detail.status != OrganizeCompletion.Status.MISSING).apply {
-                        gravity = Gravity.END
-                    }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = px(8) })
-                }
-                rows.addView(row, ui.groupRow(row, index, work.rows.size))
+            fun status(detail: OrganizeCompletion.Row) = when (detail.status) {
+                OrganizeCompletion.Status.UPDATED -> "已整理并核验"
+                OrganizeCompletion.Status.UNCHANGED -> if (detail.label == "正片") "原本已整理好" else "原本已就绪"
+                OrganizeCompletion.Status.SUPPLIED -> "已补全"
+                OrganizeCompletion.Status.REPLACED -> "已替换"
+                OrganizeCompletion.Status.MISSING -> "缺失（待补全）"
+                OrganizeCompletion.Status.VERIFIED_STEP -> "已核实"
             }
+            if (work.completed) {
+                for (detail in work.rows.filter { it.label == "正片" })
+                    ui.businessFile(rows,detail.name,detail.originalName,status(detail),result = true,
+                        fullPath = work.finalPath?.let { path -> detail.name?.let { "$path/$it" } })
+                ui.businessParameters(rows,work.parameters)
+                ui.businessAssets(rows,work.rows.filter { it.label != "正片" }.map {
+                    BusinessAssetRow(if (it.label == "封面") "海报" else it.label,it.name.orEmpty(),
+                        status(it),original = it.originalName)
+                })
+            } else ui.group(rows,work.rows.map {
+                ui.businessActionRow(it.label,it.name,status(it),GroupRole.LIST)
+            })
             if (work.needsAttention) {
                 // Incomplete work and missing assets must not be concealed.
                 if (work.rows.isNotEmpty()) group.addView(rows, params(10))

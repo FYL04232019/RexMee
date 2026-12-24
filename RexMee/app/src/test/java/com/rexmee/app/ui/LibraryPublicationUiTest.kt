@@ -32,6 +32,51 @@ import org.robolectric.shadows.ShadowDialog
 class LibraryPublicationUiTest {
     @Test @Config(qualifiers = "w320dp-h568dp")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun businessInformationGroupsKeepValuesAndTrailingActionsAtLargeScale() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val res = host.resources
+        @Suppress("DEPRECATION")
+        res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
+            fontScale = 1.6f
+        }, res.displayMetrics)
+        val ui = HubWidgets(host,RexMeeColors.forDark(false))
+        val layout = ui.column()
+        ui.addSection(layout,ui.auditSummary("待审核 1 项 · 跳过 0 项"))
+        val long = "疯狂动物城2 (2025) {tmdb-1084242} - 2160p.x265.10bit.DDP5.1.mp4"
+        ui.businessDirectory(layout,"/Media/Movies/疯狂动物城2 (2025) {tmdb-1084242}",
+            "/Library/Cartoons/Cartoon Movies/US/Zootopia","重命名 · 整夹移动")
+        ui.businessFile(layout,long,"Zootopia.2.2025.2160p.x265.10bit.DDP5.1.English.Cantonese.Taiwanes.CHS.ENG.mp4","重命名")
+        ui.businessParameters(layout,listOf(MovieNamingReviewParameter("resolution","2160p")))
+        ui.businessAssets(layout,listOf(BusinessAssetRow("背景图","fanart.jpg","补齐","TMDB")))
+        GroupedRowColors.reconcile(layout)
+        fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
+        layout.measure(View.MeasureSpec.makeMeasureSpec(px(320),View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+        layout.layout(0,0,layout.measuredWidth,layout.measuredHeight)
+        val summary = layout.tree().single { it.tag == "business_audit_summary" }
+        assertTrue(summary.background is DiffuseDrawable)
+        val texts = layout.tree().filterIsInstance<TextView>()
+        val target = texts.single { it.tag == "business_target_name" }
+        assertEquals(long,target.text.toString())
+        assertTrue(target.lineCount > 1)
+        assertEquals(target.text.length,target.layout.getLineEnd(target.lineCount-1))
+        assertTrue((0 until target.lineCount).all { target.layout.getEllipsisCount(it) == 0 })
+        for (action in texts.filter { it.tag == "business_action" }) {
+            val row = action.parent as ViewGroup
+            assertEquals(row.childCount-1,row.indexOfChild(action))
+            assertTrue(action.left >= row.getChildAt(0).right)
+            assertTrue(action.right <= row.width)
+            assertTrue(action.height > 0)
+        }
+        val duplicate = ui.column()
+        ui.businessFile(duplicate,long,long,"保留")
+        val labels = duplicate.tree().filterIsInstance<TextView>().map { it.text.toString() }
+        assertEquals(1,labels.count { it == long })
+        assertFalse("原始名称" in labels)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun flowButtonsFitTextAtLargeScale() {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()
         val res = host.resources
@@ -1769,37 +1814,29 @@ class LibraryPublicationUiTest {
                     }
                     assertTrue(labels().any { "/Media/Movies/$folder" in it })
                     assertTrue(button().isEnabled)
-                    val reviewedText = if (foldReview) assertPublicationFolds(directoryName, name) else null
+                    val reviewedText = if (foldReview) assertPublicationGroups(directoryName, name) else null
                     if (foldReview) {
-                        // Opening the existing artwork picker refreshes the actual reviewed plan
-                        // asynchronously. Neither independently collapsed section may open.
+                        // Refresh must preserve the same frozen object groups.
                         contents().filterIsInstance<TextView>().single {
                             it.text.toString().startsWith("选择海报与背景图") }.performClick()
                         await { "完成" in labels() }
                         contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
                         await { button().isEnabled }
-                        assertEquals(reviewedText, assertPublicationFolds(directoryName, name))
+                        assertEquals(reviewedText, assertPublicationGroups(directoryName, name))
                         assertTrue(writes.isEmpty())
                         assertEquals(before,files.toList())
                     }
                     if (mode == "folderMissing" || mode == "folderMixed") {
-                        val header = contents().single { it.contentDescription == "查看执行计划，已收起，点击展开" }
-                        header.performClick()
-                        val rows = ((header.parent as ViewGroup).getChildAt(1)).tree()
-                        val steps = rows.filter { it.tag?.toString()?.startsWith("review_step_") == true }
-                        fun values(row: View) = row.tree().filterIsInstance<TextView>().map { it.text.toString() }
-                        if (mode == "folderMissing")
-                            assertTrue(steps.any { values(it) == listOf("补齐","movie.nfo") })
-                        if (mode == "folderMixed") {
-                            val moves = steps.filter { values(it).firstOrNull() == "归入作品夹" }
-                            assertTrue(moves.isNotEmpty())
-                            assertTrue(moves.all { move ->
-                                val group = move.parent as ViewGroup
-                                val next = group.getChildAt(group.indexOfChild(move) + 1)
-                                values(next).firstOrNull() == "目标目录" && values(next).last() != "未核实"
-                            })
+                        val shown = contents().filterIsInstance<TextView>().filter { it.isShown }
+                        if (mode == "folderMissing") {
+                            val nfo = shown.single { it.tag == "business_asset_value" && it.text.toString() == "movie.nfo" }
+                            val row = (nfo.parent as View).parent as ViewGroup
+                            assertTrue(row.tree().filterIsInstance<TextView>().any { it.tag == "business_action" && it.text == "生成" })
                         }
-                        header.performClick()
+                        if (mode == "folderMixed") {
+                            assertTrue(shown.any { it.tag == "business_action" && "归入作品夹" in it.text })
+                            assertTrue(shown.any { it.tag == "business_target_path" && it.text.toString() == "/Media/Movies/$folder" })
+                        }
                         assertTrue(writes.isEmpty())
                     }
                     if (mode in setOf("folderSourceChanged","folderNestedChanged")) {
@@ -1820,7 +1857,7 @@ class LibraryPublicationUiTest {
                         await { next in labels() }
                         assertTrue(button().performClick())
                         await { "确认执行" in labels() && button().isEnabled }
-                        assertEquals(reviewedText, assertPublicationFolds(directoryName, name))
+                        assertEquals(reviewedText, assertPublicationGroups(directoryName, name))
                         assertTrue(writes.isEmpty())
                     } else if (canWrite) {
                         val reviewDialog = dialog()
@@ -1966,84 +2003,70 @@ class LibraryPublicationUiTest {
         panel.dispose()
     }
 
-    /** Exercise actual header clicks in the shared review opened by the library selection. */
-    private fun assertPublicationFolds(originalFolder: String, originalName: String): String {
-        fun section(title: String): Pair<View, View> {
-            val header = contents().single { it.contentDescription == "$title，已收起，点击展开" }
-            assertTrue(header.isShown && header.isClickable)
-            val host = header.parent as ViewGroup
-            assertSame(header,host.getChildAt(0))
-            val body = host.getChildAt(1)
-            assertEquals(View.GONE,body.visibility)
-            assertFalse(body.isShown)
-            return header to body
-        }
-        val (pathHeader,pathBody) = section("完整上架路径")
-        val (planHeader,planBody) = section("查看执行计划")
-        fun height(header: View): Int {
-            val host = header.parent as View
-            host.measure(View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
-            return host.measuredHeight
-        }
-        fun closed(title: String, header: View, body: View) {
-            assertEquals("$title，已收起，点击展开",header.contentDescription)
-            assertEquals(View.GONE,body.visibility)
-            assertFalse(body.isShown)
-        }
-        fun opened(title: String, header: View, body: View) {
-            assertEquals("$title，已展开，点击收起",header.contentDescription)
-            assertEquals(View.VISIBLE,body.visibility)
-            assertTrue(body.isShown)
-        }
-        // Both compact headers have the same layout and collapsed height.
-        val pathHeight = height(pathHeader)
-        val planHeight = height(planHeader)
-        assertEquals(pathHeight,planHeight)
-        assertTrue(pathHeader.performClick())
-        opened("完整上架路径",pathHeader,pathBody)
-        closed("查看执行计划",planHeader,planBody)
-        assertEquals("/Media/Movies/$folder/$finalName",(pathBody as TextView).text.toString())
-        assertTrue(height(pathHeader) > pathHeight)
-        assertTrue(planHeader.performClick())
-        opened("查看执行计划",planHeader,planBody)
-        opened("完整上架路径",pathHeader,pathBody)
-        fun readDisplayedPlan(): String = buildString {
-            appendLine("最终位置：/Media/Movies/$folder")
-            fun value(row: View) = (row as ViewGroup).tree().filterIsInstance<TextView>().last().text.toString()
-            val nodes = (planBody as ViewGroup).tree()
-            for (row in nodes.filter { it.tag?.toString()?.startsWith("review_step_") == true }) {
-                val parent = row.parent as ViewGroup
-                val title = row.tree().filterIsInstance<TextView>().first().text.toString()
-                val name = value(row)
-                if (title == "新名称") {
-                    val original = parent.getChildAt(parent.indexOfChild(row) - 1)
-                    assertEquals("原名称",original.tree().filterIsInstance<TextView>().first().text.toString())
-                    appendLine("改名 ${value(original)} → $name")
-                } else appendLine("$title $name")
-            }
-            for (row in nodes.filter { it.tag == "review_final_file" }) appendLine("最终文件：" + value(row))
-        }
-        val planText = readDisplayedPlan()
-        assertTrue("改名 $originalFolder → $folder" in planText.lines())
-        assertTrue("改名 $originalName → $finalName" in planText.lines())
-        assertTrue("整夹移动 $folder" in planText.lines())
-        assertTrue("最终文件：$finalName" in planText.lines())
-        assertTrue(height(planHeader) > planHeight)
-        assertTrue(pathHeader.performClick())
-        closed("完整上架路径",pathHeader,pathBody)
-        opened("查看执行计划",planHeader,planBody)
-        assertEquals(pathHeight,height(pathHeader))
-        assertTrue(planHeader.performClick())
-        closed("查看执行计划",planHeader,planBody)
-        assertEquals(planHeight,height(planHeader))
-        assertEquals(planText,readDisplayedPlan())
-        val visible = contents().filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
-        assertTrue(visible.containsAll(listOf("目标目录","/Media/Movies/$folder","最终文件名",finalName,
-            "文件名里保留的参数","分辨率","1080p","上架资料","确认执行","取消")))
+    /** Inspect the real, rendered shared object groups, compare their data/actions
+     * with the eventual fake-drive writes, and ensure all duplicate blocks are gone. */
+    private fun assertPublicationGroups(originalFolder: String, originalName: String): String {
+        val shown = contents().filterIsInstance<TextView>().filter { it.isShown }
+        fun value(tag: String) = shown.single { it.tag == tag }
+        val target = value("business_target_path")
+        val original = value("business_original_path")
+        val name = value("business_target_name")
+        val oldName = value("business_original_name")
+        assertEquals("/Media/Movies/$folder",target.text.toString())
+        assertTrue(original.text.toString().endsWith("/$originalFolder"))
+        assertEquals(finalName,name.text.toString())
+        assertEquals(originalName,oldName.text.toString())
+        assertEquals("/Media/Movies/$folder/$finalName",name.contentDescription.toString())
+        assertTrue(name.performLongClick())
+        val clipboard = name.context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        assertEquals(name.contentDescription.toString(),clipboard.primaryClip!!.getItemAt(0).text.toString())
+        val headings = contents().filter { it.tag == "business_heading" && it.isShown }
+        assertEquals(listOf("目录信息","正片文件","命名参数","刮削资料"),headings.map {
+            it.tree().filterIsInstance<TextView>().first().text.toString()
+        })
+        fun action(index: Int) = headings[index].tree().filterIsInstance<TextView>().single {
+            it.tag == "business_action"
+        }.text.toString()
+        assertEquals("重命名 · 整夹移动",action(0))
+        assertEquals("重命名",action(1))
+        assertTrue(shown.indexOf(target) < shown.indexOf(original))
+        assertTrue(shown.indexOf(name) < shown.indexOf(oldName))
+        assertEquals(1,shown.count { it.text.toString() == finalName })
+        assertEquals(1,shown.count { it.text.toString() == target.text.toString() })
+        assertFalse(shown.any { it.text.toString() in listOf("完整上架路径","原文件名与原路径","查看执行计划","上架资料","最终文件") })
+        assertTrue(shown.map { it.text.toString() }.containsAll(listOf(
+            "目标路径","原始路径","目标名称","原始名称","分辨率","1080p","确认执行","取消")))
         assertTrue(button().isEnabled)
         assertTrue(writes.isEmpty())
-        return planText
+        // Reconstruct actual rename identities from all displayed object groups,
+        // including companions. The UI is grouped by object, while the frozen
+        // plan executes the dedicated directory rename, FID-ordered file
+        // renames, then whole-folder transfer. Verify both independently.
+        val assets = shown.filter { it.tag == "business_asset_value" }
+        val renamePairs = mutableListOf<Pair<String,String>>()
+        if ("重命名" in action(1)) renamePairs.add(oldName.text.toString() to name.text.toString())
+        for (asset in assets) {
+            val row = (asset.parent as View).parent as ViewGroup
+            val operation = row.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
+            if ("重命名" in operation) {
+                val value = asset.text.toString()
+                assertTrue("原始名称：" in value)
+                renamePairs.add(value.substringAfter("原始名称：") to value.substringBefore(" · ").substringBefore("\n"))
+            }
+        }
+        val sourceParent = files.single { it.fid == "film" }.parentFid
+        return buildString {
+            appendLine("最终位置：" + target.text)
+            if ("重命名" in action(0)) appendLine("改名 ${original.text.toString().substringAfterLast('/')} → ${target.text.toString().substringAfterLast('/')}")
+            for ((old,new) in renamePairs.sortedBy { (old,_) ->
+                files.single { it.parentFid == sourceParent && it.name == old }.fid
+            }) appendLine("改名 $old → $new")
+            if ("整夹移动" in action(0)) appendLine("整夹移动 ${target.text.toString().substringAfterLast('/')}")
+            appendLine("最终文件：" + name.text)
+            assets.forEach {
+                appendLine("最终文件：" + it.text.toString().substringBefore(" · ").substringBefore("\n"))
+            }
+        }
     }
 
     private fun roundTrip(series: Boolean) {
@@ -2693,7 +2716,7 @@ class LibraryPublicationUiTest {
                 verify(exactly=0) { MetadataCapabilityHost.searchMovie(any(),any()) }
                 assertTrue((if (berlin) "柏林谍变" else "阿修罗") in labels())
                 assertTrue("配套文件" in labels() && "原路径" in labels())
-                assertFalse("目标目录" in labels())
+                assertFalse("目标路径" in labels())
                 assertTrue(contents().any { it is android.widget.ImageView })
                 fun renderStep(label: String) {
                     val decor = requireNotNull(dialog().window).decorView
@@ -2732,7 +2755,7 @@ class LibraryPublicationUiTest {
                 await { "确认执行" in labels() }
                 if (berlin || mode == "asuraTagged") renderStep("确认执行")
                 assertTrue("/Media/Movies/$title" in labels())
-                val target = (option("最终文件名").parent as ViewGroup).tree().filterIsInstance<TextView>().single { it.text.endsWith(".mkv") }.text.toString()
+                val target = (option("目标名称").parent as ViewGroup).tree().filterIsInstance<TextView>().single { it.text.endsWith(".mkv") }.text.toString()
                 assertTrue(target.startsWith("$title - "))
                 if (!berlin) assertEquals("$title - BluRay.1080p.x265.10bit.DTS.mkv", target)
                 if (berlin || mode == "asuraTagged") {
@@ -2742,9 +2765,14 @@ class LibraryPublicationUiTest {
                 }
                 for (label in listOf("海报","背景图","NFO")) {
                     val row = contents().filterIsInstance<TextView>().filter { it.text == label }
-                        .first { node -> (node.parent as ViewGroup).tree().filterIsInstance<TextView>()
-                            .any { it.text == "保留已有" } }.parent as ViewGroup
-                    assertTrue(row.tree().filterIsInstance<TextView>().any { it.text == "保留已有" })
+                        .map { (it.parent as View).parent as ViewGroup }
+                        .first { node -> node.tree().filterIsInstance<TextView>()
+                            .any { it.tag == "business_action" && it.text.toString() in listOf("保留","待核实") } }
+                    val action = row.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
+                    if (action == "待核实") {
+                        assertFalse(button().isEnabled)
+                        assertTrue("执行计划未核实" in labels())
+                    } else assertEquals("保留", action)
                 }
                 dialog().cancel()
                 assertTrue(writes.isEmpty())
@@ -3017,7 +3045,7 @@ class LibraryPublicationUiTest {
             assertTrue(writes.isEmpty())
             assertEquals(before,files.toList())
         } else {
-            check(labels().any { "/Media/Movies/$folder/$finalName" in it })
+            check(contents().any { it.tag == "business_target_name" && it.contentDescription == "/Media/Movies/$folder/$finalName" })
             check(labels().any { "movie.nfo" in it.lowercase() })
             assertTrue(button().isEnabled)
             if (mode in setOf("cancel","stop")) {
@@ -3466,8 +3494,12 @@ class LibraryPublicationUiTest {
                 val choice = contents().filterIsInstance<TextView>().first { it.text.toString() == "点图片看大图，点此行选择" }
                 ((choice.parent as View).parent as View).performClick()
                 contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
-                await { button().isEnabled && labels().any { it == "poster.jpg" } &&
-                    labels().any { it == "已选同名图片替换" } }
+                await { button().isEnabled && contents().filterIsInstance<TextView>().any {
+                    it.tag == "business_asset_value" && it.text.toString().startsWith("poster.jpg") &&
+                        ((it.parent as View).parent as ViewGroup).tree().filterIsInstance<TextView>().any { action ->
+                            action.tag == "business_action" && "替换" in action.text
+                        }
+                } }
             }
             assertTrue(button().isEnabled)
             button().performClick()
@@ -3544,9 +3576,9 @@ class LibraryPublicationUiTest {
                 toggle.performClick()
                 assertEquals(View.VISIBLE, detail.visibility)
                 assertTrue(detail.tree().filterIsInstance<TextView>().map { it.text.toString() }
-                    .containsAll(listOf("正片", "封面", "背景图", "NFO")))
+                    .containsAll(listOf("正片文件", "海报", "背景图", "NFO")))
                 assertFalse(detail.tree().filterIsInstance<TextView>().any { it.text.toString() == path.text.toString() })
-                assertEquals(4, (detail as ViewGroup).childCount)
+                assertTrue((detail as ViewGroup).childCount in 2..3)
                 if (longPath) {
                     fun px(n: Int) = activity.rexDp(n.toFloat()).toInt()
                     val decor = requireNotNull(dialog().window).decorView

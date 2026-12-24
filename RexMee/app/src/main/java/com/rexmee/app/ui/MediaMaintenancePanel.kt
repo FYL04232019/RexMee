@@ -130,9 +130,10 @@ internal class MediaMaintenancePanel(
                     CategoryAction.BLOCK -> showOutcome(MediaMaintainResult(false,approved.plan.target + " 存在同名文件或大小写冲突，禁止创建"))
                     CategoryAction.CREATE -> RexMeeAlertBuilder(activity)
                         .setTitle("真实创建标准分类目录")
-                        .setMessage("目标：" + approved.plan.target +
-                            "\n\n仅创建这个目录；不会移动、改名或删除旧目录。" +
-                            "\n操作前将重新核实 Media 根和目录清单。")
+                        .setView(ui.column().apply {
+                            ui.businessDirectory(this,approved.plan.target,null,"创建")
+                            addView(ui.caption("仅创建这个目录；不会移动、改名或删除旧目录。操作前将重新核实 Media 根和目录清单。"))
+                        })
                         .setNegativeButton("取消", null)
                         .setPositiveButton("确认创建") { _, _ ->
                             if (generation == ticket && media === a && session() == account)

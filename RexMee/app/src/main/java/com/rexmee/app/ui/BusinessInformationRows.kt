@@ -1,0 +1,137 @@
+package com.rexmee.app.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.rexmee.app.core.MovieNamingReviewParameter
+
+/** Presentation-only information components. All values/actions are supplied by the
+ * reviewed plan or the verified result. No provider identity or execution callback. */
+internal data class BusinessAssetRow(val label: String, val name: String,
+    val action: String, val source: String? = null, val original: String? = null)
+
+internal fun HubWidgets.auditSummary(value: String, tone: FlowTone = FlowTone.PREVIEW): TextView =
+    caption(value).apply {
+        tag = "business_audit_summary"
+        val h = context.rexDp(12f).toInt()
+        val v = context.rexDp(8f).toInt()
+        setPadding(h,v,h,v)
+        flowBlock(tone,rowPalette())
+    }
+
+internal fun HubWidgets.businessActionRow(title: String, value: String?,
+    action: String, role: GroupRole, heading: Boolean = false, inlineValue: Boolean = false): LinearLayout {
+    val label = groupText(title, role, if (heading) 16f else 14f, true)
+    val ctx = label.context
+    return LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        val h = ctx.rexDp(12f).toInt()
+        val v = ctx.rexDp(8f).toInt()
+        setPadding(h,v,h,v)
+        val left: View = if (value.isNullOrBlank()) label else if (inlineValue)
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(label,LinearLayout.LayoutParams(0,-2,1f).apply { rightMargin = ctx.rexDp(8f).toInt() })
+                addView(groupText(value,role).apply { tag = "business_asset_value"; setTextIsSelectable(true) },
+                    LinearLayout.LayoutParams(0,-2,2.6f))
+            } else column().apply {
+                addView(label)
+                addView(groupText(value, role).apply { setTextIsSelectable(true) })
+            }
+        addView(left, LinearLayout.LayoutParams(0,-2,1f))
+        if (action.isNotBlank()) addView(groupText(action, role, 13f).apply {
+            gravity = Gravity.END
+            tag = "business_action"
+            maxWidth = (ctx.resources.displayMetrics.widthPixels * .45f).toInt()
+        }, LinearLayout.LayoutParams(-2,-2).apply {
+            leftMargin = ctx.rexDp(8f).toInt()
+        })
+        colorKey("business:$title:$value")
+        if (heading) tag = "business_heading"
+    }
+}
+
+private fun HubWidgets.businessValue(label: String, value: String, role: GroupRole,
+    key: String, bold: Boolean, valueTag: String? = null): View =
+    field(label, groupText(value,role,14f,bold).apply {
+        setTextIsSelectable(true)
+        tag = valueTag
+    },role).apply { colorKey(key) }
+
+/** Target before original; only a verified value may use 最终. */
+internal fun HubWidgets.businessDirectory(host: LinearLayout, target: String?,
+    original: String?, actions: String, result: Boolean = false,
+    extra: List<View> = emptyList(), locationTag: Boolean = false) {
+    val role = GroupRole.TARGET
+    val rows = mutableListOf<View>(businessActionRow("目录信息",null,actions,role,true))
+    if (!target.isNullOrBlank()) rows.add(businessValue(if (result) "最终路径" else "目标路径",
+        target,role,"directory:target",true,if (locationTag) "organize_result_path" else "business_target_path").apply {
+            if (locationTag) tag = "organize_result_location"
+        })
+    if (!original.isNullOrBlank() && original != target)
+        rows.add(businessValue("原始路径",original,role,"directory:original",false,"business_original_path"))
+    rows.addAll(extra)
+    group(host,rows,role)
+}
+
+internal fun HubWidgets.businessFile(host: LinearLayout, target: String?,
+    original: String?, actions: String, result: Boolean = false, fullPath: String? = null, relativeDir: String? = null) {
+    val role = GroupRole.PLAN
+    val rows = mutableListOf<View>(businessActionRow("正片文件",null,actions,role,true))
+    if (!target.isNullOrBlank()) rows.add(businessValue(if (result) "最终名称" else "目标名称",
+        target,role,"file:target",true,"business_target_name").apply {
+            if (fullPath != null) {
+                val value = findViewWithTag<TextView>("business_target_name")
+                value.contentDescription = fullPath
+                value.setOnLongClickListener {
+                    val clipboard = value.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("完整路径",fullPath))
+                    android.widget.Toast.makeText(value.context,"已复制完整路径",android.widget.Toast.LENGTH_SHORT).show()
+                    true
+                }
+            }
+        })
+    if (!relativeDir.isNullOrBlank())
+        rows.add(businessValue("所在目录",relativeDir,role,"file:relative",false))
+    if (!original.isNullOrBlank() && original != target)
+        rows.add(businessValue("原始名称",original,role,"file:original",false,"business_original_name"))
+    group(host,rows,role)
+}
+
+internal fun HubWidgets.businessParameters(host: LinearLayout, parameters: List<MovieNamingReviewParameter>) {
+    if (parameters.isEmpty()) return
+    val role = GroupRole.PARAMETER
+    val labels = mapOf("source" to "片源","resolution" to "分辨率","videoCodec" to "视频编码",
+        "bitDepth" to "位深","audio" to "音频","spatialAudio" to "空间音频","hdr" to "HDR",
+        "edition" to "版本","releaseGroup" to "发布组")
+    group(host,listOf(businessActionRow("命名参数",null,"",role,true)) +
+        parameters.map { field(labels[it.field] ?: it.field,it.value,role,short = true) },role)
+}
+
+internal fun HubWidgets.businessAssets(host: LinearLayout, assets: List<BusinessAssetRow>) {
+    if (assets.isEmpty()) return
+    val role = GroupRole.ASSET
+    val rows = listOf(businessActionRow("刮削资料",null,"",role,true)) + assets.map { asset ->
+        val value = listOfNotNull(asset.name.takeIf { it.isNotBlank() },asset.source)
+            .joinToString(" · ") + (asset.original?.takeIf { it != asset.name }
+                ?.let { "\n原始名称：$it" } ?: "")
+        businessActionRow(asset.label,value,asset.action,role,inlineValue = true).apply {
+            colorKey("asset:${asset.label}:${asset.name}")
+        }
+    }
+    group(host,rows,role)
+}
+
+/** Display label only; classification cannot control the plan or the write path. */
+internal fun businessAssetLabel(name: String): String = when (name.substringBeforeLast('.').lowercase(java.util.Locale.ROOT)) {
+    "poster" -> "海报"
+    "fanart" -> "背景图"
+    "movie", "tvshow" -> if (name.endsWith(".nfo",true) || name == "movie") "NFO" else name
+    else -> if (name.endsWith(".nfo",true)) "NFO" else "配套文件"
+}

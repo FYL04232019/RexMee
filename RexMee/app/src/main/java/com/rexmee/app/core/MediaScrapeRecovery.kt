@@ -34,11 +34,12 @@ internal object MediaScrapeRecovery {
         val plan = approved.plan
         val subject = plan.subject
         val results = mutableListOf<String>()
+        val records = mutableListOf<MediaScrapeAssetRecord>()
         val missing = mutableListOf<String>()
         val references = mutableMapOf<String,String>()
         var writes = 0
         var expected = subject.inventory
-        fun stopped(reason: String) = MediaScrapeOutcome(writes, missing.toList(), reason, results.toList())
+        fun stopped(reason: String) = MediaScrapeOutcome(writes, missing.toList(), reason, results.toList(), records.toList())
         fun checkSnapshot(area: ScannedArea, inventory: Set<ScannedCloudItem>) {
             check(area.complete && area.rootFid == subject.rootFid &&
                 area.entries.count { it == subject.folder } == 1 &&
@@ -57,12 +58,14 @@ internal object MediaScrapeRecovery {
                     ScrapeAction.RETAIN -> {
                         references[step.key] = requireNotNull(step.name)
                         results.add(step.label + "：原有文件已保留（" + step.name + "）")
+                        records.add(MediaScrapeAssetRecord(step.label,step.name,"已保留"))
                         continue
                     }
                     ScrapeAction.UNAVAILABLE -> {
                         val reason = step.reason ?: "插件未提供该动作"
                         missing.add(reason)
                         results.add(step.label + "：未补全（" + reason + "）")
+                        records.add(MediaScrapeAssetRecord(step.label,step.name,"未补全",reason))
                         continue
                     }
                     else -> Unit
@@ -74,6 +77,7 @@ internal object MediaScrapeRecovery {
                         catch (e: Exception) {
                             missing.add(step.label + " 下载失败")
                             results.add(step.label + "：下载失败，未上传（" + (e.message ?: "网络错误") + "）")
+                            records.add(MediaScrapeAssetRecord(step.label,step.name,"下载失败，未上传",e.message ?: "网络错误"))
                             continue
                         }
                     ScrapeAction.GENERATE -> TmdbMovieScraper.movieNfo(requireNotNull(plan.item.scrape),
@@ -100,6 +104,8 @@ internal object MediaScrapeRecovery {
                 writes++
                 results.add(step.label + "：已" +
                     (if (step.action == ScrapeAction.REPLACE) "替换" else "补全") + "并核验（" + target + "）")
+                records.add(MediaScrapeAssetRecord(step.label,target,
+                    if (step.action == ScrapeAction.REPLACE) "已替换并核验" else "已补全并核验"))
                 references[step.key] = target
                 // Reconcile only the exact planned delta, never adopt an arbitrary new inventory.
                 val after = read()
@@ -118,6 +124,6 @@ internal object MediaScrapeRecovery {
         } catch (e: Exception) {
             return stopped(e.message ?: "未完成核验，请重新审核")
         }
-        return MediaScrapeOutcome(writes, missing, assetResults = results)
+        return MediaScrapeOutcome(writes, missing, assetResults = results, records = records)
     }
 }

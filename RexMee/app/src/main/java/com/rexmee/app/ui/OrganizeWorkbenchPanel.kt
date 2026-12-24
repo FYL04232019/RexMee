@@ -725,7 +725,7 @@ internal class OrganizeWorkbenchPanel(
                     scanner.scanActiveArea()
                 }
                 val details = ui.column()
-                ui.group(details, listOf(ui.field("目标目录", "/$area", GroupRole.TARGET)), GroupRole.TARGET)
+                ui.businessDirectory(details,"/$area",null,"清理范围")
                 ui.group(details, listOf(ui.field("已核实清理", "${outcome.cleared} 个目录", GroupRole.LIST, true),
                     ui.field("跳过", "${outcome.skipped} 个", GroupRole.LIST, true)))
                 RexMeeAlertBuilder(activity).setTitle(outcome.message).setView(details).show()
@@ -854,10 +854,10 @@ internal class OrganizeWorkbenchPanel(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(8))
         }
-        body.addView(ui.caption(
+        ui.addSection(body, ui.auditSummary(
             "待审核 " + (preview.items.size + preview.reviews.size) +
             " 项 · 跳过 " + preview.skipped.size + " 项"
-        ).apply { setPadding(0, dp(4), 0, dp(12)) })
+        ))
         if (!publishing && (preview.items.isNotEmpty() || preview.reviews.isNotEmpty())) {
             body.addView(ui.caption("核对片名与配套文件，下一步查看新文件名和目标目录。").apply {
                 setPadding(0, 0, 0, dp(10))
@@ -1080,36 +1080,29 @@ internal class OrganizeWorkbenchPanel(
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(6), dp(12), dp(8))
                     }
-                    ui.group(body, listOf(
-                        ui.field("作品目录", review.folderPath, GroupRole.TARGET),
-                        ui.field("TMDB ID", review.item.tmdbId.toString(), GroupRole.TARGET, true),
-                        ui.field("电影", details?.title ?: review.item.title, GroupRole.TARGET)
-                    ), GroupRole.TARGET)
-                    ui.group(body, listOf(ui.field("已经整理的正片", review.item.source.path, GroupRole.ORIGINAL)) +
-                        review.retained.map { ui.field("原位保留", it, GroupRole.ORIGINAL) }, GroupRole.ORIGINAL)
-                    ui.group(body, review.missing.map { ui.field("待补资料", it, GroupRole.ASSET) } +
-                        review.existing.map { ui.field("已有资料（默认保留不覆盖）", it, GroupRole.ASSET) }, GroupRole.ASSET)
-                    if (review.unavailable.isNotEmpty())
-                        body.addView(ui.text("无法补全：" + review.unavailable.joinToString("、")).apply {
-                            flowBlock(FlowTone.WARNING, colors)
-                        })
+                    ui.businessDirectory(body,review.folderPath,review.folderPath,"保留")
+                    ui.businessFile(body,review.item.source.name,review.item.source.name,"保留",fullPath = review.item.source.path)
+                    ui.group(body,listOf(ui.field("TMDB ID",review.item.tmdbId.toString(),GroupRole.TARGET,true),
+                        ui.field("电影",details?.title ?: review.item.title,GroupRole.TARGET)),GroupRole.TARGET)
+                    ui.group(body,review.retained.map { ui.field("原位保留",it,GroupRole.ORIGINAL) },GroupRole.ORIGINAL)
                     body.addView(ui.caption("不选择图片：补全缺失项并保留已有图片。选择已存在的图片：经确认同名洗版，不留副本。"))
                     val summary = ui.column()
                     ui.addSection(body, summary)
                     var approved: ApprovedScrape? = mediaOrganizer.confirmScrape(review,null,null)
                     fun showPlan(plan: ApprovedScrape?) {
                         summary.removeAllViews()
-                        if (plan == null) summary.addView(ui.text("选图计划不可用，请重新选择").apply {
-                            flowBlock(FlowTone.WARNING, colors)
-                        }) else ui.group(summary, plan.plan.steps.map { step ->
-                            ui.field(step.label, when (step.action) {
-                                com.rexmee.app.core.extensions.ScrapeAction.RETAIN -> "保留 " + step.name
-                                com.rexmee.app.core.extensions.ScrapeAction.REPLACE -> "同名替换 " + step.name
-                                com.rexmee.app.core.extensions.ScrapeAction.DOWNLOAD -> "补全 " + step.name
-                                com.rexmee.app.core.extensions.ScrapeAction.GENERATE -> "生成 " + step.name
-                                com.rexmee.app.core.extensions.ScrapeAction.UNAVAILABLE -> step.reason.orEmpty()
-                            }, GroupRole.PLAN)
-                        }, GroupRole.PLAN)
+                        if (plan == null) ui.addSection(summary,ui.auditSummary("选图计划不可用，请重新选择",FlowTone.WARNING))
+                        else ui.businessAssets(summary,plan.plan.steps.map { step ->
+                            val action = when (step.action) {
+                                com.rexmee.app.core.extensions.ScrapeAction.RETAIN -> "保留"
+                                com.rexmee.app.core.extensions.ScrapeAction.REPLACE -> "同名替换"
+                                com.rexmee.app.core.extensions.ScrapeAction.DOWNLOAD -> "补齐"
+                                com.rexmee.app.core.extensions.ScrapeAction.GENERATE -> "生成"
+                                com.rexmee.app.core.extensions.ScrapeAction.UNAVAILABLE -> "无法补全"
+                            }
+                            BusinessAssetRow(if (step.label == "封面") "海报" else step.label,
+                                step.name.orEmpty(),action,step.reason ?: if (step.url != null) "TMDB" else null)
+                        })
                     }
                     showPlan(approved)
                     lateinit var picker: TmdbArtworkPicker
@@ -1207,28 +1200,19 @@ internal class OrganizeWorkbenchPanel(
                         "补全完成 · 部分待补全"
                     else -> "补全完成"
                 })
-                    .setMessage(buildString {
-                        append(if (details.isEmpty()) "暂无可核实的结果"
-                            else details.joinToString("\n"))
-                        if (result.stoppedReason != null)
-                            append("\n\n原因：" + result.stoppedReason)
+                    .setView(ui.column().apply {
+                        addView(ui.text("《" + review.item.title + "》（" + review.item.year + "）",16f,true))
+                        ui.businessAssets(this,result.records.map {
+                            BusinessAssetRow(if (it.label == "封面") "海报" else it.label,it.name.orEmpty(),
+                                it.status,it.detail)
+                        })
+                        if (result.records.isEmpty() && result.assetResults.isNotEmpty())
+                            addView(ui.text(result.assetResults.joinToString("\n")))
+                        result.stoppedReason?.let { ui.addSection(this,ui.auditSummary("原因：" + it,FlowTone.WARNING)) }
                     })
                     .show()
             }
         }.start()
-    }
-
-    private fun namingParameterLabel(field: String): String = when (field) {
-        "source" -> "片源"
-        "resolution" -> "分辨率"
-        "videoCodec" -> "视频编码"
-        "bitDepth" -> "位深"
-        "audio" -> "音频"
-        "spatialAudio" -> "空间音频"
-        "hdr" -> "HDR"
-        "edition" -> "版本"
-        "releaseGroup" -> "发布组"
-        else -> "其他"
     }
 
     /** Explicit second-stage GET-only scrape and resource-group preview. */
@@ -1364,12 +1348,8 @@ internal class OrganizeWorkbenchPanel(
                 }
                 var plans = initialPlans
                 val planLabels = mutableMapOf<String,LinearLayout>()
-                val planHeaders = mutableMapOf<String,TextView>()
-                val returnTargets = mutableMapOf<String,Pair<TextView,TextView>>()
-                val publicationPaths = mutableMapOf<String,TextView>()
-                val publicationAssets = mutableMapOf<String,List<TextView>>()
 
-                val reviewStatus = ui.caption("").apply { visibility = View.GONE }
+                val reviewStatus = ui.auditSummary("").apply { visibility = View.GONE }
                 body.addView(reviewStatus)
                 val itemUpdates = mutableListOf<() -> Unit>()
                 var conflictResults = initialConflicts
@@ -1398,6 +1378,7 @@ internal class OrganizeWorkbenchPanel(
                         reviewStatus.flowBlock(FlowTone.WARNING, colors)
                     reviewStatus.text = lines.joinToString("\n")
                     reviewStatus.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
+                    if (lines.isNotEmpty()) reviewStatus.flowBlock(if (publicationError != null || conflictResults.isFailure || plans?.isFailure == true) FlowTone.WARNING else FlowTone.PREVIEW, colors)
                     confirmButton?.apply {
                         isEnabled = publicationError == null &&
                             !checkingConflicts && (!transferring || loadingArtworks.isEmpty()) && skippedIds.size < enriched.size &&
@@ -1413,33 +1394,9 @@ internal class OrganizeWorkbenchPanel(
                     }
                     for ((id,label) in planLabels) {
                         val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }
-                        ui.showReviewedPlan(label, plan)
-                        planHeaders[id]?.text = "查看执行计划" +
-                            (plan?.let { " · ${it.plan.steps.size + it.artwork.size} 项" } ?: "")
-                    }
-                    for ((id,labels) in returnTargets) {
-                        val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }
-                        labels.first.text = plan?.plan?.finalPath ?: "未核实"
-                        labels.second.text = plan?.plan?.review?.names?.get(id) ?: "未核实"
-                    }
-                    for ((id,label) in publicationPaths) {
-                        val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }
-                        label.text = plan?.let { it.plan.finalPath + "/" + it.plan.review.names.getValue(id) } ?: "未核实"
-                    }
-                    for ((id,label) in publicationAssets) {
-                        val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }
-                        for ((index, slot) in listOf("poster", "fanart", "movie").withIndex()) {
-                            label[index].text = if (checkingConflicts || plan == null) "资料计划尚未核实" else {
-                                val kept = plan.plan.review.names.values.filter { it.substringBeforeLast('.').equals(slot,true) }
-                                val supplied = plan.plan.steps.filter { it.kind == WorkTransfer.Kind.SUPPLY &&
-                                    it.name.substringBeforeLast('.').equals(slot,true) }
-                                when {
-                                    kept.isNotEmpty() -> "保留 " + kept.joinToString("、")
-                                    supplied.isNotEmpty() -> (if (slot == "movie") "生成 " else "从 TMDB 补全 ") + supplied.joinToString("、") { it.name }
-                                    else -> "未安排"
-                                }
-                            }
-                        }
+                        if (plan != null && !checkingConflicts) ui.showReviewedPlan(label,plan)
+                        else ui.showUnverifiedInformation(label,enriched.single { it.source.fid == id },
+                            targetsBySource[id]?.singleOrNull { it.sourceId == id }?.path)
                     }
                     itemUpdates.forEach { it() }
                 }
@@ -1488,70 +1445,22 @@ internal class OrganizeWorkbenchPanel(
                     MediaScrapeNaming.requireCurrent(name)
                     val planned = plans?.getOrNull()?.singleOrNull { it.source.fid == sourceId }
                     val folder = planned?.plan?.finalPath ?: if (transferring) "未核实" else MediaDirectoryRules.MOVIES + "/" + name.folder
-                    val finalName = planned?.plan?.review?.names?.getValue(sourceId) ?: if (transferring) "未核实" else name.filename
                     val firstRow = body.childCount
-                    val targetRole = GroupRole.TARGET
-                    val targetLabel = ui.groupText(folder, targetRole)
-                    val finalLabel = ui.groupText(finalName, targetRole, 15f, true)
-                    ui.group(body, listOf(ui.field("目标目录", targetLabel, targetRole).apply { colorKey("target:$sourceId:directory") },
-                        ui.field("最终文件名", finalLabel, targetRole).apply { colorKey("target:$sourceId:filename") }), targetRole)
-                    if (transferring) returnTargets[sourceId] = targetLabel to finalLabel
-                    if (publishing) {
-                        val pathLabel = ui.groupText("", targetRole).apply {
-                            setPadding(dp(12), dp(8), dp(12), dp(8))
-                            ui.groupRow(this, 0, 1, role = targetRole)
-                        }
-                        publicationPaths[sourceId] = pathLabel
-                        ui.addSection(body, ui.collapsible("完整上架路径", pathLabel, compact = true, role = targetRole))
-                    }
-                    if (plannedReview) {
-                        val planRows = ui.column().apply { colorScope("review:$sourceId") }
-                        planLabels[sourceId] = planRows
-                        val fold = ui.collapsible("查看执行计划", planRows, compact = true, role = GroupRole.PLAN)
-                        planHeaders[sourceId] = (fold.getChildAt(0) as LinearLayout).getChildAt(0) as TextView
-                        ui.addSection(body, fold)
-                    }
+                    val information = ui.column().apply { colorScope("review:$sourceId") }
+                    planLabels[sourceId] = information
+                    ui.addSection(body, information)
                     val conflictNotice = ui.caption("").apply { flowBlock(FlowTone.WARNING, colors) }
                     val skip = ui.action("跳过此项") { toggleSkipped(sourceId) }.apply {
                         contentDescription = "跳过此项 · " + item.source.path
                     }
                     body.addView(conflictNotice)
                     body.addView(skip, LinearLayout.LayoutParams(-2, -2).apply { skip.minimumHeight = dp(48) })
-                    if (name.reviewParameters.isNotEmpty()) {
-                        val role = GroupRole.PARAMETER
-                        val row = ui.groupText("文件名里保留的参数", role, 16f, true).apply {
-                            setPadding(dp(12), dp(8), dp(12), dp(8))
-                        }
-                        ui.group(body, listOf(row) + name.reviewParameters.map { parameter ->
-                            ui.field(namingParameterLabel(parameter.field), parameter.value, role, short = true)
-                        }, role)
-                    }
-                    if (name.reviewNotes.isNotEmpty()) {
-                        ui.group(body, listOf(ui.field("命名审核提示", name.reviewNotes.joinToString("\n"), GroupRole.PARAMETER)), GroupRole.PARAMETER)
-                    }
-                    val original = ui.column()
-                    ui.group(original, listOf(ui.field("原文件名", item.source.name, GroupRole.ORIGINAL),
-                        ui.field("原路径", item.source.path, GroupRole.ORIGINAL)), GroupRole.ORIGINAL)
-                    ui.addSection(body, ui.collapsible("原文件名与原路径", original, compact = true, role = GroupRole.ORIGINAL))
-                    val scrapeDetails = LinearLayout(activity).apply {
-                        orientation = LinearLayout.VERTICAL
-                    }
-                    if (!publishing && item.companions.isNotEmpty()) {
-                        scrapeDetails.addView(ui.subheading("已有配套文件"))
-                        item.companions.forEach { companion ->
-                            ui.group(scrapeDetails, listOf(
-                                ui.field("原名称", companion.source.name, GroupRole.ASSET),
-                                ui.field("新名称", companion.targetName, GroupRole.ASSET)
-                            ), GroupRole.ASSET)
-                        }
-                    }
                     val known = if (transferring) planned?.plan?.review?.names?.values.orEmpty().toList()
                     else snapshot?.entries?.filter {
                         !it.folder && MediaDirectoryRules.parentPath(it.path) == folder
                     }?.map { it.name }.orEmpty() + item.companions.map { it.targetName }
                     val hasPoster = known.any { it.startsWith("poster.", true) }
                     val hasFanart = known.any { it.startsWith("fanart.", true) }
-                    val hasNfo = known.any { it.equals("movie.nfo", true) }
                     fun keptArtwork(slot: String) = if (folderScope != null)
                         plans?.getOrNull()?.singleOrNull { it.source.fid == sourceId }?.plan?.review?.names?.values
                             .orEmpty().any { it.substringBeforeLast('.').equals(slot,true) }
@@ -1582,28 +1491,10 @@ internal class OrganizeWorkbenchPanel(
                             }
                         }
                         ui.group(body, candidateRows, GroupRole.CHOICE)
-                        val role = GroupRole.ASSET
-                        val assetLabels = List(3) { ui.groupText("", role) }
-                        publicationAssets[sourceId] = assetLabels
-                        val title = ui.groupText("上架资料", role, 16f, true).apply {
-                            setPadding(dp(12), dp(8), dp(12), dp(8))
-                        }
-                        ui.group(body, listOf(title) + listOf("海报", "背景图", "NFO").mapIndexed { index, label ->
-                            ui.field(label, assetLabels[index], role)
-                        }, role)
-                    } else if (!returning && snapshot == null) body.addView(ui.caption("目标资料将在执行时重新读取；当前未核实。"))
-                    else ui.group(body, listOf(
-                        ui.field("海报", if (hasPoster) "保留已有" else if (item.scrape?.posterUrl != null)
-                            "从 TMDB 补全" else "无可用来源", GroupRole.ASSET),
-                        ui.field("背景图", if (hasFanart) "保留已有" else if (item.scrape?.backdropUrl != null)
-                            "从 TMDB 补全" else "无可用来源", GroupRole.ASSET),
-                        ui.field("NFO", if (hasNfo) "保留已有" else if (item.scrape != null)
-                            "生成 movie.nfo" else "未获取 TMDB 详情，待补全", GroupRole.ASSET)
-                    ), GroupRole.ASSET)
+                    }
                     if (!publishing && item.scrape == null)
                         body.addView(ui.caption(if (returning) "TMDB 详情读取失败或未配置；必要资料缺失时不能下架。"
                             else "TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
-                    if (!publishing) scrapeDetails.addView(ui.caption("字幕、外挂音轨、截图仅处理已有资源，不伪造缺失文件。"))
                     // Load image candidates only when this movie's picker is opened.
                     // A collapsed picker has no effect on the verified M6-95 flow.
                     val openChoicesLabel =
@@ -1647,12 +1538,10 @@ internal class OrganizeWorkbenchPanel(
                     }
                     openChoices.setPadding(dp(12), dp(8), dp(12), dp(8))
                     openChoices.minimumHeight = dp(48)
-                    if (scrapeDetails.childCount > 0)
-                        ui.addSection(body, ui.collapsible("刮削资料", scrapeDetails, compact = true, role = GroupRole.ASSET))
                     ui.group(body, listOf(openChoices), GroupRole.ACTION)
                     // Keep review rows in the scroll body's vertical layout.
                     val reviewRows = (firstRow until body.childCount).map(body::getChildAt)
-                    val skippedLabel = ui.caption("已跳过 · " + item.source.path)
+                    val skippedLabel = ui.auditSummary("已跳过 · " + item.source.path)
                     val restore = ui.action("恢复此项") { toggleSkipped(sourceId) }.apply {
                         contentDescription = "恢复此项 · " + item.source.path
                     }
@@ -1953,10 +1842,16 @@ internal class OrganizeWorkbenchPanel(
                                 done.issue != null && done.verified.isEmpty() && !done.uncertain)
                                 addView(ui.text("未写入，请刷新后重新审核上架目标。"))
                             if (done.uncertain) addView(ui.text("最后一步未核实，请刷新后重新预览"))
-                            addView(ui.subheading("已核实 " + done.verified.size + " 步"))
-                            approved?.let { ui.group(this, listOf(ui.field("目标位置", it.plan.finalPath, GroupRole.TARGET)), GroupRole.TARGET) }
-                            if (done.verified.isNotEmpty()) ui.addSection(this, ui.collapsible("查看逐项记录",
-                                ui.column().apply { ui.group(this, done.verified.map { ui.field("已核实", it.name, GroupRole.LIST) }) }, compact = true))
+                            ui.addSection(this, ui.auditSummary("已核实 " + done.verified.size + " 步", tone))
+                            if (complete && approved != null) {
+                                val information = ui.column()
+                                ui.showReviewedPlan(information,approved,done)
+                                ui.addSection(this,information)
+                            } else if (done.verified.isNotEmpty()) ui.group(this,done.verified.map {
+                                ui.businessActionRow("已核实",it.name,reviewedStepAction(it.kind),GroupRole.LIST)
+                            })
+                            if (done.missing.isNotEmpty()) ui.addSection(this,
+                                ui.auditSummary(done.missing.joinToString("\n"),FlowTone.WARNING))
                         }
                         RexMeeAlertBuilder(activity, tone)
                             .setTitle(if (complete) verb + "完成" else "操作未全部完成")
@@ -1974,12 +1869,10 @@ internal class OrganizeWorkbenchPanel(
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(16), dp(8), dp(16), dp(8))
                             val steps = review.plan.steps
-                            ui.group(this, listOf(ui.field("最终位置", review.plan.finalPath, GroupRole.TARGET)), GroupRole.TARGET)
+                            if (steps.isNotEmpty()) ui.addSection(this,ui.auditSummary(verb + " · 共 " + steps.size + " 步"))
                             val planRows = ui.column()
                             ui.showReviewedPlan(planRows, review)
-                            ui.addSection(this, ui.collapsible("查看执行计划", planRows, compact = true, role = GroupRole.PLAN))
-                            if (steps.isEmpty()) addView(ui.text("已到位，无需写入"))
-                            else addView(ui.text(verb + " · 共 " + steps.size + " 步"))
+                            ui.addSection(this,planRows)
 
                         }
                         val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW).setTitle("作品目录审核")
