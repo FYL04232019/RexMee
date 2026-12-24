@@ -1407,6 +1407,7 @@ class LibraryPublicationUiTest {
         val path = when (mode) {
             "old" -> "../tests/fixtures/plugins/MediaOrganizer/1.5.0/MediaOrganizer.rxp"
             "transferOld" -> "../tests/fixtures/plugins/MediaOrganizer/1.6.0/MediaOrganizer.rxp"
+            "folderOld" -> "../tests/fixtures/plugins/MediaOrganizer/1.7.0/MediaOrganizer.rxp"
             else -> "../../plugins/metadata/MediaOrganizer.rxp"
         }
         val installed = if (mode == "absent") null else store.install(
@@ -1497,6 +1498,11 @@ class LibraryPublicationUiTest {
     @Test fun selectedFolderNoVideoStopsBeforeReview() = transferRecognitionEntry(true,"folderEmpty")
     @Test fun selectedFolderEpisodeDoesNotEnterMovieFlow() = transferRecognitionEntry(true,"folderEpisodes")
     @Test fun selectedFolderIncompleteListingStops() = transferRecognitionEntry(true,"folderIncomplete")
+    @Test fun nestedFolderPublishesOnlyConcreteWork() = transferRecognitionEntry(true,"folderNested")
+    @Test fun nestedMultipleWorksRequireExplicitChoice() = transferRecognitionEntry(true,"folderNestedMulti")
+    @Test fun nestedIncompleteListingStops() = transferRecognitionEntry(true,"folderNestedIncomplete")
+    @Test fun nestedFolderSourceChangeBlocksWrite() = transferRecognitionEntry(true,"folderNestedChanged")
+    @Test fun nestedFolderOldPluginDoesNotFallback() = transferRecognitionEntry(true,"folderNestedOld")
     @Test fun selectedFolderConflictDisablesConfirmation() = transferRecognitionEntry(true,"folderConflict")
     @Test fun selectedFolderCancelDoesNotWrite() = transferRecognitionEntry(true,"folderCancel")
     @Test fun selectedFolderLateSourceChangeDoesNotWrite() = transferRecognitionEntry(true,"folderSourceChanged")
@@ -1508,6 +1514,8 @@ class LibraryPublicationUiTest {
         val area = if (publishing) "Library" else "Media"
         val dedicatedReturn = mode in setOf("returnExecute","returnCompanions","returnConflict","returnChanged")
         val folderEntry = mode.startsWith("folder")
+        val nestedEntry = mode.startsWith("folderNested")
+        val wrapperName = "US"
         val dedicatedPublish = folderEntry || mode in setOf("publishExecute","publishCancel","publishCompanions","publishChanged")
         val foldReview = mode in setOf("publishExecute","publishCancel","publishChanged","folderReuse","folderCancel","folderTargetChanged")
         val dedicated = dedicatedReturn || dedicatedPublish
@@ -1517,7 +1525,8 @@ class LibraryPublicationUiTest {
         val name = if (known || mode == "folderCanonical") finalName else if (mode == "folderEpisodes")
             "Arrival.S01E01.mkv" else "Arrival.2016.mkv"
         val file = ScannedCloudItem(area,"film",root,
-            if (dedicated) "/$area/$directoryName/$name" else "/$area/$name",name,false,source.size)
+            if (nestedEntry) "/$area/$wrapperName/$directoryName/$name"
+            else if (dedicated) "/$area/$directoryName/$name" else "/$area/$name",name,false,source.size)
         files.removeAll { it.fid == "film" }
         files.add(QuarkDriveEntry(file.fid,name,false,file.size,null,root))
         if (dedicatedReturn) {
@@ -1533,7 +1542,8 @@ class LibraryPublicationUiTest {
             }
         }
         if (dedicatedPublish) {
-            files.add(QuarkDriveEntry(root,directoryName,true,null,null,"lib"))
+            if (nestedEntry) files.add(QuarkDriveEntry("wrapper",wrapperName,true,null,null,"lib"))
+            files.add(QuarkDriveEntry(root,directoryName,true,null,null,if (nestedEntry) "wrapper" else "lib"))
             val subtitle = if (mode == "folderCanonical") "$folder.zh.srt" else "Arrival.2016.zh.srt"
             for (asset in listOf("poster.jpg","fanart.jpg","movie.nfo",subtitle).filterNot {
                 mode == "publishCompanions" && it == "poster.jpg" || mode == "folderMissing" && it == "movie.nfo" })
@@ -1545,11 +1555,15 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("nested","nested",true,null,null,root))
             files.add(QuarkDriveEntry("nestedFilm","NotSelected.mkv",false,9,null,"nested"))
         }
+        if (mode == "folderNestedMulti") {
+            files.add(QuarkDriveEntry("otherNested","Other",true,null,null,"wrapper"))
+            files.add(QuarkDriveEntry("otherNestedFilm","Other.2000 {tmdb-12}.mkv",false,321L,null,"otherNested"))
+        }
         if (mode == "folderMulti") files.add(QuarkDriveEntry("otherFilm","Other.2000 {tmdb-12}.mkv",false,321L,null,root))
         if (mode == "folderVersions") files.add(QuarkDriveEntry("version","Arrival.2016.2160p.mkv",false,321L,null,root))
         if (mode == "folderConflict") files.add(QuarkDriveEntry("occupied",folder,true,null,null,"movies"))
         val canWrite = mode in setOf("returnExecute","returnCompanions","publishExecute","publishCompanions","publishKnownExecute",
-            "folderReuse","folderMixed","folderMissing","folderCanonical","folderVersions")
+            "folderReuse","folderMixed","folderMissing","folderCanonical","folderVersions","folderNested","folderNestedMulti")
         val confirmedReturn = java.util.concurrent.atomic.AtomicBoolean(false)
         val checkedTargets = java.util.concurrent.CopyOnWriteArrayList<String>()
         val returnConflicts: PublicationConflicts = { targets, inventory ->
@@ -1563,11 +1577,12 @@ class LibraryPublicationUiTest {
         val before = files.toList()
         val scopedReader: (String,Int,String?,String?) -> QuarkDrivePage = { id,page,cookie,agent ->
             val result = reader(id,page,cookie,agent)
-            if (mode == "folderIncomplete" && id == root) result.copy(total = result.entries.size + 1)
+            if (mode in setOf("folderIncomplete","folderNestedIncomplete") && id == root) result.copy(total = result.entries.size + 1)
             else result
         }
         val organizer = signedOrganizer(ctx,when (mode) {
             "known","transferOldReReview" -> "transferOld"
+            "folderNestedOld" -> "folderOld"
             "absent","disabled","transferOld" -> mode
             else -> "current"
         },scopedReader)
@@ -1649,12 +1664,12 @@ class LibraryPublicationUiTest {
             await { folderRow() != null && !panel.isRunning() }
             (folderRow()!!.parent as View).performClick()
         }
-        fun row() = panel.view.tree().find { it.contentDescription == "选择资源：" + (if (folderEntry) directoryName else name) }
+        fun row() = panel.view.tree().find { it.contentDescription == "选择资源：" + (if (nestedEntry) wrapperName else if (folderEntry) directoryName else name) }
         await { row() != null && !panel.isRunning() }
         row()!!.performClick()
         panel.selectedActions().single { it.label == (if (publishing) "上架" else "下架") }.run()
         val next = if (publishing) "查看上架预览" else "下一步"
-        if (mode in setOf("folderEmpty","folderEpisodes","folderIncomplete")) {
+        if (mode in setOf("folderEmpty","folderEpisodes","folderIncomplete","folderNestedIncomplete","folderNestedOld")) {
             await { "上架预览失败" in labels() }
             assertFalse("确认执行" in labels())
             assertTrue(writes.isEmpty())
@@ -1663,10 +1678,10 @@ class LibraryPublicationUiTest {
             panel.dispose()
             return
         }
-        if (mode == "folderMulti") {
+        if (mode in setOf("folderMulti","folderNestedMulti")) {
             await { "选择上架作品" in labels() }
             assertFalse(next in labels())
-            contents().single { it.contentDescription == name }.performClick()
+            contents().single { it.contentDescription == if (nestedEntry) "$directoryName / $name" else name }.performClick()
         }
         if (mode == "folderCanonical") {
             await { "作品目录审核" in labels() }
@@ -1787,7 +1802,7 @@ class LibraryPublicationUiTest {
                         header.performClick()
                         assertTrue(writes.isEmpty())
                     }
-                    if (mode == "folderSourceChanged") {
+                    if (mode in setOf("folderSourceChanged","folderNestedChanged")) {
                         files.add(QuarkDriveEntry("changed","late.txt",false,1L,null,root))
                         button().performClick()
                         await { "流程已停止" in labels() || "操作未全部完成" in labels() }
@@ -1871,6 +1886,14 @@ class LibraryPublicationUiTest {
                                 assertEquals(root,files.single { it.fid == "nested" }.parentFid)
                                 assertFalse("nested" in reads)
                             } else assertFalse(writes.any { it.startsWith("create:") })
+                            if (nestedEntry) {
+                                assertEquals("lib",files.single { it.fid == "wrapper" }.parentFid)
+                                assertFalse(writes.any { it.startsWith("rename:wrapper:") || it.startsWith("move:wrapper:") })
+                                if (mode == "folderNestedMulti") {
+                                    assertEquals("wrapper",files.single { it.fid == "otherNested" }.parentFid)
+                                    assertEquals("otherNested",files.single { it.fid == "otherNestedFilm" }.parentFid)
+                                }
+                            }
                             if (mode == "folderVersions") {
                                 assertEquals(actualFolder.fid,files.single { it.fid == "version" }.parentFid)
                                 assertEquals("$folder-2160p.mkv",files.single { it.fid == "version" }.name)
@@ -3237,7 +3260,7 @@ class LibraryPublicationUiTest {
         val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
         val signedRules = java.util.zip.ZipFile(pkg).use { zip ->
             val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
-            assertEquals("1.7.0",manifest.getString("version"))
+            assertEquals("1.8.0",manifest.getString("version"))
             val recipe = zip.getInputStream(zip.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
             val work = JSONObject(recipe).getJSONObject("work")
             assertFalse(work.getBoolean("overwrite"))
@@ -3628,7 +3651,7 @@ class LibraryPublicationUiTest {
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
             .single { it.text == "Media Organizer" }.currentTextColor)
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
-            .single { it.text == "v1.7.0" }.currentTextColor)
+            .single { it.text == "v1.8.0" }.currentTextColor)
         val scroll = field("homeScroll").get(host) as android.widget.ScrollView
         val decor = host.window.decorView
         decor.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
@@ -3637,7 +3660,7 @@ class LibraryPublicationUiTest {
         scroll.scrollTo(0, 200)
         val before = scroll.scrollY
         row.performClick()
-        await { "发现新版本" in labels() && "v1.7.0" in labels() }
+        await { "发现新版本" in labels() && "v1.8.0" in labels() }
         assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
         assertTrue(labels().any { it.contains("新增能力") })
         (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
@@ -3661,11 +3684,11 @@ class LibraryPublicationUiTest {
         assertNotEquals("已更新", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         dialog().dismiss()
         row.performClick()
-        await { dialog().isShowing && "发现新版本" in labels() && "v1.7.0" in labels() }
+        await { dialog().isShowing && "发现新版本" in labels() && "v1.8.0" in labels() }
         button().performClick()
-        await { store.find(old.manifest.id)?.manifest?.version == "1.7.0" && !dialog().isShowing }
+        await { store.find(old.manifest.id)?.manifest?.version == "1.8.0" && !dialog().isShowing }
         val installed = requireNotNull(store.find(old.manifest.id))
-        assertEquals("1.7.0", installed.manifest.version)
+        assertEquals("1.8.0", installed.manifest.version)
         assertEquals(old.publisherFingerprint, installed.publisherFingerprint)
         assertTrue(installed.enabled)
         assertEquals("Media Organizer · 已安装", row.contentDescription)

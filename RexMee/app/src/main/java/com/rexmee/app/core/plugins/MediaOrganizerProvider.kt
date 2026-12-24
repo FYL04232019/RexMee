@@ -323,16 +323,20 @@ internal class MediaOrganizerProvider(
             require(rules.workEnabled && folder.folder && folder.area == "Library")
             rules.guardPath(folder.path)
             val recipe = store.transferRecognitionRules(rules.packageHash)
+            val discovery = try { store.folderPublicationRules(rules.packageHash) } catch (e: Exception) {
+                throw IllegalArgumentException("请更新 Media Organizer 至 1.8.0：" + e.message, e)
+            }
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
                 hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
             try {
                 fun current() = dispatcher.isCurrent(organizer) && dispatcher.isCurrent(list)
                 check(current() && !cancelled()) { "预览已停止" }
-                val area = QuarkDualLibraryScanner.scanPaths("Library",setOf(folder.path),emptySet(),
-                    cookie,agent,{ cancelled() || !current() },reader=readFolder,
-                    expectedDirectories=mapOf(folder.path to folder.fid))
-                check(area.complete) { area.message }
-                val result = recipe.folderCandidates(area,folder,filenameAnalysis)
+                val result = discovery.discover(folder,recipe,{ descend ->
+                    QuarkDualLibraryScanner.scanPaths("Library",setOf(folder.path),emptySet(),
+                        cookie,agent,{ cancelled() || !current() },reader=readFolder,
+                        descend=if (descend) setOf(folder.path) else emptySet(),
+                        expectedDirectories=mapOf(folder.path to folder.fid))
+                },{ cancelled() || !current() },filenameAnalysis)
                 check(current() && !cancelled()) { "插件或授权已变化，请重新审核" }
                 result
             } finally { dispatcher.cancel(list) }

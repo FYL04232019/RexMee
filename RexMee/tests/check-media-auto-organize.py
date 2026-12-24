@@ -100,3 +100,18 @@ for token in ('ranking::fromPlugin', 'ranking.merge(byId,search', 'ranking.order
     assert token in transfer,token
 assert 'requestMethod = "POST"' not in transfer and '/file/move' not in transfer
 print("PASS 0.7.133: signed transfer recognition, verified scope, no legacy fallback, pinned manual search")
+
+# 0.7.150: signed folder discovery precedes listing, while actual parent scope remains immutable.
+folder_provider = provider.split('fun folderPublicationCandidates(',1)[1].split('fun previewTransferRecognition(',1)[0]
+folder_rule = (root/"core/extensions/FolderPublicationRules.kt").read_text()
+folder_scope = (root/"core/extensions/FolderPublicationScope.kt").read_text()
+assert folder_provider.index('store.folderPublicationRules(rules.packageHash)') < folder_provider.index('QuarkDualLibraryScanner.scanPaths(')
+assert 'FolderPublicationRules.OPERATION' in store and 'MediaOrganizerRules.OFFICIAL_PUBLISHER' in store
+assert 'discovery.discover(folder,recipe' in folder_provider and 'expectedDirectories=mapOf(folder.path to folder.fid)' in folder_provider
+assert 'recognition.hasVideos(direct)' in folder_rule and 'fresh(true)' in folder_rule
+assert 'recognition.folderCandidates(expanded, parent, filenameAnalysis)' in folder_rule
+assert 'it.parentFid == folder.fid' in folder_scope
+assert 'folderScope.folder.fid == parent.id' in session and 'folderScope.verify(area)' in session
+assert 'folderPublication = scope' in wb and 'reviewFolder(scope.representative,WorkTransfer.Action.PUBLISH)' in wb
+assert all(token not in folder_rule for token in ['moveAndWait','download','readBytes','requestMethod'])
+print("PASS 0.7.150: signed directory discovery separated from actual-parent review and execution")
