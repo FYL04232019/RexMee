@@ -234,17 +234,17 @@ class HostCapabilityContractsU3cTest {
         rejects(HostDispatchError.INVALID_OUTPUT) {
             g.completeTyped(t, HostCapabilityOutput.FilenameResult(
                 extension.legacyId, extension.version, r.capability.id,
-                "other.mkv", 1, null))
+                "other.mkv", 1))
         }
         val again = g.beginTyped(r, input)
         assertEquals(HostCapabilityOutput.FilenameResult(extension.legacyId, extension.version,
-            r.capability.id, input.name, 1, "Avatar.2009.mkv"),
+            r.capability.id, input.name, 1),
             g.completeTyped(again, HostCapabilityOutput.FilenameResult(
                 extension.legacyId, extension.version, r.capability.id,
-                input.name, 1, "Avatar.2009.mkv")))
+                input.name, 1)))
         rejects(HostDispatchError.STALE) {
             g.completeTyped(again, HostCapabilityOutput.FilenameResult(
-                extension.legacyId, extension.version, r.capability.id, input.name, 1, null))
+                extension.legacyId, extension.version, r.capability.id, input.name, 1))
         }
     }
 
@@ -293,7 +293,7 @@ class HostCapabilityContractsU3cTest {
         rejects(HostDispatchError.STALE) {
             g.completeTyped(forged, HostCapabilityOutput.FilenameResult(
                 extension.legacyId, extension.version, request.capability.id,
-                "Malicious.mkv", 0, null))
+                "Malicious.mkv", 0))
         }
         g.cancelTyped(forged)
         assertTrue(g.isCurrent(typed.invocation))
@@ -302,7 +302,7 @@ class HostCapabilityContractsU3cTest {
         rejects(HostDispatchError.TIMEOUT) {
             g.completeTyped(typed, HostCapabilityOutput.FilenameResult(
                 extension.legacyId, extension.version, request.capability.id,
-                "Avatar.mkv", 0, null))
+                "Avatar.mkv", 0))
         }
     }
 

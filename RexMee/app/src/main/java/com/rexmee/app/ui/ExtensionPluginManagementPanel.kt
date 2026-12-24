@@ -44,9 +44,6 @@ internal class ExtensionPluginManagementPanel(
             val hasParse = manifest.capabilities.any {
                 it.id == ExtensionMediaEngine.PARSE && it.version == 1 && it.entry == "parseFilename"
             }
-            val hasSuggest = manifest.capabilities.any {
-                it.id == ExtensionMediaEngine.SUGGEST && it.version == 1 && it.entry == "suggestName"
-            }
             val hasStream = manifest.capabilities.any {
                 it.id == MediaStreamComparisonEngine.INSPECT &&
                     it.version == 1 && it.entry == "inspectStream"
@@ -67,9 +64,9 @@ internal class ExtensionPluginManagementPanel(
                 fun add(label: String, action: () -> Unit) {
                     actions.add(RexMeeDialogs.Action(label, action))
                 }
-                if (item.enabled && (hasParse || hasSuggest)) {
+                if (item.enabled && hasParse) {
                     add("试运行文件名能力") {
-                        showMediaTool(ui, manifest.id, manifest.name, hasParse, hasSuggest)
+                        showMediaTool(ui, manifest.id, manifest.name)
                     }
                 }
                 if (item.enabled && isWasm) {
@@ -158,8 +155,7 @@ internal class ExtensionPluginManagementPanel(
      * access or cloud write. Only signed active .rxp rules are evaluated.
      */
     private fun showMediaTool(
-        ui: HubWidgets, pluginId: String, pluginName: String,
-        hasParse: Boolean, hasSuggest: Boolean
+        ui: HubWidgets, pluginId: String, pluginName: String
     ) {
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -190,11 +186,7 @@ internal class ExtensionPluginManagementPanel(
             append("\n未识别参数：")
                 .append(result.unknownTokens.joinToString("、") { it.original }.ifEmpty { "无" })
             append("\n完整原始后缀：").append(result.originalSuffix.ifEmpty { "无" })
-            if (result.suggestedName != null) {
-                append("\n\n命名建议：\n").append(result.suggestedName)
-                append("\n仅提供建议，不执行重命名。")
-            }
-            if (result.year == null) append("\n未发现可靠年份，未对原文件名作重排。")
+            if (result.year == null) append("\n未发现可靠年份。")
         }
         fun execute(capability: String) {
             val input = filename.text.toString()
@@ -224,7 +216,7 @@ internal class ExtensionPluginManagementPanel(
                                 HostCapabilityOutput.FilenameResult(
                                     analysis.pluginId, analysis.pluginVersion,
                                     analysis.capability, analysis.originalName,
-                                    analysis.tags.size, analysis.suggestedName
+                                    analysis.tags.size
                                 ))
                             format(analysis)
                         } catch (e: Exception) {
@@ -237,11 +229,8 @@ internal class ExtensionPluginManagementPanel(
                 }
             }.start()
         }
-        if (hasParse) body.addView(ui.action("解析文件名") {
+        body.addView(ui.action("解析文件名") {
             execute(ExtensionMediaEngine.PARSE)
-        }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
-        if (hasSuggest) body.addView(ui.action("生成命名建议") {
-            execute(ExtensionMediaEngine.SUGGEST)
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         body.addView(output, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         RexMeeAlertBuilder(activity).setTitle(pluginName + " · 文件名能力")

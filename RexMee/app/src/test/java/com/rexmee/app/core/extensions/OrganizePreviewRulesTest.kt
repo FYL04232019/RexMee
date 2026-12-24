@@ -36,7 +36,7 @@ class OrganizePreviewRulesTest {
     private val older = title(841,"1984")
 
     private fun analyze(name: String) = FilenameAnalysis("org.rexmee.media-intelligence","fixture",
-        ExtensionMediaEngine.SUGGEST,name,"Dune",2021,"mp4","",emptyList(),emptyList(),null)
+        ExtensionMediaEngine.PARSE,name,"Dune",2021,"mp4","",emptyList(),emptyList())
 
     @Test fun signedPreviewRetainsScopeAndAmbiguity() {
         val (json,hash) = signedRecipe()

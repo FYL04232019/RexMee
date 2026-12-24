@@ -150,7 +150,7 @@ class MediaCleanupUiTest {
             if (fid == "empty") error("lost response")
         })
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(dark),
-            readFolder = reader, onSuggestFilename = { error("unexpected") },
+            readFolder = reader, onParseFilename = { error("unexpected") },
             onCheckConflicts = conflicts, mediaOrganizer = mockk(relaxed = true), cleanup = provider, cleanupSession = { if (switched.get()) "other" else area })
         panelForCancel = panel
         activity.setContentView(panel.view)

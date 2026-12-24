@@ -12,9 +12,9 @@ inspector=(app/"core/extensions/ExtensionPackageInspector.kt").read_text()
 unit=(r/"app/src/test/java/com/rexmee/app/core/extensions/ExtensionMediaEngineM6101CTest.kt").read_text()
 main=(app/"ui/MainActivity.kt").read_text()
 assert "object ExtensionMediaEngine" in engine
-assert '"media.filename.parse"' in engine and '"media.naming.suggest"' in engine
+assert '"media.filename.parse"' in engine and '"media.naming.suggest"' not in engine
 assert 'originalSuffix' in engine and 'unknownTokens' in engine
-assert 'normalizeKnown' in engine and 'Regex.escape(alias)' in engine
+assert 'normalizeKnown' not in engine and 'Regex.escape(alias)' in engine
 assert 'No arbitrary script' in engine or 'No arbitrary script' in inspector or "NEVER executes plugin" in inspector
 assert "runMediaCapability" in store and "state.enabled" in store
 assert "publisherSignatureVerified" in store and "state.fingerprint" in store
@@ -29,14 +29,14 @@ assert "unknownYearReturnsSafeOriginalFilenameWithoutFakeIdentity" in unit
 assert "noMatchingRuleDoesNotDiscardUnfamiliarTokens" in unit
 assert "class SitePluginStore" in (app/"storage/SitePluginStore.kt").read_text()
 assert "class DrivePluginStore" in (app/"storage/DrivePluginStore.kt").read_text()
-samples=[("1.0.0",1),("1.1.0",2),("1.2.0",2),("1.3.0",3),("1.4.0",3),("1.5.0",3),("1.6.0",3)]
+samples=[("1.0.0",1),("1.1.0",2),("1.2.0",2),("1.3.0",3),("1.4.0",3),("1.5.0",3),("1.6.0",3),("1.7.0",2)]
 catalog=json.loads((r.parent/"plugins/catalog-v1.json").read_text())
 official_fp=next(e["publisherFingerprint"] for e in catalog["entries"] if e["id"]=="org.rexmee.tmdb")
 public_key=None
 for version, count in samples:
-    if version == "1.6.0":
+    if version == "1.7.0":
         path=r.parent/"plugins/metadata/MediaIntelligence.rxp"
-    elif version in ("1.2.0", "1.3.0", "1.4.0", "1.5.0"):
+    elif version in ("1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"):
         path=r/f"tests/fixtures/plugins/MediaIntelligence/{version}/MediaIntelligence.rxp"
     else:
         path=r/f"app/src/test/resources/extensions/MediaIntelligence-{version}.rxp"
@@ -50,12 +50,20 @@ for version, count in samples:
         assert m["version"] == version
         assert len(m["capabilities"]) == count
         rule=json.loads(z.read("rules/filename.json"))
+        if version=="1.7.0":
+            assert {c["id"] for c in m["capabilities"]}=={"media.filename.parse","media.naming.plan"}
+            assert "naming" not in rule
+            with ZipFile(r/"tests/fixtures/plugins/MediaIntelligence/1.6.0/MediaIntelligence.rxp") as old:
+                old_rule=json.loads(old.read("rules/filename.json"))
+                old_rule.pop("naming")
+                assert rule==old_rule, "parse and authoritative naming rule drift"
+            assert "media.naming.suggest" not in manager and "suggestedName" not in engine
         assert rule["schemaVersion"] == 1 and len(rule["entries"]) > 3
         key=z.read("signatures/publisher.spki")
         if public_key is None: public_key=key
         actual_fp=hashlib.sha256(key).hexdigest()
         assert m["publisherKeyId"] == actual_fp
-        if version in ("1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"):
+        if version in ("1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0"):
             assert actual_fp == official_fp and key != public_key
         else:
             assert key == public_key

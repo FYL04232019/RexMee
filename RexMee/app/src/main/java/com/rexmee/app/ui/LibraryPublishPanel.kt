@@ -331,7 +331,7 @@ internal class LibraryPublishPanel(
             QuarkMovieOrganizer.categoryParent(t)
         organizeText.text = when {
             prep?.operation == "mkdir" -> "将创建：" + prep.plan.suggestedFolder
-            prep?.operation == "rename" -> "新文件名：" + prep.plan.suggestedName
+            prep?.operation == "rename" -> "新文件名：" + prep.plan.targetName
             prep != null -> "请选择该作品文件夹作为上架目标。"
             atMovieRoot && publicationProblem.isEmpty() && s != null ->
                 if (LibraryMovieBindingStore(activity.applicationContext).read(s) == null)
@@ -369,7 +369,7 @@ internal class LibraryPublishPanel(
         val detail = if (action == "mkdir")
             "创建目录：" + preparation.plan.suggestedFolder
         else "重命名 Library 文件：\n" + file.name +
-            "\n→ " + preparation.plan.suggestedName +
+            "\n→ " + preparation.plan.targetName +
             "\nFID：" + file.fid
         RexMeeAlertBuilder(activity)
             .setTitle(if (action == "mkdir") "确认真实创建电影目录" else "确认真实重命名电影文件")

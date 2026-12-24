@@ -1296,7 +1296,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry(id+"2", "二层", true, null, null, id))
         }
         panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(false),
-            readFolder = reader, onSuggestFilename = { error("unexpected suggestion") },
+            readFolder = reader, onParseFilename = { error("unexpected suggestion") },
             onCheckConflicts = conflicts, mediaOrganizer = organizer,
             onPageChanged = { title.text = it?.let(::areaTitle) ?: "整理" },
             onRootAvailable = { enabled ->
@@ -1441,7 +1441,7 @@ class LibraryPublicationUiTest {
         mockkObject(MetadataCapabilityHost)
         val before = files.toList()
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
-            onSuggestFilename={ throw AssertionError("Unavailable organizer must not call filename rules") },
+            onParseFilename={ throw AssertionError("Unavailable organizer must not call filename rules") },
             onCheckConflicts=conflicts,mediaOrganizer=organizer)
         activity.setContentView(panel.view)
         panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
@@ -1652,10 +1652,10 @@ class LibraryPublicationUiTest {
             ScrapeReadyMovieName(folder,"$folder-2160p.mkv",null,movie.id,"Arrival.2016.2160p.mkv",packageHash="fixture")
         every { MediaScrapeNaming.requireCurrent(any()) } just Runs
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=scopedReader,
-            onSuggestFilename={ filename ->
-                FilenameAnalysis("org.rexmee.media-intelligence","fixture",ExtensionMediaEngine.SUGGEST,
+            onParseFilename={ filename ->
+                FilenameAnalysis("org.rexmee.media-intelligence","fixture",ExtensionMediaEngine.PARSE,
                     filename,if (filename.startsWith("Other")) "Other" else "Arrival",
-                    if (filename.startsWith("Other")) 2000 else 2016,"mkv","",emptyList(),emptyList(),null)
+                    if (filename.startsWith("Other")) 2000 else 2016,"mkv","",emptyList(),emptyList())
             },onCheckConflicts=returnConflicts,mediaOrganizer=organizer)
         activity.setContentView(panel.view)
         panel.view.tree().first { it.contentDescription == "$area，进入资源库" }.performClick()
@@ -2074,7 +2074,7 @@ class LibraryPublicationUiTest {
         val children = files.filter { it.parentFid=="work" }
         for ((i, area) in listOf("Library","Media","Library").withIndex()) {
             val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
-                onSuggestFilename={ error("already identified") },onCheckConflicts=conflicts,mediaOrganizer=organizer)
+                onParseFilename={ error("already identified") },onCheckConflicts=conflicts,mediaOrganizer=organizer)
             activity.setContentView(panel.view)
             panel.view.tree().first { it.contentDescription == "$area，进入资源库" }.performClick()
             fun control(name:String):View {
@@ -2498,12 +2498,12 @@ class LibraryPublicationUiTest {
                     reads.add(id)
                     QuarkDrivePage(QuarkWebReadStatus.NETWORK_FAILURE)
                 } else reader(id, page, cookie, agent)
-            }, onSuggestFilename = { name ->
+            }, onParseFilename = { name ->
                 if (!adam && mode !in setOf("mixed","mixedExecute")) error("manual search")
                 val profile = java.util.zip.ZipFile("../../plugins/metadata/MediaIntelligence.rxp").use { zip ->
                     zip.getInputStream(zip.getEntry("rules/filename.json")).bufferedReader().use { it.readText() }
                 }
-                ExtensionMediaEngine.run(name,profile,"org.rexmee.media-intelligence","1.6.0",ExtensionMediaEngine.SUGGEST)
+                ExtensionMediaEngine.run(name,profile,"org.rexmee.media-intelligence","1.7.0",ExtensionMediaEngine.PARSE)
             },
             onCheckConflicts = conflicts, mediaOrganizer = realOrganizer)
         activity.setContentView(panel.view)
@@ -2688,6 +2688,7 @@ class LibraryPublicationUiTest {
             } else circleAdam()!!.performClick()
             panel.selectedActions().single { it.label == "整理" }.run()
             await { "下一步" in labels() }
+            assertFalse(labels().any { it.contains("Media Intelligence · 文件名推断") || it.contains("命名建议") })
             if (tagged) {
                 verify(exactly=0) { MetadataCapabilityHost.searchMovie(any(),any()) }
                 assertTrue((if (berlin) "柏林谍变" else "阿修罗") in labels())
@@ -2983,6 +2984,7 @@ class LibraryPublicationUiTest {
             return
         }
         await { "查看上架预览" in labels() }
+        assertFalse(labels().any { it.contains("Media Intelligence · 文件名推断") || it.contains("命名建议") })
         if (!raw.contains("{tmdb-")) {
             contents().filterIsInstance<EditText>().first().setText("Arrival")
             contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
@@ -3148,7 +3150,7 @@ class LibraryPublicationUiTest {
                 if (mode == "wrongParent") "lib" else parent))
         }
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
-            onSuggestFilename={ error("分类创建不读取片名") },onCheckConflicts=conflicts,mediaOrganizer=provider)
+            onParseFilename={ error("分类创建不读取片名") },onCheckConflicts=conflicts,mediaOrganizer=provider)
         activity.setContentView(panel.view)
         panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
         await { !panel.isRunning() && reads.contains("media") }
@@ -3426,7 +3428,7 @@ class LibraryPublicationUiTest {
         }
         val before = files.toList()
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(dark),readFolder=reader,
-            onSuggestFilename={ error("Tagged fixture: no fallback filename search") },
+            onParseFilename={ error("Tagged fixture: no fallback filename search") },
             onCheckConflicts=conflicts,mediaOrganizer=organizer)
         activity.setContentView(panel.view)
         panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()

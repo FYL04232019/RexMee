@@ -147,7 +147,7 @@ class TrustedPluginCatalog private constructor(val entries: List<TrustedCatalogE
                     capabilities.all {
                          HostCapabilityPolicy.permission(family, it) != null ||
                              (family == PluginFamily.EXTENSION &&
-                                 it.id == "media.stream.inspect" && it.apiVersion == 1)
+                                 it.id in setOf("media.stream.inspect", "media.naming.suggest") && it.apiVersion == 1)
                      }) {
                     "目录存在重复或未支持的宿主能力"
                 }

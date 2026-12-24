@@ -21,7 +21,7 @@ assert 'requestMediaStreamInspect(' not in main
 assert 'extensionStreamPickerRequestCode' not in main
 assert 'handleSelectedMediaStream(' not in main
 assert 'hasStream = manifest.capabilities.any' in panel
-assert 'showMediaTool(ui, manifest.id, manifest.name, hasParse, hasSuggest)' in panel
+assert 'showMediaTool(ui, manifest.id, manifest.name)' in panel
 
 # Retired action must not return through any contextual menu.
 assert "onInspectMedia" not in workbench and "分析媒体参数" not in workbench

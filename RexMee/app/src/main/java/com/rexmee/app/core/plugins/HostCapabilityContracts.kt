@@ -30,8 +30,7 @@ sealed interface HostCapabilityOutput {
         val pluginVersion: String,
         val capabilityId: String,
         val originalName: String,
-        val tagCount: Int,
-        val suggestedName: String?
+        val tagCount: Int
     ) : HostCapabilityOutput
     data class MovieNamingResult(
         val request: HostCapabilityInput.MovieNaming,
@@ -45,8 +44,7 @@ sealed interface HostCapabilityOutput {
         val packageHash: String,
         val fileName: String,
         val trackCount: Int,
-        val comparisonCount: Int,
-        val suggestedName: String?
+        val comparisonCount: Int
     ) : HostCapabilityOutput
     data class I32Result(
         val value: Int,
@@ -98,7 +96,7 @@ object HostCapabilityContracts {
             "metadata.catalog.discover", "metadata.movie.search", "metadata.movie.detail",
             "metadata.movie.titles", "metadata.movie.images", "metadata.image.download" ->
                 input is HostCapabilityInput.MetadataRead && input.operationId == capability.id
-            "media.filename.parse", "media.naming.suggest" ->
+            "media.filename.parse" ->
                 input is HostCapabilityInput.Filename && safeFileName(input.name)
             "media.naming.plan" -> input is HostCapabilityInput.MovieNaming &&
                 safeFileName(input.name) && safeFileName(input.title) &&
@@ -135,8 +133,7 @@ object HostCapabilityContracts {
                     output.pluginVersion == ticket.version &&
                     output.capabilityId == capability.id &&
                     output.originalName == input.name &&
-                    output.tagCount in 0..512 &&
-                    (output.suggestedName == null || safeFileName(output.suggestedName))
+                    output.tagCount in 0..512
             is HostCapabilityInput.MovieNaming ->
                 output is HostCapabilityOutput.MovieNamingResult && output.request == input &&
                     ticket.providerKey == "extensions:org.rexmee.media-intelligence" &&

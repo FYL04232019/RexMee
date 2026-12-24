@@ -65,7 +65,7 @@ object QuarkMovieOrganizer {
         ) ?: throw Block("作品名、年份或文件后缀无法可靠生成标准命名")
         check(!plan.conflict, "目标电影目录或文件发生同名冲突")
         if (plan.namingRequired) check(snapshot.library.entries.none {
-            it.parentFid == source.parentFid && it.name == plan.suggestedName &&
+            it.parentFid == source.parentFid && it.name == plan.targetName &&
                 it.fid != source.fid
         }, "Library 源目录已有同名文件，禁止 Rename 覆盖")
         check(plan.suggestedFolder == mediaParent.path + "/" +
@@ -283,7 +283,7 @@ object QuarkMovieOrganizer {
                 .put("movieFolder", folderName)
                 .put("existingFolderFid", checked.plan.folderExistingFid ?: JSONObject.NULL)
                 .put("tmdbId", checked.plan.approvedNaming.metadataId)
-                .put("newName", checked.plan.suggestedName)
+                .put("newName", checked.plan.targetName)
                 .put("startedAt", System.currentTimeMillis())
             if (operation == "mkdir") {
                 check(checked.plan.needsNewFolder && !checked.plan.conflict,
@@ -297,7 +297,7 @@ object QuarkMovieOrganizer {
                     checked.plan.folderExistingFid != null && !checked.plan.conflict,
                     "未核实最终作品目录，拒绝重命名")
                 request = JSONObject().put("fid", source.fid)
-                    .put("file_name", checked.plan.suggestedName)
+                    .put("file_name", checked.plan.targetName)
                 url = RENAME
             }
         } catch (e: Exception) {

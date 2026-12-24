@@ -481,7 +481,6 @@ class ExtensionPackageStore(
     ): FilenameAnalysis {
         val entry = when (capability) {
             ExtensionMediaEngine.PARSE -> "parseFilename"
-            ExtensionMediaEngine.SUGGEST -> "suggestName"
             else -> throw IllegalArgumentException("扩展能力不支持执行")
         }
         val (inspected, rules) = verifiedDeclarativeRules(id, capability, entry)

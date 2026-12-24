@@ -18,7 +18,7 @@ class MediaAutoMovieQueryTest {
     }
 
     private fun analyze(name: String) = ExtensionMediaEngine.run(
-        name, rules, "org.rexmee.media-intelligence", "1.2.0", ExtensionMediaEngine.SUGGEST
+        name, rules, "org.rexmee.media-intelligence", "1.2.0", ExtensionMediaEngine.PARSE
     )
 
     @Test fun mixedScriptKeepsSequelWithCorrectTitle() {

@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 299
-        versionName = "0.7.150-m6-201-folder-publication"
+        versionCode = 300
+        versionName = "0.7.151-m6-202-naming-governance"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

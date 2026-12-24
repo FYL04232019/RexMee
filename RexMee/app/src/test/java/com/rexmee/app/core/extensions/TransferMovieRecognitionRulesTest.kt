@@ -23,8 +23,8 @@ class TransferMovieRecognitionRulesTest {
         ScannedArea(file.area,"root",extras+file,true,"fixture",false,
             setOf("/${file.area}", MediaDirectoryRules.parentPath(file.path)))
     private fun analyzed(name: String, title: String, year: Int? = 2016) =
-        FilenameAnalysis("org.rexmee.media-intelligence","fixture",ExtensionMediaEngine.SUGGEST,
-            name,title,year,"mkv","",emptyList(),emptyList(),null)
+        FilenameAnalysis("org.rexmee.media-intelligence","fixture",ExtensionMediaEngine.PARSE,
+            name,title,year,"mkv","",emptyList(),emptyList())
     private val exact = DiscoveryTitle(329865,"Arrival","Arrival","","2016",null,null,"movie")
     private val other = exact.copy(id=12,year="1999")
 
