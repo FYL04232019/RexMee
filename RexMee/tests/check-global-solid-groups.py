@@ -80,7 +80,13 @@ check('MainActivity.kt','private fun showAbout()', 'private fun showPreviousCras
       ['ui.collapsible("版本详情"', '检查更新'], ['ms_chevron_right','ui.divider()'])
 check('ReviewedPlanRows.kt','val assets = mutableListOf<BusinessAssetRow>()','businessAssets(host,assets)',
     ['plan.review.names.filterKeys', 'entries[id]?.name', 'assets.add(BusinessAssetRow', 'plan.steps.filter { it.kind == Kind.SUPPLY }'])
-assert 'businessActionRow(asset.label,value,asset.action,role,inlineValue = true)' in all_ui['BusinessInformationRows.kt']
+assert 'businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true)' in all_ui['BusinessInformationRows.kt']
+assert 'assets.sortedBy { businessAssetDisplayRank(it.label) }' in all_ui['BusinessInformationRows.kt']
+assert all_ui['OrganizeWorkbenchPanel.kt'].count('candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }') == 2
+assert 'val rows = mutableListOf<android.view.View>(heading, clear)' in all_ui['TmdbArtworkPicker.kt']
+assert 'ui.businessActionRow("${label}候选", null, action, GroupRole.CHOICE, heading = true)' in all_ui['TmdbArtworkPicker.kt']
+assert 'ui.group(view, listOf(ui.field("图片语言", languageValue, GroupRole.LIST, short = true)' in all_ui['TmdbArtworkPicker.kt']
+assert 'tag = "artwork_empty"' in all_ui['TmdbArtworkPicker.kt']
 assert 'group(host,rows,role)' in all_ui['BusinessInformationRows.kt']
 assert 'private val browserCard = ui.column()' in all_ui['OrganizeWorkbenchPanel.kt']
 assert 'ui.appendGroupRow(host, row, checked)' in all_ui['LibraryMediaScanPanel.kt']

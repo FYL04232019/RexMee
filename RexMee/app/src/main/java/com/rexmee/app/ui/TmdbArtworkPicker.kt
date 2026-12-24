@@ -10,6 +10,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.rexmee.app.core.TmdbArtworkChoice
 import com.rexmee.app.core.TmdbArtworkGallery
+import com.rexmee.app.storage.DefaultMovieTitle
 import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.util.concurrent.Executors
@@ -177,10 +178,11 @@ internal class TmdbArtworkPicker(
         if (existing && missingOnly) return
         val selected = if (backdrop) backdropPath else posterPath
         val label = if (backdrop) "背景图" else "海报"
-        view.addView(ui.subheading("${label}候选（最多${TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES}张）"))
-        view.addView(ui.caption(if (existing)
-            "当前已有" + label + "：不选择即保留；选择后确认同名洗版"
-            else "当前缺失" + label + "：不选择即使用默认补全"))
+        // Presentation only: the header describes the existing selection state,
+        // not an execution result or an additional confirmation.
+        val action = if (!existing) "补齐" else if (selected == null) "保留" else "替换"
+        val heading = ui.businessActionRow("${label}候选", null, action, GroupRole.CHOICE, heading = true)
+            .apply { colorKey("tmdb-artwork-heading:$backdrop"); tag = "artwork_heading" }
         val clear = radioChoice(activity, RexMeeDialogs.palette(activity), if (existing) "保留已有" else "使用默认", selected == null).apply {
             setPadding(dp(12), dp(10), dp(12), dp(10))
             isClickable = true
@@ -194,10 +196,14 @@ internal class TmdbArtworkPicker(
         }
         clear.colorKey("tmdb-artwork-default:$backdrop")
         clear.isSelected = selected == null
-        val rows = mutableListOf<android.view.View>(clear)
+        val rows = mutableListOf<android.view.View>(heading, clear)
         if (items.isEmpty()) {
+            rows.add(ui.groupText("TMDB 暂无可展示的候选", GroupRole.CHOICE, 12f).apply {
+                applyCardGeometry()
+                colorKey("tmdb-artwork-empty:$backdrop")
+                tag = "artwork_empty"
+            })
             ui.group(view, rows, GroupRole.CHOICE)
-            view.addView(ui.caption("TMDB 没有可展示的候选；原流程不受影响"))
             return
         }
         for (item in items) {
@@ -245,8 +251,12 @@ internal class TmdbArtworkPicker(
     private fun render() {
         if (closed) return
         view.removeAllViews()
-        view.addView(ui.caption("图片语言跟随片名选项排序；当前：" + locale +
-            "。语言、评分只决定排序，不限制候选资格。"))
+        val language = DefaultMovieTitle.languages[locale] ?: locale
+        val languageValue = ui.groupText(language, GroupRole.LIST).apply { gravity = Gravity.END }
+        ui.group(view, listOf(ui.field("图片语言", languageValue, GroupRole.LIST, short = true).apply {
+            tag = "artwork_language"
+            colorKey("tmdb-artwork-language")
+        }), GroupRole.LIST)
         section(false)
         section(true)
     }

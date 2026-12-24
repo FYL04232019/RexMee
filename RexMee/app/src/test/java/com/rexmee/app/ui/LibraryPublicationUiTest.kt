@@ -32,6 +32,91 @@ import org.robolectric.shadows.ShadowDialog
 class LibraryPublicationUiTest {
     @Test @Config(qualifiers = "w320dp-h568dp")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun artworkDisplayOrderingIsStableAndPresentationOnly() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ui = HubWidgets(host,RexMeeColors.forDark(false))
+        val assets = listOf(
+            BusinessAssetRow("字幕","movie.zh.srt","保留"),
+            BusinessAssetRow("背景图","fanart.jpg","补齐","TMDB"),
+            BusinessAssetRow("NFO","movie.nfo","生成"),
+            BusinessAssetRow("封面","poster.png","替换","TMDB"),
+            BusinessAssetRow("海报","poster.jpg","保留"),
+            BusinessAssetRow("外挂音轨","audio.mka","保留"))
+        val original = assets.toList()
+        val layout = ui.column()
+        ui.businessAssets(layout,assets)
+        val texts = layout.tree().filterIsInstance<TextView>()
+        assertEquals(listOf("poster.png · TMDB","poster.jpg","fanart.jpg · TMDB",
+            "movie.nfo","movie.zh.srt","audio.mka"),
+            texts.filter { it.tag == "business_asset_value" }.map { it.text.toString() })
+        assertEquals(listOf("替换","保留","补齐","生成","保留","保留"),
+            texts.filter { it.tag == "business_action" }.map { it.text.toString() })
+        assertEquals(2,texts.count { it.text == "海报" })
+        assertFalse(texts.any { it.text == "封面" })
+        assertEquals(original,assets)
+        val missing = ui.column()
+        ui.businessAssets(missing,listOf(BusinessAssetRow("NFO","movie.nfo","待补全")))
+        assertEquals(listOf("movie.nfo"),missing.tree().filterIsInstance<TextView>()
+            .filter { it.tag == "business_asset_value" }.map { it.text.toString() })
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun artworkPickerContainsSharedHeadingsAndEmptyStateWithoutChangingDefault() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val res = host.resources
+        @Suppress("DEPRECATION")
+        res.updateConfiguration(android.content.res.Configuration(res.configuration).apply {
+            fontScale = 1.6f
+        }, res.displayMetrics)
+        val ui = HubWidgets(host,RexMeeColors.forDark(false))
+        val emptyGallery = TmdbArtworkGallery(emptyList(),emptyList())
+        val picker = TmdbArtworkPicker(host,ui,emptyGallery,"zh-CN","en",true,false)
+        try {
+            val root = picker.view
+            GroupedRowColors.reconcile(root)
+            fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
+            root.measure(View.MeasureSpec.makeMeasureSpec(px(320),View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+            root.layout(0,0,root.measuredWidth,root.measuredHeight)
+            fun text(v: View) = v.tree().filterIsInstance<TextView>().map { it.text.toString() }
+            val language = root.tree().single { it.tag == "artwork_language" }
+            assertEquals(listOf("图片语言","简体中文"),text(language))
+            assertTrue(language.background is DiffuseDrawable)
+            val headings = root.tree().filter { it.tag == "artwork_heading" }
+            assertEquals(listOf(listOf("海报候选","保留"),listOf("背景图候选","补齐")),headings.map(::text))
+            for (heading in headings) {
+                assertTrue(heading.background is DiffuseDrawable)
+                val group = heading.parent as ViewGroup
+                assertSame(heading,group.getChildAt(0))
+                assertEquals(3,group.childCount)
+                assertTrue(group.getChildAt(1) is android.widget.RadioButton)
+                assertTrue((group.getChildAt(1) as android.widget.RadioButton).isChecked)
+                assertEquals("artwork_empty",group.getChildAt(2).tag)
+                assertTrue(group.getChildAt(2).background is DiffuseDrawable)
+                val action = heading.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }
+                assertTrue(action.right <= heading.width)
+                assertTrue(action.left >= (heading as ViewGroup).getChildAt(0).right)
+            }
+            assertFalse(text(root).any { it.contains("最多15张") || it.contains("不选择即") || it.contains("语言、评分") })
+            assertFalse(picker.hasSelection())
+            assertNull(picker.selectedPosterUrl())
+            assertNull(picker.selectedBackdropUrl())
+            picker.setLocale("zh-TW")
+            assertEquals(listOf("图片语言","繁体中文（台湾）"),text(root.tree().single { it.tag == "artwork_language" }))
+            assertFalse(picker.hasSelection())
+        } finally { picker.close() }
+        val missing = TmdbArtworkPicker(host,ui,emptyGallery,"en","en",true,false,missingOnly = true)
+        try {
+            val headings = missing.view.tree().filter { it.tag == "artwork_heading" }
+            assertEquals(1,headings.size)
+            assertEquals(listOf("背景图候选","补齐"),headings.single().tree().filterIsInstance<TextView>().map { it.text.toString() })
+            assertFalse(missing.hasSelection())
+        } finally { missing.close() }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun businessInformationGroupsKeepValuesAndTrailingActionsAtLargeScale() {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()
         val res = host.resources
@@ -2860,8 +2945,16 @@ class LibraryPublicationUiTest {
                 if (mode == "scrapeChanged") files.add(QuarkDriveEntry("late","poster.jpg",false,42L,null,"work"))
                 if (mode == "scrapeReplace") {
                     contents().filterIsInstance<TextView>().single { it.text == "选择海报与背景图" }.performClick()
+                    fun posterHeaderAction(): String {
+                        val group = contents().filter { it.tag == "artwork_heading" }.first {
+                            it.tree().filterIsInstance<TextView>().any { title -> title.text == "海报候选" }
+                        }
+                        return group.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
+                    }
+                    assertEquals("保留",posterHeaderAction())
                     val candidate = contents().filterIsInstance<TextView>().first { it.text.toString() == "点图片看大图，点此行选择" }
                     ((candidate.parent as View).parent as View).performClick()
+                    assertEquals("替换",posterHeaderAction())
                     contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
                 }
                 button().performClick()
