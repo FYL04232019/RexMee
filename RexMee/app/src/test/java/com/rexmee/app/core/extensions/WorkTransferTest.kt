@@ -89,7 +89,7 @@ class WorkTransferTest {
                 ScannedCloudItem("Media",row.id,row.parent,s.path(row.id),row.name,row.directory,row.size)
             }
             val video = siblings.single { it.fid == id }
-            val bundle = MovieOwnership.classify(video,siblings,"$folder.mkv",tmdb,"Raw",false)
+            val bundle = officialBusiness().ownership.classify(video,siblings,"$folder.mkv",tmdb,"Raw",false)
             return plan(s,Review(Action.ORGANIZE,id,folder,bundle.names,bundle.missing,null,bundle.dedicated))
         }
         val first = approved(state,"a","Alpha",1)
@@ -143,11 +143,11 @@ class WorkTransferTest {
         val video = row("Film.mkv")
         val subtitle = row("Film.srt")
         val media = ScannedArea("Media","m",listOf(video,subtitle),true,"")
-        val selected = MediaSidecarPlanner.candidates(media,video).single()
+        val selected = officialBusiness().companions.candidates(media,video).single()
         assertTrue(selected.selectable)
         val canonical = "New (2016) {tmdb-1}.mkv"
-        val oldName = MediaSidecarPlanner.targetName(canonical,selected)
-        val shared = MovieOwnership.classify(video,listOf(video,subtitle),canonical,1,"Raw",false)
+        val oldName = officialBusiness().companions.targetName(canonical,selected)
+        val shared = officialBusiness().ownership.classify(video,listOf(video,subtitle),canonical,1,"Raw",false)
         assertEquals("New (2016) {tmdb-1}.und.srt",oldName)
         assertEquals("New (2016) {tmdb-1}.srt",shared.names.getValue(subtitle.fid))
     }
@@ -167,25 +167,25 @@ class WorkTransferTest {
         val subtitle = row("[黑亚当][Black.Adam].zh.srt")
         val retained = listOf(row("SUP").copy(folder=true,size=null),row("字幕组招募.jpg"),
             row("unrelated.srt"),row("unknown.jpg"),row("other.nfo"))
-        val bundle = MovieOwnership.classify(video,retained + listOf(video,subtitle,row("poster.jpg")),
+        val bundle = officialBusiness().ownership.classify(video,retained + listOf(video,subtitle,row("poster.jpg")),
             "New.mkv",12,"黑亚当",false)
         assertEquals(retained,bundle.retained)
         assertEquals("New.zh.srt",bundle.names[subtitle.fid])
         assertTrue("poster.jpg" in bundle.names)
-        assertNull(MovieOwnership.subtitleSuffix(video,subtitle.copy(parentFid="sup")))
+        assertNull(officialBusiness().ownership.subtitleSuffix(video,subtitle.copy(parentFid="sup")))
     }
 
     @Test fun ambiguousNfoStaysAndConflictingNamesStop() {
         fun row(name: String) = com.rexmee.app.core.ScannedCloudItem(
             "Media",name,"w","/Media/raw/$name",name,false,42L)
         val film = row("Film.mkv")
-        fun bundle(folder: String, vararg names: String) = MovieOwnership.classify(
+        fun bundle(folder: String, vararg names: String) = officialBusiness().ownership.classify(
             film,listOf(film) + names.map { row(it) },"New.mkv",12,folder,false)
         assertEquals("movie.nfo",bundle("raw","Film.nfo").names["Film.nfo"])
         assertEquals(1,bundle("raw","movie.nfo").retained.size)
         assertEquals(2,bundle("Film","movie.nfo","Film.nfo").retained.size)
         assertThrows(IllegalArgumentException::class.java) { bundle("Film {tmdb-13}","movie.nfo") }
-        assertEquals(setOf(12,13),MovieOwnership.ids("Film {tmdb-12} {TMDB-13}.mkv"))
+        assertEquals(setOf(12,13),officialBusiness().ownership.ids("Film {tmdb-12} {TMDB-13}.mkv"))
     }
 
     @Test fun sourceIdentityAndCompanions() {
@@ -194,7 +194,7 @@ class WorkTransferTest {
         val movie=file("Film.mkv")
         val rows=listOf(movie,file("Film.zh.srt"),file("movie.nfo"),file("poster.jpg"),file("readme.txt"))
         fun bundle(files: List<com.rexmee.app.core.ScannedCloudItem>) =
-            MovieOwnership.classify(movie,files,"New.mkv",12,"Film",false)
+            officialBusiness().ownership.classify(movie,files,"New.mkv",12,"Film",false)
         assertEquals(listOf("readme.txt"),bundle(rows).retained.map { it.name })
         assertEquals("New.zh.srt",bundle(rows).names["Film.zh.srt"])
         assertEquals(setOf("fanart"),bundle(rows).missing)
@@ -210,10 +210,10 @@ class WorkTransferTest {
         val assets = listOf("movie.nfo","poster.jpg","fanart.jpg").map(::row)
         val files = assets + video
         val area = ScannedArea("Media","m",files + parent,true,"")
-        fun selected(scan: ScannedArea) = MediaSidecarPlanner.candidates(scan,video)
+        fun selected(scan: ScannedArea) = officialBusiness().companions.candidates(scan,video)
             .filter { it.suggested }.map { it.source }.toSet()
-        assertEquals("阿修罗",MovieOwnership.existingTitle(area,video,408620,2016))
-        assertNull(MovieOwnership.existingTitle(area,video,408620,2017))
+        assertEquals("阿修罗",officialBusiness().ownership.existingTitle(area,video,408620,2016))
+        assertNull(officialBusiness().ownership.existingTitle(area,video,408620,2017))
         assertEquals(assets.toSet(),selected(area))
         assertEquals(assets.toSet(),selected(area.copy(entries=area.entries +
             listOf(row("random.png"),row("poster.png").copy(parentFid="other")))))
@@ -222,7 +222,7 @@ class WorkTransferTest {
         assertTrue(selected(area.copy(rootFid="w")).isEmpty())
         assertFalse(assets[1] in selected(area.copy(entries=area.entries + row("poster.png"))))
         val target = "$folder - BluRay.1080P.x265.10bit.DTS.mkv"
-        val bundle = MovieOwnership.classify(video,files,target,408620,folder,false)
+        val bundle = officialBusiness().ownership.classify(video,files,target,408620,folder,false)
         assertTrue(bundle.missing.isEmpty())
         val inventory = base.copy(rows=base.rows.filter { it.id in setOf("m","c") }.toSet() +
             Entry("w","c",folder,true) + files.map { Entry(it.fid,"w",it.name,false,it.size) })

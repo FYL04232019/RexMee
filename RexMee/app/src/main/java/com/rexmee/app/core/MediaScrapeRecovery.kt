@@ -78,6 +78,7 @@ internal object MediaScrapeRecovery {
                             missing.add(step.label + " 下载失败")
                             results.add(step.label + "：下载失败，未上传（" + (e.message ?: "网络错误") + "）")
                             records.add(MediaScrapeAssetRecord(step.label,step.name,"下载失败，未上传",e.message ?: "网络错误"))
+                            if (!plan.continueAfterDownloadFailure) return stopped(step.label + "下载失败，后续步骤未执行")
                             continue
                         }
                     ScrapeAction.GENERATE -> TmdbMovieScraper.movieNfo(requireNotNull(plan.item.scrape),

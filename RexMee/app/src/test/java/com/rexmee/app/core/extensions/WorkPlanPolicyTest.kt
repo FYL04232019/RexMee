@@ -83,7 +83,7 @@ class WorkPlanPolicyTest {
             store.setEnabled(old.manifest.id,true)
             assertThrows(IllegalArgumentException::class.java) { store.workPlanRules(old.packageHash) }
             val current = install(File("../../plugins/metadata/MediaOrganizer.rxp"))
-            assertEquals("1.9.0",current.manifest.version)
+            assertEquals("1.10.0",current.manifest.version)
             assertEquals(current.packageHash,store.workPlanRules(current.packageHash).packageHash)
             assertThrows(IllegalArgumentException::class.java) { store.workPlanRules(old.packageHash) }
             store.setEnabled(current.manifest.id,false)

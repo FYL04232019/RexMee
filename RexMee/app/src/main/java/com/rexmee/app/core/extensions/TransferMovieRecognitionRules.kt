@@ -13,7 +13,7 @@ internal class TransferMovieRecognitionRules private constructor(
     private val excludedPrefix: String,
     private val ranking: MovieCandidatePolicy,
     private val manual: MovieManualSearchPolicy,
-    val packageHash: String
+    val packageHash: String, private val ownership: MovieOwnership
 ) {
     private data class ActionRule(val area: String, val care: String, val episode: String)
     private fun video(name: String) = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in extensions
@@ -53,7 +53,7 @@ internal class TransferMovieRecognitionRules private constructor(
         return try {
             val parsed = filenameAnalysis(file.name)?.let(ranking::fromPlugin)
             val hints = if (parsed == null || parsed.primaryTitle.contains("][")) {
-                MovieOwnership.workTitle(area,file,::video)?.let { filenameAnalysis(it + ".mkv") }
+                ownership.workTitle(area,file,::video)?.let { filenameAnalysis(it + "." + ownership.fallbackSearchExtension) }
                     ?.let(ranking::fromPlugin) ?: parsed
             } else parsed
             val byId = linkedMapOf<Int,DiscoveryTitle>()
@@ -96,7 +96,7 @@ internal class TransferMovieRecognitionRules private constructor(
         }
         data class Identity(val source: ScannedCloudItem, val id: Int?, val hint: String?)
         val identities = movies.map { file ->
-            val ids = MovieOwnership.ids(file.name)
+            val ids = ownership.ids(file.name)
             require(ids.size <= 1 && ids.all { it > 0 }) { "正片作品 ID 冲突：" + file.name }
             val hint = if (movies.size == 1) null else filenameAnalysis(file.name)?.let(ranking::fromPlugin)
                 ?.takeIf { it.year != 0 }?.let {
@@ -104,7 +104,7 @@ internal class TransferMovieRecognitionRules private constructor(
                 }
             Identity(file, ids.singleOrNull(), hint)
         }
-        val parentIds = MovieOwnership.ids(folder.name)
+        val parentIds = ownership.ids(folder.name)
         require(parentIds.size <= 1 && parentIds.all { it > 0 }) { "作品夹 ID 冲突" }
         val groups = identities.groupBy { identity ->
             val matching = identity.hint?.let { hint ->
@@ -132,7 +132,7 @@ internal class TransferMovieRecognitionRules private constructor(
 
     companion object {
         const val OPERATION = "transferMovieRecognition"
-        fun parse(json: String, hash: String): TransferMovieRecognitionRules {
+        fun parse(json: String, hash: String, ownership: MovieOwnership): TransferMovieRecognitionRules {
             val r = JSONObject(json)
             require(r.keys().asSequence().toSet() == setOf("schemaVersion","operation","selection",
                 "actions","extensions","excludedPrefix","search","manual"))
@@ -164,7 +164,7 @@ internal class TransferMovieRecognitionRules private constructor(
             val max = manual.getInt("maxLength")
             require(min in 1..180 && max in min..180)
             return TransferMovieRecognitionRules(supported,extensions.toSet(),prefix,
-                parseMovieCandidatePolicy(r.getJSONObject("search")),MovieManualSearchPolicy(min,max),hash)
+                parseMovieCandidatePolicy(r.getJSONObject("search")),MovieManualSearchPolicy(min,max),hash,ownership)
         }
     }
 }

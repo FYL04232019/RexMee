@@ -85,7 +85,7 @@ for item in [
     assert item in binding,item
 assert "naming.originalFilename == video.name" in session
 assert "it.id == item.tmdbId" in session
-assert "naming.folder ==" in session
+assert "ownership.canonicalReview.matchEntire(naming.folder)" in session
 assert "MediaScrapeNaming.requireCurrent(naming)" in session
 assert "check(drive.read() == expected)" in transfer
 assert "check(expected == actual)" in transfer

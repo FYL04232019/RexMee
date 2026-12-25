@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """M6-54: centered, silent, lifecycle-bound native loading instead of status copy."""
 from pathlib import Path
+from retired_source import historical
 root = Path(__file__).resolve().parents[1]
 ui = root / "app/src/main/java/com/rexmee/app/ui"
 read = lambda file: (ui / file).read_text(encoding="utf-8")
@@ -13,7 +14,7 @@ discover = read("DiscoveryPanel.kt")
 transfer = read("QuarkTransferDialog.kt")
 maintenance = read("MediaMaintenancePanel.kt")
 match = read("LibraryMovieMatchPanel.kt")
-publish = read("LibraryPublishPanel.kt")
+publish = historical("ui/LibraryPublishPanel.kt")
 audit = read("MediaInventoryAuditPanel.kt")
 wf = (root.parent / ".github/workflows/build.yml").read_text()
 gradle = (root / "app/build.gradle.kts").read_text()

@@ -8,11 +8,11 @@ import java.util.Locale
 internal class OrganizePreviewRules private constructor(
     private val area: String, private val extensions: Set<String>, private val excludedPrefix: String,
     private val rootCategories: Set<String>, private val ranking: MovieCandidatePolicy,
-    val packageHash: String
+    val packageHash: String, private val ownership: MovieOwnership
 ) {
     private fun video(name: String) = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in extensions
 
-    private fun eligible(file: ScannedCloudItem) = file.area == area && !file.folder &&
+    internal fun eligible(file: ScannedCloudItem) = file.area == area && !file.folder &&
         file.size != null && file.size >= 0 && file.path.startsWith("/$area/") &&
         file.path.split('/').none { it.startsWith(excludedPrefix) } &&
         video(file.name) && MediaNaming.episodeIdentity(file.name) == null
@@ -21,12 +21,7 @@ internal class OrganizePreviewRules private constructor(
         val parent = media.entries.singleOrNull { it.folder && it.fid == file.parentFid }
         val root = file.parentFid == media.rootFid || parent == null ||
             (parent.parentFid == media.rootFid && parent.name.lowercase(Locale.ROOT) in rootCategories)
-        val hints = MovieOwnership.ids(file.name).toMutableSet()
-        if (!root && media.entries.count { !it.folder && it.parentFid == file.parentFid && video(it.name) } == 1)
-            hints.addAll(MovieOwnership.ids(requireNotNull(parent).name))
-        require(hints.size <= 1) { "源文件与作品夹身份不一致" }
-        require(hints.all { it > 0 }) { "无效作品 ID" }
-        return hints.singleOrNull()
+        return ownership.resolveId(media,file,parent?.name,root,::video)
     }
 
     fun preview(media: ScannedArea, selectedResources: List<ScannedCloudItem>?,
@@ -65,7 +60,7 @@ internal class OrganizePreviewRules private constructor(
             try {
                 val parsed = filenameAnalysis(file.name)?.let(ranking::fromPlugin)
                 val hints = if (parsed == null || parsed.primaryTitle.contains("][")) {
-                    MovieOwnership.workTitle(media,file)?.let { filenameAnalysis(it + ".mkv") }
+                    ownership.workTitle(media,file)?.let { filenameAnalysis(it + "." + ownership.fallbackSearchExtension) }
                         ?.let(ranking::fromPlugin) ?: parsed
                 } else parsed
                 val byId = linkedMapOf<Int,DiscoveryTitle>()
@@ -90,7 +85,7 @@ internal class OrganizePreviewRules private constructor(
 
     companion object {
         const val OPERATION = "organizePreview"
-        fun parse(json: String, hash: String): OrganizePreviewRules {
+        fun parse(json: String, hash: String, ownership: MovieOwnership): OrganizePreviewRules {
             val r = JSONObject(json)
             fun JSONObject.strings(key: String): Set<String> {
                 val items = getJSONArray(key)
@@ -114,7 +109,7 @@ internal class OrganizePreviewRules private constructor(
                 identity.getString("conflict") == "skip" && identity.getString("known") == "detail" &&
                 identity.getString("unknown") == "review")
             val ranking = parseMovieCandidatePolicy(r.getJSONObject("search"))
-            return OrganizePreviewRules(r.getString("area"),extensions,prefix,identity.strings("rootCategories"),ranking,hash)
+            return OrganizePreviewRules(r.getString("area"),extensions,prefix,identity.strings("rootCategories"),ranking,hash,ownership)
         }
     }
 }

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 from pathlib import Path
+from retired_source import historical
 root = Path(__file__).resolve().parents[1]
 app = root / "app/src/main/java/com/rexmee/app"
 lookup = (app / "core/TmdbMovieLookup.kt").read_text()
 store = (app / "storage/LibraryMovieBindingStore.kt").read_text()
 panel = (app / "ui/LibraryMovieMatchPanel.kt").read_text()
-publish = (app / "ui/LibraryPublishPanel.kt").read_text()
+publish = historical("ui/LibraryPublishPanel.kt")
 gradle = (root / "app/build.gradle.kts").read_text()
 assert "/3/search/movie" in lookup and 'requestMethod = "GET"' in lookup
 assert "instanceFollowRedirects = false" in lookup

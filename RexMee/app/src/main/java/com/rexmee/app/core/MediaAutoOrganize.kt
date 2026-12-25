@@ -33,7 +33,6 @@ internal data class MediaAutoPreview(
     val inspected: Int,
     val truncated: Boolean,
     val reviews: List<MediaAutoReview> = emptyList(),
-    val publication: com.rexmee.app.core.extensions.PublicationReview? = null,
     val organizePreviewHash: String? = null,
     val transferRecognitionHash: String? = null
 )
@@ -58,20 +57,13 @@ internal data class MediaAutoObjectProgress(
 )
 
 internal object MediaAutoOrganize {
-    internal fun eligibleFile(file: ScannedCloudItem): Boolean =
-        file.area == "Media" && !file.folder && file.size != null &&
-            file.size >= 0 && file.path.startsWith("/Media/") &&
-            !file.path.split('/').any { it.startsWith("RexMee-") } &&
-            MediaDirectoryRules.video(file.name) &&
-            MediaNaming.episodeIdentity(file.name) == null
-
     /**
      * A scoped scan includes ancestor listings for navigation. Those siblings are
      * not selected. Walk only exact selected FIDs and their verified child chains.
      */
     internal fun selectedVideoFiles(media: ScannedArea,
                                     selectedResources: List<ScannedCloudItem>?,
-                                    video: (String) -> Boolean = MediaDirectoryRules::video): List<ScannedCloudItem> {
+                                    video: (String) -> Boolean): List<ScannedCloudItem> {
         require(media.complete && media.rootFid != null)
         val entries = media.entries
         require(entries.map { it.fid }.distinct().size == entries.size) { "扫描存在重复 FID" }

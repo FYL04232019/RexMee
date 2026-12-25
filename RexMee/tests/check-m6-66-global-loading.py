@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """M6-66 global async loading contract, without altering app theme or cloud safety."""
 from pathlib import Path
+from retired_source import historical
 r=Path(__file__).resolve().parents[1]
 ui=r/'app/src/main/java/com/rexmee/app/ui'
 get=lambda name:(ui/name).read_text()
@@ -8,8 +9,8 @@ main=get('MainActivity.kt')
 common=get('RexMeeUi.kt')
 work=get('OrganizeWorkbenchPanel.kt')
 maintenance=get('MediaMaintenancePanel.kt')
-publish=get('LibraryPublishPanel.kt')
-returner=get('MediaReturnPanel.kt')
+publish=historical("ui/LibraryPublishPanel.kt")
+returner=historical("ui/MediaReturnPanel.kt")
 care=get('LibraryCarePanel.kt')
 transfer=get('QuarkTransferDialog.kt')
 candidate=get('TmdbCandidateReview.kt')

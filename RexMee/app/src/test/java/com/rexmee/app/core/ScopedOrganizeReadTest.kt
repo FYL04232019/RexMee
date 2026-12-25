@@ -254,17 +254,17 @@ class ScopedOrganizeReadTest {
         assertEquals(setOf("0", "media", "movies", "work", "deep"), calls.toSet())
         assertEquals(calls.size, calls.distinct().size)
         fun chosen(vararg ids: String) = ids.map { id -> area.entries.single { it.fid == id } }
-        fun preview(vararg ids: String) = MediaAutoOrganize.selectedVideoFiles(area, chosen(*ids)).map { it.fid }.toSet()
+        fun preview(vararg ids: String) = MediaAutoOrganize.selectedVideoFiles(area, chosen(*ids), MediaDirectoryRules::video).map { it.fid }.toSet()
         assertEquals(setOf("direct", "film", "deepfilm"), preview("movies", "work", "film"))
         assertEquals(setOf("direct", "film", "deepfilm", "explicit"), preview("movies", "explicit"))
         assertEquals(setOf("explicit"), preview("explicit"))
         assertEquals(setOf("film"), preview("film"))
         assertTrue(runCatching { MediaAutoOrganize.selectedVideoFiles(
-            area.copy(listedPaths = area.listedPaths - "/Media/Movies/Work/Deep"), chosen("movies")) }.isFailure)
+            area.copy(listedPaths = area.listedPaths - "/Media/Movies/Work/Deep"), chosen("movies"), MediaDirectoryRules::video) }.isFailure)
         assertTrue(runCatching { MediaAutoOrganize.selectedVideoFiles(
-            area.copy(complete = false), chosen("movies")) }.isFailure)
+            area.copy(complete = false), chosen("movies"), MediaDirectoryRules::video) }.isFailure)
         assertTrue(runCatching { MediaAutoOrganize.selectedVideoFiles(
-            area, listOf(chosen("movies").single().copy(fid = "wrong"))) }.isFailure)
+            area, listOf(chosen("movies").single().copy(fid = "wrong")), MediaDirectoryRules::video) }.isFailure)
         calls.clear()
         val changed = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media/Movies"),
             emptySet(), null, null, reader = reader, descend = setOf("/Media/Movies"),

@@ -1,8 +1,6 @@
 package com.rexmee.app.core.extensions
 
 import com.rexmee.app.core.DualScanResult
-import com.rexmee.app.core.LibraryPublishBlocked
-import com.rexmee.app.core.PublishMediaType
 import com.rexmee.app.core.ScannedArea
 import com.rexmee.app.core.ScannedCloudItem
 import com.rexmee.app.storage.ExtensionPackageStore
@@ -52,7 +50,7 @@ class MediaOrganizerRulesTest {
             fun inspect(rows:List<ScannedCloudItem>):WorkApproval? {
                 val both = DualScanResult(ScannedArea("Library","library",rows,true,"ok"),
                     ScannedArea("Media","media",listOf(tv),true,"ok"),jointlyScanned=true)
-                val session = WorkSession(rules,store.workPlanRules(installed.packageHash),1L,1L,null,null,{both},{_,_->emptyList()},{})
+                val session = WorkSession(rules,store.workBusinessRules(installed.packageHash),store.scrapeRules(installed.packageHash),store.organizePreviewRules(installed.packageHash),1L,1L,null,null,{both},{_,_->emptyList()},{})
                 return session.review(episode,WorkTransfer.Action.PUBLISH,null)
             }
             val transfer = requireNotNull(inspect(files)).plan.steps.single()
@@ -62,19 +60,26 @@ class MediaOrganizerRulesTest {
             assertThrows(IllegalArgumentException::class.java) {
                 inspect(files + episode.copy(fid="other",name="other.txt",path=season.path+"/other.txt"))
             }
-            val draft = rules.plan(scan, source, target, PublishMediaType.MOVIE)
-            assertEquals(installed.packageHash, store.markRules().packageHash)
-            assertEquals("[受限] Sample.mkv", store.markRules().markedName("Sample.mkv", com.rexmee.app.core.LibraryCareState.RESTRICTED))
-
-            assertEquals(source, draft.source)
-            assertEquals(target, draft.target)
-            assertEquals(listOf("library"), draft.from.map { it.id })
-            assertEquals(listOf("media", "movies", "work"), draft.to.map { it.id })
-            assertEquals(installed.packageHash, draft.organizerPackageHash)
-            assertFalse(rules.acceptsDestination(PublishMediaType.MOVIE, movies.path))
-            assertThrows(LibraryPublishBlocked::class.java) {
-                rules.plan(scan.copy(operationScoped = false), source, target, PublishMediaType.MOVIE)
+            val name="Example (2024) {tmdb-7}"
+            val folder=ScannedCloudItem("Library","filmFolder","library","/Library/$name",name,true,null)
+            val movie=source.copy(parentFid=folder.fid,path=folder.path+"/$name.mkv",name="$name.mkv")
+            val filesMovie=listOf(folder,movie)+listOf("poster.jpg","fanart.jpg","movie.nfo").map {
+                ScannedCloudItem("Library",it,folder.fid,folder.path+"/"+it,it,false,1L)
             }
+            val scoped = scan.copy(library=scan.library.copy(entries=filesMovie,listedPaths=setOf("/Library",folder.path)),
+                media=scan.media.copy(entries=listOf(movies),listedPaths=setOf("/Media","/Media/Movies")))
+            fun movieSession(s: DualScanResult) = WorkSession(rules,store.workBusinessRules(installed.packageHash),
+                store.scrapeRules(installed.packageHash),store.organizePreviewRules(installed.packageHash),1L,1L,null,null,
+                {s},{targets,_->targets.map { com.rexmee.app.core.OrganizeConflictStatus.AVAILABLE }},{})
+            val approved=requireNotNull(movieSession(scoped).review(movie,WorkTransfer.Action.PUBLISH,null))
+            assertEquals("/Media/Movies/$name",approved.plan.finalPath)
+            assertEquals(folder.fid,approved.plan.steps.single().id)
+            assertEquals(installed.packageHash,approved.hash)
+            assertThrows(IllegalArgumentException::class.java) {
+                movieSession(scoped.copy(operationScoped=false)).review(movie,WorkTransfer.Action.PUBLISH,null)
+            }
+            assertEquals(installed.packageHash, store.markRules().packageHash)
+            assertEquals("[受限] Sample.mkv",store.markRules().markedName("Sample.mkv",com.rexmee.app.core.LibraryCareState.RESTRICTED))
             assertThrows(IllegalArgumentException::class.java) {
                 store.publicationRules("0".repeat(64))
             }

@@ -10,7 +10,6 @@ gradle = (r/"app/build.gradle.kts").read_text()
 for token in [
     'val items: List<MediaAutoItem>',
     'val skipped: List<String>',
-    'MediaNaming.episodeIdentity(file.name) == null',
     'MediaAutoOutcome(',
 ]:
     assert token in core, token
@@ -81,6 +80,8 @@ for token in ['selectedVideoFiles(media,selectedResources,::video)', 'val id = i
               'ranking.merge(byId,search', 'ranking.ordered(byId.values,hints)',
               'organizePreviewHash=packageHash', 'val extensions = r.strings("extensions")']:
     assert token in recipe,token
+assert 'MediaNaming.episodeIdentity(file.name) == null' in recipe
+assert 'previewRules.eligible(video)' in session
 assert 'legacyPolicy' not in recipe and 'previewLegacy(' not in recipe and 'requestMethod = "POST"' not in recipe
 assert 'mediaOrganizer.requirePreviewCurrent(requireNotNull(preview.organizePreviewHash))' in execution
 print("PASS 0.7.132: signed organizer preview, scoped read-only scan, no legacy fallback, hash-bound confirmation")

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """M6-18: Media return uses the live work session. Legacy helpers stay isolated."""
 from pathlib import Path
+from retired_source import historical
 r=Path(__file__).resolve().parents[1]
-core=(r/'app/src/main/java/com/rexmee/app/core/QuarkMediaReturner.kt').read_text()
-panel=(r/'app/src/main/java/com/rexmee/app/ui/MediaReturnPanel.kt').read_text()
-publisher=(r/'app/src/main/java/com/rexmee/app/core/QuarkLibraryPublisher.kt').read_text()
+core=historical("core/QuarkMediaReturner.kt")
+panel=historical("ui/MediaReturnPanel.kt")
+publisher=historical("core/QuarkLibraryPublisher.kt")
 probe=(r/'app/src/main/java/com/rexmee/app/core/QuarkMoveProbe.kt').read_text()
 main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 workflow=(r.parent/'.github/workflows/build.yml').read_text()

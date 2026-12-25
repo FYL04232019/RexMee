@@ -4,9 +4,6 @@ import android.content.Context
 import com.rexmee.app.core.*
 import com.rexmee.app.core.extensions.*
 import com.rexmee.app.core.DualScanResult
-import com.rexmee.app.core.LibraryPublishDraft
-import com.rexmee.app.core.LibraryPublishResult
-import com.rexmee.app.core.PublishMediaType
 import com.rexmee.app.core.QuarkDrivePage
 import com.rexmee.app.core.ScannedCloudItem
 import com.rexmee.app.core.extensions.MediaOrganizerRules
@@ -198,6 +195,44 @@ internal class MediaOrganizerProvider(
         } finally { dispatcher.cancel(organizer) }
     }
 
+    private fun <T> businessQuery(operation: (WorkBusinessPolicy) -> T): T {
+        val ticket = dispatcher.begin(publication)
+        try {
+            val business = store.workBusinessRules(requireNotNull(ticket.packageEvidence))
+            val result = operation(business)
+            check(dispatcher.isCurrent(ticket)) { "Media Organizer 授权已变化，请重新审核" }
+            return dispatcher.complete(ticket,result)
+        } finally { dispatcher.cancel(ticket) }
+    }
+
+    fun companionCandidates(area: ScannedArea, video: ScannedCloudItem, publishingId: Int? = null) =
+        businessQuery { it.companions.candidates(area,video,publishingId) }
+
+    fun companionTargetName(videoFilename: String, candidate: MediaSidecarCandidate) =
+        businessQuery { it.companions.targetName(videoFilename,candidate) }
+
+    fun selectedCompanions(area: ScannedArea, item: MediaAutoItem, action: WorkTransfer.Action,
+                           picked: Set<String>): List<MediaCompanionSelection> =
+        businessQuery { business ->
+            val name = requireNotNull(item.approvedNaming)
+            business.companions.candidates(area,item.source,item.tmdbId.takeIf { business.automaticallySelected(action) })
+                .filter { it.selectable && (if (business.automaticallySelected(action)) it.suggested else it.source.fid in picked) }
+                .map { MediaCompanionSelection(it.source,business.companions.targetName(name.filename,it),it.kind) }
+        }
+
+    /** Provisional conflict targets from the signed destination, never reconstructed by UI.
+     * Actual approval still requires the complete work scope and exact plugin plan. */
+    fun preflightTargets(items: List<MediaAutoItem>, action: WorkTransfer.Action):
+        Map<String,List<OrganizeConflictTarget>> = businessQuery { business ->
+        val destination = requireNotNull(business.work.destinationPath(action))
+        items.associate { item ->
+            val naming = requireNotNull(item.approvedNaming)
+            val folder = "$destination/${naming.folder}"
+            item.source.fid to (listOf(OrganizeConflictTarget("$folder/${naming.filename}",item.source.fid)) +
+                item.companions.map { OrganizeConflictTarget("$folder/${it.targetName}",it.source.fid) })
+        }
+    }
+
     fun unavailableReason(): String? {
         val organizer = dispatcher.state(requireNotNull(publication.providerKey), publication.capability)
         if (!organizer.declared)
@@ -245,9 +280,12 @@ internal class MediaOrganizerProvider(
         cookie: String?, agent: String?, cancelled: () -> Boolean, conflicts: PublicationConflicts,
         folderPublication: Boolean, run: (WorkSession) -> T): T =
         withMovieRules { rules, organizer, driver ->
-            val policy = try { store.workPlanRules(rules.packageHash) } catch (e: Exception) {
-                throw IllegalArgumentException("请更新 Media Organizer 至 1.9.0：" + e.message, e)
+            val business = try { store.workBusinessRules(rules.packageHash) } catch (e: Exception) {
+                throw IllegalArgumentException("请更新 Media Organizer 至 1.10.0：" + e.message, e)
             }
+            val policy = business.work
+            val assetRules = store.scrapeRules(rules.packageHash)
+            val previewRules = store.organizePreviewRules(rules.packageHash)
             val permissions = mapOf("drive.folder.move" to HostPermission.DRIVE_FOLDER_MOVE,
                 "drive.folder.rename" to HostPermission.DRIVE_FOLDER_RENAME,
                 "drive.folder.create" to HostPermission.DRIVE_FOLDER_CREATE,
@@ -270,7 +308,7 @@ internal class MediaOrganizerProvider(
                     readMovieScopes(files,action,cookie,agent,readFolder,policy,folderPublication) { false }
                 }
                 check(!cancelled())
-                run(WorkSession(rules,policy,organizer.epoch,driver.epoch,cookie,agent,scan,conflicts,::authorize))
+                run(WorkSession(rules,business,assetRules,previewRules,organizer.epoch,driver.epoch,cookie,agent,scan,conflicts,::authorize))
             } finally { tickets.values.filterNot { it == driver }.forEach { dispatcher.cancel(it) } }
         }
 
@@ -287,7 +325,7 @@ internal class MediaOrganizerProvider(
                 throw IllegalArgumentException("Media Organizer 整理预览规则不可用，请从官方目录更新到 1.6.0：" + e.message)
             }
             val work = store.publicationRules(hash)
-            store.workPlanRules(hash)
+            store.workBusinessRules(hash)
             require(work.workEnabled) { "Media Organizer 不支持整理" }
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
                 hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
@@ -300,7 +338,7 @@ internal class MediaOrganizerProvider(
                 val result = recipe.preview(area,selected,work::guardPath,filenameAnalysis,
                     { file,id ->
                         require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
-                        identifiedPreview(ctx,area,file,id,token).items.single()
+                        identifiedPreview(ctx,area,file,id,token,store.workBusinessRules(hash).ownership).items.single()
                     },search,{ cancelled() || !current() },progress)
                 check(current()) { "Media Organizer 或夸克授权已变化，请重新审核" }
                 return dispatcher.complete(ticket,result)
@@ -313,7 +351,7 @@ internal class MediaOrganizerProvider(
         try {
             require(ticket.packageEvidence == hash) { "Media Organizer 已变化，请重新预览" }
             store.organizePreviewRules(hash)
-            store.workPlanRules(hash)
+            store.workBusinessRules(hash)
             check(dispatcher.isCurrent(ticket)) { "Media Organizer 授权已变化" }
         } finally { dispatcher.cancel(ticket) }
     }
@@ -327,11 +365,11 @@ internal class MediaOrganizerProvider(
         withMovieRules { rules, organizer, _ ->
             require(rules.workEnabled && folder.folder && folder.area == "Library")
             rules.guardPath(folder.path)
-            val recipe = store.transferRecognitionRules(rules.packageHash)
             val discovery = try { store.folderPublicationRules(rules.packageHash) } catch (e: Exception) {
                 throw IllegalArgumentException("请更新 Media Organizer 至 1.8.0：" + e.message, e)
             }
-            store.workPlanRules(rules.packageHash)
+            val recipe = store.transferRecognitionRules(rules.packageHash)
+            store.workBusinessRules(rules.packageHash)
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
                 hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
             try {
@@ -364,7 +402,7 @@ internal class MediaOrganizerProvider(
                 throw IllegalArgumentException("Media Organizer 流转影片识别规则不可用，请从官方目录更新到 1.7.0：" + e.message)
             }
             val work = store.publicationRules(hash)
-            store.workPlanRules(hash)
+            store.workBusinessRules(hash)
             require(work.workEnabled) { "Media Organizer 不支持作品流转" }
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
                 hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
@@ -387,7 +425,7 @@ internal class MediaOrganizerProvider(
         try {
             require(ticket.packageEvidence == hash) { "Media Organizer 已变化，请重新预览" }
             store.transferRecognitionRules(hash)
-            store.workPlanRules(hash)
+            store.workBusinessRules(hash)
             check(dispatcher.isCurrent(ticket)) { "Media Organizer 授权已变化" }
         } finally { dispatcher.cancel(ticket) }
     }
@@ -397,114 +435,19 @@ internal class MediaOrganizerProvider(
             require(rules.workEnabled && area.complete && source in area.entries)
             rules.guardPath(source.path)
             require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
-            identifiedPreview(ctx,area,source,id,token)
+            identifiedPreview(ctx,area,source,id,token,store.workBusinessRules(rules.packageHash).ownership)
         }
 
-    fun reviewMovie(item: MediaAutoItem, library: ScannedArea, media: ScannedArea) =
-        withMovieRules { rules, organizer, driver ->
-            rules.reviewMovie(item, library, media, organizer.epoch, driver.epoch)
-        }
 
-    fun publishMovie(ctx: Context, review: PublicationReview, item: MediaAutoItem,
-        cookie: String?, agent: String?, token: String?, conflicts: PublicationConflicts,
-        cancelled: () -> Boolean, progress: (String) -> Unit): MediaAutoOutcome {
-        val trace = PublicationTrace()
-        return try {
-            withMovieRules { rules, organizer, driver ->
-                require(review.organizerEpoch == organizer.epoch && review.driveEpoch == driver.epoch) {
-                    "插件已变化，请重新审核"
-                }
-                rules.publishMovie(ctx, review, item, cookie, agent, token, readFolder, conflicts,
-                    { !cancelled() && dispatcher.isCurrent(organizer) && dispatcher.isCurrent(driver) },
-                    progress, trace)
-            }
-        } catch (e: Exception) {
-            trace.failed(e)
-        }
-    }
-
-    fun targetFilter(type: PublishMediaType): (String) -> Boolean {
-        val ticket = dispatcher.begin(publication)
-        return try {
-            val rules = store.publicationRules(requireNotNull(ticket.packageEvidence))
-            dispatcher.complete(ticket, rules)
-            val accepts: (String) -> Boolean = { path -> rules.acceptsDestination(type, path) }
-            accepts
-        } finally {
-            dispatcher.cancel(ticket)
-        }
-    }
-
-    fun readScope(source: ScannedCloudItem, target: ScannedCloudItem, type: PublishMediaType,
-                  cookie: String?, ua: String?, cancelled: () -> Boolean): DualScanResult {
-        val ticket = dispatcher.begin(publication)
-        return try {
-            val rules = store.publicationRules(requireNotNull(ticket.packageEvidence))
-            val result = rules.readScope(source, target, type, cookie, ua,
-                { cancelled() || !dispatcher.isCurrent(ticket) }, readFolder)
-            dispatcher.complete(ticket, result)
-        } finally {
-            dispatcher.cancel(ticket)
-        }
-    }
-
-    fun plan(scan: DualScanResult, source: ScannedCloudItem, target: ScannedCloudItem,
-             type: PublishMediaType): LibraryPublishDraft {
-        val ticket = dispatcher.begin(publication)
-        return try {
-            val rules = store.publicationRules(requireNotNull(ticket.packageEvidence))
-            require(move.providerKey == "drives:" + rules.driveProvider)
-            val driver = dispatcher.begin(move)
-            try {
-                val result = rules.plan(scan, source, target, type).copy(
-                    drivePluginVersion = driver.version, organizerEpoch = ticket.epoch,
-                    driveEpoch = driver.epoch
-                )
-                dispatcher.complete(driver, result)
-                dispatcher.complete(ticket, result) { it.organizerPackageHash == ticket.packageEvidence }
-            } finally {
-                dispatcher.cancel(driver)
-            }
-        } finally {
-            dispatcher.cancel(ticket)
-        }
-    }
-
-    fun execute(context: Context, draft: LibraryPublishDraft,
-                cookie: String?, userAgent: String?): LibraryPublishResult = try {
-        val organizer = dispatcher.begin(publication)
-        try {
-            val rules = store.publicationRules(requireNotNull(organizer.packageEvidence))
-            require(draft.organizerPackageHash == rules.packageHash && draft.organizerEpoch == organizer.epoch &&
-                move.providerKey == "drives:" + rules.driveProvider) {
-                "Media Organizer 已变化，请重新预览并确认"
-            }
-            val driver = dispatcher.begin(move)
-            try {
-                require(draft.drivePluginVersion == driver.version && draft.driveEpoch == driver.epoch) {
-                    "夸克网盘插件已变化，请重新预览并确认"
-                }
-                rules.execute(context, draft, cookie, userAgent) {
-                    dispatcher.isCurrent(organizer) && dispatcher.isCurrent(driver)
-                }
-            } finally {
-                dispatcher.cancel(driver)
-            }
-        } finally {
-            dispatcher.cancel(organizer)
-        }
-    } catch (error: Exception) {
-        LibraryPublishResult(false, unavailableReason() ?: error.message ?: "上架插件无法执行")
-    }
 }
 
 
 internal fun identifiedPreview(ctx: Context, area: ScannedArea, source: ScannedCloudItem,
-                               id: Int, token: String): MediaAutoPreview {
+                               id: Int, token: String, ownership: MovieOwnership): MediaAutoPreview {
     val details = MetadataCapabilityHost.movieDetail(id,token)
     require(details.id == id && details.year in 1900..2099)
     val original = details.originalTitle.ifBlank { details.title }
-    val existing = MovieOwnership.existingTitle(area,source,id,details.year)
+    val existing = ownership.existingTitle(area,source,id,details.year)
     val title = MediaScrapeNaming.safeTitle(existing ?: original)
     val locale = if (existing != null) "zh-CN" else "original"
     return MediaAutoPreview(listOf(MediaAutoItem(source,title,details.year,id,null,original,

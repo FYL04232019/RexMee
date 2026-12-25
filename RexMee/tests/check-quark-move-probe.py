@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """M6-16: Quark file move is fenced to explicitly named tiny test files."""
 from pathlib import Path
+from retired_source import historical
 root=Path(__file__).resolve().parents[1]
 src=(root/'app/src/main/java/com/rexmee/app/core/QuarkMoveProbe.kt').read_text()
 ui=(root/'app/src/main/java/com/rexmee/app/ui/QuarkMoveProbePanel.kt').read_text()
@@ -29,7 +30,7 @@ assert 'QuarkMoveProbe.inspect(cookie, ua)' in ui
 assert 'QuarkMoveProbe.execute(activity.applicationContext' in ui
 assert 'QuarkMoveProbe.reconcile(activity.applicationContext' not in ui
 assert 'setPositiveButton("确认移动测试")' in ui
-assert 'QuarkMoveProbe.hasPending(activity.applicationContext)' not in (root/'app/src/main/java/com/rexmee/app/ui/LibraryPublishPanel.kt').read_text()
+assert 'QuarkMoveProbe.hasPending(activity.applicationContext)' not in historical("ui/LibraryPublishPanel.kt")
 assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 assert 'QuarkMoveProbePanel(this, ui, palette)' not in main
 assert 'fun showOrganize()' in main

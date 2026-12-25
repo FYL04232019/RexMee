@@ -1,5 +1,7 @@
 package com.rexmee.app.core
 
+import com.rexmee.app.core.extensions.officialBusiness
+
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -27,11 +29,11 @@ class MediaM685Test {
         val unknown = file("unidentified.txt")
         val area = ScannedArea("Media", "root",
             listOf(video, subtitle, nfo, unknown), true, "OK")
-        val candidates = MediaSidecarPlanner.candidates(area, video)
+        val candidates = officialBusiness().companions.candidates(area, video)
         assertTrue(candidates.first { it.source == subtitle }.suggested)
         assertFalse(candidates.first { it.source == nfo }.suggested)
         assertFalse(candidates.first { it.source == unknown }.suggested)
-        val name = MediaSidecarPlanner.targetName("Movie (2024) {tmdb-1}.mkv",
+        val name = officialBusiness().companions.targetName("Movie (2024) {tmdb-1}.mkv",
             candidates.first { it.source == subtitle })
         assertTrue(name.endsWith(".zh.srt"))
     }

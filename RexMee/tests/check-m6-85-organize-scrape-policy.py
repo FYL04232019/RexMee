@@ -51,3 +51,28 @@ assert "val result = verify(ctx, record, cookie, agent)" in upload
 assert "applicationId = \"com.rexmee.app\"" in (r/"app/build.gradle.kts").read_text()
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", (r/"app/build.gradle.kts").read_text()).group(1)) >= 173
 print("PASS M6-85: matching intact, no business sidecar veto, plugin search hints, reviewed groups and scrape recovery")
+
+# 0.7.157: production must not contain retired single-file publisher/returner.
+for retired in ("ui/LibraryPublishPanel.kt","ui/MediaReturnPanel.kt",
+                "core/QuarkMediaReturner.kt","core/MediaOrganizePlan.kt","core/extensions/ReviewedPublication.kt"):
+    assert not (p/retired).exists(), retired
+provider=read("core/plugins/MediaOrganizerProvider.kt")
+store=read("storage/ExtensionPackageStore.kt")
+business=read("core/extensions/WorkBusinessPolicy.kt")
+ownership=read("core/extensions/MovieOwnership.kt")
+assets=read("core/extensions/ScrapePlanRules.kt")
+assert "store.workBusinessRules(" in provider and "businessQuery" in provider
+assert "verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID" in store and "WorkBusinessPolicy.parse(json, hash" in store
+assert "internal class MovieOwnership" in ownership and "rules.subtitle.matches" in ownership
+assert "internal class MediaSidecarPlanner" in sidecars and "rules.templates.getValue" in sidecars
+assert "MediaSidecarPlanner.candidates(" not in ui and "mediaOrganizer.companionCandidates(" in ui
+assert "assetRules.missingWorkStep(" in session and "assetRules.approvedReplacements(" in session
+assert "approval.supplies.single" in session and "MediaScrapeExecution.runApproved(" in session
+assert "MetadataCapabilityHost.movieDetail(" not in runner and "item.selectedPosterUrl" not in runner
+assert "downloadImage(requireNotNull(step.url))" in runner and "rules.matches(step.key" in runner
+assert "business.assetRules.mode(action)" in assets and "matrix.getValue(condition)" in assets
+assert "fun reviewMovie(" not in provider and "fun publishMovie(" not in provider
+assert "fun readyForPublication(" not in read("core/QuarkMovieOrganizer.kt")
+assert "fun plan(" not in read("core/extensions/MediaOrganizerRules.kt")
+assert "fun execute(" not in read("core/extensions/MediaOrganizerRules.kt")
+print("PASS: signed shared work business rules and approved execution; obsolete runtime routes absent")

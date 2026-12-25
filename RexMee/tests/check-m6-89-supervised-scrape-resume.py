@@ -31,14 +31,14 @@ assert "setPositiveButton(\"确认补全/洗版\")" in ui
 assert 'MediaScrapeRecovery.execute(approved' in provider
 assert "QuarkScrapeAssetUploader.hasPending(ctx)" not in r
 assert "rules.identify(area,file)" in provider
-assert "MediaDirectoryRules.movieWorkFolder(folder.path)" in recipe
-assert "MediaDirectoryRules.movieVideoMatchesFolder(movie.name, folder.name)" in recipe
+assert "folder.path.substringBeforeLast('/') == root" in recipe
+assert "business.ownership.movieVideoMatchesFolder(movie.name, folder.name)" in recipe
 assert "details.id == subject.tmdbId" in provider
 assert "MovieBinding" not in r or "MediaMovieBindingStore(ctx).read(movie)" in r
 assert "MediaScrapeExecution.complete(" not in r and "checkSnapshot(area, expected)" in r
 assert "QuarkMediaMaintainer.executeMovie" not in r
 assert "QuarkMediaMaintainer.executeCompanion" not in r
-assert "QuarkScrapeAssetUploader.upload(ctx, media, folder, target" in scrape
+assert "QuarkScrapeAssetUploader.upload(ctx,area,folder,target" in scrape
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", build).group(1)) >= 173 and __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', build)
 assert "variant.enable = false" in build and "Intentionally NO signingConfig" in build
 print("PASS M6-89: legacy GET-only release review, atomic audit, sidecar-only manual resume, fixed release")

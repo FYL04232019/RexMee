@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Live signed name policy and confirmation boundaries."""
 from pathlib import Path
+from retired_source import historical
 r=Path(__file__).resolve().parents[1]
 core=(r/'app/src/main/java/com/rexmee/app/core/LibraryResourcePolicy.kt').read_text()
 panel=(r/'app/src/main/java/com/rexmee/app/ui/LibraryCarePanel.kt').read_text()
 pub=(r/'app/src/main/java/com/rexmee/app/core/QuarkLibraryPublisher.kt').read_text()
-pubui=(r/'app/src/main/java/com/rexmee/app/ui/LibraryPublishPanel.kt').read_text()
+pubui=historical("ui/LibraryPublishPanel.kt")
 main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 build=(r/'app/build.gradle.kts').read_text()
 workflow=(r.parent/'.github/workflows/build.yml').read_text()
 spec=(r.parent/'docs/architecture/LIBRARY_MEDIA_LIFECYCLE.md').read_text()
-rules=(r/'app/src/main/java/com/rexmee/app/core/extensions/MediaOrganizerRules.kt').read_text()
+rules=historical("core/extensions/MediaOrganizerRules.kt")
 store=(r/'app/src/main/java/com/rexmee/app/storage/ExtensionPackageStore.kt').read_text()
 assert 'getSharedPreferences' not in core and 'getSharedPreferences' not in panel
 assert 'verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID' in store

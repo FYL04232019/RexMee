@@ -5,6 +5,9 @@ import com.rexmee.app.core.*
 import com.rexmee.app.core.extensions.WorkTransfer.Action
 import com.rexmee.app.core.extensions.WorkTransfer.Kind
 
+internal typealias PublicationConflicts =
+    (List<OrganizeConflictTarget>, ScannedArea) -> List<OrganizeConflictStatus>?
+
 internal data class ApprovedArtwork(val fid: String, val name: String, val url: String)
 
 internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: ScannedCloudItem,
@@ -12,7 +15,9 @@ internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: Scanne
     val driverEpoch: Long, val identity: Int,
     val missingAssets: List<String> = emptyList(), val artwork: List<ApprovedArtwork> = emptyList(),
     val folderScope: FolderPublicationScope? = null,
-    val versionNamings: Map<String,ScrapeReadyMovieName> = emptyMap()) {
+    val versionNamings: Map<String,ScrapeReadyMovieName> = emptyMap(),
+    val supplies: List<ScrapeStep> = emptyList(),
+    val continueAfterDownloadFailure: Boolean = false) {
     fun describe() = buildString {
         appendLine("最终位置：" + plan.finalPath)
         if (plan.review.destination == WorkBatchTransfer.PENDING_MOVIES)
@@ -36,13 +41,16 @@ internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: Scanne
     }
 }
 
-internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanPolicy, val epoch: Long,
+internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBusinessPolicy,
+    private val assetRules: ScrapePlanRules, private val previewRules: OrganizePreviewRules, val epoch: Long,
     val driverEpoch: Long, val cookie: String?, val agent: String?,
     val read: () -> DualScanResult, val conflict: PublicationConflicts,
     val authorize: (String) -> Unit) {
 
 
-    init { require(policy.packageHash == rules.packageHash) { "作品计划规则身份不一致" } }
+    private val policy = business.work
+    private val ownership = business.ownership
+    init { require(policy.packageHash == rules.packageHash && assetRules.packageHash == rules.packageHash && previewRules.packageHash == rules.packageHash) { "作品计划规则身份不一致" } }
 
     var recognizedId: Int? = null
         private set
@@ -56,7 +64,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanP
             ?: error("无法核实剧集作品夹 ID，请核对季目录和作品名")
         require(show.id !in state.protectedRoots && season.id !in state.protectedRoots)
         val id = match.groupValues[2].toInt()
-        require(id > 0 && MovieOwnership.ids(show.name) == setOf(id))
+        require(id > 0 && ownership.ids(show.name) == setOf(id))
         val title = match.groupValues[1]
         val owned = mutableListOf<String>()
         val seen = mutableSetOf<Pair<Int,Int>>()
@@ -73,19 +81,19 @@ internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanP
         for (child in state.children(show.id)) {
             rules.guardPath(state.path(child.id))
             if (!child.directory) {
-                require(child.name == "tvshow.nfo" || MovieOwnership.artwork.matches(child.name)) {
+                require(child.name == "tvshow.nfo" || ownership.artwork.matches(child.name)) {
                     "剧集夹含未确认内容，未移动"
                 }
                 continue
             }
             val number = MediaDirectoryRules.season(state.path(child.id)) ?: error("存在未确认的子目录")
-            require(MovieOwnership.ids(child.name).all { it == id }) { "季目录作品 ID 冲突" }
+            require(ownership.ids(child.name).all { it == id }) { "季目录作品 ID 冲突" }
             val files = state.children(child.id)
             val episodes = files.filter { !it.directory && MediaDirectoryRules.video(it.name) }
             require(episodes.isNotEmpty())
             for (episode in episodes) {
                 val pair = requireNotNull(MediaDirectoryRules.episode(episode.name))
-                require(MovieOwnership.ids(episode.name).all { it == id } && pair.first == number && seen.add(pair) &&
+                require(ownership.ids(episode.name).all { it == id } && pair.first == number && seen.add(pair) &&
                     (episode.name.startsWith("$title ") || episode.name.startsWith("$title."))) {
                     "剧集名称、季集或版本冲突"
                 }
@@ -109,19 +117,13 @@ internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanP
         return WorkApproval(plan,video,action,null,rules.packageHash,epoch,driverEpoch,id)
     }
 
-    private val canonicalFolder = Regex("""^(.+) \(((?:19|20)\d{2})\) \{tmdb-(\d+)\}$""")
+    private val canonicalFolder get() = ownership.canonicalReview
 
     private fun identity(area: ScannedArea, video: ScannedCloudItem, folderName: String,
                  root: Boolean): Int? {
         require(rules.workEnabled && area.complete && video in area.entries)
         rules.guardPath(video.path)
-        val siblings = area.entries.filter { it.parentFid == video.parentFid && !it.folder }
-        val hints = MovieOwnership.ids(video.name).toMutableSet()
-        if (!root && siblings.count { MediaDirectoryRules.video(it.name) } == 1)
-            hints.addAll(MovieOwnership.ids(folderName))
-        require(hints.size <= 1) { "源文件与作品夹身份不一致" }
-        require(hints.all { it > 0 }) { "无效作品 ID" }
-        return hints.singleOrNull()
+        return ownership.resolveId(area,video,folderName,root)
     }
 
     private fun withOrganizeCategory(scan: DualScanResult): DualScanResult {
@@ -175,7 +177,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanP
         recognizedId = sourceId
         val match = canonicalFolder.matchEntire(parent.name)
         val ready = match != null && parent.id !in inventory.protectedRoots &&
-            MediaDirectoryRules.movieVideoMatchesFolder(video.name,parent.name)
+            ownership.movieVideoMatchesFolder(video.name,parent.name)
         // A matching prefix can still carry an unreviewed edition suffix.
         if (item == null && action == Action.ORGANIZE) return null
         val naming = item?.approvedNaming
@@ -185,9 +187,11 @@ internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanP
                 naming.originalFilename == video.name)
             MediaScrapeNaming.requireCurrent(naming)
             if (action == Action.ORGANIZE || action == Action.RETURN || action == Action.PUBLISH) {
-                require((action != Action.ORGANIZE || MediaAutoOrganize.eligibleFile(video)) &&
+                require((action != Action.ORGANIZE || previewRules.eligible(video)) &&
                     QuarkDriveBrowser.validFolderId(video.fid) && QuarkDriveBrowser.validFolderId(video.parentFid) &&
-                    naming.folder == "${item.title} (${item.year}) {tmdb-${item.tmdbId}}") { "审核身份与命名不一致" }
+                    ownership.canonicalReview.matchEntire(naming.folder)?.destructured?.let { (title,year,id) ->
+                        title == item.title && year == item.year.toString() && id == item.tmdbId.toString()
+                    } == true) { "审核身份与命名不一致" }
                 item.candidate?.let {
                     require(it.id == item.tmdbId && it.year == item.year.toString() &&
                         MediaScrapeNaming.safeTitle(it.originalTitle.ifBlank { it.title }) ==
@@ -197,31 +201,29 @@ internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanP
         }
         val id = item?.tmdbId ?: requireNotNull(match).groupValues[3].toInt()
         require(sourceId == null || sourceId == id) { "源名称与作品 ID 冲突" }
-        val publishingReview = item != null && action == Action.PUBLISH
-        if (publishingReview) require(item?.scrape?.id == id) { "未取得匹配的 TMDB 资料，请检查配置后重试" }
-        val reviewedCompanions = folderScope == null && item != null && (action == Action.ORGANIZE || action == Action.RETURN || publishingReview)
+        val publishingReview = item != null && business.automaticallySelected(action)
+        if (item != null) assetRules.requireMetadata(action,item)
+        val reviewedCompanions = folderScope == null && item != null && business.reviewedCompanions(action)
         val excluded = if (item != null && reviewedCompanions)
-            MediaSidecarPlanner.candidates(area,video,id.takeIf { publishingReview }).filter { it.selectable &&
+            business.companions.candidates(area,video,id.takeIf { publishingReview }).filter { it.selectable &&
                 item.companions.none { picked -> picked.source == it.source } }.map { it.source.fid }.toSet()
         else emptySet()
         val missingAssets = mutableListOf<String>()
-        val organizerReview = action == Action.ORGANIZE && item != null
-        fun selectedImage(base: String): String? {
-            val picked = if (base == "poster") item?.selectedPosterUrl else item?.selectedBackdropUrl
-            val choices = if (base == "poster") item?.gallery?.posters else item?.gallery?.backdrops
-            if (picked != null) require(choices.orEmpty().any { it.originalUrl == picked }) { "图片选择已失效" }
-            return picked
-        }
+        val supplies = mutableListOf<ScrapeStep>()
+        var needsMetadata = false
         fun supplyName(slot: String): String? {
-            val details = item?.scrape?.takeIf { it.id == id }
-            val url = if (slot == "movie.nfo") null else selectedImage(slot) ?:
-                if (slot == "poster") details?.posterUrl else details?.backdropUrl
-            val ext = url?.substringAfterLast('.')?.lowercase()?.let { if (it == "jpeg") "jpg" else it }
-            if (details == null || (slot != "movie.nfo" && ext !in setOf("jpg","png","webp"))) {
+            // An unidentified/form-only work can be reviewed for scope, never executed.
+            if (item == null) {
+                needsMetadata = true
+                return assetRules.placeholderName(slot)
+            }
+            val step = assetRules.missingWorkStep(slot,item,action)
+            if (step.action == ScrapeAction.UNAVAILABLE) {
                 missingAssets.add(slot)
                 return null
             }
-            return if (slot == "movie.nfo") slot else "$slot.$ext"
+            supplies.add(step)
+            return requireNotNull(step.name)
         }
         val versionNamings = if (folderScope == null || item == null) emptyMap() else
             folderScope.versions.associate { version ->
@@ -234,42 +236,18 @@ internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanP
         val versionNames = if (folderScope == null) emptyMap() else if (item == null)
             mapOf(video.fid to video.name) else versionNamings.mapValues { it.value.filename }
         val initial = rules.movieWorkPlan(scan,video,action,id,naming?.folder ?: parent.name,
-            naming?.filename ?: video.name,policy,excluded,
+            naming?.filename ?: video.name,business,excluded,
             approvedCompanions = if (reviewedCompanions) item?.companions else null,
-            supplyName = if (organizerReview) ::supplyName else null,
+            supplyName = ::supplyName,
             folderScope=folderScope,versionNames=versionNames)
         // A mixed selected folder with its canonical name needs a reviewed staging
         // path, so resolve naming before offering the frozen plan.
         if (folderScope != null && item == null && initial.retained.isNotEmpty()) return null
-        val plan = if (organizerReview) initial else initial.copy(steps = initial.steps.map { step ->
-            if (step.kind != Kind.SUPPLY || step.name == "movie.nfo") step
-            else {
-                val url = if (action == Action.RETURN || publishingReview) {
-                    val slot = if (step.name.startsWith("poster")) "poster" else "fanart"
-                    selectedImage(slot) ?: if (slot == "poster") item?.scrape?.posterUrl else item?.scrape?.backdropUrl
-                } else if (step.name.startsWith("poster")) item?.selectedPosterUrl ?: item?.scrape?.posterUrl
-                    else item?.selectedBackdropUrl ?: item?.scrape?.backdropUrl
-                val ext = url?.substringAfterLast('.')?.lowercase()?.let { if (it=="jpeg") "jpg" else it } ?: "jpg"
-                require(ext in setOf("jpg","png","webp"))
-                step.copy(name = step.name.substringBeforeLast('.') + "." + ext)
-            }
-        })
-        if (publishingReview) for (slot in listOf("poster","fanart")) {
-            if (selectedImage(slot) != null) require(plan.review.names.values.none {
-                MovieOwnership.artwork.matches(it) && it.substringBefore('.').equals(slot,true)
-            }) { "已选图片与保留素材冲突，上架不会替换已有图片" }
-        }
-        val artwork = if (!organizerReview) emptyList() else listOf("poster","fanart").mapNotNull { slot ->
-            val url = selectedImage(slot) ?: return@mapNotNull null
-            if (item?.scrape?.id != id) return@mapNotNull null
-            val asset = plan.review.names.entries.singleOrNull {
-                MovieOwnership.artwork.matches(it.value) && it.value.substringBefore('.').equals(slot,true)
-            } ?: return@mapNotNull null
-            ApprovedArtwork(asset.key,asset.value,url)
-        }
-        if (plan.steps.any { it.kind == Kind.SUPPLY } && item == null) return null
+        if (needsMetadata) return null
+        val plan = initial
+        val artwork = assetRules.approvedReplacements(action,item,plan.review.names)
         if (plan.steps.isNotEmpty() || artwork.isNotEmpty()) {
-            val destination = if (action == Action.RETURN) scan.library else scan.media
+            val destination = if (plan.finalPath.startsWith("/" + scan.library.name + "/")) scan.library else scan.media
             val targets = plan.review.names.map { (fid,name) ->
                 OrganizeConflictTarget(plan.finalPath + "/" + name,fid)
             } + plan.steps.filter { it.kind == Kind.SUPPLY }.map {
@@ -282,18 +260,8 @@ internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanP
                 "目标已占用或冲突检查未通过"
             }
         }
-        if (!organizerReview && plan.steps.any { it.kind == Kind.SUPPLY }) {
-            val approvedItem = requireNotNull(item)
-            val info = requireNotNull(approvedItem.scrape) { "缺少刮削资料，未写入" }
-            require(info.id == id)
-            for (step in plan.steps.filter { it.kind == Kind.SUPPLY }) {
-                if (step.name == "movie.nfo") continue
-                val url = if (step.name.startsWith("poster")) approvedItem.selectedPosterUrl ?: info.posterUrl
-                    else approvedItem.selectedBackdropUrl ?: info.backdropUrl
-                require(!url.isNullOrBlank()) { "图片来源缺失，未开始移动" }
-            }
-        }
-        return WorkApproval(plan,video,action,item,rules.packageHash,epoch,driverEpoch,id,missingAssets,artwork,folderScope,versionNamings)
+        return WorkApproval(plan,video,action,item,rules.packageHash,epoch,driverEpoch,id,
+            missingAssets,artwork,folderScope,versionNamings,supplies.toList(),assetRules.continueAfterDownloadFailure(action))
     }
 
     fun execute(ctx: Context, approval: WorkApproval, cancelled: () -> Boolean): WorkTransfer.Result {
@@ -324,14 +292,14 @@ internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanP
                     val folder = area.entries.single { it.fid == step.parent && it.folder }
                     val video = area.entries.single { it.fid == approval.source.fid && it.parentFid == folder.fid }
                     val item = requireNotNull(approval.item).copy(source=video)
+                    val instruction = approval.supplies.single { it.name == step.name }
+                    val run = {
+                        MediaScrapeExecution.runApproved(ctx,item,area,folder,video,instruction,
+                            assetRules,cookie,agent,cancelled)
+                    }
                     val result = if (approval.action == Action.ORGANIZE)
-                        ReviewedStagedSupply.run(folder,step.name) {
-                            MediaScrapeExecution.complete(ctx,item,cookie,agent,null,cancelled,{},folder.path,
-                                onlyMissing = step.name)
-                        }
-                    else MediaScrapeExecution.complete(ctx,item,cookie,agent,null,cancelled,{},folder.path,
-                        onlyMissing = step.name)
-                    if (approval.action == Action.ORGANIZE && result.verifiedWrites == 0 &&
+                        ReviewedStagedSupply.run(folder,step.name,run) else run()
+                    if (approval.continueAfterDownloadFailure && result.verifiedWrites == 0 &&
                         result.stoppedReason == null && result.missing.isNotEmpty())
                         throw WorkTransfer.MissingSupply(result.missing.joinToString("；"))
                     check(result.verifiedWrites == 1 && result.stoppedReason == null) { "未能补齐 " + step.name }

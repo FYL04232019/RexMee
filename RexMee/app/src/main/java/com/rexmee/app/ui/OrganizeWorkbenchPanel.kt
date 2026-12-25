@@ -44,7 +44,6 @@ import com.rexmee.app.core.ScanScope
 import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.RexMeeDiagnostics
 import com.rexmee.app.core.MediaScrapeNaming
-import com.rexmee.app.core.MediaSidecarPlanner
 import com.rexmee.app.core.QuarkScrapeAssetUploader
 import com.rexmee.app.core.QuarkSidecarReplacement
 import com.rexmee.app.core.TmdbArtworkGallery
@@ -55,8 +54,6 @@ import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.storage.DiscoverySettingsStore
 import com.rexmee.app.core.MediaDirectoryRules
 import com.rexmee.app.core.QuarkLibraryPublisher
-import com.rexmee.app.core.QuarkMediaReturner
-import com.rexmee.app.core.QuarkMovieOrganizer
 import com.rexmee.app.core.ScannedCloudItem
 
 /**
@@ -889,7 +886,7 @@ internal class OrganizeWorkbenchPanel(
         }
         fun addCompanionChoices(owner: ScannedCloudItem) {
             if (publishing) return
-            val candidates = MediaSidecarPlanner.candidates(mediaSnapshot, owner)
+            val candidates = mediaOrganizer.companionCandidates(mediaSnapshot, owner)
             if (candidates.isEmpty()) return
             body.addView(ui.subheading(if (multiple) "作品 $ordinal · 配套文件" else "配套文件"))
             val picked = mutableSetOf<String>()
@@ -1231,15 +1228,10 @@ internal class OrganizeWorkbenchPanel(
                     val naming = MediaScrapeNaming.propose(item.source.name, item.title,
                         item.year, item.tmdbId)
                     val chosen = companionSelections[item.source.fid].orEmpty()
+                    val action = if (publishing) WorkTransfer.Action.PUBLISH else if (returning)
+                        WorkTransfer.Action.RETURN else WorkTransfer.Action.ORGANIZE
                     val associations = if (folderScope != null) emptyList() else
-                        MediaSidecarPlanner.candidates(mediaSnapshot, item.source,
-                        item.tmdbId.takeIf { publishing })
-                        .filter { it.selectable && (if (publishing) it.suggested else it.source.fid in chosen) }
-                        .map { candidate ->
-                            MediaCompanionSelection(candidate.source,
-                                MediaSidecarPlanner.targetName(naming.filename, candidate),
-                                candidate.kind)
-                        }
+                        mediaOrganizer.selectedCompanions(mediaSnapshot,item.copy(approvedNaming=naming),action,chosen)
                     require(associations.all { used.add(it.source.fid) }) {
                         "同一配套文件不能分配给多部电影，请调整勾选"
                     }
@@ -1259,21 +1251,22 @@ internal class OrganizeWorkbenchPanel(
                 }
                 return@Thread
             }
-            val targetPaths = if (transferring) emptySet() else grouped.map { item ->
-                MediaDirectoryRules.MOVIES + "/" + requireNotNull(item.approvedNaming).folder
-            }.toSet()
-            // RETURN has its own signed work plan and conflict check. Do not scan
-            // or check the ordinary organize destination as a transfer target.
+            val targetsBySource = if (transferring) emptyMap() else try {
+                mediaOrganizer.preflightTargets(grouped,WorkTransfer.Action.ORGANIZE)
+            } catch (e: Exception) {
+                activity.runOnUiThread {
+                    if (disposed) return@runOnUiThread
+                    batchBusy = false
+                    hideBatchProgress()
+                    if (!batchCancel) RexMeeAlertBuilder(activity,FlowTone.ERROR).setTitle("执行计划未核实")
+                        .setMessage(e.message ?: "Media Organizer 不可用").show()
+                }
+                return@Thread
+            }
+            val targetPaths = targetsBySource.values.flatten().map { MediaDirectoryRules.parentPath(it.path) }.toSet()
+            // Transfer has its own exact signed work-plan scope.
             val targetInventory = if (transferring) null else QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media"),
                 targetPaths, cookie, agent, { batchCancel || disposed }, reader = readFolder)
-            val targetsBySource = if (transferring) emptyMap() else grouped.associate { item ->
-                val name = requireNotNull(item.approvedNaming)
-                val folder = MediaDirectoryRules.MOVIES + "/" + name.folder
-                item.source.fid to (listOf(OrganizeConflictTarget(
-                    "$folder/${name.filename}", item.source.fid)) + item.companions.map {
-                    OrganizeConflictTarget("$folder/${it.targetName}", it.source.fid)
-                })
-            }
             fun checkConflicts(items: List<MediaAutoItem>) = runCatching {
                 if (transferring) emptyMap()
                 else {
@@ -1379,9 +1372,8 @@ internal class OrganizeWorkbenchPanel(
                             (!plannedReview || plans?.getOrNull()?.let { current ->
                                 current.map { it.item } == selectedItems() && current.all { ap ->
                                     val naming = requireNotNull(ap.item?.approvedNaming)
-                                    val destination = if (returning) "/Library" else MediaDirectoryRules.MOVIES
                                     ap.action == (if (publishing) WorkTransfer.Action.PUBLISH else if (returning) WorkTransfer.Action.RETURN else WorkTransfer.Action.ORGANIZE) &&
-                                        ap.plan.finalPath == destination + "/" + naming.folder &&
+                                        ap.plan.review.folder == naming.folder &&
                                         ap.plan.review.names[ap.source.fid] == naming.filename
                                 }
                             } == true)
@@ -1438,7 +1430,8 @@ internal class OrganizeWorkbenchPanel(
                     val name = requireNotNull(item.approvedNaming)
                     MediaScrapeNaming.requireCurrent(name)
                     val planned = plans?.getOrNull()?.singleOrNull { it.source.fid == sourceId }
-                    val folder = planned?.plan?.finalPath ?: if (transferring) "未核实" else MediaDirectoryRules.MOVIES + "/" + name.folder
+                    val folder = planned?.plan?.finalPath ?: targetsBySource[sourceId]?.firstOrNull()?.path
+                        ?.let(MediaDirectoryRules::parentPath) ?: "未核实"
                     val firstRow = body.childCount
                     val information = ui.column().apply { colorScope("review:$sourceId") }
                     planLabels[sourceId] = information
@@ -1463,11 +1456,11 @@ internal class OrganizeWorkbenchPanel(
                     }
                     if (publishing) {
                         val candidates = if (folderScope != null) emptyList()
-                            else MediaSidecarPlanner.candidates(mediaSnapshot,item.source,item.tmdbId)
+                            else mediaOrganizer.companionCandidates(mediaSnapshot,item.source,item.tmdbId)
                         if (candidates.isNotEmpty()) body.addView(ui.subheading("配套文件"))
                         val candidateRows = candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }.map { candidate ->
                             val choice = MediaCompanionSelection(candidate.source,
-                                MediaSidecarPlanner.targetName(name.filename,candidate),candidate.kind)
+                                mediaOrganizer.companionTargetName(name.filename,candidate),candidate.kind)
                             val selections = publicationCompanions.getValue(sourceId)
                             CheckBox(activity).trailingChoice(colors).apply {
                                 colorKey("cloud:" + candidate.source.fid)

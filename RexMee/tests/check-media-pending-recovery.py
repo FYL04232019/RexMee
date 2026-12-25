@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """M6-28: no more bright-blue dead write controls when a prior mkdir is pending."""
 from pathlib import Path
+from retired_source import historical
 root=Path(__file__).resolve().parents[1]
 app=root/"app/src/main/java/com/rexmee/app"
 ui=(app/"ui/MediaMaintenancePanel.kt").read_text()
@@ -15,12 +16,12 @@ assert '不会自动重试' in provider
 assert 'fun postOnce(' not in writer
 for file in ['LibraryPublisher','MediaReturner','MovieOrganizer',
              'MoveProbe','OrganizeProbe','ScrapeAssetUploader','SidecarReplacement','MediaEmptyFolderCleaner']:
-    source=(app/('core/Quark'+file+'.kt')).read_text()
+    source=historical('core/Quark'+file+'.kt') if file in ('MediaReturner','MovieOrganizer') else (app/('core/Quark'+file+'.kt')).read_text()
     for forbidden in ['hasPending(', 'putString(PENDING', 'getString(PENDING','fun reconcile(', 'fun recover(']:
         assert forbidden not in source, (file, forbidden)
     assert 'QuarkMoveGate' in source
 for file in ['OrganizeWorkbenchPanel','MediaMaintenancePanel','LibraryPublishPanel','MediaReturnPanel']:
-    text=(app/('ui/'+file+'.kt')).read_text()
+    text=historical('ui/'+file+'.kt') if file in ('LibraryPublishPanel','MediaReturnPanel') else (app/('ui/'+file+'.kt')).read_text()
     assert '核实未决' not in text and 'hasPending(' not in text
 assert ui.count('showOutcome(result)') == 1
 assert 'createMovies.isEnabled = rootReady' in ui

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """M6-39: card/browse hierarchy, guarded manual cloud operations and dynamic selection."""
 from pathlib import Path
+from retired_source import historical
 r=Path(__file__).resolve().parents[1]
 ui=r/"app/src/main/java/com/rexmee/app/ui"
 main=(ui/"MainActivity.kt").read_text()
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 scanner=(ui/"LibraryMediaScanPanel.kt").read_text()
 maint=(ui/"MediaMaintenancePanel.kt").read_text()
-pub=(ui/"LibraryPublishPanel.kt").read_text()
+pub=historical("ui/LibraryPublishPanel.kt")
 care=(ui/"LibraryCarePanel.kt").read_text()
-ret=(ui/"MediaReturnPanel.kt").read_text()
+ret=historical("ui/MediaReturnPanel.kt")
 gradle=(r/"app/build.gradle.kts").read_text()
 wf=(r.parent/".github/workflows/build.yml").read_text()
 for item in [

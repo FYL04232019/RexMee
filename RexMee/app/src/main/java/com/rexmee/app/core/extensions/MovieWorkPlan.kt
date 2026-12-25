@@ -34,29 +34,31 @@ internal fun DualScanResult.workInventory(policy: WorkPlanPolicy): Inventory {
 }
 
 internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: ScannedCloudItem,
-    action: Action, workId: Int, folderName: String, fileName: String, policy: WorkPlanPolicy,
+    action: Action, workId: Int, folderName: String, fileName: String, business: WorkBusinessPolicy,
     excluded: Set<String> = emptySet(), approvedCompanions: List<MediaCompanionSelection>? = null,
-    supplyName: ((String) -> String?)? = null,
+    supplyName: (String) -> String?,
     folderScope: FolderPublicationScope? = null, versionNames: Map<String,String> = emptyMap()): WorkTransfer.Plan {
+    val policy = business.work
+    val ownership = business.ownership
     val state = scan.workInventory(policy)
     val area = if (video.area == sourceArea) scan.library else scan.media
     require(video in area.entries && video.path == state.path(video.fid))
-    require(video.name.substringAfterLast('.').lowercase() in extensions)
+    require(ownership.video(video.name))
     require(MediaDirectoryRules.episode(video.name) == null) { "剧集不能套用电影目录规则" }
     val parent = state.one(video.parentFid)
     val siblings = area.entries.filter { it.parentFid == parent.id }
     val selected = approvedCompanions?.associateBy { it.source.fid }
     if (selected != null) {
         require(selected.size == approvedCompanions.size)
-        val candidates = MediaSidecarPlanner.candidates(area,video,workId.takeIf { action == Action.PUBLISH }).associateBy { it.source.fid }
+        val candidates = business.companions.candidates(area,video,workId.takeIf { action == Action.PUBLISH }).associateBy { it.source.fid }
         for ((fid, companion) in selected) {
             val candidate = requireNotNull(candidates[fid]) { "配套文件已变化" }
             require(candidate.selectable && candidate.source == companion.source &&
                 candidate.kind == companion.kind &&
-                MediaSidecarPlanner.targetName(fileName,candidate) == companion.targetName) { "配套审核已变化" }
+                business.companions.targetName(fileName,candidate) == companion.targetName) { "配套审核已变化" }
         }
     }
-    val bundle = if (folderScope == null) MovieOwnership.classify(video,siblings,fileName,workId,parent.name,
+    val bundle = if (folderScope == null) ownership.classify(video,siblings,fileName,workId,parent.name,
         parent.id in state.protectedRoots,excluded + if (selected == null) emptySet()
         else siblings.map { it.fid }.filter { it != video.fid && it !in selected })
     else {
@@ -66,7 +68,7 @@ internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: Scan
         folderScope.verify(area)
         require(folderScope.identity == null || folderScope.identity == workId) { "作品 ID 已变化" }
         val groups = folderScope.versions.map { version ->
-            MovieOwnership.classify(version,siblings,versionNames.getValue(version.fid),workId,parent.name,
+            ownership.classify(version,siblings,versionNames.getValue(version.fid),workId,parent.name,
                 parent.id in state.protectedRoots,selectedDedicated = folderScope.allVideos)
         }
         val owned = linkedMapOf<String,String>()
@@ -82,7 +84,7 @@ internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: Scan
         mapOf(video.fid to fileName) + selected.mapValues { it.value.targetName }
     val target = policy.destination(scan,action)
     val missing = bundle.missing.mapNotNull { slot ->
-        if (supplyName != null) supplyName(slot) else if (slot == "movie.nfo") slot else "$slot.jpg"
+        supplyName(slot)
     }.toSet()
     if (target != null) require(state.children(target).none {
         it.id != parent.id && it.directory && it.name.contains("{tmdb-$workId}",ignoreCase=true)
