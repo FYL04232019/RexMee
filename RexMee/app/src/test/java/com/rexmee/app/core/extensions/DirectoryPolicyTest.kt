@@ -15,7 +15,7 @@ class DirectoryPolicyTest {
         val original = officialBusiness(hash).directory
         val changed = JSONObject(json)
         val changedDirectory = JSONObject(signedBusinessRuleJson(DirectoryPolicy.OPERATION).first)
-        changedDirectory.put("movieFolderPattern","^Film$")
+        changedDirectory.put("movieFolderPattern","^Film New$")
             .put("replacementKinds",org.json.JSONArray(listOf("fanart")))
             .put("assetWriteNames",org.json.JSONArray(listOf("movie.nfo","fanart.jpg")))
         changed.getJSONObject("ownership").put("videoExtensions",org.json.JSONArray(listOf("mkv")))
@@ -26,7 +26,7 @@ class DirectoryPolicyTest {
         assertTrue(original.filenameEpisode("Series.S01E02.mkv"))
         assertTrue(original.movieFolderName("Film (2020)"))
         assertFalse(revised.movieFolderName("Film (2020)"))
-        assertTrue(revised.movieFolderName("Film"))
+        assertTrue(revised.movieFolderName("Film New"))
         assertTrue(original.video("Film.mp4"))
         assertFalse(revised.video("Film.mp4"))
         assertTrue(original.canWriteName("poster.jpg"))

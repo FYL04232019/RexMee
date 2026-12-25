@@ -1842,10 +1842,15 @@ class LibraryPublicationUiTest {
         fun row() = panel.view.tree().find { it.contentDescription == "选择资源：" + (if (nestedEntry) wrapperName else if (folderEntry) directoryName else name) }
         await { row() != null && !panel.isRunning() }
         row()!!.performClick()
+        val beforeActionReads = reads.toList()
         panel.selectedActions().single { it.label == (if (publishing) "上架" else "下架") }.run()
         val next = if (publishing) "查看上架预览" else "下一步"
         if (mode in setOf("folderEmpty","folderEpisodes","folderIncomplete","folderNestedIncomplete","folderNestedOld")) {
-            await { "上架预览失败" in labels() }
+            if (mode == "folderNestedOld") {
+                await { "暂时无法上架" in labels() }
+                assertTrue(labels().any { it.contains("1.7.0") && it.contains("1.11.0") })
+                assertEquals(beforeActionReads,reads.toList())
+            } else await { "上架预览失败" in labels() }
             assertFalse("确认执行" in labels())
             assertTrue(writes.isEmpty())
             assertEquals(before,files.toList())
