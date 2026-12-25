@@ -2454,8 +2454,8 @@ class MainActivity : Activity() {
                 !capabilityDispatcher.isCurrent(ticket.invocation)) {
                 throw HostDispatchException(HostDispatchError.STALE, "搜索插件已变化，请刷新")
             }
-            if (spec.folderListing == null) throw HostDispatchException(
-                HostDispatchError.UNSUPPORTED, com.rexmee.app.core.QuarkDriveBrowser.PLUGIN_REQUIRED)
+            if (spec.folderListing == null || spec.cloudSearch == null) throw HostDispatchException(
+                HostDispatchError.UNSUPPORTED, QuarkCloudSearch.PLUGIN_REQUIRED)
             val result = read(pageSize)
             capabilityDispatcher.completeTyped(ticket, HostCapabilityOutput.Acknowledged(capability.id))
             return result

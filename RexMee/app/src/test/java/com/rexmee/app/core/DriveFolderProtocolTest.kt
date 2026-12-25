@@ -67,13 +67,20 @@ class DriveFolderProtocolTest {
         store.setStage("quark", DriveSessionStage.WEB_REPORTED)
         store.setAdded("quark", true)
         assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkDriveBrowser.listFolder("0",1,null,null).status)
+        val previous = install(store, File("../tests/fixtures/plugins/Quark/1.9.0/Quark.rxp"))
+        assertNotNull(previous.folderListing)
+        assertNull(previous.cloudSearch)
+        assertEquals(QuarkWebReadStatus.DESKTOP_UA_UNAVAILABLE, QuarkDriveBrowser.listFolder("0",1,null,null).status)
+        assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkCloudSearch.search("Movie",1,null,null,50).status)
+        assertNull(QuarkCloudSearch.folderPath("a",null,null))
         val bytes = official().readBytes()
         assertEquals(PluginPackageFamily.LEGACY_DRIVE, PluginPackageFormat.detect(bytes.inputStream()))
         assertThrows(IllegalArgumentException::class.java) { store.preview(bytes.inputStream()) }
         val updated = install(store, official())
-        assertEquals("1.9.0", updated.version)
+        assertEquals("1.10.0", updated.version)
         assertEquals(old.capabilities, updated.capabilities)
         assertNotNull(updated.folderListing)
+        assertNotNull(updated.cloudSearch)
         assertEquals(DriveSessionStage.WEB_REPORTED, store.stage("quark"))
         assertTrue("quark" in store.addedIds())
         assertEquals(updated, QuarkDriveBrowser.currentSpec())
@@ -161,5 +168,100 @@ class DriveFolderProtocolTest {
         assertEquals(QuarkWebReadStatus.UNEXPECTED_RESPONSE,protocol.parsePage(damaged,1,50).status)
         val withoutParent = reply.replace(",\"pdir_fid\":\"0\"","")
         assertFalse(protocol.parsePage(withoutParent,1,50).reliableForCleanup)
+    }
+
+    @Test fun searchProtocolUsesOfficialArchiveAndSharedBoundedTransport() {
+        val store = DrivePluginStore(RuntimeEnvironment.getApplication())
+        val bytes = official().readBytes()
+        val spec = store.preview(bytes.inputStream(), ExtensionPackageInspector.sha256(bytes)).first
+        val protocol = requireNotNull(spec.cloudSearch)
+        val url = protocol.searchUrl("  星 & A  ",2,50)
+        assertEquals(setOf("pr=ucpro","fr=pc","q=%E6%98%9F+%26+A","_page=2","_size=50",
+            "_fetch_total=1","_sort=file_name%3Aasc","_is_hl=1"),url.query.split("&").toSet())
+        lateinit var connection: Response
+        val page = QuarkCloudSearch.executeSearch(spec,"  星 & A  ",2,"cookie","X11; Linux x86_64",50,
+            current={spec},open={ request ->
+                assertEquals(url.toExternalForm(),request.toExternalForm())
+                Response(request,reply).also { connection=it }
+            })
+        assertEquals(QuarkWebReadStatus.VERIFIED_READ,page.status)
+        assertEquals(101,page.total)
+        assertTrue(page.hasMore)
+        assertFalse(page.reliableForCleanup)
+        assertEquals("a",page.entries[0].fid)
+        assertEquals("GET",connection.requestMethod)
+        assertFalse(connection.instanceFollowRedirects)
+        assertTrue(connection.closed)
+        var requests = 0
+        val noNetwork: (URL) -> HttpsURLConnection = { requests++; error("network must not run") }
+        assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkCloudSearch.executeSearch(
+            spec.copy(cloudSearch=null),"Movie",1,"cookie","X11; Linux x86_64",50,current={spec},open=noNetwork).status)
+        assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkCloudSearch.executeSearch(
+            spec,"Movie",1,"cookie","X11; Linux x86_64",50,current={null},open=noNetwork).status)
+        assertEquals(QuarkWebReadStatus.UNEXPECTED_RESPONSE, QuarkCloudSearch.executeSearch(
+            spec,"x".repeat(121),1,"cookie","X11; Linux x86_64",50,current={spec},open=noNetwork).status)
+        assertEquals(QuarkWebReadStatus.UNEXPECTED_RESPONSE, QuarkCloudSearch.executeSearch(
+            spec,"Movie",1001,"cookie","X11; Linux x86_64",50,current={spec},open=noNetwork).status)
+        assertEquals(0,requests)
+        var active: DrivePluginSpec? = spec
+        val stale = QuarkCloudSearch.executeSearch(spec,"Movie",1,"cookie","X11; Linux x86_64",50,
+            current={active},open={Response(it,reply,onRead={active=null})})
+        assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE,stale.status)
+        assertTrue(stale.entries.isEmpty())
+        assertEquals(QuarkWebReadStatus.LOGIN_REQUIRED,QuarkCloudSearch.executeSearch(
+            spec,"Movie",1,"cookie","X11; Linux x86_64",50,current={spec},open={Response(it,reply,302)}).status)
+        val narrowed = DriveSearchProtocol.parse(manifest().getJSONObject("cloudSearch").put("maxPage",2))
+        val narrowSpec = spec.copy(cloudSearch=narrowed)
+        assertFalse(QuarkCloudSearch.executeSearch(narrowSpec,"Movie",2,"cookie","X11; Linux x86_64",50,
+            current={narrowSpec},open={Response(it,reply)}).hasMore)
+    }
+
+    @Test fun verifiedAncestorResolutionDoesNotInventNamesOrUseOldRequest() {
+        val store = DrivePluginStore(RuntimeEnvironment.getApplication())
+        val bytes = official().readBytes()
+        val spec = store.preview(bytes.inputStream(), ExtensionPackageInspector.sha256(bytes)).first
+        val protocol = requireNotNull(spec.cloudSearch)
+        assertEquals(setOf("pr=ucpro","fr=pc","fids=child"),protocol.infoUrl("child").query.split("&").toSet())
+        fun info(id: String, parent: String, dir: Boolean = true) =
+            """{"code":0,"data":{"list":[{"fid":"$id","file_name":"$id","dir":$dir,"pdir_fid":"$parent"}]}}"""
+        val noPath = """{"code":0,"data":{"list":[]}}"""
+        val requests = arrayListOf<String>()
+        val chain = QuarkCloudSearch.executePath(spec,"child","cookie","X11; Linux x86_64",
+            current={spec},open={ url ->
+                requests.add(url.toExternalForm())
+                Response(url,when {
+                    url.path.endsWith("/sort") -> noPath
+                    url.toExternalForm() == protocol.infoUrl("child").toExternalForm() -> info("child","parent")
+                    url.toExternalForm() == protocol.infoUrl("parent").toExternalForm() -> info("parent","0")
+                    else -> error("unexpected request")
+                })
+            })
+        assertEquals(listOf("parent","child"),chain?.map { it.fid })
+        assertEquals(3,requests.size)
+        assertTrue(requests.first().contains("_fetch_full_path=1"))
+        val direct = """{"code":0,"data":{"full_path":[{"fid":"parent","file_name":"P"},{"fid":"child","file_name":"C"}]}}"""
+        val directChain = QuarkCloudSearch.executePath(spec,"child","cookie","X11; Linux x86_64",
+            current={spec},open={ url -> assertTrue(url.path.endsWith("/sort")); Response(url,direct) })
+        assertEquals(listOf("P","C"),directChain?.map { it.name })
+        assertNull(QuarkCloudSearch.executePath(spec,"child","cookie","X11; Linux x86_64",
+            current={spec},open={Response(it,if(it.path.endsWith("/sort")) noPath else info("child","child"))}))
+        assertNull(QuarkCloudSearch.executePath(spec,"child","cookie","X11; Linux x86_64",
+            current={spec},open={Response(it,if(it.path.endsWith("/sort")) noPath else info("child","0",false))}))
+        var active: DrivePluginSpec? = spec
+        assertNull(QuarkCloudSearch.executePath(spec,"child","cookie","X11; Linux x86_64",
+            current={active},open={Response(it,direct,onRead={active=null})}))
+        val mapping = manifest().getJSONObject("folderListing")
+        mapping.getJSONObject("fields").put("parent","parentId").put("directory","isFolder")
+        val metadata = DriveFolderProtocol.parse(mapping)
+        assertEquals("parent",protocol.parseInfo(info("child","parent")
+            .replace("pdir_fid","parentId").replace("dir","isFolder"),"child",metadata)?.parentFid)
+        for (key in listOf("endpoint","infoEndpoint")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                DriveSearchProtocol.parse(manifest().getJSONObject("cloudSearch").put(key,"https://evil.example/path"))
+            }
+        }
+        val extra = manifest().getJSONObject("cloudSearch")
+        extra.getJSONObject("infoQuery").put("fetch_content","1")
+        assertThrows(IllegalArgumentException::class.java) { DriveSearchProtocol.parse(extra) }
     }
 }

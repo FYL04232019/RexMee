@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 309
-        versionName = "0.7.160-m6-211-drive-listing"
+        versionCode = 310
+        versionName = "0.7.161-m6-212-drive-search"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

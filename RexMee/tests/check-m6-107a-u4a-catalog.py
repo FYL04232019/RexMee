@@ -70,7 +70,7 @@ assert ids == {
     ("extension", "org.rexmee.media-organizer"),
 }
 for token in (
-    'const val SNAPSHOT_COMMIT = "a5fd7c063a46984c90f412233d8007c1dd818a05"',
+    'const val SNAPSHOT_COMMIT = "b2509632006146c145b36cf45e17926cce191953"',
     'const val ORIGIN = "FYL04232019/RexMee"',
     "catalog.find(item.family, item.id) == item",
     "item.size && bytes.isNotEmpty()",

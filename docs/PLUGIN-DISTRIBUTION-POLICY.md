@@ -70,3 +70,8 @@ the archive includes the versioned folder-listing protocol; RexMee 0.7.160 or
 later is needed to interpret it. The App must be updated before installing
 that plugin update. Old manifests remain identifiable for upgrade and
 management, not as a fallback folder-listing implementation.
+
+Quark 1.10.0 (schema 10) additionally includes the versioned cloud-search and
+metadata ancestor-lookup protocol. RexMee 0.7.161 or later is required for that
+plugin. Version 1.9.0 can still list folders but cannot perform whole-drive
+search in 0.7.161; the host must not fall back to its former search request.

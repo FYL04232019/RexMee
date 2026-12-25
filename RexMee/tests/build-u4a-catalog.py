@@ -66,7 +66,7 @@ def build() -> bytes:
                             for item in manifest["capabilities"]]
             declared_permissions = manifest["permissions"]
         elif drive:
-            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7, 8, 9)
+            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7, 8, 9, 10)
             drive_capabilities = {
                 "WEB_LOGIN": "drive.website.login", "FOLDER_LIST": "drive.folder.list",
                 "CLOUD_SEARCH": "drive.file.search", "SHARE_TRANSFER": "drive.share.transfer",
@@ -85,12 +85,21 @@ def build() -> bytes:
             assert manifest["capabilities"] == list(drive_capabilities)
             assert all(type(manifest[k]) is int and 1 <= manifest[k] <= 50
                        for k in ("folderPageSize", "searchPageSize"))
-            if manifest["schemaVersion"] == 9:
+            if manifest["schemaVersion"] >= 9:
                 listing = manifest["folderListing"]
                 assert listing["version"] == 1 and listing["endpoint"] == "https://drive-pc.quark.cn/1/clouddrive/file/sort"
                 assert set(listing["query"].values()) >= {"{folder}", "{page}", "{size}"}
                 assert listing["maxPage"] in range(1, 1001)
                 assert 1 <= listing["probePageSize"] <= manifest["folderPageSize"]
+            if manifest["schemaVersion"] >= 10:
+                search = manifest["cloudSearch"]
+                assert search["version"] == 1
+                assert search["endpoint"] == "https://drive-pc.quark.cn/1/clouddrive/file/search"
+                assert search["infoEndpoint"] == "https://drive-pc.quark.cn/1/clouddrive/file"
+                assert set(search["query"].values()) >= {"{query}", "{page}", "{size}"}
+                assert set(search["infoQuery"].values()) >= {"{folder}"}
+                assert 1 <= search["maxPage"] <= listing["maxPage"]
+                assert 1 <= search["maxQuery"] <= 120 and 1 <= search["maxPathDepth"] <= 32
             fingerprint = None
             host_api = {"min": 1, "max": 1}
             capabilities = [{"id": capability, "apiVersion": 1} for capability in

@@ -30,7 +30,7 @@ assert 'activeQuarkBrowser?.dispose()' in ui
 assert not (root / "app/src/main/assets/drive_plugins/quark.rxp").exists()
 with ZipFile(root.parent / "plugins/drives/Quark.rxp") as archive:
     manifest = json.loads(archive.read("manifest.json"))
-assert manifest["schemaVersion"] == 9 and manifest["version"] == "1.9.0"
+assert manifest["schemaVersion"] == 10 and manifest["version"] == "1.10.0"
 assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH", "FOLDER_MOVE", "FOLDER_RENAME", "FOLDER_CREATE", "SIDECAR_WRITE"]
 assert manifest["folderPageSize"] == 50 and manifest["searchPageSize"] == 50
 listing = manifest["folderListing"]
@@ -47,7 +47,7 @@ assert "catalogSha256 == hash" in store and "official-quark:$hash" in store
 assert 'DriveFolderProtocol.parse(j.getJSONObject("folderListing"))' in store
 assert 'QuarkDriveBrowser.initialize(this)' in (root/'app/src/main/java/com/rexmee/app/RexMeeApplication.kt').read_text()
 assert 'QuarkDriveBrowser.probe(domainCookie, desktopUserAgent)' in (root/'app/src/main/java/com/rexmee/app/core/QuarkWebSessionReader.kt').read_text()
-assert 'QuarkDriveBrowser.folderPath(spec, folderId, cookie, agent)' in (root/'app/src/main/java/com/rexmee/app/core/QuarkCloudSearch.kt').read_text()
+assert 'QuarkDriveBrowser.folderPath(spec, folderId, cookie, agent, current, open)' in (root/'app/src/main/java/com/rexmee/app/core/QuarkCloudSearch.kt').read_text()
 assert "VerifiedOnlineCatalogInstaller(online).downloadAndPreview(item)" in ui
 assert "manager.previewOfficialDrive(input, item.sha256)" in ui
 assert "readFolder = ::readQuarkPluginFolder" in ui
