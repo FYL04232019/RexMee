@@ -76,8 +76,7 @@ class PageColorPoolTest {
             content.addView(other)
             content.addView(surfaced)
             val controller = PageBackdrop(palette,root,scroll,content,View(host))
-            fun expected() = if (GroupColorPool.contrast(controller.fill,palette.accent) >= 4.5)
-                palette.accent else palette.pageBlueActionText()
+            fun expected() = SurfaceInk.blueActionInk(palette,(root.background as DiffuseDrawable).active)
             for (route in PageRoute.entries) {
                 controller.show(route)
                 assertEquals(expected(),stop.currentTextColor)
@@ -88,17 +87,96 @@ class PageColorPoolTest {
                 assertTrue(stop.performClick())
                 assertTrue(refresh.performClick())
             }
-            // A marked control on an opaque surface, e.g. a picker, keeps
-            // its original accent. Moving back to the page reapplies contrast.
+            // A marked control moved to a solid surface uses the same role;
+            // moving back to the page reapplies its actual background contrast.
             content.removeView(refresh)
             surfaced.addView(refresh)
             controller.paintExposedText()
-            assertEquals(palette.accent,refresh.currentTextColor)
+            SurfaceInk.reconcile(root,palette)
+            assertTrue(GroupColorPool.contrast(palette.surface,refresh.currentTextColor) >= 4.5)
+            assertTrue(Color.blue(refresh.currentTextColor) > Color.red(refresh.currentTextColor))
             surfaced.removeView(refresh)
             content.addView(refresh)
             controller.paintExposedText()
             assertEquals(expected(),refresh.currentTextColor)
             assertEquals(PageRoute.entries.size * 2,taps)
+        }
+    }
+
+    @Test fun blueActionInkRetainsHueAndContrastAcrossAllSupportedBackgrounds() {
+        for (dark in listOf(false,true)) {
+            val palette = RexMeeColors.forDark(dark)
+            val fields = mutableListOf<Diffusion.Field>()
+            for (slot in 0 until GroupColorPool.size) {
+                for (fill in listOf(palette.groupFill(slot),palette.groupSelectedFill(slot),palette.groupDisabledFill(slot))) {
+                    val base = Diffusion.single(fill,slot)
+                    fields.add(base)
+                    fields.add(base.state(1))
+                    fields.add(base.state(2))
+                    fields.add(base.state(3))
+                }
+            }
+            for (route in PageRoute.entries) fields.add(Diffusion.page(route,dark))
+            for (role in Diffusion.Panel.entries) fields.add(Diffusion.panel(role,dark))
+            for (category in com.rexmee.app.core.DiscoveryCategory.entries)
+                fields.add(DiscoveryPalette.field(category,dark))
+            for (tone in FlowTone.entries) fields.add(Diffusion.single(tone.fill(palette),ink=palette.flowInk()))
+            for (field in fields) {
+                val ink = SurfaceInk.blueActionInk(palette,field)
+                assertTrue("ink=$ink field=$field",SurfaceInk.limits(field).contrast(ink) >= 4.5)
+                assertTrue("blue role must not become ordinary ink: $ink field=$field",
+                    Color.blue(ink) > Color.red(ink) && Color.blue(ink) >= Color.green(ink))
+                assertNotEquals(field.ink,ink)
+                assertEquals(field.ink,SurfaceInk.blueActionInk(palette,field,false))
+            }
+        }
+    }
+
+    @Test fun sharedGroupAndPreDrawPreserveOnlyIndependentActionText() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        for (dark in listOf(false,true)) {
+            val palette = RexMeeColors.forDark(dark)
+            val ui = HubWidgets(host,palette)
+            val row = ui.column()
+            val title = ui.text("疯狂动物城2",14f,true)
+            val label = ui.caption("片名：")
+            val link = ui.caption("疯狂动物城2").apply {
+                var clicks = 0
+                PageTextRoles.markBareBlueAction(this)
+                setOnClickListener { clicks++; text = "Zootopia 2" }
+            }
+            val root = ui.column()
+            val line = LinearLayout(host).apply { addView(label); addView(link) }
+            row.addView(title); row.addView(line)
+            root.addView(row,ui.groupRow(row,0,1))
+            val button = ui.action("确认",true) {}
+            root.addView(button)
+            val buttonInk = button.currentTextColor
+            val originalBg = link.background
+            fun verify() {
+                val field = (row.background as DiffuseDrawable).active
+                assertEquals(SurfaceInk.blueActionInk(palette,field,link.isEnabled),link.currentTextColor)
+                assertEquals(field.ink,title.currentTextColor)
+                assertEquals(field.ink,label.currentTextColor)
+                assertSame(originalBg,link.background)
+                assertEquals(buttonInk,button.currentTextColor)
+            }
+            verify()
+            GroupedRowColors.reconcile(root)
+            SurfaceInk.reconcile(root,palette)
+            verify()
+            link.isEnabled = false
+            SurfaceInk.reconcile(root,palette)
+            verify()
+            link.isEnabled = true
+            row.isPressed = true
+            row.refreshDrawableState()
+            SurfaceInk.reconcile(root,palette)
+            // Actual foreground can change with a press, without repainting labels.
+            assertEquals(SurfaceInk.blueActionInk(palette,(row.background as DiffuseDrawable).active),link.currentTextColor)
+            assertTrue(link.performClick())
+            assertEquals("Zootopia 2",link.text.toString())
+            assertNull(link.background)
         }
     }
 

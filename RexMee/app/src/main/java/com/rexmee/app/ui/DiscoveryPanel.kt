@@ -487,7 +487,11 @@ internal class DiscoveryPanel(private val activity: Activity,
                 topMargin = spacing - bottom - top
             })
         }
-        val titleLink = ui.text(movie.title, 18f, true).apply { includeFontPadding = false }
+        val titleLink = ui.text(movie.title, 18f, true).apply {
+            includeFontPadding = false
+            setTextColor(colors.accent)
+            PageTextRoles.markBareBlueAction(this)
+        }
         info.addView(titleLink, LinearLayout.LayoutParams(-2, -2).apply {
             // Align the first visible line to the poster, leaving a pixel for antialiasing.
             topMargin = -(titleLink.inset(true) - 1).coerceAtLeast(0)
@@ -524,9 +528,6 @@ internal class DiscoveryPanel(private val activity: Activity,
                     previewTarget = null
                 }
             }.show()
-        // AlertController still inflates the themed positive button when hidden.
-        titleLink.setTextColor(dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
-            ?.currentTextColor ?: colors.accent)
         titleLink.isFocusable = true
         titleLink.setOnClickListener {
             dialog.dismiss()

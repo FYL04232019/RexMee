@@ -23,8 +23,9 @@ internal data class RexMeeColors(
     // Starting ink for exposed captions. SurfaceInk validates the full field.
     fun pageSecondaryText(): Int = if (Color.luminance(surface) < .5f) secondaryText else 0xff47576a.toInt()
     // Retain the established blue hue where the ordinary accent lacks contrast.
-    fun pageBlueActionText(): Int =
-        if (Color.luminance(surface) < .5f) 0xff91c8ff.toInt() else 0xff0a3986.toInt()
+    fun pageBlueActionText(): Int = blueActionText(lightInk = Color.luminance(surface) < .5f)
+    fun blueActionText(lightInk: Boolean): Int =
+        if (lightInk) 0xff91c8ff.toInt() else 0xff0a3986.toInt()
 
     /** One indexed color family in both themes; identity is independent of GroupRole. */
     fun groupColors(): IntArray = GroupColorPool.colors(Color.luminance(surface) < .5f)

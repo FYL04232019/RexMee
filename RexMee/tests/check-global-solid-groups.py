@@ -72,6 +72,18 @@ assert 'InformationColumns(ctx,label,' in all_ui['BusinessInformationRows.kt']
 assert 'val labelWidth = (inner * .30f).toInt()' in all_ui['InformationColumns.kt']
 assert 'companionReviewLabel(candidate)' in all_ui['OrganizeWorkbenchPanel.kt']
 
+# Explicit same-class action text keeps its blue role on all actual surfaces.
+ink = all_ui['SurfaceInk.kt']
+assert 'fun applyBlueAction(' in ink and 'range.contrast(candidate) >= 4.5' in ink
+assert 'applyBlueAction(v,colors,field)' in ink
+assert 'applyBlueAction(this,actionColors,actionField)' in flow
+assert 'actionField = shape.active' in coordinator
+for file in ('DiscoveryPanel.kt','MovieCandidatePosterRows.kt','LibraryMovieMatchPanel.kt',
+             'MainActivity.kt','RexMeePathBar.kt','ProviderPage.kt','OrganizeWorkbenchPanel.kt'):
+    assert 'PageTextRoles.markBareBlueAction(this)' in all_ui[file], file
+assert 'titleLink.setTextColor(dialog.getButton' not in all_ui['DiscoveryPanel.kt']
+assert 'view !is Button && view !is EditText' in all_ui['PageBackdrop.kt']
+
 # Audit actual routes rather than accepting a file merely containing groupRow.
 def region(file, start, end):
     return all_ui[file].split(start,1)[1].split(end,1)[0]

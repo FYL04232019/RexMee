@@ -2643,6 +2643,30 @@ class LibraryPublicationUiTest {
             },
             onCheckConflicts = conflicts, mediaOrganizer = realOrganizer)
         activity.setContentView(panel.view)
+        fun verifyBlueNamingAction() {
+            await { contents().filterIsInstance<TextView>().any {
+                PageTextRoles.isBareBlueAction(it) && it.isEnabled && it.text.toString() == "降临"
+            } }
+            val decor = requireNotNull(dialog().window).decorView
+            val palette = RexMeeDialogs.palette(activity)
+            GroupedRowColors.reconcile(decor)
+            SurfaceInk.reconcile(decor,palette)
+            val link = contents().filterIsInstance<TextView>().first {
+                PageTextRoles.isBareBlueAction(it) && it.isEnabled && it.text.toString() == "降临"
+            }
+            val field = generateSequence<View>(link) { it.parent as? View }
+                .mapNotNull { (it.background as? DiffuseDrawable)?.active }.first()
+            assertEquals(SurfaceInk.blueActionInk(palette,field),link.currentTextColor)
+            assertTrue(SurfaceInk.limits(field).contrast(link.currentTextColor) >= 4.5)
+            assertNotEquals(field.ink,link.currentTextColor)
+            assertNull(link.background)
+            assertTrue(link.performClick())
+            await { "简体中文" in labels() }
+            val original = contents().first { it.contentDescription == "Arrival，原名" && it.isClickable }
+            original.performClick()
+            assertEquals("Arrival",link.text.toString())
+            assertTrue(writes.isEmpty())
+        }
         fun option(title: String) = contents().filterIsInstance<TextView>().single { it.text.toString() == title }
         if (mode in setOf("selectedTree", "selectedTreeIncomplete")) {
             panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
@@ -3031,6 +3055,7 @@ class LibraryPublicationUiTest {
             await { "下一步" in labels() }
             if (mode in setOf("titleMedia", "titleBatch")) {
                 await { "降临" in labels() }
+                verifyBlueNamingAction()
                 dialog().cancel()
                 assertTrue(writes.isEmpty())
                 assertEquals(0, contentAttempts.get())
@@ -3148,6 +3173,7 @@ class LibraryPublicationUiTest {
         } else verify(exactly = 0) { MetadataCapabilityHost.searchMovie(any(), any()) }
         if (mode == "titlePublish") {
             await { "降临" in labels() }
+            verifyBlueNamingAction()
             dialog().cancel()
             assertTrue(writes.isEmpty())
             assertEquals(0, contentAttempts.get())

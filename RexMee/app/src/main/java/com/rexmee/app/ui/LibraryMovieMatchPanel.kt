@@ -36,6 +36,7 @@ internal class LibraryMovieMatchPanel(
     private val searchButton = ui.action("预览审核") { start() }
     private val manageButton = ui.text("管理 TMDB 绑定", 13f).apply {
         setTextColor(colors.accent)
+        PageTextRoles.markBareBlueAction(this)
         gravity = android.view.Gravity.CENTER_VERTICAL
         minHeight = activity.rexDp(48f).toInt()
         isFocusable = true

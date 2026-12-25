@@ -208,7 +208,18 @@ class DiscoveryDetailTest {
         assertEquals(1, tags.map { it.height }.distinct().size)
         listOf(poster, overview, body, label("Clayface")).forEach { assertFalse(it.performClick()) }
         assertTrue(queries.isEmpty())
-        assertTrue(label(movie.title).performClick())
+        val titleLink = label(movie.title)
+        assertTrue(PageTextRoles.isActionText(titleLink))
+        assertNull(titleLink.background)
+        val decor = dialog.window!!.decorView
+        decor.viewTreeObserver.dispatchOnPreDraw()
+        SurfaceInk.reconcile(decor,RexMeeDialogs.palette(activity))
+        val field = generateSequence<View>(titleLink) { it.parent as? View }
+            .mapNotNull { (it.background as? DiffuseDrawable)?.active }.first()
+        assertEquals(SurfaceInk.blueActionInk(RexMeeDialogs.palette(activity),field),titleLink.currentTextColor)
+        assertTrue(SurfaceInk.limits(field).contrast(titleLink.currentTextColor) >= 4.5)
+        assertNotEquals(field.ink,titleLink.currentTextColor)
+        assertTrue(titleLink.performClick())
         assertEquals(listOf(movie.title), queries)
         panel.dispose()
         activity.finish()

@@ -1147,6 +1147,7 @@ class MainActivity : Activity() {
             text = "清空诊断记录"
             textSize = 14f
             setTextColor(palette.accent)
+            PageTextRoles.markBareBlueAction(this)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(10), dp(10), dp(14))
             isClickable = true
