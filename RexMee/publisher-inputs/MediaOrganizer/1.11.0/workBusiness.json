@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 2,
+  "ownership": {
+    "identity": "\\{tmdb-(\\d+)\\}",
+    "canonical": "([^{}]+) \\(((?:19|20)\\d{2})\\) \\{tmdb-([1-9]\\d*)\\}",
+    "reviewIdentity": "^(.+) \\(((?:19|20)\\d{2})\\) \\{tmdb-(\\d+)\\}$",
+    "artwork": "(poster|fanart)\\.(jpg|jpeg|png|webp)",
+    "subtitle": "(?:\\.(?:[a-z]{2,3}(?:[-_](?:hans|hant|cn|tw|us|gb))?|forced|sdh|default|简体|繁体|双语))*\\.(ass|srt|ssa|vtt|sup)",
+    "excludedTitle": "(?i)合集|系列|电影|分类|广告|招募|collection|anthology|pack|^media$|^library$",
+    "titleEvidence": [
+      "exact",
+      "bracket",
+      "yearPrefix"
+    ],
+    "linkedIdArea": "Media",
+    "allowParentIdAreas": [
+      "Library"
+    ],
+    "exclusiveWithoutId": true,
+    "originalTitleRequired": "[一-鿿]",
+    "originalTitleExcluded": "[ぁ-ヿ가-힣]|[\\[\\]【】]|\\(\\d{4}\\)",
+    "videoExtensions": [
+      "avi",
+      "m2ts",
+      "m4v",
+      "mkv",
+      "mov",
+      "mp4",
+      "mpeg",
+      "mpg",
+      "mts",
+      "ts",
+      "webm",
+      "wmv"
+    ],
+    "videoFolderSeparators": [
+      " - ",
+      ".",
+      "_",
+      " [",
+      " {"
+    ],
+    "nfoName": "movie.nfo",
+    "artworkKeys": [
+      "poster",
+      "fanart"
+    ],
+    "fallbackSearchExtension": "mkv"
+  },
+  "companions": {
+    "candidateAreas": [
+      "Media",
+      "Library"
+    ],
+    "libraryRequiresIdentity": true,
+    "priority": [
+      "NFO",
+      "SUBTITLE",
+      "ARTWORK",
+      "OTHER"
+    ],
+    "order": [
+      "SUBTITLE",
+      "AUDIO",
+      "POSTER",
+      "BACKDROP",
+      "SCREENSHOT",
+      "NFO",
+      "EXTRA",
+      "OTHER",
+      "FOLDER"
+    ],
+    "artworkKinds": {
+      "poster": "POSTER",
+      "fanart": "BACKDROP"
+    },
+    "language": "(?i)(?:zh[-_.]?(?:hans|hant|cn|tw)?|chs|cht|en|eng|ja|jpn|ko|kor|fr|es|forced|sdh|cc)",
+    "maxTags": 5,
+    "defaultLanguage": "und",
+    "sanitizeBase": "[\\x00-\\x1f<>:\"/\\\\|?*]",
+    "maxBase": 150,
+    "defaultBase": "extra",
+    "maxName": 240,
+    "templates": {
+      "SUBTITLE": "{videoStem}.{language}.{extension}",
+      "AUDIO": "{videoStem}.audio.{language}.{extension}",
+      "POSTER": "poster.{extension}",
+      "BACKDROP": "fanart.{extension}",
+      "NFO": "movie.nfo",
+      "SCREENSHOT": "{originalBase}.{extension}",
+      "EXTRA": "{originalBase}.{extension}",
+      "OTHER": "{originalBase}.{extension}",
+      "FOLDER": "{originalBase}.{extension}"
+    },
+    "reviewActions": [
+      "ORGANIZE",
+      "PUBLISH",
+      "RETURN"
+    ],
+    "autoSelectActions": [
+      "PUBLISH"
+    ]
+  },
+  "assets": {
+    "modes": {
+      "ORGANIZE": {
+        "existingSelected": "REPLACE",
+        "missingUnavailable": "UNAVAILABLE",
+        "downloadFailure": "continue",
+        "requireDetails": false
+      },
+      "PUBLISH": {
+        "existingSelected": "REJECT",
+        "missingUnavailable": "REJECT",
+        "downloadFailure": "stop",
+        "requireDetails": true
+      },
+      "RETURN": {
+        "existingSelected": "RETAIN",
+        "missingUnavailable": "REJECT",
+        "downloadFailure": "stop",
+        "requireDetails": false
+      },
+      "SCRAPE": {
+        "existingSelected": "REPLACE",
+        "missingUnavailable": "UNAVAILABLE",
+        "downloadFailure": "continue",
+        "requireDetails": true
+      }
+    },
+    "imageExtensions": [
+      "jpg",
+      "png",
+      "webp"
+    ],
+    "extensionAliases": {
+      "jpeg": "jpg"
+    },
+    "defaultImageExtension": "jpg"
+  },
+  "directory": {
+    "legacyMovieNames": [
+      "movies",
+      "movie",
+      "films"
+    ],
+    "legacySeriesNames": [
+      "tv shows",
+      "tv show",
+      "shows",
+      "series"
+    ],
+    "legacyIntermediate": "Videos",
+    "movieFolderPattern": "^.+ \\((?:19|20)\\d{2}\\)(?: \\{(?:tmdb-\\d+|imdb-tt\\d+)\\}| \\[imdbid-tt\\d+\\])?$",
+    "folderMin": 8,
+    "folderMax": 190,
+    "seasonPattern": "^Season (\\d{1,2})$",
+    "specialsName": "Specials",
+    "episodePattern": "(?i)(?:^|[ ._\\-])S(\\d{1,2})E(\\d{1,3})(?=[ ._\\-]|$)",
+    "episodeIdentityPattern": "^(.+?)[ ._\\-]+[sS](\\d{1,2})[eE](\\d{1,3})(?=[ ._\\-]|$)",
+    "auditMoviePattern": "^(.+?)[ ._\\-]+(?:\\((19\\d{2}|20\\d{2})\\)|(19\\d{2}|20\\d{2}))(?=[ ._\\-]|$)",
+    "seriesIdentityPattern": "^(.+) \\(\\d{4}\\) \\{tmdb-(\\d+)\\}$",
+    "seriesNfo": "tvshow.nfo",
+    "seriesCompanionPattern": "(?i)(?:[a-z0-9_-]+\\.)*(srt|ass|ssa|vtt|nfo)",
+    "seriesTitleSeparators": [
+      " ",
+      "."
+    ],
+    "auditExtras": [
+      "trailer",
+      "sample",
+      "featurette",
+      "behindthescenes"
+    ],
+    "auditMaxFindings": 600,
+    "auditLegacyDepth": 24,
+    "assetWriteNames": [
+      "movie.nfo",
+      "poster.jpg",
+      "poster.jpeg",
+      "poster.png",
+      "poster.webp",
+      "fanart.jpg",
+      "fanart.jpeg",
+      "fanart.png",
+      "fanart.webp"
+    ],
+    "replacementKinds": [
+      "poster",
+      "fanart"
+    ],
+    "replacementExtensions": [
+      "jpg",
+      "jpeg",
+      "png",
+      "webp"
+    ]
+  }
+}
