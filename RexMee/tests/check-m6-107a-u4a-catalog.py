@@ -11,6 +11,7 @@ repo = root / "plugins/catalog-v1.json"
 asset = root / "RexMee/app/src/main/assets/plugin_catalog/catalog-v1.json"
 fixture = root / "RexMee/app/src/test/resources/plugin_catalog/catalog-v1.json"
 code = (root / "RexMee/app/src/main/java/com/rexmee/app/core/plugins/TrustedPluginCatalog.kt").read_text()
+transport = (root / "RexMee/app/src/main/java/com/rexmee/app/core/plugins/GithubCatalogContentsTransport.kt").read_text()
 ui = (root / "RexMee/app/src/main/java/com/rexmee/app/ui/MainActivity.kt").read_text()
 tests = (root / "RexMee/app/src/test/java/com/rexmee/app/core/plugins/TrustedPluginCatalogU4aTest.kt").read_text()
 version = (root / "RexMee/app/build.gradle.kts").read_text()
@@ -69,7 +70,7 @@ assert ids == {
     ("extension", "org.rexmee.media-organizer"),
 }
 for token in (
-    'const val SNAPSHOT_COMMIT = "2c2b04e094ea0384e72906d95bd5ff6c3e277b5c"',
+    'const val SNAPSHOT_COMMIT = "3629518008ce2f3cf46cc7b094412d63808abf14"',
     'const val ORIGIN = "FYL04232019/RexMee"',
     "catalog.find(item.family, item.id) == item",
     "item.size && bytes.isNotEmpty()",
@@ -77,14 +78,15 @@ for token in (
     "inspected.publisherSignatureVerified",
     "inspected.publisherFingerprint == item.publisherFingerprint",
     "item.capabilities.toSet()",
-    "instanceFollowRedirects = false",
-    "connectTimeout = 12_000",
-    "readTimeout = 20_000",
-    "HttpURLConnection.HTTP_OK",
     "CatalogPackageTransport",
     "PluginVersionPolicy.compare",
 ):
     assert token in code, token
+for token in ("instanceFollowRedirects = false", "connectTimeout = 12_000",
+              "readTimeout = 20_000", "HttpURLConnection.HTTP_OK",
+              'url == this.url(path)', 'RAW_MEDIA_TYPE = "application/vnd.github.raw+json"'):
+    assert token in transport, token
+assert "GithubCatalogContentsTransport(" in code
 for token in (
     'RexMeeDialogs.Action("官方目录")',
     'RexMeeDialogs.Action("检查更新")',

@@ -4,6 +4,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 src = root / "RexMee/app/src/main/java/com/rexmee/app"
 code = (src / "core/plugins/TrustedPluginCatalog.kt").read_text()
+transport = (src / "core/plugins/GithubCatalogContentsTransport.kt").read_text()
 ui = (src / "ui/MainActivity.kt").read_text()
 tests = (root / "RexMee/app/src/test/java/com/rexmee/app/core/plugins/TrustedPluginCatalogU4bTest.kt").read_text()
 gradle = (root / "RexMee/app/build.gradle.kts").read_text()
@@ -16,9 +17,6 @@ for item in (
     "class CatalogTransportUnavailable",
     "enum class TrustedCatalogPackageSource",
     "PINNED_REMOTE, SIGNED_APK",
-    "status == HttpURLConnection.HTTP_NOT_FOUND",
-    "status == HttpURLConnection.HTTP_FORBIDDEN",
-    "instanceFollowRedirects = false",
     "fun acquire(", "embeddedBytes: () -> ByteArray",
     "allowRemote: Boolean = true",
     "catch (_: CatalogTransportUnavailable)",
@@ -30,6 +28,10 @@ for item in (
     "inspected.publisherFingerprint == item.publisherFingerprint",
 ):
     assert item in code, item
+for item in ("status == HttpURLConnection.HTTP_NOT_FOUND",
+             "status == HttpURLConnection.HTTP_FORBIDDEN",
+             "instanceFollowRedirects = false"):
+    assert item in transport, item
 assert code.index("verifyAndPreview(item, remote, previewer)") < code.index("verifyAndPreview(item, embeddedBytes(), previewer)")
 for item in (
     'RexMeeDialogs.Action("官方目录")',

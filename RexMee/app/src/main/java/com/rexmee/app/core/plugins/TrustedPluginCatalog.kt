@@ -5,12 +5,8 @@ import com.rexmee.app.storage.PluginVersionPolicy
 import com.rexmee.app.storage.UnifiedInstallPreview
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
 /**
  * U4a: APK-signed, immutable official catalog snapshot.
@@ -60,7 +56,7 @@ class TrustedPluginCatalog private constructor(val entries: List<TrustedCatalogE
         const val ORIGIN = "FYL04232019/RexMee"
         // Same immutable tree as this APK's signed catalog. GitHub's mutable main
         // branch is NEVER an authority for downloading different publisher bytes.
-        const val SNAPSHOT_COMMIT = "2c2b04e094ea0384e72906d95bd5ff6c3e277b5c"
+        const val SNAPSHOT_COMMIT = "3629518008ce2f3cf46cc7b094412d63808abf14"
         private val hash = Regex("[a-f0-9]{64}")
         private val version = Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}")
         private val siteId = Regex("[a-z][a-z0-9-]{2,47}")
@@ -215,8 +211,7 @@ class TrustedPluginCatalog private constructor(val entries: List<TrustedCatalogE
 
     fun downloadUrl(item: TrustedCatalogEntry): String {
         require(find(item.family, item.id) == item) { "只能下载已固定的可信目录包" }
-        return "https://raw.githubusercontent.com/FYL04232019/RexMee/$SNAPSHOT_COMMIT/" +
-            item.path
+        return PinnedGithubCatalogTransport.contentsUrl(item.path)
     }
 }
 
@@ -226,49 +221,12 @@ fun interface CatalogPackageTransport {
 }
 
 object PinnedGithubCatalogTransport : CatalogPackageTransport {
-    override fun fetch(url: String, maxBytes: Int): ByteArray {
-        require(url.startsWith(
-            "https://raw.githubusercontent.com/FYL04232019/RexMee/" +
-                TrustedPluginCatalog.SNAPSHOT_COMMIT + "/plugins/")) {
-            "目录来源不可信"
-        }
-        val connection = URL(url).openConnection() as HttpsURLConnection
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = 12_000
-        connection.readTimeout = 20_000
-        connection.requestMethod = "GET"
-        connection.useCaches = false
-        try {
-            val status = connection.responseCode
-            if (status == HttpURLConnection.HTTP_UNAUTHORIZED ||
-                status == HttpURLConnection.HTTP_FORBIDDEN ||
-                status == HttpURLConnection.HTTP_NOT_FOUND ||
-                status == 429 || status in 500..599) {
-                throw CatalogTransportUnavailable("官方插件仓库当前不可公开读取")
-            }
-            require(status == HttpURLConnection.HTTP_OK) {
-                "目录来源返回了不受支持的响应"
-            }
-            require(connection.contentLengthLong in -1L..maxBytes.toLong()) {
-                "下载包超过目录大小"
-            }
-            val out = ByteArrayOutputStream()
-            connection.inputStream.use { input ->
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    require(out.size() + n <= maxBytes) { "下载包超过大小限制" }
-                    out.write(buffer, 0, n)
-                }
-            }
-            return out.toByteArray()
-        } catch (e: CatalogTransportUnavailable) {
-            throw e
-        } catch (e: IOException) {
-            throw CatalogTransportUnavailable("插件仓库暂不可用", e)
-        } finally { connection.disconnect() }
-    }
+    private val contents = GithubCatalogContentsTransport(
+        TrustedPluginCatalog.ORIGIN, TrustedPluginCatalog.SNAPSHOT_COMMIT, allowFeed = false)
+
+    internal fun contentsUrl(path: String): String = contents.url(path)
+
+    override fun fetch(url: String, maxBytes: Int): ByteArray = contents.fetch(url, maxBytes)
 }
 
 data class TrustedCatalogProposal(
@@ -324,7 +282,7 @@ class TrustedCatalogInstaller(
 
     /**
      * Use an immutable SHA-256-pinned HTTPS archive when anonymously
-     * accessible. GitHub private repositories return 404: in that case use
+     * accessible. If the immutable source is unavailable, use
      * byte-identical APK data. NEVER fall back after a hash, signature,
      * permission or manifest mismatch: these are verification failures.
      */
