@@ -56,7 +56,7 @@ class TrustedPluginCatalog private constructor(val entries: List<TrustedCatalogE
         const val ORIGIN = "FYL04232019/RexMee"
         // Same immutable tree as this APK's signed catalog. GitHub's mutable main
         // branch is NEVER an authority for downloading different publisher bytes.
-        const val SNAPSHOT_COMMIT = "a5fd7c063a46984c90f412233d8007c1dd818a05"
+        const val SNAPSHOT_COMMIT = "b2509632006146c145b36cf45e17926cce191953"
         private val hash = Regex("[a-f0-9]{64}")
         private val version = Regex("[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}")
         private val siteId = Regex("[a-z][a-z0-9-]{2,47}")
