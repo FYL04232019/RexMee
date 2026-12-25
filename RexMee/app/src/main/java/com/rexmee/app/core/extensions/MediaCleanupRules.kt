@@ -26,7 +26,7 @@ internal class MediaCleanupRules private constructor(
             require(areas == listOf("Library", "Media"))
             val formats = strings("extensions")
             require(formats.size == 12 && formats.toSet().size == 12 &&
-                formats.all { '.' !in it && MediaDirectoryRules.video("x.$it") && it == it.lowercase() })
+                formats.all { '.' !in it && HostMediaFormats.video("x.$it") && it == it.lowercase() })
             require(strings("steps") == listOf("scanSelectedRoot", "postorderNoVideo",
                 "highestSafeFolders", "revalidateSubtree", "drive.folder.trash", "readBack"))
             return MediaCleanupRules(areas, formats.toSet())

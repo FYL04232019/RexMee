@@ -6,13 +6,13 @@ import org.junit.Test
 class MediaM694Test {
     @Test fun movieVideoWithReleaseTagRemainsEligible() {
         val folder = "Example Movie (2016) {tmdb-42}"
-        assertTrue(MediaDirectoryRules.movieWorkFolder("/Media/Movies/" + folder))
-        assertTrue(MediaDirectoryRules.movieVideoMatchesFolder(
+        assertTrue(com.rexmee.app.core.extensions.officialBusiness().directory.movieWorkFolder("/Media/Movies/" + folder))
+        assertTrue(com.rexmee.app.core.extensions.officialBusiness().directory.movieVideoMatchesFolder(
             "Example Movie (2016) {tmdb-42} - BluRay.mkv", folder))
     }
     @Test fun sidecarsAreNotVideoFiles() {
-        assertTrue(MediaDirectoryRules.video("Film.mkv"))
-        assertFalse(MediaDirectoryRules.video("poster.jpg"))
-        assertFalse(MediaDirectoryRules.video("movie.nfo"))
+        assertTrue(com.rexmee.app.core.extensions.officialBusiness().directory.video("Film.mkv"))
+        assertFalse(com.rexmee.app.core.extensions.officialBusiness().directory.video("poster.jpg"))
+        assertFalse(com.rexmee.app.core.extensions.officialBusiness().directory.video("movie.nfo"))
     }
 }

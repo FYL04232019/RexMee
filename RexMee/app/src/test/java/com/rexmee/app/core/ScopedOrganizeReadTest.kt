@@ -83,7 +83,7 @@ class ScopedOrganizeReadTest {
         assertEquals(listOf("work" to 1), calls)
         assertEquals("/Media/Movies/Film/Film.mkv",
             work.entries.single { it.fid == "video" }.path)
-        assertFalse(MediaInventoryAuditor.audit(work).complete)
+        assertFalse(MediaInventoryAuditor(com.rexmee.app.core.extensions.officialBusiness().directory).audit(work).complete)
     }
 
     @Test fun sharedPagerShowsFirstPageAndOnlyFetchesMoreOnDemand() {
@@ -254,17 +254,17 @@ class ScopedOrganizeReadTest {
         assertEquals(setOf("0", "media", "movies", "work", "deep"), calls.toSet())
         assertEquals(calls.size, calls.distinct().size)
         fun chosen(vararg ids: String) = ids.map { id -> area.entries.single { it.fid == id } }
-        fun preview(vararg ids: String) = MediaAutoOrganize.selectedVideoFiles(area, chosen(*ids), MediaDirectoryRules::video).map { it.fid }.toSet()
+        fun preview(vararg ids: String) = MediaAutoOrganize.selectedVideoFiles(area, chosen(*ids), com.rexmee.app.core.extensions.officialBusiness().directory::video).map { it.fid }.toSet()
         assertEquals(setOf("direct", "film", "deepfilm"), preview("movies", "work", "film"))
         assertEquals(setOf("direct", "film", "deepfilm", "explicit"), preview("movies", "explicit"))
         assertEquals(setOf("explicit"), preview("explicit"))
         assertEquals(setOf("film"), preview("film"))
         assertTrue(runCatching { MediaAutoOrganize.selectedVideoFiles(
-            area.copy(listedPaths = area.listedPaths - "/Media/Movies/Work/Deep"), chosen("movies"), MediaDirectoryRules::video) }.isFailure)
+            area.copy(listedPaths = area.listedPaths - "/Media/Movies/Work/Deep"), chosen("movies"), com.rexmee.app.core.extensions.officialBusiness().directory::video) }.isFailure)
         assertTrue(runCatching { MediaAutoOrganize.selectedVideoFiles(
-            area.copy(complete = false), chosen("movies"), MediaDirectoryRules::video) }.isFailure)
+            area.copy(complete = false), chosen("movies"), com.rexmee.app.core.extensions.officialBusiness().directory::video) }.isFailure)
         assertTrue(runCatching { MediaAutoOrganize.selectedVideoFiles(
-            area, listOf(chosen("movies").single().copy(fid = "wrong")), MediaDirectoryRules::video) }.isFailure)
+            area, listOf(chosen("movies").single().copy(fid = "wrong")), com.rexmee.app.core.extensions.officialBusiness().directory::video) }.isFailure)
         calls.clear()
         val changed = QuarkDualLibraryScanner.scanPaths("Media", setOf("/Media/Movies"),
             emptySet(), null, null, reader = reader, descend = setOf("/Media/Movies"),

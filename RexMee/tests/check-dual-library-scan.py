@@ -10,9 +10,10 @@ for needle in ['QuarkDriveBrowser::listFolder', 'reader(fid, page, cookie, ua)',
                'readFolder("0", cookie, ua, cancelled, Budget(), MAX_ITEMS, reader = reader)',
                'it.isDirectory && it.name == name', 'MAX_ITEMS', 'MAX_REQUESTS',
                'MAX_FOLDERS', 'MAX_DEPTH', 'response.total', 'response.hasMore',
-               'if (cancelled())', 'MediaInventoryAuditor.audit(root)',
-               'ScanSuggestion(issue.path, issue.suggestion']:
+               'if (cancelled())']:
     assert needle in scanner, needle
+assert 'MediaInventoryAuditor' not in scanner
+assert 'organizer.directoryPresentation(snapshot)' in panel and 'ScanSuggestion(it.path,it.suggestion,it.code,it.message)' in panel
 assert 'scanArea("Library"' in scanner and 'scanArea("Media"' in scanner
 for blocked in ['requestMethod = "POST"', 'requestMethod = "DELETE"',
                 'saveBatch(', '/file/delete', '/file/rename']:
@@ -22,7 +23,7 @@ assert 'QuarkWebSessionReader.COOKIE_ORIGIN' in panel
 assert 'Thread {' in panel and 'runOnUiThread' in panel
 assert 'fun dispose()' in panel and 'ticket != generation' in panel
 assert 'onBusyChanged(true)' in panel and 'onBusyChanged(false)' in panel
-assert 'status.text = if (folderRead) current.message else if (complete) "" else {' in panel
+assert 'status.text = presentation.reason ?: if (folderRead) current.message else if (complete) "" else {' in panel
 assert 'private val pageSize = 40' in panel and 'more("Preview")' in panel
 assert 'LibraryMediaScanPanel(activity, ui, colors,' in (r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
 assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main

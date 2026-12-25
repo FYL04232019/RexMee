@@ -71,7 +71,7 @@ internal object QuarkSidecarReplacement {
             it.folder && it.fid == record.getString("parent") &&
                 it.path == record.getString("folder")
         }
-        check(folder != null && MediaDirectoryRules.movieWorkFolder(folder.path)) {
+        check(folder != null && com.rexmee.app.core.extensions.VerifiedDirectoryScope.current().movieWorkFolder(folder.path)) {
             "作品目录身份已变化"
         }
         check(area.entries.count { !it.folder &&
@@ -79,7 +79,7 @@ internal object QuarkSidecarReplacement {
             it.parentFid == folder.fid &&
             it.name == record.getString("ownerName") &&
             it.size == record.getLong("ownerSize") &&
-            MediaDirectoryRules.video(it.name) } == 1) {
+            com.rexmee.app.core.extensions.VerifiedDirectoryScope.current().video(it.name) } == 1) {
             "正片身份发生变化"
         }
     }
@@ -187,19 +187,9 @@ internal object QuarkSidecarReplacement {
         return out.toByteArray() to mime
     }
 
-    fun replace(ctx: Context, area: ScannedArea, owner: ScannedCloudItem,
-                original: ScannedCloudItem, chosenUrl: String,
-                cookie: String?, agent: String?, cancelled: () -> Boolean): ScrapeUploadResult =
-        replaceInternal(ctx,area,owner,original,chosenUrl,cookie,agent,cancelled,false)
-
     fun replaceApproved(ctx: Context, area: ScannedArea, owner: ScannedCloudItem,
         original: ScannedCloudItem, chosenUrl: String, cookie: String?, agent: String?,
-        stopped: () -> Boolean): ScrapeUploadResult =
-        replaceInternal(ctx,area,owner,original,chosenUrl,cookie,agent,stopped,true)
-
-    private fun replaceInternal(ctx: Context, area: ScannedArea, owner: ScannedCloudItem,
-        original: ScannedCloudItem, chosenUrl: String, cookie: String?, agent: String?,
-        cancelled: () -> Boolean, approved: Boolean): ScrapeUploadResult {
+        cancelled: () -> Boolean): ScrapeUploadResult {
         try { LibraryResourcePolicy.guard(ctx, owner.path, original.path) }
         catch (e: LibraryCareBlocked) { return ScrapeUploadResult(false, e.detail) }
         if (area.entries.any { it.parentFid == owner.parentFid && it.name.startsWith("__rexmee_swap_") })
@@ -208,20 +198,17 @@ internal object QuarkSidecarReplacement {
             return ScrapeUploadResult(false, "网盘操作正在进行")
         val kind = original.name.substringBefore('.', "").lowercase(Locale.ROOT)
         if (owner.size == null || original.size == null ||
-            kind !in setOf("poster", "fanart") ||
-            original.name.substringAfterLast('.').lowercase(Locale.ROOT) !in
-                setOf("jpg", "jpeg", "png", "webp"))
+            !com.rexmee.app.core.extensions.VerifiedDirectoryScope.current().replacementName(original.name))
             return ScrapeUploadResult(false, "请选择作品目录中的真实海报或背景图")
         val folder = area.entries.singleOrNull {
             it.folder && it.fid == owner.parentFid &&
                 it.path == MediaDirectoryRules.parentPath(owner.path)
         } ?: return ScrapeUploadResult(false, "电影目录已变化，请重新扫描")
-        if (!area.complete || !MediaDirectoryRules.movieWorkFolder(folder.path) ||
+        if (!area.complete || !com.rexmee.app.core.extensions.VerifiedDirectoryScope.current().movieWorkFolder(folder.path) ||
             area.entries.count { it == owner && !it.folder } != 1 ||
             area.entries.count { it == original && !it.folder && it.parentFid == folder.fid } != 1)
             return ScrapeUploadResult(false, "正片或图片身份已变化，请重新审核")
-        val bytes = try { if (approved) MetadataCapabilityHost.downloadImage(chosenUrl)
-            else TmdbMovieScraper.downloadImage(chosenUrl) }
+        val bytes = try { MetadataCapabilityHost.downloadImage(chosenUrl) }
             catch (e: Exception) {
                 return ScrapeUploadResult(false, "图片下载失败：" + (e.message ?: "网络错误"))
             }
@@ -251,22 +238,20 @@ internal object QuarkSidecarReplacement {
                 intent.set(record)
                 save(ctx, record, "uploading")
             }
-            val upload = if (approved) QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,stageName,
+            val upload = QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,stageName,
                 prepared.first,prepared.second,cookie,agent,cancelled,staged = true)
-            else QuarkScrapeAssetUploader.upload(ctx, area, folder, stageName,
-                prepared.first, prepared.second, cookie, agent, staged = true)
             if (!upload.verified) return ScrapeUploadResult(false,
                 "候选图片上传尚未核实，请刷新查看网盘现状：" + upload.message)
             val fresh = snapshot(record, cookie, agent)
             checkArea(fresh, record)
             val staged = stageFile(fresh, record)
                 ?: return ScrapeUploadResult(false, "新图片已上传但暂未找到对应 FID，请刷新查看网盘现状")
-            if (approved) check(upload.verifiedFid == staged.fid) { "候选图身份已变化，请重新审核" }
+            check(upload.verifiedFid == staged.fid) { "候选图身份已变化，请重新审核" }
             record.put("newFid", staged.fid)
             save(ctx, record, "staged")
             val originalInventory = area.entries.filter { it.parentFid == folder.fid }.toSet()
             finish(ctx, record, cookie, agent, cancelled,
-                if (approved) originalInventory + staged else null)
+                originalInventory + staged)
         } catch (e: Exception) {
             ScrapeUploadResult(false, "洗版未完成，请刷新查看网盘现状：" +
                 (e.message ?: "云端操作不确定"))
@@ -279,21 +264,21 @@ internal object QuarkSidecarReplacement {
     /** Continue only from a recorded, already GET-verified stage. */
     private fun finish(ctx: Context, record: JSONObject, cookie: String?,
                        agent: String?, cancelled: () -> Boolean,
-                       inventory: Set<ScannedCloudItem>? = null): ScrapeUploadResult {
+                       inventory: Set<ScannedCloudItem>): ScrapeUploadResult {
         try {
             if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，请刷新查看网盘现状")
             var area = snapshot(record, cookie, agent)
             checkArea(area, record)
             val stage = record.getString("stage")
             if (stage == "staged") {
-                if (inventory != null) check(area.entries.filter { it.parentFid == record.getString("parent") }.toSet() == inventory) {
+                check(area.entries.filter { it.parentFid == record.getString("parent") }.toSet() == inventory) {
                     "审核目录已有非计划变化，请重新审核"
                 }
                 check(find(area, record, staged = true) != null) { "新图片尚未核实" }
                 check(find(area, record, staged = false) != null) { "原图片 FID 已变化" }
                 check(area.entries.count { it.parentFid == record.getString("parent") &&
                     it.name.equals(record.getString("oldName"), true) } == 1) { "原图存在同名冲突" }
-                if (inventory != null && cancelled()) return ScrapeUploadResult(false, "已暂停洗版，原图保持原状")
+                if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，原图保持原状")
                 save(ctx, record, "deleting_old")
                 val id = postOnce("delete", JSONObject().put("action_type", 2)
                     .put("filelist", JSONArray().put(record.getString("oldFid")))
@@ -310,7 +295,7 @@ internal object QuarkSidecarReplacement {
                 area = snapshot(record, cookie, agent)
                 checkArea(area, record)
                 check(find(area, record, staged = true) != null) { "新图片身份变化" }
-                if (inventory != null) check(area.entries.filter { it.parentFid == record.getString("parent") }.toSet() ==
+                check(area.entries.filter { it.parentFid == record.getString("parent") }.toSet() ==
                     inventory.filterNot { it.fid == record.getString("oldFid") }.toSet()) {
                     "审核目录已有非计划变化，请重新审核"
                 }

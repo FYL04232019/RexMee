@@ -5,9 +5,9 @@ from retired_source import historical
 import re
 root=Path(__file__).resolve().parents[1]
 src=root/'app/src/main/java/com/rexmee/app'
-rules=(src/'core/MediaDirectoryRules.kt').read_text()
+rules=(src/"core/extensions/DirectoryPolicy.kt").read_text()
 auditor=(src/'core/MediaInventoryAuditor.kt').read_text()
-panel=(src/'ui/MediaInventoryAuditPanel.kt').read_text()
+panel=historical("ui/MediaInventoryAuditPanel.kt")
 organizer=historical("core/QuarkMovieOrganizer.kt")
 publisher=historical("core/extensions/MediaOrganizerRules.kt")
 scanner=(src/'core/QuarkDualLibraryScanner.kt').read_text()
@@ -20,8 +20,8 @@ for text in [rules, auditor, panel]:
     for forbidden in ['requestMethod = "POST"', 'requestMethod = "DELETE"',
                       '/file/rename', '/file/move', '/file/delete', 'saveBatch(']:
         assert forbidden not in text, forbidden
-for s in ['enum class MediaCollectionType', 'fun collectionRoot(',
-          'nodes.size', 'equals("Videos", true)', 'nodes[2]',
+for s in ['fun collectionRoot(',
+          'nodes.size', 'equals(legacyIntermediate, true)', 'nodes[2]',
           'MediaCollectionType.MOVIE', 'MediaCollectionType.SERIES',
           'fun movieWorkFolder(', 'fun season(', 'fun episode(',
           'fun movieVideoMatchesFolder(']:
@@ -44,11 +44,11 @@ for path in ['/Library/Movies','/Media/A/Movies','/Media/Movies/A/Movies',
              '/Media/Videos/Movies/Film (2000)', '/Media/Films/Movies',
              '/Media/TV Shows/Some Movies']:
     assert not category(path,movies),path
-for token in ['if (!area.complete', 'MediaDirectoryRules.collectionRoots',
+for token in ['if (!area.complete', 'directory.collectionRoots',
               'MediaAuditFinding(', 'MOVIE_FOLDER', 'SEASON_FOLDER',
               'FLAT_MOVIE', 'EPISODE_SEASON', 'DUPLICATE_NAME',
               'DUPLICATE_FOLDER',
-              'MAX_FINDINGS = 600', 'omittedFindings', 'unclassifiedCount']:
+              'directory.auditMaxFindings', 'omittedFindings', 'unclassifiedCount']:
     assert token in auditor,token
 for token in ['fun acceptScan(', 'ScanScope.MEDIA', 'private val pageSize = 25',
               '只读', '查看更多审计问题', 'MediaInventoryAuditor.audit(snapshot.media)',
@@ -59,11 +59,11 @@ assert 'draft.target.path == MediaDirectoryRules.MOVIES + "/" + reviewed.folder'
 assert 'MediaDirectoryRules.movieWorkFolder(path)' in publisher
 assert 'MediaDirectoryRules.season(path) != null' in publisher
 assert 'MediaDirectoryRules.collectionRoot(' in planner
-assert 'MediaDirectoryRules.legacyCollectionRoot' in auditor
-assert 'MediaInventoryAuditor.audit(root)' in scanner
+assert 'directory.legacyCollectionRoot' in auditor
+assert 'MediaInventoryAuditor' not in scanner
 assert 'onMediaAreaScanned(scanned.media)' in scanpanel
 assert 'scope != ScanScope.LIBRARY' in scanpanel
-assert 'MediaInventoryAuditor.audit(snapshot.media)' in scanpanel
+assert 'organizer.directoryPresentation(snapshot)' in scanpanel
 assert 'MediaInventoryAuditPanel(' not in main
 workbench=(src/'ui/OrganizeWorkbenchPanel.kt').read_text()
 assert 'maintenance.acceptScan(newResult.media)' in workbench

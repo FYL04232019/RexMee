@@ -1,6 +1,6 @@
 package com.rexmee.app.core.extensions
 
-import com.rexmee.app.core.MediaDirectoryRules
+import com.rexmee.app.core.HostMediaFormats
 import com.rexmee.app.core.MediaScrapeNaming
 import com.rexmee.app.core.MovieNamingReviewParameter
 import com.rexmee.app.core.ScrapeReadyMovieName
@@ -133,7 +133,7 @@ internal object MovieNamingRuleEngine {
         require(suffixPrefix.length in 1..12 && suffixPrefix.none { it.isISOControl() })
         require(year in 1900..2099 && tmdbId > 0) { "缺少已经确认的 TMDB 作品身份" }
         val ext = sourceName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        require(MediaDirectoryRules.video(sourceName)) { "当前文件不是受支持的视频格式" }
+        require(HostMediaFormats.video(sourceName)) { "当前文件不是受支持的视频格式" }
         val title = MediaScrapeNaming.safeTitle(tmdbTitle)
         val folder = render(policy.getString("folderTemplate"),
             mapOf("title" to title, "year" to year.toString(), "id" to tmdbId.toString()))

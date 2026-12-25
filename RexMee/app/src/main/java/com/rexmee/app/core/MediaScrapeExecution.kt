@@ -64,7 +64,7 @@ internal object MediaScrapeExecution {
             "nfo" -> "application/xml"
             else -> "image/jpeg"
         }
-        val result = QuarkScrapeAssetUploader.upload(ctx,area,folder,target,content,mime,cookie,agent)
+        val result = QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,target,content,mime,cookie,agent,cancelled)
         if (!result.verified) return stopped(step.label + " " + target + " 云端核验未完成：" + result.message)
         RexMeeDiagnostics.record("scrape","complete","verified-writes=1")
         return MediaScrapeOutcome(verifiedWrites=1,assetResults=listOf(step.label + "：已补全并核验（" + target + "）"))

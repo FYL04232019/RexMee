@@ -11,7 +11,8 @@ internal class WorkBusinessPolicy private constructor(
     val work: WorkPlanPolicy,
     val ownershipRules: Ownership,
     val companionRules: Companions,
-    val assetRules: Assets
+    val assetRules: Assets,
+    val directory: DirectoryPolicy
 ) {
     data class Ownership(
         val identity: Regex, val canonical: Regex, val reviewIdentity: Regex,
@@ -42,7 +43,7 @@ internal class WorkBusinessPolicy private constructor(
             return (extensionAliases[raw] ?: raw).takeIf { it in imageExtensions }
         }
     }
-    val ownership = MovieOwnership(ownershipRules,work.protectedCategories)
+    val ownership = MovieOwnership(ownershipRules,work.protectedCategories,directory)
     val companions = MediaSidecarPlanner(ownership,companionRules,packageHash)
 
     fun reviewedCompanions(action: WorkTransfer.Action) = action in companionRules.reviewActions
@@ -51,7 +52,7 @@ internal class WorkBusinessPolicy private constructor(
     // All plans use the same package snapshot for every interpreter.
     companion object {
         const val OPERATION = "workBusiness"
-        fun parse(json: String, hash: String, work: WorkPlanPolicy): WorkBusinessPolicy {
+        fun parse(json: String, hash: String, work: WorkPlanPolicy, directoryJson: String): WorkBusinessPolicy {
             require(hash == work.packageHash)
             val r = JSONObject(json)
             fun keys(o: JSONObject, expected: Set<String>) {
@@ -145,7 +146,8 @@ internal class WorkBusinessPolicy private constructor(
             }
             val assets=Assets(modes,imageExtensions,aliasMap,fixedName(string(a,"defaultImageExtension")))
             require(assets.defaultImageExtension in imageExtensions)
-            return WorkBusinessPolicy(hash,work,ownership,companions,assets)
+            return WorkBusinessPolicy(hash,work,ownership,companions,assets,
+                DirectoryPolicy.parse(JSONObject(directoryJson),work,ownership))
         }
     }
 }

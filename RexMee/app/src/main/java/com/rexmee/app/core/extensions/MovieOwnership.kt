@@ -6,7 +6,7 @@ import com.rexmee.app.core.ScannedCloudItem
 
 /** Input is a complete parent listing, never the visible page of the browser. */
 internal class MovieOwnership(private val rules: WorkBusinessPolicy.Ownership,
-                              private val categories: Set<String>) {
+                              private val categories: Set<String>, val directory: DirectoryPolicy) {
     val artwork get() = rules.artwork
     val canonicalReview get() = rules.reviewIdentity
     val fallbackSearchExtension get() = rules.fallbackSearchExtension

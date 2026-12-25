@@ -24,8 +24,7 @@ import java.util.Date
 import java.util.Locale
 import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.DualScanResult
-import com.rexmee.app.core.MediaScanPlanner
-import com.rexmee.app.core.MediaInventoryAuditor
+import com.rexmee.app.core.plugins.MediaOrganizerProvider
 import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.QuarkOrganizePager
 import com.rexmee.app.core.QuarkWebSessionReader
@@ -40,6 +39,7 @@ internal class LibraryMediaScanPanel(
     private val ui: HubWidgets,
     private val colors: RexMeeColors,
     private val readFolder: (String, Int, String?, String?) -> com.rexmee.app.core.QuarkDrivePage,
+    private val organizer: MediaOrganizerProvider,
     private val onScan: (DualScanResult) -> Unit = {},
     private val onMediaAreaScanned: (ScannedArea) -> Unit = {},
     private val onLibraryFileTap: (ScannedCloudItem) -> Unit = {},
@@ -65,7 +65,7 @@ internal class LibraryMediaScanPanel(
     private var shownPreview = 0
     private val pageSize = 40
     private var activeArea = if (primaryArea == "Media") "Media" else "Library"
-    private var problemPaths = emptySet<String>()
+    private var presentation = MediaOrganizerProvider.DirectoryPresentation(emptySet(),emptyMap(),null)
     private val searchField = ui.input("搜索文件名或路径")
     private lateinit var librarySection: LinearLayout
     private lateinit var mediaSection: LinearLayout
@@ -388,7 +388,7 @@ internal class LibraryMediaScanPanel(
         selectedResources.clear()
         selecting = false
         updateSelectionBar()
-        problemPaths = emptySet()
+        presentation = MediaOrganizerProvider.DirectoryPresentation(emptySet(),emptyMap(),null)
         shownLibrary = 0; shownMedia = 0; shownPreview = 0
         libRows.removeAllViews(); medRows.removeAllViews(); previewRows.removeAllViews()
         moreLib.visibility = View.GONE
@@ -435,28 +435,29 @@ internal class LibraryMediaScanPanel(
         lastLibraryAt = null
         lastMediaAt = null
         displaySnapshot(snapshot)
-        status.text = "已恢复本次会话只读扫描结果；真实上架／下架前仍需重新核实。"
+        status.text = presentation.reason ?: "已恢复本次会话只读扫描结果；真实上架／下架前仍需重新核实。"
         if (workbenchMode) status.visibility = if (readableCurrentArea()) View.GONE else View.VISIBLE
     }
 
     private fun displaySnapshot(snapshot: DualScanResult) {
-        val audit = MediaInventoryAuditor.audit(snapshot.media)
-        problemPaths = if (audit.complete) audit.findings.map { it.path }.toSet()
-            else emptySet()
-        previews = MediaScanPlanner.preview(snapshot.media)
+        presentation = organizer.directoryPresentation(snapshot)
+        val audit = presentation.audit
+        previews = audit?.takeIf { it.complete }?.findings.orEmpty().map {
+            ScanSuggestion(it.path,it.suggestion,it.code,it.message)
+        }
         shownLibrary = 0; shownMedia = 0; shownPreview = 0
         libRows.removeAllViews(); medRows.removeAllViews(); previewRows.removeAllViews()
         libCount.text = summary(snapshot.library, lastLibraryAt)
         libCount.flowBlock(if (snapshot.library.complete) FlowTone.PREVIEW else FlowTone.WARNING,colors)
         medCount.text = summary(snapshot.media, lastMediaAt)
         medCount.flowBlock(if (snapshot.media.complete) FlowTone.PREVIEW else FlowTone.WARNING,colors)
-        previewCount.text = if (audit.complete)
+        previewCount.text = if (audit?.complete == true)
             audit.videoCount.toString() + " 个视频 · " +
             audit.reviewCount + " 个待审核问题 · " +
             audit.unclassifiedCount + " 个未归类视频" +
-            if (audit.omittedFindings > 0) "（问题列表仅展示前 600 条）" else ""
-        else "Media 扫描未完整完成，不能输出标准化建议"
-        previewCount.flowBlock(if (audit.complete) FlowTone.PREVIEW else FlowTone.WARNING,colors)
+            if (audit.omittedFindings > 0) "（部分问题未展示）" else ""
+        else presentation.reason ?: "Media 扫描未完整完成，不能输出标准化建议"
+        previewCount.flowBlock(if (audit?.complete == true) FlowTone.PREVIEW else FlowTone.WARNING,colors)
         if (workbenchMode) displayRows()
         else { more("Library"); more("Media"); more("Preview") }
     }
@@ -537,7 +538,7 @@ internal class LibraryMediaScanPanel(
                 displaySnapshot(snapshot)
                 val complete = (scope == ScanScope.LIBRARY && scanned.library.complete) ||
                     (scope == ScanScope.MEDIA && scanned.media.complete) || snapshot.jointlyScanned
-                status.text = if (folderRead) current.message else if (complete) "" else {
+                status.text = presentation.reason ?: if (folderRead) current.message else if (complete) "" else {
                     listOf(scanned.library, scanned.media)
                         .filter { !it.complete && it.message != "本次未扫描" }
                         .map { it.message }.filter { it.isNotBlank() }.distinct()
@@ -615,13 +616,7 @@ internal class LibraryMediaScanPanel(
         if (info.state != LibraryCareState.NORMAL) return info.state.label
         if (item.folder) return "文件夹"
         if (item.area == "Library") return "普通"
-        if (!MediaDirectoryRules.video(item.name)) return "其他文件"
-        if (item.path in problemPaths) return "待核对"
-        val parent = MediaDirectoryRules.parentPath(item.path)
-        val folder = MediaDirectoryRules.segments(parent).lastOrNull().orEmpty()
-        return if (MediaDirectoryRules.movieWorkFolder(parent) &&
-            MediaDirectoryRules.movieVideoMatchesFolder(item.name, folder)) "目录规范"
-            else "待整理／待确认"
+        return presentation.states[item.fid] ?: presentation.reason ?: "待核对"
     }
 
     private fun addBrowserItem(host: LinearLayout, item: ScannedCloudItem) {
@@ -676,7 +671,7 @@ internal class LibraryMediaScanPanel(
         } else if (item.area == "Library" && result?.library?.readable(item) == true) {
             row.isClickable = true
             row.setOnClickListener { if (!scanning) onLibraryFileTap(item) }
-            if (workbenchMode && MediaDirectoryRules.video(item.name)) {
+            if (workbenchMode && (presentation.reason != null || item.fid in presentation.videos)) {
                 row.setOnLongClickListener {
                     if (scanning || disposed || selecting || !canSelect()) false else {
                         RexMeeDialogs.actions(activity, item.name, listOf(

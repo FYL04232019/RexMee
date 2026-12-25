@@ -6,7 +6,7 @@ trap 'rm -rf "$TEMP"' EXIT
 # Compile once: separate invocations previously exhausted slower CI/local environments.
 kotlinc \
   "$ROOT/app/src/main/java/com/rexmee/app/core/Contracts.kt" \
-  "$ROOT/app/src/main/java/com/rexmee/app/core/MediaNaming.kt" \
+  "$ROOT/tests/fixtures/retired-0.7.157/core/MediaNaming.kt" \
   "$ROOT/app/src/main/java/com/rexmee/app/core/SharePayloadValidator.kt" \
   "$ROOT/app/src/main/java/com/rexmee/app/core/SiteReadRules.kt" \
   "$ROOT/app/src/main/java/com/rexmee/app/core/SiteSearchFormRules.kt" \

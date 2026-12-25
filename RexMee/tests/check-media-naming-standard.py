@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """M6-17: permit both Plex/Jellyfin (Year) and legacy .Year file names."""
 from pathlib import Path
+from retired_source import historical
 import re
-s=(Path(__file__).resolve().parents[1]/'app/src/main/java/com/rexmee/app/core/MediaNaming.kt').read_text()
+s=historical("core/MediaNaming.kt")
 assert 'match.groupValues[2].ifBlank { match.groupValues[3] }' in s
 assert 'Plex/Jellyfin Title (Year)' in s
 p=re.compile(r'^(.+?)[ ._\-]+(?:\((19\d{2}|20\d{2})\)|(19\d{2}|20\d{2}))(?=[ ._\-]|$)')

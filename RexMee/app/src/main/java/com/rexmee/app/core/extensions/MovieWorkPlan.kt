@@ -44,7 +44,7 @@ internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: Scan
     val area = if (video.area == sourceArea) scan.library else scan.media
     require(video in area.entries && video.path == state.path(video.fid))
     require(ownership.video(video.name))
-    require(MediaDirectoryRules.episode(video.name) == null) { "剧集不能套用电影目录规则" }
+    require(ownership.directory.episode(video.name) == null) { "剧集不能套用电影目录规则" }
     val parent = state.one(video.parentFid)
     val siblings = area.entries.filter { it.parentFid == parent.id }
     val selected = approvedCompanions?.associateBy { it.source.fid }
@@ -95,16 +95,17 @@ internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: Scan
 
 /** List both ends before and after rename or transfer, including every ancestor. */
 internal fun readMovieScope(file: ScannedCloudItem, action: Action, approvedFolder: String?,
-    cookie: String?, agent: String?, reader: (String,Int,String?,String?) -> QuarkDrivePage, policy: WorkPlanPolicy,
+    cookie: String?, agent: String?, reader: (String,Int,String?,String?) -> QuarkDrivePage, business: WorkBusinessPolicy,
     cancelled: () -> Boolean): DualScanResult {
-    return readMovieScopes(listOf(file to approvedFolder),action,cookie,agent,reader,policy,cancelled=cancelled)
+    return readMovieScopes(listOf(file to approvedFolder),action,cookie,agent,reader,business,cancelled=cancelled)
 }
 
 internal fun readMovieScopes(files: List<Pair<ScannedCloudItem,String?>>, action: Action,
-    cookie: String?, agent: String?, reader: (String,Int,String?,String?) -> QuarkDrivePage, policy: WorkPlanPolicy,
+    cookie: String?, agent: String?, reader: (String,Int,String?,String?) -> QuarkDrivePage, business: WorkBusinessPolicy,
     folderPublication: Boolean = false, cancelled: () -> Boolean): DualScanResult {
+    val policy = business.work
     require(files.isNotEmpty())
-    if (files.any { MediaDirectoryRules.episode(it.first.name) != null })
+    if (files.any { business.directory.episode(it.first.name) != null })
         return QuarkDualLibraryScanner.scanSelected(ScanScope.BOTH,cookie,agent,cancelled,{},reader)
     val paths = mutableSetOf<String>()
     for ((file, approvedFolder) in files) {

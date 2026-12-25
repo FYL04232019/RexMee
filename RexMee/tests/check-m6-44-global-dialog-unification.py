@@ -87,7 +87,7 @@ counts={
 }
 assert "RexMeeDialogs.showBottomReview(" in (ui/"LibraryCarePanel.kt").read_text()
 for name,count in counts.items():
-    source = historical("ui/"+name) if name == "LibraryPublishPanel.kt" else (ui/name).read_text()
+    source = historical("ui/"+name) if name in ("LibraryPublishPanel.kt","LibraryMovieMatchPanel.kt") else (ui/name).read_text()
     assert source.count("RexMeeDialogs.options(") + source.count("RexMeeDialogs.actions(") >= count, name
 
 main=(ui/"MainActivity.kt").read_text()

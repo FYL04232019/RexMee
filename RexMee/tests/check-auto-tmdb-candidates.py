@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """M6-27: automatic bilingual search and still manual TMDB identity approval."""
 from pathlib import Path
+from retired_source import historical
 r=Path(__file__).resolve().parents[1]
 app=r/'app/src/main/java/com/rexmee/app'
 read=lambda x:(app/x).read_text()
@@ -8,7 +9,7 @@ parser=read('core/MediaAutoMovieQuery.kt')
 panel=read('ui/MediaMaintenancePanel.kt')
 posters=read('ui/MovieCandidatePosterRows.kt')
 search=read('core/TmdbMovieLookup.kt')
-store=read('storage/MediaMovieBindingStore.kt')
+store=historical("storage/MediaMovieBindingStore.kt")
 writer=read('core/QuarkMediaMaintainer.kt')
 build=(r/'app/build.gradle.kts').read_text()
 workflow=(r.parent/'.github/workflows/build.yml').read_text()

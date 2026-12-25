@@ -37,15 +37,15 @@ for text in [
 assert 'setText("✓")' not in scan+main
 assert 'text = "✓"' not in scan+main
 assert scan.count("row.setOnLongClickListener") == 1
-assert "if (workbenchMode && MediaDirectoryRules.video(item.name))" in scan
+assert "if (workbenchMode && (presentation.reason != null || item.fid in presentation.videos))" in scan
 assert 'RexMeeDialogs.Action("上架") { onLibraryPublish(item) }' in scan
 assert 'ms_more_horiz' not in scan
 assert 'setOnClickListener { action.run() }' in main
 assert 'fun selectedActions(): List<SelectionAction>' in wb
 assert 'if (picked.size == 1)' in wb
-assert 'if (MediaDirectoryRules.video(item.name))' in wb
+assert 'if (classified == null || item.name in classified)' in wb
 assert "returner.canReturn(item)" not in wb and "Operation.RETURN" in wb
-assert 'picked.any { it.folder || MediaDirectoryRules.video(it.name) }' in wb
+assert 'picked.any { it.folder || classified == null || it.name in classified }' in wb
 assert 'onCloudMutation = { invalidateAfterCloudAction() }' in wb
 selector=(ui/"RexMeeSelection.kt").read_text()
 assert "native.intrinsicWidth" in selector and "InsetDrawable(native, left, top, right, bottom)" in selector

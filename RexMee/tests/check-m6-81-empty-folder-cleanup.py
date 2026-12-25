@@ -22,7 +22,7 @@ assert 'QuarkMoveGate.active' in provider and 'tickets.all(dispatcher::isCurrent
 assert 'LibraryCareState.NORMAL' in provider
 assert 'node in nodes.asReversed()' in ruleset and 'it !== base' in ruleset
 assert 'it.parent === base || it.parent?.safe == false' in ruleset
-assert 'MediaDirectoryRules.video' in ruleset and 'copy.snapshot() != target.snapshot()' in ruleset
+assert 'HostMediaFormats.video' in ruleset and 'copy.snapshot() != target.snapshot()' in ruleset
 assert 'drive.trash(target.row)' in ruleset and 'drive.absent(target.row)' in ruleset
 assert 'row.parentFid == fid' in scanner and 'response.reliableForCleanup' in scanner
 assert 'need(url.protocol == "https" && url.host == HOST' in core

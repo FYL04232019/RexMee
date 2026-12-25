@@ -36,8 +36,8 @@ assert 'val second = legacyMissingInCompleteGet(record, cookie, agent)' not in s
 assert 'check(names.isEmpty())' not in src
 assert '.putString(auditKey, audit.toString())' not in src
 assert '.remove(PENDING).commit()' not in src
-body=src.split("private fun verify(",1)[1].split("fun upload(",1)[0]
-assert all(x not in body for x in ['quark("upload/pre"', 'quark("upload/finish"', 'oss(', 'QuarkScrapeAssetUploader.upload('])
+body=src.split("private fun verify(",1)[1].split("fun uploadApproved(",1)[0]
+assert all(x not in body for x in ['quark("upload/pre"', 'quark("upload/finish"', 'oss(', 'QuarkScrapeAssetUploader.uploadApproved('])
 assert 'SignatureDoesNotMatch' in tests and 'InvalidDigest' in tests and 'unreported' in tests
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)

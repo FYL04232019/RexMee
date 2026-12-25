@@ -8,7 +8,7 @@ host = (src / "core/MetadataCapabilityHost.kt").read_text()
 expected = {
     "ui/DiscoveryPanel.kt": ["MetadataCapabilityHost.discover("],
     "ui/TmdbSettingsDialog.kt": ["MetadataCapabilityHost.discover("],
-    "ui/LibraryMovieMatchPanel.kt": ["MetadataCapabilityHost.searchMovie("],
+    "core/QuarkSidecarReplacement.kt": ["MetadataCapabilityHost.downloadImage("],
     "ui/TmdbCandidateReview.kt": ["MetadataCapabilityHost.searchMovie("],
     "ui/MovieCandidatePosterRows.kt": ["MetadataCapabilityHost.movieTitles("],
     "ui/OrganizeWorkbenchPanel.kt": ["MetadataCapabilityHost.movieDetail(",

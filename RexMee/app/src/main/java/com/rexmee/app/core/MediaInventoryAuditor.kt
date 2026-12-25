@@ -25,19 +25,17 @@ data class MediaInventoryReport(
     val omittedFindings: Int
 )
 
-object MediaInventoryAuditor {
-    private const val MAX_FINDINGS = 600
-    private val extras = setOf("trailer", "sample", "featurette", "behindthescenes")
+internal class MediaInventoryAuditor(private val directory: com.rexmee.app.core.extensions.DirectoryPolicy) {
 
     fun audit(area: ScannedArea): MediaInventoryReport {
         if (!area.complete || !area.recursive || area.name != "Media" || area.rootFid == null) {
             return MediaInventoryReport(false, "Media 扫描不完整，不能输出可信审计结论；" +
                 area.message, emptyList(), emptyList(), 0, 0, 0, 0, emptyList(), 0)
         }
-        val movies = MediaDirectoryRules.collectionRoots(area, MediaCollectionType.MOVIE)
-        val shows = MediaDirectoryRules.collectionRoots(area, MediaCollectionType.SERIES)
-        val oldMovies = MediaDirectoryRules.legacyRoots(area, MediaCollectionType.MOVIE)
-        val oldShows = MediaDirectoryRules.legacyRoots(area, MediaCollectionType.SERIES)
+        val movies = directory.collectionRoots(area, MediaCollectionType.MOVIE)
+        val shows = directory.collectionRoots(area, MediaCollectionType.SERIES)
+        val oldMovies = directory.legacyRoots(area, MediaCollectionType.MOVIE)
+        val oldShows = directory.legacyRoots(area, MediaCollectionType.SERIES)
         val byId = area.entries.associateBy { it.fid }
         val siblingNames = area.entries.groupBy { it.parentFid to it.name }
         var videoCount = 0
@@ -49,45 +47,45 @@ object MediaInventoryAuditor {
 
         fun legacyUnder(path: String, type: MediaCollectionType): Boolean {
             var parent = path
-            repeat(24) {
-                if (MediaDirectoryRules.legacyCollectionRoot(parent, type) &&
-                    !MediaDirectoryRules.collectionRoot(parent, type)) return true
+            repeat(directory.auditLegacyDepth) {
+                if (directory.legacyCollectionRoot(parent, type) &&
+                    !directory.collectionRoot(parent, type)) return true
                 if (parent == "/Media" || parent == "") return false
-                parent = MediaDirectoryRules.parentPath(parent)
+                parent = directory.parentPath(parent)
             }
             return false
         }
 
         fun note(code: String, path: String, reason: String, proposed: String? = null) {
             review++
-            if (findings.size >= MAX_FINDINGS) { dropped++; return }
+            if (findings.size >= directory.auditMaxFindings) { dropped++; return }
             findings.add(MediaAuditFinding(code, path, reason, proposed))
         }
         for (row in area.entries) {
-            if (!row.folder && !MediaDirectoryRules.video(row.name)) continue
+            if (!row.folder && !directory.video(row.name)) continue
             val parent = byId[row.parentFid]
             val parentPath = parent?.path ?: "/Media"
             if (row.folder) {
                 if (oldMovies.any { it.fid == row.fid })
                     note("LEGACY_MOVIE_ROOT", row.path,
-                        "旧电影分类根必须迁移至固定 /Media/Movies，不能继续作为整理目标",
-                        MediaDirectoryRules.MOVIES)
+                        "旧电影分类根必须迁移至固定 ${directory.movieRoot}，不能继续作为整理目标",
+                        directory.movieRoot)
                 if (oldShows.any { it.fid == row.fid })
                     note("LEGACY_SERIES_ROOT", row.path,
-                        "旧剧集分类根必须迁移至固定 /Media/TV Shows",
-                        MediaDirectoryRules.SHOWS)
+                        "旧剧集分类根必须迁移至固定 ${directory.seriesRoot}",
+                        directory.seriesRoot)
                 if (siblingNames[row.parentFid to row.name].orEmpty().size > 1) {
                     note("DUPLICATE_FOLDER", row.path,
                         "同一父目录存在多个同名文件夹，禁止自动合并")
                 }
-                val isMovieFolder = MediaDirectoryRules.inCollectionWorkFolder(
+                val isMovieFolder = directory.inCollectionWorkFolder(
                     row.path, MediaCollectionType.MOVIE)
-                if (isMovieFolder && !MediaDirectoryRules.movieFolderName(row.name)) {
+                if (isMovieFolder && !directory.movieFolderName(row.name)) {
                     note("MOVIE_FOLDER", row.path,
                         "电影作品文件夹应使用英文片名和年份，例如 Title (2020)；仅供人工核对")
                 }
-                val insideShow = MediaDirectoryRules.seriesWorkFolder(parentPath)
-                if (insideShow && MediaDirectoryRules.season(row.path) == null) {
+                val insideShow = directory.seriesWorkFolder(parentPath)
+                if (insideShow && directory.season(row.path) == null) {
                     note("SEASON_FOLDER", row.path,
                         "剧集季目录通常采用 Season 01 或 Specials；需人工检查")
                 }
@@ -95,44 +93,37 @@ object MediaInventoryAuditor {
             }
 
             videoCount++
-            val directMovies = MediaDirectoryRules.collectionRoot(
+            val directMovies = directory.collectionRoot(
                 parentPath, MediaCollectionType.MOVIE)
-            val directSeries = MediaDirectoryRules.collectionRoot(
+            val directSeries = directory.collectionRoot(
                 parentPath, MediaCollectionType.SERIES)
-            val movieWork = MediaDirectoryRules.movieWorkFolder(parentPath)
-            val seriesWork = MediaDirectoryRules.seriesWorkFolder(parentPath)
-            val season = MediaDirectoryRules.season(parentPath)
+            val movieWork = directory.movieWorkFolder(parentPath)
+            val seriesWork = directory.seriesWorkFolder(parentPath)
+            val season = directory.season(parentPath)
             val seriesFolder = if (parent != null) byId[parent.parentFid] else null
             val inSeason = season != null && seriesFolder != null &&
-                MediaDirectoryRules.seriesWorkFolder(seriesFolder.path)
+                directory.seriesWorkFolder(seriesFolder.path)
             val stem = row.name.substringBeforeLast('.')
             val isExtra = stem.lowercase(java.util.Locale.ROOT).replace("-", "")
-                .replace("_", "") in extras
+                .replace("_", "") in directory.auditExtras
 
             when {
                 siblingNames[row.parentFid to row.name].orEmpty().size > 1 ->
                     note("DUPLICATE_NAME", row.path,
                         "同一父目录存在重复名称；禁止自动覆盖")
                 legacyUnder(parentPath, MediaCollectionType.MOVIE) -> {
-                    val film = MediaNaming.movieIdentity(row.name)
-                    val expected = film?.let { identity ->
-                        val work = MediaNaming.movieFolder(identity)
-                        if (MediaDirectoryRules.movieFolderName(work))
-                            MediaDirectoryRules.MOVIES + "/" + work + "/" + row.name
-                        else null
+                    val expected = directory.auditMovieFolder(row.name)?.let { work ->
+                        directory.movieRoot + "/" + work + "/" + row.name
                     }
                     note("LEGACY_MOVIE", row.path,
-                        "视频仍在旧电影树下，需核对身份后真实 Move 到 /Media/Movies", expected)
+                        "视频仍在旧电影树下，需核对身份后真实 Move 到 ${directory.movieRoot}", expected)
                 }
                 legacyUnder(parentPath, MediaCollectionType.SERIES) ->
                     note("LEGACY_SERIES", row.path,
-                        "剧集仍在旧分类树下，目标为 /Media/TV Shows/作品/Season 01")
+                        "剧集仍在旧分类树下，目标为 ${directory.seriesRoot}/作品/Season 01")
                 directMovies -> {
-                    val film = MediaNaming.movieIdentity(row.name)
-                    val proposed = film?.let { identity ->
-                        val folder = MediaNaming.movieFolder(identity)
-                        if (MediaDirectoryRules.movieFolderName(folder))
-                            parentPath + "/" + folder + "/" + row.name else null
+                    val proposed = directory.auditMovieFolder(row.name)?.let { folder ->
+                        parentPath + "/" + folder + "/" + row.name
                     }
                     note("FLAT_MOVIE", row.path,
                         "电影视频直接位于分类目录，建议核对独立作品文件夹", proposed)
@@ -142,12 +133,12 @@ object MediaInventoryAuditor {
                 movieWork -> {
                     val folder = parent!!.name
                     if (isExtra) good++
-                    else if (MediaDirectoryRules.movieVideoMatchesFolder(row.name, folder)) good++
+                    else if (directory.movieVideoMatchesFolder(row.name, folder)) good++
                     else note("MOVIE_FILENAME", row.path,
                         "文件名未以实际电影作品文件夹名开头；请核对版本／字幕关系")
                 }
                 inSeason -> {
-                    val ep = MediaDirectoryRules.episode(row.name)
+                    val ep = directory.episode(row.name)
                     if (isExtra) good++
                     else if (ep == null) note("EPISODE_MARK", row.path,
                         "剧集文件名没有可靠的 SxxExx 季集标记")
@@ -161,11 +152,11 @@ object MediaInventoryAuditor {
             }
         }
         if (movies.isEmpty()) note("MISSING_STANDARD_MOVIES", "/Media",
-            "不存在固定标准 /Media/Movies，应先执行真实 Create Folder",
-            MediaDirectoryRules.MOVIES)
+            "不存在固定标准 ${directory.movieRoot}，应先执行真实 Create Folder",
+            directory.movieRoot)
         if (shows.isEmpty()) note("MISSING_STANDARD_SHOWS", "/Media",
-            "不存在固定标准 /Media/TV Shows，应先执行真实 Create Folder",
-            MediaDirectoryRules.SHOWS)
+            "不存在固定标准 ${directory.seriesRoot}，应先执行真实 Create Folder",
+            directory.seriesRoot)
         return MediaInventoryReport(true, "已基于完整 Media 快照完成只读审计",
             movies.map { it.path }, shows.map { it.path },
             videoCount, good, review, unknown, findings, dropped)

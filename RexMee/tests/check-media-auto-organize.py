@@ -80,7 +80,7 @@ for token in ['selectedVideoFiles(media,selectedResources,::video)', 'val id = i
               'ranking.merge(byId,search', 'ranking.ordered(byId.values,hints)',
               'organizePreviewHash=packageHash', 'val extensions = r.strings("extensions")']:
     assert token in recipe,token
-assert 'MediaNaming.episodeIdentity(file.name) == null' in recipe
+assert '!ownership.directory.filenameEpisode(file.name)' in recipe
 assert 'previewRules.eligible(video)' in session
 assert 'legacyPolicy' not in recipe and 'previewLegacy(' not in recipe and 'requestMethod = "POST"' not in recipe
 assert 'mediaOrganizer.requirePreviewCurrent(requireNotNull(preview.organizePreviewHash))' in execution

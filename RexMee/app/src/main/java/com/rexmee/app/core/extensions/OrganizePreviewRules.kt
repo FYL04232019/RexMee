@@ -15,7 +15,7 @@ internal class OrganizePreviewRules private constructor(
     internal fun eligible(file: ScannedCloudItem) = file.area == area && !file.folder &&
         file.size != null && file.size >= 0 && file.path.startsWith("/$area/") &&
         file.path.split('/').none { it.startsWith(excludedPrefix) } &&
-        video(file.name) && MediaNaming.episodeIdentity(file.name) == null
+        video(file.name) && !ownership.directory.filenameEpisode(file.name)
 
     private fun identity(media: ScannedArea, file: ScannedCloudItem): Int? {
         val parent = media.entries.singleOrNull { it.folder && it.fid == file.parentFid }
@@ -43,7 +43,7 @@ internal class OrganizePreviewRules private constructor(
                 skipped.add(file.path + "：" + e.detail)
                 continue
             }
-            if (!eligible(file) || (directFile && MediaDirectoryRules.episode(file.name) != null)) {
+            if (!eligible(file) || (directFile && ownership.directory.episode(file.name) != null)) {
                 skipped.add(file.path + "：非安全单部电影，需人工处理")
                 continue
             }

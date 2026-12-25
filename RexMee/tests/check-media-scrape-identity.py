@@ -5,16 +5,16 @@ from retired_source import historical
 r=Path(__file__).resolve().parents[1]
 a=r/'app/src/main/java/com/rexmee/app'
 get=lambda p:(a/p).read_text()
-store=get('storage/MediaMovieBindingStore.kt')
+store=historical("storage/MediaMovieBindingStore.kt")
 naming=get('core/MediaScrapeNaming.kt')
-companions=get('core/MediaCompanionInspector.kt')
+companions=historical("core/MediaCompanionInspector.kt")
 maint=get('core/QuarkMediaMaintainer.kt')
 publish=historical("core/QuarkLibraryPublisher.kt")
 organ=historical("core/QuarkMovieOrganizer.kt")
 plan=historical("core/MediaOrganizePlan.kt")
 panel=get('ui/MediaMaintenancePanel.kt')
 libpanel=historical("ui/LibraryPublishPanel.kt")
-rules=get('core/MediaDirectoryRules.kt')
+rules=get('core/extensions/DirectoryPolicy.kt')
 for token in ['fun read(', 'fun save(', 'fun migrateVerified(',
               'fun importVerifiedPublication(', '"tmdbId"', '"parentFid"',
               '"path"', '"size"', 'commit()']:

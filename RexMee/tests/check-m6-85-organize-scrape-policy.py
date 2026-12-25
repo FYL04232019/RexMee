@@ -44,7 +44,7 @@ assert "showScrapeReview(preview.copy(items = approvedItems), token," in ui
 assert "MetadataCapabilityHost.movieDetail(" in ui
 assert "fun candidates(" in sidecars
 assert "fun movieNfo(" in scrape and "uniqueid type=" in scrape
-assert "QuarkScrapeAssetUploader.upload(" in runner
+assert "QuarkScrapeAssetUploader.uploadApproved(" in runner
 assert "QuarkScrapeAssetUploader.reconcile(" not in ui
 assert "putString(PENDING, record.toString()).commit()" not in upload
 assert "val result = verify(ctx, record, cookie, agent)" in upload
@@ -76,3 +76,25 @@ assert "fun readyForPublication(" not in read("core/QuarkMovieOrganizer.kt")
 assert "fun plan(" not in read("core/extensions/MediaOrganizerRules.kt")
 assert "fun execute(" not in read("core/extensions/MediaOrganizerRules.kt")
 print("PASS: signed shared work business rules and approved execution; obsolete runtime routes absent")
+
+# 0.7.158: one signed directory operation; no App-side duplicate classification.
+directory=read("core/extensions/DirectoryPolicy.kt")
+generic_paths=read("core/MediaDirectoryRules.kt")
+scan_ui=read("ui/LibraryMediaScanPanel.kt")
+scanner=read("core/QuarkDualLibraryScanner.kt")
+swap=read("core/QuarkSidecarReplacement.kt")
+for retired in ("ui/LibraryMovieMatchPanel.kt","ui/MediaInventoryAuditPanel.kt",
+                "storage/LibraryMovieBindingStore.kt","storage/MediaMovieBindingStore.kt","core/MediaCompanionInspector.kt"):
+    assert not (p/retired).exists(), retired
+for name in ("movieFolderName","movieWorkFolder","legacyCollectionRoot","episode(","canonicalRoot","season("):
+    assert name not in generic_paths, name
+assert 'const val OPERATION = "directoryPolicy"' in directory and "DirectoryPolicy.OPERATION" in store
+assert "directoryPackage.packageSha256 == hash" in store and "directoryJson" in business
+assert "organizer.directoryPresentation(snapshot)" in scan_ui and "presentation.states[item.fid]" in scan_ui
+assert "mediaOrganizer.videoNames(" in ui and "MediaDirectoryRules.video(" not in ui
+assert "MediaInventoryAuditor" not in scanner and "MediaInventoryAuditor(directory).audit" in provider
+assert "currentBusiness(ticket)" in provider and "1.11.0" in provider
+assert "VerifiedDirectoryScope.run(business.directory)" in session and "VerifiedDirectoryScope.run(rules.directory)" in provider
+assert "directory.canWriteName(name)" in upload and "VerifiedDirectoryScope.current().replacementName" in swap
+assert "TmdbMovieScraper.downloadImage(" not in swap
+print("PASS: signed directory/audit/write policy, independent presentation, no production legacy implementation")

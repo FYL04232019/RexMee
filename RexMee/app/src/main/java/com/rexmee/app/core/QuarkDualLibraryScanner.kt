@@ -349,15 +349,3 @@ object QuarkDualLibraryScanner {
         scanSelected(ScanScope.BOTH, cookie, ua, cancelled, progress)
 
 }
-
-/** Legacy preview shares the same Media inventory auditor. No guessed /Media paths. */
-object MediaScanPlanner {
-    fun preview(root: ScannedArea): List<ScanSuggestion> {
-        val result = MediaInventoryAuditor.audit(root)
-        if (!result.complete) return emptyList()
-        return result.findings.map { issue ->
-            ScanSuggestion(issue.path, issue.suggestion,
-                issue.code, issue.message)
-        }
-    }
-}

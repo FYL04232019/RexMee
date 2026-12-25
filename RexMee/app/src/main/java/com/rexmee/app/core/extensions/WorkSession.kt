@@ -60,7 +60,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         val state = scan.workInventory(policy)
         val season = state.one(video.parentFid)
         val show = state.one(season.parent)
-        val match = Regex("""^(.+) \(\d{4}\) \{tmdb-(\d+)\}$""").matchEntire(show.name)
+        val match = business.directory.seriesIdentity.matchEntire(show.name)
             ?: error("无法核实剧集作品夹 ID，请核对季目录和作品名")
         require(show.id !in state.protectedRoots && season.id !in state.protectedRoots)
         val id = match.groupValues[2].toInt()
@@ -81,20 +81,20 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         for (child in state.children(show.id)) {
             rules.guardPath(state.path(child.id))
             if (!child.directory) {
-                require(child.name == "tvshow.nfo" || ownership.artwork.matches(child.name)) {
+                require(child.name == business.directory.seriesNfo || ownership.artwork.matches(child.name)) {
                     "剧集夹含未确认内容，未移动"
                 }
                 continue
             }
-            val number = MediaDirectoryRules.season(state.path(child.id)) ?: error("存在未确认的子目录")
+            val number = business.directory.season(state.path(child.id)) ?: error("存在未确认的子目录")
             require(ownership.ids(child.name).all { it == id }) { "季目录作品 ID 冲突" }
             val files = state.children(child.id)
-            val episodes = files.filter { !it.directory && MediaDirectoryRules.video(it.name) }
+            val episodes = files.filter { !it.directory && business.directory.video(it.name) }
             require(episodes.isNotEmpty())
             for (episode in episodes) {
-                val pair = requireNotNull(MediaDirectoryRules.episode(episode.name))
+                val pair = requireNotNull(business.directory.episode(episode.name))
                 require(ownership.ids(episode.name).all { it == id } && pair.first == number && seen.add(pair) &&
-                    (episode.name.startsWith("$title ") || episode.name.startsWith("$title."))) {
+                    business.directory.seriesTitleSeparators.any { episode.name.startsWith(title + it) }) {
                     "剧集名称、季集或版本冲突"
                 }
                 owned.add(episode.id)
@@ -105,7 +105,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                 require(!file.directory && episodes.any {
                     val prefix = it.name.substringBeforeLast('.') + "."
                     file.name.startsWith(prefix) && file.name.removePrefix(prefix)
-                        .matches(Regex("""(?i)(?:[a-z0-9_-]+\.)*(srt|ass|ssa|vtt|nfo)"""))
+                        .matches(business.directory.seriesCompanion)
                 }) { "季目录含未确认内容，未移动" }
             }
         }
@@ -169,9 +169,9 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                 folderScope.representative == video && folderScope.folder.fid == parent.id)
             folderScope.verify(area)
             rules.guardPath(folderScope.folder.path)
-            require(folderScope.versions.all { MediaDirectoryRules.episode(it.name) == null })
+            require(folderScope.versions.all { business.directory.episode(it.name) == null })
         }
-        if (MediaDirectoryRules.episode(video.name) != null) return series(scan,video,action)
+        if (business.directory.episode(video.name) != null) return series(scan,video,action)
         val sourceId = if (folderScope != null) folderScope.identity
             else identity(area,video,parent.name,parent.id in inventory.protectedRoots)
         recognizedId = sourceId
@@ -297,8 +297,10 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                         MediaScrapeExecution.runApproved(ctx,item,area,folder,video,instruction,
                             assetRules,cookie,agent,cancelled)
                     }
-                    val result = if (approval.action == Action.ORGANIZE)
-                        ReviewedStagedSupply.run(folder,step.name,run) else run()
+                    val result = VerifiedDirectoryScope.run(business.directory) {
+                        if (approval.action == Action.ORGANIZE)
+                            ReviewedStagedSupply.run(folder,step.name,run) else run()
+                    }
                     if (approval.continueAfterDownloadFailure && result.verifiedWrites == 0 &&
                         result.stoppedReason == null && result.missing.isNotEmpty())
                         throw WorkTransfer.MissingSupply(result.missing.joinToString("；"))
@@ -373,8 +375,9 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                     check(owner.path == approval.plan.finalPath + "/" +
                         approval.plan.review.names.getValue(owner.fid))
                     message("替换已选图片：" + asset.name)
-                    val result = QuarkSidecarReplacement.replace(ctx,scan.media,owner,original,asset.url,
-                        cookie,agent,cancelled)
+                    val result = VerifiedDirectoryScope.run(business.directory) {
+                        QuarkSidecarReplacement.replaceApproved(ctx,scan.media,owner,original,asset.url,cookie,agent,cancelled)
+                    }
                     val actual = read().workInventory(policy)
                     val prior = expected.one(asset.fid)
                     val added = (actual.rows - expected.rows).singleOrNull()
