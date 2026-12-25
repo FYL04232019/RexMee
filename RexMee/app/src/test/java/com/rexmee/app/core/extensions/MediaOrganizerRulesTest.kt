@@ -70,7 +70,7 @@ class MediaOrganizerRulesTest {
                 media=scan.media.copy(entries=listOf(movies),listedPaths=setOf("/Media","/Media/Movies")))
             fun movieSession(s: DualScanResult) = WorkSession(rules,store.workBusinessRules(installed.packageHash),
                 store.scrapeRules(installed.packageHash),store.organizePreviewRules(installed.packageHash),1L,1L,null,null,
-                {s},{targets,_->targets.map { com.rexmee.app.core.OrganizeConflictStatus.AVAILABLE }},{})
+                {s},{targets,_->targets.map { OrganizeConflictStatus.AVAILABLE }},{})
             val approved=requireNotNull(movieSession(scoped).review(movie,WorkTransfer.Action.PUBLISH,null))
             assertEquals("/Media/Movies/$name",approved.plan.finalPath)
             assertEquals(folder.fid,approved.plan.steps.single().id)
