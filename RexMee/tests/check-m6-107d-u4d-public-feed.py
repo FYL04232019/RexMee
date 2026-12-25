@@ -3,14 +3,17 @@
 from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 core = (root / "RexMee/app/src/main/java/com/rexmee/app/core/plugins/TrustedOnlinePluginFeed.kt").read_text()
+transport = (root / "RexMee/app/src/main/java/com/rexmee/app/core/plugins/GithubCatalogContentsTransport.kt").read_text()
 tests = (root / "RexMee/app/src/test/java/com/rexmee/app/core/plugins/TrustedOnlinePluginFeedU4cTest.kt").read_text()
 flow = (root / ".github/workflows/m6-107d-u4d-publish-public-feed.yml").read_text()
 main = (root / ".github/workflows/build.yml").read_text()
 gradle = (root / "RexMee/app/build.gradle.kts").read_text()
-origin = "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/"
-assert f'const val BASE_URL = "{origin}"' in core
-assert 'uri.host.equals("raw.githubusercontent.com", ignoreCase = true)' in core
-assert 'connection.instanceFollowRedirects = false' in core
+origin = "https://api.github.com/repos/FYL04232019/RexMee-Plugin-Feed/contents/"
+assert '"FYL04232019/RexMee-Plugin-Feed", "main", allowFeed = true' in core
+assert 'https://api.github.com/repos/$repository/contents/' in transport
+assert 'url == this.url(path)' in transport
+assert 'connection.instanceFollowRedirects = false' in transport
+assert 'raw.githubusercontent.com' not in core + transport
 assert 'SIGNER_CERT_SHA256' in core
 assert 'Signature.getInstance(signatureAlgorithm(apkSignerKey))' in core
 assert 'require(digest == knownDigest)' in core
@@ -58,4 +61,4 @@ assert 'python3 tests/check-m6-107c-u4c-online-feed.py' in main
 assert 'python3 tests/check-m6-107d-u4d-public-feed.py' in main
 assert 'REXMEE_CERT_SHA256' in main and 'apksigner' in main
 assert 'Enforce APK-only Release inventory' in main
-print("PASS U4d: distinct public raw host, fixed signer, explicit scoped publisher, private APK-only Release")
+print("PASS U4d: distinct public API origin, fixed signer, explicit scoped publisher, private APK-only Release")

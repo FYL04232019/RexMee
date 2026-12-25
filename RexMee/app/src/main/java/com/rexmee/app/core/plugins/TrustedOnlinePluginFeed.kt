@@ -1,16 +1,10 @@
 package com.rexmee.app.core.plugins
 
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URI
-import java.net.URL
 import java.security.MessageDigest
 import java.security.PublicKey
 import java.security.Signature
 import java.util.Base64
-import javax.net.ssl.HttpsURLConnection
 
 /**
  * U4c: a publicly readable feed has no installation authority until its exact
@@ -29,8 +23,8 @@ data class VerifiedOnlinePluginFeed(
 object TrustedOnlinePluginFeed {
     const val CHANNEL = "rexmee-plugin-feed-v1"
     const val ORIGIN = "FYL04232019/RexMee"
-    // Dedicated PUBLIC distribution repository; original RexMee source remains PRIVATE.
-    const val BASE_URL = "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/"
+    // Dedicated public distribution repository; no token or external mirror.
+    internal fun contentsUrl(path: String): String = OnlinePluginFeedHttpsTransport.contentsUrl(path)
     const val FEED_PATH = "feed/catalog-v1.json"
     const val SIGNATURE_PATH = "feed/catalog-v1.sig"
     const val SIGNER_CERT_SHA256 =
@@ -96,80 +90,28 @@ object TrustedOnlinePluginFeed {
         require(feed.catalog.find(item.family, item.id) == item && path.matches(item.path)) {
             "只能使用已验签在线目录的插件路径"
         }
-        return BASE_URL + item.path
+        return contentsUrl(item.path)
     }
 
     fun fetchAndVerify(
         transport: CatalogPackageTransport, apkSignerKey: PublicKey,
         minimumSequence: Long = 0L, knownDigest: String? = null
     ): VerifiedOnlinePluginFeed {
-        val body = transport.fetch(BASE_URL + FEED_PATH, MAX_INDEX_BYTES)
-        val signature = transport.fetch(BASE_URL + SIGNATURE_PATH, MAX_SIGNATURE_BYTES)
+        val body = transport.fetch(contentsUrl(FEED_PATH), MAX_INDEX_BYTES)
+        val signature = transport.fetch(contentsUrl(SIGNATURE_PATH), MAX_SIGNATURE_BYTES)
             .toString(Charsets.US_ASCII)
         return verify(body, signature, apkSignerKey, minimumSequence, knownDigest)
     }
 }
 
-/** One exact public read-only origin. Reject redirection and unbounded responses. */
+/** One exact public read-only origin. The shared client rejects unsafe URLs. */
 object OnlinePluginFeedHttpsTransport : CatalogPackageTransport {
-    private val suffix = Regex(
-        "(feed/catalog-v1\\.(json|sig)|plugins/(sites|drives|metadata|samples)/[A-Z][A-Za-z0-9]*\\.rxp)"
-    )
+    private val contents = GithubCatalogContentsTransport(
+        "FYL04232019/RexMee-Plugin-Feed", "main", allowFeed = true)
 
-    override fun fetch(url: String, maxBytes: Int): ByteArray {
-        require(maxBytes in 1..(16 * 1024 * 1024)) { "在线目录文件限制无效" }
-        require(url.startsWith(TrustedOnlinePluginFeed.BASE_URL)) { "在线来源不可信" }
-        val relative = url.removePrefix(TrustedOnlinePluginFeed.BASE_URL)
-        require(suffix.matches(relative)) { "在线目录路径无效" }
-        val uri = URI(url)
-        require(uri.scheme == "https" &&
-            uri.host.equals("raw.githubusercontent.com", ignoreCase = true) &&
-            uri.port == -1 && uri.userInfo == null &&
-            uri.rawQuery == null && uri.rawFragment == null) {
-            "在线目录来源无效"
-        }
-        val connection = URL(url).openConnection() as HttpsURLConnection
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = 12_000
-        connection.readTimeout = 20_000
-        connection.requestMethod = "GET"
-        connection.useCaches = false
-        try {
-            val responseCode = connection.responseCode
-            if (responseCode == HttpURLConnection.HTTP_NOT_FOUND ||
-                responseCode == HttpURLConnection.HTTP_FORBIDDEN ||
-                responseCode == HttpURLConnection.HTTP_UNAUTHORIZED ||
-                responseCode == 429 || responseCode in 500..599) {
-                throw CatalogTransportUnavailable("在线插件站点暂不可用")
-            }
-            require(responseCode == HttpURLConnection.HTTP_OK) {
-                "在线目录收到非预期 HTTP 响应"
-            }
-            require(connection.contentLengthLong in -1L..maxBytes.toLong()) {
-                "在线目录文件超过大小限制"
-            }
-            return ByteArrayOutputStream().use { output ->
-                connection.inputStream.use { input ->
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        require(output.size() + count <= maxBytes) {
-                            "在线目录文件超过大小限制"
-                        }
-                        output.write(buffer, 0, count)
-                    }
-                }
-                output.toByteArray()
-            }
-        } catch (e: CatalogTransportUnavailable) {
-            throw e
-        } catch (e: IOException) {
-            throw CatalogTransportUnavailable("在线插件目录网络不可用", e)
-        } finally {
-            connection.disconnect()
-        }
-    }
+    internal fun contentsUrl(path: String): String = contents.url(path)
+
+    override fun fetch(url: String, maxBytes: Int): ByteArray = contents.fetch(url, maxBytes)
 }
 
 /** Fail closed for new remote versions, never downgrade to an older APK package. */

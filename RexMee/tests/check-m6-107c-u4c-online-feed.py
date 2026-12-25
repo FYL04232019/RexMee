@@ -5,6 +5,7 @@ import json
 root = Path(__file__).resolve().parents[2]
 app = root / "RexMee/app/src/main/java/com/rexmee/app"
 core = (app / "core/plugins/TrustedOnlinePluginFeed.kt").read_text()
+transport = (app / "core/plugins/GithubCatalogContentsTransport.kt").read_text()
 cert = (app / "core/plugins/InstalledOnlineCatalogTrust.kt").read_text()
 ui = (app / "ui/MainActivity.kt").read_text()
 tests = (root / "RexMee/app/src/test/java/com/rexmee/app/core/plugins/TrustedOnlinePluginFeedU4cTest.kt").read_text()
@@ -14,7 +15,7 @@ workflow = (root / ".github/workflows/build.yml").read_text()
 pages = (root / ".github/workflows/m6-107d-u4d-publish-public-feed.yml").read_text()
 channel = (root / "plugins/feed-channel.json").read_text()
 for term in (
-    'const val BASE_URL = "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/"',
+    '"FYL04232019/RexMee-Plugin-Feed", "main", allowFeed = true',
     'const val CHANNEL = "rexmee-plugin-feed-v1"',
     'const val SIGNER_CERT_SHA256 =',
     'fun signatureAlgorithm(key: PublicKey)',
@@ -24,12 +25,20 @@ for term in (
     'require(sequence >= minimumSequence)',
     'require(digest == knownDigest)',
     'fun fetchAndVerify(',
-    'connection.instanceFollowRedirects = false',
-    'private val suffix = Regex(',
     'class VerifiedOnlineCatalogInstaller(',
     'TrustedCatalogInstaller(feed.catalog).verifyAndPreview(item, bytes, previewer)',
 ):
     assert term in core, term
+for term in (
+    'https://api.github.com/repos/$repository/contents/',
+    'url == this.url(path)', 'private val packagePath = Regex(',
+    'connection.instanceFollowRedirects = false',
+    'connection.setRequestProperty("Accept", RAW_MEDIA_TYPE)',
+    'RAW_MEDIA_TYPE = "application/vnd.github.raw+json"',
+    'out.size() + count <= maxBytes',
+):
+    assert term in transport, term
+assert 'raw.githubusercontent.com' not in core + transport
 for term in (
     'getPackageInfo(', 'PackageManager.GET_SIGNING_CERTIFICATES',
     'signers.single().toByteArray()', 'digest == TrustedOnlinePluginFeed.SIGNER_CERT_SHA256',

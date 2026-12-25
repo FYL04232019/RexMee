@@ -99,11 +99,10 @@ class TrustedPluginCatalogU4aTest {
         assertEquals(0, catalog.entries.count { it.sample })
         assertEquals(8, catalog.entries.map { it.registryKey }.distinct().size)
         val trustedPrefix =
-            "https://raw.githubusercontent.com/FYL04232019/RexMee/" +
-                TrustedPluginCatalog.SNAPSHOT_COMMIT + "/plugins/"
+            "https://api.github.com/repos/FYL04232019/RexMee/contents/plugins/"
         for (entry in catalog.entries) {
             assertTrue(catalog.downloadUrl(entry).startsWith(trustedPrefix))
-            assertFalse(catalog.downloadUrl(entry).contains("/main/"))
+            assertTrue(catalog.downloadUrl(entry).endsWith("?ref=" + TrustedPluginCatalog.SNAPSHOT_COMMIT))
             assertTrue(entry.sha256.matches(Regex("[a-f0-9]{64}")))
             assertTrue(entry.capabilities.isNotEmpty())
             assertEquals(CatalogVersionState.NOT_INSTALLED,

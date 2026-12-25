@@ -61,11 +61,35 @@ class TrustedOnlinePluginFeedU4cTest {
             assertEquals(8, feed.catalog.entries.size)
             assertEquals(raw.toList(), feed.signedBytes.toList())
             assertEquals(signature, feed.signatureText)
-            assertEquals("https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/" +
-                "plugins/metadata/MediaIntelligence.rxp",
+            assertEquals("https://api.github.com/repos/FYL04232019/RexMee-Plugin-Feed/contents/" +
+                "plugins/metadata/MediaIntelligence.rxp?ref=main",
                 TrustedOnlinePluginFeed.packageUrl(feed, requireNotNull(
                     feed.catalog.find(PluginFamily.EXTENSION,
                         "org.rexmee.media-intelligence"))))
+        }
+    }
+
+    @Test fun fetchAndVerifyUsesOfficialApiForBothOriginalSignedFiles() {
+        val pair = ec()
+        val (raw, signature) = signedEnvelope(pair, sequence = 28)
+        val paths = mutableListOf<String>()
+        val prefix = "https://api.github.com/repos/FYL04232019/RexMee-Plugin-Feed/contents/"
+        val indexUrl = prefix + "feed/catalog-v1.json?ref=main"
+        val signatureUrl = prefix + "feed/catalog-v1.sig?ref=main"
+        val transport = CatalogPackageTransport { url, max ->
+            paths += url
+            when (url) {
+                indexUrl -> { assertEquals(96 * 1024, max); raw }
+                signatureUrl -> { assertEquals(8 * 1024, max); (signature + "\n").toByteArray() }
+                else -> error("Unexpected URL $url")
+            }
+        }
+        val feed = TrustedOnlinePluginFeed.fetchAndVerify(transport, pair.public)
+        assertEquals(28L, feed.sequence)
+        assertArrayEquals(raw, feed.signedBytes)
+        assertEquals(listOf(indexUrl, signatureUrl), paths)
+        reject {
+            TrustedOnlinePluginFeed.fetchAndVerify(transport, pair.public, 29L)
         }
     }
 
@@ -193,12 +217,17 @@ class TrustedOnlinePluginFeedU4cTest {
     }
 
     @Test fun onlineTransportRejectsUntrustedOriginsAndTraversalBeforeNetworking() {
+        val base = "https://api.github.com/repos/FYL04232019/RexMee-Plugin-Feed/contents/"
         val invalid = listOf(
-            "http://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/feed/catalog-v1.json",
-            "https://evil.example/FYL04232019/RexMee-Plugin-Feed/main/feed/catalog-v1.json",
-            "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/plugins/sites/../../Evil.rxp",
-            "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/feed/catalog-v1.json?version=2",
-            "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/plugins/extensions/Injected.dex"
+            "http://api.github.com/repos/FYL04232019/RexMee-Plugin-Feed/contents/feed/catalog-v1.json?ref=main",
+            "https://evil.example/repos/FYL04232019/RexMee-Plugin-Feed/contents/feed/catalog-v1.json?ref=main",
+            "https://raw.githubusercontent.com/FYL04232019/RexMee-Plugin-Feed/main/feed/catalog-v1.json",
+            base + "plugins/sites/../../Evil.rxp?ref=main",
+            base + "plugins/sites/%2e%2e/Evil.rxp?ref=main",
+            base + "feed/catalog-v1.json?ref=other",
+            base + "feed/catalog-v1.json?ref=main&version=2",
+            base + "feed/catalog-v1.json?ref=main#fragment",
+            base + "plugins/extensions/Injected.dex?ref=main"
         )
         invalid.forEach { uri ->
             reject { OnlinePluginFeedHttpsTransport.fetch(uri, 65536) }
