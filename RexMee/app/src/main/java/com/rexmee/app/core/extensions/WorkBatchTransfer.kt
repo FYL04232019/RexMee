@@ -29,7 +29,7 @@ internal object WorkBatchTransfer {
                 "批量作品或配套文件重复归属"
             }
             require(plan.steps.filter { it.kind == WorkTransfer.Kind.TRANSFER }.all {
-                it.parent == plan.review.destination && before.path(it.parent) == "/Media/Movies"
+                it.parent == plan.review.destination && it.parent in before.protectedRoots
             }) { "整理目标不一致" }
             val path = plan.finalPath.lowercase(java.util.Locale.ROOT)
             val staging = plan.steps.firstOrNull { it.kind == WorkTransfer.Kind.CREATE }?.let {
@@ -94,7 +94,8 @@ internal object WorkBatchTransfer {
                 rows=approval.before.rows-virtual,protectedRoots=approval.before.protectedRoots-PENDING_MOVIES)
             val rootDrive = driveFor(0)
             val rootStep = virtual?.let {
-                check(it.directory && it.name == "Movies" && approval.before.path(it.id) == "/Media/Movies")
+                check(it.directory && it.parent in approval.before.protectedRoots &&
+                    it.id in approval.before.protectedRoots && approval.plans.any { plan -> plan.review.destination == it.id })
                 WorkTransfer.Step(WorkTransfer.Kind.CREATE,"",it.parent,it.name)
             }
             rootStep?.let(rootDrive::authorize)

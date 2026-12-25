@@ -245,6 +245,9 @@ internal class MediaOrganizerProvider(
         cookie: String?, agent: String?, cancelled: () -> Boolean, conflicts: PublicationConflicts,
         folderPublication: Boolean, run: (WorkSession) -> T): T =
         withMovieRules { rules, organizer, driver ->
+            val policy = try { store.workPlanRules(rules.packageHash) } catch (e: Exception) {
+                throw IllegalArgumentException("请更新 Media Organizer 至 1.9.0：" + e.message, e)
+            }
             val permissions = mapOf("drive.folder.move" to HostPermission.DRIVE_FOLDER_MOVE,
                 "drive.folder.rename" to HostPermission.DRIVE_FOLDER_RENAME,
                 "drive.folder.create" to HostPermission.DRIVE_FOLDER_CREATE,
@@ -264,10 +267,10 @@ internal class MediaOrganizerProvider(
             try {
                 val scan = {
                     authorize("drive.folder.list")
-                    readMovieScopes(files,action,cookie,agent,readFolder,folderPublication) { false }
+                    readMovieScopes(files,action,cookie,agent,readFolder,policy,folderPublication) { false }
                 }
                 check(!cancelled())
-                run(WorkSession(rules,organizer.epoch,driver.epoch,cookie,agent,scan,conflicts,::authorize))
+                run(WorkSession(rules,policy,organizer.epoch,driver.epoch,cookie,agent,scan,conflicts,::authorize))
             } finally { tickets.values.filterNot { it == driver }.forEach { dispatcher.cancel(it) } }
         }
 
@@ -284,6 +287,7 @@ internal class MediaOrganizerProvider(
                 throw IllegalArgumentException("Media Organizer 整理预览规则不可用，请从官方目录更新到 1.6.0：" + e.message)
             }
             val work = store.publicationRules(hash)
+            store.workPlanRules(hash)
             require(work.workEnabled) { "Media Organizer 不支持整理" }
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
                 hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
@@ -309,6 +313,7 @@ internal class MediaOrganizerProvider(
         try {
             require(ticket.packageEvidence == hash) { "Media Organizer 已变化，请重新预览" }
             store.organizePreviewRules(hash)
+            store.workPlanRules(hash)
             check(dispatcher.isCurrent(ticket)) { "Media Organizer 授权已变化" }
         } finally { dispatcher.cancel(ticket) }
     }
@@ -326,6 +331,7 @@ internal class MediaOrganizerProvider(
             val discovery = try { store.folderPublicationRules(rules.packageHash) } catch (e: Exception) {
                 throw IllegalArgumentException("请更新 Media Organizer 至 1.8.0：" + e.message, e)
             }
+            store.workPlanRules(rules.packageHash)
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
                 hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
             try {
@@ -358,6 +364,7 @@ internal class MediaOrganizerProvider(
                 throw IllegalArgumentException("Media Organizer 流转影片识别规则不可用，请从官方目录更新到 1.7.0：" + e.message)
             }
             val work = store.publicationRules(hash)
+            store.workPlanRules(hash)
             require(work.workEnabled) { "Media Organizer 不支持作品流转" }
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
                 hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
@@ -380,6 +387,7 @@ internal class MediaOrganizerProvider(
         try {
             require(ticket.packageEvidence == hash) { "Media Organizer 已变化，请重新预览" }
             store.transferRecognitionRules(hash)
+            store.workPlanRules(hash)
             check(dispatcher.isCurrent(ticket)) { "Media Organizer 授权已变化" }
         } finally { dispatcher.cancel(ticket) }
     }

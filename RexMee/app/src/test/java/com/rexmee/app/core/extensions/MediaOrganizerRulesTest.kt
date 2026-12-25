@@ -52,7 +52,7 @@ class MediaOrganizerRulesTest {
             fun inspect(rows:List<ScannedCloudItem>):WorkApproval? {
                 val both = DualScanResult(ScannedArea("Library","library",rows,true,"ok"),
                     ScannedArea("Media","media",listOf(tv),true,"ok"),jointlyScanned=true)
-                val session = WorkSession(rules,1L,1L,null,null,{both},{_,_->emptyList()},{})
+                val session = WorkSession(rules,store.workPlanRules(installed.packageHash),1L,1L,null,null,{both},{_,_->emptyList()},{})
                 return session.review(episode,WorkTransfer.Action.PUBLISH,null)
             }
             val transfer = requireNotNull(inspect(files)).plan.steps.single()

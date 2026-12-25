@@ -58,8 +58,9 @@ internal object OrganizeResultSheet {
                 if (outcome.uncertain)
                     addView(fullText("请刷新并核对网盘现状，不要重复整理。", 14f), params(4))
             }
-            if (completion?.categoryCreated == true)
-                addView(fullText("分类目录：已创建并核实 /Media/Movies", 13f, secondary = true), params(8))
+            completion?.categoryPath?.let { path ->
+                addView(fullText("分类目录：已创建并核实 $path", 13f, secondary = true), params(8))
+            }
         }
         for (work in works) {
             val group = column().apply {

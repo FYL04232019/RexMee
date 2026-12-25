@@ -34,7 +34,7 @@ class WorkTransferTest {
             state = state.copy(rows=state.rows.filterNot { it == old }.toSet()+next)
         }
     }
-    private fun plan(s: Inventory, r: Review=publish) = WorkTransfer.preview(s,r) {}
+    private fun plan(s: Inventory, r: Review=publish) = WorkTransfer.preview(s,r,officialWorkPolicy()) {}
     private fun run(d: Fake, r: Review=publish) = WorkTransfer.execute(plan(d.state,r),d,true){false}
     @Test fun roundTripFromDriveAlone() {
         val d = Fake(base)

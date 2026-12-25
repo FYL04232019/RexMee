@@ -16,7 +16,7 @@ internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: Scanne
     fun describe() = buildString {
         appendLine("最终位置：" + plan.finalPath)
         if (plan.review.destination == WorkBatchTransfer.PENDING_MOVIES)
-            appendLine("创建缺失分类目录：/Media/Movies（本次仅一次）")
+            appendLine("创建缺失分类目录：" + plan.before.path(WorkBatchTransfer.PENDING_MOVIES) + "（本次仅一次）")
         for (step in plan.steps) {
             val title = when (step.kind) {
                 Kind.CREATE -> "创建作品目录"
@@ -36,18 +36,20 @@ internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: Scanne
     }
 }
 
-internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
+internal class WorkSession(val rules: MediaOrganizerRules, val policy: WorkPlanPolicy, val epoch: Long,
     val driverEpoch: Long, val cookie: String?, val agent: String?,
     val read: () -> DualScanResult, val conflict: PublicationConflicts,
     val authorize: (String) -> Unit) {
 
 
+    init { require(policy.packageHash == rules.packageHash) { "作品计划规则身份不一致" } }
+
     var recognizedId: Int? = null
         private set
 
     private fun series(scan: DualScanResult, video: ScannedCloudItem, action: Action): WorkApproval {
-        require(action == Action.PUBLISH || action == Action.RETURN) { "当前剧集仅支持规范季目录整夹上架和下架" }
-        val state = scan.workInventory()
+        require(policy.destinationPath(action,series=true) != null) { "当前剧集仅支持规范季目录整夹上架和下架" }
+        val state = scan.workInventory(policy)
         val season = state.one(video.parentFid)
         val show = state.one(season.parent)
         val match = Regex("""^(.+) \(\d{4}\) \{tmdb-(\d+)\}$""").matchEntire(show.name)
@@ -58,13 +60,12 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         val title = match.groupValues[1]
         val owned = mutableListOf<String>()
         val seen = mutableSetOf<Pair<Int,Int>>()
-        val target = if (action == Action.PUBLISH) {
-            require(video.area == "Library")
-            MediaDirectoryRules.collectionRoots(scan.media,MediaCollectionType.SERIES).single().fid
-        } else {
-            require(video.area == "Media" && state.path(show.parent) == MediaDirectoryRules.SHOWS)
-            requireNotNull(scan.library.rootFid)
-        }
+        val route = policy.route(action)
+        require(video.area == route.source)
+        if (action == Action.RETURN) require(state.path(show.parent) ==
+            policy.destinationPath(Action.PUBLISH,series=true))
+        val target = requireNotNull(policy.destination(scan,action,series=true))
+        require(route.transfer == "always" || route.transfer == "different" && target != show.parent)
         val final = state.path(target) + "/" + show.name
         rules.guardPath(state.path(show.id))
         rules.guardPath(final)
@@ -124,13 +125,16 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
     }
 
     private fun withOrganizeCategory(scan: DualScanResult): DualScanResult {
-        // Reuse the old canonical root check, including same-name/case conflicts.
-        // This is a virtual review row only; no write until the whole plan is confirmed.
-        if (QuarkMediaMaintainer.rootStep(scan.media,MediaCollectionType.MOVIE) == null) return scan
-        val root = requireNotNull(scan.media.rootFid)
-        rules.guardPath(MediaDirectoryRules.MOVIES)
-        val virtual = ScannedCloudItem("Media",WorkBatchTransfer.PENDING_MOVIES,root,
-            MediaDirectoryRules.MOVIES,"Movies",true,null)
+        // A virtual approved category row; creation remains a reviewed step.
+        val route = policy.route(Action.ORGANIZE)
+        if (!route.createTarget) return scan
+        val path = requireNotNull(route.movieTarget)
+        require(path.substringBeforeLast('/') == "/" + scan.media.name)
+        val step = QuarkMediaMaintainer.rootStep(scan.media,path) ?: return scan
+        val root = requireNotNull(step.rootId)
+        rules.guardPath(path)
+        val virtual = ScannedCloudItem(scan.media.name,WorkBatchTransfer.PENDING_MOVIES,root,
+            path,path.substringAfterLast('/'),true,null)
         return scan.copy(media=scan.media.copy(entries=scan.media.entries+virtual))
     }
 
@@ -152,7 +156,8 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
     private fun reviewAt(scan: DualScanResult, video: ScannedCloudItem, action: Action,
                          item: MediaAutoItem?, folderScope: FolderPublicationScope? = null): WorkApproval? {
         require(rules.workEnabled) { "请更新 Media Organizer 至 1.3.0" }
-        val inventory = scan.workInventory()
+        require(video.area == policy.route(action).source) { "流转方向不符" }
+        val inventory = scan.workInventory(policy)
         val parent = inventory.one(video.parentFid)
         val area = if (video.area == "Library") scan.library else scan.media
         check(video in area.entries) { "所选正片已变化" }
@@ -229,7 +234,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
         val versionNames = if (folderScope == null) emptyMap() else if (item == null)
             mapOf(video.fid to video.name) else versionNamings.mapValues { it.value.filename }
         val initial = rules.movieWorkPlan(scan,video,action,id,naming?.folder ?: parent.name,
-            naming?.filename ?: video.name,excluded,
+            naming?.filename ?: video.name,policy,excluded,
             approvedCompanions = if (reviewedCompanions) item?.companions else null,
             supplyName = if (organizerReview) ::supplyName else null,
             folderScope=folderScope,versionNames=versionNames)
@@ -300,7 +305,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
 
     private fun drive(ctx: Context, approval: WorkApproval, cancelled: () -> Boolean): WorkTransfer.Drive =
         object: WorkTransfer.Drive {
-            override fun read() = this@WorkSession.read.invoke().workInventory()
+            override fun read() = this@WorkSession.read.invoke().workInventory(policy)
             override fun authorize(step: WorkTransfer.Step) {
                 val capability = when (step.kind) {
                     Kind.TRANSFER -> "drive.folder.move"
@@ -374,7 +379,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
             }, progress = { index, step, verified ->
                 if (verified) counts[index]++
                 val operation = when (step?.kind) {
-                    Kind.CREATE -> if (step.name == "Movies" && step.id.isEmpty()) "mkdir_root" else "mkdir_work"
+                    Kind.CREATE -> if (step.id.isEmpty()) "mkdir_root" else "mkdir_work"
                     Kind.RENAME -> "rename"
                     Kind.MOVE,Kind.TRANSFER -> "move"
                     Kind.SUPPLY -> "supply"
@@ -391,7 +396,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
                     authorize("drive.sidecar.write")
                     authorize("drive.file.rename")
                     val scan = read()
-                    if (scan.workInventory() != expected)
+                    if (scan.workInventory(policy) != expected)
                         throw WorkBatchTransfer.AfterFailure("作品目录已变化，未开始替换",false)
                     val owner = scan.media.entries.single { it.fid == approval.source.fid }
                     val original = scan.media.entries.single { it.fid == asset.fid &&
@@ -402,7 +407,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
                     message("替换已选图片：" + asset.name)
                     val result = QuarkSidecarReplacement.replace(ctx,scan.media,owner,original,asset.url,
                         cookie,agent,cancelled)
-                    val actual = read().workInventory()
+                    val actual = read().workInventory(policy)
                     val prior = expected.one(asset.fid)
                     val added = (actual.rows - expected.rows).singleOrNull()
                     check(result.verified && added != null && added.id != prior.id &&
@@ -417,7 +422,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val epoch: Long,
                 expected
             })
         val lines = mutableListOf<String>()
-        if (execution.categoryCreated) lines.add("分类目录：已创建并核实 /Media/Movies")
+        if (execution.categoryCreated) lines.add("分类目录：已创建并核实 " + batch.before.path(WorkBatchTransfer.PENDING_MOVIES))
         for ((index,result) in execution.items.withIndex()) {
             val ap = approvals[index]
             val item = requireNotNull(ap.item)

@@ -12,7 +12,7 @@ class TransferMovieRecognitionRulesTest {
         val pkg = ExtensionPackageInspector.inspect(bytes.inputStream())
         assertTrue(pkg.publisherSignatureVerified)
         assertEquals(MediaOrganizerRules.OFFICIAL_PUBLISHER,pkg.publisherFingerprint)
-        assertEquals("1.8.0",pkg.manifest.version)
+        assertEquals("1.9.0",pkg.manifest.version)
         return ExtensionPackageInspector.capabilityRuleJson(bytes,pkg,MediaOrganizerRules.CAPABILITY,
             MediaOrganizerRules.ENTRY,TransferMovieRecognitionRules.OPERATION) to pkg.packageSha256
     }
@@ -113,7 +113,7 @@ class TransferMovieRecognitionRulesTest {
                 approvePublisher=false)
             assertEquals(old.manifest.id,installed.manifest.id)
             assertEquals(old.publisherFingerprint,installed.publisherFingerprint)
-            assertEquals("1.8.0",installed.manifest.version)
+            assertEquals("1.9.0",installed.manifest.version)
             assertTrue(installed.enabled)
             assertEquals(installed.packageHash,store.transferRecognitionRules(installed.packageHash).packageHash)
             assertThrows(IllegalArgumentException::class.java) {

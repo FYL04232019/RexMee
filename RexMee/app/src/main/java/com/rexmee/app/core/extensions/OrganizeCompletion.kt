@@ -7,7 +7,8 @@ import com.rexmee.app.core.MovieNamingReviewParameter
  * No new reads, writes, naming decisions or interpretation of display text. */
 internal data class OrganizeCompletion(
     val works: List<Work>,
-    val categoryCreated: Boolean
+    val categoryCreated: Boolean,
+    val categoryPath: String? = null
 ) {
     enum class Status(val updated: Boolean = false) {
         UPDATED(true), UNCHANGED, SUPPLIED(true), REPLACED(true), MISSING, VERIFIED_STEP
@@ -105,7 +106,8 @@ internal data class OrganizeCompletion(
                         item.approvedNaming?.reviewParameters.orEmpty())
                 }
             }
-            return OrganizeCompletion(works, execution.categoryCreated)
+            return OrganizeCompletion(works, execution.categoryCreated,
+                if (execution.categoryCreated) approvals.first().plan.before.path(WorkBatchTransfer.PENDING_MOVIES) else null)
         }
     }
 }
