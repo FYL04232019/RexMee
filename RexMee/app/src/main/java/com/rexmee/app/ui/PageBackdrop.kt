@@ -125,18 +125,9 @@ internal class PageBackdrop(
             if (view.visibility != View.VISIBLE || !noSurface(view)) return
             if (view is TextView && view !is Button && view !is EditText && view !is CompoundButton) {
                 val current = view.currentTextColor
-                if (PageTextRoles.isBareBlueAction(view)) {
-                    // Only adjust the two approved accent-colored text actions;
-                    // never recolor another ink/state supplied by the caller.
-                    val previous = adjusted[view]
-                    if (previous != null && current == previous.ink &&
-                        GroupColorPool.contrast(fill, colors.accent) >= 4.5) {
-                        view.setTextColor(previous.original)
-                        adjusted.remove(view)
-                    } else if (current == colors.accent && GroupColorPool.contrast(fill,current) < 4.5) {
-                        val ink = colors.pageBlueActionText()
-                        adjusted[view] = Applied(view.textColors,ink)
-                        view.setTextColor(ink)
+                if (PageTextRoles.isActionText(view)) {
+                    (root.background as? DiffuseDrawable)?.active?.let { field ->
+                        SurfaceInk.applyBlueAction(view,colors,field)
                     }
                 } else {
                     val secondary = current == colors.secondaryText || PageTextRoles.isSecondary(view)
@@ -153,8 +144,9 @@ internal class PageBackdrop(
     }
 }
 
-/** Explicit roles for existing secondary labels and the only two approved
- * bare blue actions. No persistent tags or other view/business metadata. */
+/** Explicit roles for secondary labels and independently clickable bare text.
+ * No persistent tags or business metadata. A painted button, input or selection
+ * is not a bare text action even if its caller used an accent color. */
 internal object PageTextRoles {
     private val secondary = WeakHashMap<TextView, Unit>()
     private val bareBlueActions = WeakHashMap<TextView, Unit>()
@@ -162,4 +154,8 @@ internal object PageTextRoles {
     fun isSecondary(view: TextView) = secondary.containsKey(view)
     fun markBareBlueAction(view: TextView) { bareBlueActions[view] = Unit }
     fun isBareBlueAction(view: TextView) = bareBlueActions.containsKey(view)
+    fun isActionText(view: TextView): Boolean =
+        isBareBlueAction(view) && view.isClickable && view !is Button && view !is EditText &&
+            view !is CompoundButton && (view.background == null ||
+            (view.background as? ColorDrawable)?.let { Color.alpha(it.color) == 0 } == true)
 }

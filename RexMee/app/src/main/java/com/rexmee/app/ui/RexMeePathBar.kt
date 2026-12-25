@@ -39,6 +39,7 @@ internal class RexMeePathBar(context: Context, private val colors: RexMeeColors)
                 isSingleLine = true
                 if (!current && navigate != null) {
                     contentDescription = "返回到" + label
+                    PageTextRoles.markBareBlueAction(this)
                     setOnClickListener { navigate(index) }
                 } else if (onWholePath != null) {
                     contentDescription = "目录导航：" + label

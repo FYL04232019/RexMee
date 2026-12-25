@@ -87,6 +87,7 @@ internal class MovieCandidatePosterRows(
                 movie.title
             }).apply {
                 setTextColor(RexMeeDialogs.palette(activity).accent)
+                PageTextRoles.markBareBlueAction(this)
                 isClickable = true
                 isFocusable = true
             }

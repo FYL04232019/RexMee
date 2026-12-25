@@ -45,6 +45,72 @@ internal object SurfaceInk {
         return Limits(low,high).also { bounds.put(field,it) }
     }
 
+    /** Explicit link roles use the same blue as existing exposed actions.
+     * Keep the accent wherever it passes; otherwise move a blue token toward
+     * the surface's verified ordinary ink without changing the surface. */
+    private data class BlueKey(val range: Limits, val ordinaryInk: Int, val accent: Int)
+    private val blueCache = android.util.LruCache<BlueKey,Int>(256)
+    private fun blueActionInk(colors: RexMeeColors, range: Limits, ordinaryInk: Int,
+                              enabled: Boolean): Int {
+        if (!enabled) return ordinaryInk
+        val key = BlueKey(range,ordinaryInk,colors.accent)
+        blueCache.get(key)?.let { return it }
+        val towardWhite = ordinaryInk == Color.WHITE
+        val base = colors.blueActionText(towardWhite)
+        val result = if (range.contrast(colors.accent) >= 4.5) colors.accent else {
+            // Mixing within the blue family retains hue; for a light ink
+            // brightness rises toward white, for dark ink it falls toward black.
+            var selected = ordinaryInk
+            val anchor = if (towardWhite) 255 else 0
+            for (step in 0..255) {
+                fun c(channel: Int) = ((channel*(255-step) + anchor*step + 127)/255)
+                val candidate = Color.rgb(c(Color.red(base)),c(Color.green(base)),c(Color.blue(base)))
+                if (range.contrast(candidate) >= 4.5) { selected = candidate; break }
+            }
+            selected
+        }
+        blueCache.put(key,result)
+        return result
+    }
+    internal fun blueActionInk(colors: RexMeeColors, field: Diffusion.Field,
+                               enabled: Boolean = true): Int =
+        blueActionInk(colors,limits(field),field.ink,enabled)
+
+    /** Return false for ordinary labels, independently painted buttons, inputs,
+     * radios and checks. Do not infer an action from a text color or text label. */
+    fun applyBlueAction(view: TextView, colors: RexMeeColors, field: Diffusion.Field): Boolean {
+        if (!PageTextRoles.isActionText(view)) return false
+        val target = blueActionInk(colors,field,view.isEnabled)
+        if (view.currentTextColor != target) view.setTextColor(target)
+        return true
+    }
+
+    // Some App-owned hosts use an opaque solid surface, rather than a mesh.
+    // Only designated bare text actions are projected against those surfaces.
+    private fun applyBlueActionOnSolid(view: TextView, colors: RexMeeColors): Boolean {
+        if (!PageTextRoles.isActionText(view)) return false
+        var node: View? = view
+        while (node != null) {
+            val bg = node.background
+            val fill = when (bg) {
+                null -> null
+                is DiffuseDrawable -> return applyBlueAction(view,colors,bg.active)
+                is android.graphics.drawable.ColorDrawable -> bg.color
+                is android.graphics.drawable.GradientDrawable -> bg.color?.defaultColor ?: return false
+                else -> return false
+            }
+            if (fill != null && Color.alpha(fill) != 0) {
+                if (Color.alpha(fill) != 255) return false
+                val y = GroupColorPool.luminance(fill)
+                val target = blueActionInk(colors,Limits(y,y),GroupColorPool.ink(fill),view.isEnabled)
+                if (view.currentTextColor != target) view.setTextColor(target)
+                return true
+            }
+            node = node.parent as? View
+        }
+        return false
+    }
+
     private val symbols = WeakHashMap<ImageView,Long>()
     fun register(view: ImageView, resource: Int) { symbols[view] = GroupColorPool.hash(view.resources.getResourceEntryName(resource)) }
     private val originals = WeakHashMap<TextView,Pair<Int,Int>>()
@@ -137,14 +203,18 @@ internal object SurfaceInk {
             // independently painted controls still resolve their own fields.
             val semantic = if (surface is DiffuseDrawable) surface.semanticStatus
                 else field != null && field === parent && parentSemantic
-            if (field != null && v is TextView) {
+            if (v is TextView && (if (field != null) applyBlueAction(v,colors,field)
+                    else applyBlueActionOnSolid(v,colors))) {
+                // Explicit text actions are complete; do not run the ordinary
+                // text/semantic fallback which would overwrite the blue ink.
+                originals.remove(v)
+            } else if (field != null && v is TextView) {
                 val current = v.currentTextColor
                 val old = originals[v]
                 val original = if (old?.second == current) old.first else current
                 val range = limits(field)
                 val target = when {
                     semantic -> field.ink
-                    PageTextRoles.isBareBlueAction(v) && field.multi && range.contrast(colors.pageBlueActionText())>=4.5 -> colors.pageBlueActionText()
                     Color.alpha(original)==255 && range.contrast(original)>=4.5 -> original
                     original == colors.accent && range.contrast(colors.pageBlueActionText())>=4.5 -> colors.pageBlueActionText()
                     else -> field.ink

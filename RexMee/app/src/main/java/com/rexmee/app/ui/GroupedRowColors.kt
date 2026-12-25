@@ -173,7 +173,7 @@ internal object GroupedRowColors {
         }
         view.backgroundTintList = null
         view.background = shape
-        view.paintGroupForeground(ink, ink)
+        view.paintGroupForeground(ink, ink, actionColors = palette, actionField = shape.active)
         objectIcon(view)?.let { icon ->
             if (icon.identityIndex < 0 || !ObjectIconPool.compatibleWithCard(index, icon.identityIndex))
                 icon.applyIdentity(ObjectIconPool.initial(index, row.identity))

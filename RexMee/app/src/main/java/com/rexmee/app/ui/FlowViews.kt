@@ -19,12 +19,15 @@ internal enum class FlowTone {
 /** Paint only foregrounds on the grouped surface. Nested badges, independent
  * buttons, image tiles and input fields keep their own contrasting surfaces.
  * No business view/listener or displayed value is replaced. */
-internal fun View.paintGroupForeground(ink: Int, disabledInk: Int, root: Boolean = true) {
+internal fun View.paintGroupForeground(ink: Int, disabledInk: Int, root: Boolean = true,
+    actionColors: RexMeeColors? = null, actionField: Diffusion.Field? = null) {
     if (!root && background != null && this !is android.widget.CompoundButton) return
     when (this) {
         is TextView -> {
-            setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-                intArrayOf(disabledInk, ink)))
+            if (actionColors == null || actionField == null ||
+                !SurfaceInk.applyBlueAction(this,actionColors,actionField))
+                setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+                    intArrayOf(disabledInk, ink)))
             if (this is android.widget.CompoundButton) {
                 tintChoice(if (isEnabled) ink else disabledInk)
             }
@@ -36,7 +39,7 @@ internal fun View.paintGroupForeground(ink: Int, disabledInk: Int, root: Boolean
             }
         }
         is android.widget.ImageView -> if (colorFilter != null) { SurfaceInk.forgetTint(this); setColorFilter(ink) }
-        is ViewGroup -> for (i in 0 until childCount) getChildAt(i).paintGroupForeground(ink, disabledInk, false)
+        is ViewGroup -> for (i in 0 until childCount) getChildAt(i).paintGroupForeground(ink, disabledInk, false, actionColors, actionField)
     }
 }
 
@@ -57,7 +60,7 @@ internal fun View.flowBlock(tone: FlowTone, palette: RexMeeColors) {
     }
     minimumHeight = maxOf(minimumHeight, px(48))
     applyCardGeometry()
-    paintGroupForeground(palette.flowInk(), palette.flowInk())
+    paintGroupForeground(palette.flowInk(), palette.flowInk(), actionColors = palette, actionField = field)
 }
 
 internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boolean = false,
