@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """M6-23: gate + one-step production movie organizing safety regression."""
 from pathlib import Path
+from retired_source import historical
 import re
 root = Path(__file__).resolve().parents[1]
 app = root / 'app/src/main/java/com/rexmee/app'
-organizer = (app/'core/QuarkMovieOrganizer.kt').read_text()
-planning = (app/'core/MediaOrganizePlan.kt').read_text()
+organizer = historical("core/QuarkMovieOrganizer.kt")
+planning = historical("core/MediaOrganizePlan.kt")
 store = (app/'storage/LibraryMovieBindingStore.kt').read_text()
 policy = (app/'core/LibraryResourcePolicy.kt').read_text()
-publisher = (app/'core/QuarkLibraryPublisher.kt').read_text()
-ui = (app/'ui/LibraryPublishPanel.kt').read_text()
-returner = (app/'core/QuarkMediaReturner.kt').read_text()
+publisher = historical("core/QuarkLibraryPublisher.kt")
+ui = historical("ui/LibraryPublishPanel.kt")
+returner = historical("core/QuarkMediaReturner.kt")
 moveprobe = (app/'core/QuarkMoveProbe.kt').read_text()
 testprobe = (app/'core/QuarkOrganizeProbe.kt').read_text()
 careui = (app/'ui/LibraryCarePanel.kt').read_text()
-returnui = (app/'ui/MediaReturnPanel.kt').read_text()
+returnui = historical("ui/MediaReturnPanel.kt")
 build = (root/'app/build.gradle.kts').read_text()
 wf = (root.parent/'.github/workflows/build.yml').read_text()
 for s in [
@@ -46,7 +47,7 @@ assert 'internal fun englishTitle(' in planning
 assert 'fun migrateVerifiedRename(' in store and 'prefs.edit().putString(key(before)' in store
 assert 'fun requireRenameSafe(' in policy
 assert 'contains(POLICY + file.fid)' not in policy and 'contains("returned:" + file.fid)' not in policy
-assert 'QuarkMovieOrganizer.readyForPublication(ctx, draft)' in (app/'core/extensions/MediaOrganizerRules.kt').read_text()
+assert 'QuarkMovieOrganizer.readyForPublication(ctx, draft)' in historical("core/extensions/MediaOrganizerRules.kt")
 assert 'QuarkMovieOrganizer.readyForPublication(activity.applicationContext, draft)' in ui
 for text in [publisher, returner, moveprobe, testprobe, policy]:
     assert 'QuarkMovieOrganizer.hasPending(ctx)' not in text

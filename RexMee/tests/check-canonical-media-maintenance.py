@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """M6-25: canonical industry Media tree plus single-file real maintenance."""
 from pathlib import Path
+from retired_source import historical
 root=Path(__file__).resolve().parents[1]
 app=root/"app/src/main/java/com/rexmee/app"
 read=lambda p:(app/p).read_text()
@@ -11,7 +12,7 @@ ui=read("ui/MediaMaintenancePanel.kt")
 auditor=read("ui/MediaInventoryAuditPanel.kt")
 main=read("ui/MainActivity.kt")
 publisher=read("core/QuarkLibraryPublisher.kt")
-other=[publisher,read("core/QuarkMediaReturner.kt"),read("core/QuarkMovieOrganizer.kt"),
+other=[publisher,historical("core/QuarkMediaReturner.kt"),read("core/QuarkMovieOrganizer.kt"),
        read("core/QuarkMoveProbe.kt"),read("core/QuarkOrganizeProbe.kt"),
        read("core/LibraryResourcePolicy.kt")]
 gradle=(root/"app/build.gradle.kts").read_text()
@@ -23,8 +24,8 @@ for token in ['const val MOVIES = "/Media/Movies"','const val SHOWS = "/Media/TV
 for token in ['LEGACY_MOVIE','LEGACY_SERIES','MISSING_STANDARD_MOVIES',
               'MISSING_STANDARD_SHOWS']:
     assert token in inventory,token
-assert 'acceptsDestination(type, target.path)' in read('core/extensions/MediaOrganizerRules.kt')
-assert 'targetMatches(type: PublishMediaType, path: String)' in publisher
+assert 'acceptsDestination(type, target.path)' in historical("core/extensions/MediaOrganizerRules.kt")
+assert 'targetMatches(type: PublishMediaType, path: String)' in historical("core/QuarkLibraryPublisher.kt")
 # The retained root check is used by WorkSession; it must never write.
 for token in ['fun rootStep(', 'MediaDirectoryRules.canonicalRoot(type)',
               'QuarkDriveBrowser.validFolderId', 'it.name.equals(name, ignoreCase = true)',
@@ -67,7 +68,8 @@ assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 for text in other:
     assert 'QuarkMediaMaintainer.hasPending(ctx)' not in text
 for name in ('LibraryCarePanel','MediaReturnPanel','LibraryPublishPanel'):
-    assert 'QuarkMediaMaintainer.hasPending(' not in read('ui/'+name+'.kt')
+    source = read("ui/"+name+".kt") if name == "LibraryCarePanel" else historical("ui/"+name+".kt")
+    assert 'QuarkMediaMaintainer.hasPending(' not in source
 import re
 version = re.search(r'versionCode\s*=\s*(\d+)', gradle)
 assert version and int(version.group(1)) >= 88

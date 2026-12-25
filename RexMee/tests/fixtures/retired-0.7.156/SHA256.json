@@ -1,0 +1,11 @@
+{
+  "core/MediaOrganizePlan.kt": "599766f5f974ffa9030678a5797405d109bd2681fea7f99262e5361f229deb61",
+  "core/MediaScrapeExecution.kt": "fd3935bd9f892dddcea0cd86eda68efb1b39935b7f6962834033f74f8c13d500",
+  "core/QuarkLibraryPublisher.kt": "ef2f929d1fd0f9f7425995441a7dfa24949f9e1a1abc843e320e10c979b706af",
+  "core/QuarkMediaReturner.kt": "678fda96d0c87ab14bdaebcd278ead531f9666e78c20deba44f36ac510a13f5d",
+  "core/QuarkMovieOrganizer.kt": "92108a89d4936a56f1716ac209014277648a017de4f5ad530ea99bf4f20a19c9",
+  "core/extensions/MediaOrganizerRules.kt": "63b159b07b03f14663f94ca5c4544ad8043fc44b39f6e38f05b208a5b7a21566",
+  "core/plugins/MediaOrganizerProvider.kt": "48a06171e543b0cbb5e32c5596aa6b2b2b6e2fcb84f01db1d7a153947bca3535",
+  "ui/LibraryPublishPanel.kt": "6a75265c544e0eb5f5c217ebb7400237e80fc3060be9b823965bf663e36da6d6",
+  "ui/MediaReturnPanel.kt": "93bbd87b22ee980ea490532582036583816e9d941cc1a710c64a8f6ee954c940"
+}

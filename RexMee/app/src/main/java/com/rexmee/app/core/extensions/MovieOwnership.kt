@@ -5,73 +5,94 @@ import com.rexmee.app.core.ScannedArea
 import com.rexmee.app.core.ScannedCloudItem
 
 /** Input is a complete parent listing, never the visible page of the browser. */
-internal object MovieOwnership {
-    val artwork = Regex("""(poster|fanart)\.(jpg|jpeg|png|webp)""", RegexOption.IGNORE_CASE)
-    private val subtitle = Regex("""(?:\.(?:[a-z]{2,3}(?:[-_](?:hans|hant|cn|tw|us|gb))?|forced|sdh|default|简体|繁体|双语))*\.(ass|srt|ssa|vtt|sup)""",
-        RegexOption.IGNORE_CASE)
-    private val identity = Regex("""\{tmdb-(\d+)\}""", RegexOption.IGNORE_CASE)
-    private val excluded = Regex("(?i)合集|系列|电影|分类|广告|招募|collection|anthology|pack|^media$|^library$")
+internal class MovieOwnership(private val rules: WorkBusinessPolicy.Ownership,
+                              private val categories: Set<String>) {
+    val artwork get() = rules.artwork
+    val canonicalReview get() = rules.reviewIdentity
+    val fallbackSearchExtension get() = rules.fallbackSearchExtension
+    fun video(name: String): Boolean =
+        name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in rules.videoExtensions
+    fun movieVideoMatchesFolder(filename: String, folder: String): Boolean {
+        if (!this.video(filename)) return false
+        val stem = filename.substringBeforeLast('.')
+        return stem == folder || rules.videoFolderSeparators.any { stem.startsWith(folder + it) }
+    }
     private fun titleEvidence(folder: String, stem: String): Boolean =
-        folder.isNotBlank() && folder.lowercase() !in workCategoryNames &&
-            !excluded.containsMatchIn(folder) && (folder.equals(stem,true) ||
-                stem.contains("[$folder]",true) || stem.startsWith("$folder (",true))
+        folder.isNotBlank() && folder.lowercase() !in categories &&
+            !rules.excludedTitle.containsMatchIn(folder) && rules.titleEvidence.any { mode ->
+                when (mode) {
+                    "exact" -> folder.equals(stem,true)
+                    "bracket" -> stem.contains("[$folder]",true)
+                    "yearPrefix" -> stem.startsWith("$folder (",true)
+                    else -> error("不支持的作品目录证据")
+                }
+            }
 
-    fun ids(name: String) = identity.findAll(name).map { it.groupValues[1].toInt() }.toSet()
+    fun ids(name: String) = rules.identity.findAll(name).map { it.groupValues[1].toInt() }.toSet()
 
-    private val canonical = Regex("""([^{}]+) \(((?:19|20)\d{2})\) \{tmdb-([1-9]\d*)\}""")
+    /** One authority for filename and unique non-root parent identity evidence. */
+    fun resolveId(area: ScannedArea, file: ScannedCloudItem, folderName: String?, root: Boolean,
+                  videoName: (String) -> Boolean = this::video): Int? {
+        require(area.complete && file in area.entries)
+        val hints = ids(file.name).toMutableSet()
+        if (!root && area.entries.count { it.parentFid == file.parentFid && !it.folder && videoName(it.name) } == 1)
+            hints.addAll(ids(requireNotNull(folderName)))
+        require(hints.size <= 1) { "源文件与作品夹身份不一致" }
+        require(hints.all { it > 0 }) { "无效作品 ID" }
+        return hints.singleOrNull()
+    }
 
     private fun linkedId(folder: String, video: String): Int? {
-        val tag = identity.findAll(folder).singleOrNull() ?: return null
+        val tag = rules.identity.findAll(folder).singleOrNull() ?: return null
         val id = tag.groupValues[1].toIntOrNull() ?: return null
         val label = folder.removeRange(tag.range).trim().substringBeforeLast(" (").trim()
-        if (id <= 0 || label.isEmpty() || label.lowercase() in workCategoryNames ||
-            excluded.containsMatchIn(label) || '{' in label || '}' in label) return null
-        return id.takeIf { identity.findAll(video).singleOrNull()?.groupValues?.get(1) == id.toString() }
+        if (id <= 0 || label.isEmpty() || label.lowercase() in categories ||
+            rules.excludedTitle.containsMatchIn(label) || '{' in label || '}' in label) return null
+        return id.takeIf { rules.identity.findAll(video).singleOrNull()?.groupValues?.get(1) == id.toString() }
     }
 
     private fun dedicated(video: ScannedCloudItem, folder: String, unique: Boolean): Boolean {
         if (!unique) return false
-        if (video.area == "Media" && folder.contains("{tmdb-",true))
+        if (video.area == rules.linkedIdArea && folder.contains("{tmdb-",true))
             return linkedId(folder,video.name) != null
         return titleEvidence(folder,video.name.substringBeforeLast('.'))
     }
 
     fun mediaFolder(area: ScannedArea, video: ScannedCloudItem): String? {
-        if (!area.complete || area.name != "Media" || video.area != area.name ||
+        if (!area.complete || area.name != rules.linkedIdArea || video.area != area.name ||
             video.parentFid == area.rootFid || video.folder || video !in area.entries) return null
         val parent = area.entries.singleOrNull {
             it.folder && it.area == video.area && it.fid == video.parentFid
         } ?: return null
         val unique = area.entries.count { it.area == video.area && !it.folder &&
-            it.parentFid == video.parentFid && MediaDirectoryRules.video(it.name) } == 1
+            it.parentFid == video.parentFid && this.video(it.name) } == 1
         return parent.name.takeIf { dedicated(video,it,unique) }
     }
 
     /** Library companion candidates use the same dedicated-folder evidence as the
      * signed movie work plan, after the user has selected the movie identity. */
     fun libraryDedicated(area: ScannedArea, video: ScannedCloudItem, workId: Int): Boolean {
-        if (!area.complete || area.name != "Library" || video.area != area.name ||
+        if (!area.complete || area.name !in rules.allowParentIdAreas || video.area != area.name ||
             video.parentFid == area.rootFid || video !in area.entries) return false
         val parent = area.entries.singleOrNull { it.folder && it.fid == video.parentFid } ?: return false
-        if (parent.parentFid == area.rootFid && parent.name.lowercase() in workCategoryNames) return false
+        if (parent.parentFid == area.rootFid && parent.name.lowercase() in categories) return false
         val unique = area.entries.count { it.parentFid == video.parentFid && !it.folder &&
-            MediaDirectoryRules.video(it.name) } == 1
+            this.video(it.name) } == 1
         return dedicated(video,parent.name,unique) || (unique && ids(parent.name) == setOf(workId))
     }
 
     fun existingTitle(area: ScannedArea, video: ScannedCloudItem, id: Int, year: Int): String? {
         val folder = mediaFolder(area,video) ?: return null
-        val (title, date, number) = canonical.matchEntire(folder)?.destructured ?: return null
+        val (title, date, number) = rules.canonical.matchEntire(folder)?.destructured ?: return null
         if (date != year.toString() || number != id.toString() ||
-            !MediaDirectoryRules.movieVideoMatchesFolder(video.name,folder) ||
-            !title.any { it in '一'..'鿿' } || title.any { it in 'ぁ'..'ヿ' || it in '가'..'힣' } ||
-            title.contains(Regex("""[\[\]【】]|\(\d{4}\)""")) ||
+            !movieVideoMatchesFolder(video.name,folder) ||
+            !rules.originalTitleRequired.containsMatchIn(title) || rules.originalTitleExcluded.containsMatchIn(title) ||
             com.rexmee.app.core.MediaScrapeNaming.safeTitle(title) != title) return null
         return title
     }
 
     fun workTitle(area: ScannedArea, video: ScannedCloudItem,
-                  videoName: (String) -> Boolean = MediaDirectoryRules::video): String? {
+                  videoName: (String) -> Boolean = this::video): String? {
         val parent = area.entries.singleOrNull { it.folder && it.fid == video.parentFid } ?: return null
         if (area.entries.count { it.parentFid == video.parentFid && !it.folder &&
                 videoName(it.name) } != 1) return null
@@ -82,10 +103,10 @@ internal object MovieOwnership {
                  dedicated: Boolean, sharedStem: Boolean): ScannedCloudItem? {
         val name = video.name.substringBeforeLast('.') + ".nfo"
         val candidate = rows.singleOrNull { !it.folder && it.area == video.area &&
-            it.parentFid == video.parentFid && (it.name.equals("movie.nfo",true) ||
+            it.parentFid == video.parentFid && (it.name.equals(rules.nfoName,true) ||
                 it.name.equals(name,true)) } ?: return null
         return candidate.takeIf {
-            if (it.name.equals("movie.nfo",true)) dedicated else !sharedStem
+            if (it.name.equals(rules.nfoName,true)) dedicated else !sharedStem
         }
     }
 
@@ -93,7 +114,7 @@ internal object MovieOwnership {
         val stem = video.name.substringBeforeLast('.')
         if (row.folder || row.area != video.area || row.parentFid != video.parentFid ||
             !row.name.startsWith("$stem.",true)) return null
-        return row.name.drop(stem.length).takeIf { subtitle.matches(it) }
+        return row.name.drop(stem.length).takeIf { rules.subtitle.matches(it) }
     }
 
     data class Bundle(val names: Map<String,String>, val missing: Set<String>,
@@ -103,28 +124,28 @@ internal object MovieOwnership {
                  canonicalName: String, workId: Int, folderName: String,
                  root: Boolean, excludedIds: Set<String> = emptySet(),
                  selectedDedicated: Boolean? = null): Bundle {
-        require(video in siblings && !video.folder && MediaDirectoryRules.video(video.name))
+        require(video in siblings && !video.folder && this.video(video.name))
         require(siblings.all { it.parentFid == video.parentFid && it.area == video.area })
         require(siblings.distinctBy { it.fid }.size == siblings.size && workId > 0)
         val stem = video.name.substringBeforeLast('.')
         val normalized = canonicalName.substringBeforeLast('.')
-        val videos = siblings.filter { !it.folder && MediaDirectoryRules.video(it.name) }
+        val videos = siblings.filter { !it.folder && this.video(it.name) }
         val unique = videos.size == 1 && !root
         require(ids(video.name).all { it == workId }) { "正片身份冲突" }
         val folderIds = if (root) emptySet() else ids(folderName)
         val linked = unique && folderIds == setOf(workId)
         val names = mutableMapOf(video.fid to canonicalName)
-        val slots = mutableSetOf("poster","fanart","movie.nfo")
+        val slots = (rules.artworkKeys + rules.nfoName).toMutableSet()
         require(!unique || folderIds.all { it == workId }) { "作品夹身份冲突" }
-        val dedicated = selectedDedicated ?: (dedicated(video,folderName,unique) || (video.area != "Media" && linked))
+        val dedicated = selectedDedicated ?: (dedicated(video,folderName,unique) || (video.area in rules.allowParentIdAreas && linked))
         val shared = videos.count { it.name.substringBeforeLast('.').equals(stem,true) } > 1
         if (selectedDedicated == true) require(siblings.count {
-            !it.folder && (it.name.equals("movie.nfo",true) || it.name.equals(stem + ".nfo",true))
+            !it.folder && (it.name.equals(rules.nfoName,true) || it.name.equals(stem + ".nfo",true))
         } <= 1) { "作品 NFO 存在归属冲突" }
         val nfo = ownedNfo(video,siblings,dedicated,shared)
         if (nfo != null && nfo.fid !in excludedIds) {
-            names[nfo.fid] = "movie.nfo"
-            slots.remove("movie.nfo")
+            names[nfo.fid] = rules.nfoName
+            slots.remove(rules.nfoName)
         }
         for (row in siblings.filterNot { it.folder || it.fid in names || it.fid in excludedIds }) {
             val match = artwork.matchEntire(row.name)
@@ -137,7 +158,7 @@ internal object MovieOwnership {
             }
         }
         val retained = siblings.filterNot { it.fid in names }
-        val exclusive = unique && retained.isEmpty() && folderIds.isEmpty()
+        val exclusive = rules.exclusiveWithoutId && unique && retained.isEmpty() && folderIds.isEmpty()
         return Bundle(names, slots, retained, dedicated || exclusive)
     }
 }

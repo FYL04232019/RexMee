@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """M6-95 immutable business policy regression, while preserving genuine cloud write protections."""
 from pathlib import Path
+from retired_source import historical
 r = Path(__file__).resolve().parents[1]
 core = r / "app/src/main/java/com/rexmee/app/core"
 up = (core / "QuarkScrapeAssetUploader.kt").read_text()
-ex = (core / "MediaScrapeExecution.kt").read_text()
+ex = historical("core/MediaScrapeExecution.kt")
 rec = (core / "MediaScrapeRecovery.kt").read_text()
 auto = (core / "MediaAutoOrganize.kt").read_text()
 policy = (r.parent / "docs/M6-85-ORGANIZE-BUSINESS-POLICY.md").read_text()

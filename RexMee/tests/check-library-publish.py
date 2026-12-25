@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """M6-17 audited single-file Library -> Media Move with fail-closed recovery."""
 from pathlib import Path
+from retired_source import historical
 r=Path(__file__).resolve().parents[1]
-core=(r/'app/src/main/java/com/rexmee/app/core/QuarkLibraryPublisher.kt').read_text()
-provider=(r/'app/src/main/java/com/rexmee/app/core/plugins/MediaOrganizerProvider.kt').read_text()
-rules=(r/'app/src/main/java/com/rexmee/app/core/extensions/MediaOrganizerRules.kt').read_text()
+core=historical("core/QuarkLibraryPublisher.kt")
+provider=historical("core/plugins/MediaOrganizerProvider.kt")
+rules=historical("core/extensions/MediaOrganizerRules.kt")
 transport=(r/'app/src/main/java/com/rexmee/app/core/QuarkFileMove.kt').read_text()
-panel=(r/'app/src/main/java/com/rexmee/app/ui/LibraryPublishPanel.kt').read_text()
+panel=historical("ui/LibraryPublishPanel.kt")
 scanner=(r/'app/src/main/java/com/rexmee/app/ui/LibraryMediaScanPanel.kt').read_text()
 main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 probe=(r/'app/src/main/java/com/rexmee/app/core/QuarkMoveProbe.kt').read_text()

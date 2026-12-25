@@ -22,11 +22,11 @@ class FolderPublicationRulesTest {
         val pkg = ExtensionPackageInspector.inspect(bytes.inputStream())
         assertTrue(pkg.publisherSignatureVerified)
         assertEquals(MediaOrganizerRules.OFFICIAL_PUBLISHER,pkg.publisherFingerprint)
-        assertEquals("1.9.0",pkg.manifest.version)
+        assertEquals("1.10.0",pkg.manifest.version)
         fun rule(operation: String) = ExtensionPackageInspector.capabilityRuleJson(bytes,pkg,
             MediaOrganizerRules.CAPABILITY,MediaOrganizerRules.ENTRY,operation)
         return FolderPublicationRules.parse(rule(FolderPublicationRules.OPERATION),pkg.packageSha256) to
-            TransferMovieRecognitionRules.parse(rule(TransferMovieRecognitionRules.OPERATION),pkg.packageSha256)
+            TransferMovieRecognitionRules.parse(rule(TransferMovieRecognitionRules.OPERATION),pkg.packageSha256,officialBusiness(pkg.packageSha256).ownership)
     }
 
     private fun area(rows: List<ScannedCloudItem>, paths: Set<String>) =

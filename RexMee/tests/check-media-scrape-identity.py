@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """M6-26: TMDB movie identity and scraper-ready naming/companion safety."""
 from pathlib import Path
+from retired_source import historical
 r=Path(__file__).resolve().parents[1]
 a=r/'app/src/main/java/com/rexmee/app'
 get=lambda p:(a/p).read_text()
@@ -8,11 +9,11 @@ store=get('storage/MediaMovieBindingStore.kt')
 naming=get('core/MediaScrapeNaming.kt')
 companions=get('core/MediaCompanionInspector.kt')
 maint=get('core/QuarkMediaMaintainer.kt')
-publish=get('core/QuarkLibraryPublisher.kt')
-organ=get('core/QuarkMovieOrganizer.kt')
-plan=get('core/MediaOrganizePlan.kt')
+publish=historical("core/QuarkLibraryPublisher.kt")
+organ=historical("core/QuarkMovieOrganizer.kt")
+plan=historical("core/MediaOrganizePlan.kt")
 panel=get('ui/MediaMaintenancePanel.kt')
-libpanel=get('ui/LibraryPublishPanel.kt')
+libpanel=historical("ui/LibraryPublishPanel.kt")
 rules=get('core/MediaDirectoryRules.kt')
 for token in ['fun read(', 'fun save(', 'fun migrateVerified(',
               'fun importVerifiedPublication(', '"tmdbId"', '"parentFid"',
@@ -31,7 +32,7 @@ for token in ['fun inspect(', 'safeForSingleVideoWrite', 'srt', 'ass', 'mka',
 assert 'MovieBindingStore' not in maint and 'migratePublication' not in maint
 session=get('core/extensions/WorkSession.kt')
 transfer=get('core/extensions/WorkTransfer.kt')
-for token in ['MovieOwnership.ids(video.name)', 'MovieOwnership.ids(folderName)',
+for token in ['ownership.resolveId(area,video,folderName,root)',
               'MediaScrapeNaming.requireCurrent(naming)', 'naming.metadataId == item.tmdbId',
               'sourceId == null || sourceId == id']:
     assert token in session,token

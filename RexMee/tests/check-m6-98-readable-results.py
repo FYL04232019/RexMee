@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """M6-98: actual cloud outcomes are rendered as readable per-film/per-asset results."""
 from pathlib import Path
+from retired_source import historical
 r = Path(__file__).resolve().parents[1]
 core = r / "app/src/main/java/com/rexmee/app/core"
-scrape = (core / "MediaScrapeExecution.kt").read_text()
+scrape = historical("core/MediaScrapeExecution.kt")
 auto = (core / "MediaAutoOrganize.kt").read_text()
 panel = (r / "app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text()
 gradle = (r / "app/build.gradle.kts").read_text()

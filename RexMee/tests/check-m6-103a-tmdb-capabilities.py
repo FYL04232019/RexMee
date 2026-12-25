@@ -13,13 +13,13 @@ expected = {
     "ui/MovieCandidatePosterRows.kt": ["MetadataCapabilityHost.movieTitles("],
     "ui/OrganizeWorkbenchPanel.kt": ["MetadataCapabilityHost.movieDetail(",
                                      "MetadataCapabilityHost.movieImages("],
-    "core/MediaScrapeExecution.kt": ["MetadataCapabilityHost.movieDetail(",
-                                     "MetadataCapabilityHost.downloadImage("],
+    "core/MediaScrapeExecution.kt": ["MetadataCapabilityHost.downloadImage("],
     "core/plugins/MediaOrganizerProvider.kt": ["MetadataCapabilityHost.searchMovie(",
                                     "MetadataCapabilityHost.movieDetail(",
                                     "MetadataCapabilityHost.movieTitles(",
                                     "MetadataCapabilityHost.movieImages("],
 }
+assert "MetadataCapabilityHost.movieDetail(" not in (src/"core/MediaScrapeExecution.kt").read_text()
 for path, calls in expected.items():
     text = (src / path).read_text()
     for call in calls:

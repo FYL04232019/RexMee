@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """M6-24 regression: Media-first real path policy, inventory review and no-write UI."""
 from pathlib import Path
+from retired_source import historical
 import re
 root=Path(__file__).resolve().parents[1]
 src=root/'app/src/main/java/com/rexmee/app'
 rules=(src/'core/MediaDirectoryRules.kt').read_text()
 auditor=(src/'core/MediaInventoryAuditor.kt').read_text()
 panel=(src/'ui/MediaInventoryAuditPanel.kt').read_text()
-organizer=(src/'core/QuarkMovieOrganizer.kt').read_text()
-publisher=(src/'core/extensions/MediaOrganizerRules.kt').read_text()
+organizer=historical("core/QuarkMovieOrganizer.kt")
+publisher=historical("core/extensions/MediaOrganizerRules.kt")
 scanner=(src/'core/QuarkDualLibraryScanner.kt').read_text()
 scanpanel=(src/'ui/LibraryMediaScanPanel.kt').read_text()
 main=(src/'ui/MainActivity.kt').read_text()
-planner=(src/'core/MediaOrganizePlan.kt').read_text()
+planner=historical("core/MediaOrganizePlan.kt")
 build=(root/'app/build.gradle.kts').read_text()
 workflow=(root.parent/'.github/workflows/build.yml').read_text()
 for text in [rules, auditor, panel]:

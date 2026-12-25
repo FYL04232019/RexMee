@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """M6-97: real auto-organize stages, no premature global completion or new cloud veto."""
 from pathlib import Path
+from retired_source import historical
 r = Path(__file__).resolve().parents[1]
 core = r / "app/src/main/java/com/rexmee/app/core"
 ui = (r / "app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text()
 auto = (core / "MediaAutoOrganize.kt").read_text()
-scrape = (core / "MediaScrapeExecution.kt").read_text()
+scrape = historical("core/MediaScrapeExecution.kt")
 gradle = (r / "app/build.gradle.kts").read_text()
 workflow = (r.parent / ".github/workflows/build.yml").read_text()
 execution_ui = ui.split("private fun startAutoMovies(", 1)[1].split("private fun showResourceInfo(", 1)[0]

@@ -12,7 +12,7 @@ class TransferMovieRecognitionRulesTest {
         val pkg = ExtensionPackageInspector.inspect(bytes.inputStream())
         assertTrue(pkg.publisherSignatureVerified)
         assertEquals(MediaOrganizerRules.OFFICIAL_PUBLISHER,pkg.publisherFingerprint)
-        assertEquals("1.9.0",pkg.manifest.version)
+        assertEquals("1.10.0",pkg.manifest.version)
         return ExtensionPackageInspector.capabilityRuleJson(bytes,pkg,MediaOrganizerRules.CAPABILITY,
             MediaOrganizerRules.ENTRY,TransferMovieRecognitionRules.OPERATION) to pkg.packageSha256
     }
@@ -30,7 +30,7 @@ class TransferMovieRecognitionRulesTest {
 
     @Test fun singleFileTransfersUseSignedTermsAndRetainAmbiguity() {
         val (json,hash) = signedRecipe()
-        val rules = TransferMovieRecognitionRules.parse(json,hash)
+        val rules = TransferMovieRecognitionRules.parse(json,hash,officialBusiness(hash).ownership)
         for ((area,action) in listOf("Library" to WorkTransfer.Action.PUBLISH,"Media" to WorkTransfer.Action.RETURN)) {
             val file = source(area,"Arrival.2016.mkv")
             val ignored = file.copy(fid="ignored",path="/$area/Other.mkv",name="Other.mkv")
@@ -54,7 +54,7 @@ class TransferMovieRecognitionRulesTest {
 
     @Test fun dedicatedDirectoryFallbackDoesNotExpandSelectedScope() {
         val (json,hash) = signedRecipe()
-        val rules = TransferMovieRecognitionRules.parse(json,hash)
+        val rules = TransferMovieRecognitionRules.parse(json,hash,officialBusiness(hash).ownership)
         val parent = ScannedCloudItem("Library","folder","root","/Library/Arrival","Arrival",true,null)
         val file = source("Library","[Arrival][encode].mkv",parent)
         val analyzedNames = mutableListOf<String>()
@@ -75,7 +75,7 @@ class TransferMovieRecognitionRulesTest {
         val (json,hash) = signedRecipe()
         val altered = JSONObject(json).put("extensions",org.json.JSONArray(listOf("mkv")))
         altered.getJSONObject("manual").put("minLength",5)
-        val rules = TransferMovieRecognitionRules.parse(altered.toString(),hash)
+        val rules = TransferMovieRecognitionRules.parse(altered.toString(),hash,officialBusiness(hash).ownership)
         val unsupported = source("Media","Arrival.mp4")
         val skipped = rules.preview(scope(unsupported),unsupported,WorkTransfer.Action.RETURN,
             {},{},{error("Not eligible")},{error("Not eligible")},{false},{})
@@ -113,7 +113,7 @@ class TransferMovieRecognitionRulesTest {
                 approvePublisher=false)
             assertEquals(old.manifest.id,installed.manifest.id)
             assertEquals(old.publisherFingerprint,installed.publisherFingerprint)
-            assertEquals("1.9.0",installed.manifest.version)
+            assertEquals("1.10.0",installed.manifest.version)
             assertTrue(installed.enabled)
             assertEquals(installed.packageHash,store.transferRecognitionRules(installed.packageHash).packageHash)
             assertThrows(IllegalArgumentException::class.java) {
@@ -124,7 +124,7 @@ class TransferMovieRecognitionRulesTest {
 
     @Test fun incompleteWrongAreaOrRemovedFileIsRejectedBeforeLookup() {
         val (json,hash) = signedRecipe()
-        val rules = TransferMovieRecognitionRules.parse(json,hash)
+        val rules = TransferMovieRecognitionRules.parse(json,hash,officialBusiness(hash).ownership)
         val file = source("Library","Arrival.mkv")
         for (area in listOf(scope(file).copy(complete=false),scope(file).copy(name="Media"),
             scope(file).copy(entries=emptyList()),scope(file).copy(listedPaths=emptySet()))) {

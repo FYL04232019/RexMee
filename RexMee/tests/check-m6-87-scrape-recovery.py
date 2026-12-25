@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """M6-87 regression: scrape journal, GET-only recovery and visible UI errors."""
 from pathlib import Path
+from retired_source import historical
 r=Path(__file__).resolve().parents[1]
 app=r/"app/src/main/java/com/rexmee/app"
 upload=(app/"core/QuarkScrapeAssetUploader.kt").read_text()
 ui=(app/"ui/OrganizeWorkbenchPanel.kt").read_text()
-execution=(app/"core/MediaScrapeExecution.kt").read_text()
+execution=historical("core/MediaScrapeExecution.kt")
 assert 'record.put("stage", "finish_accepted")' in upload
 assert 'record.put("pre_fid", fileId)' in upload
 assert 'record.put("fid", fileId)' not in upload

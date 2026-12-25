@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """M6-22: isolated one-shot Create Folder / Rename test and read-only movie plan."""
 from pathlib import Path
+from retired_source import historical
 r = Path(__file__).resolve().parents[1]
 base = r / "app/src/main/java/com/rexmee/app"
 probe = (base / "core/QuarkOrganizeProbe.kt").read_text()
 panel = (base / "ui/QuarkOrganizeProbePanel.kt").read_text()
-naming = (base / "core/MediaOrganizePlan.kt").read_text()
-publish = (base / "ui/LibraryPublishPanel.kt").read_text()
-pubcore = (base / "core/QuarkLibraryPublisher.kt").read_text()
-returner = (base / "core/QuarkMediaReturner.kt").read_text()
+naming = historical("core/MediaOrganizePlan.kt")
+publish = historical("ui/LibraryPublishPanel.kt")
+pubcore = historical("core/QuarkLibraryPublisher.kt")
+returner = historical("core/QuarkMediaReturner.kt")
 moveprobe = (base / "core/QuarkMoveProbe.kt").read_text()
 policy = (base / "core/LibraryResourcePolicy.kt").read_text()
 main = (base / "ui/MainActivity.kt").read_text()

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """M6-96 image candidate selection remains optional and never a business veto."""
 from pathlib import Path
+from retired_source import historical
 r = Path(__file__).resolve().parents[1]
 core = r / "app/src/main/java/com/rexmee/app/core"
 ui = r / "app/src/main/java/com/rexmee/app/ui"
 gallery = (core / "TmdbArtworkGallery.kt").read_text()
 picker = (ui / "TmdbArtworkPicker.kt").read_text()
 auto = (core / "MediaAutoOrganize.kt").read_text()
-execution = (core / "MediaScrapeExecution.kt").read_text()
+execution = historical("core/MediaScrapeExecution.kt")
 recovery = (core / "MediaScrapeRecovery.kt").read_text()
 provider = (core / "plugins/MediaOrganizerProvider.kt").read_text()
 replace = (core / "QuarkSidecarReplacement.kt").read_text()

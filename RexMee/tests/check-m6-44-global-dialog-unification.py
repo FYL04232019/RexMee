@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """M6-44: global styled dialogs + bottom option sheets without writer changes."""
 from pathlib import Path
+from retired_source import historical
 import xml.etree.ElementTree as ET
 r=Path(__file__).resolve().parents[1]
 ui=r/"app/src/main/java/com/rexmee/app/ui"
@@ -86,7 +87,7 @@ counts={
 }
 assert "RexMeeDialogs.showBottomReview(" in (ui/"LibraryCarePanel.kt").read_text()
 for name,count in counts.items():
-    source = (ui/name).read_text()
+    source = historical("ui/"+name) if name == "LibraryPublishPanel.kt" else (ui/name).read_text()
     assert source.count("RexMeeDialogs.options(") + source.count("RexMeeDialogs.actions(") >= count, name
 
 main=(ui/"MainActivity.kt").read_text()

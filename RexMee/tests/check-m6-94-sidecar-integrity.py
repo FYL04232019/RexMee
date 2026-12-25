@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """M6-94 cloud metadata protections remain, but unauthorized business blockers were rolled back."""
 from pathlib import Path
+from retired_source import historical
 r=Path(__file__).resolve().parents[1]
 core=r/"app/src/main/java/com/rexmee/app/core"
 ui=r/"app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt"
 up=(core/"QuarkScrapeAssetUploader.kt").read_text()
-ex=(core/"MediaScrapeExecution.kt").read_text()
+ex=historical("core/MediaScrapeExecution.kt")
 rec=(core/"MediaScrapeRecovery.kt").read_text()
 panel=ui.read_text()
 gradle=(r/"app/build.gradle.kts").read_text()

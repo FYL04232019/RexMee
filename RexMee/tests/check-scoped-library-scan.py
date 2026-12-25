@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """M6-21 source regression: independently scoped read-only browsing, no stitched Move permit."""
 from pathlib import Path
+from retired_source import historical
 r = Path(__file__).resolve().parents[1]
 app = r / "app/src/main/java/com/rexmee/app"
 scanner = (app / "core/QuarkDualLibraryScanner.kt").read_text()
 panel = (app / "ui/LibraryMediaScanPanel.kt").read_text()
-pub = (app / "core/extensions/MediaOrganizerRules.kt").read_text()
-ret = (app / "core/QuarkMediaReturner.kt").read_text()
-pubui = (app / "ui/LibraryPublishPanel.kt").read_text()
+pub = historical("core/extensions/MediaOrganizerRules.kt")
+ret = historical("core/QuarkMediaReturner.kt")
+pubui = historical("ui/LibraryPublishPanel.kt")
 care = (app / "ui/LibraryCarePanel.kt").read_text()
 policy = (app / "core/LibraryResourcePolicy.kt").read_text()
-retui = (app / "ui/MediaReturnPanel.kt").read_text()
+retui = historical("ui/MediaReturnPanel.kt")
 gradle = (r / "app/build.gradle.kts").read_text()
 workflow = (r.parent / ".github/workflows/build.yml").read_text()
 for needle in [

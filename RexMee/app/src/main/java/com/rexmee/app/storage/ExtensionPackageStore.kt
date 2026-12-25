@@ -543,7 +543,7 @@ class ExtensionPackageStore(
             com.rexmee.app.core.extensions.ScrapePlanRules.ENTRY, separate = true)
         require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
             pkg.packageSha256 == hash) { "Media Organizer 插件身份或内容发生变化" }
-        return com.rexmee.app.core.extensions.ScrapePlanRules.parse(json, hash)
+        return com.rexmee.app.core.extensions.ScrapePlanRules.parse(json, hash, workBusinessRules(hash))
     }
 
     @Synchronized internal fun categoryRules(hash: String): com.rexmee.app.core.extensions.CategoryCreateRules {
@@ -561,7 +561,7 @@ class ExtensionPackageStore(
             operation = com.rexmee.app.core.extensions.OrganizePreviewRules.OPERATION)
         require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
             pkg.packageSha256 == hash) { "Media Organizer 插件身份或内容发生变化" }
-        return com.rexmee.app.core.extensions.OrganizePreviewRules.parse(json, hash)
+        return com.rexmee.app.core.extensions.OrganizePreviewRules.parse(json, hash, workBusinessRules(hash).ownership)
     }
 
     @Synchronized internal fun transferRecognitionRules(hash: String): com.rexmee.app.core.extensions.TransferMovieRecognitionRules {
@@ -570,7 +570,7 @@ class ExtensionPackageStore(
             operation = com.rexmee.app.core.extensions.TransferMovieRecognitionRules.OPERATION)
         require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
             pkg.packageSha256 == hash) { "Media Organizer 插件身份或内容发生变化" }
-        return com.rexmee.app.core.extensions.TransferMovieRecognitionRules.parse(json, hash)
+        return com.rexmee.app.core.extensions.TransferMovieRecognitionRules.parse(json, hash, workBusinessRules(hash).ownership)
     }
 
     @Synchronized internal fun workPlanRules(hash: String): com.rexmee.app.core.extensions.WorkPlanPolicy {
@@ -580,6 +580,15 @@ class ExtensionPackageStore(
         require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
             pkg.packageSha256 == hash) { "Media Organizer 插件身份或内容发生变化" }
         return com.rexmee.app.core.extensions.WorkPlanPolicy.parse(json, hash)
+    }
+
+    @Synchronized internal fun workBusinessRules(hash: String): com.rexmee.app.core.extensions.WorkBusinessPolicy {
+        val (pkg, json) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
+            MediaOrganizerRules.CAPABILITY, MediaOrganizerRules.ENTRY, separate = true,
+            operation = com.rexmee.app.core.extensions.WorkBusinessPolicy.OPERATION)
+        require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
+            pkg.packageSha256 == hash) { "Media Organizer 插件身份或内容发生变化" }
+        return com.rexmee.app.core.extensions.WorkBusinessPolicy.parse(json, hash, workPlanRules(hash))
     }
 
     @Synchronized internal fun folderPublicationRules(hash: String): com.rexmee.app.core.extensions.FolderPublicationRules {

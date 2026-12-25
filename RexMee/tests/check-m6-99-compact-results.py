@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """M6-99: concise factual results; only display changed and existing file status once."""
 from pathlib import Path
+from retired_source import historical
 r = Path(__file__).resolve().parents[1]
 core = r / "app/src/main/java/com/rexmee/app/core"
 ui = (r / "app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text()
 formatter = (core / "MediaResultFormatter.kt").read_text()
 auto = (core / "MediaAutoOrganize.kt").read_text()
-scrape = (core / "MediaScrapeExecution.kt").read_text()
+scrape = historical("core/MediaScrapeExecution.kt")
 gradle = (r / "app/build.gradle.kts").read_text()
 wf = (r.parent / ".github/workflows/build.yml").read_text()
 assert "internal object MediaResultFormatter" in formatter

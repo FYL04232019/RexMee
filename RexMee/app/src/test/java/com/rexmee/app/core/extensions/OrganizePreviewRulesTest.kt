@@ -12,7 +12,7 @@ class OrganizePreviewRulesTest {
         val inspected = ExtensionPackageInspector.inspect(bytes.inputStream())
         assertTrue(inspected.publisherSignatureVerified)
         assertEquals(MediaOrganizerRules.OFFICIAL_PUBLISHER,inspected.publisherFingerprint)
-        assertEquals("1.9.0",inspected.manifest.version)
+        assertEquals("1.10.0",inspected.manifest.version)
         return ExtensionPackageInspector.capabilityRuleJson(bytes,inspected,
             MediaOrganizerRules.CAPABILITY,MediaOrganizerRules.ENTRY,OrganizePreviewRules.OPERATION) to
             inspected.packageSha256
@@ -40,7 +40,7 @@ class OrganizePreviewRulesTest {
 
     @Test fun signedPreviewRetainsScopeAndAmbiguity() {
         val (json,hash) = signedRecipe()
-        val rules = OrganizePreviewRules.parse(json,hash)
+        val rules = OrganizePreviewRules.parse(json,hash,officialBusiness(hash).ownership)
         val queries = mutableListOf<MovieIdentity>()
         val identified = mutableListOf<Int>()
         val result = rules.preview(area,listOf(folder,tagged,nonVideo),{},
@@ -66,7 +66,7 @@ class OrganizePreviewRulesTest {
 
     @Test fun verifiedScopeCannotExpandOrUseIncompleteDescendants() {
         val (json,hash) = signedRecipe()
-        val rules = OrganizePreviewRules.parse(json,hash)
+        val rules = OrganizePreviewRules.parse(json,hash,officialBusiness(hash).ownership)
         for (snapshot in listOf(area.copy(complete=false),area.copy(listedPaths=setOf("/Media")),
             area.copy(entries=area.entries+tagged))) {
             assertThrows(IllegalArgumentException::class.java) {
@@ -80,7 +80,7 @@ class OrganizePreviewRulesTest {
         val (json,hash) = signedRecipe()
         // Deliberately altered recipe only for the interpreter unit test. Production loads signed bytes.
         val edited = JSONObject(json).put("extensions",org.json.JSONArray(listOf("mkv"))).toString()
-        val rules = OrganizePreviewRules.parse(edited,hash)
+        val rules = OrganizePreviewRules.parse(edited,hash,officialBusiness(hash).ownership)
         val result = rules.preview(area,listOf(untagged),{}, { error("Not selected") },
             {_,_->error("Not selected")},{error("Not selected")},{false},{})
         assertEquals(0,result.inspected)

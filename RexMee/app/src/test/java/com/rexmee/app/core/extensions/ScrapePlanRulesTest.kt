@@ -25,7 +25,7 @@ class ScrapePlanRulesTest {
         "https://image.tmdb.org/t/p/original/a-fanart.jpg")
     private val item = MediaAutoItem(movie,"Arrival",2016,329865,null,"Arrival",scrape=details)
     @Test fun signedRecipeActuallyChangesPlanWithoutChangingHost() {
-        val original = ScrapePlanRules.parse(recipe(),"hash")
+        val original = ScrapePlanRules.parse(recipe(),"hash",officialBusiness("hash"))
         val subject = original.identify(area(listOf(nfo)),movie)
         val plan = original.plan(subject,item,null,null)
         assertEquals(listOf(ScrapeAction.DOWNLOAD,ScrapeAction.DOWNLOAD,ScrapeAction.RETAIN),
@@ -33,7 +33,7 @@ class ScrapePlanRulesTest {
         assertEquals(nfo.name,plan.steps.last().name)
         val changed = JSONObject(recipe())
         changed.getJSONObject("actions").put("missingAvailable","UNAVAILABLE")
-        val newPlan = ScrapePlanRules.parse(changed.toString(),"new").plan(subject,item,null,null)
+        val newPlan = ScrapePlanRules.parse(changed.toString(),"new",officialBusiness("new")).plan(subject,item,null,null)
         assertEquals(listOf(ScrapeAction.UNAVAILABLE,ScrapeAction.UNAVAILABLE,ScrapeAction.RETAIN),
             newPlan.steps.map { it.action })
         assertThrows(IllegalArgumentException::class.java) {
@@ -41,8 +41,34 @@ class ScrapePlanRulesTest {
         }
     }
 
+    @Test fun sameSignedAssetTableControlsIntegratedPreviewAndStandaloneScrape() {
+        val original=ScrapePlanRules.parse(recipe(),"hash",officialBusiness("hash"))
+        for (action in listOf(WorkTransfer.Action.ORGANIZE,WorkTransfer.Action.PUBLISH,WorkTransfer.Action.RETURN)) {
+            val instruction=original.missingWorkStep("poster",item,action)
+            assertEquals(ScrapeAction.DOWNLOAD,instruction.action)
+            assertEquals("poster.jpg",instruction.name)
+            assertEquals(details.posterUrl,instruction.url)
+        }
+        val changed=JSONObject(recipe()).apply { getJSONObject("actions").put("missingAvailable","UNAVAILABLE") }
+        val edit=ScrapePlanRules.parse(changed.toString(),"new",officialBusiness("new"))
+        assertEquals(ScrapeAction.UNAVAILABLE,edit.missingWorkStep("poster",item,WorkTransfer.Action.ORGANIZE).action)
+        assertThrows(IllegalStateException::class.java) {
+            edit.missingWorkStep("poster",item,WorkTransfer.Action.PUBLISH)
+        }
+        val unavailable=edit.plan(edit.identify(area(listOf(nfo)),movie),item,null,null)
+        assertEquals(ScrapeAction.UNAVAILABLE,unavailable.steps.first().action)
+        val chosen=TmdbArtworkChoice("/approved.jpg","en",500,750,1,8.0)
+        val selected=item.copy(gallery=TmdbArtworkGallery(listOf(chosen),emptyList()),selectedPosterUrl=chosen.originalUrl)
+        val names=mapOf("posterFid" to "poster.png")
+        assertEquals(chosen.originalUrl,original.approvedReplacements(WorkTransfer.Action.ORGANIZE,selected,names).single().url)
+        assertThrows(IllegalStateException::class.java) {
+            original.approvedReplacements(WorkTransfer.Action.PUBLISH,selected,names)
+        }
+        assertTrue(original.approvedReplacements(WorkTransfer.Action.RETURN,selected,names).isEmpty())
+    }
+
     @Test fun sharedDirectoryAndChangedIdentityRejectedBeforePlan() {
-        val rules = ScrapePlanRules.parse(recipe(),"hash")
+        val rules = ScrapePlanRules.parse(recipe(),"hash",officialBusiness("hash"))
         assertThrows(IllegalArgumentException::class.java) {
             rules.identify(area(listOf(movie.copy(fid="other",name="other.mkv",path=folder.path+"/other.mkv"))),movie)
         }
@@ -52,7 +78,7 @@ class ScrapePlanRulesTest {
     }
 
     @Test fun cancelAfterFirstVerifiedWriteReportsPartialWithoutReplanning() {
-        val rules = ScrapePlanRules.parse(recipe(),"hash")
+        val rules = ScrapePlanRules.parse(recipe(),"hash",officialBusiness("hash"))
         var inventory = emptyList<ScannedCloudItem>()
         val approved = ApprovedScrape(rules.plan(rules.identify(area(inventory),movie),item,null,null),emptyList())
         var stopped = false
@@ -71,7 +97,7 @@ class ScrapePlanRulesTest {
     }
 
     @Test fun unexpectedDeltaStopsBeforeOtherWrites() {
-        val rules = ScrapePlanRules.parse(recipe(),"hash")
+        val rules = ScrapePlanRules.parse(recipe(),"hash",officialBusiness("hash"))
         var inventory = emptyList<ScannedCloudItem>()
         val approved = ApprovedScrape(rules.plan(rules.identify(area(inventory),movie),item,null,null),emptyList())
         var calls = 0
