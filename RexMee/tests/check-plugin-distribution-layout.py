@@ -54,10 +54,14 @@ assert {line.split("  ", 1)[1] for line in lines} == {
     "RexMee/tests/fixtures/plugins/WasmDemo/1.0.0/WasmDemo.rxp",
     "RexMee/tests/fixtures/plugins/WasmDemo/1.1.0/WasmDemo.rxp",
     "RexMee/tests/fixtures/plugins/Quark/1.8.0/Quark.rxp",
+    "RexMee/tests/fixtures/plugins/Quark/1.9.0/Quark.rxp",
 }
 with ZipFile(tests / "Quark/1.8.0/Quark.rxp") as z:
     manifest = json.loads(z.read("manifest.json"))
     assert manifest["id"] == "quark" and manifest["version"] == "1.8.0"
+with ZipFile(tests / "Quark/1.9.0/Quark.rxp") as z:
+    manifest = json.loads(z.read("manifest.json"))
+    assert manifest["id"] == "quark" and manifest["version"] == "1.9.0"
 for line in lines:
     digest, file = line.split("  ", 1)
     path = root / file

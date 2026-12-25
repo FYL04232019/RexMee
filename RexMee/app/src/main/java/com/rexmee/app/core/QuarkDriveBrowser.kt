@@ -71,7 +71,7 @@ object QuarkDriveBrowser {
     /** Network execution only; request URL and reply mapping come from the plugin.
      * The immutable host boundary prevents credential exfiltration or writes.
      */
-    private fun read(
+    internal fun read(
         spec: DrivePluginSpec, url: URL, domainCookie: String?, desktopUserAgent: String?,
         limit: Int = MAX_RESPONSE_BYTES,
         current: () -> DrivePluginSpec? = ::currentSpec,
@@ -88,7 +88,8 @@ object QuarkDriveBrowser {
         return try {
             require(url.protocol == "https" && url.host == HOST && url.port == -1 &&
                 url.userInfo == null && url.ref == null &&
-                url.path == java.net.URI(protocol.endpoint).path &&
+                url.path in listOfNotNull(protocol.endpoint, spec.cloudSearch?.endpoint,
+                    spec.cloudSearch?.infoEndpoint).map { java.net.URI(it).path } &&
                 limit in 1..MAX_RESPONSE_BYTES)
             connection = open(url).apply {
                 instanceFollowRedirects = false
@@ -162,11 +163,13 @@ object QuarkDriveBrowser {
     }
 
     internal fun folderPath(spec: DrivePluginSpec, folderId: String, cookie: String?,
-                            ua: String?): List<QuarkDriveEntry>? {
+                            ua: String?, current: () -> DrivePluginSpec? = ::currentSpec,
+                            open: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection }): List<QuarkDriveEntry>? {
         val protocol = spec.folderListing ?: return null
-        if (!validFolderId(folderId) || currentSpec() != spec) return null
-        val result = read(spec, protocol.requestUrl(folderId, 1, 1, fullPath = true), cookie, ua)
-        return if (result.status == QuarkWebReadStatus.VERIFIED_READ)
+        if (!validFolderId(folderId) || current() != spec) return null
+        val result = read(spec, protocol.requestUrl(folderId, 1, 1, fullPath = true), cookie, ua, current = current, open = open)
+        val path = if (result.status == QuarkWebReadStatus.VERIFIED_READ)
             protocol.parsePath(requireNotNull(result.body), folderId) else null
+        return path.takeIf { current() == spec }
     }
 }

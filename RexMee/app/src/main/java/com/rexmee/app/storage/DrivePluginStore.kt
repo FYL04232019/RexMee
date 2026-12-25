@@ -5,6 +5,7 @@ import com.rexmee.app.core.DriveLoginGuard
 import com.rexmee.app.core.DrivePluginCapability
 import com.rexmee.app.core.DrivePluginSpec
 import com.rexmee.app.core.DriveFolderProtocol
+import com.rexmee.app.core.DriveSearchProtocol
 import com.rexmee.app.core.DriveSessionStage
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -32,9 +33,10 @@ class DrivePluginStore(private val context: Context) {
         require(bytes.size <= 16384) { "网盘插件清单过大" }
         val j = JSONObject(bytes.toString(Charsets.UTF_8))
         val schema = j.getInt("schemaVersion")
-        require(schema in 1..9 && j.getString("kind") == "drive") { "网盘插件协议不兼容" }
+        require(schema in 1..10 && j.getString("kind") == "drive") { "网盘插件协议不兼容" }
         val keys = setOf("schemaVersion", "kind", "id", "name", "version", "baseUrl", "capabilities")
         val expectedKeys = when (schema) {
+            10 -> keys + setOf("folderPageSize", "searchPageSize", "folderListing", "cloudSearch")
             9 -> keys + setOf("folderPageSize", "searchPageSize", "folderListing")
             3, 4, 5, 6, 7, 8 -> keys + setOf("folderPageSize", "searchPageSize")
             2 -> keys + "folderPageSize"
@@ -46,7 +48,7 @@ class DrivePluginStore(private val context: Context) {
         val array = j.getJSONArray("capabilities")
         val names = (0 until array.length()).map { array.getString(it) }
         val expectedCapabilities = when (schema) {
-            8, 9 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH", "FOLDER_MOVE", "FOLDER_RENAME", "FOLDER_CREATE", "SIDECAR_WRITE")
+            8, 9, 10 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH", "FOLDER_MOVE", "FOLDER_RENAME", "FOLDER_CREATE", "SIDECAR_WRITE")
             7 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH")
             6 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME")
             5 -> listOf("WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE")
@@ -65,7 +67,8 @@ class DrivePluginStore(private val context: Context) {
         return DrivePluginSpec(j.getString("id"), j.getString("name"),
             j.getString("version"), j.getString("baseUrl"),
             names.map(DrivePluginCapability::valueOf).toSet(), pageSize, searchPageSize,
-            if (schema == 9) DriveFolderProtocol.parse(j.getJSONObject("folderListing")) else null)
+            if (schema >= 9) DriveFolderProtocol.parse(j.getJSONObject("folderListing")) else null,
+            if (schema >= 10) DriveSearchProtocol.parse(j.getJSONObject("cloudSearch")) else null)
     }
 
     private fun extract(input: InputStream, catalogSha256: String? = null, installed: Boolean = false): Pair<DrivePluginSpec, ByteArray> {

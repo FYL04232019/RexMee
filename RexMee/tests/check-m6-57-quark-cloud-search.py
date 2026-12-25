@@ -12,15 +12,30 @@ main = (ui / "MainActivity.kt").read_text()
 build = (root / "app/build.gradle.kts").read_text()
 workflow = (root.parent / ".github/workflows/build.yml").read_text()
 
-assert 'file/search?' in cloud and 'q=" + URLEncoder.encode(q, "UTF-8")' in cloud
-assert '_page=$page&_size=$pageSize&_fetch_total=1' in cloud
-assert 'requestMethod = "GET"' in cloud and 'instanceFollowRedirects = false' in cloud
-assert 'url.host != HOST' in cloud and 'MAX_RESPONSE = 512 * 1024' in cloud
-assert 'cookie.any' in cloud and 'desktop' not in cloud.lower() or 'agent.contains("X11; Linux x86_64")' in cloud
-assert 'protocol.parsePage(result.json.toString(), page, pageSize)' in cloud
-assert 'QuarkDriveBrowser.folderPath(spec, folderId, cookie, agent)' in cloud
-assert 'file?pr=ucpro&fr=pc&fids=' in cloud
+from zipfile import ZipFile
+import json
+protocol = (core / "DriveSearchProtocol.kt").read_text()
+with ZipFile(root.parent / "plugins/drives/Quark.rxp") as z:
+    manifest = json.loads(z.read("manifest.json"))
+search = manifest["cloudSearch"]
+assert search["endpoint"] == "https://drive-pc.quark.cn/1/clouddrive/file/search"
+assert search["infoEndpoint"] == "https://drive-pc.quark.cn/1/clouddrive/file"
+assert search["query"] == {"pr":"ucpro","fr":"pc","q":"{query}","_page":"{page}","_size":"{size}",
+    "_fetch_total":"1","_sort":"file_name:asc","_is_hl":"1"}
+assert search["infoQuery"] == {"pr":"ucpro","fr":"pc","fids":"{folder}"}
+assert search["maxQuery"] == 120 and search["maxPage"] == 1000 and search["maxPathDepth"] == 32
+assert 'search.searchUrl(query, page, pageSize)' in cloud and 'search.infoUrl(id)' in cloud
+assert 'URLEncoder.encode(substitutions[value] ?: value, "UTF-8")' in protocol
+assert 'requestMethod = "GET"' in browser and 'instanceFollowRedirects = false' in browser
+assert 'url.host == HOST' in browser and 'MAX_RESPONSE_BYTES = 512 * 1024' in browser
+assert 'domainCookie.any' in browser and 'desktopUserAgent.contains("X11; Linux x86_64")' in browser
+assert 'metadata.parsePage(requireNotNull(reply.body), page, pageSize)' in cloud
+assert 'QuarkDriveBrowser.folderPath(spec, folderId, cookie, agent, current, open)' in cloud
+assert 'search.parseInfo(requireNotNull(reply.body), id, metadata)' in cloud
 assert 'if (id != "0") return null' in cloud
+assert 'spec.cloudSearch ?: return' in cloud and 'current() != spec' in cloud
+assert '"/1/clouddrive/file/search"' not in cloud and 'fids=' not in cloud
+assert 'DriveSearchProtocol.parse(j.getJSONObject("cloudSearch"))' in (root / "app/src/main/java/com/rexmee/app/storage/DrivePluginStore.kt").read_text()
 assert 'val parentFid: String? = null' in browser
 assert 'val filePath: String? = null' in browser
 assert 'item.optString(field("parent")).takeIf(QuarkDriveBrowser::validFolderId)' in (core / "DriveFolderProtocol.kt").read_text()
@@ -31,7 +46,7 @@ assert 'searchHandler.postDelayed(next, 400L)' in screen
 assert 'cancelPendingSearch()' in screen
 assert 'if (activeQuery != null)' in screen
 cursor = (core / 'QuarkPagedListing.kt').read_text()
-assert 'QuarkCloudSearch' not in cursor and 'QuarkCloudSearch' not in screen
+assert 'QuarkCloudSearch' not in cursor and 'QuarkCloudSearch.search(' not in screen and 'QuarkCloudSearch.folderPath(' not in screen
 adapter = main.split('private fun <T> readQuarkPluginSearch(', 1)[1].split('private fun showDriveActions(', 1)[0]
 assert 'HostPermission.DRIVE_SEARCH_READ' in adapter and 'providerKey = "drives:quark"' in adapter
 assert adapter.index('beginTyped(') < adapter.index('read(pageSize)') < adapter.index('completeTyped(')
