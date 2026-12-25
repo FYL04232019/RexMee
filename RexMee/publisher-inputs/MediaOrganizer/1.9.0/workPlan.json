@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "protectedCategories": ["movie","movies","films","tv shows","tv show","shows","series"],
+  "actions": {
+    "ORGANIZE": {"source":"Media","movieTarget":"/Media/Movies","seriesTarget":null,"createTarget":true,"transfer":"different","members":true,"folder":"reviewed","stageMixedInside":true},
+    "SCRAPE": {"source":"Media","movieTarget":null,"seriesTarget":null,"createTarget":false,"transfer":"never","members":false,"folder":"existing","stageMixedInside":false},
+    "PUBLISH": {"source":"Library","movieTarget":"/Media/Movies","seriesTarget":"/Media/TV Shows","createTarget":false,"transfer":"always","members":true,"folder":"reviewed","stageMixedInside":false},
+    "RETURN": {"source":"Media","movieTarget":"/Library","seriesTarget":"/Library","createTarget":false,"transfer":"always","members":true,"folder":"reviewed","stageMixedInside":false}
+  },
+  "reuse": [
+    {"when":{"root":false,"dedicated":true,"emptyRetained":true},"result":"existing"},
+    {"when":{"root":false,"dedicated":true,"members":false},"result":"existing"},
+    {"when":{"members":true},"result":"new"}
+  ],
+  "staging": [
+    {"when":{"root":true},"result":"source"},
+    {"when":{"reuse":false,"sameName":true,"differentTarget":true,"insideAllowed":true},"result":"source"},
+    {"when":{},"result":"parent"}
+  ],
+  "phases":["folder","members","supply","transfer"],
+  "supplyLastExtension":"nfo",
+  "unknown":"retain",
+  "overwrite":false,
+  "delete":false
+}
