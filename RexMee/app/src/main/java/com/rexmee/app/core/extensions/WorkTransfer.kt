@@ -34,7 +34,7 @@ internal object WorkTransfer {
                     val retained: Set<Entry>, val finalPath: String)
     private const val NEW = "@new-work"
 
-    fun preview(state: Inventory, r: Review, guard: (String) -> Unit): Plan {
+    fun preview(state: Inventory, r: Review, policy: WorkPlanPolicy, guard: (String) -> Unit): Plan {
         require(state.complete && state.rows.map { it.id }.distinct().size == state.rows.size)
         require(state.rows.none { it.id.isBlank() || it.id == NEW })
         val video = state.one(r.video)
@@ -44,31 +44,30 @@ internal object WorkTransfer {
         val members = siblings.filter { it.id in r.names }
         require(members.size == r.names.size && members.none { it.directory })
         val left = (siblings - members.toSet()).toSet()
-        val scrape = r.action == Action.SCRAPE
-        val crossing = r.action == Action.PUBLISH || r.action == Action.RETURN
-        require(if (crossing) r.destination != null else r.action == Action.ORGANIZE || r.destination == null)
+        val route = policy.route(r.action)
+        require(route.transfer != "always" || r.destination != null)
+        require(route.transfer != "never" || r.destination == null)
         val root = source.id in state.protectedRoots || source.parent.isEmpty()
-        val reusable = !root && r.dedicated && left.isEmpty()
-        require(!scrape || (!root && r.dedicated)) { "无法确认资料归属" }
-        val work = if (reusable || scrape) source.id else NEW
-        // If a mixed source itself has the canonical name, it occupies the
-        // sibling staging name. Stage the selected work inside that source,
-        // then move the new folder out; never rename or move the mixed source.
-        val staging = if (root || ((r.action == Action.ORGANIZE || r.selectedFolder) && !reusable &&
-            r.destination != null && r.destination != source.parent &&
-            source.name.equals(r.folder,true))) source.id else source.parent
+        val reusable = policy.reuse(root,r.dedicated,left.isEmpty(),route.members)
+        // Safety is independent of the recipe: never move a protected or mixed
+        // directory as if all its contents had been reviewed.
+        require(!reusable || !root && r.dedicated && (!route.members || left.isEmpty()))
+        require(route.members || reusable) { "无法确认资料归属" }
+        val work = if (reusable) source.id else NEW
+        val staging = if (policy.stageInside(root,reusable,source.name.equals(r.folder,true),
+            r.destination != null && r.destination != source.parent,
+            route.stageMixedInside || r.selectedFolder)) source.id else source.parent
+        require(staging.isNotEmpty())
         val target = r.destination ?: staging
-        val folder = if (scrape) source.name else r.folder
+        val folder = if (route.folder == "existing") source.name else r.folder
         fun valid(n: String) = n.isNotBlank() && n != "." && n != ".." &&
             n.none { it == '/' || it == '\\' || it.isISOControl() }
         require(valid(folder) && r.names.values.all(::valid) && r.missing.all(::valid))
         val finalPath = state.path(target) + "/" + folder
         if (r.destination != null) {
             require(state.one(target).directory && target in state.protectedRoots)
-            val from = if (r.action == Action.PUBLISH) "Library" else "Media"
-            val to = if (r.action == Action.RETURN) "Library" else "Media"
-            require(state.path(video.id).startsWith("/$from/") &&
-                finalPath.startsWith("/$to/")) { "流转方向不符" }
+            require(state.path(video.id).startsWith("/${route.source}/") &&
+                state.path(target) == route.movieTarget) { "流转方向不符" }
         }
         guard(state.path(video.id))
         guard(finalPath)
@@ -79,30 +78,36 @@ internal object WorkTransfer {
             }
         }
         val steps = mutableListOf<Step>()
-        if (work == NEW) steps.add(Step(Kind.CREATE, NEW, staging, folder))
-        else if (source.name != folder) steps.add(Step(Kind.RENAME, work, staging, folder))
         val occupied = (if (work == NEW) members else siblings).associateBy {
             it.name.lowercase()
         }.toMutableMap()
         require(occupied.size == if (work == NEW) members.size else siblings.size)
-        for (file in members.sortedBy { it.id }) {
-            guard(state.path(file.id))
-            if (scrape) continue
-            val name = r.names.getValue(file.id)
-            guard("$finalPath/$name")
-            if (work == NEW) steps.add(Step(Kind.MOVE, file.id, work, file.name))
-            if (file.name != name) {
-                occupied.remove(file.name.lowercase())
-                require(occupied.put(name.lowercase(), file) == null) { "文件冲突：$name" }
-                steps.add(Step(Kind.RENAME, file.id, work, name))
+        for (phase in policy.phases) when (phase) {
+            "folder" -> {
+                if (work == NEW) steps.add(Step(Kind.CREATE, NEW, staging, folder))
+                else if (source.name != folder) steps.add(Step(Kind.RENAME, work, staging, folder))
             }
+            "members" -> for (file in members.sortedBy { it.id }) {
+                guard(state.path(file.id))
+                if (!route.members) continue
+                val name = r.names.getValue(file.id)
+                guard("$finalPath/$name")
+                if (work == NEW) steps.add(Step(Kind.MOVE, file.id, work, file.name))
+                if (file.name != name) {
+                    occupied.remove(file.name.lowercase())
+                    require(occupied.put(name.lowercase(), file) == null) { "文件冲突：$name" }
+                    steps.add(Step(Kind.RENAME, file.id, work, name))
+                }
+            }
+            "supply" -> for (name in policy.supplyOrder(r.missing)) {
+                require(occupied.put(name.lowercase(), video) == null) { "资料已存在：$name" }
+                guard("$finalPath/$name")
+                steps.add(Step(Kind.SUPPLY, "", work, name))
+            }
+            "transfer" -> if (route.transfer == "always" || route.transfer == "different" && staging != target)
+                steps.add(Step(Kind.TRANSFER, work, target, folder))
+            else -> error("不支持的计划阶段")
         }
-        for (name in r.missing.sortedWith(compareBy<String> { it.endsWith(".nfo") }.thenBy { it })) {
-            require(occupied.put(name.lowercase(), video) == null) { "资料已存在：$name" }
-            guard("$finalPath/$name")
-            steps.add(Step(Kind.SUPPLY, "", work, name))
-        }
-        if (crossing || r.action == Action.ORGANIZE && staging != target) steps.add(Step(Kind.TRANSFER, work, target, folder))
         return Plan(state, r, steps, left, finalPath)
     }
 

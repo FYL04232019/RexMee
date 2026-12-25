@@ -47,7 +47,7 @@ for path in app.rglob("*.kt"):
         assert obsolete not in text, (path, obsolete)
 auto=read("core/MediaAutoOrganize.kt")
 assert 'fun run(' not in auto and 'QuarkMediaMaintainer' not in auto
-assert 'QuarkMediaMaintainer.rootStep(scan.media,MediaCollectionType.MOVIE)' in read("core/extensions/WorkSession.kt")
+assert 'QuarkMediaMaintainer.rootStep(scan.media,path)' in read("core/extensions/WorkSession.kt")
 assert 'fun selectSource(' not in ui and 'fun restoreSelection(' not in ui
 assert 'fun executeRoot(' not in engine
 assert 'QuarkMediaMaintainer.rootStep(' not in ui

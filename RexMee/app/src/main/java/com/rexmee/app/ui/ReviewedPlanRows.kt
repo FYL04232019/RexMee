@@ -39,7 +39,7 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
     }}.distinct()
     val extra = mutableListOf<View>()
     if (plan.review.destination == WorkBatchTransfer.PENDING_MOVIES)
-        extra.add(field("创建缺失分类目录","/Media/Movies（本次仅一次）",GroupRole.TARGET))
+        extra.add(field("创建缺失分类目录",before.path(WorkBatchTransfer.PENDING_MOVIES) + "（本次仅一次）",GroupRole.TARGET))
     // If a work must be staged in a different parent, retain that distinct
     // condition, without repeating the final path or recreating business logic.
     for (step in directorySteps.filter { it.kind == Kind.CREATE }) {

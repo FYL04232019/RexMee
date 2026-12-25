@@ -32,9 +32,12 @@ object QuarkMediaMaintainer {
     }
 
     /** Canonical category root creation, independent of source files. */
-    fun rootStep(area: ScannedArea, type: MediaCollectionType): MediaMaintainStep? {
+    fun rootStep(area: ScannedArea, type: MediaCollectionType): MediaMaintainStep? =
+        rootStep(area, MediaDirectoryRules.canonicalRoot(type))
+
+    internal fun rootStep(area: ScannedArea, target: String): MediaMaintainStep? {
         common(area)
-        val target = MediaDirectoryRules.canonicalRoot(type)
+        need(target.substringBeforeLast('/') == "/" + area.name, "分类目标不在已核实根目录")
         val name = target.substringAfterLast('/')
         val same = area.entries.filter {
             it.parentFid == area.rootFid && it.name.equals(name, ignoreCase = true)

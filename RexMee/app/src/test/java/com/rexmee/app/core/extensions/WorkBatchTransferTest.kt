@@ -20,7 +20,7 @@ class WorkBatchTransferTest {
                      companions:Map<String,String> = emptyMap()): WorkTransfer.Plan {
         val folder = "$title (2016) {tmdb-$tmdb}"
         return WorkTransfer.preview(source,Review(Action.ORGANIZE,id,folder,
-            mapOf(id to "$folder.mkv") + companions,emptySet(),null,false)) {}
+            mapOf(id to "$folder.mkv") + companions,emptySet(),null,false),officialWorkPolicy()) {}
     }
     private val first = plan("a","Alpha",1,companions=mapOf("s" to "Alpha (2016) {tmdb-1}.zh.srt"))
     private val second = plan("b","Beta",2)
@@ -90,7 +90,7 @@ class WorkBatchTransferTest {
         assertNull(WorkBatchTransfer.execute(approval,drive,true){false}.issue)
         val previous = drive.writes.size
         val ready = listOf(first,second).map { prior ->
-            WorkTransfer.preview(drive.state,prior.review.copy(dedicated=true)) {}
+            WorkTransfer.preview(drive.state,prior.review.copy(dedicated=true),officialWorkPolicy()) {}
         }
         assertTrue(ready.all { it.steps.isEmpty() })
         val result = WorkBatchTransfer.execute(WorkBatchTransfer.preview(ready),drive,true){false}

@@ -573,6 +573,15 @@ class ExtensionPackageStore(
         return com.rexmee.app.core.extensions.TransferMovieRecognitionRules.parse(json, hash)
     }
 
+    @Synchronized internal fun workPlanRules(hash: String): com.rexmee.app.core.extensions.WorkPlanPolicy {
+        val (pkg, json) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
+            MediaOrganizerRules.CAPABILITY, MediaOrganizerRules.ENTRY, separate = true,
+            operation = com.rexmee.app.core.extensions.WorkPlanPolicy.OPERATION)
+        require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
+            pkg.packageSha256 == hash) { "Media Organizer 插件身份或内容发生变化" }
+        return com.rexmee.app.core.extensions.WorkPlanPolicy.parse(json, hash)
+    }
+
     @Synchronized internal fun folderPublicationRules(hash: String): com.rexmee.app.core.extensions.FolderPublicationRules {
         val (pkg, json) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
             MediaOrganizerRules.CAPABILITY, MediaOrganizerRules.ENTRY, separate = true,
