@@ -1,2 +1,3 @@
 d29030fade9e6adfb44a49c3296a0f07b334ebb511b9156450e079889808a80b  RexMee/tests/fixtures/plugins/WasmDemo/1.0.0/WasmDemo.rxp
 c66d674e518dfbf7b9678cd24efebb79bb4612013176e5b46b4b40d9f753e044  RexMee/tests/fixtures/plugins/WasmDemo/1.1.0/WasmDemo.rxp
+5ba596be9f5a0e7263e84fbeafee2b0c1ab99d52aeefa43145f81f553d0d53b0  RexMee/tests/fixtures/plugins/Quark/1.8.0/Quark.rxp

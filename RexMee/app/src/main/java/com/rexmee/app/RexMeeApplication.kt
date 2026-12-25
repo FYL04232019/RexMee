@@ -9,6 +9,7 @@ class RexMeeApplication : Application() {
         super.onCreate()
         RetiredCloudState.clean(this)
         RexMeeDiagnostics.install(this)
+        com.rexmee.app.core.QuarkDriveBrowser.initialize(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {

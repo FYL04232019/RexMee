@@ -379,6 +379,7 @@ internal class QuarkNativeBrowserPanel(
                     status.visibility = View.GONE
                 } else {
                     status.text = when (result.status) {
+                        QuarkWebReadStatus.PLUGIN_UNAVAILABLE -> QuarkDriveBrowser.PLUGIN_REQUIRED
                         QuarkWebReadStatus.NO_DOMAIN_COOKIE ->
                             "缺少夸克网盘文件接口的登录会话。请先通过电脑版网页登录，再刷新。"
                         QuarkWebReadStatus.DESKTOP_UA_UNAVAILABLE ->

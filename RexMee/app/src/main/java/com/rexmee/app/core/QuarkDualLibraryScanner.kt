@@ -71,6 +71,7 @@ object QuarkDualLibraryScanner {
     private class Budget(var calls: Int = 0)
 
     private fun error(s: QuarkWebReadStatus): String = when(s) {
+        QuarkWebReadStatus.PLUGIN_UNAVAILABLE -> QuarkDriveBrowser.PLUGIN_REQUIRED
         QuarkWebReadStatus.NO_DOMAIN_COOKIE -> "缺少夸克电脑版会话，请先登录"
         QuarkWebReadStatus.DESKTOP_UA_UNAVAILABLE -> "缺少电脑版浏览器标识"
         QuarkWebReadStatus.LOGIN_REQUIRED -> "登录过期或访问受限"
