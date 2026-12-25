@@ -31,14 +31,6 @@ internal object QuarkCloudSearch {
             "&_page=$page&_size=$pageSize&_fetch_total=1&_sort=file_name%3Aasc&_is_hl=1")
     }
 
-    private fun pathUrl(folderId: String): URL {
-        require(QuarkDriveBrowser.validFolderId(folderId))
-        val fid = URLEncoder.encode(folderId, "UTF-8")
-        return URL("https://$HOST/1/clouddrive/file/sort?" +
-            "pr=ucpro&fr=pc&pdir_fid=$fid&_page=1&_size=1&_fetch_total=1" +
-            "&_fetch_sub_dirs=0&_fetch_full_path=1&_sort=file_name%3Aasc")
-    }
-
     private fun infoUrl(fid: String): URL {
         require(QuarkDriveBrowser.validFolderId(fid))
         return URL("https://$HOST/1/clouddrive/file?pr=ucpro&fr=pc&fids=" +
@@ -101,8 +93,10 @@ internal object QuarkCloudSearch {
 
     fun search(query: String, page: Int, cookie: String?, agent: String?,
                pageSize: Int): QuarkDrivePage {
+        val spec = QuarkDriveBrowser.currentSpec() ?: return QuarkDrivePage(QuarkWebReadStatus.PLUGIN_UNAVAILABLE)
+        val protocol = requireNotNull(spec.folderListing)
         if (query.isBlank() || query.trim().length > MAX_QUERY ||
-            page !in 1..MAX_PAGE)
+            page !in 1..minOf(MAX_PAGE, protocol.maxPage))
             return QuarkDrivePage(QuarkWebReadStatus.UNEXPECTED_RESPONSE)
         val url = try { searchUrl(query, page, pageSize) }
             catch (_: IllegalArgumentException) {
@@ -111,7 +105,8 @@ internal object QuarkCloudSearch {
         val result = read(url, cookie, agent)
         if (result.status != QuarkWebReadStatus.VERIFIED_READ)
             return QuarkDrivePage(result.status, httpStatus = result.http)
-        return QuarkDriveBrowser.parsePage(result.json.toString(), page, pageSize)
+        if (QuarkDriveBrowser.currentSpec() != spec) return QuarkDrivePage(QuarkWebReadStatus.PLUGIN_UNAVAILABLE)
+        return protocol.parsePage(result.json.toString(), page, pageSize)
             .copy(httpStatus = result.http)
     }
 
@@ -123,28 +118,14 @@ internal object QuarkCloudSearch {
     fun folderPath(folderId: String, cookie: String?, agent: String?): List<QuarkDriveEntry>? {
         if (!QuarkDriveBrowser.validFolderId(folderId)) return null
         if (folderId == "0") return emptyList()
-        val direct = read(pathUrl(folderId), cookie, agent)
-        if (direct.status == QuarkWebReadStatus.VERIFIED_READ) {
-            val arr = direct.json?.optJSONObject("data")?.optJSONArray("full_path")
-            if (arr != null) {
-                val chain = ArrayList<QuarkDriveEntry>()
-                for (i in 0 until arr.length()) {
-                    val row = arr.optJSONObject(i) ?: return null
-                    val id = row.optString("fid")
-                    if (id == "0") continue
-                    val name = row.optString("file_name")
-                    if (!QuarkDriveBrowser.validFolderId(id) || name.isBlank() ||
-                        chain.any { it.fid == id }) return null
-                    chain.add(QuarkDriveEntry(id, name, true, null, null))
-                    if (chain.size > MAX_PATH_DEPTH) return null
-                }
-                if (chain.lastOrNull()?.fid == folderId) return chain
-            }
-        }
+        val spec = QuarkDriveBrowser.currentSpec() ?: return null
+        QuarkDriveBrowser.folderPath(spec, folderId, cookie, agent)?.let { return it }
+        if (QuarkDriveBrowser.currentSpec() != spec) return null
         val seen = HashSet<String>()
         val reverse = ArrayList<QuarkDriveEntry>()
         var id = folderId
         while (id != "0" && reverse.size < MAX_PATH_DEPTH && seen.add(id)) {
+            if (QuarkDriveBrowser.currentSpec() != spec) return null
             val response = read(infoUrl(id), cookie, agent)
             if (response.status != QuarkWebReadStatus.VERIFIED_READ) return null
             val arr = response.json?.optJSONObject("data")?.optJSONArray("list")
@@ -164,6 +145,7 @@ internal object QuarkCloudSearch {
             id = parent
         }
         if (id != "0") return null
+        if (QuarkDriveBrowser.currentSpec() != spec) return null
         return reverse.asReversed()
     }
 }

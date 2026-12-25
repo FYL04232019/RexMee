@@ -12,7 +12,8 @@ data class DrivePluginSpec(
     val baseUrl: String,
     val capabilities: Set<DrivePluginCapability>,
     val folderPageSize: Int? = null,
-    val searchPageSize: Int? = null
+    val searchPageSize: Int? = null,
+    val folderListing: DriveFolderProtocol? = null
 ) {
     init {
         require(id.matches(Regex("[a-z][a-z0-9-]{2,47}"))) { "网盘插件 ID 无效" }
@@ -41,6 +42,9 @@ data class DrivePluginSpec(
                 "网盘目录规则不受支持"
             }
         }
+        require(folderListing == null || (id == "quark" && folderPageSize != null &&
+            searchPageSize != null && folderListing.probePageSize <= folderPageSize &&
+            DrivePluginCapability.FOLDER_LIST in capabilities)) { "网盘目录协议无效" }
     }
     fun versionNumbers() = version.split('.').map { it.toInt() }
     fun sameIdentity(other: DrivePluginSpec) = id == other.id && baseUrl == other.baseUrl && capabilities == other.capabilities

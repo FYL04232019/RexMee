@@ -31,6 +31,7 @@ internal class QuarkOrganizePager(private val area: String) {
         if (cancelled()) throw ReadFailure("读取已取消")
         if (!cursor.accept(page, response))
             throw ReadFailure(path + " · 第 " + page + " 页 · " + when (response.status) {
+                QuarkWebReadStatus.PLUGIN_UNAVAILABLE -> QuarkDriveBrowser.PLUGIN_REQUIRED
                 QuarkWebReadStatus.NETWORK_FAILURE -> "网络读取失败"
                 QuarkWebReadStatus.NO_DOMAIN_COOKIE, QuarkWebReadStatus.LOGIN_REQUIRED -> "登录会话失效"
                 else -> "目录读取失败：" + response.status

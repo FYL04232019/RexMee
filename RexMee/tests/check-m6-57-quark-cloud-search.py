@@ -17,13 +17,13 @@ assert '_page=$page&_size=$pageSize&_fetch_total=1' in cloud
 assert 'requestMethod = "GET"' in cloud and 'instanceFollowRedirects = false' in cloud
 assert 'url.host != HOST' in cloud and 'MAX_RESPONSE = 512 * 1024' in cloud
 assert 'cookie.any' in cloud and 'desktop' not in cloud.lower() or 'agent.contains("X11; Linux x86_64")' in cloud
-assert 'QuarkDriveBrowser.parsePage(result.json.toString(), page, pageSize)' in cloud
-assert 'file/sort?' in cloud and '_fetch_full_path=1' in cloud
+assert 'protocol.parsePage(result.json.toString(), page, pageSize)' in cloud
+assert 'QuarkDriveBrowser.folderPath(spec, folderId, cookie, agent)' in cloud
 assert 'file?pr=ucpro&fr=pc&fids=' in cloud
 assert 'if (id != "0") return null' in cloud
 assert 'val parentFid: String? = null' in browser
 assert 'val filePath: String? = null' in browser
-assert 'item.optString("pdir_fid").takeIf(::validFolderId)' in browser
+assert 'item.optString(field("parent")).takeIf(QuarkDriveBrowser::validFolderId)' in (core / "DriveFolderProtocol.kt").read_text()
 
 assert 'ui.input("搜索网盘文件")' in screen
 assert 'contentDescription = "搜索整个网盘"' in screen

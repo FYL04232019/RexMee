@@ -2454,6 +2454,8 @@ class MainActivity : Activity() {
                 !capabilityDispatcher.isCurrent(ticket.invocation)) {
                 throw HostDispatchException(HostDispatchError.STALE, "搜索插件已变化，请刷新")
             }
+            if (spec.folderListing == null) throw HostDispatchException(
+                HostDispatchError.UNSUPPORTED, com.rexmee.app.core.QuarkDriveBrowser.PLUGIN_REQUIRED)
             val result = read(pageSize)
             capabilityDispatcher.completeTyped(ticket, HostCapabilityOutput.Acknowledged(capability.id))
             return result
@@ -2590,6 +2592,7 @@ class MainActivity : Activity() {
                                         "\n示例：" + result.sampleNames.joinToString("、")
                                      else "，目录为空") +
                                     "\n此结果不代表已获得转存权限。"
+                            com.rexmee.app.core.QuarkWebReadStatus.PLUGIN_UNAVAILABLE -> com.rexmee.app.core.QuarkDriveBrowser.PLUGIN_REQUIRED
                             com.rexmee.app.core.QuarkWebReadStatus.NO_DOMAIN_COOKIE ->
                                 "未获取到适用于 drive-pc.quark.cn 的登录 Cookie。请先在 RexMee 内登录夸克电脑版后重试；不会复制其他域名的 Cookie。"
                             com.rexmee.app.core.QuarkWebReadStatus.DESKTOP_UA_UNAVAILABLE ->

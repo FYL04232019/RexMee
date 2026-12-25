@@ -48,9 +48,16 @@ for path, plugin_id in fixtures.items():
         assert manifest["id"] == plugin_id
         assert manifest["version"] == "1.0.0"
 
-# Confirm byte-for-byte continuity with previously released, signed samples.
+# Confirm byte-for-byte continuity with previously released samples and official drive fixture.
 lines = (tests / "PUBLISHED-ORIGINAL-SHA256SUMS.txt").read_text().splitlines()
-assert len(lines) == 2
+assert {line.split("  ", 1)[1] for line in lines} == {
+    "RexMee/tests/fixtures/plugins/WasmDemo/1.0.0/WasmDemo.rxp",
+    "RexMee/tests/fixtures/plugins/WasmDemo/1.1.0/WasmDemo.rxp",
+    "RexMee/tests/fixtures/plugins/Quark/1.8.0/Quark.rxp",
+}
+with ZipFile(tests / "Quark/1.8.0/Quark.rxp") as z:
+    manifest = json.loads(z.read("manifest.json"))
+    assert manifest["id"] == "quark" and manifest["version"] == "1.8.0"
 for line in lines:
     digest, file = line.split("  ", 1)
     path = root / file

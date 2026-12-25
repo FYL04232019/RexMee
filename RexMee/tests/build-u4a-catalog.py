@@ -66,7 +66,7 @@ def build() -> bytes:
                             for item in manifest["capabilities"]]
             declared_permissions = manifest["permissions"]
         elif drive:
-            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7, 8)
+            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7, 8, 9)
             drive_capabilities = {
                 "WEB_LOGIN": "drive.website.login", "FOLDER_LIST": "drive.folder.list",
                 "CLOUD_SEARCH": "drive.file.search", "SHARE_TRANSFER": "drive.share.transfer",
@@ -77,7 +77,7 @@ def build() -> bytes:
                 drive_capabilities["FILE_RENAME"] = "drive.file.rename"
             if manifest["schemaVersion"] >= 7:
                 drive_capabilities["FOLDER_TRASH"] = "drive.folder.trash"
-            if manifest["schemaVersion"] == 8:
+            if manifest["schemaVersion"] >= 8:
                 drive_capabilities["FOLDER_MOVE"] = "drive.folder.move"
                 drive_capabilities["FOLDER_RENAME"] = "drive.folder.rename"
                 drive_capabilities["FOLDER_CREATE"] = "drive.folder.create"
@@ -85,6 +85,12 @@ def build() -> bytes:
             assert manifest["capabilities"] == list(drive_capabilities)
             assert all(type(manifest[k]) is int and 1 <= manifest[k] <= 50
                        for k in ("folderPageSize", "searchPageSize"))
+            if manifest["schemaVersion"] == 9:
+                listing = manifest["folderListing"]
+                assert listing["version"] == 1 and listing["endpoint"] == "https://drive-pc.quark.cn/1/clouddrive/file/sort"
+                assert set(listing["query"].values()) >= {"{folder}", "{page}", "{size}"}
+                assert listing["maxPage"] in range(1, 1001)
+                assert 1 <= listing["probePageSize"] <= manifest["folderPageSize"]
             fingerprint = None
             host_api = {"min": 1, "max": 1}
             capabilities = [{"id": capability, "apiVersion": 1} for capability in

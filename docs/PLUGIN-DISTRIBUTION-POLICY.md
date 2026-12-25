@@ -63,3 +63,10 @@ Sample WasmDemo and StreamIntelligence publisher keys were generated only
 for their originally shipped packages; the signing private keys were not
 retained. Keep their existing signed bytes unchanged. Regenerating archives
 with an unrelated key under the same ID/version is not a valid update.
+
+Official Quark drive packages retain the existing catalog-authenticated
+identity, archive SHA-256 and capabilities. From Quark 1.9.0 (manifest schema 9),
+the archive includes the versioned folder-listing protocol; RexMee 0.7.160 or
+later is needed to interpret it. The App must be updated before installing
+that plugin update. Old manifests remain identifiable for upgrade and
+management, not as a fallback folder-listing implementation.

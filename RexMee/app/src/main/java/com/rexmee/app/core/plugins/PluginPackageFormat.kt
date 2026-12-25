@@ -34,8 +34,8 @@ object PluginPackageFormat {
             }
             drive -> {
                 require(json.getString("kind") == "drive" &&
-                    json.getInt("schemaVersion") in 1..8) { "网盘协议不支持" }
-                if (json.getInt("schemaVersion") == 8) {
+                    json.getInt("schemaVersion") in 1..9) { "网盘协议不支持" }
+                if (json.getInt("schemaVersion") in 8..9) {
                     require(json.getString("id") == "quark" &&
                         json.optString("baseUrl") == "https://pan.quark.cn/" &&
                         json.optJSONArray("capabilities")?.toString() ==
