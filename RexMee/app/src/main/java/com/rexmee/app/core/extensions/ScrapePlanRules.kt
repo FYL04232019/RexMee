@@ -12,6 +12,7 @@ internal class ScrapePlanRules private constructor(
     private val slots: List<Slot>, private val matrix: Map<String, ScrapeAction>,
     val packageHash: String, private val business: WorkBusinessPolicy
 ) {
+    val directory get() = business.directory
     private data class Slot(val key: String, val label: String, val names: List<String>, val kind: String)
     data class Subject(val movie: ScannedCloudItem, val folder: ScannedCloudItem,
         val rootFid: String, val inventory: Set<ScannedCloudItem>, val title: String,
@@ -25,7 +26,7 @@ internal class ScrapePlanRules private constructor(
             ?: error("正片身份已变化，请重新审核")
         val folder = area.entries.singleOrNull { it.folder && it.fid == movie.parentFid }
             ?: error("作品目录不存在")
-        require(folder.path.substringBeforeLast('/') == root && MediaDirectoryRules.movieFolderName(folder.name) &&
+        require(folder.path.substringBeforeLast('/') == root && business.directory.movieFolderName(folder.name) &&
             business.ownership.video(movie.name) &&
             business.ownership.movieVideoMatchesFolder(movie.name, folder.name)) {
             "必须选择已经整理到规范目录中的电影正片"

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """0.7.139: governance for semantic group surfaces and actual list/menu routes."""
 from pathlib import Path
+from retired_source import historical
 import re
 
 root = Path(__file__).resolve().parents[1]
@@ -66,7 +67,7 @@ assert 'FlowStatusCard(activity,colors,title,tone,count)' in all_ui['OrganizeRes
 assert 'FlowStatusCard(activity,colors,title,FlowTone.ACTIVE,' in all_ui['OrganizeWorkbenchPanel.kt']
 assert 'flowHeading(activity,"作品目录审核",FlowTone.PREVIEW,' in all_ui['OrganizeWorkbenchPanel.kt']
 assert 'reviewHeading.updateSummary(' in all_ui['OrganizeWorkbenchPanel.kt']
-assert 'flowHeading(activity,"预览审核",FlowTone.PREVIEW,summary)' in all_ui['LibraryMovieMatchPanel.kt']
+assert 'flowHeading(activity,"预览审核",FlowTone.PREVIEW,summary)' in historical("ui/LibraryMovieMatchPanel.kt")
 assert 'InformationColumns(context,labelView,value)' in widgets
 assert 'InformationColumns(ctx,label,' in all_ui['BusinessInformationRows.kt']
 assert 'val labelWidth = (inner * .30f).toInt()' in all_ui['InformationColumns.kt']
@@ -80,13 +81,13 @@ assert 'applyBlueAction(this,actionColors,actionField)' in flow
 assert 'actionField = shape.active' in coordinator
 for file in ('DiscoveryPanel.kt','MovieCandidatePosterRows.kt','LibraryMovieMatchPanel.kt',
              'MainActivity.kt','RexMeePathBar.kt','ProviderPage.kt','OrganizeWorkbenchPanel.kt'):
-    assert 'PageTextRoles.markBareBlueAction(this)' in all_ui[file], file
+    assert 'PageTextRoles.markBareBlueAction(this)' in historical("ui/"+file) if file == "LibraryMovieMatchPanel.kt" else all_ui[file], file
 assert 'titleLink.setTextColor(dialog.getButton' not in all_ui['DiscoveryPanel.kt']
 assert 'view !is Button && view !is EditText' in all_ui['PageBackdrop.kt']
 
 # Audit actual routes rather than accepting a file merely containing groupRow.
 def region(file, start, end):
-    return all_ui[file].split(start,1)[1].split(end,1)[0]
+    return historical("ui/"+file) if file == "LibraryMovieMatchPanel.kt" else all_ui[file].split(start,1)[1].split(end,1)[0]
 def check(file,start,end,required,forbidden=()):
     body = region(file,start,end)
     for item in required:

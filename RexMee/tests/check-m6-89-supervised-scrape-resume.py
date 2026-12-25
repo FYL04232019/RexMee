@@ -19,8 +19,8 @@ assert 'folder.path + "/" + name' in u
 assert 'fresh.entries.count { it == folder } != 1' in u
 assert 'if (!staged) synchronized(QuarkMoveGate.monitor)' in u
 assert "QuarkMoveGate.active = true" in u
-body=u.split("private fun verify(",1)[1].split("fun upload(",1)[0]
-assert all(x not in body for x in ['quark("upload/pre"', 'quark("upload/finish"', 'oss(', 'QuarkScrapeAssetUploader.upload('])
+body=u.split("private fun verify(",1)[1].split("fun uploadApproved(",1)[0]
+assert all(x not in body for x in ['quark("upload/pre"', 'quark("upload/finish"', 'oss(', 'QuarkScrapeAssetUploader.uploadApproved('])
 assert 'if (!f.delete()) return' in (src/"core/RexMeeDiagnostics.kt").read_text()
 assert "mediaOrganizer.previewScrape(ctx, file," in ui
 assert "mediaOrganizer.executeScrape(ctx, review," in ui
@@ -38,7 +38,7 @@ assert "MovieBinding" not in r or "MediaMovieBindingStore(ctx).read(movie)" in r
 assert "MediaScrapeExecution.complete(" not in r and "checkSnapshot(area, expected)" in r
 assert "QuarkMediaMaintainer.executeMovie" not in r
 assert "QuarkMediaMaintainer.executeCompanion" not in r
-assert "QuarkScrapeAssetUploader.upload(ctx,area,folder,target" in scrape
+assert "QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,target" in scrape
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", build).group(1)) >= 173 and __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', build)
 assert "variant.enable = false" in build and "Intentionally NO signingConfig" in build
 print("PASS M6-89: legacy GET-only release review, atomic audit, sidecar-only manual resume, fixed release")

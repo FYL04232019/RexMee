@@ -1448,6 +1448,13 @@ class LibraryPublicationUiTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val title = TextView(activity)
         val organizer = mockk<MediaOrganizerProvider>(relaxed = true)
+        val directory = officialBusiness().directory
+        every { organizer.directoryPresentation(any()) } answers {
+            MediaOrganizerProvider.DirectoryPresentation.from(firstArg(),directory)
+        }
+        every { organizer.videoNames(any()) } answers {
+            firstArg<Collection<String>>().filter(directory::video).toSet()
+        }
         lateinit var panel: OrganizeWorkbenchPanel
         for ((id, parent) in listOf("a" to "lib", "b" to "media")) {
             files.add(QuarkDriveEntry(id, "同名", true, null, null, parent))
@@ -1568,6 +1575,7 @@ class LibraryPublicationUiTest {
             "folderOld" -> "../tests/fixtures/plugins/MediaOrganizer/1.7.0/MediaOrganizer.rxp"
             "workOld" -> "../tests/fixtures/plugins/MediaOrganizer/1.8.0/MediaOrganizer.rxp"
             "businessOld" -> "../tests/fixtures/plugins/MediaOrganizer/1.9.0/MediaOrganizer.rxp"
+            "directoryOld" -> "../tests/fixtures/plugins/MediaOrganizer/1.10.0/MediaOrganizer.rxp"
             else -> "../../plugins/metadata/MediaOrganizer.rxp"
         }
         val installed = if (mode == "absent") null else store.install(
@@ -1595,6 +1603,7 @@ class LibraryPublicationUiTest {
     @Test fun organizePreviewOldDoesNotFallback() = unavailableOrganizePreview("old")
     @Test fun organizePreviewWithoutWorkPlanDoesNotFallback() = unavailableOrganizePreview("workOld")
     @Test fun organizePreviewWithoutBusinessRulesDoesNotFallback() = unavailableOrganizePreview("businessOld")
+    @Test fun organizePreviewWithoutDirectoryRulesDoesNotFallback() = unavailableOrganizePreview("directoryOld")
 
     private fun unavailableOrganizePreview(mode: String) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -1614,6 +1623,8 @@ class LibraryPublicationUiTest {
         panel.selectedActions().single { it.label == "整理" }.run()
         await { "预览失败" in labels() }
         assertTrue(labels().any { "Media Organizer" in it })
+        if (mode in setOf("old","workOld","businessOld","directoryOld"))
+            assertTrue(labels().any { "1.11.0" in it })
         assertFalse("下一步" in labels())
         assertEquals(beforeReads,reads.toList())
         assertEquals(before,files.toList())
@@ -1635,6 +1646,8 @@ class LibraryPublicationUiTest {
     @Test fun publishNoMatchDoesNotAdvance() = transferRecognitionEntry(true,"noMatch")
     @Test fun publishUnknownIdOldPluginDoesNotFallback() = transferRecognitionEntry(true,"transferOld")
     @Test fun returnUnknownIdOldPluginDoesNotFallback() = transferRecognitionEntry(false,"transferOld")
+    @Test fun publishUnknownIdWithoutDirectoryRulesDoesNotFallback() = transferRecognitionEntry(true,"directoryOld")
+    @Test fun returnUnknownIdWithoutDirectoryRulesDoesNotFallback() = transferRecognitionEntry(false,"directoryOld")
     @Test fun publishUnknownIdMissingPluginStops() = transferRecognitionEntry(true,"absent")
     @Test fun returnUnknownIdDisabledPluginStops() = transferRecognitionEntry(false,"disabled")
     @Test fun publishReReviewCallbackUsesSameSignedRecognition() = transferRecognitionEntry(true,"reReview")
@@ -1745,7 +1758,7 @@ class LibraryPublicationUiTest {
         val organizer = signedOrganizer(ctx,when (mode) {
             "transferOldReReview" -> "transferOld"
             "folderNestedOld" -> "folderOld"
-            "absent","disabled","transferOld" -> mode
+            "absent","disabled","transferOld","directoryOld" -> mode
             else -> "current"
         },scopedReader)
         mockkObject(LibraryResourcePolicy,MetadataCapabilityHost,QuarkDriveBrowser,QuarkFileMove,
@@ -1778,7 +1791,7 @@ class LibraryPublicationUiTest {
             val index = files.indexOfFirst { it.fid == fid }
             files[index] = files[index].copy(name = newName)
         }
-        every { QuarkScrapeAssetUploader.upload(any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+        every { QuarkScrapeAssetUploader.uploadApproved(any(),any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
             check(publishing && canWrite && confirmedReturn.get()) { "Preview must not upload" }
             val name = arg<String>(3)
             val data = arg<ByteArray>(4)
@@ -1862,7 +1875,7 @@ class LibraryPublicationUiTest {
             panel.dispose()
             return
         }
-        if (mode in setOf("absent","disabled","transferOld","transferOldReReview")) {
+        if (mode in setOf("absent","disabled","transferOld","transferOldReReview","directoryOld")) {
             await { "预览失败" in labels() || "流程已停止" in labels() || "暂时无法上架" in labels() }
             if (mode == "transferOldReReview") {
                 val previous = dialog()
@@ -2417,7 +2430,7 @@ class LibraryPublicationUiTest {
             if (mode != "pending") files[i] = files[i].copy(parentFid = secondArg())
             ""
         }
-        every { QuarkScrapeAssetUploader.upload(any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+        every { QuarkScrapeAssetUploader.uploadApproved(any(), any(), any(), any(), any(), any(), any(), any(), any(),any()) } answers {
             val name = arg<String>(3)
             val data = arg<ByteArray>(4)
             if (name == "movie.nfo") check(String(data).contains(if (arg<ScannedCloudItem>(2).name.startsWith("Interstellar")) "Interstellar" else "Arrival"))
@@ -2428,6 +2441,13 @@ class LibraryPublicationUiTest {
             ScrapeUploadResult(true, "verified")
         }
         val organizer = mockk<MediaOrganizerProvider>()
+        val directory = officialBusiness().directory
+        every { organizer.directoryPresentation(any()) } answers {
+            MediaOrganizerProvider.DirectoryPresentation.from(firstArg(),directory)
+        }
+        every { organizer.videoNames(any()) } answers {
+            firstArg<Collection<String>>().filter(directory::video).toSet()
+        }
         val signedPreviewProvider = signedOrganizer(ctx)
         every { organizer.previewOrganize(any(),any(),any(),any(),any(),any(),any()) } answers {
             signedPreviewProvider.previewOrganize(firstArg(),secondArg(),thirdArg(),arg(3),arg(4),arg(5),arg(6))
@@ -2457,7 +2477,7 @@ class LibraryPublicationUiTest {
             val action = secondArg<WorkTransfer.Action>()
             val targetFolder = args[2] as String?
             val session = WorkSession(signedRules,officialBusiness(signedRules.packageHash),officialAssets(signedRules.packageHash),officialPreview(signedRules.packageHash),1L,1L,"fixture","fixture",
-                { readMovieScope(file,action,targetFolder,"fixture","fixture",reader,officialWorkPolicy(signedRules.packageHash)){ false } },
+                { readMovieScope(file,action,targetFolder,"fixture","fixture",reader,officialBusiness(signedRules.packageHash)){ false } },
                 conflicts, { })
             arg<(WorkSession) -> Any?>(8)(session)
         }
@@ -2465,7 +2485,7 @@ class LibraryPublicationUiTest {
             val items = firstArg<List<MediaAutoItem>>()
             val session = WorkSession(signedRules,officialBusiness(signedRules.packageHash),officialAssets(signedRules.packageHash),officialPreview(signedRules.packageHash),1L,1L,"fixture","fixture",
                 { readMovieScopes(items.map { it.source to requireNotNull(it.approvedNaming).folder },
-                    WorkTransfer.Action.ORGANIZE,"fixture","fixture",reader,officialWorkPolicy(signedRules.packageHash)){ false } },
+                    WorkTransfer.Action.ORGANIZE,"fixture","fixture",reader,officialBusiness(signedRules.packageHash)){ false } },
                 conflicts, { })
             arg<(WorkSession) -> Any?>(5)(session)
         }
@@ -3087,7 +3107,7 @@ class LibraryPublicationUiTest {
                 val reviewed = MediaAutoItem(interstellar,"Interstellar",2014,157336,null,
                     "Interstellar",scrape=detail,approvedNaming=naming)
                 val scope = readMovieScope(interstellar,WorkTransfer.Action.ORGANIZE,
-                    interstellarFolder,"fixture","fixture",reader,officialWorkPolicy(signedRules.packageHash)) { false }
+                    interstellarFolder,"fixture","fixture",reader,officialBusiness(signedRules.packageHash)) { false }
                 val session = WorkSession(signedRules,officialBusiness(signedRules.packageHash),officialAssets(signedRules.packageHash),officialPreview(signedRules.packageHash),1L,1L,"fixture","fixture",{ scope },
                     conflicts, { error("Preview must not request write authorization") })
                 val approval = requireNotNull(session.review(interstellar,WorkTransfer.Action.ORGANIZE,reviewed))
@@ -3448,7 +3468,7 @@ class LibraryPublicationUiTest {
         val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
         val signedRules = java.util.zip.ZipFile(pkg).use { zip ->
             val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
-            assertEquals("1.10.0",manifest.getString("version"))
+            assertEquals("1.11.0",manifest.getString("version"))
             val recipe = zip.getInputStream(zip.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
             val work = JSONObject(recipe).getJSONObject("work")
             assertFalse(work.getBoolean("overwrite"))
@@ -3462,7 +3482,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("asset$i",name,false,42L,null,"work"))
         }
         val file = source.copy(area="Media",parentFid="work",path="/Media/Movies/$folder/$finalName",name=finalName)
-        val scan = readMovieScope(file,WorkTransfer.Action.ORGANIZE,folder,"fixture","fixture",reader,officialWorkPolicy(signedRules.packageHash)) { false }
+        val scan = readMovieScope(file,WorkTransfer.Action.ORGANIZE,folder,"fixture","fixture",reader,officialBusiness(signedRules.packageHash)) { false }
         val naming = ScrapeReadyMovieName(folder,finalName,null,movie.id,finalName,packageHash="fixture")
         val companions = officialBusiness().companions.candidates(scan.media,file).filter { it.selectable }.map {
             MediaCompanionSelection(it.source,officialBusiness().companions.targetName(finalName,it),it.kind)
@@ -3479,7 +3499,7 @@ class LibraryPublicationUiTest {
         every { QuarkDriveBrowser.listFolder(any(),any(),any(),any()) } answers {
             reader(firstArg(),secondArg(),thirdArg(),arg(3))
         }
-        every { QuarkSidecarReplacement.replace(any(),any(),any(),any(),any(),any(),any(),any()) } returns
+        every { QuarkSidecarReplacement.replaceApproved(any(),any(),any(),any(),any(),any(),any(),any()) } returns
             ScrapeUploadResult(false,"Fixture intercepted before write")
         val before = files.toList()
         val session = WorkSession(signedRules,officialBusiness(signedRules.packageHash),officialAssets(signedRules.packageHash),officialPreview(signedRules.packageHash),1L,1L,"fixture","fixture",{ scan },conflicts,
@@ -3491,7 +3511,7 @@ class LibraryPublicationUiTest {
         val completion = session.executeBatch(ctx,listOf(requireNotNull(
             session.review(file,WorkTransfer.Action.ORGANIZE,approved))),{false},{},{})
         assertTrue(completion.message.contains("同名图片替换结果未核实"))
-        verify(exactly=1) { QuarkSidecarReplacement.replace(any(),any(),eq(file),
+        verify(exactly=1) { QuarkSidecarReplacement.replaceApproved(any(),any(),eq(file),
             match { it.fid == "asset0" },eq(chosen.originalUrl),any(),any(),any()) }
         assertEquals(before,files.toList())
         assertTrue(writes.isEmpty())
@@ -3594,7 +3614,7 @@ class LibraryPublicationUiTest {
                 check(releaseTransfer.tryAcquire(12,java.util.concurrent.TimeUnit.SECONDS))
             ""
         }
-        every { QuarkScrapeAssetUploader.upload(any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+        every { QuarkScrapeAssetUploader.uploadApproved(any(),any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
             val target = arg<ScannedCloudItem>(2)
             val name = arg<String>(3)
             check(ReviewedStagedSupply.accepts(target,name))
@@ -3603,7 +3623,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("asset-${writes.size}",name,false,arg<ByteArray>(4).size.toLong(),null,target.fid))
             ScrapeUploadResult(true,"verified")
         }
-        every { QuarkSidecarReplacement.replace(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+        every { QuarkSidecarReplacement.replaceApproved(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
             val asset = arg<ScannedCloudItem>(3)
             assertEquals("poster.jpg",asset.fid)
             assertEquals(chosen.originalUrl,arg<String>(4))
@@ -3674,7 +3694,7 @@ class LibraryPublicationUiTest {
                 } finally { releaseTransfer.release() }
                 await { "整理未完成" in labels() }
                 assertEquals(1,files.count { it.parentFid=="movies" && it.isDirectory })
-                assertEquals(1,files.count { it.parentFid=="original" && MediaDirectoryRules.video(it.name) })
+                assertEquals(1,files.count { it.parentFid=="original" && officialBusiness().directory.video(it.name) })
                 assertEquals(1, contents().count { it.tag == "organize_result_path" })
                 assertTrue(contents().filterIsInstance<TextView>().any {
                     it.tag == "organize_result_path" && it.text.toString().startsWith("/Media/Movies/")
@@ -3843,7 +3863,7 @@ class LibraryPublicationUiTest {
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
             .single { it.text == "Media Organizer" }.currentTextColor)
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
-            .single { it.text == "v1.10.0" }.currentTextColor)
+            .single { it.text == "v1.11.0" }.currentTextColor)
         val scroll = field("homeScroll").get(host) as android.widget.ScrollView
         val decor = host.window.decorView
         decor.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
@@ -3852,7 +3872,7 @@ class LibraryPublicationUiTest {
         scroll.scrollTo(0, 200)
         val before = scroll.scrollY
         row.performClick()
-        await { "发现新版本" in labels() && "v1.10.0" in labels() }
+        await { "发现新版本" in labels() && "v1.11.0" in labels() }
         assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
         assertTrue(labels().any { it.contains("新增能力") })
         (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
@@ -3876,11 +3896,11 @@ class LibraryPublicationUiTest {
         assertNotEquals("已更新", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         dialog().dismiss()
         row.performClick()
-        await { dialog().isShowing && "发现新版本" in labels() && "v1.10.0" in labels() }
+        await { dialog().isShowing && "发现新版本" in labels() && "v1.11.0" in labels() }
         button().performClick()
-        await { store.find(old.manifest.id)?.manifest?.version == "1.10.0" && !dialog().isShowing }
+        await { store.find(old.manifest.id)?.manifest?.version == "1.11.0" && !dialog().isShowing }
         val installed = requireNotNull(store.find(old.manifest.id))
-        assertEquals("1.10.0", installed.manifest.version)
+        assertEquals("1.11.0", installed.manifest.version)
         assertEquals(old.publisherFingerprint, installed.publisherFingerprint)
         assertTrue(installed.enabled)
         assertEquals("Media Organizer · 已安装", row.contentDescription)

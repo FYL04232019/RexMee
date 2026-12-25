@@ -31,10 +31,6 @@ object QuarkMediaMaintainer {
             "Media 出现重复 FID，无法确定资源身份")
     }
 
-    /** Canonical category root creation, independent of source files. */
-    fun rootStep(area: ScannedArea, type: MediaCollectionType): MediaMaintainStep? =
-        rootStep(area, MediaDirectoryRules.canonicalRoot(type))
-
     internal fun rootStep(area: ScannedArea, target: String): MediaMaintainStep? {
         common(area)
         need(target.substringBeforeLast('/') == "/" + area.name, "分类目标不在已核实根目录")

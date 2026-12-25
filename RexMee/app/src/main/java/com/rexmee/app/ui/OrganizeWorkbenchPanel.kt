@@ -128,7 +128,7 @@ internal class OrganizeWorkbenchPanel(
     private val care = LibraryCarePanel(activity, ui, colors, mediaOrganizer,
         onStatusChanged = ::markUpdated, onBusyChanged = readBusySink())
 
-    private val scanner = LibraryMediaScanPanel(activity, ui, colors, readFolder,
+    private val scanner = LibraryMediaScanPanel(activity, ui, colors, readFolder, mediaOrganizer,
         onScan = { acceptScan(it) },
         onLibraryFileTap = { selectFile(it) },
         onLibraryPublish = { selectAndOpen(it, Operation.PUBLISH) },
@@ -466,6 +466,8 @@ internal class OrganizeWorkbenchPanel(
         if (picked.isEmpty() || picked.any { it.area != activeArea }) return emptyList()
         val area = if (activeArea == "Library") scanResult?.library else scanResult?.media
         if (area == null || picked.any { file -> !area.readable(file) }) return emptyList()
+        val classified = try { mediaOrganizer.videoNames(picked.filterNot { it.folder }.map { it.name }) }
+            catch (_: Exception) { null }
         val choices = mutableListOf<SelectionAction>()
         fun add(label: String, icon: Int, run: () -> Unit) {
             choices.add(SelectionAction(label, icon, run))
@@ -477,12 +479,12 @@ internal class OrganizeWorkbenchPanel(
             }
             if (!item.folder) {
                 if (activeArea == "Library") {
-                    if (MediaDirectoryRules.video(item.name))
+                    if (classified == null || item.name in classified)
                         add("上架", com.rexmee.app.R.drawable.ms_publish) {
                             if (guardIdle()) selectAndOpen(item, Operation.PUBLISH)
                         }
                 } else {
-                    if (MediaDirectoryRules.video(item.name)) {
+                    if (classified == null || item.name in classified) {
                         add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) {
                             organizeSelectedResources()
                         }
@@ -490,7 +492,7 @@ internal class OrganizeWorkbenchPanel(
                             previewMissingScrape(item)
                         }
                     }
-                    if (MediaDirectoryRules.video(item.name))
+                    if (classified == null || item.name in classified)
                         add("下架", com.rexmee.app.R.drawable.ms_move_to_inbox) {
                             if (guardIdle()) selectAndOpen(item, Operation.RETURN)
                         }
@@ -510,7 +512,7 @@ internal class OrganizeWorkbenchPanel(
                 if (guardIdle()) showResourceInfo(item)
             }
         } else if (activeArea == "Media" &&
-            picked.any { it.folder || MediaDirectoryRules.video(it.name) }) {
+            picked.any { it.folder || classified == null || it.name in classified }) {
             add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) {
                 organizeSelectedResources()
             }
@@ -673,13 +675,15 @@ internal class OrganizeWorkbenchPanel(
         } else {
             option("详情") { showResourceInfo(file) }
             option("状态") { if (guardIdle()) care.selectSource(file) }
+            val classified = try { mediaOrganizer.videoNames(listOf(file.name)) }
+                catch (_: Exception) { null }
             if (file.area == "Library") {
-                if (MediaDirectoryRules.video(file.name))
+                if (classified == null || file.name in classified)
                     option("上架至 Media") { openOperation(Operation.PUBLISH) }
             } else {
-                if (MediaDirectoryRules.video(file.name))
+                if (classified == null || file.name in classified)
                     option("补全刮削资料／图片洗版（审核）") { previewMissingScrape(file) }
-                if (MediaDirectoryRules.video(file.name))
+                if (classified == null || file.name in classified)
                     option("下架回 Library") { openOperation(Operation.RETURN) }
             }
         }
@@ -1038,8 +1042,7 @@ internal class OrganizeWorkbenchPanel(
      * Fresh Media GET + exact file/FID before exposing the manual write approval.
      */
     private fun previewMissingScrape(file: ScannedCloudItem) {
-        if (!guardIdle() || atHome || activeArea != "Media" || file.folder ||
-            !MediaDirectoryRules.video(file.name)) return
+        if (!guardIdle() || atHome || activeArea != "Media" || file.folder) return
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.PREVIEW)

@@ -5,11 +5,11 @@ from retired_source import historical
 root=Path(__file__).resolve().parents[1]
 app=root/"app/src/main/java/com/rexmee/app"
 read=lambda p:(app/p).read_text()
-rules=read("core/MediaDirectoryRules.kt")
+rules=read("core/extensions/DirectoryPolicy.kt")
 inventory=read("core/MediaInventoryAuditor.kt")
 engine=read("core/QuarkMediaMaintainer.kt")
 ui=read("ui/MediaMaintenancePanel.kt")
-auditor=read("ui/MediaInventoryAuditPanel.kt")
+auditor=historical("ui/MediaInventoryAuditPanel.kt")
 main=read("ui/MainActivity.kt")
 publisher=read("core/QuarkLibraryPublisher.kt")
 other=[publisher,historical("core/QuarkMediaReturner.kt"),read("core/QuarkMovieOrganizer.kt"),
@@ -17,7 +17,7 @@ other=[publisher,historical("core/QuarkMediaReturner.kt"),read("core/QuarkMovieO
        read("core/LibraryResourcePolicy.kt")]
 gradle=(root/"app/build.gradle.kts").read_text()
 wf=(root.parent/".github/workflows/build.yml").read_text()
-for token in ['const val MOVIES = "/Media/Movies"','const val SHOWS = "/Media/TV Shows"',
+for token in ['val movieRoot = requireNotNull(work.destinationPath','val seriesRoot = requireNotNull(work.destinationPath',
               'path == canonicalRoot(type)', 'fun legacyCollectionRoot(',
               'fun movieWorkFolder(', 'fun season(']:
     assert token in rules,token
@@ -27,7 +27,7 @@ for token in ['LEGACY_MOVIE','LEGACY_SERIES','MISSING_STANDARD_MOVIES',
 assert 'acceptsDestination(type, target.path)' in historical("core/extensions/MediaOrganizerRules.kt")
 assert 'targetMatches(type: PublishMediaType, path: String)' in historical("core/QuarkLibraryPublisher.kt")
 # The retained root check is used by WorkSession; it must never write.
-for token in ['fun rootStep(', 'MediaDirectoryRules.canonicalRoot(type)',
+for token in ['fun rootStep(',
               'QuarkDriveBrowser.validFolderId', 'it.name.equals(name, ignoreCase = true)',
               'same.single().folder && same.single().path == target']:
     assert token in engine,token

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Rollback regression: companion discovery cannot veto TMDB matching or cloud organization."""
 from pathlib import Path
+from retired_source import historical
 root=Path(__file__).resolve().parents[1]
 src=root/"app/src/main/java/com/rexmee/app/core"
 auto=(src/"MediaAutoOrganize.kt").read_text()
 writer=(src/"QuarkMediaMaintainer.kt").read_text()
-companion=(src/"MediaCompanionInspector.kt").read_text()
+companion=historical("core/MediaCompanionInspector.kt")
 wf=(root.parent/".github/workflows/build.yml").read_text()
 gradle=(root/"app/build.gradle.kts").read_text()
 assert 'MediaCompanionInspector.inspect(media, file)' not in auto

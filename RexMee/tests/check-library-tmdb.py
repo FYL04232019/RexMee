@@ -4,8 +4,8 @@ from retired_source import historical
 root = Path(__file__).resolve().parents[1]
 app = root / "app/src/main/java/com/rexmee/app"
 lookup = (app / "core/TmdbMovieLookup.kt").read_text()
-store = (app / "storage/LibraryMovieBindingStore.kt").read_text()
-panel = (app / "ui/LibraryMovieMatchPanel.kt").read_text()
+store = historical("storage/LibraryMovieBindingStore.kt")
+panel = historical("ui/LibraryMovieMatchPanel.kt")
 publish = historical("ui/LibraryPublishPanel.kt")
 gradle = (root / "app/build.gradle.kts").read_text()
 assert "/3/search/movie" in lookup and 'requestMethod = "GET"' in lookup

@@ -27,7 +27,7 @@ internal object ReviewedStagedSupply {
     private val permit = ThreadLocal<Permit>()
     fun <T> run(folder: ScannedCloudItem, name: String, action: () -> T): T {
         check(permit.get() == null && folder.area == "Media" && folder.folder &&
-            MediaDirectoryRules.movieFolderName(folder.name))
+            com.rexmee.app.core.extensions.VerifiedDirectoryScope.current().movieFolderName(folder.name))
         permit.set(Permit(folder,name))
         try { return action() } finally { permit.remove() }
     }
@@ -262,11 +262,6 @@ internal object QuarkScrapeAssetUploader {
     }
 
 
-    fun upload(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
-               name: String, data: ByteArray, mime: String,
-               cookie: String?, agent: String?, staged: Boolean = false): ScrapeUploadResult =
-        uploadInternal(ctx,area,folder,name,data,mime,cookie,agent,staged) { false }
-
     fun uploadApproved(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
         name: String, data: ByteArray, mime: String, cookie: String?, agent: String?,
         stopped: () -> Boolean, staged: Boolean = false): ScrapeUploadResult =
@@ -277,10 +272,10 @@ internal object QuarkScrapeAssetUploader {
         staged: Boolean, stopped: () -> Boolean): ScrapeUploadResult {
         val readEpoch = QuarkMoveGate.epoch
         LibraryResourcePolicy.publicationBlockReason(ctx, folder)?.let { return ScrapeUploadResult(false, it) }
-        val ordinary = name in setOf("movie.nfo", "poster.jpg", "poster.jpeg", "poster.png",
-            "poster.webp", "fanart.jpg", "fanart.jpeg", "fanart.png", "fanart.webp")
-        val stageName = staged && Regex("^__rexmee_swap_[a-f0-9]{12}_(poster|fanart)\\.(jpg|jpeg|png|webp)$")
-            .matches(name) && QuarkSidecarReplacement.matchesStagedIntent(
+        val directory = com.rexmee.app.core.extensions.VerifiedDirectoryScope.current()
+        val ordinary = directory.canWriteName(name)
+        val stageName = staged && Regex("^__rexmee_swap_[a-f0-9]{12}_[a-z0-9_-]+\\.[a-z0-9]+$")
+            .matches(name) && directory.replacementName(name.removePrefix("__rexmee_swap_").substringAfter('_')) && QuarkSidecarReplacement.matchesStagedIntent(
                 ctx, folder.fid, name, data.size)
         if (data.isEmpty() || data.size > 15 * 1024 * 1024 ||
             !(if (staged) stageName else ordinary) ||
@@ -288,9 +283,9 @@ internal object QuarkScrapeAssetUploader {
             return ScrapeUploadResult(false, "刮削文件不符合限定格式")
         if (!area.complete || area.name !in setOf("Media","Library") || area.name != folder.area || !folder.folder ||
             area.entries.count { it == folder } != 1 ||
-            !(folder.path.startsWith(MediaDirectoryRules.MOVIES + "/") ||
+            !(folder.path.startsWith(directory.movieRoot + "/") ||
                 (!staged && ReviewedStagedSupply.accepts(folder,name)) ||
-                (!staged && folder.path.startsWith("/Library/") && MediaDirectoryRules.movieFolderName(folder.name))) ||
+                (!staged && folder.path.startsWith("/Library/") && directory.movieFolderName(folder.name))) ||
             area.entries.any { it.parentFid == folder.fid &&
                 it.name.equals(name, ignoreCase = true) })
             return ScrapeUploadResult(false, "目标作品目录不存在或已有同名资料")

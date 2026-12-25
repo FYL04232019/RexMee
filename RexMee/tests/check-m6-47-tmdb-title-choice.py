@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """M6-47: movie-ID-bound TMDB regional title choice, plain inline control, guarded writer."""
 from pathlib import Path
+from retired_source import historical
 r=Path(__file__).resolve().parents[1]
 core=r/"app/src/main/java/com/rexmee/app/core"
 ui=r/"app/src/main/java/com/rexmee/app/ui"
@@ -8,7 +9,7 @@ storage=r/"app/src/main/java/com/rexmee/app/storage"
 titles=(core/"TmdbMovieTitles.kt").read_text()
 auto=(core/"MediaAutoOrganize.kt").read_text()
 writer=(core/"QuarkMediaMaintainer.kt").read_text()
-binding=(storage/"MediaMovieBindingStore.kt").read_text()
+binding=historical("storage/MediaMovieBindingStore.kt")
 rows=(ui/"MovieCandidatePosterRows.kt").read_text()
 sheet=(ui/"RexMeeDialogs.kt").read_text()
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()

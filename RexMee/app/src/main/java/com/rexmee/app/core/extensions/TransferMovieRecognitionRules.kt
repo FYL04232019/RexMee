@@ -40,7 +40,7 @@ internal class TransferMovieRecognitionRules private constructor(
         val eligible = file.size != null && file.size >= 0 &&
             file.path.startsWith("/${rule.area}/") &&
             file.path.split('/').none { it.startsWith(excludedPrefix) } &&
-            (rule.episode != "filenameEpisodeIdentity" || MediaNaming.episodeIdentity(file.name) == null)
+            (rule.episode != "filenameEpisodeIdentity" || !ownership.directory.filenameEpisode(file.name))
         if (rule.care == "guard") {
             try { guard(file.path) } catch (e: LibraryCareBlocked) {
                 return result(listOf(file.path + "：" + e.detail))
@@ -75,7 +75,7 @@ internal class TransferMovieRecognitionRules private constructor(
     internal fun hasVideos(rows: Collection<ScannedCloudItem>) = rows.any { !it.folder && video(it.name) }
 
     internal fun hasMovies(rows: Collection<ScannedCloudItem>) = rows.any {
-        !it.folder && video(it.name) && MediaNaming.episodeIdentity(it.name) == null
+        !it.folder && video(it.name) && !ownership.directory.filenameEpisode(it.name)
     }
 
     /** Resolve the selected folder to work candidates using this signed recipe's
@@ -88,7 +88,7 @@ internal class TransferMovieRecognitionRules private constructor(
         val rows = FolderPublicationScope.checkedRows(area, folder)
         val videos = rows.filter { !it.folder && video(it.name) }
         require(videos.isNotEmpty()) { "选中目录没有同层正片" }
-        val movies = videos.filter { MediaNaming.episodeIdentity(it.name) == null }
+        val movies = videos.filter { !ownership.directory.filenameEpisode(it.name) }
         require(movies.isNotEmpty()) { "选中目录为剧集，请沿现有剧集入口上架；未扩大扫描范围" }
         require(movies.all { it.size != null && it.size >= 0 &&
             it.path.split('/').none { segment -> segment.startsWith(excludedPrefix) } }) {

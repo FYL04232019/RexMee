@@ -19,7 +19,7 @@ internal fun signedBusinessRuleJson(operation: String): Pair<String,String> {
 internal fun officialBusiness(hash: String? = null): WorkBusinessPolicy {
     val (json,actual) = signedBusinessRuleJson(WorkBusinessPolicy.OPERATION)
     val key = hash ?: actual
-    return WorkBusinessPolicy.parse(json,key,officialWorkPolicy(key))
+    return WorkBusinessPolicy.parse(json,key,officialWorkPolicy(key),signedBusinessRuleJson(DirectoryPolicy.OPERATION).first)
 }
 internal fun officialAssets(hash: String? = null): ScrapePlanRules {
     val bytes=File("../../plugins/metadata/MediaOrganizer.rxp").readBytes()
@@ -37,11 +37,12 @@ internal fun officialPreview(hash: String? = null): OrganizePreviewRules {
 class WorkBusinessPolicyTest {
     @Test fun changedRecipeChangesActualOwnershipAndCompanionNaming() {
         val (json,hash) = signedBusinessRuleJson(WorkBusinessPolicy.OPERATION)
-        val original=WorkBusinessPolicy.parse(json,hash,officialWorkPolicy(hash))
+        val directoryJson=signedBusinessRuleJson(DirectoryPolicy.OPERATION).first
+        val original=WorkBusinessPolicy.parse(json,hash,officialWorkPolicy(hash),directoryJson)
         val changed=JSONObject(json)
         changed.getJSONObject("ownership").put("subtitle","\\.(srt)")
         changed.getJSONObject("companions").put("defaultLanguage","mul")
-        val edited=WorkBusinessPolicy.parse(changed.toString(),"edited",officialWorkPolicy("edited"))
+        val edited=WorkBusinessPolicy.parse(changed.toString(),"edited",officialWorkPolicy("edited"),directoryJson)
         fun row(name:String) = ScannedCloudItem("Media",name,"w","/Media/Film/$name",name,false,42)
         val video=row("Film.mkv")
         val subtitle=row("Film.srt")
@@ -74,7 +75,7 @@ class WorkBusinessPolicyTest {
             val current=File("../../plugins/metadata/MediaOrganizer.rxp").inputStream().use {
                 store.install(store.preview(it),approvePublisher=true)
             }
-            assertEquals("1.10.0",current.manifest.version)
+            assertEquals("1.11.0",current.manifest.version)
             assertEquals(current.packageHash,store.workBusinessRules(current.packageHash).packageHash)
             assertThrows(IllegalArgumentException::class.java) { store.workBusinessRules(old.packageHash) }
             store.setEnabled(current.manifest.id,false)

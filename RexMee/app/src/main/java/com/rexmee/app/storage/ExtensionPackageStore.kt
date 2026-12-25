@@ -588,7 +588,12 @@ class ExtensionPackageStore(
             operation = com.rexmee.app.core.extensions.WorkBusinessPolicy.OPERATION)
         require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
             pkg.packageSha256 == hash) { "Media Organizer 插件身份或内容发生变化" }
-        return com.rexmee.app.core.extensions.WorkBusinessPolicy.parse(json, hash, workPlanRules(hash))
+        val (directoryPackage, directoryJson) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
+            MediaOrganizerRules.CAPABILITY, MediaOrganizerRules.ENTRY, separate = true,
+            operation = com.rexmee.app.core.extensions.DirectoryPolicy.OPERATION)
+        require(directoryPackage.publisherFingerprint == pkg.publisherFingerprint &&
+            directoryPackage.packageSha256 == hash) { "Media Organizer 目录规则身份或内容发生变化" }
+        return com.rexmee.app.core.extensions.WorkBusinessPolicy.parse(json, hash, workPlanRules(hash),directoryJson)
     }
 
     @Synchronized internal fun folderPublicationRules(hash: String): com.rexmee.app.core.extensions.FolderPublicationRules {
