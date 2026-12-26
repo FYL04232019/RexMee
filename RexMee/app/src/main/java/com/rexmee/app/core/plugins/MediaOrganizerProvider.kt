@@ -156,7 +156,7 @@ internal class MediaOrganizerProvider(
         ApprovedScrape(review.rules.plan(review.plan.subject,review.item,poster,fanart),review.identities)
 
     fun executeScrape(ctx: Context, approved: ApprovedScrape, cookie: String?, agent: String?,
-                      cancelled: () -> Boolean, progress: (String) -> Unit): MediaScrapeOutcome =
+                      cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit): MediaScrapeOutcome =
         try {
             scrapeScope { rules, identities, current ->
                 require(approved.identities == identities &&
@@ -364,7 +364,7 @@ internal class MediaOrganizerProvider(
 
     /** Use only the signed organizer recipe and read-only metadata capability. */
     fun previewOrganize(ctx: Context, scan: () -> ScannedArea, selected: List<ScannedCloudItem>?,
-                        token: String?, cancelled: () -> Boolean, progress: (String) -> Unit,
+                        token: String?, cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit,
                         filenameAnalysis: (String) -> FilenameAnalysis?): MediaAutoPreview {
         val ticket = try { dispatcher.begin(publication) } catch (e: Exception) {
             throw IllegalArgumentException("Media Organizer 不可用，请检查官方目录中的安装、更新及启用状态：" + e.message)
@@ -401,7 +401,7 @@ internal class MediaOrganizerProvider(
         HierarchySession(store,dispatcher,ctx,cancelled,token,readFolder).use { it.plan(review,choices,cookie,agent) }
 
     fun executeHierarchy(ctx: Context, approval: HierarchyApproval, confirmed: Boolean, cookie: String?,
-        agent: String?, cancelled: () -> Boolean, progress: (String) -> Unit): MediaAutoOutcome {
+        agent: String?, cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit): MediaAutoOutcome {
         if (!confirmed || cancelled()) return MediaAutoOutcome(0,0,0,true,"已取消")
         return HierarchySession(store,dispatcher,ctx,cancelled,null,readFolder).use {
             it.execute(approval,cookie,agent,progress)
@@ -448,7 +448,7 @@ internal class MediaOrganizerProvider(
     /** Signed recognition only for an unknown-ID single-file publication/return. */
     fun previewTransferRecognition(scan: () -> ScannedArea, selected: ScannedCloudItem,
                                    action: WorkTransfer.Action, token: String?,
-                                   cancelled: () -> Boolean, progress: (String) -> Unit,
+                                   cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit,
                                    filenameAnalysis: (String) -> FilenameAnalysis?): MediaAutoPreview {
         require(!selected.folder && ((action == WorkTransfer.Action.PUBLISH && selected.area == "Library") ||
             (action == WorkTransfer.Action.RETURN && selected.area == "Media"))) { "流转识别仅适用于选中的单个文件" }

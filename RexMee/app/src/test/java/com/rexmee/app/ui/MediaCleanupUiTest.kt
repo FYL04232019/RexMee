@@ -127,7 +127,8 @@ class MediaCleanupUiTest {
             if (cancel) {
                 val stopped = java.util.concurrent.CountDownLatch(1)
                 activity.runOnUiThread {
-                    panelForCancel!!.view.tree().first { it.contentDescription == "停止清理" }.performClick()
+                    assertTrue(panelForCancel!!.view.tree().none { it.contentDescription == "停止清理" })
+                    contents().single { it.contentDescription == "停止清理" }.performClick()
                     stopped.countDown()
                 }
                 check(stopped.await(5, java.util.concurrent.TimeUnit.SECONDS))

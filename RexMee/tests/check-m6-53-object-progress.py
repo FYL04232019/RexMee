@@ -19,26 +19,28 @@ assert 'progress(MediaAutoObjectProgress(index+1,approvals.size,operation,counts
 assert 'approvals[index].plan.steps.size + approvals[index].artwork.size' in session
 assert '{ progress(index,it,false) }, { progress(index,it,true) }, cancelled)' in batch
 assert transfer.index('verifiedStep(step)') > transfer.index('check(expected == actual)')
+surface = (r / "app/src/main/java/com/rexmee/app/ui/ExecutionProgress.kt").read_text()
+stage = (r / "app/src/main/java/com/rexmee/app/core/ExecutionStage.kt").read_text()
+assert 'beforeStep = ::report, verifiedStep = { verified++; report(it) }' in session
+assert 'MediaAutoObjectProgress(1, 1, operation(step), verified, approval.plan.steps.size)' in session
+assert 'completed.coerceAtLeast(0) * 1000L / it' in stage and 'coerceAtMost(990)' in stage
+for part in ('ScaleDrawable(track(colors.accent), Gravity.LEFT, 1f, -1f)',
+             'cornerRadius = dp(2).toFloat()', 'setId(1, android.R.id.progress)',
+             'card.addView(bar, LinearLayout.LayoutParams(-1, dp(4))',
+             'bar.isIndeterminate = value == null', 'bar.setProgress(value, false)',
+             '停止中', 'card.updateSummary('):
+    assert part in surface, part
 for part in (
-    'private val batchSubtitle = ui.caption("")',
-    'ellipsize = TextUtils.TruncateAt.END',
-    'ScaleDrawable(filledTrack, Gravity.LEFT, 1f, -1f)',
-    'cornerRadius = dp(2).toFloat()',
-    'setId(1, android.R.id.progress)',
-    'batchRow.addView(batchSubtitle, LinearLayout.LayoutParams(0, dp(48), 1f)',
-    'private fun updateObjectProgress(event: MediaAutoObjectProgress)',
-    'batchTitle.text = "整理中 · ${event.current}/${event.total}"',
+    'private fun ExecutionProgress.updateObjectProgress(event: MediaAutoObjectProgress)',
+    'ObjectPosition(event.current, event.total)',
+    'event.verifiedWrites, planned?.plus(1)',
+    'if (event.completed)',
+    'task.updateObjectProgress(event)',
     '"mkdir_root" -> "创建分类目录中…"',
     '"mkdir_work" -> "创建对象目录中…"',
     '"move" -> "文件移动中…"',
     '"rename" -> "对象重命名中…"',
     'else -> "核验中…"',
-    'val scaled = (verified * 1000L / (planned + 1)).toInt().coerceIn(0, 990)',
-    'batchProgress.isIndeterminate = true',
-    'if (event.completed)',
-    '{ event -> activity.runOnUiThread { updateObjectProgress(event) } }',
-    'batchTitle.text = "停止中"',
-    'if (disposed || !batchBusy || batchCancel ||',
 ): assert part in ui, part
 assert 'updateBatchProgress(BatchPhase.EXECUTE, message)' not in ui
 assert 'batchCard' not in ui and 'batchStatus' not in ui

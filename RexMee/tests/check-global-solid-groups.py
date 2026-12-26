@@ -64,7 +64,7 @@ assert 'class FlowStatusCard(' in flow
 assert 'flowBlock(tone, palette)' in flow.split('class FlowStatusCard(', 1)[1]
 assert 'fun updateSummary(' in flow and 'applyCardGeometry()' in flow
 assert 'FlowStatusCard(activity,colors,title,tone,count)' in all_ui['OrganizeResultSheet.kt']
-assert 'FlowStatusCard(activity,colors,title,FlowTone.ACTIVE,' in all_ui['OrganizeWorkbenchPanel.kt']
+assert 'FlowStatusCard(host, colors, title, FlowTone.ACTIVE,' in all_ui['ExecutionProgress.kt']
 assert 'flowHeading(activity,"作品目录审核",FlowTone.PREVIEW,' in all_ui['OrganizeWorkbenchPanel.kt']
 assert 'reviewHeading.updateSummary(' in all_ui['OrganizeWorkbenchPanel.kt']
 assert 'flowHeading(activity,"预览审核",FlowTone.PREVIEW,summary)' in historical("ui/LibraryMovieMatchPanel.kt")

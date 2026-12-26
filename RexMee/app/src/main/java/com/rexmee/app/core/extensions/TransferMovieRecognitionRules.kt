@@ -22,7 +22,7 @@ internal class TransferMovieRecognitionRules private constructor(
                 inspect: (String) -> Unit, guard: (String) -> Unit,
                 filenameAnalysis: (String) -> FilenameAnalysis?,
                 search: ((MovieIdentity) -> List<DiscoveryTitle>)?,
-                cancelled: () -> Boolean, progress: (String) -> Unit): MediaAutoPreview {
+                cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit): MediaAutoPreview {
         val rule = requireNotNull(actions[action]) { "不支持此影片识别操作" }
         // Scope and object identity are host preconditions, not candidate rules.
         require(area.name == rule.area && area.complete && area.rootFid != null &&
@@ -36,7 +36,7 @@ internal class TransferMovieRecognitionRules private constructor(
         if (!video(file.name)) return result(listOf(file.path + "：不是受支持的视频文件",
             "选中范围内没有可整理的电影视频"),inspected=0)
         if (cancelled()) return result()
-        progress("准备整理计划 1/1：" + file.name)
+        progress(ExecutionStage("准备整理计划：" + file.name, ObjectPosition(1, 1)))
         val eligible = file.size != null && file.size >= 0 &&
             file.path.startsWith("/${rule.area}/") &&
             file.path.split('/').none { it.startsWith(excludedPrefix) } &&

@@ -10,16 +10,17 @@ scrape = historical("core/MediaScrapeExecution.kt")
 gradle = (r / "app/build.gradle.kts").read_text()
 workflow = (r.parent / ".github/workflows/build.yml").read_text()
 execution_ui = ui.split("private fun startAutoMovies(", 1)[1].split("private fun showResourceInfo(", 1)[0]
-object_ui = ui.split("private fun updateObjectProgress(", 1)[1].split("private fun hideBatchProgress()", 1)[0]
-assert "private fun updateExecutionMessage(message: String)" in ui
-assert "batchTitle.text = message" in ui
-assert "batchProgress.isIndeterminate = true" in ui
-assert "{ message -> activity.runOnUiThread { updateExecutionMessage(message) } })" in execution_ui
+object_ui = ui.split("private fun ExecutionProgress.updateObjectProgress(", 1)[1].split("private fun hideBatchProgress()", 1)[0]
+surface = (core.parent / "ui/ExecutionProgress.kt").read_text()
+assert 'fun stage(message: String) = update(ExecutionStage(message, state.position))' in surface
+assert 'bar.isIndeterminate = value == null' in surface
+assert "{ message -> activity.runOnUiThread { task.stage(message) } })" in execution_ui
 assert "{ _ -> }, token)" not in execution_ui
-assert "batchSubtitle.text = \"正片已核验，继续处理配套及刮削资料\"" in object_ui
-assert "batchProgress.setProgress(1000" not in object_ui
-assert "if (!outcome.stopped)" in execution_ui
-assert "batchProgress.setProgress(1000, false)" in execution_ui
+assert '正片已核验，继续处理配套及刮削资料' in object_ui
+assert 'setProgress(1000' not in ui + surface
+assert 'OrganizeResultSheet.show(activity, outcome, preview.items.size)' in execution_ui
+assert 'outcome.uncertain || outcome.stopped' in (core.parent / "ui/OrganizeResultSheet.kt").read_text()
+assert 'percent == 100' in (core.parent / "ui/AppUpdates.kt").read_text()
 session = (core / "extensions/WorkSession.kt").read_text()
 batch = (core / "extensions/WorkBatchTransfer.kt").read_text()
 assert 'progress(MediaAutoObjectProgress(' in session

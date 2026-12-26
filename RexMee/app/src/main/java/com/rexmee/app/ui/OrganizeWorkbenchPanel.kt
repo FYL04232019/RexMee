@@ -1,5 +1,7 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.ExecutionStage
+import com.rexmee.app.core.ObjectPosition
 import com.rexmee.app.core.MetadataCapabilityHost
 import com.rexmee.app.core.extensions.HierarchyReview
 import com.rexmee.app.core.extensions.HierarchyApproval
@@ -12,16 +14,11 @@ import com.rexmee.app.core.plugins.filenameAnalysisFailure
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.drawable.RippleDrawable
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
-import android.graphics.drawable.ScaleDrawable
-import android.text.TextUtils
 import android.content.res.ColorStateList
 import android.view.Gravity
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.CheckBox
-import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.view.View
 import android.widget.LinearLayout
@@ -141,154 +138,20 @@ internal class OrganizeWorkbenchPanel(
         canSelect = { !isRunning() },
         onBusyChanged = readBusySink())
     private val browserCard = ui.column()
-    // A task-only progress strip: never reserve a permanent card in Media.
-    private enum class BatchPhase { IDLE, PREVIEW, EXECUTE, STOPPING }
-    private var batchPhase = BatchPhase.IDLE
-    private val batchFraction = Regex("""\b(\d{1,3})/(\d{1,3})\b""")
-    private val batchBar = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        visibility = View.GONE
-        setPadding(dp(12), 0, dp(12), dp(8))
-    }
-    private val batchTitle = ui.text("", 14f, true).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setSingleLine(true)
-    }
-    private val batchSubtitle = ui.caption("").apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setSingleLine(true)
-        ellipsize = TextUtils.TruncateAt.END
-        visibility = View.GONE
-    }
-    private val batchProgress = ProgressBar(
-        activity, null, android.R.attr.progressBarStyleHorizontal).apply {
-        val backgroundTrack = GradientDrawable().apply {
-            setColor(this@OrganizeWorkbenchPanel.colors.outline)
-            cornerRadius = dp(2).toFloat()
-        }
-        val filledTrack = GradientDrawable().apply {
-            setColor(this@OrganizeWorkbenchPanel.colors.accent)
-            cornerRadius = dp(2).toFloat()
-        }
-        progressDrawable = LayerDrawable(arrayOf(backgroundTrack,
-            ScaleDrawable(filledTrack, Gravity.LEFT, 1f, -1f))).apply {
-            setId(0, android.R.id.background)
-            setId(1, android.R.id.progress)
-        }
-        max = 1000
-        progress = 0
-        isIndeterminate = true
-    }
-    private val batchStop = ui.text("停止", 14f, true).apply {
-        gravity = Gravity.CENTER
-        setTextColor(colors.accent)
-        PageTextRoles.markBareBlueAction(this)
-        isClickable = true
-        isFocusable = true
-        contentDescription = "停止自动整理（完成当前核验后）"
-        setOnClickListener {
-            if (!batchBusy || batchCancel) return@setOnClickListener
-            batchCancel = true
-            batchPhase = BatchPhase.STOPPING
-            batchTitle.text = "停止中"
-            batchSubtitle.text = ""
-            batchSubtitle.visibility = View.GONE
-            isEnabled = false
-            visibility = View.GONE
-        }
+    private var execution: ExecutionProgress? = null
+
+    private fun showBatchProgress(title: String = "预览中",
+                                  initial: ExecutionStage = ExecutionStage("正在处理，请稍候")): ExecutionProgress {
+        check(execution == null)
+        return ExecutionProgress(activity, title, initial) {
+            if (batchBusy && !disposed) batchCancel = true
+        }.also { execution = it }
     }
 
-    private var executionSheet: android.app.Dialog? = null
-
-    private fun showExecution(title: String) {
-        if (disposed || activity.isFinishing || activity.isDestroyed) return
-        val dialog = RexMeeDialogs.bottomDialog(activity)
-        executionSheet = dialog
-        dialog.setCancelable(false)
-        val step = FlowStatusCard(activity,colors,title,FlowTone.ACTIVE,
-            "正在处理，请稍候")
-        val stop = ui.text("停止", 15f, true).apply {
-            minimumHeight = dp(48)
-            gravity = Gravity.CENTER
-            setTextColor(colors.accent)
-            setOnClickListener {
-                batchStop.performClick()
-                isEnabled = false
-                text = "停止中"
-            }
-        }
-        val watcher = object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: android.text.Editable?) {
-                step.updateSummary(listOf(batchTitle.text, batchSubtitle.text)
-                    .filter { it.isNotBlank() && it.toString() != title }.joinToString("\n"))
-            }
-        }
-        batchSubtitle.text = ""
-        batchTitle.text = title
-        step.updateSummary("正在处理，请稍候")
-        batchTitle.addTextChangedListener(watcher)
-        batchSubtitle.addTextChangedListener(watcher)
-        dialog.setOnDismissListener {
-            batchTitle.removeTextChangedListener(watcher)
-            batchSubtitle.removeTextChangedListener(watcher)
-        }
-        RexMeeDialogs.showBottomReview(activity, dialog,
-            View(activity).apply { visibility = View.GONE },
-            ScrollView(activity).apply { addView(step) }, flowActions(colors, stop))
-    }
-
-    private fun showBatchProgress(phase: BatchPhase) {
-        batchPhase = phase
-        batchTitle.text = if (phase == BatchPhase.PREVIEW) "预览中" else "整理中"
-        batchSubtitle.visibility = View.GONE
-        batchProgress.isIndeterminate = true
-        batchProgress.progress = 0
-        batchStop.isEnabled = true
-        batchStop.visibility = View.VISIBLE
-        val publishing = activeArea == "Library" && phase == BatchPhase.EXECUTE &&
-            selected?.area == "Library"
-        if (publishing) {
-            batchTitle.text = "复核来源、目标与素材"
-            batchStop.contentDescription = "停止电影上架（完成当前核验后）"
-            batchBar.post {
-                if (!disposed && batchBar.isShown && activeArea == "Library")
-                    batchBar.requestRectangleOnScreen(android.graphics.Rect(0, 0, batchBar.width, batchBar.height), true)
-            }
-        }
-        batchBar.visibility = if (!atHome && (activeArea == "Media" || publishing))
-            View.VISIBLE else View.GONE
-    }
-
-    private fun updateBatchProgress(phase: BatchPhase, message: String) {
-        if (disposed || !batchBusy || batchCancel || batchPhase != phase) return
-        val fraction = batchFraction.find(message)
-        val index = fraction?.groupValues?.get(1)?.toIntOrNull()
-        val total = fraction?.groupValues?.get(2)?.toIntOrNull()
-        val label = if (phase == BatchPhase.PREVIEW) "预览中" else "整理中"
-        if (index != null && total != null && total in 1..999 && index in 1..total) {
-            batchTitle.text = "$label · $index/$total"
-            // Before confirmation, this only reports scan position.
-        } else {
-            batchTitle.text = label
-        }
-    }
-
-    /** Show the real worker stage, including companion files and scrape uploads. */
-    private fun updateExecutionMessage(message: String) {
-        if (disposed || !batchBusy || batchCancel || batchPhase != BatchPhase.EXECUTE) return
-        batchTitle.text = message
-        batchSubtitle.visibility = View.GONE
-        // Later cloud scans and uploads have no trustworthy byte-level percentage.
-        batchProgress.isIndeterminate = true
-    }
-
-    private fun updateObjectProgress(event: MediaAutoObjectProgress) {
-        if (disposed || !batchBusy || batchCancel ||
-            batchPhase != BatchPhase.EXECUTE || event.current !in 1..event.total) return
-        batchTitle.text = "整理中 · ${event.current}/${event.total}"
-        batchSubtitle.text = when (event.operation) {
+    private fun ExecutionProgress.updateObjectProgress(event: MediaAutoObjectProgress) {
+        if (event.current !in 1..event.total) return
+        val message = if (event.completed) "正片已核验，继续处理配套及刮削资料"
+        else when (event.operation) {
             "mkdir_root" -> "创建分类目录中…"
             "mkdir_work" -> "创建对象目录中…"
             "move" -> "文件移动中…"
@@ -296,33 +159,16 @@ internal class OrganizeWorkbenchPanel(
             "supply" -> "资料补全中…"
             else -> "核验中…"
         }
-        batchSubtitle.visibility = View.VISIBLE
-        val planned = event.plannedWrites
-        if (event.completed) {
-            // This only finishes the movie's placement, not companions or scraping.
-            batchSubtitle.text = "正片已核验，继续处理配套及刮削资料"
-            batchProgress.isIndeterminate = true
-        } else if (planned == null) {
-            batchProgress.isIndeterminate = true
-        } else {
-            // One additional milestone is the final verified no-op GET.
-            val verified = event.verifiedWrites.coerceAtLeast(0)
-            val scaled = (verified * 1000L / (planned + 1)).toInt().coerceIn(0, 990)
-            batchProgress.isIndeterminate = false
-            batchProgress.setProgress(scaled, true)
-        }
+        // The final milestone stays reserved for verification. An object
+        // ordinal is never the numerator of this bar.
+        val planned = event.plannedWrites?.takeIf { !event.completed && it > 0 }
+        update(ExecutionStage(message, ObjectPosition(event.current, event.total),
+            event.verifiedWrites, planned?.plus(1)))
     }
 
     private fun hideBatchProgress() {
-        executionSheet?.dismiss()
-        executionSheet = null
-        batchPhase = BatchPhase.IDLE
-        if (activeArea == "Library") {
-            batchTitle.text = ""
-            batchStop.contentDescription = "停止自动整理（完成当前核验后）"
-        }
-        batchBar.visibility = View.GONE
-        batchStop.visibility = View.GONE
+        execution?.close()
+        execution = null
     }
 
     init {
@@ -352,20 +198,6 @@ internal class OrganizeWorkbenchPanel(
             homeList.addView(panel, ui.groupRow(panel, index, 2, role = GroupRole.LIST))
         }
         view.addView(homeList)
-        val batchRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        batchRow.addView(batchTitle, LinearLayout.LayoutParams(-2, dp(48)))
-        batchRow.addView(batchSubtitle, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-            leftMargin = dp(8)
-        })
-        batchRow.addView(batchStop, LinearLayout.LayoutParams(dp(60), dp(48)))
-        batchBar.addView(batchRow, LinearLayout.LayoutParams(-1, -2))
-        batchBar.addView(batchProgress, LinearLayout.LayoutParams(-1, dp(4)))
-        view.addView(batchBar, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(4)
-        })
         // Like Quark Drive detail: browse files inside one native surface.
         // Entering a library is a separate screen, not a tab shown above the cards.
         browserCard.addView(scanner.view)
@@ -696,21 +528,13 @@ internal class OrganizeWorkbenchPanel(
         val provider = cleanup ?: return
         batchBusy = true
         batchCancel = false
-        showBatchProgress(BatchPhase.EXECUTE)
-        batchBar.visibility = View.VISIBLE
-        batchTitle.text = "清理 · /$area"
-        batchStop.contentDescription = "停止清理"
+        val task = showBatchProgress("清理中", ExecutionStage("/$area"))
         val cookie = cleanupSession()
         val agent = DriveWebCredentials.capture(activity).agent
         Thread {
             val outcome = provider.clean(area, cookie, agent, { cleanupSession() == cookie },
-                { batchCancel || disposed }) { path ->
-                activity.runOnUiThread {
-                    if (!disposed && batchBusy && !batchCancel) {
-                        batchSubtitle.text = path
-                        batchSubtitle.visibility = View.VISIBLE
-                    }
-                }
+                { batchCancel || disposed }) { stage ->
+                activity.runOnUiThread { task.update(stage) }
             }
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
@@ -747,7 +571,7 @@ internal class OrganizeWorkbenchPanel(
             catch (_: Exception) { null }
         batchCancel = false
         batchBusy = true
-        showBatchProgress(BatchPhase.PREVIEW)
+        val task = showBatchProgress()
         val ctx = activity.applicationContext
         val (cookie, agent) = DriveWebCredentials.capture(activity)
         Thread {
@@ -775,8 +599,8 @@ internal class OrganizeWorkbenchPanel(
                     reviewedArea = media
                     return media
                 }
-                fun progress(message: String) {
-                    activity.runOnUiThread { updateBatchProgress(BatchPhase.PREVIEW, message) }
+                fun progress(stage: ExecutionStage) {
+                    activity.runOnUiThread { task.update(stage) }
                 }
                 if (organizing) {
                     val result = mediaOrganizer.previewOrganize(ctx, ::scan, selectedTargets, token,
@@ -1044,7 +868,7 @@ internal class OrganizeWorkbenchPanel(
         if (!guardIdle() || atHome || activeArea != "Media" || file.folder) return
         batchBusy = true
         batchCancel = false
-        showBatchProgress(BatchPhase.PREVIEW)
+        showBatchProgress()
         val ctx = activity.applicationContext
         val (cookie, agent) = DriveWebCredentials.capture(activity)
         val token = try { DiscoverySettingsStore(ctx).token() }
@@ -1148,8 +972,8 @@ internal class OrganizeWorkbenchPanel(
         if (!guardIdle() || atHome || activeArea != "Media") return
         batchBusy = true
         batchCancel = false
-        showBatchProgress(BatchPhase.EXECUTE)
-        showExecution("刮削中")
+        val task = showBatchProgress("刮削中",
+            ExecutionStage("核验云端目录…", ObjectPosition(1, 1)))
         // No previously cached snapshot authorizes writes.
         invalidateAfterCloudAction()
         val ctx = activity.applicationContext
@@ -1157,11 +981,7 @@ internal class OrganizeWorkbenchPanel(
         Thread {
             val result = try {
                 mediaOrganizer.executeScrape(ctx, review, cookie, agent,
-                    { batchCancel || disposed }, { message ->
-                        activity.runOnUiThread {
-                            if (!disposed) batchTitle.text = message
-                        }
-                    })
+                    { batchCancel || disposed }, { stage -> activity.runOnUiThread { task.update(stage) } })
             } catch (e: Exception) {
                 RexMeeDiagnostics.error("scrape-resume", "execute-failed", e)
                 com.rexmee.app.core.MediaScrapeOutcome(
@@ -1212,7 +1032,7 @@ internal class OrganizeWorkbenchPanel(
         if (transferring && (preview.items.size != 1 || preview.items.single().source != selected)) return
         batchBusy = true
         batchCancel = false
-        showBatchProgress(BatchPhase.PREVIEW)
+        showBatchProgress()
         val (cookie, agent) = DriveWebCredentials.capture(activity)
         Thread {
             val grouped = try {
@@ -1627,8 +1447,8 @@ internal class OrganizeWorkbenchPanel(
         batchBusy = true
         RexMeeDiagnostics.record("organize", "confirmed-execution",
             "approved-items=" + preview.items.size)
-        showBatchProgress(BatchPhase.EXECUTE)
-        showExecution("整理中")
+        val task = showBatchProgress("整理中",
+            ExecutionStage("核验中…", ObjectPosition(1, approved.size)))
         invalidateAfterCloudAction()
         val ctx = activity.applicationContext
         val (cookie, agent) = DriveWebCredentials.capture(activity)
@@ -1638,18 +1458,14 @@ internal class OrganizeWorkbenchPanel(
                 mediaOrganizer.requirePreviewCurrent(requireNotNull(preview.organizePreviewHash))
                 mediaOrganizer.workItems(preview.items,cookie,agent,{ batchCancel || disposed },onCheckConflicts) {
                     it.executeBatch(ctx,approved,{ batchCancel || disposed },
-                        { event -> activity.runOnUiThread { updateObjectProgress(event) } },
-                        { message -> activity.runOnUiThread { updateExecutionMessage(message) } })
+                        { event -> activity.runOnUiThread { task.updateObjectProgress(event) } },
+                        { message -> activity.runOnUiThread { task.stage(message) } })
                 }
             } catch (e: Exception) {
                 MediaAutoOutcome(0,0,0,true,e.message ?: "审核已失效")
             }
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
-                if (!outcome.stopped) {
-                    batchProgress.isIndeterminate = false
-                    batchProgress.setProgress(1000, false)
-                }
                 batchBusy = false
                 hideBatchProgress()
                 OrganizeResultSheet.show(activity, outcome, preview.items.size) {
@@ -1702,7 +1518,7 @@ internal class OrganizeWorkbenchPanel(
         folderPublication = null
         batchBusy = true
         batchCancel = false
-        showBatchProgress(BatchPhase.PREVIEW)
+        showBatchProgress()
         val (cookie, agent) = DriveWebCredentials.capture(activity)
         Thread {
             val result = runCatching {
@@ -1743,14 +1559,14 @@ internal class OrganizeWorkbenchPanel(
         val folderScope = if (action == WorkTransfer.Action.PUBLISH) approved?.folderScope ?: folderPublication else null
         batchBusy = true
         batchCancel = false
-        showBatchProgress(if (approved == null) BatchPhase.PREVIEW else BatchPhase.EXECUTE)
         val verb = when (action) {
             WorkTransfer.Action.RETURN -> "下架"
             WorkTransfer.Action.PUBLISH -> "上架"
             WorkTransfer.Action.ORGANIZE -> "整理"
             else -> "刮削"
         }
-        if (approved != null) showExecution(verb + "中")
+        val task = if (approved == null) showBatchProgress() else showBatchProgress(verb + "中",
+            ExecutionStage("复核来源、目标与素材", ObjectPosition(1, 1)))
         val (cookie, agent) = DriveWebCredentials.capture(activity)
         val ctx = activity.applicationContext
         Thread {
@@ -1764,7 +1580,9 @@ internal class OrganizeWorkbenchPanel(
                     if (approved == null) (if (folderScope == null) session.review(file,action,item)
                         else session.review(file,action,item,folderScope)).also { cloudId = session.recognizedId }
                     else {
-                        outcome = session.execute(ctx,approved) { batchCancel || disposed }
+                        outcome = session.execute(ctx,approved, { event ->
+                            activity.runOnUiThread { task.updateObjectProgress(event) }
+                        }) { batchCancel || disposed }
                         approved
                     }
                 }
@@ -1803,7 +1621,7 @@ internal class OrganizeWorkbenchPanel(
                             }.show()
                     }
                     done != null -> {
-                        val complete = done.issue == null && !done.uncertain
+                        val complete = done.issue == null && !done.uncertain && done.missing.isEmpty()
                         val tone = when {
                             complete -> FlowTone.DONE
                             done.uncertain || done.verified.isNotEmpty() -> FlowTone.WARNING
@@ -1907,7 +1725,6 @@ internal class OrganizeWorkbenchPanel(
         val inDetail = publishing || selected != null ||
             operation == Operation.ROOTS
         homeList.visibility = if (atHome) View.VISIBLE else View.GONE
-        if (atHome) batchBar.visibility = View.GONE
         browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE
         selectionCard.visibility = if (!atHome && selectedVisible) View.VISIBLE else View.GONE
         currentAction.visibility = if (atHome || operation == Operation.NONE) View.GONE else View.VISIBLE
@@ -1937,7 +1754,7 @@ internal class OrganizeWorkbenchPanel(
             val (cookie,agent) = DriveWebCredentials.capture(activity)
             batchCancel = false
             batchBusy = true
-            showBatchProgress(BatchPhase.PREVIEW)
+            showBatchProgress()
             Thread {
                 val result = runCatching {
                     mediaOrganizer.hierarchyPlan(activity.applicationContext,review,choices,token,cookie,agent) {
@@ -1963,14 +1780,14 @@ internal class OrganizeWorkbenchPanel(
         val (cookie,agent) = DriveWebCredentials.capture(activity)
         batchCancel = false
         batchBusy = true
-        showBatchProgress(BatchPhase.EXECUTE)
-        showExecution("整理中")
+        val task = showBatchProgress("整理中",
+            ExecutionStage("核验中…", if (approval.items.size == 1) ObjectPosition(1, 1) else null))
         invalidateAfterCloudAction()
         Thread {
             val outcome = try {
                 mediaOrganizer.executeHierarchy(activity.applicationContext,approval,true,cookie,agent,
-                    { batchCancel || disposed }) { message ->
-                    activity.runOnUiThread { if (!disposed) updateExecutionMessage(message) }
+                    { batchCancel || disposed }) { stage ->
+                    activity.runOnUiThread { task.update(stage) }
                 }
             } catch (e: Exception) {
                 MediaAutoOutcome(0,0,0,true,e.message ?: "审核已失效")

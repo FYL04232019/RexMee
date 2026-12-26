@@ -264,11 +264,26 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
             missingAssets,artwork,folderScope,versionNamings,supplies.toList(),assetRules.continueAfterDownloadFailure(action))
     }
 
-    fun execute(ctx: Context, approval: WorkApproval, cancelled: () -> Boolean): WorkTransfer.Result {
+    fun execute(ctx: Context, approval: WorkApproval,
+                progress: (MediaAutoObjectProgress) -> Unit = {},
+                cancelled: () -> Boolean): WorkTransfer.Result {
         require(approval.hash == rules.packageHash && approval.epoch == epoch && approval.driverEpoch == driverEpoch)
         approval.versionNamings.values.forEach(MediaScrapeNaming::requireCurrent)
         require(review(approval.source,approval.action,approval.item,approval.folderScope) == approval) { "审核后网盘或授权已变化" }
-        return WorkTransfer.execute(approval.plan,drive(ctx,approval,cancelled),true,cancelled=cancelled)
+        var verified = 0
+        fun report(step: WorkTransfer.Step) {
+            progress(MediaAutoObjectProgress(1, 1, operation(step), verified, approval.plan.steps.size))
+        }
+        return WorkTransfer.execute(approval.plan,drive(ctx,approval,cancelled),true,
+            beforeStep = ::report, verifiedStep = { verified++; report(it) }, cancelled=cancelled)
+    }
+
+    private fun operation(step: WorkTransfer.Step?) = when (step?.kind) {
+        Kind.CREATE -> if (step.id.isEmpty()) "mkdir_root" else "mkdir_work"
+        Kind.RENAME -> "rename"
+        Kind.MOVE,Kind.TRANSFER -> "move"
+        Kind.SUPPLY -> "supply"
+        null -> null
     }
 
     private fun supplyStopped(cancelled: () -> Boolean): Boolean =
@@ -362,13 +377,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                 }
             }, progress = { index, step, verified ->
                 if (verified) counts[index]++
-                val operation = when (step?.kind) {
-                    Kind.CREATE -> if (step.id.isEmpty()) "mkdir_root" else "mkdir_work"
-                    Kind.RENAME -> "rename"
-                    Kind.MOVE,Kind.TRANSFER -> "move"
-                    Kind.SUPPLY -> "supply"
-                    null -> null
-                }
+                val operation = operation(step)
                 progress(MediaAutoObjectProgress(index+1,approvals.size,operation,counts[index],
                     approvals[index].plan.steps.size + approvals[index].artwork.size +
                         if (index == 0 && batch.before.rows.any { it.id == WorkBatchTransfer.PENDING_MOVIES }) 1 else 0))

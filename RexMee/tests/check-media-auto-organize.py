@@ -24,7 +24,7 @@ for token in [
     'batchBusy || scanner.isRunning()',
     'batchCancel = true',
     'invalidateAfterCloudAction()',
-    'batchStop.visibility = View.GONE',
+    'execution?.close()',
 ]:
     assert token in wb, token
 execution = wb.split('private fun startAutoMovies(',1)[1].split('private fun showResourceInfo(',1)[0]

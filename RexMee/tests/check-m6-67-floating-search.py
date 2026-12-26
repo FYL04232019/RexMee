@@ -74,7 +74,7 @@ assert 'fun filterCurrentResources(keyword: String)' in work
 assert 'scanner.filterFromFloating(keyword)' in work
 assert 'onSearchContextChanged(searchContext())' in work
 assert 'if (active) floatingSearch.configure(null)' in main
-assert 'showBatchProgress(BatchPhase.EXECUTE)' in work
+assert 'val task = showBatchProgress("整理中",' in work
 
 # Existing package, palette, write protections and fixed release-only signature.
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

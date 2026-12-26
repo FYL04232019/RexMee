@@ -92,7 +92,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             store.runOrganizeConflictCheck(targets,area,requireNotNull(conflicts.packageEvidence))
         }.also { requireReview(review) }
     }
-    fun execute(approval: HierarchyApproval, cookie: String?, agent: String?, progress: (String) -> Unit): MediaAutoOutcome {
+    fun execute(approval: HierarchyApproval, cookie: String?, agent: String?, progress: (ExecutionStage) -> Unit): MediaAutoOutcome {
         val review = approval.plan.review
         requireReview(review)
         val mutation = DriveMutationHost.session(::current)

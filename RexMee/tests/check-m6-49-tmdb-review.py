@@ -128,4 +128,4 @@ assert 'reviewFolder(frozen.source, frozen.action, frozen.item, frozen, preview.
 assert 'current.map { it.item } == selectedItems()' in final_review
 assert 'mediaOrganizer.reviewMovie(' not in final_review
 assert 'mediaOrganizer.publishMovie(' not in workbench
-assert 'session.execute(ctx,approved)' in workbench
+assert 'session.execute(ctx,approved, { event ->' in workbench

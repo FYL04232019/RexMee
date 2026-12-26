@@ -1,5 +1,6 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.ExecutionStage
 import android.app.Activity
 import android.animation.ValueAnimator
 import android.app.AlertDialog
@@ -1930,12 +1931,14 @@ class MainActivity : Activity() {
     ) {
         if (catalogDownloadInProgress) return
         catalogDownloadInProgress = true
+        val task = ExecutionProgress(this, "获取插件中", ExecutionStage(item.name + " · v" + item.version))
         val manager = pluginManager()
         val online = verifiedOnlineCatalog?.takeIf { it.catalog === catalog }
         val allowRemote = !catalogRemoteUnavailableThisSession
         Thread {
             val result = runCatching {
                 val previewer: (java.io.InputStream) -> UnifiedInstallPreview = { input ->
+                    runOnUiThread { task.stage("正在校验插件包…" + item.name) }
                     manager.previewInstall(input, ExtensionInstallOrigin.OFFICIAL_CATALOG)
                 }
                 if (item.family == PluginFamily.DRIVE && item.id == "quark") {
@@ -1977,6 +1980,7 @@ class MainActivity : Activity() {
                 }
             }
             runOnUiThread {
+                task.close()
                 catalogDownloadInProgress = false
                 if (!isFinishing && !isDestroyed && catalogScreenActive) {
                     result.fold(

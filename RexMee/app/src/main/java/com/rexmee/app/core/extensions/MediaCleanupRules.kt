@@ -50,7 +50,7 @@ internal class MediaCleanupRules private constructor(
     }
 
     fun cleanFolders(area: String, drive: CleanupDrive, writable: (String) -> Boolean,
-                     cancelled: () -> Boolean, progress: (String) -> Unit): CleanupResult {
+                     cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit): CleanupResult {
         require(area in areas)
         var done = 0
         var skipped = 0
@@ -71,7 +71,7 @@ internal class MediaCleanupRules private constructor(
             }
         }
         // Reverse parent-first order gives postorder without a call-stack depth bound.
-        fun scan(start: Node): List<Node> {
+        fun scan(start: Node, position: ObjectPosition? = null): List<Node> {
             val nodes = mutableListOf(start)
             val seen = generateSequence(start) { it.parent }.map { it.row.fid }.toMutableSet()
             var index = 0
@@ -83,7 +83,7 @@ internal class MediaCleanupRules private constructor(
                     node.safe = node.row.name.substringAfterLast('.', "").lowercase() !in extensions
                     continue
                 }
-                progress(node.path)
+                progress(ExecutionStage(node.path, position))
                 val entries = try { drive.list(node.row.fid) } catch (_: Exception) {
                     checkActive()
                     node.safe = false
@@ -107,11 +107,12 @@ internal class MediaCleanupRules private constructor(
                 (it.parent === base || it.parent?.safe == false) }
             for ((index, target) in targets.withIndex()) {
                 checkActive()
-                progress("复核 ${index + 1}/${targets.size} · ${target.path}")
+                val position = ObjectPosition(index + 1, targets.size)
+                progress(ExecutionStage("复核 · " + target.path, position))
                 val valid = try {
                     locate(target)
                     val copy = Node(target.row, target.path, target.parent)
-                    scan(copy)
+                    scan(copy, position)
                     if (!copy.safe || copy.snapshot() != target.snapshot()) false else {
                         locate(target)
                         true

@@ -208,6 +208,10 @@ internal class FlowStatusCard(context: android.content.Context, palette: RexMeeC
         flowBlock(tone, palette)
     }
 
+    fun updateTitle(title: CharSequence) {
+        findViewWithTag<TextView>("flow_status_title").text = title
+    }
+
     fun updateSummary(summary: CharSequence?) {
         summaryView.text = summary ?: ""
         summaryView.visibility = if (summary.isNullOrBlank()) View.GONE else View.VISIBLE

@@ -14,42 +14,38 @@ for obsolete in ('batchCard', 'batchStatus', 'ui.subheading("电影自动整理"
         assert obsolete not in wb
     else:
         assert obsolete not in wb, obsolete
+surface = (ui / "ExecutionProgress.kt").read_text()
+for obsolete in ('batchBar', 'batchTitle', 'batchSubtitle', 'batchProgress', 'batchStop',
+                 'showExecution(', 'batchFraction'):
+    assert obsolete not in wb, obsolete
 for marker in (
-    'private enum class BatchPhase { IDLE, PREVIEW, EXECUTE, STOPPING }',
-    'private val batchBar = LinearLayout(activity).apply',
-    'visibility = View.GONE',
-    'orientation = LinearLayout.VERTICAL',
-    'private val batchTitle = ui.text("", 14f, true)',
-    'private val batchProgress = ProgressBar(',
-    'android.R.attr.progressBarStyleHorizontal',
-    'private val batchStop = ui.text("停止", 14f, true)',
-    'batchBar.addView(batchProgress, LinearLayout.LayoutParams(-1, dp(4)))',
-    'view.addView(batchBar, LinearLayout.LayoutParams(-1, -2)',
-    'batchTitle.text = "$label · $index/$total"',
-    'private fun updateObjectProgress(event: MediaAutoObjectProgress)',
-    'batchProgress.setProgress(scaled, true)',
-    'showBatchProgress(BatchPhase.PREVIEW)',
-    'showBatchProgress(BatchPhase.EXECUTE)',
-    'updateBatchProgress(BatchPhase.PREVIEW, message)',
-    'batchPhase = BatchPhase.STOPPING',
-    'batchTitle.text = "停止中"',
-    'batchCancel = true',
-    'batchStop.isEnabled = true',
-    'isEnabled = false',
-    'if (disposed || !batchBusy || batchCancel || batchPhase != phase) return',
-    'private fun hideBatchProgress()',
-    'batchBar.visibility = View.GONE',
-    'if (atHome) batchBar.visibility = View.GONE',
+    'ExecutionProgress(activity, title, initial)',
+    'if (batchBusy && !disposed) batchCancel = true',
+    'private fun hideBatchProgress()', 'execution?.close()', 'execution = null',
+    'val task = showBatchProgress()', 'showBatchProgress("整理中",',
+    'showBatchProgress(verb + "中",', 'showBatchProgress("清理中",',
+    'showBatchProgress("刮削中",', 'task.update(stage)',
 ):
     assert marker in wb, marker
+assert wb.count('showBatchProgress("整理中",') == 2
+for marker in ('FlowTone.ACTIVE', 'RexMeeDialogs.showBottomReview', 'android.R.attr.progressBarStyleHorizontal',
+               'card.addView(bar', 'card.addView(flowActions(colors, button)', 'button?.isEnabled = !stopping',
+               'if (closed || stopping || dialog !== sheet || !sheet.isShowing)', 'stopping = true',
+               'request()', 'host.application.unregisterActivityLifecycleCallbacks(this)',
+               'dialog?.dismiss()', 'state.position?.let', 'card.updateTitle(title + count)'):
+    assert marker in surface, marker
+assert 'performClick()' not in surface and 'TextWatcher' not in surface
+for name in ('AppUpdates', 'MainActivity', 'LibraryCarePanel', 'MediaMaintenancePanel',
+             'QuarkDirectTransfer', 'QuarkTransferDialog'):
+    assert 'ExecutionProgress(' in (ui / (name + '.kt')).read_text(), name
 # Number labels reflect the engine's real work item counts, not fabricated estimates.
 recipe=(root/"app/src/main/java/com/rexmee/app/core/extensions/OrganizePreviewRules.kt").read_text()
 transfer=(root/"app/src/main/java/com/rexmee/app/core/extensions/TransferMovieRecognitionRules.kt").read_text()
-assert 'progress("准备整理计划 ${index + 1}/${files.size}' in recipe
-assert 'progress("准备整理计划 1/1："' in transfer
+assert 'ObjectPosition(index + 1, files.size)' in recipe
+assert 'ObjectPosition(1, 1)' in transfer
 session=(root/"app/src/main/java/com/rexmee/app/core/extensions/WorkSession.kt").read_text()
 assert "progress(MediaAutoObjectProgress(index+1,approvals.size,operation,counts[index]," in session
-assert r'Regex("""\b(\d{1,3})/(\d{1,3})\b""")' in wb
+assert 'progress: (ExecutionStage) -> Unit' in recipe and 'progress: (ExecutionStage) -> Unit' in transfer
 preview = wb.split('private fun previewAutoMovies(', 1)[1].split(
     'private fun showAutoPosterConfirmation(', 1)[0]
 execution = wb.split('private fun startAutoMovies(', 1)[1].split(
@@ -59,7 +55,7 @@ assert preview.index('hideBatchProgress()') < preview.index('showAutoPosterConfi
 assert 'if (batchCancel) {' in preview
 assert '.setTitle("预览已取消")' in preview
 assert '.setTitle("预览失败")' in preview
-assert 'batchStop.visibility = View.GONE' in wb
+assert 'execution?.close()' in wb
 assert execution.count('hideBatchProgress()') == 1
 assert execution.index('hideBatchProgress()') < execution.index('OrganizeResultSheet.show(activity, outcome, preview.items.size)')
 assert 'if (hasPending())' not in execution
@@ -76,4 +72,4 @@ assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 assert "python3 tests/check-m6-52-compact-progress.py" in workflow
-print("PASS M6-52: task-only phase/counter/progress strip, guarded stop, no idle card")
+print("PASS M6-52: task-only phase/counter/bottom progress, guarded stop, no idle card")

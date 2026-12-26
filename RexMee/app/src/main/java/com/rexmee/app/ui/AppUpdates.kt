@@ -1,5 +1,6 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.ExecutionStage
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -51,6 +52,12 @@ internal class AppUpdates(
     private val pm = host.packageManager
     private var started = false
     private var dialog: AlertDialog? = null
+    private var execution: ExecutionProgress? = null
+
+    private fun endExecution() {
+        execution?.close()
+        execution = null
+    }
     @Volatile private var generation = 0
 
     private fun display(next: AlertDialog) {
@@ -60,6 +67,7 @@ internal class AppUpdates(
     }
 
     private fun cancel() {
+        endExecution()
         generation++
         dialog?.dismiss()
         dialog = null
@@ -106,6 +114,7 @@ internal class AppUpdates(
     }
 
     fun checkForRelease(manual: Boolean) {
+        if (execution != null) return
         val id = ++generation
         if (manual) busy("检查更新")
         worker.execute {
@@ -175,8 +184,13 @@ internal class AppUpdates(
 
     @Suppress("DEPRECATION")
     private fun prepare(version: String, hash: String, release: OfficialRelease?) {
+        if (execution != null) return
         val id = ++generation
-        busy(if (release == null) "验证安装包" else "下载 RexMee $version")
+        dialog?.dismiss()
+        dialog = null
+        val task = ExecutionProgress(host, "更新 RexMee $version",
+            ExecutionStage(if (release == null) "正在验证安装包…" else "正在下载安装包…"), ::cancel)
+        execution = task
         worker.execute {
             val apk = File(folder, "$hash.apk")
             val part = File(folder, "$hash.part")
@@ -191,19 +205,22 @@ internal class AppUpdates(
                             check(id == generation)
                             if (last != percent) {
                                 last = percent
-                                post(id) { dialog?.setMessage("已下载 $percent%") }
+                                post(id) {
+                                    if (percent == 100) task.stage("下载结束，正在核对文件…")
+                                    else task.update(ExecutionStage("已下载 $percent%", completed = percent, denominator = 100))
+                                }
                             }
                         }
                     }
                     check(part.renameTo(apk))
                     verifying = true
-                    post(id) { dialog?.setMessage("正在验证安装包…") }
+                    post(id) { task.stage("正在验证安装包…") }
                 }
                 OfficialFeed.verifyDigest(apk, hash)
                 inspect(apk, version)
                 check(id == generation)
                 post(id) {
-                    dialog?.dismiss()
+                    endExecution()
                     try {
                         if (!allowed()) {
                             prefs.edit().putString("pending", hash).putString("version", version).apply()
@@ -222,6 +239,7 @@ internal class AppUpdates(
             } catch (_: Exception) {
                 apk.delete()
                 post(id) {
+                    endExecution()
                     failed(if (verifying) "安装包校验失败，已停止安装" else "下载失败，请检查网络或存储空间") {
                         if (release == null) checkForRelease(true) else prepare(version, hash, release)
                     }

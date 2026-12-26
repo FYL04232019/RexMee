@@ -32,16 +32,18 @@ internal class LibraryCarePanel(
 ) {
     private var disposed = false
     private var busy = false
+    private var execution: ExecutionProgress? = null
     private var sheet: Dialog? = null
     private var snapshot: DualScanResult? = null
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
     private fun setWriteBusy(value: Boolean) {
         busy = value
-        onBusyChanged(value)
+        if (!value) { execution?.close(); execution = null }
     }
     fun isRunning() = busy
     fun dispose() {
         disposed = true
+        execution?.close()
         sheet?.dismiss()
         onBusyChanged(false)
     }
@@ -127,7 +129,7 @@ internal class LibraryCarePanel(
             val (cookie, agent) = DriveWebCredentials.capture(activity)
             setWriteBusy(true)
             dialog.setCancelable(false)
-            hint.text = "正在核对并改名…"
+            execution = ExecutionProgress(activity, "改名中", ExecutionStage("正在核对并改名…"))
             confirm.isEnabled = false
             Thread {
                 val result = runCatching { organizer.mark(file, next, true, cookie, agent) }
