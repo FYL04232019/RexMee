@@ -79,9 +79,10 @@ internal object QuarkSidecarReplacement {
         }
     }
 
-    private fun awaitTask(task: String?, cookie: String?, agent: String?) {
+    private fun awaitTask(task: String?, cookie: String?, agent: String?, stopped: () -> Boolean) {
         if (task == null) return
         repeat(12) {
+            if (stopped()) return
             val state = try { QuarkShareTransfer.task(task, cookie, agent).state }
                 catch (_: Exception) { QuarkTransferState.UNKNOWN }
             if (state != QuarkTransferState.PENDING &&
@@ -94,10 +95,11 @@ internal object QuarkSidecarReplacement {
     }
 
     private fun waitFor(record: JSONObject, cookie: String?, agent: String?,
-                        expected: (ScannedArea) -> Boolean): Boolean {
+                        stopped: () -> Boolean, expected: (ScannedArea) -> Boolean): Boolean {
         repeat(6) { attempt ->
+            if (stopped()) return false
             try {
-                if (expected(snapshot(record, cookie, agent))) return true
+                if (expected(snapshot(record, cookie, agent))) return !stopped()
             } catch (_: Exception) { }
             if (attempt < 5) try { Thread.sleep(800) }
             catch (_: InterruptedException) {
@@ -193,7 +195,7 @@ internal object QuarkSidecarReplacement {
             }
             val upload = QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,stageName,
                 prepared.first,prepared.second,cookie,agent,stopped,staged = true)
-            if (stopped() || !upload.verified) return ScrapeUploadResult(false,
+            if (stopped() || !upload.verified || upload.verifiedSize != prepared.first.size.toLong()) return ScrapeUploadResult(false,
                 "候选图片上传尚未核实，请刷新查看网盘现状：" + upload.message)
             val fresh = snapshot(record, cookie, agent)
             checkArea(fresh, record)
@@ -234,10 +236,10 @@ internal object QuarkSidecarReplacement {
                 if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，原图保持原状")
                 save(ctx, record, "deleting_old")
                 val id = DriveMutationHost.session { !cancelled() }.trash(record.getString("oldFid"), cookie, agent)
-                awaitTask(id, cookie, agent)
+                awaitTask(id, cookie, agent, cancelled)
             }
             if (record.getString("stage") == "deleting_old") {
-                val absent = waitFor(record, cookie, agent) { updated ->
+                val absent = waitFor(record, cookie, agent, cancelled) { updated ->
                     updated.rootFid == record.getString("root") &&
                         updated.entries.none { it.fid == record.getString("oldFid") }
                 }
@@ -259,10 +261,10 @@ internal object QuarkSidecarReplacement {
                 save(ctx, record, "renaming_new")
                 val id = DriveMutationHost.session { !cancelled() }.rename(record.getString("newFid"),
                     record.getString("oldName"), cookie, agent, sidecar = true)
-                awaitTask(id, cookie, agent)
+                awaitTask(id, cookie, agent, cancelled)
             }
             if (record.getString("stage") == "renaming_new") {
-                val done = waitFor(record, cookie, agent) { updated ->
+                val done = waitFor(record, cookie, agent, cancelled) { updated ->
                     checkArea(updated, record)
                     findFinal(updated, record)
                 }
@@ -271,17 +273,18 @@ internal object QuarkSidecarReplacement {
                 RexMeeDiagnostics.record("sidecar-replace", "get-verified",
                     "asset=" + record.getString("oldName"))
                 return ScrapeUploadResult(true, "图片已按原文件名完成洗版："+
-                    record.getString("oldName") + "；GET 核对新 FID 与大小，未逐字节回读", record.getString("newFid"))
+                    record.getString("oldName") + "；GET 核对新 FID 与大小，未逐字节回读", record.getString("newFid"), record.getLong("newSize"))
             }
             return ScrapeUploadResult(false, "当前洗版阶段无法自动继续，请先只读核实")
         } catch (e: Exception) {
             RexMeeDiagnostics.record("sidecar-replace", "pending",
                 "reason=" + e.javaClass.simpleName)
+            if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，请刷新核实")
             val cloud = runCatching {
                 snapshot(record, cookie, agent).also { checkArea(it, record) }
             }.getOrNull()
-            if (cloud != null && findFinal(cloud, record))
-                return ScrapeUploadResult(true, "已回读核实新图片：" + record.getString("oldName"), record.getString("newFid"))
+            if (!cancelled() && record.optString("stage") == "renaming_new" && cloud != null && findFinal(cloud, record))
+                return ScrapeUploadResult(true, "已回读核实新图片：" + record.getString("oldName"), record.getString("newFid"), record.getLong("newSize"))
             val evidence = when {
                 cloud == null -> "未能读取作品目录"
                 find(cloud, record, false) != null -> "原图片仍在"

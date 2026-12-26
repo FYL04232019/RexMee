@@ -3,7 +3,8 @@ package com.rexmee.app.core
 import android.content.Context
 import org.json.JSONObject
 
-internal data class ScrapeUploadResult(val verified: Boolean, val message: String, val verifiedFid: String? = null)
+internal data class ScrapeUploadResult(val verified: Boolean, val message: String, val verifiedFid: String? = null,
+    val verifiedSize: Long? = null)
 
 /**
  * Small TMDB artwork / NFO upload to Quark's PC service.
@@ -88,7 +89,7 @@ internal object QuarkScrapeAssetUploader {
             val name = record.getString("name")
             RexMeeDiagnostics.record("scrape-upload", "get-verified", "asset=" + name)
             ScrapeUploadResult(true,
-                "云端 GET 已核对目录、文件名、FID 和大小：" + name + "（未逐字节回读）", actual)
+                "云端 GET 已核对目录、文件名、FID 和大小：" + name + "（未逐字节回读）", actual, record.getLong("size"))
         } catch (e: Exception) {
             RexMeeDiagnostics.record("scrape-upload", "get-pending",
                 "stage=" + stage + " cause=" + e.javaClass.simpleName)

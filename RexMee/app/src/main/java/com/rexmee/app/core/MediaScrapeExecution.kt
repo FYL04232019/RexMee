@@ -13,7 +13,8 @@ internal data class MediaScrapeOutcome(
     val missing: List<String> = emptyList(),
     val stoppedReason: String? = null,
     val assetResults: List<String> = emptyList(),
-    val records: List<MediaScrapeAssetRecord> = emptyList()
+    val records: List<MediaScrapeAssetRecord> = emptyList(),
+    val verifiedUpload: ScrapeUploadResult? = null
 )
 
 /**
@@ -68,8 +69,8 @@ internal object MediaScrapeExecution {
             else -> "image/jpeg"
         }
         val result = QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,target,content,mime,cookie,agent,interrupted)
-        if (!result.verified) return stopped(step.label + " " + target + " 云端核验未完成：" + result.message)
+        if (!result.verified || result.verifiedFid == null || result.verifiedSize != content.size.toLong()) return stopped(step.label + " " + target + " 云端核验未完成：" + result.message)
         RexMeeDiagnostics.record("scrape","complete","verified-writes=1")
-        return MediaScrapeOutcome(verifiedWrites=1,assetResults=listOf(step.label + "：已补全并核验（" + target + "）"))
+        return MediaScrapeOutcome(verifiedWrites=1,verifiedUpload=result,assetResults=listOf(step.label + "：已补全并核验（" + target + "）"))
     }
 }

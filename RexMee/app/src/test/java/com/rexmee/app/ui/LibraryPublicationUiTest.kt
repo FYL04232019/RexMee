@@ -1798,7 +1798,7 @@ class LibraryPublicationUiTest {
             val data = arg<ByteArray>(4)
             writes.add("upload:$name")
             files.add(QuarkDriveEntry("new-$name",name,false,data.size.toLong(),null,arg<ScannedCloudItem>(2).fid))
-            ScrapeUploadResult(true,"verified")
+            ScrapeUploadResult(true,"verified",files.last().fid,files.last().sizeBytes)
         }
         mockkConstructor(DiscoverySettingsStore::class)
         every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
@@ -2446,7 +2446,7 @@ class LibraryPublicationUiTest {
             if (mode == "partial" && name == "movie.nfo")
                 return@answers ScrapeUploadResult(false, "测试上传失败")
             files.add(QuarkDriveEntry(if (files.none { it.fid==name }) name else arg<ScannedCloudItem>(2).fid+"-"+name, name, false, data.size.toLong(), null, arg<ScannedCloudItem>(2).fid))
-            ScrapeUploadResult(true, "verified")
+            ScrapeUploadResult(true, "verified",files.last().fid,files.last().sizeBytes)
         }
         val organizer = mockk<MediaOrganizerProvider>()
         val directory = officialBusiness().directory
@@ -2637,7 +2637,7 @@ class LibraryPublicationUiTest {
                 if (mode == "scrapePartial" && name == "fanart.jpg") return@answers ScrapeUploadResult(false,"测试上传未核实")
                 writes.add(name)
                 files.add(QuarkDriveEntry("created-"+name,name,false,data.size.toLong(),null,"work"))
-                ScrapeUploadResult(true,"verified","created-"+name)
+                ScrapeUploadResult(true,"verified","created-"+name,data.size.toLong())
             }
             mockkObject(QuarkSidecarReplacement)
             every { QuarkSidecarReplacement.replaceApproved(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
@@ -2646,7 +2646,7 @@ class LibraryPublicationUiTest {
                 writes.add("replace:"+old.name)
                 files.removeAll { it.fid == old.fid }
                 files.add(QuarkDriveEntry("replacement",old.name,false,42L,null,"work"))
-                ScrapeUploadResult(true,"verified","replacement")
+                ScrapeUploadResult(true,"verified","replacement",42L)
             }
             if (mode in setOf("scrapeRetain","scrapeReplace")) {
                 files.add(QuarkDriveEntry("oldP","Poster.PNG",false,21L,null,"work"))
@@ -3626,7 +3626,7 @@ class LibraryPublicationUiTest {
             check(target.path.startsWith("/Media/") && !target.path.startsWith("/Media/Movies/"))
             writes.add("supply:${target.fid}:$name")
             files.add(QuarkDriveEntry("asset-${writes.size}",name,false,arg<ByteArray>(4).size.toLong(),null,target.fid))
-            ScrapeUploadResult(true,"verified")
+            ScrapeUploadResult(true,"verified",files.last().fid,files.last().sizeBytes)
         }
         every { QuarkSidecarReplacement.replaceApproved(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
             val asset = arg<ScannedCloudItem>(3)
@@ -3635,7 +3635,7 @@ class LibraryPublicationUiTest {
             writes.add("replace:${asset.fid}")
             files.removeAll { it.fid == asset.fid }
             files.add(QuarkDriveEntry("new-poster",asset.name,false,65L,null,asset.parentFid))
-            ScrapeUploadResult(true,"verified")
+            ScrapeUploadResult(true,"verified",files.last().fid,files.last().sizeBytes)
         }
         val before = files.toList()
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(dark),readFolder=reader,

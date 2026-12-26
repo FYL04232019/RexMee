@@ -276,7 +276,13 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
 
     private fun drive(ctx: Context, approval: WorkApproval, cancelled: () -> Boolean): WorkTransfer.Drive =
         object: WorkTransfer.Drive {
-            override fun read() = this@WorkSession.read.invoke().workInventory(policy)
+            private var supplied: WorkTransfer.Entry? = null
+            override fun read() = this@WorkSession.read.invoke().workInventory(policy).also { actual ->
+                supplied?.let {
+                    check(it in actual.rows) { "补齐文件的身份或大小已变化" }
+                    supplied = null
+                }
+            }
             override fun authorize(step: WorkTransfer.Step) {
                 val capability = when (step.kind) {
                     Kind.TRANSFER -> "drive.folder.move"
@@ -307,7 +313,12 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                     if (approval.continueAfterDownloadFailure && result.verifiedWrites == 0 &&
                         result.stoppedReason == null && result.missing.isNotEmpty())
                         throw WorkTransfer.MissingSupply(result.missing.joinToString("；"))
-                    check(result.verifiedWrites == 1 && result.stoppedReason == null) { "未能补齐 " + step.name }
+                    check(result.verifiedWrites == 1 && result.stoppedReason == null) {
+                        result.stoppedReason ?: ("未能补齐 " + step.name)
+                    }
+                    val evidence = checkNotNull(result.verifiedUpload)
+                    supplied = WorkTransfer.Entry(checkNotNull(evidence.verifiedFid),step.parent,step.name,
+                        size=checkNotNull(evidence.verifiedSize))
                     return
                 }
                 val issue = QuarkLibraryPublisher.reserveMove(QuarkMoveGate.epoch,{ !cancelled() }) {
@@ -385,6 +396,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                     val prior = expected.one(asset.fid)
                     val added = (actual.rows - expected.rows).singleOrNull()
                     check(result.verified && added != null && added.id != prior.id &&
+                        added.id == result.verifiedFid && added.size != null && added.size == result.verifiedSize &&
                         added.id !in expected.rows.map { it.id } && !added.directory &&
                         added.parent == prior.parent && added.name == prior.name &&
                         actual == expected.copy(rows=expected.rows-prior+added)) {

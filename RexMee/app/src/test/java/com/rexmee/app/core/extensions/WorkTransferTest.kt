@@ -152,6 +152,22 @@ class WorkTransferTest {
         assertEquals("New (2016) {tmdb-1}.srt",shared.names.getValue(subtitle.fid))
     }
 
+    @Test fun rejectedUploadCannotBecomeVerifiedFromSameNameAlone() {
+        val review = publish.copy(action=Action.SCRAPE,destination=null,missing=setOf("poster.jpg"))
+        val fake = Fake(base)
+        val drive = object : Drive by fake {
+            override fun write(step: Step) {
+                fake.write(step)
+                error("FID mismatch")
+            }
+        }
+        val result = WorkTransfer.execute(plan(base,review),drive,true) { false }
+        assertTrue(result.uncertain)
+        assertTrue(result.verified.isEmpty())
+        assertEquals("FID mismatch",result.issue)
+        assertEquals(1,fake.calls)
+    }
+
     @Test fun organizeAndScrapeDiffer() {
         val organize=publish.copy(action=Action.ORGANIZE,destination=null)
         assertTrue(plan(base,organize).steps.isEmpty())

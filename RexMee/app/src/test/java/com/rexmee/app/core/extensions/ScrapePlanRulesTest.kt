@@ -88,7 +88,7 @@ class ScrapePlanRulesTest {
                 writes.add(name)
                 inventory = listOf(ScannedCloudItem("Media","new","folder",folder.path+"/"+name,name,false,data.size.toLong()))
                 stopped = true
-                ScrapeUploadResult(true,"verified","new")
+                ScrapeUploadResult(true,"verified","new",data.size.toLong())
             },{_,_,_,_->error("No replacement authorized")},{stopped},{})
         assertEquals(listOf("poster.jpg"),writes)
         assertEquals(1,outcome.verifiedWrites)
@@ -105,7 +105,7 @@ class ScrapePlanRulesTest {
             { _, _, name, data, _ ->
                 calls++
                 inventory = listOf(ScannedCloudItem("Media","new","folder",folder.path+"/"+name,name,false,data.size.toLong()),nfo)
-                ScrapeUploadResult(true,"verified","new")
+                ScrapeUploadResult(true,"verified","new",data.size.toLong())
             },{_,_,_,_->error("No replacement authorized")},{false},{})
         assertEquals(1,calls)
         assertEquals(1,outcome.verifiedWrites)
