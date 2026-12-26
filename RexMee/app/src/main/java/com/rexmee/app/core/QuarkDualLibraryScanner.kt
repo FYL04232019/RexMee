@@ -171,12 +171,12 @@ object QuarkDualLibraryScanner {
                 return it.second
             }
             val children = readFolder(id, cookie, ua, cancelled, budget, MAX_ITEMS,
-                path = path, reader = reader)
+                path = path, reader = reader, strict = strictParents)
             if (path != "/") for (row in children) {
                 val child = ScannedCloudItem(area, row.fid, id, "$path/${row.name}",
                     row.name, row.isDirectory, row.sizeBytes)
                 if (child.fid == rootId || child.path.length > MAX_PATH ||
-                    ((strictParents || descend.isNotEmpty()) && row.parentFid != null && row.parentFid != id) ||
+                    (descend.isNotEmpty() && row.parentFid != null && row.parentFid != id) ||
                     row.name.isBlank() || '/' in row.name ||
                     items[child.fid]?.let { it != child } == true)
                     throw Halt("目录身份或路径异常：" + path)
@@ -210,6 +210,8 @@ object QuarkDualLibraryScanner {
                         if (mandatory) throw Halt("目录不存在：" + target)
                         break
                     }
+                    // A non-directory occupying an optional destination is conflict evidence.
+                    if (strictParents && !mandatory && matches.singleOrNull()?.isDirectory == false) break
                     if (matches.size != 1 || !matches.single().isDirectory)
                         throw Halt("目录身份不唯一：" + path + "/" + part)
                     id = matches.single().fid

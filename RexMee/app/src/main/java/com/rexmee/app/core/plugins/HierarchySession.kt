@@ -15,7 +15,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
     private val tickets = mutableListOf<HostInvocationTicket>()
     private val language = DefaultMovieTitle(ctx).key()
     private val epoch = QuarkMoveGate.epoch
-    private fun current() = !cancelled() && tickets.all(dispatcher::isCurrent)
+    private fun current() = !cancelled() && dispatcher.areCurrent(tickets)
     private fun identities() = tickets.map { ScrapeProviderIdentity(it.providerKey,it.capability.id,
         it.version,it.publisherFingerprint,it.packageEvidence,it.epoch) }
     private fun begin(provider: String, capability: String, permission: HostPermission) =

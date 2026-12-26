@@ -71,8 +71,8 @@ class HierarchyTest {
                 val i = entries.indexOfFirst { it.fid == step.sourceId }
                 val old = entries[i]
                 entries[i] = old.copy(parentFid=parent,name=step.name,path=step.target)
-                for (k in entries.indices) if (entries[k].parentFid == old.fid)
-                    entries[k] = entries[k].copy(path=step.target + "/" + entries[k].name)
+                for (k in entries.indices) if (old.folder && entries[k].path.startsWith(old.path + "/"))
+                    entries[k] = entries[k].copy(path=step.target + entries[k].path.removePrefix(old.path))
             }
         }
         override fun upload(area: ScannedArea, folder: ScannedCloudItem, step: HierarchyStep, bytes: ByteArray): String {
@@ -242,5 +242,29 @@ class HierarchyTest {
         val other = row("Test.S01E01.2160p.mp4",parent=show)
         assertNotNull(plan(copy).items.single().reason)
         assertNull(plan(other).items.single().reason)
+    }
+
+    @Test fun dedicatedTreeRenamedOnceNeverCarriesUncheckedFiles() {
+        val root = row("Test",true)
+        val first = row("Season 01",true,root)
+        val second = row("Season 2",true,root)
+        val one = row("Test.S01E01.mkv",parent=first)
+        val two = row("Test.S02E02.mkv",parent=second)
+        val p = plan(root)
+        assertThrows(IllegalArgumentException::class.java) {
+            HierarchyApproval.freeze(p,setOf(one.fid),emptySet())
+        }
+        val reduced = recipe().freeze(p.restrictTo(setOf(one.fid)),emptyMap(),{true},{area()}) { targets,a ->
+            OrganizeConflictRules.evaluate(conflict,targets,a)
+        }
+        val partial = approve(reduced)
+        assertEquals(1,partial.items.size)
+        assertTrue(partial.steps.none { it.sourceId == root.fid || it.sourceId == two.fid })
+        val approved = approve(p)
+        assertEquals(1,approved.steps.count { it.sourceId == root.fid })
+        val done = HierarchyExecution.execute(approved,true,Drive(),{ true }) {}
+        assertFalse(done.message,done.stopped)
+        assertEquals(2,done.finished)
+        assertEquals("/Media/$work/Season 02/$work S02E02.mkv",entries.single { it.fid == two.fid }.path)
     }
 }

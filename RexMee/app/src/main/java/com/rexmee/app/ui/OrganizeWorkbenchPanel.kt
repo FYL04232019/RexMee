@@ -1949,7 +1949,7 @@ internal class OrganizeWorkbenchPanel(
                     batchBusy = false
                     hideBatchProgress()
                     if (batchCancel || atHome || activeArea != review.before.name) return@runOnUiThread
-                    result.fold({ sheet.show(it,::executeHierarchy) }, {
+                    result.fold({ sheet.show(it,::executeHierarchy) { subset -> reviewHierarchy(subset,token) } }, {
                         RexMeeAlertBuilder(activity,FlowTone.ERROR).setTitle("审核失败")
                             .setMessage(it.message ?: "请重新核对目录和插件").show()
                     })

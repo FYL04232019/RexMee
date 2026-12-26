@@ -10,6 +10,8 @@ internal data class HierarchyStep(val owner: String, val kind: Kind, val target:
     val name get() = target.substringAfterLast('/')
 }
 
+internal class SelectionReviewNeeded : IllegalArgumentException("目录含未选项目，请按所选范围重新审核")
+
 internal class HierarchyApproval private constructor(val plan: HierarchyPlan, val items: List<HierarchyItem>,
     val steps: List<HierarchyStep>, val skipped: List<String>) {
     companion object {
@@ -37,7 +39,7 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 val file = member.file
                 val target = member.target
                 var path = file.path
-                if (row.rename != null) path = row.directory.substringBeforeLast('/') + "/" + file.name
+                if (row.rename != null) path = row.directory.substringBeforeLast('/') + file.path.removePrefix(row.rename.path)
                 if (path.substringBeforeLast('/') != row.directory) {
                     val intermediate = row.directory + "/" + file.name
                     add(HierarchyStep(row.key,Kind.MOVE,intermediate,file.fid))
@@ -46,14 +48,24 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 if (path != target) add(HierarchyStep(row.key,Kind.RENAME,target,file.fid))
             }
             val generated = mutableMapOf<String,HierarchyAsset>()
+            val renamed = mutableSetOf<String>()
             for (phase in plan.phases) for (row in items) when (phase) {
                 "directories" -> {
-                    row.rename?.let { original ->
+                    row.rename?.takeIf { renamed.add(it.fid) }?.let { original ->
                         val work = row.directory.substringBeforeLast('/')
+                        val group = items.filter { it.rename == original }
+                        val members = group.flatMap { it.members }.map { it.file }.toSet()
+                        val nested = members.map { it.parentFid }.toSet()
                         require(original.path.substringBeforeLast('/') == work.substringBeforeLast('/') &&
-                            entries.filter { it.parentFid == original.fid }.all { child -> row.members.any { it.file == child } })
+                            group.all { it.directory.substringBeforeLast('/') == work })
                         add(HierarchyStep(row.key,Kind.RENAME,work,original.fid))
                         dirs.add(work)
+                        for (child in entries.filter { it.path.startsWith(original.path + "/") }) {
+                            if (child !in members && (!child.folder || child.fid !in nested)) throw SelectionReviewNeeded()
+                            val path = work + child.path.removePrefix(original.path)
+                            if (child.folder) dirs.add(path)
+                            require(occupied.add(path.lowercase())) { "目录改名后路径冲突" }
+                        }
                     }
                     ensure(row.key,row.directory)
                 }
@@ -153,9 +165,9 @@ internal object HierarchyExecution {
                 if (old != null) {
                     require(actual.fid == old.fid && actual.size == old.size)
                     expected.remove(old)
-                    if (old.folder) for (child in state.entries.filter { it.parentFid == old.fid }) {
+                    if (old.folder) for (child in state.entries.filter { it.path.startsWith(old.path + "/") }) {
                         expected.remove(child)
-                        expected.add(child.copy(path=actual.path + "/" + child.name))
+                        expected.add(child.copy(path=actual.path + child.path.removePrefix(old.path)))
                     }
                 } else {
                     require(state.entries.none { it.fid == actual.fid })
@@ -171,6 +183,7 @@ internal object HierarchyExecution {
         } catch (e: Exception) {
             stopped = e.message ?: "操作或回读失败"
         }
+        val reported = mutableSetOf<String>()
         val works = approval.items.map { row ->
             val steps = done.filter { it.owner == row.key }
             val complete = verified && row.members.all { member -> state.entries.singleOrNull {
@@ -185,8 +198,9 @@ internal object HierarchyExecution {
             } else notices.add("未完成 · " + row.source.file.path)
             for (step in steps) if (!complete || step.kind == Kind.CREATE)
                 details.add(Row(step.target,Status.VERIFIED_STEP))
-            for (path in row.existing) details.add(Row("已有",Status.UNCHANGED,path))
+            for (path in row.existing) if (reported.add(path)) details.add(Row("已有",Status.UNCHANGED,path))
             for (asset in row.assets) for (path in asset.paths) {
+                if (!reported.add(path)) continue
                 if (done.any { it.target == path }) details.add(Row("资料",Status.SUPPLIED,path))
                 else notices.add((failed[path] ?: if (!asset.available) "缺少来源" else if (approval.steps.none {
                     it.target == path }) "未选择" else "未核实") + " · " + path)

@@ -45,7 +45,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         if (review.rows.isNotEmpty()) dialog.setPositiveButton("下一步") { _,_ -> next(choices.toMap()) }
         dialog.show()
     }
-    fun show(plan: HierarchyPlan, execute: (HierarchyApproval) -> Unit) {
+    fun show(plan: HierarchyPlan, execute: (HierarchyApproval) -> Unit, recheck: (HierarchyReview) -> Unit) {
         val body = body()
         val selected = plan.items.filter { it.reason == null }.mapTo(mutableSetOf()) { it.key }
         val supplies = mutableSetOf<String>()
@@ -56,6 +56,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             .setCustomTitle(flowHeading(activity,summary)).setView(body)
             .setNegativeButton("取消",null).setPositiveButton("确认整理",null).create()
         var approval: HierarchyApproval? = null
+        var replan = false
         val available = mutableListOf<Pair<CheckBox,Set<String>>>()
         fun refresh() {
             for ((choice,owners) in available) choice.isEnabled = owners.any { it in selected }
@@ -73,7 +74,11 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 }
                 "$label · ${it.target}"
             }.ifBlank { "已到位，无需写入" }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = approval != null
+            replan = result.exceptionOrNull() is SelectionReviewNeeded
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                text = if (replan) "按所选重新审核" else "确认整理"
+                isEnabled = approval != null || replan
+            }
         }
         fun choice(label: String, checked: Boolean, change: (Boolean) -> Unit) =
             CheckBox(activity).trailingChoice(colors).apply {
@@ -127,6 +132,11 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         dialog.show()
         refresh()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (replan) {
+                dialog.dismiss()
+                recheck(plan.restrictTo(selected))
+                return@setOnClickListener
+            }
             val frozen = approval ?: return@setOnClickListener
             dialog.dismiss()
             execute(frozen)

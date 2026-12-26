@@ -21,7 +21,16 @@ internal data class HierarchyItem(val source: IndexedSource, val name: IndexedNa
 }
 internal data class HierarchyPlan(val review: HierarchyReview, val snapshot: ScannedArea,
     val scope: Set<String>, val items: List<HierarchyItem>, val skipped: List<String>,
-    val phases: List<String>)
+    val phases: List<String>) {
+    fun restrictTo(selected: Set<String>): HierarchyReview {
+        val keep = items.filter { it.key in selected && it.reason == null }
+        require(keep.isNotEmpty() && keep.size == selected.size && keep.size < items.size)
+        val excluded = items.filterNot { it.key in selected }.map {
+            it.source.file.path + " · " + (it.reason ?: "未选择")
+        }
+        return review.copy(rows=review.rows.filter { it.source.file.fid in selected },skipped=skipped + excluded)
+    }
+}
 
 /** The signed organizer program joins catalog identities and index records, then
  * produces immutable paths. No network or drive mutation is available here. */
@@ -147,15 +156,24 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         }
     }
 
-    private fun item(review: HierarchyReview, src: IndexedSource, id: Int): HierarchyItem {
+    // A directory rename is possible only when every descendant has an explicit
+    // owner in the selection. A sibling directory with no listing is never assumed empty.
+    private fun dedicated(review: HierarchyReview, sources: List<IndexedSource>): Boolean {
+        val parent = sources.first().container ?: return false
+        val owned = sources.flatMap { listOf(it.file) + companions(review.before,it.file) }.toSet()
+        val folders = sources.filter { it.nested }.map { it.file.parentFid }.toSet()
+        val tree = review.before.entries.filter { it.parentFid == parent.fid || it.parentFid in folders }
+        return tree.all { it in owned || (it.folder && it.fid in folders) } &&
+            tree.containsAll(owned) && tree.count { it.folder } == folders.size
+    }
+
+    private fun item(review: HierarchyReview, src: IndexedSource, id: Int, dedicated: Boolean): HierarchyItem {
         val path = catalog.resolve(id,src)
         val name = index.name(src,path.root.getValue("title"),path.root.getValue("year").toInt(),id)
         val file = src.file
         val owned = companions(review.before,file)
         val parent = src.container
         val canonical = parent?.name == name.work
-        val dedicated = parent != null && !src.nested && review.before.entries
-            .filter { it.parentFid == parent.fid }.all { it == file || it in owned }
         val facts = mapOf("canonical" to canonical,"dedicated" to dedicated,"batch" to review.batch,
             "nested" to src.nested)
         val placement = data.rows("placements").first { rule ->
@@ -186,22 +204,38 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
     }
 
     fun freeze(review: HierarchyReview, choices: Map<String,Int>, current: () -> Boolean,
-               scan: (Set<String>) -> ScannedArea, conflict: PublicationConflicts): HierarchyPlan {
+               scan: (Set<String>) -> ScannedArea, conflict: PublicationConflicts): HierarchyPlan =
+        freeze(review,choices,current,scan,conflict,emptySet())
+
+    private fun freeze(review: HierarchyReview, choices: Map<String,Int>, current: () -> Boolean,
+               scan: (Set<String>) -> ScannedArea, conflict: PublicationConflicts,
+               excluded: Set<ScannedCloudItem?>): HierarchyPlan {
         val skipped = review.skipped.toMutableList()
+        fun identity(row: IndexReview) = row.id ?: choices[row.source.file.fid]?.takeIf { choice ->
+            row.options.any { it.id == choice }
+        }
+        val dedicated = review.rows.groupBy { it.source.container }.filter { (parent,rows) ->
+            parent != null && parent !in excluded && rows.map(::identity).distinct().singleOrNull() != null &&
+                dedicated(review,rows.map { it.source })
+        }.keys
         val draft = review.rows.mapNotNull { row ->
             check(current()) { "审核已停止" }
             try {
-                val id = row.id ?: choices[row.source.file.fid]?.takeIf { choice -> row.options.any { it.id == choice } }
-                item(review,row.source,requireNotNull(id) { "未确认作品" })
+                val id = requireNotNull(identity(row)) { "未确认作品" }
+                item(review,row.source,id,row.source.container in dedicated)
             } catch (e: Exception) {
                 skipped.add(row.source.file.path + " · " + (e.message ?: "资料未核实"))
                 null
             }
         }.sortedWith(compareBy({ it.name.work },{ it.source.branch },{ it.source.numbers.first },{ it.source.file.path }))
-        val scope = draft.flatMap { listOf(it.source.file.path.substringBeforeLast('/'),it.directory) }.toSet()
+        val scope = draft.flatMap { row ->
+            val source = row.source.file.path.substringBeforeLast('/')
+            val after = row.rename?.let { row.directory.substringBeforeLast('/') + source.removePrefix(it.path) }
+            listOfNotNull(source,row.directory,after)
+        }.toSet()
         val fresh = scan(scope)
         require(fresh.complete && fresh.rootFid == review.before.rootFid && fresh.name == review.before.name)
-        val parents = draft.map { it.source.file.parentFid }.toSet()
+        val parents = draft.flatMap { listOfNotNull(it.source.file.parentFid,it.rename?.fid) }.toSet()
         require(fresh.entries.filter { it.parentFid in parents }.toSet() ==
             review.before.entries.filter { it.parentFid in parents }.toSet() &&
             draft.all { it.source.container == null || it.source.container in fresh.entries }) { "源目录已变化" }
@@ -256,6 +290,11 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             }
             row.copy(reason=conflictReason,assets=missing,existing=existing)
         }
+        // Unresolved or conflicting members must never be carried by an ancestor rename.
+        val unsafe = items.filter { it.rename != null }.groupBy { it.rename }.filter { (_,group) ->
+            group.any { it.reason != null } || !dedicated(review,group.map { it.source })
+        }.keys
+        if (unsafe.isNotEmpty()) return freeze(review,choices,current,scan,conflict,dedicated)
         return HierarchyPlan(review,fresh,scope,items,skipped,phases)
     }
 }
