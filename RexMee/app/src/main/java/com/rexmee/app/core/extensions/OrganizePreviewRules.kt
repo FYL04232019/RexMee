@@ -28,11 +28,12 @@ internal class OrganizePreviewRules private constructor(
                 guard: (String) -> Unit, filenameAnalysis: (String) -> FilenameAnalysis?,
                 identified: (ScannedCloudItem,Int) -> MediaAutoItem,
                 search: ((MovieIdentity) -> List<DiscoveryTitle>)?,
-                cancelled: () -> Boolean, progress: (String) -> Unit): MediaAutoPreview {
+                cancelled: () -> Boolean, progress: (String) -> Unit,
+                claimed: Set<String> = emptySet()): MediaAutoPreview {
         require(media.name == area && media.complete && media.rootFid != null &&
             (selectedResources != null || media.recursive)) { "必须完整读取本次整理范围" }
         val directFile = selectedResources?.singleOrNull()?.folder == false
-        val files = MediaAutoOrganize.selectedVideoFiles(media,selectedResources,::video)
+        val files = MediaAutoOrganize.selectedVideoFiles(media,selectedResources,::video).filterNot { it.fid in claimed }
         val choices = mutableListOf<MediaAutoItem>()
         val skipped = mutableListOf<String>()
         val reviews = mutableListOf<MediaAutoReview>()
@@ -78,7 +79,7 @@ internal class OrganizePreviewRules private constructor(
         if (selectedResources != null) {
             for (item in selectedResources.filter { !it.folder && !video(it.name) })
                 skipped.add(item.path + "：不是受支持的视频文件")
-            if (files.isEmpty()) skipped.add("选中范围内没有可整理的电影视频")
+            if (files.isEmpty() && claimed.isEmpty()) skipped.add("选中范围内没有可整理的电影视频")
         }
         return MediaAutoPreview(choices,skipped,files.size,false,reviews,organizePreviewHash=packageHash)
     }

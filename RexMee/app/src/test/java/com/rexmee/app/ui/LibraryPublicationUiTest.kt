@@ -1593,6 +1593,23 @@ class LibraryPublicationUiTest {
         drive.install(spec,bytes,hash)
         QuarkDriveBrowser.initialize(ctx)
         assertEquals("1.14.0",drive.find("quark")?.version)
+        if (mode == "hierarchy") {
+            for (name in listOf("MediaIntelligence","TMDB","OrganizeConflictCheck")) {
+                val pack = store.install(java.io.File("../../plugins/metadata/$name.rxp").inputStream()
+                    .use { store.preview(it,com.rexmee.app.storage.ExtensionInstallOrigin.OFFICIAL_CATALOG) },true)
+                store.setEnabled(pack.manifest.id,true)
+            }
+            val packs = store.all()
+            val registry = UnifiedPluginRegistry(listOf(
+                UnifiedPluginEntry(PluginFamily.DRIVE,"quark",spec.name,spec.version,true,
+                    capabilities=spec.capabilities.map { LegacyPluginCapabilities.drive(it.name) })) +
+                packs.map { item -> UnifiedPluginEntry(PluginFamily.EXTENSION,item.manifest.id,item.manifest.id,
+                    item.manifest.version,item.enabled,publisherFingerprint=item.publisherFingerprint,
+                    capabilities=item.manifest.capabilities.map { UnifiedPluginCapability(it.id,it.version) }) })
+            val dispatcher = HostCapabilityDispatcher({registry},{ entry ->
+                packs.singleOrNull { it.manifest.id == entry.legacyId }?.packageHash ?: hash })
+            return MediaOrganizerProvider(store,dispatcher,folderReader)
+        }
         val registry = UnifiedPluginRegistry(listOf(
             UnifiedPluginEntry(PluginFamily.DRIVE,"quark",spec.name,spec.version,true,
                 capabilities=spec.capabilities.map { LegacyPluginCapabilities.drive(it.name) })) +
@@ -1601,6 +1618,60 @@ class LibraryPublicationUiTest {
                 capabilities=listOf(UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY))) }))
         val dispatcher = HostCapabilityDispatcher({registry},{ if (it.family == PluginFamily.EXTENSION) installed?.packageHash else hash })
         return MediaOrganizerProvider(store,dispatcher,folderReader)
+    }
+
+    @Test fun signedHierarchyFromMediaSelectionCancelAndScopedFolders() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = activity.applicationContext
+        val fixture = HierarchyTest()
+        val provider = signedOrganizer(ctx,"hierarchy")
+        val name = "Test {tmdb-1396} S01E01.mkv"
+        files.add(QuarkDriveEntry("member",name,false,900L,null,"media"))
+        files.add(QuarkDriveEntry("show","Test (2008) {tmdb-1396}",true,null,null,"media"))
+        files.add(QuarkDriveEntry("branch","Season 01",true,null,null,"show"))
+        files.add(QuarkDriveEntry("next","Season 02",true,null,null,"show"))
+        files.add(QuarkDriveEntry("range","S01E02-E03.mkv",false,300L,null,"branch"))
+        files.add(QuarkDriveEntry("missing","S01E04.mkv",false,300L,null,"branch"))
+        files.add(QuarkDriveEntry("later","第3集.mkv",false,400L,null,"next"))
+        files.add(QuarkDriveEntry("other","Other {tmdb-42} S00E01.mkv",false,400L,null,"media"))
+        val before = files.toList()
+        mockkConstructor(DiscoverySettingsStore::class)
+        every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+        mockkObject(DiscoveryCatalog)
+        every { DiscoveryCatalog.readRelative(any(),any()) } answers { fixture.read(firstArg()) }
+        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+            onParseFilename={ throw AssertionError("wrong provider") },onCheckConflicts=conflicts,mediaOrganizer=provider)
+        activity.setContentView(panel.view)
+        panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+        fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
+        await { row() != null && !panel.isRunning() }
+        row()!!.performClick()
+        panel.selectedActions().single { it.label == "整理" }.run()
+        await { labels().any { "确认整理" in it } }
+        assertTrue(labels().any { "S01E01" in it })
+        assertTrue(button().isEnabled)
+        (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        panel.dispose()
+
+        fun plan(vararg ids: String): HierarchyPlan {
+            val area = QuarkDualLibraryScanner.scanPaths("Media",setOf("/Media"),emptySet(),null,null,
+                reader=reader,descend=setOf("/Media/Test (2008) {tmdb-1396}"))
+            val picked = ids.map { id -> area.entries.single { it.fid == id } }
+            val preview = provider.previewOrganize(ctx,{area},picked,"fixture",{false},{},{ error("movie fallback") })
+            assertEquals(0,preview.inspected)
+            return provider.hierarchyPlan(ctx,requireNotNull(preview.hierarchy),emptyMap(),"fixture",null,null) { false }
+        }
+        assertEquals(listOf("S01E02-E03"),plan("branch").items.map { it.name.index })
+        val all = plan("show")
+        assertEquals(listOf("S01E02-E03","S02E03"),all.items.map { it.name.index })
+        assertEquals(1,all.skipped.size)
+        val batch = plan("show","other")
+        assertEquals(2,batch.items.map { it.name.work }.distinct().size)
+        val approval = HierarchyApproval.freeze(batch,batch.items.map { it.key }.toSet(),emptySet())
+        assertTrue(provider.executeHierarchy(ctx,approval,false,null,null,{false},{}).stopped)
+        assertEquals(before,files.toList())
+        assertEquals(0,contentAttempts.get())
+        assertTrue(writes.isEmpty())
     }
 
     @Test fun organizePreviewAbsentDoesNotFallback() = unavailableOrganizePreview("absent")
@@ -3480,7 +3551,7 @@ class LibraryPublicationUiTest {
         val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
         val signedRules = java.util.zip.ZipFile(pkg).use { zip ->
             val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
-            assertEquals("1.11.0",manifest.getString("version"))
+            assertEquals("1.12.0",manifest.getString("version"))
             val recipe = zip.getInputStream(zip.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
             val work = JSONObject(recipe).getJSONObject("work")
             assertFalse(work.getBoolean("overwrite"))
@@ -3872,7 +3943,7 @@ class LibraryPublicationUiTest {
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
             .single { it.text == "Media Organizer" }.currentTextColor)
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
-            .single { it.text == "v1.11.0" }.currentTextColor)
+            .single { it.text == "v1.12.0" }.currentTextColor)
         val scroll = field("homeScroll").get(host) as android.widget.ScrollView
         val decor = host.window.decorView
         decor.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
@@ -3881,7 +3952,7 @@ class LibraryPublicationUiTest {
         scroll.scrollTo(0, 200)
         val before = scroll.scrollY
         row.performClick()
-        await { "发现新版本" in labels() && "v1.11.0" in labels() }
+        await { "发现新版本" in labels() && "v1.12.0" in labels() }
         assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
         assertTrue(labels().any { it.contains("新增能力") })
         (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
@@ -3905,11 +3976,11 @@ class LibraryPublicationUiTest {
         assertNotEquals("已更新", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         dialog().dismiss()
         row.performClick()
-        await { dialog().isShowing && "发现新版本" in labels() && "v1.11.0" in labels() }
+        await { dialog().isShowing && "发现新版本" in labels() && "v1.12.0" in labels() }
         button().performClick()
-        await { store.find(old.manifest.id)?.manifest?.version == "1.11.0" && !dialog().isShowing }
+        await { store.find(old.manifest.id)?.manifest?.version == "1.12.0" && !dialog().isShowing }
         val installed = requireNotNull(store.find(old.manifest.id))
-        assertEquals("1.11.0", installed.manifest.version)
+        assertEquals("1.12.0", installed.manifest.version)
         assertEquals(old.publisherFingerprint, installed.publisherFingerprint)
         assertTrue(installed.enabled)
         assertEquals("Media Organizer · 已安装", row.contentDescription)

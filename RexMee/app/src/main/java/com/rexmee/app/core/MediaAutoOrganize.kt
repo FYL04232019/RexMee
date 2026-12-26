@@ -34,7 +34,8 @@ internal data class MediaAutoPreview(
     val truncated: Boolean,
     val reviews: List<MediaAutoReview> = emptyList(),
     val organizePreviewHash: String? = null,
-    val transferRecognitionHash: String? = null
+    val transferRecognitionHash: String? = null,
+    val hierarchy: com.rexmee.app.core.extensions.HierarchyReview? = null
 )
 internal data class MediaAutoOutcome(
     val finished: Int,

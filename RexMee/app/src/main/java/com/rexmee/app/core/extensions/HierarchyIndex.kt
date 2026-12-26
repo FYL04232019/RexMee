@@ -1,0 +1,109 @@
+package com.rexmee.app.core.extensions
+
+import com.rexmee.app.core.*
+import org.json.JSONObject
+
+internal fun JSONObject.rows(key: String): List<JSONObject> = getJSONArray(key).let { a ->
+    require(a.length() <= 10000)
+    List(a.length()) { a.getJSONObject(it) }
+}
+
+internal fun JSONObject.words(key: String): List<String> = getJSONArray(key).let { a ->
+    require(a.length() in 1..32)
+    List(a.length()) { a.getString(it) }
+}
+
+internal fun hierarchyData(raw: String): JSONObject = JSONObject(raw).also {
+    require(raw.length <= 32768 && it.get("schemaVersion") == 1) { "层级规则版本不兼容" }
+}
+
+private val field = Regex("[{]([a-zA-Z]+)[}]")
+internal fun String.expand(values: Map<String,String>) =
+    field.replace(this) { values.getValue(it.groupValues[1]) }
+
+internal fun String.component() = also { name ->
+    require(name.length in 1..240 && name != "." && name != ".." &&
+        name.none { it.isISOControl() || it in "<>:\"/\\|?*" }) { "目标名称无效或过长" }
+}
+
+internal data class IndexedSource(val file: ScannedCloudItem, val branch: Int, val numbers: IntRange,
+    val query: String, val year: Int?, val nested: Boolean, val container: ScannedCloudItem?)
+
+internal data class IndexedName(val work: String, val branch: String, val number: String,
+    val index: String, val filename: String, val shared: ScrapeReadyMovieName, val title: String, val year: Int)
+
+/** Generic capture and template interpreter. All index syntax comes from the named
+ * provider. The original naming plan is the only source of parameter tokens. */
+internal class HierarchyIndex(raw: String, private val profile: String) {
+    private val data = hierarchyData(raw)
+    private fun pattern(key: String) = Regex(data.getString(key).also { require(it.length in 1..512) })
+    private val marker = pattern("marker")
+    private val context = pattern("context")
+    private val branchOnly = pattern("branchOnly")
+    private val suspect = pattern("suspect")
+    private val excluded = pattern("excluded")
+    private val ambiguous = pattern("ambiguous")
+    private val strip = pattern("strip")
+    private val year = pattern("year")
+    private val width = data.getInt("width").also { require(it in 1..6) }
+    private val limit = data.getInt("maxSpan").also { require(it in 1..1000) }
+
+    fun claims(file: ScannedCloudItem): Boolean =
+        marker.containsMatchIn(file.name) || context.containsMatchIn(file.name) || suspect.containsMatchIn(file.name) ||
+            context.containsMatchIn(file.path.substringBeforeLast('/').substringAfterLast('/'))
+
+    fun parse(file: ScannedCloudItem, parents: List<ScannedCloudItem>, identity: Regex): IndexedSource {
+        require(!excluded.containsMatchIn(file.path)) { "额外内容，保持原样" }
+        val stem = file.name.substringBeforeLast('.')
+        val hit = marker.findAll(stem).singleOrNull() ?: error("编号缺失、多段或不明确")
+        val suffix = stem.substring(hit.range.last + 1)
+        require(!ambiguous.containsMatchIn(suffix) && !suspect.containsMatchIn(suffix)) { "范围或编号不明确" }
+        val groups = hit.groupValues
+        val captures = data.rows("captures").filter { groups[it.getInt("leaf")].isNotEmpty() }
+        val first = captures.map { groups[it.getInt("leaf")].toInt() }.distinct().single()
+        val last = captures.mapNotNull { it.optInt("end").takeIf { n -> n > 0 } }
+            .mapNotNull { groups[it].toIntOrNull() }.distinct().singleOrNull()
+        require(first > 0 && (last == null || last > first && last - first < limit)) { "连续编号无效" }
+        val before = stem.take(hit.range.first)
+        val parent = parents.firstOrNull()
+        val nested = parent != null && context.containsMatchIn(parent.name)
+        val source = parents.getOrNull(if (nested) 1 else 0)
+        val keys = captures.mapNotNull { groups[it.getInt("branch")].toIntOrNull() }.toMutableSet()
+        for (text in listOf(before) + parents.map { it.name }) {
+            for (m in context.findAll(text)) keys.add(m.groupValues.drop(1).single { it.isNotEmpty() }.toInt())
+        }
+        val branch = keys.singleOrNull() ?: error("上级编号缺失或与目录冲突")
+        fun clean(text: String) = strip.replace(context.replace(identity.replace(text," "), " "), " ").trim(' ','-','.')
+        val fromName = clean(before)
+        val hint = fromName.ifBlank {
+            clean(parent?.name?.takeUnless(branchOnly::matches).takeIf { nested } ?: source?.name.orEmpty())
+        }
+        val date = year.find(hint)
+        val query = hint.take(date?.range?.first ?: hint.length).trim(' ','-','.','(')
+        return IndexedSource(file,branch,first..(last ?: first),query,date?.groupValues?.get(1)?.toInt(),nested,source)
+    }
+
+    fun overlaps(row: HierarchyItem, other: ScannedCloudItem, parents: List<ScannedCloudItem>,
+                 identity: Regex): Boolean {
+        val parsed = runCatching { parse(other,parents,identity) }.getOrNull() ?: return claims(other)
+        if (parsed.branch != row.source.branch) return true
+        if (parsed.numbers.last < row.source.numbers.first || parsed.numbers.first > row.source.numbers.last) return false
+        val prior = row.name.shared.versionLabel ?: return true
+        val label = MovieNamingRuleEngine.plan(profile,other.name,row.name.title,
+            row.name.year,row.name.shared.metadataId).versionLabel
+        return label == null || label == prior
+    }
+
+    fun name(source: IndexedSource, title: String, year: Int, id: Int): IndexedName {
+        val shared = MovieNamingRuleEngine.plan(profile,source.file.name,title,year,id)
+        fun number(n: Int) = n.toString().padStart(width,'0')
+        val values = mutableMapOf("work" to shared.folder,"branch" to number(source.branch),
+            "leaf" to number(source.numbers.first),"end" to number(source.numbers.last))
+        val key = if (source.numbers.first == source.numbers.last) "single" else "range"
+        val index = data.getString(key).expand(values)
+        values["index"] = index
+        val filename = data.getString("stem").expand(values) + shared.filename.removePrefix(shared.folder)
+        return IndexedName(shared.folder,data.getString("branch").expand(values).component(),
+            values.getValue("branch"),index,filename.component(),shared,title,year)
+    }
+}

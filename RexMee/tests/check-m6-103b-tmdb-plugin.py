@@ -25,17 +25,19 @@ caps = {
     "metadata.movie.images": "movieImages",
     "metadata.image.download": "downloadImage",
 }
-current = ("1.2.0", distributed, "3a5224c53c1837ab21471efd47b0d7057058949e8f80523fda2c75a8bafc55fa")
-for version, path, digest in [*expected, current]:
-    publisher = (original_publisher if version != current[0] else
+current = ("1.3.0", distributed, "5f04d0a028d66c7b5e8d5e1952102e4989a8558e7caa816675eca5fc9593bffb")
+previous = ("1.2.0", root/"RexMee/tests/fixtures/plugins/TMDB/1.2.0/TMDB.rxp", "3a5224c53c1837ab21471efd47b0d7057058949e8f80523fda2c75a8bafc55fa")
+for version, path, digest in [*expected, previous, current]:
+    publisher = (original_publisher if version not in (current[0],previous[0]) else
                  "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61")
     data = path.read_bytes()
     assert hashlib.sha256(data).hexdigest() == digest, path
-    if version != current[0]:
+    if version not in (current[0],previous[0]):
         assert (fixtures / ("TMDB-" + version + ".rxp")).read_bytes() == data
     with ZipFile(path) as z:
         names = set(z.namelist())
-        assert names == {"manifest.json", "rules/tmdb.json", "checksums.json",
+        extra = {"rules/discover/hierarchy.json"} if version == current[0] else set()
+        assert names == extra | {"manifest.json", "rules/tmdb.json", "checksums.json",
                          "signatures/publisher.spki", "signatures/package.ecdsa"}
         assert z.testzip() is None
         manifest = json.loads(z.read("manifest.json"))
@@ -51,7 +53,7 @@ for version, path, digest in [*expected, current]:
         }
         checksums = json.loads(z.read("checksums.json"))
         assert checksums == {x: hashlib.sha256(z.read(x)).hexdigest()
-                             for x in ("manifest.json", "rules/tmdb.json")}
+                             for x in {"manifest.json", "rules/tmdb.json"} | extra}
         spki = z.read("signatures/publisher.spki")
         assert hashlib.sha256(spki).hexdigest() == publisher
         with tempfile.TemporaryDirectory() as d:

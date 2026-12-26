@@ -82,6 +82,12 @@ object DiscoveryCatalog {
             .joinToString(" · "), productionRegions(data))
     }
 
+    internal fun readRelative(path: String, token: String): String {
+        require(path.length in 2..2048 && path.startsWith("/") && !path.startsWith("//") &&
+            ".." !in path && path.none { it.isISOControl() || it in "#@\\" })
+        return request(URL("https", API_HOST, path),token)
+    }
+
     private fun request(url: URL, token: String): String {
         require(token.isNotBlank() && token.length <= 4096 && token.none { it == '\r' || it == '\n' })
         require(url.protocol == "https" && url.host == API_HOST && url.port == -1)

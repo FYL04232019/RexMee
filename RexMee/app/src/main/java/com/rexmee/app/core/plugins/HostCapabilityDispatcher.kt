@@ -264,16 +264,28 @@ class HostCapabilityDispatcher(
         }
     }
 
-    @Synchronized fun isCurrent(ticket: HostInvocationTicket): Boolean {
-        if (pending[ticket.requestId] != ticket) return false
-        if (clock() - ticket.startNanos > ticket.timeoutNanos) return false
-        val entry = registry().all().find { it.registryKey == ticket.providerKey } ?: return false
-        return entry.enabled && ticket.capability in entry.capabilities &&
-            HostCapabilityPolicy.permission(entry.family, ticket.capability) == ticket.permission &&
-            entry.version == ticket.version &&
-            entry.publisherFingerprint == ticket.publisherFingerprint &&
-            verifiedEvidence(entry) == ticket.packageEvidence &&
-            ticket.epoch == (epochs[ticket.providerKey] ?: 0L)
+    fun isCurrent(ticket: HostInvocationTicket): Boolean = areCurrent(listOf(ticket))
+
+    // A single fresh registry and one proof per provider per check. Nothing is
+    // cached across calls, including individual directory reads and writes.
+    @Synchronized internal fun areCurrent(tickets: List<HostInvocationTicket>): Boolean {
+        if (tickets.isEmpty()) return false
+        for (ticket in tickets) {
+            if (pending[ticket.requestId] != ticket) return false
+            if (clock() - ticket.startNanos > ticket.timeoutNanos) return false
+        }
+        val entries = registry().all().associateBy { it.registryKey }
+        return tickets.groupBy { it.providerKey }.all { (key,group) ->
+            val entry = entries[key] ?: return false
+            val evidence = verifiedEvidence(entry)
+            entry.enabled && group.all { ticket ->
+                clock() - ticket.startNanos <= ticket.timeoutNanos &&
+                    ticket.capability in entry.capabilities &&
+                    HostCapabilityPolicy.permission(entry.family,ticket.capability) == ticket.permission &&
+                    entry.version == ticket.version && entry.publisherFingerprint == ticket.publisherFingerprint &&
+                    evidence == ticket.packageEvidence && ticket.epoch == (epochs[key] ?: 0L)
+            }
+        }
     }
 
     @Synchronized fun <T> complete(ticket: HostInvocationTicket, output: T,

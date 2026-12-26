@@ -1,6 +1,9 @@
 package com.rexmee.app.core
 
 import android.content.Context
+import com.rexmee.app.core.extensions.HierarchyApproval
+import com.rexmee.app.core.extensions.HierarchyStep
+import com.rexmee.app.core.extensions.WorkTransfer
 import org.json.JSONObject
 
 internal data class ScrapeUploadResult(val verified: Boolean, val message: String, val verifiedFid: String? = null,
@@ -106,16 +109,34 @@ internal object QuarkScrapeAssetUploader {
         stopped: () -> Boolean, staged: Boolean = false): ScrapeUploadResult =
         uploadInternal(ctx,area,folder,name,data,mime,cookie,agent,staged,stopped)
 
+    internal fun uploadPlanned(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
+        approval: HierarchyApproval, step: HierarchyStep, data: ByteArray, cookie: String?, agent: String?,
+        stopped: () -> Boolean): ScrapeUploadResult {
+        val source = requireNotNull(step.asset)
+        val mime = requireNotNull(source.mime)
+        require(step.kind == WorkTransfer.Kind.SUPPLY && approval.steps.any { it === step } &&
+            folder.area == "Media" && folder.path == step.parent && step.target in source.paths &&
+            area.rootFid == approval.plan.snapshot.rootFid && folder.path.startsWith("/Media/"))
+        require(when (mime) {
+            "application/xml" -> step.name.endsWith(".nfo") && data.contentEquals(source.xml?.toByteArray())
+            "image/jpeg" -> source.url != null && step.name.endsWith(".jpg")
+            "image/png" -> source.url != null && step.name.endsWith(".png")
+            "image/webp" -> source.url != null && step.name.endsWith(".webp")
+            else -> false
+        })
+        return uploadInternal(ctx,area,folder,step.name,data,mime,cookie,agent,false,stopped,step)
+    }
+
     private fun uploadInternal(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
         name: String, data: ByteArray, mime: String, cookie: String?, agent: String?,
-        staged: Boolean, stopped: () -> Boolean): ScrapeUploadResult {
+        staged: Boolean, stopped: () -> Boolean, planned: HierarchyStep? = null): ScrapeUploadResult {
         val spec = DriveUploadHost.currentSpec() ?: return ScrapeUploadResult(false, DriveUploadHost.PLUGIN_REQUIRED)
         fun active() = !stopped() && DriveUploadHost.currentSpec() == spec
         if (!active()) return ScrapeUploadResult(false, "已取消或插件授权变化")
         val readEpoch = QuarkMoveGate.epoch
         LibraryResourcePolicy.publicationBlockReason(ctx, folder)?.let { return ScrapeUploadResult(false, it) }
         val directory = com.rexmee.app.core.extensions.VerifiedDirectoryScope.current()
-        val ordinary = directory.canWriteName(name)
+        val ordinary = directory.canWriteName(name) || planned != null
         val stageName = staged && Regex("^__rexmee_swap_[a-f0-9]{12}_[a-z0-9_-]+\\.[a-z0-9]+$")
             .matches(name) && directory.replacementName(name.removePrefix("__rexmee_swap_").substringAfter('_')) && QuarkSidecarReplacement.matchesStagedIntent(
                 ctx, folder.fid, name, data.size)
@@ -125,7 +146,7 @@ internal object QuarkScrapeAssetUploader {
             return ScrapeUploadResult(false, "刮削文件不符合限定格式")
         if (!area.complete || area.name !in setOf("Media","Library") || area.name != folder.area || !folder.folder ||
             area.entries.count { it == folder } != 1 ||
-            !(folder.path.startsWith(directory.movieRoot + "/") ||
+            !(folder.path.startsWith(directory.movieRoot + "/") || planned != null ||
                 (!staged && ReviewedStagedSupply.accepts(folder,name)) ||
                 (!staged && folder.path.startsWith("/Library/") && directory.movieFolderName(folder.name))) ||
             area.entries.any { it.parentFid == folder.fid &&

@@ -30,9 +30,10 @@ internal object OrganizeResultSheet {
             unresolved -> "整理完成 · 部分待补全"
             else -> "整理完成"
         }
+        val unit = completion?.unitLabel ?: "部电影"
         val count = if (outcome.stopped || outcome.uncertain || works.isEmpty() || outcome.finished != requested)
-            "${outcome.finished}/$requested 部电影 · ${outcome.writes} 步已核实"
-        else "$requested 部电影 · ${completion?.updates ?: 0} 项更新"
+            "${outcome.finished}/$requested $unit · ${outcome.writes} 步已核实"
+        else "$requested $unit · ${completion?.updates ?: 0} 项更新"
 
         fun px(n: Int) = activity.rexDp(n.toFloat()).toInt()
         fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
