@@ -5,3 +5,4 @@ c66d674e518dfbf7b9678cd24efebb79bb4612013176e5b46b4b40d9f753e044  RexMee/tests/f
 b18a3e702c32786749306ee90163d65070e65e68228eb32da6df0ddef1f7553a  RexMee/tests/fixtures/plugins/Quark/1.10.0/Quark.rxp
 ce99dcafecef8d141330e72648d01981232426a677add0a7f7c58a83c4e88650  RexMee/tests/fixtures/plugins/Quark/1.11.0/Quark.rxp
 98b58c86c951ce2ca0b71e7eb338e87155a7c5961eee92ad4c2c50d862ac8951  RexMee/tests/fixtures/plugins/Quark/1.12.0/Quark.rxp
+f1e6209e8e42ad90499a299e3808aaf0ba2a98fb3ffc73ead9af12ae4755cc20  RexMee/tests/fixtures/plugins/Quark/1.13.0/Quark.rxp
