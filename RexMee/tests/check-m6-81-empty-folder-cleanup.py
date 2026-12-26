@@ -25,9 +25,21 @@ assert 'it.parent === base || it.parent?.safe == false' in ruleset
 assert 'HostMediaFormats.video' in ruleset and 'copy.snapshot() != target.snapshot()' in ruleset
 assert 'drive.trash(target.row)' in ruleset and 'drive.absent(target.row)' in ruleset
 assert 'row.parentFid == fid' in scanner and 'response.reliableForCleanup' in scanner
-assert 'need(url.protocol == "https" && url.host == HOST' in core
-assert 'put("action_type", 2)' in core and 'JSONArray().put(fid)' in core
-assert 'instanceFollowRedirects = false' in core and 'setFixedLengthStreamingMode' in core
+from zipfile import ZipFile
+import json
+with ZipFile(root.parent/'plugins/drives/Quark.rxp') as z:
+    m=json.loads(z.read("manifest.json"))["mutations"]
+assert m["endpoints"]["trash"]=="https://drive-pc.quark.cn/1/clouddrive/file/delete"
+assert m["trashAction"]==2 and m["fields"]["ids"]=="filelist"
+host=(root/'app/src/main/java/com/rexmee/app/core/DriveMutationHost.kt').read_text()
+assert 'url.protocol=="https" && url.host=="drive-pc.quark.cn"' in host
+assert 'instanceFollowRedirects = false' in host and 'setFixedLengthStreamingMode' in host
+assert 'DriveMutationHost.session { !cancelled() && current() }.trash(fid,cookie,agent)' in core
+for name in ("QuarkMovieOrganizer","QuarkFileMove","QuarkMoveProbe","QuarkOrganizeProbe",
+             "QuarkMediaEmptyFolderCleaner","QuarkSidecarReplacement"):
+    writer=(root/f"app/src/main/java/com/rexmee/app/core/{name}.kt").read_text()
+    assert "DriveMutationHost" in writer and "openConnection(" not in writer and "requestMethod" not in writer, name
+    assert "https://drive-pc.quark.cn/1/clouddrive/file" not in writer, name
 # Stable drawer entries and genuine installed metadata in About.
 drawer = main.split('private fun openMainMenu() {', 1)[1].split('private fun touchStartsInHomeScroll', 1)[0]
 entries = ['entry("插件管理")', 'entry("设置")', 'entry("关于")']

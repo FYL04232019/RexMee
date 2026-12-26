@@ -42,7 +42,7 @@ assert 'fun resume(' not in replace and 'fun abandonBeforeDelete(' not in replac
 assert 'save(ctx, record, "deleting_old")' in replace
 assert 'save(ctx, record, "renaming_new")' in replace
 assert 'it.fid == record.getString("newFid")' in replace
-assert '.put("fid", record.getString("newFid"))' in replace
+assert 'DriveMutationHost.session { !cancelled() }.rename(record.getString("newFid")' in replace
 assert 'fun matchesStagedIntent(' in replace
 assert 'staged: Boolean = false' in upload
 assert 'QuarkSidecarReplacement.matchesStagedIntent(' in upload

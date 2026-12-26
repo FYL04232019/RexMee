@@ -77,7 +77,7 @@ class DriveFolderProtocolTest {
         assertEquals(PluginPackageFamily.LEGACY_DRIVE, PluginPackageFormat.detect(bytes.inputStream()))
         assertThrows(IllegalArgumentException::class.java) { store.preview(bytes.inputStream()) }
         val updated = install(store, official())
-        assertEquals("1.11.0", updated.version)
+        assertEquals("1.12.0", updated.version)
         assertEquals(old.capabilities, updated.capabilities)
         assertNotNull(updated.folderListing)
         assertNotNull(updated.cloudSearch)
@@ -195,7 +195,7 @@ class DriveFolderProtocolTest {
         var requests = 0
         val noNetwork: (URL) -> HttpsURLConnection = { requests++; error("network must not run") }
         assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkCloudSearch.executeSearch(
-            spec.copy(cloudSearch=null,shareTransfer=null),"Movie",1,"cookie","X11; Linux x86_64",50,current={spec},open=noNetwork).status)
+            spec.copy(cloudSearch=null,shareTransfer=null,mutations=null),"Movie",1,"cookie","X11; Linux x86_64",50,current={spec},open=noNetwork).status)
         assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkCloudSearch.executeSearch(
             spec,"Movie",1,"cookie","X11; Linux x86_64",50,current={null},open=noNetwork).status)
         assertEquals(QuarkWebReadStatus.UNEXPECTED_RESPONSE, QuarkCloudSearch.executeSearch(

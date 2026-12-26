@@ -1587,7 +1587,7 @@ class LibraryPublicationUiTest {
         assertThrows(IllegalArgumentException::class.java) { drive.preview(bytes.inputStream()) }
         val spec = drive.preview(bytes.inputStream(),hash).first
         drive.install(spec,bytes,hash)
-        assertEquals("1.11.0",drive.find("quark")?.version)
+        assertEquals("1.12.0",drive.find("quark")?.version)
         val registry = UnifiedPluginRegistry(listOf(
             UnifiedPluginEntry(PluginFamily.DRIVE,"quark",spec.name,spec.version,true,
                 capabilities=spec.capabilities.map { LegacyPluginCapabilities.drive(it.name) })) +
@@ -2418,16 +2418,18 @@ class LibraryPublicationUiTest {
         every { QuarkDriveBrowser.listFolder(any(), any(), any(), any()) } answers {
             reader(firstArg(), 1, null, null)
         }
-        every { QuarkMovieOrganizer["post"](any<String>(), any<JSONObject>(), any<String>(), any<String>()) } answers {
-            val request = secondArg<JSONObject>()
-            val name = request.getString("file_name")
+        every { QuarkMovieOrganizer.renameOne(any(),any(),any(),any()) } answers {
+            val name=secondArg<String>()
             writes.add(name)
-            if (request.has("fid")) {
-                val i = files.indexOfFirst { it.fid == request.getString("fid") }
-                files[i] = files[i].copy(name = name)
-                if (mode.startsWith("mark")) throw java.io.IOException("response lost after rename")
-            } else files.add(QuarkDriveEntry(if (files.none { it.fid=="work" }) "work" else "created-" + writes.size, name, true, null, null, request.getString("pdir_fid")))
-            Unit
+            val i=files.indexOfFirst { it.fid==firstArg<String>() }
+            files[i]=files[i].copy(name=name)
+            if(mode.startsWith("mark")) throw java.io.IOException("response lost after rename")
+        }
+        every { QuarkMovieOrganizer.createOne(any(),any(),any(),any()) } answers {
+            val name=secondArg<String>()
+            writes.add(name)
+            files.add(QuarkDriveEntry(if(files.none {it.fid=="work"}) "work" else "created-"+writes.size,
+                name,true,null,null,firstArg<String>()))
         }
         every { QuarkFileMove.moveAndWait(any(), any(), any(), any()) } answers {
             writes.add("move")
@@ -3591,20 +3593,17 @@ class LibraryPublicationUiTest {
         every { QuarkDriveBrowser.listFolder(any(),any(),any(),any()) } answers {
             reader(firstArg(),secondArg(),thirdArg(),arg(3))
         }
-        every { QuarkMovieOrganizer["post"](any<String>(),any<JSONObject>(),any<String>(),any<String>()) } answers {
-            val request = secondArg<JSONObject>()
-            val name = request.getString("file_name")
-            if (request.has("fid")) {
-                val fid = request.getString("fid")
-                writes.add("rename:$fid:$name")
-                val i = files.indexOfFirst { it.fid == fid }
-                files[i] = files[i].copy(name=name)
-            } else {
-                val parent = request.getString("pdir_fid")
-                writes.add("create:$parent:$name")
-                files.add(QuarkDriveEntry(if (name == "Movies" && parent == "media") "movies" else "created-${writes.size}",name,true,null,null,parent))
-            }
-            Unit
+        every { QuarkMovieOrganizer.renameOne(any(),any(),any(),any()) } answers {
+            val fid=firstArg<String>();val name=secondArg<String>()
+            writes.add("rename:$fid:$name")
+            val i=files.indexOfFirst { it.fid==fid }
+            files[i]=files[i].copy(name=name)
+        }
+        every { QuarkMovieOrganizer.createOne(any(),any(),any(),any()) } answers {
+            val parent=firstArg<String>();val name=secondArg<String>()
+            writes.add("create:$parent:$name")
+            files.add(QuarkDriveEntry(if(name=="Movies" && parent=="media") "movies" else "created-"+writes.size,
+                name,true,null,null,parent))
         }
         val firstTransfer = java.util.concurrent.atomic.AtomicBoolean()
         val releaseTransfer = java.util.concurrent.Semaphore(0)

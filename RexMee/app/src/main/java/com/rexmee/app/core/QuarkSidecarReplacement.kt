@@ -3,13 +3,10 @@ package com.rexmee.app.core
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.net.URL
 import java.util.UUID
 import java.util.Locale
-import javax.net.ssl.HttpsURLConnection
 
 /**
  * M6-96: explicitly authorized artwork wash. Quark's ordinary upload is
@@ -19,8 +16,6 @@ import javax.net.ssl.HttpsURLConnection
  * No retained backup or local journal. A lost response triggers observation only.
  */
 internal object QuarkSidecarReplacement {
-    private const val HOST = "drive-pc.quark.cn"
-    private const val API = "https://drive-pc.quark.cn/1/clouddrive/file/"
     private val intent = ThreadLocal<JSONObject>()
     fun matchesStagedIntent(ctx: Context, parent: String, name: String, size: Int): Boolean {
         val j = intent.get() ?: return false
@@ -84,53 +79,6 @@ internal object QuarkSidecarReplacement {
         }
     }
 
-    private fun postOnce(endpoint: String, payload: JSONObject,
-                         cookie: String?, agent: String?): String? {
-        QuarkShareTransfer.requireTaskProtocol()
-        check(!cookie.isNullOrBlank() && cookie.length <= 16_384 &&
-            cookie.none { it == '\r' || it == '\n' } &&
-            !agent.isNullOrBlank() && agent.contains("X11; Linux x86_64")) {
-            "夸克电脑版登录状态无效"
-        }
-        check(endpoint == "delete" || endpoint == "rename")
-        val url = URL(API + endpoint + "?pr=ucpro&fr=pc&uc_param_str=")
-        check(url.protocol == "https" && url.host == HOST)
-        val payloadBytes = payload.toString().toByteArray(Charsets.UTF_8)
-        check(payloadBytes.size in 2..4096)
-        val conn = (url.openConnection() as HttpsURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            instanceFollowRedirects = false
-            connectTimeout = 12_000
-            readTimeout = 12_000
-            useCaches = false
-            setRequestProperty("Cookie", cookie)
-            setRequestProperty("User-Agent", agent)
-            setRequestProperty("Origin", "https://pan.quark.cn")
-            setRequestProperty("Referer", "https://pan.quark.cn/")
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        }
-        try {
-            conn.outputStream.use { it.write(payloadBytes) }
-            check(conn.responseCode == 200) { "网盘写入 HTTP 响应不明确" }
-            val out = ByteArrayOutputStream()
-            conn.inputStream.use { stream ->
-                val buffer = ByteArray(4096)
-                while (true) {
-                    val n = stream.read(buffer)
-                    if (n < 0) break
-                    check(out.size() + n <= 65_536) { "网盘写入响应过大" }
-                    out.write(buffer, 0, n)
-                }
-            }
-            val json = JSONObject(out.toString("UTF-8"))
-            check(json.opt("code")?.toString() == "0") { "网盘未明确确认操作" }
-            return json.optJSONObject("data")?.optString("task_id")
-                ?.takeIf { QuarkDriveBrowser.validFolderId(it) }
-        } finally { conn.disconnect() }
-    }
-
     private fun awaitTask(task: String?, cookie: String?, agent: String?) {
         if (task == null) return
         repeat(12) {
@@ -191,7 +139,7 @@ internal object QuarkSidecarReplacement {
     fun replaceApproved(ctx: Context, area: ScannedArea, owner: ScannedCloudItem,
         original: ScannedCloudItem, chosenUrl: String, cookie: String?, agent: String?,
         cancelled: () -> Boolean): ScrapeUploadResult {
-        if (QuarkShareTransfer.currentSpec() == null) return ScrapeUploadResult(false, QuarkShareTransfer.PLUGIN_REQUIRED)
+        if (DriveMutationHost.currentSpec() == null) return ScrapeUploadResult(false, DriveMutationHost.PLUGIN_REQUIRED)
         try { LibraryResourcePolicy.guard(ctx, owner.path, original.path) }
         catch (e: LibraryCareBlocked) { return ScrapeUploadResult(false, e.detail) }
         if (area.entries.any { it.parentFid == owner.parentFid && it.name.startsWith("__rexmee_swap_") })
@@ -282,9 +230,7 @@ internal object QuarkSidecarReplacement {
                     it.name.equals(record.getString("oldName"), true) } == 1) { "原图存在同名冲突" }
                 if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，原图保持原状")
                 save(ctx, record, "deleting_old")
-                val id = postOnce("delete", JSONObject().put("action_type", 2)
-                    .put("filelist", JSONArray().put(record.getString("oldFid")))
-                    .put("exclude_fids", JSONArray()), cookie, agent)
+                val id = DriveMutationHost.session { !cancelled() }.trash(record.getString("oldFid"), cookie, agent)
                 awaitTask(id, cookie, agent)
             }
             if (record.getString("stage") == "deleting_old") {
@@ -308,9 +254,8 @@ internal object QuarkSidecarReplacement {
                 }
                 if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，保留新图待完成")
                 save(ctx, record, "renaming_new")
-                val id = postOnce("rename", JSONObject()
-                    .put("fid", record.getString("newFid"))
-                    .put("file_name", record.getString("oldName")), cookie, agent)
+                val id = DriveMutationHost.session { !cancelled() }.rename(record.getString("newFid"),
+                    record.getString("oldName"), cookie, agent, sidecar = true)
                 awaitTask(id, cookie, agent)
             }
             if (record.getString("stage") == "renaming_new") {

@@ -1,11 +1,6 @@
 package com.rexmee.app.core
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
 /** Test files live ONLY in explicitly user-created folders, one under each root. */
 data class QuarkMoveTestEnvironment(
@@ -32,14 +27,10 @@ data class QuarkMoveTestResult(val confirmed: Boolean, val message: String)
  */
 internal class QuarkMoveProbeError(val detail: String) : Exception()
 object QuarkMoveProbe {
-    private const val API_HOST = "drive-pc.quark.cn"
-    private const val MOVE_URL =
-        "https://drive-pc.quark.cn/1/clouddrive/file/move?pr=ucpro&fr=pc"
     const val FOLDER = "RexMee-Move-Test"
     const val FILE_PREFIX = "RexMee-move-test-"
     private const val MAX_PAGE = 20
     private const val MAX_FILE_BYTES = 1_048_576L
-    private const val MAX_RESPONSE = 64 * 1024
     @Volatile private var posting = false
 
     fun eligible(item: QuarkDriveEntry): Boolean = !item.isDirectory &&
@@ -115,61 +106,8 @@ object QuarkMoveProbe {
         }
     }
 
-    private fun moveOne(fid: String, targetId: String, cookie: String?, ua: String?): String? {
-        if (!QuarkDriveBrowser.validFolderId(fid) ||
-            !QuarkDriveBrowser.validFolderId(targetId) || targetId == "0" ||
-            cookie.isNullOrBlank() || cookie.length > 16_384 ||
-            cookie.any { it == '\n' || it == '\r' } ||
-            ua.isNullOrBlank() || !ua.contains("X11; Linux x86_64"))
-            throw QuarkMoveProbeError("移动参数或登录会话无效")
-        val url = URL(MOVE_URL)
-        if (url.protocol != "https" || url.host != API_HOST || url.port != -1)
-            throw QuarkMoveProbeError("接口主机异常")
-        val payload = JSONObject()
-            .put("action_type", 1)
-            .put("to_pdir_fid", targetId)
-            .put("filelist", JSONArray().put(fid))
-            .put("exclude_fids", JSONArray())
-            .toString().toByteArray(Charsets.UTF_8)
-        var conn: HttpsURLConnection? = null
-        try {
-            conn = (url.openConnection() as HttpsURLConnection).apply {
-                instanceFollowRedirects = false
-                requestMethod = "POST"
-                connectTimeout = 12_000
-                readTimeout = 12_000
-                useCaches = false
-                doOutput = true
-                setRequestProperty("Cookie", cookie)
-                setRequestProperty("User-Agent", ua)
-                setRequestProperty("Origin", "https://pan.quark.cn")
-                setRequestProperty("Referer", "https://pan.quark.cn/")
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            }
-            conn.outputStream.use { it.write(payload) }
-            if (conn.responseCode != 200)
-                throw QuarkMoveProbeError("移动接口 HTTP 非成功；请求可能已被接收")
-            val raw = conn.inputStream.use { stream ->
-                val bytes = ByteArrayOutputStream()
-                val part = ByteArray(4096)
-                while (true) {
-                    val n = stream.read(part)
-                    if (n < 0) break
-                    if (bytes.size() + n > MAX_RESPONSE)
-                        throw QuarkMoveProbeError("响应超出上限，状态待确认")
-                    bytes.write(part, 0, n)
-                }
-                bytes.toString("UTF-8")
-            }
-            val response = try { JSONObject(raw) }
-                catch (_: Exception) { throw QuarkMoveProbeError("移动响应解析失败") }
-            if (response.opt("code")?.toString() != "0")
-                throw QuarkMoveProbeError("网盘未报告移动成功，仍需核实两侧目录")
-            val task = response.optJSONObject("data")?.optString("task_id").orEmpty()
-            return task.takeIf { QuarkDriveBrowser.validFolderId(it) }
-        } finally { conn?.disconnect() }
-    }
+    private fun moveOne(fid: String, targetId: String, cookie: String?, ua: String?): String? =
+        DriveMutationHost.session().move(fid,targetId,cookie,ua)
 
     /**
      * An uncertain POST is never repeated automatically.
@@ -177,7 +115,7 @@ object QuarkMoveProbe {
      */
     fun execute(ctx: Context, fromLibrary: Boolean, fileId: String, name: String,
                 cookie: String?, ua: String?): QuarkMoveTestResult {
-        if (QuarkShareTransfer.currentSpec() == null) return QuarkMoveTestResult(false, QuarkShareTransfer.PLUGIN_REQUIRED)
+        if (DriveMutationHost.currentSpec() == null) return QuarkMoveTestResult(false, DriveMutationHost.PLUGIN_REQUIRED)
         val readEpoch = QuarkMoveGate.epoch
         val env = try { inspect(cookie, ua) } catch (e: Exception) {
             return QuarkMoveTestResult(false, "提交前检查失败：" +

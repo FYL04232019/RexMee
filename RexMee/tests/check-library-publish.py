@@ -32,9 +32,14 @@ for s in [
           'QuarkMoveGate.monitor',
           'QuarkMoveGate.active = false']:
     assert s in core, s
-for s in ['.put("action_type", 1)', '.put("filelist", JSONArray().put(fid))',
-          'requestMethod = "POST"', '/file/move?', 'instanceFollowRedirects = false']:
-    assert s in transport, s
+from zipfile import ZipFile
+import json
+with ZipFile(r.parent/'plugins/drives/Quark.rxp') as z:
+    m=json.loads(z.read("manifest.json"))["mutations"]
+assert m["moveAction"]==1 and m["fields"]["ids"]=="filelist" and m["endpoints"]["move"].endswith("/file/move")
+assert 'DriveMutationHost.session().move(fid,destination,cookie,ua)' in transport
+host=(r/'app/src/main/java/com/rexmee/app/core/DriveMutationHost.kt').read_text()
+assert 'requestMethod = "POST"' in host and 'instanceFollowRedirects = false' in host
 assert 'requestMethod = "POST"' not in core and 'QuarkFileMove.moveAndWait(' not in core
 assert 'store.publicationRules(requireNotNull(organizer.packageEvidence))' in provider
 assert 'draft.organizerPackageHash == rules.packageHash' in provider

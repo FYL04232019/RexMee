@@ -21,15 +21,22 @@ for token in [
     'const val ORIGINAL = "RexMee-organize-test-original.txt"',
     'const val RENAMED = "RexMee-organize-test-renamed.txt"',
     'MAX_SIZE = 1_048_576L',
-    '/1/clouddrive/file?pr=ucpro&fr=pc',
-    '/1/clouddrive/file/rename?pr=ucpro&fr=pc',
-    'requestMethod = "POST"', 'sendOnce(url, body, cookie, ua)',
+    'writer.create(record.getString("parent"),TEST_CHILD,cookie,ua)',
+    'writer.rename(record.getString("fileId"),record.getString("newName"),cookie,ua)',
     'synchronized(QuarkMoveGate.monitor)',
     'fun inspect(', 'verify(ctx, json, cookie, ua)',
     'file.sizeBytes', 'it.fid == fid', 'env.items.none { it.name == old }',
     'QuarkMoveGate.active = true', 'QuarkMoveGate.active = false',
 ]:
     assert token in probe, token
+from zipfile import ZipFile
+import json
+with ZipFile(r.parent/'plugins/drives/Quark.rxp') as z:
+    m=json.loads(z.read("manifest.json"))["mutations"]
+assert m["endpoints"]["create"]=="https://drive-pc.quark.cn/1/clouddrive/file"
+assert m["endpoints"]["rename"]=="https://drive-pc.quark.cn/1/clouddrive/file/rename"
+assert m["queries"]["create"]==m["queries"]["rename"]=={"pr":"ucpro","fr":"pc"}
+assert 'requestMethod = "POST"' in (base/'core/DriveMutationHost.kt').read_text()
 for token in ['"确认创建测试目录"', '"确认测试 Rename"',
               'QuarkOrganizeProbe.createTestFolder', 'QuarkOrganizeProbe.renameTestFile',
               'if (disposed || busy) return']:
