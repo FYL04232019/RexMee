@@ -6,7 +6,7 @@ import javax.net.ssl.HttpsURLConnection
 /** Server-side search and real FID location via the currently verified plugin.
  * The host owns authorization, bounded GET, traversal safety and stale checks. */
 internal object QuarkCloudSearch {
-    const val PLUGIN_REQUIRED = "请从官方目录安装、更新并启用夸克网盘 1.10.0 或更新版本"
+    const val PLUGIN_REQUIRED = "请从官方目录安装、更新并启用夸克网盘 1.14.0 或更新版本"
 
     private fun currentSearchSpec(): DrivePluginSpec? =
         QuarkDriveBrowser.currentSpec()?.takeIf {

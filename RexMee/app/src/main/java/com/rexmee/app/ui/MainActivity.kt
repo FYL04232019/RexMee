@@ -2539,7 +2539,9 @@ class MainActivity : Activity() {
 
     private fun promptQuarkTransfer() {
         val input = flatTextInput(this, palette).apply {
-            hint = "https://pan.quark.cn/s/..."
+            hint = com.rexmee.app.core.QuarkDriveBrowser.currentSpec()?.webSession?.let {
+                it.loginUrl.removeSuffix("/") + it.sharePrefix + "..."
+            } ?: "夸克分享链接"
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
@@ -2563,17 +2565,15 @@ class MainActivity : Activity() {
         } else if (!quarkWebReadBusy) {
             // CookieManager must be accessed on the UI/WebView thread.
             // Never substitute cookies from pan.quark.cn for this API host.
-            val cookie = CookieManager.getInstance().getCookie(
-                com.rexmee.app.core.QuarkWebSessionReader.COOKIE_ORIGIN)
-            val ua = com.rexmee.app.core.DriveWebLoginPolicy.desktopBrowserUserAgent(
-                WebSettings.getDefaultUserAgent(this))
+            val expected = com.rexmee.app.core.QuarkDriveBrowser.currentSpec()
+            val (cookie, ua) = DriveWebCredentials.capture(this, expected)
             val generation = ++quarkWebReadGeneration
             quarkWebReadBusy = true
             quarkVerifyBusySink = loadingSink().also { it(true) }
             statusLabel.text = ""
             Thread {
                 val result = try {
-                    com.rexmee.app.core.QuarkWebSessionReader.probe(cookie, ua)
+                    com.rexmee.app.core.QuarkWebSessionReader.probe(cookie, ua, expected)
                 } catch (_: Exception) { null }
                 runOnUiThread {
                     if (generation == quarkWebReadGeneration) {
@@ -2672,7 +2672,17 @@ class MainActivity : Activity() {
             notice("网盘插件尚未启用，请先在右上角菜单启用")
             return
         }
-        val url = plugin?.baseUrl ?: item.website
+        val quarkDesktopOnly = item.pluginId == "quark" ||
+            DriveWebLoginPolicy.isQuarkDriveUrl(item.website) ||
+            DriveWebLoginPolicy.isQuarkDriveUrl(plugin?.baseUrl)
+        val drive = if (quarkDesktopOnly) {
+            com.rexmee.app.core.QuarkDriveBrowser.currentSpec()?.takeIf { it == plugin } ?: run {
+                notice(com.rexmee.app.core.QuarkDriveBrowser.PLUGIN_REQUIRED)
+                return
+            }
+        } else null
+        val url = if (quarkDesktopOnly) requireNotNull(drive?.webSession).loginUrl
+            else plugin?.baseUrl ?: item.website
         try {
             if (plugin != null) {
                 // WEB_LOGIN grants website opening only; not Quark file APIs,
@@ -2690,10 +2700,7 @@ class MainActivity : Activity() {
                 uri.port == -1 && uri.userInfo == null) {
                 "仅支持 HTTPS 官网地址"
             }
-            val quarkDesktopOnly = plugin?.id == "quark" ||
-                com.rexmee.app.core.DriveWebLoginPolicy.isQuarkDriveUrl(uri.toASCIIString())
-            if (quarkDesktopOnly &&
-                com.rexmee.app.core.DriveWebLoginPolicy.isBlockedQuarkMobileUrl(uri.toASCIIString())) {
+            if (quarkDesktopOnly && drive?.webSession?.permits(uri.toASCIIString()) != true) {
                 notice("夸克移动版入口已加入黑名单")
                 return
             }
@@ -2707,7 +2714,7 @@ class MainActivity : Activity() {
                 // Quark is desktop-only from the first load; other sites retain mobile defaults.
                 // Closing the dialog never marks drive file authorization as granted.
                 SourceAuthDialog(this).show(item.name, uri.toASCIIString(),
-                    quarkDesktopOnly = quarkDesktopOnly)
+                    drive = drive)
             }
         } catch (e: Exception) {
             notice("无法打开官网：${e.message ?: "未找到可用的网页应用"}")
@@ -3924,13 +3931,13 @@ class MainActivity : Activity() {
                 val entryCode = if (state.entries.isNotEmpty()) entry.passcode
                     else platformLink?.passcode ?: state.passcode.takeIf { state.links.size == 1 }
                 val copiedValue = if (!entry.isAppCommand && entryCode != null &&
-                    entry.raw.startsWith("https://pan.quark.cn/s/"))
+                    SharePayloadValidator.isQuarkPayload(entry.raw))
                     SharePayloadValidator.withQuarkPasscode(entry.raw, entryCode)
                     else entry.raw
                 val effectiveCode = if (entry.isAppCommand) null else
                     android.net.Uri.parse(copiedValue).let { uri ->
                         if (!uri.isHierarchical) null else uri.queryParameterNames
-                            .firstOrNull { it.equals("pwd", true) }?.let { uri.getQueryParameter(it) }
+                            .firstOrNull { SharePayloadValidator.displayPasscodeKey(it) }?.let { uri.getQueryParameter(it) }
                     } ?: entryCode
                 val copyTile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -3969,7 +3976,7 @@ class MainActivity : Activity() {
                     if (index == 0) topMargin = dp(12)
                 })
                 if (!entry.isAppCommand &&
-                    copiedValue.startsWith("https://pan.quark.cn/s/")) {
+                    SharePayloadValidator.isQuarkPayload(copiedValue)) {
                     val heading = entry.title.ifBlank { shareLabel }
                     val description = listOfNotNull(shareLabel.takeIf { it != heading },
                         copiedValue, effectiveCode?.let { "提取码：$it" }).joinToString("\n")

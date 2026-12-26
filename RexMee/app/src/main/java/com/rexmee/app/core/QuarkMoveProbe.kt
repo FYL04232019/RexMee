@@ -106,9 +106,6 @@ object QuarkMoveProbe {
         }
     }
 
-    private fun moveOne(fid: String, targetId: String, cookie: String?, ua: String?): String? =
-        DriveMutationHost.session().move(fid,targetId,cookie,ua)
-
     /**
      * An uncertain POST is never repeated automatically.
      * The app DOES NOT auto-repeat a POST for timeouts, rejects or crashes.
@@ -136,20 +133,9 @@ object QuarkMoveProbe {
         var responseNote = ""
         try {
             try {
-                val task = moveOne(fileId, targetId, cookie, ua)
-                if (task != null) {
-                    // A task completion is never treated as file-position proof.
-                    for (i in 0 until 8) {
-                        val state = try { QuarkShareTransfer.task(task, cookie, ua).state }
-                            catch (_: Exception) { QuarkTransferState.UNKNOWN }
-                        if (state != QuarkTransferState.PENDING &&
-                            state != QuarkTransferState.RUNNING) break
-                        try { Thread.sleep(700) } catch (_: InterruptedException) {
-                            Thread.currentThread().interrupt()
-                            break
-                        }
-                    }
-                }
+                val writer = DriveMutationHost.session()
+                val task = writer.move(fileId, targetId, cookie, ua)
+                writer.observe(DrivePollPurpose.MOVE_PROBE, task, cookie, ua)
             } catch (e: Exception) {
                 responseNote = (e as? QuarkMoveProbeError)?.detail
                     ?: "请求返回异常；提交状态不明"

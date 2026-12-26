@@ -18,8 +18,10 @@ assert 'scanArea("Library"' in scanner and 'scanArea("Media"' in scanner
 for blocked in ['requestMethod = "POST"', 'requestMethod = "DELETE"',
                 'saveBatch(', '/file/delete', '/file/rename']:
     assert blocked not in scanner and blocked not in panel
-assert 'CookieManager.getInstance().getCookie(' in panel
-assert 'QuarkWebSessionReader.COOKIE_ORIGIN' in panel
+assert 'DriveWebCredentials.capture(' in panel
+credentials=(r/'app/src/main/java/com/rexmee/app/ui/DriveWebCredentials.kt').read_text()
+assert 'web.cookieOrigin != QuarkWebSessionReader.COOKIE_ORIGIN' in credentials
+assert 'CookieManager.getInstance().getCookie(it)' in credentials and 'read(web.cookieOrigin)' in credentials
 assert 'Thread {' in panel and 'runOnUiThread' in panel
 assert 'fun dispose()' in panel and 'ticket != generation' in panel
 assert 'onBusyChanged(true)' in panel and 'onBusyChanged(false)' in panel

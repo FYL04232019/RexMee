@@ -2,8 +2,6 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.view.View
-import android.webkit.CookieManager
-import android.webkit.WebSettings
 import android.widget.LinearLayout
 import com.rexmee.app.core.*
 import com.rexmee.app.core.extensions.CategoryApproval
@@ -86,10 +84,7 @@ internal class MediaMaintenancePanel(
     }
 
     private fun session(): Pair<String?, String?> {
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
+        val (cookie, agent) = DriveWebCredentials.capture(activity)
         return cookie to agent
     }
 

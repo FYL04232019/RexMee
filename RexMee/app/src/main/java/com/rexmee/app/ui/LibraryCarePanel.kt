@@ -4,8 +4,6 @@ import android.app.Activity
 import android.app.Dialog
 import android.text.TextUtils
 import android.view.Gravity
-import android.webkit.CookieManager
-import android.webkit.WebSettings
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -126,8 +124,7 @@ internal class LibraryCarePanel(
                 dialog.dismiss()
                 return@setOnClickListener
             }
-            val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
-            val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+            val (cookie, agent) = DriveWebCredentials.capture(activity)
             setWriteBusy(true)
             dialog.setCancelable(false)
             hint.text = "正在核对并改名…"

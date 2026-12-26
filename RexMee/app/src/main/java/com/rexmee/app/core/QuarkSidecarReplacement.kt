@@ -79,21 +79,6 @@ internal object QuarkSidecarReplacement {
         }
     }
 
-    private fun awaitTask(task: String?, cookie: String?, agent: String?, stopped: () -> Boolean) {
-        if (task == null) return
-        repeat(12) {
-            if (stopped()) return
-            val state = try { QuarkShareTransfer.task(task, cookie, agent).state }
-                catch (_: Exception) { QuarkTransferState.UNKNOWN }
-            if (state != QuarkTransferState.PENDING &&
-                state != QuarkTransferState.RUNNING) return
-            try { Thread.sleep(650) } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return
-            }
-        }
-    }
-
     private fun waitFor(record: JSONObject, cookie: String?, agent: String?,
                         stopped: () -> Boolean, expected: (ScannedArea) -> Boolean): Boolean {
         repeat(6) { attempt ->
@@ -235,8 +220,9 @@ internal object QuarkSidecarReplacement {
                     it.name.equals(record.getString("oldName"), true) } == 1) { "原图存在同名冲突" }
                 if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，原图保持原状")
                 save(ctx, record, "deleting_old")
-                val id = DriveMutationHost.session { !cancelled() }.trash(record.getString("oldFid"), cookie, agent)
-                awaitTask(id, cookie, agent, cancelled)
+                val writer = DriveMutationHost.session { !cancelled() }
+                val id = writer.trash(record.getString("oldFid"), cookie, agent)
+                writer.observe(DrivePollPurpose.REPLACEMENT, id, cookie, agent)
             }
             if (record.getString("stage") == "deleting_old") {
                 val absent = waitFor(record, cookie, agent, cancelled) { updated ->
@@ -259,9 +245,10 @@ internal object QuarkSidecarReplacement {
                 }
                 if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，保留新图待完成")
                 save(ctx, record, "renaming_new")
-                val id = DriveMutationHost.session { !cancelled() }.rename(record.getString("newFid"),
+                val writer = DriveMutationHost.session { !cancelled() }
+                val id = writer.rename(record.getString("newFid"),
                     record.getString("oldName"), cookie, agent, sidecar = true)
-                awaitTask(id, cookie, agent, cancelled)
+                writer.observe(DrivePollPurpose.REPLACEMENT, id, cookie, agent)
             }
             if (record.getString("stage") == "renaming_new") {
                 val done = waitFor(record, cookie, agent, cancelled) { updated ->

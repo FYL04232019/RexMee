@@ -21,8 +21,10 @@ assert 'store.find("quark")' in core and 'store.isEnabled(it.id)' in core
 assert 'current() != spec' in core and 'it.folderListing != null' in core
 assert 'protocol.parsePage(requireNotNull(reply.body), page, pageSize)' in core
 assert 'Thread {' in panel and 'runOnUiThread' in panel
-assert 'CookieManager.getInstance().getCookie(' in panel
-assert 'QuarkWebSessionReader.COOKIE_ORIGIN' in panel
+assert 'DriveWebCredentials.capture(' in panel
+credentials=(root/'app/src/main/java/com/rexmee/app/ui/DriveWebCredentials.kt').read_text()
+assert 'web.cookieOrigin != QuarkWebSessionReader.COOKIE_ORIGIN' in credentials
+assert 'CookieManager.getInstance().getCookie(it)' in credentials and 'read(web.cookieOrigin)' in credentials
 assert 'fun back(): Boolean' in panel and 'fun loadRoot()' in panel
 assert 'private fun enter(' in panel and 'private fun loadNext()' in panel
 assert 'fun dispose()' in panel and 'if (disposed || ticket != generation' in panel
@@ -30,7 +32,7 @@ assert 'activeQuarkBrowser?.dispose()' in ui
 assert not (root / "app/src/main/assets/drive_plugins/quark.rxp").exists()
 with ZipFile(root.parent / "plugins/drives/Quark.rxp") as archive:
     manifest = json.loads(archive.read("manifest.json"))
-assert manifest["schemaVersion"] == 13 and manifest["version"] == "1.13.0"
+assert manifest["schemaVersion"] == 14 and manifest["version"] == "1.14.0"
 assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH", "FOLDER_MOVE", "FOLDER_RENAME", "FOLDER_CREATE", "SIDECAR_WRITE"]
 assert manifest["folderPageSize"] == 50 and manifest["searchPageSize"] == 50
 listing = manifest["folderListing"]
@@ -46,7 +48,7 @@ store = (root / "app/src/main/java/com/rexmee/app/storage/DrivePluginStore.kt").
 assert "catalogSha256 == hash" in store and "official-quark:$hash" in store
 assert 'DriveFolderProtocol.parse(j.getJSONObject("folderListing"))' in store
 assert 'QuarkDriveBrowser.initialize(this)' in (root/'app/src/main/java/com/rexmee/app/RexMeeApplication.kt').read_text()
-assert 'QuarkDriveBrowser.probe(domainCookie, desktopUserAgent)' in (root/'app/src/main/java/com/rexmee/app/core/QuarkWebSessionReader.kt').read_text()
+assert 'QuarkDriveBrowser.probe(domainCookie, desktopUserAgent, expected)' in (root/'app/src/main/java/com/rexmee/app/core/QuarkWebSessionReader.kt').read_text()
 assert 'QuarkDriveBrowser.folderPath(spec, folderId, cookie, agent, current, open)' in (root/'app/src/main/java/com/rexmee/app/core/QuarkCloudSearch.kt').read_text()
 assert "VerifiedOnlineCatalogInstaller(online).downloadAndPreview(item)" in ui
 assert "manager.previewOfficialDrive(input, item.sha256)" in ui
@@ -59,7 +61,7 @@ assert folder_adapter.index("QuarkDriveBrowser.listFolder(") < folder_adapter.in
 assert "QuarkDriveBrowser.listFolder(" not in panel
 assert 'QuarkNativeBrowserPanel(' in ui and 'nativeBrowser.loadRoot()' in ui
 assert 'activeQuarkBrowser?.back()' in ui
-assert 'quarkDesktopOnly = quarkDesktopOnly' in ui
+assert 'drive = drive)' in ui
 assert 'python3 tests/check-quark-native-browser.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow
 for blocked in ['requestMethod = "POST"', 'requestMethod = "DELETE"', '/file/delete',

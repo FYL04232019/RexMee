@@ -48,7 +48,7 @@ class DriveTransferProtocolTest {
     private val ref=QuarkShareRef("share","abcd")
     private val items=listOf(QuarkShareEntry("a","movie.mkv",false,"tok1"),QuarkShareEntry("b","folder",true,"tok2"))
     private val cookie="cookie"
-    private val ua="X11; Linux x86_64"
+    private val ua=DESKTOP_AGENT
 
     @Test fun realArchiveDefinesTokenListingSaveAndTaskRequests() {
         val spec=spec()
@@ -153,9 +153,9 @@ class DriveTransferProtocolTest {
         store.setStage("quark",DriveSessionStage.WEB_REPORTED);store.setAdded("quark",true)
         assertNull(QuarkShareTransfer.currentSpec())
         assertEquals(QuarkTransferError.Reason.PLUGIN_UNAVAILABLE,
-            assertThrows(QuarkTransferError::class.java){QuarkShareTransfer.task("t",null,null)}.reason)
+            assertThrows(QuarkTransferError::class.java){DriveTransferSession(old).task("t",null,null)}.reason)
         val upgraded=install(archive())
-        assertEquals("1.13.0",upgraded.version);assertEquals(old.capabilities,upgraded.capabilities)
+        assertEquals("1.14.0",upgraded.version);assertEquals(old.capabilities,upgraded.capabilities)
         assertEquals(upgraded,QuarkShareTransfer.currentSpec())
         assertEquals(DriveSessionStage.WEB_REPORTED,store.stage("quark"))
         assertTrue("quark" in store.addedIds())

@@ -13,7 +13,7 @@ import java.util.TimeZone
 import javax.net.ssl.HttpsURLConnection
 
 internal object DriveUploadHost {
-    const val PLUGIN_REQUIRED = "请从官方目录安装、更新并启用支持上传的夸克网盘 1.13.0 或更新版本"
+    const val PLUGIN_REQUIRED = "请从官方目录安装、更新并启用支持上传的夸克网盘 1.14.0 或更新版本"
     fun currentSpec() = DriveMutationHost.currentSpec()?.takeIf {
         it.upload != null && DrivePluginCapability.SIDECAR_WRITE in it.capabilities
     }
@@ -77,7 +77,9 @@ internal class DriveUploadSession(
             "Referer" to metadata.referer, "Content-Type" to "application/json; charset=utf-8",
             "Accept" to "application/json")
         return send(url, "POST", headers, bytes, 25_000) { conn ->
-            check(conn.responseCode == 200) { "上传接口响应不明确" }
+            val status = conn.responseCode
+            check(spec.webSession?.requiresLogin(status) == false) { "登录会话已失效，请核实上传结果" }
+            check(status == 200) { "上传接口响应不明确" }
             val raw = ByteArrayOutputStream()
             conn.inputStream.use { input ->
                 val chunk = ByteArray(8192)
@@ -170,7 +172,7 @@ internal class DriveUploadSession(
                 record: JSONObject) {
         checkCurrent()
         require(!cookie.isNullOrBlank() && cookie.length <= 16_384 &&
-            !agent.isNullOrBlank() && agent.contains("X11; Linux x86_64"))
+            !agent.isNullOrBlank() && spec.webSession?.accepts(agent) == true)
         require(data.size in 1..15 * 1024 * 1024 && QuarkDriveBrowser.validFolderId(parent) && parent != "0" &&
             name.isNotBlank() && name.length <= 255 && name.none { it == '/' || it == '\\' || it.isISOControl() })
         val values = mutableMapOf<String,Any>("parent" to parent, "name" to name, "size" to data.size,

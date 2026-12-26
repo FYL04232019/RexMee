@@ -16,7 +16,7 @@ assert 'if (isQuark)' in detail
 assert 'ui.action("打开夸克电脑版 / 登录"' not in detail
 assert 'ui.action("验证网页版文件读取（只读）"' not in detail
 assert 'activeQuarkVerificationStatus = statusLabel' in detail
-assert 'QuarkWebSessionReader.probe(cookie, ua)' in verify
+assert 'QuarkWebSessionReader.probe(cookie, ua, expected)' in verify
 assert 'quarkWebReadGeneration' in verify
 assert 'R.drawable.ms_folder' in files
 assert 'QuarkFileGlyph' not in files
