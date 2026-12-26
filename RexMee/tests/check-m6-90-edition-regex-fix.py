@@ -40,3 +40,52 @@ for spec in current["orderedFields"]:
     for row in spec["values"]:
         if row[0] in ("DD", "DTS-HD-MA6.1", "x264", "x265", "H264", "H265", "Atmos"):
             assert row[0] in doc
+
+# M6-216: Robolectric uses java.util.regex on the desktop JVM. Exercise the
+# actual Kotlin literals with ICU4C from the existing Ubuntu runner as well.
+import ctypes as ct
+from ctypes.util import find_library
+
+
+def check_upload_patterns():
+    library = find_library("icui18n")
+    assert library, "ICU4C runtime required for Android regex checks"
+    icu = ct.CDLL(library)
+    suffix = library.rsplit(".", 1)[-1]
+
+    def bind(name, result, *args):
+        func = getattr(icu, f"uregex_{name}_{suffix}")
+        func.restype, func.argtypes = result, args
+        return func
+
+    ptr, integer = ct.c_void_p, ct.c_int32
+    compile_rx = bind("open", ptr, ptr, integer, ct.c_uint32, ptr, ptr)
+    set_text = bind("setText", None, ptr, ptr, integer, ptr)
+    matches = bind("matches", ct.c_int8, ptr, integer, ptr)
+    close = bind("close", None, ptr)
+
+    def check(pattern, good, bad):
+        status = integer()
+        raw = pattern.encode("utf-16-le")
+        regex = compile_rx(raw, len(raw) // 2, 0, None, ct.byref(status))
+        assert regex and status.value <= 0, (pattern, status.value)
+        try:
+            for sample in good + bad:
+                text = sample.encode("utf-16-le")
+                set_text(regex, text, len(text) // 2, ct.byref(status))
+                actual = matches(regex, 0, ct.byref(status))
+                assert status.value <= 0 and bool(actual) == (sample in good), (pattern, sample, status.value)
+        finally:
+            close(regex)
+
+    source = (r / "app/src/main/java/com/rexmee/app/core/DriveUploadProtocol.kt").read_text()
+    # Both literals are ordinary Kotlin strings with JSON-compatible escapes.
+    token, = re.findall(r'val token = Regex\(("[^"]+")\)', source)
+    query, = re.findall(r"""query\.split\('&'\)\.all \{ it\.matches\(Regex\(("[^"]+")\)""", source)
+    check(json.loads(token), ["{bucket}", "{mdFive}"], ["bucket", "{x", "{x}}", "{}", "{a1}"])
+    check(json.loads(query), ["partNumber={index}", "A" * 40 + "={upload}"],
+          ["a={Upload}", "a={upload", "a={upload}}", "a1={upload}", "A" * 41 + "={upload}"])
+    print(f"PASS ICU4C {suffix}: upload token and query compilation and strict matching")
+
+
+check_upload_patterns()
