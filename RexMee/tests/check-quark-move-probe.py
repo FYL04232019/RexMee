@@ -12,16 +12,21 @@ for must in ('RexMee-Move-Test', 'RexMee-move-test-', 'MAX_FILE_BYTES',
              'item.name.endsWith(".txt")', '!item.isDirectory',
              'it.isDirectory && it.name == name',
              'QuarkDriveBrowser.listFolder(fid, page, cookie, ua)',
-             'requestMethod = "POST"', '/1/clouddrive/file/move?',
-             '"action_type", 1', '"to_pdir_fid", targetId',
-             '"filelist", JSONArray().put(fid)', '"exclude_fids", JSONArray()',
-             'instanceFollowRedirects = false',
+             'DriveMutationHost.session().move(fid,targetId,cookie,ua)',
              'target.none { it.fid == id || it.name == name }',
              'target.count { it.fid == id && it.name == name } == 1',
              'source.none { it.fid == id || it.name == name }',
              'if (posting || QuarkMoveGate.active', 'QuarkMoveGate.active = true',
              'QuarkMoveGate.active = false'):
     assert must in src, must
+from zipfile import ZipFile
+import json
+with ZipFile(root.parent/'plugins/drives/Quark.rxp') as z:
+    m=json.loads(z.read("manifest.json"))["mutations"]
+assert m["moveAction"]==1 and m["endpoints"]["move"]=="https://drive-pc.quark.cn/1/clouddrive/file/move"
+assert m["fields"]["target"]=="to_pdir_fid" and m["fields"]["ids"]=="filelist" and m["fields"]["exclude"]=="exclude_fids"
+host=(root/'app/src/main/java/com/rexmee/app/core/DriveMutationHost.kt').read_text()
+assert 'requestMethod = "POST"' in host and 'instanceFollowRedirects = false' in host
 for forbidden in ('/file/delete', '/file/rename', '/file/copy',
                   'requestMethod = "DELETE"', 'removeAllCookies',
                   'removeSessionCookies', 'getCookie("https://pan.quark.cn")'):

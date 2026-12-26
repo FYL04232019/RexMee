@@ -80,3 +80,9 @@ Quark 1.11.0 (schema 11) adds the share-transfer and shared asynchronous task
 protocol; required by RexMee 0.7.162 and later for those operations. Prior
 folder/search descriptors remain compatible, but no former transfer or task
 request is used. Update the App first, then the official drive plugin.
+
+Quark 1.12.0 (schema 12) adds the file/folder mutations descriptor for create,
+move, rename and trash (including sidecar replacement delete/rename). RexMee
+0.7.163 requires this compatible verified descriptor for those mutations; older
+packages retain their prior browse/search/transfer abilities but cannot use
+the former built-in mutation requests. Update App then Quark.

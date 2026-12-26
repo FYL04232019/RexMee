@@ -2,9 +2,6 @@ package com.rexmee.app.core
 
 import android.content.Context
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
 
 data class OrganizeTestEnvironment(
     val folder: QuarkDriveEntry,
@@ -22,11 +19,7 @@ object QuarkOrganizeProbe {
     const val TEST_CHILD = "RexMee-Organize-Probe"
     const val ORIGINAL = "RexMee-organize-test-original.txt"
     const val RENAMED = "RexMee-organize-test-renamed.txt"
-    private const val HOST = "drive-pc.quark.cn"
-    private const val FOLDER_URL = "https://drive-pc.quark.cn/1/clouddrive/file?pr=ucpro&fr=pc"
-    private const val RENAME_URL = "https://drive-pc.quark.cn/1/clouddrive/file/rename?pr=ucpro&fr=pc"
     private const val MAX_PAGE = 20
-    private const val MAX_BODY = 64 * 1024
     private const val MAX_SIZE = 1_048_576L
     @Volatile private var active = false
 
@@ -83,54 +76,6 @@ object QuarkOrganizeProbe {
             "电脑版登录会话无效")
     }
 
-    private fun sendOnce(urlValue: String, body: JSONObject,
-                         cookie: String?, ua: String?) {
-        session(cookie, ua)
-        val url = URL(urlValue)
-        need(url.protocol == "https" && url.host == HOST && url.port == -1,
-            "写入接口主机异常")
-        val bytes = body.toString().toByteArray(Charsets.UTF_8)
-        need(bytes.size <= 4096, "写入参数超过上限")
-        var conn: HttpsURLConnection? = null
-        try {
-            conn = (url.openConnection() as HttpsURLConnection).apply {
-                instanceFollowRedirects = false
-                requestMethod = "POST"
-                connectTimeout = 12_000
-                readTimeout = 12_000
-                useCaches = false
-                doOutput = true
-                setRequestProperty("Cookie", cookie)
-                setRequestProperty("User-Agent", ua)
-                setRequestProperty("Origin", "https://pan.quark.cn")
-                setRequestProperty("Referer", "https://pan.quark.cn/")
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Cache-Control", "no-store")
-            }
-            conn.outputStream.use { it.write(bytes) }
-            need(conn.responseCode == 200, "写入请求 HTTP 状态未知，必须只读核实")
-            val raw = conn.inputStream.use { input ->
-                val out = ByteArrayOutputStream()
-                val buffer = ByteArray(4096)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    need(out.size() + count <= MAX_BODY, "接口响应超出安全上限")
-                    out.write(buffer, 0, count)
-                }
-                out.toString("UTF-8")
-            }
-            val json = try { JSONObject(raw) } catch (_: Exception) {
-                throw Blocked("写入响应无法解析，仍需只读核实")
-            }
-            need(json.opt("code")?.toString() == "0",
-                "服务器未确认写入成功，仍需只读核实")
-        } finally {
-            conn?.disconnect()
-        }
-    }
-
     private fun created(env: OrganizeTestEnvironment, record: JSONObject): Boolean {
         need(env.folder.fid == record.optString("parent"), "测试目录已更换")
         val match = env.items.filter { it.name == TEST_CHILD }
@@ -173,11 +118,10 @@ object QuarkOrganizeProbe {
 
     private fun execute(ctx: Context, type: String, fileId: String?,
                         cookie: String?, ua: String?): OrganizeTestOutcome {
+        if (DriveMutationHost.currentSpec() == null) return OrganizeTestOutcome(false,DriveMutationHost.PLUGIN_REQUIRED)
         val readEpoch = QuarkMoveGate.epoch
         val env: OrganizeTestEnvironment
         val record: JSONObject
-        val body: JSONObject
-        val url: String
         try {
             session(cookie, ua)
             env = inspect(cookie, ua)
@@ -188,10 +132,6 @@ object QuarkOrganizeProbe {
                     "测试子文件夹已存在；不会再创建同名副本")
                 record = JSONObject().put("type", "mkdir")
                     .put("parent", env.folder.fid)
-                body = JSONObject().put("pdir_fid", env.folder.fid)
-                    .put("file_name", TEST_CHILD)
-                    .put("dir_path", "").put("dir_init_lock", false)
-                url = FOLDER_URL
             } else {
                 need(type == "rename", "不允许的写操作")
                 val matches = env.items.filter { it.fid == fileId }
@@ -204,8 +144,6 @@ object QuarkOrganizeProbe {
                     .put("parent", env.folder.fid).put("fileId", file.fid)
                     .put("oldName", file.name).put("newName", newName)
                     .put("size", file.sizeBytes)
-                body = JSONObject().put("fid", file.fid).put("file_name", newName)
-                url = RENAME_URL
             }
             record.put("startedAt", System.currentTimeMillis())
         } catch (e: Exception) {
@@ -221,7 +159,11 @@ object QuarkOrganizeProbe {
         }
         var issue = ""
         try {
-            try { sendOnce(url, body, cookie, ua) }
+            try {
+                val writer=DriveMutationHost.session()
+                if (type=="mkdir") writer.create(record.getString("parent"),TEST_CHILD,cookie,ua)
+                else writer.rename(record.getString("fileId"),record.getString("newName"),cookie,ua)
+            }
             catch (e: Exception) {
                 issue = (e as? Blocked)?.reason ?: "网络或响应状态不确定"
             }
