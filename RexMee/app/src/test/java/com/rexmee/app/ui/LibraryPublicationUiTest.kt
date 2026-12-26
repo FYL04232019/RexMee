@@ -1526,6 +1526,7 @@ class LibraryPublicationUiTest {
     }
 
     @After fun clean() {
+        LibraryResourcePolicy.store = null
         java.net.ProxySelector.setDefault(previousProxy)
         unmockkAll()
         assertEquals(0, contentAttempts.get())
@@ -1570,6 +1571,7 @@ class LibraryPublicationUiTest {
     @Test fun officialPackagesRoundTripThroughSelectedActions() = roundTrip(false)
     @Test fun officialSeriesSeasonRoundTrip() = roundTrip(true)
 
+    private lateinit var hierarchyDispatcher: HostCapabilityDispatcher
     private fun signedOrganizer(ctx: android.content.Context, mode: String = "current",
                                 folderReader: (String,Int,String?,String?) -> QuarkDrivePage = reader): MediaOrganizerProvider {
         val store = com.rexmee.app.storage.ExtensionPackageStore(java.nio.file.Files.createTempDirectory("work").toFile())
@@ -1593,11 +1595,15 @@ class LibraryPublicationUiTest {
         drive.install(spec,bytes,hash)
         QuarkDriveBrowser.initialize(ctx)
         assertEquals("1.14.0",drive.find("quark")?.version)
-        if (mode == "hierarchy") {
+        if (mode.startsWith("hierarchy")) {
+            LibraryResourcePolicy.store = store
             for (name in listOf("MediaIntelligence","TMDB","OrganizeConflictCheck")) {
-                val pack = store.install(java.io.File("../../plugins/metadata/$name.rxp").inputStream()
+                if (mode == "hierarchyMissing" && name == "MediaIntelligence") continue
+                val archive = if (mode == "hierarchyPrior" && name == "TMDB")
+                    "../tests/fixtures/plugins/TMDB/1.3.0/TMDB.rxp" else "../../plugins/metadata/$name.rxp"
+                val pack = store.install(java.io.File(archive).inputStream()
                     .use { store.preview(it,com.rexmee.app.storage.ExtensionInstallOrigin.OFFICIAL_CATALOG) },true)
-                store.setEnabled(pack.manifest.id,true)
+                store.setEnabled(pack.manifest.id,mode != "hierarchyDisabled" || name != "TMDB")
             }
             val packs = store.all()
             val registry = UnifiedPluginRegistry(listOf(
@@ -1608,6 +1614,7 @@ class LibraryPublicationUiTest {
                     capabilities=item.manifest.capabilities.map { UnifiedPluginCapability(it.id,it.version) }) })
             val dispatcher = HostCapabilityDispatcher({registry},{ entry ->
                 packs.singleOrNull { it.manifest.id == entry.legacyId }?.packageHash ?: hash })
+            hierarchyDispatcher = dispatcher
             return MediaOrganizerProvider(store,dispatcher,folderReader)
         }
         val registry = UnifiedPluginRegistry(listOf(
@@ -1618,6 +1625,287 @@ class LibraryPublicationUiTest {
                 capabilities=listOf(UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY))) }))
         val dispatcher = HostCapabilityDispatcher({registry},{ if (it.family == PluginFamily.EXTENSION) installed?.packageHash else hash })
         return MediaOrganizerProvider(store,dispatcher,folderReader)
+    }
+
+
+    @Test fun hierarchySelectionShowsPostersAndRequiresOneDecisionForAllEight() = seasonReview("Media")
+    @Test fun hierarchyLibrarySelectionShowsOneDecisionForEightBeforePublishing() = seasonReview("Library")
+
+    private fun seasonReview(area: String) {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = activity.applicationContext
+        val provider = signedOrganizer(ctx,"hierarchy")
+        val fixture = HierarchyTest()
+        mockkConstructor(DiscoverySettingsStore::class)
+        every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+        mockkObject(DiscoveryCatalog)
+        every { DiscoveryCatalog.readRelative(any(),any()) } answers { fixture.stranger(firstArg(),true) }
+        val season = "Stranger.Things.Season.01.2016"
+        files.add(QuarkDriveEntry("tv","TV Shows",true,null,null,"media"))
+        files.add(QuarkDriveEntry("season",season,true,null,null,if (area=="Media") "media" else "lib"))
+        for (i in 1..8) files.add(QuarkDriveEntry("e$i",
+            "Stranger.Things.S01E0$i.HD2160P.BluRay.AAC5.1.H264.CHS-ENG.星球放映室4K小组@一番.mp4",
+            false,700L,null,"season"))
+        val before = files.toList()
+        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+            onParseFilename={ error("movie fallback") },onCheckConflicts=conflicts,mediaOrganizer=provider)
+        activity.setContentView(panel.view)
+        panel.view.tree().first { it.contentDescription == "$area，进入资源库" }.performClick()
+        fun folder() = panel.view.tree().find { it.contentDescription == "选择资源：$season" }
+        await { folder() != null && !panel.isRunning() }
+        folder()!!.performClick()
+        for (action in if (area=="Media") listOf("整理","刮削","下架") else listOf("上架")) {
+            panel.selectedActions().single { it.label == action }.run()
+            await { "下一步" in labels() && !panel.isRunning() }
+            assertFalse(button().isEnabled)
+            assertEquals(2,contents().count { it.contentDescription == "TMDB 海报：怪奇物语" })
+            val id = contents().filterIsInstance<TextView>().single { "TMDB #66732" in it.text }
+            ((id.parent as View).parent as View).performClick()
+            assertTrue(button().isEnabled)
+            button().performClick()
+            await { "确认$action" in labels() && !panel.isRunning() }
+            assertEquals(8,labels().count { it.matches(Regex("S01E0[1-8]")) })
+            assertTrue(button().isEnabled)
+            assertEquals(1,labels().count { "TMDB #66732" in it })
+            (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            if (area=="Media" && !panel.selectedActions().any { it.label == "整理" }) folder()!!.performClick()
+        }
+        panel.dispose()
+        assertEquals(before,files)
+        assertTrue(writes.isEmpty())
+    }
+
+    private var lost = false
+    private fun seriesDrive() {
+        val fixture = HierarchyTest()
+        mockkObject(DiscoveryCatalog,DriveMutationHost,QuarkScrapeAssetUploader)
+        every { DiscoveryCatalog.readRelative(any(),any()) } answers { fixture.stranger(firstArg()) }
+        val mutation = mockk<DriveMutationSession>()
+        every { DriveMutationHost.session(any()) } returns mutation
+        every { mutation.observe(any(),any(),any(),any()) } just Runs
+        fun wrote(id: String): String? {
+            writes.add(id)
+            if (lost) error("response lost")
+            return null
+        }
+        every { mutation.create(any(),any(),any(),any()) } answers {
+            val id = "new" + files.size
+            files.add(QuarkDriveEntry(id,secondArg(),true,null,null,firstArg()))
+            wrote(id)
+        }
+        every { mutation.rename(any(),any(),any(),any(),any()) } answers {
+            val i = files.indexOfFirst { it.fid == firstArg<String>() }
+            files[i] = files[i].copy(name=secondArg())
+            wrote(files[i].fid)
+        }
+        every { mutation.move(any(),any(),any(),any()) } answers {
+            val i = files.indexOfFirst { it.fid == firstArg<String>() }
+            files[i] = files[i].copy(parentFid=secondArg())
+            wrote(files[i].fid)
+        }
+        every { QuarkScrapeAssetUploader.uploadPlanned(any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+            val step = arg<HierarchyStep>(4)
+            val id = "asset" + files.size
+            val length = arg<ByteArray>(5).size.toLong()
+            files.add(QuarkDriveEntry(id,step.name,false,length,null,arg<ScannedCloudItem>(2).fid))
+            QuarkMoveGate.active = true
+            QuarkMoveGate.active = false
+            wrote(id)
+            ScrapeUploadResult(true,"ok",id,length)
+        }
+    }
+
+    @Test fun hierarchyStrangerThingsRealSeasonFromFolderClickToVerifiedResult() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = activity.applicationContext
+        val provider = signedOrganizer(ctx,"hierarchy")
+        mockkConstructor(DiscoverySettingsStore::class)
+        every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+        seriesDrive()
+        val initial = files.toList() + QuarkDriveEntry("tv","TV Shows",true,null,null,"media")
+        val folders = listOf("Videos","TV shows","US","Stranger.Things","Stranger.Things.Season.01.2016")
+        for (verb in listOf("整理","刮削","上架","下架")) {
+            val area = if (verb == "上架") "Library" else "Media"
+            files.clear()
+            files.addAll(initial)
+            writes.clear()
+            var parent = if (area == "Library") "lib" else "media"
+            for ((n,name) in folders.withIndex()) {
+                files.add(QuarkDriveEntry("folder$n",name,true,null,null,parent))
+                parent = "folder$n"
+            }
+            for (n in 1..8) files.add(QuarkDriveEntry("ep$n",
+                "Stranger.Things.S01E0$n.HD2160P.BluRay.AAC5.1.H264.CHS-ENG.星球放映室4K小组@一番.mp4",
+                false,700L,null,parent))
+            val before = files.toList()
+            val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+                onParseFilename={ error("movie fallback") },onCheckConflicts=conflicts,mediaOrganizer=provider)
+            activity.setContentView(panel.view)
+            panel.view.tree().first { it.contentDescription == "$area，进入资源库" }.performClick()
+            for (folder in folders) {
+                fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$folder" }
+                await { row() != null && !panel.isRunning() }
+                if (folder == folders.last()) row()!!.performClick() else (row()!!.parent as View).performClick()
+            }
+            panel.selectedActions().single { it.label == verb }.run()
+            await { "确认$verb" in labels() && !panel.isRunning() }
+            assertEquals(1,labels().count { "TMDB #66732" in it })
+            assertTrue(labels().any { "已选 8 项" in it && "跳过 0 项" in it })
+            assertTrue(writes.isEmpty() && button().isEnabled)
+            assertEquals(before,files)
+            button().performClick()
+            await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
+            assertTrue(labels().toString(),labels().any { it.startsWith(verb + "完成") })
+            assertTrue(writes.isNotEmpty())
+            assertEquals(0,contentAttempts.get())
+            fun path(id: String): String {
+                if (id=="0") return ""
+                val entry = files.single { it.fid == id }
+                return path(requireNotNull(entry.parentFid)) + "/" + entry.name
+            }
+            for (n in 1..8) {
+                val fid = "ep$n"
+                if (verb=="刮削") assertEquals(before.single { it.fid==fid },files.single { it.fid==fid })
+                else {
+                    val prefix = when (verb) {
+                        "上架" -> "/Media/TV Shows"
+                        "下架" -> "/Library"
+                        else -> "/Media/Videos/TV shows/US"
+                    }
+                    val title = "怪奇物语 (2016) {tmdb-66732}"
+                    assertEquals("$prefix/$title/Season 01/$title S01E0$n - BluRay.2160p.H264.AAC5.1.mp4",path(fid))
+                }
+            }
+            if (verb!="下架") {
+                assertEquals(1,files.count { it.name=="tvshow.nfo" })
+                assertEquals(1,files.count { it.name=="season.nfo" })
+                assertEquals(8,files.count { "S01E" in it.name && it.name.endsWith(".nfo") })
+            }
+            dialog().dismiss()
+            panel.dispose()
+        }
+    }
+
+    @Test fun signedHierarchyFourActionsFromSelectionThroughRealSessionAndReadback() {
+        val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
+        val provider = signedOrganizer(ctx,"hierarchy")
+        seriesDrive()
+        val initial = files.toList() + QuarkDriveEntry("tv","TV Shows",true,null,null,"media")
+        for (action in WorkTransfer.Action.entries) {
+            val publishing = action == WorkTransfer.Action.PUBLISH
+            val area = if (publishing) "Library" else "Media"
+            val root = if (publishing) "lib" else "media"
+            fun seed() {
+                files.clear()
+                files.addAll(initial)
+                files.add(QuarkDriveEntry("show","Stranger.Things",true,null,null,root))
+                files.add(QuarkDriveEntry("season","Stranger.Things.Season.01.2016",true,null,null,"show"))
+                for (i in 1..2) files.add(QuarkDriveEntry("e$i","Stranger.Things.S01E0$i.mp4",false,42L,null,"season"))
+                files.add(QuarkDriveEntry("second","Other {tmdb-88} S02E01.mp4",false,46L,null,root))
+                files.add(QuarkDriveEntry("extra","notes.txt",false,12L,null,"season"))
+                writes.clear()
+            }
+            fun plan(vararg ids: String): HierarchyPlan {
+                val listing = QuarkDualLibraryScanner.scanPaths(area,setOf("/$area"),emptySet(),null,null,
+                    reader=reader,descend=setOf("/$area/Stranger.Things"))
+                val selection = ids.map { id -> listing.entries.single { it.fid == id } }
+                val review = if (action == WorkTransfer.Action.ORGANIZE)
+                    provider.previewOrganize(ctx,{listing},selection,"fixture",{false},{},{ error("movie fallback") }).hierarchy
+                else provider.previewHierarchy(ctx,selection,action,"fixture",null,null) { false }
+                return provider.hierarchyPlan(ctx,requireNotNull(review),emptyMap(),"fixture",null,null) { false }
+            }
+            fun freeze(p: HierarchyPlan) = HierarchyApproval.freeze(p,p.items.map { it.key }.toSet(),
+                p.items.flatMap { it.assets }.filter { it.replace == null }.flatMap { it.paths }.toSet())
+            fun execute(a: HierarchyApproval, confirmed: Boolean = true, stop: () -> Boolean = {false}) =
+                provider.executeHierarchy(ctx,a,confirmed,null,null,stop,{})
+            for (ids in listOf(arrayOf("e1"),arrayOf("season"),arrayOf("show"),arrayOf("show","second"))) {
+                seed()
+                val before = files.toList()
+                val a = freeze(plan(*ids))
+                assertEquals(if (ids.size == 2) 3 else if (ids.single() == "e1") 1 else 2,a.items.size)
+                assertTrue(execute(a,false).stopped)
+                assertTrue(execute(a,true) { true }.stopped)
+                assertTrue(writes.isEmpty())
+                assertEquals(before,files)
+                val outcome = execute(a)
+                assertFalse("$action ${ids.toList()} ${outcome.message}",outcome.stopped)
+                assertEquals(a.items.size,outcome.finished)
+                assertEquals(a.steps.size,writes.size)
+                assertTrue(before.single { it.fid=="extra" } in files)
+                if (ids.first() == "e1") assertTrue(before.single { it.fid=="e2" } in files)
+                fun path(fid: String): String {
+                    if (fid=="0") return ""
+                    val f = files.single { it.fid == fid }
+                    return path(requireNotNull(f.parentFid)) + "/" + f.name
+                }
+                for (item in a.items) {
+                    assertEquals(item.target,path(item.key))
+                    when (action) {
+                        WorkTransfer.Action.SCRAPE -> assertEquals(item.source.file.path,item.target)
+                        WorkTransfer.Action.RETURN -> assertTrue(item.target.startsWith("/Library/"))
+                        WorkTransfer.Action.PUBLISH -> assertTrue(item.target.startsWith("/Media/TV Shows/"))
+                        else -> assertTrue(item.target.startsWith("/Media/"))
+                    }
+                }
+                assertTrue(runCatching { execute(a) }.isFailure)
+                assertEquals(a.steps.size,writes.size)
+            }
+            seed()
+            val a = freeze(plan("season"))
+            hierarchyDispatcher.invalidate("drives:quark")
+            assertTrue(runCatching { execute(a) }.isFailure)
+            assertTrue(writes.isEmpty())
+            val fresh = freeze(plan("season"))
+            val changed = files.indexOfFirst { it.fid == "e1" }
+            files[changed] = files[changed].copy(fid="different")
+            assertTrue(execute(fresh).stopped)
+            assertTrue(writes.isEmpty())
+            seed()
+            files.add(QuarkDriveEntry("duplicate","Stranger.Things.S01E01.mkv",false,10L,null,"season"))
+            val conflict = plan("season")
+            assertEquals(2,conflict.items.count { it.reason != null })
+            assertTrue(runCatching { freeze(conflict) }.isFailure)
+            assertTrue(writes.isEmpty())
+            seed()
+            val partial = execute(freeze(plan("show"))) { writes.isNotEmpty() }
+            assertTrue(partial.stopped && writes.size == 1)
+            seed()
+            lost = true
+            val result = execute(freeze(plan("show")))
+            assertTrue(result.stopped && result.uncertain && writes.size == 1)
+            lost = false
+        }
+        assertEquals(0,contentAttempts.get())
+    }
+
+    @Test fun hierarchyAllActionsRejectMissingDisabledAndPreviousContractWithoutMovieDispatch() {
+        val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
+        files.add(QuarkDriveEntry("in","Stranger.Things.S01E01.mp4",false,12L,null,"lib"))
+        files.add(QuarkDriveEntry("out","Stranger.Things.S01E01.mp4",false,12L,null,"media"))
+        val before = files.toList()
+        for (mode in listOf("absent","disabled","hierarchyPrior","hierarchyMissing","hierarchyDisabled")) {
+            val provider = signedOrganizer(ctx,mode)
+            for (action in WorkTransfer.Action.entries) {
+                val library = action == WorkTransfer.Action.PUBLISH
+                val area = if (library) "Library" else "Media"
+                val scan = QuarkDualLibraryScanner.scanPaths(area,setOf("/$area"),emptySet(),null,null,reader=reader)
+                val selected = listOf(scan.entries.single { it.fid == if (library) "in" else "out" })
+                var movie = false
+                val result = runCatching {
+                    if (action == WorkTransfer.Action.ORGANIZE)
+                        provider.previewOrganize(ctx,{scan},selected,"fixture",{false},{},{ movie = true; null }).hierarchy
+                    else provider.previewHierarchy(ctx,selected,action,"fixture",null,null) { false }
+                }
+                if (mode.startsWith("hierarchy")) {
+                    val review = requireNotNull(result.getOrThrow())
+                    assertTrue(review.rows.isEmpty() && review.skipped.single().contains("官方目录"))
+                } else assertTrue(result.exceptionOrNull()?.message?.contains("Media Organizer") == true)
+                assertFalse(movie)
+                assertEquals(before,files)
+                assertTrue(writes.isEmpty())
+                assertEquals(0,contentAttempts.get())
+            }
+        }
     }
 
     @Test fun signedHierarchyFromMediaSelectionCancelAndScopedFolders() {
@@ -1762,6 +2050,8 @@ class LibraryPublicationUiTest {
     private fun transferRecognitionEntry(publishing: Boolean, mode: String) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
+        // Keep FIDs independent of the display names, as required by the drive listing contract.
+        fun assetId(name: String) = "sidecar-" + name.replace(Regex("[^A-Za-z0-9_-]"),"_")
         val area = if (publishing) "Library" else "Media"
         val dedicatedReturn = mode in setOf("returnExecute","returnCompanions","returnConflict","returnChanged")
         val folderEntry = mode.startsWith("folder")
@@ -1783,7 +2073,7 @@ class LibraryPublicationUiTest {
         if (dedicatedReturn) {
             files.add(QuarkDriveEntry(root,"Arrival.2016",true,null,null,"media"))
             for (asset in listOf("poster.jpg","fanart.jpg","movie.nfo","Arrival.2016.zh.srt"))
-                files.add(QuarkDriveEntry(asset,asset,false,42L,null,root))
+                files.add(QuarkDriveEntry(assetId(asset),asset,false,42L,null,root))
             // A same-name film under the *organize* target is unrelated to this return.
             files.add(QuarkDriveEntry("otherWork",folder,true,null,null,"movies"))
             files.add(QuarkDriveEntry("unrelated",finalName,false,99L,null,"otherWork"))
@@ -1798,7 +2088,7 @@ class LibraryPublicationUiTest {
             val subtitle = if (mode == "folderCanonical") "$folder.zh.srt" else "Arrival.2016.zh.srt"
             for (asset in listOf("poster.jpg","fanart.jpg","movie.nfo",subtitle).filterNot {
                 mode == "publishCompanions" && it == "poster.jpg" || mode == "folderMissing" && it == "movie.nfo" })
-                files.add(QuarkDriveEntry(asset,asset,false,42L,null,root))
+                files.add(QuarkDriveEntry(assetId(asset),asset,false,42L,null,root))
         }
         if (mode == "folderEmpty") files.removeAll { it.fid == "film" }
         if (mode == "folderMixed") {
@@ -2126,11 +2416,11 @@ class LibraryPublicationUiTest {
                         if (folderEntry) {
                             assertEquals(if (mode == "folderMixed") "createdWork" else root,actualFolder.fid)
                             for (asset in listOf("poster.jpg","fanart.jpg","Arrival.2016.zh.srt")) {
-                                assertEquals(actualFolder.fid,files.single { it.fid == asset }.parentFid)
+                                assertEquals(actualFolder.fid,files.single { it.fid == assetId(asset) }.parentFid)
                             }
                             if (mode == "folderMissing") assertEquals(listOf("upload:movie.nfo"),writes.filter { it.startsWith("upload:") })
                             else {
-                                assertEquals(actualFolder.fid,files.single { it.fid == "movie.nfo" }.parentFid)
+                                assertEquals(actualFolder.fid,files.single { it.fid == assetId("movie.nfo") }.parentFid)
                                 assertFalse(writes.any { it.startsWith("upload:") })
                             }
                             if (mode == "folderMixed") {
@@ -2159,7 +2449,7 @@ class LibraryPublicationUiTest {
                             if (mode == "publishExecute") setOf("$folder.zh.srt") else emptySet(),
                             files.filter { it.parentFid == actualFolder.fid }.map { it.name }.toSet())
                         if (mode == "publishCompanions") {
-                            assertEquals(root,files.single { it.fid == "Arrival.2016.zh.srt" }.parentFid)
+                            assertEquals(root,files.single { it.fid == assetId("Arrival.2016.zh.srt") }.parentFid)
                             verify(exactly=1) { MetadataCapabilityHost.downloadImage(chosenPoster.originalUrl) }
                             assertFalse(writes.contains("upload:movie.nfo"))
                             assertFalse(writes.contains("upload:fanart.jpg"))
@@ -2196,8 +2486,8 @@ class LibraryPublicationUiTest {
                             assertEquals(finalName,files.single { it.fid == "film" }.name)
                             assertEquals(actualFolder.fid,files.single { it.fid == "film" }.parentFid)
                             for (asset in listOf("poster.jpg","fanart.jpg","movie.nfo"))
-                                assertEquals(actualFolder.fid,files.single { it.fid == asset }.parentFid)
-                            val subtitle = files.single { it.fid == "Arrival.2016.zh.srt" }
+                                assertEquals(actualFolder.fid,files.single { it.fid == assetId(asset) }.parentFid)
+                            val subtitle = files.single { it.fid == assetId("Arrival.2016.zh.srt") }
                             assertEquals(if (mode == "returnCompanions") root else actualFolder.fid,subtitle.parentFid)
                             assertEquals("otherWork",files.single { it.fid == "unrelated" }.parentFid)
                             assertTrue(writes.isNotEmpty())
@@ -2532,6 +2822,9 @@ class LibraryPublicationUiTest {
             firstArg<Collection<String>>().filter(directory::video).toSet()
         }
         val signedPreviewProvider = signedOrganizer(ctx)
+        every { organizer.previewHierarchy(any(),any(),any(),any(),any(),any(),any()) } answers {
+            signedPreviewProvider.previewHierarchy(firstArg(),secondArg(),thirdArg(),arg(3),arg(4),arg(5),arg(6))
+        }
         every { organizer.previewOrganize(any(),any(),any(),any(),any(),any(),any()) } answers {
             signedPreviewProvider.previewOrganize(firstArg(),secondArg(),thirdArg(),arg(3),arg(4),arg(5),arg(6))
         }
@@ -3551,7 +3844,7 @@ class LibraryPublicationUiTest {
         val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
         val signedRules = java.util.zip.ZipFile(pkg).use { zip ->
             val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
-            assertEquals("1.12.0",manifest.getString("version"))
+            assertEquals("1.13.0",manifest.getString("version"))
             val recipe = zip.getInputStream(zip.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
             val work = JSONObject(recipe).getJSONObject("work")
             assertFalse(work.getBoolean("overwrite"))
@@ -3948,7 +4241,7 @@ class LibraryPublicationUiTest {
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
             .single { it.text == "Media Organizer" }.currentTextColor)
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
-            .single { it.text == "v1.12.0" }.currentTextColor)
+            .single { it.text == "v1.13.0" }.currentTextColor)
         val scroll = field("homeScroll").get(host) as android.widget.ScrollView
         val decor = host.window.decorView
         decor.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
@@ -3957,7 +4250,7 @@ class LibraryPublicationUiTest {
         scroll.scrollTo(0, 200)
         val before = scroll.scrollY
         row.performClick()
-        await { "发现新版本" in labels() && "v1.12.0" in labels() }
+        await { "发现新版本" in labels() && "v1.13.0" in labels() }
         assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
         assertTrue(labels().any { it.contains("新增能力") })
         (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
@@ -3981,11 +4274,11 @@ class LibraryPublicationUiTest {
         assertNotEquals("已更新", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         dialog().dismiss()
         row.performClick()
-        await { dialog().isShowing && "发现新版本" in labels() && "v1.12.0" in labels() }
+        await { dialog().isShowing && "发现新版本" in labels() && "v1.13.0" in labels() }
         button().performClick()
-        await { store.find(old.manifest.id)?.manifest?.version == "1.12.0" && !dialog().isShowing }
+        await { store.find(old.manifest.id)?.manifest?.version == "1.13.0" && !dialog().isShowing }
         val installed = requireNotNull(store.find(old.manifest.id))
-        assertEquals("1.12.0", installed.manifest.version)
+        assertEquals("1.13.0", installed.manifest.version)
         assertEquals(old.publisherFingerprint, installed.publisherFingerprint)
         assertTrue(installed.enabled)
         assertEquals("Media Organizer · 已安装", row.contentDescription)

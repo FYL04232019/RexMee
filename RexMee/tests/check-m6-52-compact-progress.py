@@ -27,7 +27,8 @@ for marker in (
     'showBatchProgress("刮削中",', 'task.update(stage)',
 ):
     assert marker in wb, marker
-assert wb.count('showBatchProgress("整理中",') == 2
+assert wb.count('showBatchProgress("整理中",') == 1
+assert wb.count('showBatchProgress(approval.plan.review.action.label() + "中",') == 1
 for marker in ('FlowTone.ACTIVE', 'RexMeeDialogs.showBottomReview', 'android.R.attr.progressBarStyleHorizontal',
                'card.addView(bar', 'card.addView(flowActions(colors, button)', 'button?.isEnabled = !stopping',
                'if (closed || stopping || dialog !== sheet || !sheet.isShowing)', 'stopping = true',

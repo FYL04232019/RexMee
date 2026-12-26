@@ -3,7 +3,17 @@ package com.rexmee.app.core.extensions
 import org.json.JSONObject
 import java.net.URLEncoder
 
-internal data class CatalogOption(val id: Int, val title: String, val year: String)
+internal data class CatalogOption(val id: Int, val title: String, val year: String,
+    val original: String, val aliases: List<String>, val poster: String?, val complete: Boolean) {
+    fun names(fields: List<String>) = fields.flatMap {
+        when (it) {
+            "title" -> listOf(title)
+            "original" -> listOf(original)
+            "aliases" -> aliases
+            else -> error("未知名称线索")
+        }
+    }.filter { it.isNotBlank() }
+}
 internal data class CatalogPath(val root: Map<String,String>, val branch: Map<String,String>,
     val leaves: List<Map<String,String>>)
 
@@ -32,18 +42,32 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
         getValue(key).toIntOrNull() ?: error("目录对象缺少有效编号")
     private fun Map<String,String>.id() = number("id").also { require(it > 0) }
     private fun title(v: Map<String,String>) = v[if (original) "original" else "title"].orEmpty()
+    private val candidates = mutableMapOf<String,List<CatalogOption>>()
     fun search(source: IndexedSource): List<CatalogOption> {
         require(source.query.length in 1..180) { "缺少作品名，请核对原文件或目录" }
-        return call("search","query" to source.query).rows(rule.getString("results"))
-            .take(rule.getInt("maxResults").also { require(it in 1..50) }).mapNotNull { obj ->
-                val v = values(obj)
-                val name = title(v)
-                val year = v["premiere"].orEmpty().take(4)
-                if (name.isBlank() || year.toIntOrNull() == null) null else CatalogOption(v.id(),name,year)
-            }.distinctBy { it.id }.sortedByDescending { it.year.toInt() == source.year }
+        return candidates.getOrPut(source.query) {
+            val page = call("search","query" to source.query)
+            val hits = page.rows(rule.getString("results"))
+            val limit = rule.getInt("maxResults").also { require(it in 1..50) }
+            val complete = hits.size <= limit && page.optInt(rule.getString("pages"),1) <= 1
+            hits.take(limit).map(::values).distinctBy { it.id() }.map { hit ->
+                val id = hit.id()
+                val detail = call("root","id" to id.toString())
+                val v = values(detail)
+                require(v.id() == id) { "作品身份不符" }
+                val aliases = detail.optJSONObject(rule.getString("alternate"))
+                    ?.rows(rule.getString("alternateRows")).orEmpty().mapNotNull { obj ->
+                        (obj.opt(rule.getString("alternateTitle")) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                    }.distinct()
+                val name = v["title"].orEmpty()
+                require(name.isNotBlank()) { "作品缺少名称" }
+                CatalogOption(id,name,v["premiere"].orEmpty().take(4),v["original"].orEmpty(),
+                    aliases,v["poster"]?.takeIf { image(it) != null },complete)
+            }
+        }
     }
 
-    fun resolve(id: Int, source: IndexedSource): CatalogPath {
+    fun resolve(id: Int, source: IndexedSource, confirmed: CatalogOption? = null): CatalogPath {
         require(id > 0)
         val key = "id" to id.toString()
         val detail = call("root",key)
@@ -51,6 +75,10 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
         require(work.id() == id && title(work).isNotBlank()) { "作品身份或片名不符" }
         val year = work["premiere"].orEmpty().take(4)
         require(year.toIntOrNull() != null) { "缺少权威首播年" }
+        if (confirmed != null) require(confirmed.id == id && confirmed.year == year &&
+            confirmed.title == work["title"] && confirmed.original == work["original"].orEmpty()) {
+            "候选身份已变化，请重新审核"
+        }
         val ref = detail.rows(rule.getString("branches")).map(::values)
             .singleOrNull { it.number("branch") == source.branch } ?: error("未找到唯一上级目录记录")
         val branch = call("branch",key,"branch" to source.branch.toString())

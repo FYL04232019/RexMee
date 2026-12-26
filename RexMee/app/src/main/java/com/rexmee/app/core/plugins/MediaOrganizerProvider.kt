@@ -396,6 +396,28 @@ internal class MediaOrganizerProvider(
         } finally { dispatcher.cancel(ticket) }
     }
 
+    /** Classify the entire selection before dispatching any single-work movie review. */
+    fun previewHierarchy(ctx: Context, selected: List<ScannedCloudItem>, action: WorkTransfer.Action,
+                         token: String?, cookie: String?, agent: String?, cancelled: () -> Boolean): HierarchyReview? =
+        businessQuery { business ->
+            val source = business.work.route(action).source
+            require(selected.isNotEmpty() && selected.all { it.area == source })
+            val folders = selected.filter { it.folder }.associate { it.path to it.fid }
+            val ticket = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
+                hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
+            try {
+                val stopped = { cancelled() || !dispatcher.isCurrent(ticket) }
+                val area = QuarkDualLibraryScanner.scanPaths(source,
+                    selected.map { if (it.folder) it.path else MediaDirectoryRules.parentPath(it.path) }.toSet(),
+                    emptySet(),cookie,agent,stopped,readFolder,descend=folders.keys,
+                    expectedDirectories=folders,strictParents=true)
+                require(area.complete && !stopped()) { area.message }
+                HierarchySession(store,dispatcher,ctx,stopped,token,readFolder).use {
+                    it.discover(area,selected,business,action)
+                }.also { check(!stopped()) }
+            } finally { dispatcher.cancel(ticket) }
+        }
+
     fun hierarchyPlan(ctx: Context, review: HierarchyReview, choices: Map<String,Int>, token: String?,
         cookie: String?, agent: String?, cancelled: () -> Boolean): HierarchyPlan =
         HierarchySession(store,dispatcher,ctx,cancelled,token,readFolder).use { it.plan(review,choices,cookie,agent) }

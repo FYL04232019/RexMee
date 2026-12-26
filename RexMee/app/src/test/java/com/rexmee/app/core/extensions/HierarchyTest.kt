@@ -23,10 +23,10 @@ class HierarchyTest {
                 actual.decodeToString()
             }
         }
-    private val names = rule("MediaIntelligence","1.8.0","planMovieName/hierarchy")
-    private val organizer = rule("MediaOrganizer","1.12.0","publishLibraryFile/hierarchy")
-    private val metadata = rule("TMDB","1.3.0","discover/hierarchy")
-    private val profile = rule("MediaIntelligence","1.8.0","filename")
+    private val names = rule("MediaIntelligence","1.9.0","planMovieName/hierarchy")
+    private val organizer = rule("MediaOrganizer","1.13.0","publishLibraryFile/hierarchy")
+    private val metadata = rule("TMDB","1.4.0","discover/hierarchy")
+    private val profile = rule("MediaIntelligence","1.9.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->
         z.getInputStream(z.entries().asSequence().single { it.name.startsWith("rules/") }).bufferedReader().readText()
     }
@@ -79,6 +79,7 @@ class HierarchyTest {
             writes.add(step.target)
             val result = row(step.name,false,folder).copy(size=bytes.size.toLong())
             entries[entries.lastIndex] = result
+            step.asset?.replace?.let { check(entries.remove(it)) }
             return result.fid
         }
     }
@@ -202,6 +203,35 @@ class HierarchyTest {
         assertTrue(bad.items.isEmpty() && bad.skipped.isNotEmpty())
     }
 
+    @Test fun independentScrapePreservesNfoAndOnlyReplacesExplicitExactImageFid() {
+        val dir = row(work,true)
+        val season = row("Season 01",true,dir)
+        val file = row("Test.S01E01.mkv",parent=season)
+        val nfo = row("Test.S01E01.nfo",parent=season)
+        val shared = row("tvshow.nfo",parent=dir)
+        val art = row("poster.jpg",parent=dir)
+        val other = row("Test.S01E01-thumb.jpg",parent=season)
+        val r = recipe()
+        val review = r.discover(area(),listOf(dir),"zh-CN",emptyList(),0L,WorkTransfer.Action.SCRAPE) { true }
+        val plan = r.freeze(review,emptyMap(),{true},{area()}) { targets,a ->
+            OrganizeConflictRules.evaluate(conflict,targets,a)
+        }
+        val item = plan.items.single()
+        assertNull(item.reason)
+        assertEquals(file.path,item.target)
+        assertTrue(item.existing.containsAll(listOf(nfo.path,shared.path,art.path,other.path)))
+        val keep = HierarchyApproval.freeze(plan,setOf(file.fid),emptySet())
+        assertTrue(keep.steps.isEmpty())
+        val picked = HierarchyApproval.freeze(plan,setOf(file.fid),setOf(art.path,nfo.path))
+        assertEquals(art,picked.steps.single().asset?.replace)
+        val drive = Drive()
+        val result = HierarchyExecution.execute(picked,true,drive,{true}) {}
+        assertFalse(result.message,result.stopped)
+        assertEquals(listOf(art.path),drive.writes)
+        assertTrue(entries.containsAll(listOf(file,nfo,shared,other)))
+        assertNotEquals(art.fid,entries.single { it.path == art.path }.fid)
+    }
+
     @Test fun dedicatedFolderAndOccupiedDestination() {
         val dir = row("raw",true)
         val file = row("Test.S01E01.mkv",parent=dir)
@@ -231,7 +261,11 @@ class HierarchyTest {
                 store.setEnabled(id,true)
                 fun read(hash: String) = store.operationData(id,capability,entry,hash,"hierarchy")
                 assertTrue(runCatching { read(old.packageHash) }.isFailure)
+                val previous = mapOf("MediaOrganizer" to "1.12.0","TMDB" to "1.3.0","MediaIntelligence" to "1.8.0").getValue(name)
+                val prior = install("../tests/fixtures/plugins/$name/$previous/$name.rxp")
+                assertTrue(runCatching { hierarchyData(read(prior.packageHash)) }.isFailure)
                 val active = install("../../plugins/metadata/$name.rxp")
+                assertTrue(runCatching { read(prior.packageHash) }.isFailure)
                 assertEquals(old.publisherFingerprint,active.publisherFingerprint)
                 assertTrue(active.enabled)
                 assertTrue(runCatching { read(old.packageHash) }.isFailure)
@@ -276,5 +310,67 @@ class HierarchyTest {
         assertFalse(done.message,done.stopped)
         assertEquals(2,done.finished)
         assertEquals("/Media/$work/Season 02/$work S02E02.mkv",entries.single { it.fid == two.fid }.path)
+    }
+
+    internal fun stranger(route: String, ambiguous: Boolean = false): String {
+        requests.add(route)
+        val id = route.substringBefore('?').split('/').getOrNull(3)?.toIntOrNull() ?: 66732
+        val other = if (ambiguous) """,{"id":17}""" else ""
+        if ("search" in route) return """{"results":[{"id":66732,"name":"怪奇物语","original_name":"Stranger Things","first_air_date":"2016-07-15"}$other]}"""
+        if ("/season/" !in route) return """{"id":$id,"name":"怪奇物语","original_name":"Stranger Things","first_air_date":"2016-07-15","alternative_titles":{"results":[{"title":"怪奇物語"},{"title":"Montauk"}]},"seasons":[{"id":1001,"season_number":1},{"id":1002,"season_number":2}]}"""
+        val season = route.substringBefore('?').substringAfterLast('/').toInt()
+        val episodes = (1..8).joinToString(",") { """{"id":${season*100+it},"season_number":$season,"episode_number":$it,"show_id":$id,"name":"Part $it"}""" }
+        return """{"id":${1000+season},"season_number":$season,"name":"季","episodes":[$episodes]}"""
+    }
+
+    @Test fun realSeasonExactOriginalWithLocalizedOutputAndEightVerifiedEpisodes() {
+        var node = row("Videos",true)
+        for (dir in listOf("TV shows","US","Stranger.Things","Stranger.Things.Season.01.2016")) node=row(dir,true,node)
+        for (ep in 1..8) row("Stranger.Things.S01E0$ep.HD2160P.BluRay.AAC5.1.H264.CHS-ENG.星球放映室4K小组@一番.mp4",parent=node)
+        val p = plan(node,recipe=recipe(response={ stranger(it) }))
+        assertEquals(8,p.review.rows.size)
+        assertTrue(p.skipped.toString(),p.skipped.isEmpty())
+        assertEquals((1..8).map { "S01E0$it" },p.items.map { it.name.index })
+        assertEquals(3,requests.size)
+        assertTrue(p.items.all { it.source.year == null && it.name.shared.metadataId == 66732 })
+        assertEquals(1,p.review.rows.map { it.group }.distinct().size)
+        for (r in p.items) {
+            assertNull(r.reason)
+            assertTrue(r.target,r.target.startsWith("/Media/Videos/TV shows/US/怪奇物语 (2016) {tmdb-66732}/Season 01/"))
+            assertTrue(r.target,r.target.endsWith("BluRay.2160p.H264.AAC5.1.mp4"))
+        }
+        val a = approve(p)
+        assertEquals(1,a.steps.count { it.name == "tvshow.nfo" })
+        assertEquals(1,a.steps.count { it.name == "season.nfo" })
+        assertEquals(10,a.steps.count { it.name.endsWith(".nfo") })
+        val drive = Drive()
+        val result = HierarchyExecution.execute(a,true,drive,{true}) {}
+        assertFalse(result.message,result.stopped)
+        assertEquals(8,result.finished)
+        assertEquals(a.steps.map { it.target },drive.writes)
+    }
+
+    @Test fun aliasesAmbiguityFailureAndChangedSignedInstructions() {
+        val folder = row("Montauk.Season.02.2017",true)
+        val one = row("Montauk.S02E01.mkv",parent=folder)
+        row("montauk.S02E02.mkv",parent=folder)
+        fun review(recipe: HierarchyRecipe) = recipe.discover(area(),listOf(folder),"zh-CN",emptyList(),0) { true }
+        val good = review(recipe(response={ stranger(it) }))
+        assertTrue(good.rows.all { it.id == 66732 && it.source.year == null })
+        val ambiguous = recipe(response={ stranger(it,true) })
+        val pick = review(ambiguous)
+        assertEquals(2,pick.rows.size)
+        assertEquals(1,pick.rows.map { it.group }.distinct().size)
+        assertTrue(pick.rows.all { it.id == null && it.options.size == 2 })
+        val approved = ambiguous.freeze(pick,pick.rows.associate { it.source.file.fid to 66732 },
+            {true},{area()}) { targets,a -> OrganizeConflictRules.evaluate(conflict,targets,a) }
+        assertEquals(2,approved.items.size)
+        val currentOnly = organizer.replace(",\"aliases\"","")
+        assertTrue(review(recipe(mo=currentOnly,response={ stranger(it) })).rows.all { it.id == null })
+        val changed = JSONObject(names).put("normalize","[a-z]+").toString()
+        assertNotEquals("montauk",HierarchyIndex(changed,profile).key("montauk"))
+        assertTrue(review(recipe(response={ error("offline") })).skipped.all { "查询失败" in it })
+        assertTrue(review(recipe(response={ """{"results":[]}""" })).skipped.all { "未找到" in it })
+        assertTrue(one in entries)
     }
 }
