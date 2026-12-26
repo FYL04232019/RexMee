@@ -86,3 +86,8 @@ move, rename and trash (including sidecar replacement delete/rename). RexMee
 0.7.163 requires this compatible verified descriptor for those mutations; older
 packages retain their prior browse/search/transfer abilities but cannot use
 the former built-in mutation requests. Update App then Quark.
+
+Quark 1.13.0 (schema 13) adds the upload v1 recipe for new artwork and NFO
+bytes. Update RexMee to 0.7.164 before installing it. The unchanged sidecar
+capability alone cannot authorize an upload. Version 1.12.0 retains its other
+protocols and identity. Only the Quark archive changes in feed sequence 33.

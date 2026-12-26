@@ -116,6 +116,7 @@ internal object MediaScrapeRecovery {
                 check(added != null && !added.folder && added.name == target &&
                     added.path == subject.folder.path + "/" + target &&
                     added.fid == result.verifiedFid && added.fid !in expected.map { it.fid } &&
+                    added.size != null && added.size == result.verifiedSize &&
                     (content == null || added.size == content.size.toLong())) {
                     "已执行步骤后目录出现非计划变化，请重新审核"
                 }

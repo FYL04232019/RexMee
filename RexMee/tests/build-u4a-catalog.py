@@ -66,7 +66,7 @@ def build() -> bytes:
                             for item in manifest["capabilities"]]
             declared_permissions = manifest["permissions"]
         elif drive:
-            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7, 8, 9, 10, 11, 12)
+            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
             drive_capabilities = {
                 "WEB_LOGIN": "drive.website.login", "FOLDER_LIST": "drive.folder.list",
                 "CLOUD_SEARCH": "drive.file.search", "SHARE_TRANSFER": "drive.share.transfer",
@@ -114,6 +114,16 @@ def build() -> bytes:
                     "create":"","move":"/move","rename":"/rename","trash":"/delete","replaceRename":"/rename"}.items()}
                 assert mutations["moveAction"] == 1 and mutations["trashAction"] == 2
                 assert mutations["createPath"] == "" and mutations["createLock"] is False
+            if manifest["schemaVersion"] >= 13:
+                upload = manifest["upload"]
+                assert upload["version"] == 1 and upload["query"] == "pr=ucpro&fr=pc"
+                assert upload["steps"] == ["prepare", "probe", "parts", "assemble", "confirm"]
+                assert upload["skipIf"] == {"parts": "instant", "assemble": "instant"}
+                assert {k: v["endpoint"] for k, v in upload["requests"].items()} == {
+                    k: "https://drive-pc.quark.cn/1/clouddrive/file/" + path for k, path in {
+                        "prepare": "upload/pre", "probe": "update/hash",
+                        "sign": "upload/auth", "confirm": "upload/finish"}.items()}
+                assert upload["storage"]["signed"] == ["callback", "date", "agent"]
             fingerprint = None
             host_api = {"min": 1, "max": 1}
             capabilities = [{"id": capability, "apiVersion": 1} for capability in

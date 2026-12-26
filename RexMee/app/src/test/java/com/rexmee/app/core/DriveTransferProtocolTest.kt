@@ -155,7 +155,7 @@ class DriveTransferProtocolTest {
         assertEquals(QuarkTransferError.Reason.PLUGIN_UNAVAILABLE,
             assertThrows(QuarkTransferError::class.java){QuarkShareTransfer.task("t",null,null)}.reason)
         val upgraded=install(archive())
-        assertEquals("1.12.0",upgraded.version);assertEquals(old.capabilities,upgraded.capabilities)
+        assertEquals("1.13.0",upgraded.version);assertEquals(old.capabilities,upgraded.capabilities)
         assertEquals(upgraded,QuarkShareTransfer.currentSpec())
         assertEquals(DriveSessionStage.WEB_REPORTED,store.stage("quark"))
         assertTrue("quark" in store.addedIds())

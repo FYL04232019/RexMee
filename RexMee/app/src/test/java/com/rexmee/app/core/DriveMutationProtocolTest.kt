@@ -83,7 +83,7 @@ class DriveMutationProtocolTest {
         assertThrows(IllegalArgumentException::class.java){blocked.move("a","0",cookie,ua)}
         assertThrows(IllegalArgumentException::class.java){blocked.rename("a","../bad",cookie,ua)}
         assertEquals(0,opens)
-        assertThrows(IllegalStateException::class.java){DriveMutationSession(spec.copy(mutations=null),current={spec})}
+        assertThrows(IllegalStateException::class.java){DriveMutationSession(spec.copy(mutations=null,upload=null),current={spec})}
         lateinit var denied:Response
         var permitted=true
         val revoked=DriveMutationSession(spec,current={active},guard={permitted},open={
@@ -126,7 +126,7 @@ class DriveMutationProtocolTest {
         assertEquals(DriveMutationHost.PLUGIN_REQUIRED,
             assertThrows(IllegalStateException::class.java){DriveMutationHost.session()}.message)
         val updated=install(archive())
-        assertEquals("1.12.0",updated.version);assertEquals(old.capabilities,updated.capabilities)
+        assertEquals("1.13.0",updated.version);assertEquals(old.capabilities,updated.capabilities)
         assertEquals(updated,DriveMutationHost.currentSpec())
         assertEquals(DriveSessionStage.WEB_REPORTED,store.stage("quark"));assertTrue("quark" in store.addedIds())
         store.setEnabled("quark",false);assertNull(DriveMutationHost.currentSpec());store.uninstall("quark")

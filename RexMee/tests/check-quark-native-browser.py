@@ -30,7 +30,7 @@ assert 'activeQuarkBrowser?.dispose()' in ui
 assert not (root / "app/src/main/assets/drive_plugins/quark.rxp").exists()
 with ZipFile(root.parent / "plugins/drives/Quark.rxp") as archive:
     manifest = json.loads(archive.read("manifest.json"))
-assert manifest["schemaVersion"] == 12 and manifest["version"] == "1.12.0"
+assert manifest["schemaVersion"] == 13 and manifest["version"] == "1.13.0"
 assert manifest["capabilities"] == ["WEB_LOGIN", "FOLDER_LIST", "CLOUD_SEARCH", "SHARE_TRANSFER", "FILE_MOVE", "FILE_RENAME", "FOLDER_TRASH", "FOLDER_MOVE", "FOLDER_RENAME", "FOLDER_CREATE", "SIDECAR_WRITE"]
 assert manifest["folderPageSize"] == 50 and manifest["searchPageSize"] == 50
 listing = manifest["folderListing"]
@@ -78,6 +78,9 @@ for source in production.rglob("*.kt"):
                     'setRequestProperty("Range"', "MediaExtractor(", ".setDataSource("):
         assert retired not in code, (source, retired)
     for endpoint in re.findall(r"/clouddrive/file/([a-zA-Z0-9_/-]+)", code):
+        if source.name == "DriveUploadProtocol.kt":
+            assert endpoint in {"upload/pre", "update/hash", "upload/auth", "upload/finish"}, endpoint
+            continue
         assert endpoint in {"sort", "search", "move", "delete", "rename"}, (source, endpoint)
 with ZipFile(root.parent / "plugins/metadata/MediaOrganizer.rxp") as organizer:
     assert json.loads(organizer.read("rules/publication.json"))["work"]["identity"] == ["tmdbId", "review"]

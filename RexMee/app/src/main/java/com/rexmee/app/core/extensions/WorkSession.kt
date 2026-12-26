@@ -271,9 +271,18 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         return WorkTransfer.execute(approval.plan,drive(ctx,approval,cancelled),true,cancelled=cancelled)
     }
 
+    private fun supplyStopped(cancelled: () -> Boolean): Boolean =
+        cancelled() || runCatching { authorize("drive.sidecar.write") }.isFailure
+
     private fun drive(ctx: Context, approval: WorkApproval, cancelled: () -> Boolean): WorkTransfer.Drive =
         object: WorkTransfer.Drive {
-            override fun read() = this@WorkSession.read.invoke().workInventory(policy)
+            private var supplied: WorkTransfer.Entry? = null
+            override fun read() = this@WorkSession.read.invoke().workInventory(policy).also { actual ->
+                supplied?.let {
+                    check(it in actual.rows) { "补齐文件的身份或大小已变化" }
+                    supplied = null
+                }
+            }
             override fun authorize(step: WorkTransfer.Step) {
                 val capability = when (step.kind) {
                     Kind.TRANSFER -> "drive.folder.move"
@@ -295,7 +304,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                     val instruction = approval.supplies.single { it.name == step.name }
                     val run = {
                         MediaScrapeExecution.runApproved(ctx,item,area,folder,video,instruction,
-                            assetRules,cookie,agent,cancelled)
+                            assetRules,cookie,agent) { supplyStopped(cancelled) }
                     }
                     val result = VerifiedDirectoryScope.run(business.directory) {
                         if (approval.action == Action.ORGANIZE)
@@ -304,7 +313,12 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                     if (approval.continueAfterDownloadFailure && result.verifiedWrites == 0 &&
                         result.stoppedReason == null && result.missing.isNotEmpty())
                         throw WorkTransfer.MissingSupply(result.missing.joinToString("；"))
-                    check(result.verifiedWrites == 1 && result.stoppedReason == null) { "未能补齐 " + step.name }
+                    check(result.verifiedWrites == 1 && result.stoppedReason == null) {
+                        result.stoppedReason ?: ("未能补齐 " + step.name)
+                    }
+                    val evidence = checkNotNull(result.verifiedUpload)
+                    supplied = WorkTransfer.Entry(checkNotNull(evidence.verifiedFid),step.parent,step.name,
+                        size=checkNotNull(evidence.verifiedSize))
                     return
                 }
                 val issue = QuarkLibraryPublisher.reserveMove(QuarkMoveGate.epoch,{ !cancelled() }) {
@@ -376,12 +390,13 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                         approval.plan.review.names.getValue(owner.fid))
                     message("替换已选图片：" + asset.name)
                     val result = VerifiedDirectoryScope.run(business.directory) {
-                        QuarkSidecarReplacement.replaceApproved(ctx,scan.media,owner,original,asset.url,cookie,agent,cancelled)
+                        QuarkSidecarReplacement.replaceApproved(ctx,scan.media,owner,original,asset.url,cookie,agent) { supplyStopped(cancelled) }
                     }
                     val actual = read().workInventory(policy)
                     val prior = expected.one(asset.fid)
                     val added = (actual.rows - expected.rows).singleOrNull()
                     check(result.verified && added != null && added.id != prior.id &&
+                        added.id == result.verifiedFid && added.size != null && added.size == result.verifiedSize &&
                         added.id !in expected.rows.map { it.id } && !added.directory &&
                         added.parent == prior.parent && added.name == prior.name &&
                         actual == expected.copy(rows=expected.rows-prior+added)) {

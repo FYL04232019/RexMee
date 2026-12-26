@@ -49,7 +49,7 @@ internal object QuarkSidecarReplacement {
     }
 
     private fun stageFile(area: ScannedArea, record: JSONObject): ScannedCloudItem? {
-        val fid = record.optString("newFid")
+        val fid = record.getString("newFid")
         val parent = record.getString("parent")
         val name = record.getString("stageName")
         val size = record.getLong("newSize")
@@ -79,9 +79,10 @@ internal object QuarkSidecarReplacement {
         }
     }
 
-    private fun awaitTask(task: String?, cookie: String?, agent: String?) {
+    private fun awaitTask(task: String?, cookie: String?, agent: String?, stopped: () -> Boolean) {
         if (task == null) return
         repeat(12) {
+            if (stopped()) return
             val state = try { QuarkShareTransfer.task(task, cookie, agent).state }
                 catch (_: Exception) { QuarkTransferState.UNKNOWN }
             if (state != QuarkTransferState.PENDING &&
@@ -94,10 +95,11 @@ internal object QuarkSidecarReplacement {
     }
 
     private fun waitFor(record: JSONObject, cookie: String?, agent: String?,
-                        expected: (ScannedArea) -> Boolean): Boolean {
+                        stopped: () -> Boolean, expected: (ScannedArea) -> Boolean): Boolean {
         repeat(6) { attempt ->
+            if (stopped()) return false
             try {
-                if (expected(snapshot(record, cookie, agent))) return true
+                if (expected(snapshot(record, cookie, agent))) return !stopped()
             } catch (_: Exception) { }
             if (attempt < 5) try { Thread.sleep(800) }
             catch (_: InterruptedException) {
@@ -139,7 +141,8 @@ internal object QuarkSidecarReplacement {
     fun replaceApproved(ctx: Context, area: ScannedArea, owner: ScannedCloudItem,
         original: ScannedCloudItem, chosenUrl: String, cookie: String?, agent: String?,
         cancelled: () -> Boolean): ScrapeUploadResult {
-        if (DriveMutationHost.currentSpec() == null) return ScrapeUploadResult(false, DriveMutationHost.PLUGIN_REQUIRED)
+        val spec = DriveUploadHost.currentSpec() ?: return ScrapeUploadResult(false, DriveUploadHost.PLUGIN_REQUIRED)
+        val stopped = { cancelled() || DriveUploadHost.currentSpec() != spec }
         try { LibraryResourcePolicy.guard(ctx, owner.path, original.path) }
         catch (e: LibraryCareBlocked) { return ScrapeUploadResult(false, e.detail) }
         if (area.entries.any { it.parentFid == owner.parentFid && it.name.startsWith("__rexmee_swap_") })
@@ -158,6 +161,7 @@ internal object QuarkSidecarReplacement {
             area.entries.count { it == owner && !it.folder } != 1 ||
             area.entries.count { it == original && !it.folder && it.parentFid == folder.fid } != 1)
             return ScrapeUploadResult(false, "正片或图片身份已变化，请重新审核")
+        if (stopped()) return ScrapeUploadResult(false, "已取消或插件授权已变化，未下载")
         val bytes = try { MetadataCapabilityHost.downloadImage(chosenUrl) }
             catch (e: Exception) {
                 return ScrapeUploadResult(false, "图片下载失败：" + (e.message ?: "网络错误"))
@@ -168,7 +172,7 @@ internal object QuarkSidecarReplacement {
             }
         if (prepared.first.isEmpty() || prepared.first.size > 15 * 1024 * 1024)
             return ScrapeUploadResult(false, "候选图片超出既有上传大小限制，原图不变")
-        if (cancelled()) return ScrapeUploadResult(false, "已取消洗版，未修改云端")
+        if (stopped()) return ScrapeUploadResult(false, "已取消洗版，未修改云端")
         val stageName = "__rexmee_swap_" +
             UUID.randomUUID().toString().replace("-", "").take(12) +
             "_" + kind + "." + original.name.substringAfterLast('.').lowercase(Locale.ROOT)
@@ -182,6 +186,7 @@ internal object QuarkSidecarReplacement {
         var acquired = false
         return try {
             synchronized(QuarkMoveGate.monitor) {
+                check(!stopped()) { "已取消或插件授权已变化" }
                 check(!QuarkMoveGate.active) { "已有网盘操作正在进行" }
                 acquired = true
                 QuarkMoveGate.active = true
@@ -189,18 +194,18 @@ internal object QuarkSidecarReplacement {
                 save(ctx, record, "uploading")
             }
             val upload = QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,stageName,
-                prepared.first,prepared.second,cookie,agent,cancelled,staged = true)
-            if (!upload.verified) return ScrapeUploadResult(false,
+                prepared.first,prepared.second,cookie,agent,stopped,staged = true)
+            if (stopped() || !upload.verified || upload.verifiedSize != prepared.first.size.toLong()) return ScrapeUploadResult(false,
                 "候选图片上传尚未核实，请刷新查看网盘现状：" + upload.message)
             val fresh = snapshot(record, cookie, agent)
             checkArea(fresh, record)
             val staged = stageFile(fresh, record)
                 ?: return ScrapeUploadResult(false, "新图片已上传但暂未找到对应 FID，请刷新查看网盘现状")
-            check(upload.verifiedFid == staged.fid) { "候选图身份已变化，请重新审核" }
+            check(upload.verifiedFid == staged.fid && area.entries.none { it.fid == staged.fid }) { "候选图身份已变化，请重新审核" }
             record.put("newFid", staged.fid)
             save(ctx, record, "staged")
             val originalInventory = area.entries.filter { it.parentFid == folder.fid }.toSet()
-            finish(ctx, record, cookie, agent, cancelled,
+            finish(ctx, record, cookie, agent, stopped,
                 originalInventory + staged)
         } catch (e: Exception) {
             ScrapeUploadResult(false, "洗版未完成，请刷新查看网盘现状：" +
@@ -231,10 +236,10 @@ internal object QuarkSidecarReplacement {
                 if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，原图保持原状")
                 save(ctx, record, "deleting_old")
                 val id = DriveMutationHost.session { !cancelled() }.trash(record.getString("oldFid"), cookie, agent)
-                awaitTask(id, cookie, agent)
+                awaitTask(id, cookie, agent, cancelled)
             }
             if (record.getString("stage") == "deleting_old") {
-                val absent = waitFor(record, cookie, agent) { updated ->
+                val absent = waitFor(record, cookie, agent, cancelled) { updated ->
                     updated.rootFid == record.getString("root") &&
                         updated.entries.none { it.fid == record.getString("oldFid") }
                 }
@@ -256,37 +261,30 @@ internal object QuarkSidecarReplacement {
                 save(ctx, record, "renaming_new")
                 val id = DriveMutationHost.session { !cancelled() }.rename(record.getString("newFid"),
                     record.getString("oldName"), cookie, agent, sidecar = true)
-                awaitTask(id, cookie, agent)
+                awaitTask(id, cookie, agent, cancelled)
             }
             if (record.getString("stage") == "renaming_new") {
-                val done = waitFor(record, cookie, agent) { updated ->
-                    updated.rootFid == record.getString("root") &&
-                        updated.entries.none { it.fid == record.getString("oldFid") } &&
-                        updated.entries.count { !it.folder &&
-                            it.fid == record.getString("newFid") &&
-                            it.parentFid == record.getString("parent") &&
-                            it.name == record.getString("oldName") &&
-                            it.size == record.getLong("newSize") } == 1 &&
-                        updated.entries.none { !it.folder &&
-                            it.parentFid == record.getString("parent") &&
-                            it.name == record.getString("stageName") }
+                val done = waitFor(record, cookie, agent, cancelled) { updated ->
+                    checkArea(updated, record)
+                    findFinal(updated, record)
                 }
                 if (!done) return ScrapeUploadResult(false,
                     "新图同名重命名尚未核实，请刷新查看网盘现状；不重复 RENAME")
                 RexMeeDiagnostics.record("sidecar-replace", "get-verified",
                     "asset=" + record.getString("oldName"))
                 return ScrapeUploadResult(true, "图片已按原文件名完成洗版："+
-                    record.getString("oldName") + "；GET 核对新 FID 与大小，未逐字节回读", record.getString("newFid"))
+                    record.getString("oldName") + "；GET 核对新 FID 与大小，未逐字节回读", record.getString("newFid"), record.getLong("newSize"))
             }
             return ScrapeUploadResult(false, "当前洗版阶段无法自动继续，请先只读核实")
         } catch (e: Exception) {
             RexMeeDiagnostics.record("sidecar-replace", "pending",
                 "reason=" + e.javaClass.simpleName)
+            if (cancelled()) return ScrapeUploadResult(false, "已暂停洗版，请刷新核实")
             val cloud = runCatching {
                 snapshot(record, cookie, agent).also { checkArea(it, record) }
             }.getOrNull()
-            if (cloud != null && findFinal(cloud, record))
-                return ScrapeUploadResult(true, "已回读核实新图片：" + record.getString("oldName"), record.getString("newFid"))
+            if (!cancelled() && record.optString("stage") == "renaming_new" && cloud != null && findFinal(cloud, record))
+                return ScrapeUploadResult(true, "已回读核实新图片：" + record.getString("oldName"), record.getString("newFid"), record.getLong("newSize"))
             val evidence = when {
                 cloud == null -> "未能读取作品目录"
                 find(cloud, record, false) != null -> "原图片仍在"
@@ -304,8 +302,9 @@ internal object QuarkSidecarReplacement {
             area.entries.none { it.fid == record.optString("oldFid") } &&
             area.entries.count { it.parentFid == record.optString("parent") &&
                 it.name.equals(record.optString("oldName"), true) } == 1 &&
-            area.entries.count { !it.folder && it.fid == record.optString("newFid") &&
+            area.entries.count { !it.folder && it.fid == record.getString("newFid") &&
                 it.parentFid == record.optString("parent") &&
+                it.path == record.optString("folder") + "/" + record.optString("oldName") &&
                 it.name == record.optString("oldName") &&
                 it.size == record.optLong("newSize") } == 1 &&
             area.entries.none { !it.folder &&

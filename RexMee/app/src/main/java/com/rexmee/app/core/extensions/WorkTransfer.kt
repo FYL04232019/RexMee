@@ -149,6 +149,9 @@ internal object WorkTransfer {
                     missing.add(failure.message.orEmpty())
                     continue
                 }
+                // A same-name delta cannot override rejected size/FID evidence.
+                if (step.kind == Kind.SUPPLY && failure != null)
+                    return Result(verified, failure.message ?: "新增资料未核实", true, missing)
                 val prior = if (step.id.isEmpty()) null else expected.one(step.id)
                 val next = if (prior == null) {
                     val added = (actual.rows - expected.rows).singleOrNull()
