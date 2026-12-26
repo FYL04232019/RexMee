@@ -17,6 +17,7 @@ internal data class OrganizeCompletion(
 
     data class Row(val label: String, val status: Status,
         val name: String? = null, val originalName: String? = null)
+    data class Episode(val work: String, val season: String, val index: String)
     data class Work(
         val title: String,
         val finalPath: String?,
@@ -24,7 +25,8 @@ internal data class OrganizeCompletion(
         val notices: List<String>,
         val completed: Boolean,
         val originalPath: String? = null,
-        val parameters: List<MovieNamingReviewParameter> = emptyList()
+        val parameters: List<MovieNamingReviewParameter> = emptyList(),
+        val episode: Episode? = null
     ) {
         val needsAttention: Boolean
             get() = !completed || notices.isNotEmpty() || rows.any { it.status == Status.MISSING }

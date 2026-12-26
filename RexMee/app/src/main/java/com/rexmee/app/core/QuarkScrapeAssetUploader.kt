@@ -2,6 +2,7 @@ package com.rexmee.app.core
 
 import android.content.Context
 import com.rexmee.app.core.extensions.HierarchyApproval
+import com.rexmee.app.core.extensions.listedFolder
 import com.rexmee.app.core.extensions.HierarchyStep
 import com.rexmee.app.core.extensions.WorkTransfer
 import org.json.JSONObject
@@ -48,9 +49,7 @@ internal object QuarkScrapeAssetUploader {
         val parent = record.getString("parent")
         val name = record.getString("name")
         val bytes = record.getLong("size")
-        val folder = media.entries.singleOrNull {
-            it.folder && it.fid == parent
-        } ?: throw IllegalStateException("未找到上传时记录的目标目录 FID")
+        val folder = media.listedFolder(path.substringBeforeLast('/'))?.takeIf { it.fid == parent } ?: throw IllegalStateException("未找到上传时记录的目标目录 FID")
         check(path == folder.path + "/" + name) {
             "记录的目标路径与当前目标目录不一致"
         }
@@ -109,6 +108,13 @@ internal object QuarkScrapeAssetUploader {
         stopped: () -> Boolean, staged: Boolean = false): ScrapeUploadResult =
         uploadInternal(ctx,area,folder,name,data,mime,cookie,agent,staged,stopped)
 
+    internal fun uploadStage(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
+        name: String, data: ByteArray, mime: String, cookie: String?, agent: String?,
+        stopped: () -> Boolean, planned: HierarchyStep?): ScrapeUploadResult {
+        require(planned == null || planned.asset?.replace?.parentFid == folder.fid)
+        return uploadInternal(ctx,area,folder,name,data,mime,cookie,agent,true,stopped,planned)
+    }
+
     internal fun uploadPlanned(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
         approval: HierarchyApproval, step: HierarchyStep, data: ByteArray, cookie: String?, agent: String?,
         stopped: () -> Boolean): ScrapeUploadResult {
@@ -116,7 +122,8 @@ internal object QuarkScrapeAssetUploader {
         val mime = requireNotNull(source.mime)
         require(step.kind == WorkTransfer.Kind.SUPPLY && approval.steps.any { it === step } &&
             folder.area == "Media" && folder.path == step.parent && step.target in source.paths &&
-            area.rootFid == approval.plan.snapshot.rootFid && folder.path.startsWith("/Media/"))
+            area.rootFid == approval.plan.snapshot.rootFid && (folder.path.startsWith("/Media/") ||
+                folder.path == "/Media" && source.level == "leaf" && folder.fid == area.rootFid))
         require(when (mime) {
             "application/xml" -> step.name.endsWith(".nfo") && data.contentEquals(source.xml?.toByteArray())
             "image/jpeg" -> source.url != null && step.name.endsWith(".jpg")
@@ -138,14 +145,15 @@ internal object QuarkScrapeAssetUploader {
         val directory = com.rexmee.app.core.extensions.VerifiedDirectoryScope.current()
         val ordinary = directory.canWriteName(name) || planned != null
         val stageName = staged && Regex("^__rexmee_swap_[a-f0-9]{12}_[a-z0-9_-]+\\.[a-z0-9]+$")
-            .matches(name) && directory.replacementName(name.removePrefix("__rexmee_swap_").substringAfter('_')) && QuarkSidecarReplacement.matchesStagedIntent(
+            .matches(name) && (planned?.asset?.replace != null ||
+                directory.replacementName(name.removePrefix("__rexmee_swap_").substringAfter('_'))) && QuarkSidecarReplacement.matchesStagedIntent(
                 ctx, folder.fid, name, data.size)
         if (data.isEmpty() || data.size > 15 * 1024 * 1024 ||
             !(if (staged) stageName else ordinary) ||
             mime !in setOf("application/xml", "image/jpeg", "image/png", "image/webp"))
             return ScrapeUploadResult(false, "刮削文件不符合限定格式")
         if (!area.complete || area.name !in setOf("Media","Library") || area.name != folder.area || !folder.folder ||
-            area.entries.count { it == folder } != 1 ||
+            area.listedFolder(folder.path) != folder ||
             !(folder.path.startsWith(directory.movieRoot + "/") || planned != null ||
                 (!staged && ReviewedStagedSupply.accepts(folder,name)) ||
                 (!staged && folder.path.startsWith("/Library/") && directory.movieFolderName(folder.name))) ||
@@ -155,7 +163,7 @@ internal object QuarkScrapeAssetUploader {
         val fresh = try { snapshot(folder.path, cookie, agent) } catch (e: Exception) {
             return ScrapeUploadResult(false, "Media 无法完整核对：" + e.message)
         }
-        if (fresh.rootFid != area.rootFid || fresh.entries.count { it == folder } != 1 ||
+        if (fresh.rootFid != area.rootFid || fresh.listedFolder(folder.path) != folder ||
             fresh.entries.filter { it.parentFid == folder.fid }.toSet() !=
                 area.entries.filter { it.parentFid == folder.fid }.toSet())
             return ScrapeUploadResult(false, "网盘状态已变化，请重新扫描")

@@ -10,7 +10,7 @@ import com.rexmee.app.core.extensions.OrganizeCompletion
 
 /** Verified movie organization results rendered through the shared information rows. */
 internal object OrganizeResultSheet {
-    fun show(activity: Activity, outcome: MediaAutoOutcome, requested: Int, onDismiss: () -> Unit) {
+    fun show(activity: Activity, outcome: MediaAutoOutcome, requested: Int, verb: String = "整理", onDismiss: () -> Unit) {
         val colors = RexMeeDialogs.palette(activity)
         val ui = HubWidgets(activity, colors)
         val completion = outcome.organizeCompletion
@@ -25,10 +25,10 @@ internal object OrganizeResultSheet {
             else -> FlowTone.DONE
         }
         val title = when {
-            works.isEmpty() || outcome.uncertain && outcome.writes == 0 -> "整理结果未核实"
-            outcome.stopped || outcome.uncertain || outcome.finished != requested -> "整理未完成"
-            unresolved -> "整理完成 · 部分待补全"
-            else -> "整理完成"
+            works.isEmpty() || outcome.uncertain && outcome.writes == 0 -> "${verb}结果未核实"
+            outcome.stopped || outcome.uncertain || outcome.finished != requested -> "${verb}未完成"
+            unresolved -> "${verb}完成 · 部分待补全"
+            else -> "${verb}完成"
         }
         val unit = completion?.unitLabel ?: "部电影"
         val count = if (outcome.stopped || outcome.uncertain || works.isEmpty() || outcome.finished != requested)
@@ -57,27 +57,39 @@ internal object OrganizeResultSheet {
                 val reason = if (outcome.stopped || outcome.uncertain) outcome.message else "暂无完整核实结果"
                 addView(fullText("原因：$reason", 15f, true), params(10))
                 if (outcome.uncertain)
-                    addView(fullText("请刷新并核对网盘现状，不要重复整理。", 14f), params(4))
+                    addView(fullText("请刷新并核对网盘现状，不要重复${verb}。", 14f), params(4))
             }
             completion?.categoryPath?.let { path ->
                 addView(fullText("分类目录：已创建并核实 $path", 13f, secondary = true), params(8))
             }
         }
+        val seasons = mutableMapOf<Triple<String,String,String?>,LinearLayout>()
+        val shown = mutableSetOf<String>()
         for (work in works) {
+            val episode = work.episode
+            val parent = if (episode == null) body else seasons.getOrPut(
+                Triple(episode.work,episode.season,work.finalPath)) {
+                if (shown.add(episode.work)) body.addView(fullText(episode.work,18f,true),params(16))
+                val section = column()
+                if (work.finalPath != null) ui.businessDirectory(section,work.finalPath,work.originalPath,
+                    "已核实",result = true,locationTag = true)
+                ui.addSection(body,ui.collapsible(episode.season,section,true))
+                section
+            }
             val group = column().apply {
                 tag = "organize_result_work"
                 colorScope("result:" + (work.finalPath ?: work.title))
             }
-            group.addView(fullText(work.title, 18f, true), params())
-            if (work.finalPath != null) ui.businessDirectory(group,work.finalPath,work.originalPath,
+            group.addView(fullText(episode?.index ?: work.title, 18f, true), params())
+            if (episode == null && work.finalPath != null) ui.businessDirectory(group,work.finalPath,work.originalPath,
                 "已核实",result = true,locationTag = true)
             for (notice in work.notices) {
                 group.addView(fullText(notice, 14f, true), params(8))
             }
             val rows = column().apply { tag = "organize_result_details" }
             fun status(detail: OrganizeCompletion.Row) = when (detail.status) {
-                OrganizeCompletion.Status.UPDATED -> "已整理并核验"
-                OrganizeCompletion.Status.UNCHANGED -> if (detail.label == "正片") "原本已整理好" else "原本已就绪"
+                OrganizeCompletion.Status.UPDATED -> "已${verb}并核验"
+                OrganizeCompletion.Status.UNCHANGED -> if (detail.label == "正片") "原本已就绪" else "原本已就绪"
                 OrganizeCompletion.Status.SUPPLIED -> "已补全"
                 OrganizeCompletion.Status.REPLACED -> "已替换"
                 OrganizeCompletion.Status.MISSING -> "缺失（待补全）"
@@ -104,7 +116,7 @@ internal object OrganizeResultSheet {
                 ui.addSection(group, fold)
 
             }
-            body.addView(group, params(16))
+            parent.addView(group, params(16))
         }
         val dialog = RexMeeDialogs.bottomDialog(activity)
         dialog.setOnDismissListener { onDismiss() }

@@ -36,6 +36,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
     private val business by lazy { store.workBusinessRules(requireNotNull(organizer.packageEvidence)) }
     private val conflicts by lazy { extension(OrganizeConflictRules.PLUGIN_ID,OrganizeConflictRules.CAPABILITY,
         HostPermission.LOCAL_ORGANIZE_RULES) }
+    private var action = WorkTransfer.Action.ORGANIZE
     private val recipe by lazy {
         val names = index
         val body = rules(organizer,MediaOrganizerRules.ENTRY)
@@ -52,32 +53,54 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         extension(MetadataPluginPolicy.PLUGIN_ID,MetadataCapabilityIds.IMAGE_DOWNLOAD.id,HostPermission.METADATA_HOST_READ)
         conflicts
         drive("drive.folder.list",HostPermission.DRIVE_FOLDER_READ)
-        drive("drive.folder.create",HostPermission.DRIVE_FOLDER_CREATE)
-        drive("drive.folder.rename",HostPermission.DRIVE_FOLDER_RENAME)
-        drive("drive.file.move",HostPermission.DRIVE_FILE_MOVE)
-        drive("drive.file.rename",HostPermission.DRIVE_FILE_RENAME)
+        if (business.work.route(action).members) {
+            if (business.work.route(action).folder == "reviewed")
+                drive("drive.folder.move",HostPermission.DRIVE_FOLDER_MOVE)
+            drive("drive.folder.create",HostPermission.DRIVE_FOLDER_CREATE)
+            drive("drive.folder.rename",HostPermission.DRIVE_FOLDER_RENAME)
+            drive("drive.file.move",HostPermission.DRIVE_FILE_MOVE)
+            drive("drive.file.rename",HostPermission.DRIVE_FILE_RENAME)
+        }
         drive("drive.sidecar.write",HostPermission.DRIVE_SIDECAR_WRITE)
         HierarchyRecipe(body,business,names,service,work::guardPath)
     }
-    fun discover(area: ScannedArea, selected: List<ScannedCloudItem>?, existing: WorkBusinessPolicy): HierarchyReview? {
-        val files = MediaAutoOrganize.selectedVideoFiles(area,selected,existing.ownership::video)
+    private fun claims(item: ScannedCloudItem, existing: WorkBusinessPolicy): Boolean {
+        if (item.path.startsWith(existing.directory.seriesRoot + "/")) return true
         val classifier = runCatching { index }.getOrNull()
-        val candidates = files.filter { it.path.startsWith(existing.directory.seriesRoot + "/") ||
-            (classifier?.claims(it) ?: (existing.directory.filenameEpisode(it.name) || existing.directory.episode(it.name) != null ||
-            existing.directory.season(it.path.substringBeforeLast('/')) != null)) }
+        return classifier?.claims(item) ?: (existing.directory.filenameEpisode(item.name) ||
+            existing.directory.episode(item.name) != null ||
+            existing.directory.season(if (item.folder) item.path else item.path.substringBeforeLast('/')) != null)
+    }
+
+    // A movie directly owned by this publication folder retains its original
+    // non-recursive scope. Do not inspect unrelated subfolders to plan that film.
+    fun directMovie(area: ScannedArea, folder: ScannedCloudItem, policy: WorkBusinessPolicy): Boolean {
+        require(area.complete && area.readable(folder) && folder.path in area.listedPaths)
+        val children = area.entries.filter { it.parentFid == folder.fid }
+        val videos = children.filter { !it.folder && policy.ownership.video(it.name) }
+        return videos.isNotEmpty() && videos.none { claims(it,policy) } &&
+            children.none { it.folder && claims(it,policy) }
+    }
+
+    fun discover(area: ScannedArea, selected: List<ScannedCloudItem>?, existing: WorkBusinessPolicy,
+                 requested: WorkTransfer.Action = WorkTransfer.Action.ORGANIZE): HierarchyReview? {
+        action = requested
+        val files = MediaAutoOrganize.selectedVideoFiles(area,selected,existing.ownership::video)
+        val candidates = files.filter { claims(it,existing) }
         if (candidates.isEmpty()) return null
         return try {
             val active = recipe
             require(existing.packageHash == business.packageHash)
-            active.discover(area,selected,language,identities(),epoch,::current).also { check(current()) }
+            active.discover(area,selected,language,identities(),epoch,action,::current).also { check(current()) }
         } catch (e: Exception) {
             check(!cancelled()) { "已取消" }
             HierarchyReview(area,emptyList(),candidates.map { it.path +
                 " · 请从官方目录更新并启用 Media Intelligence、Media Organizer、TMDB 及依赖：" + e.message },
-                candidates.map { it.fid }.toSet(),false,language,emptyList(),epoch)
+                candidates.map { it.fid }.toSet(),false,language,emptyList(),epoch,action)
         }
     }
     private fun requireReview(review: HierarchyReview) {
+        action = review.action
         recipe
         require(current() && review.identities == identities() && review.language == language &&
             epoch == review.epoch && !QuarkMoveGate.active) { "插件、片名语言或网盘已变化，请重新审核" }
@@ -86,20 +109,40 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         QuarkDualLibraryScanner.scanPaths(area,emptySet(),paths,cookie,agent,{ !current() },reader,strictParents=true)
             .also { require(it.complete) { it.message } }
 
+    // The target area supplies the root for directory creation and uploads. Entries keep
+    // their actual area and parent FIDs. The other root is pinned by the source review.
+    private fun inventory(review: HierarchyReview, paths: Set<String>, cookie: String?, agent: String?): ScannedArea {
+        val source = review.before.name
+        val target = review.destination?.removePrefix("/")?.substringBefore('/') ?: source
+        val local = paths.filter { it == "/$source" || it.startsWith("/$source/") }.toSet()
+        val before = read(source,local,cookie,agent)
+        require(before.rootFid == review.before.rootFid) { "来源根目录已变化" }
+        if (target == source) {
+            require(local.size == paths.size)
+            return before
+        }
+        val after = read(target,(paths - local) + requireNotNull(review.destination),cookie,agent)
+        require(after.rootFid != before.rootFid && (before.entries + after.entries).none {
+            it.fid == before.rootFid || it.fid == after.rootFid
+        }) { "跨库目录身份冲突" }
+        return after.copy(entries=before.entries + after.entries,listedPaths=before.listedPaths + after.listedPaths)
+    }
+
     fun plan(review: HierarchyReview, choices: Map<String,Int>, cookie: String?, agent: String?): HierarchyPlan {
         requireReview(review)
-        return recipe.freeze(review,choices,::current,{ read(review.before.name,it,cookie,agent) }) { targets,area ->
+        return recipe.freeze(review,choices,::current,{ inventory(review,it,cookie,agent) }) { targets,area ->
             store.runOrganizeConflictCheck(targets,area,requireNotNull(conflicts.packageEvidence))
         }.also { requireReview(review) }
     }
     fun execute(approval: HierarchyApproval, cookie: String?, agent: String?, progress: (ExecutionStage) -> Unit): MediaAutoOutcome {
         val review = approval.plan.review
         requireReview(review)
-        val mutation = DriveMutationHost.session(::current)
+        require(approval.steps.isNotEmpty()) { "没有可执行步骤" }
+        val mutation by lazy { DriveMutationHost.session(::current) }
         val spec = if (approval.steps.any { it.asset != null }) DriveUploadHost.requireSpec() else null
         var expected = epoch
         val adapter = object : HierarchyDrive {
-            override fun read(paths: Set<String>) = read(review.before.name,paths,cookie,agent)
+            override fun read(paths: Set<String>) = inventory(review,paths,cookie,agent)
             override fun image(url: String): ByteArray {
                 check(spec != null && DriveUploadHost.currentSpec() == spec && current())
                 return MetadataCapabilityHost.downloadImage(url)
@@ -111,7 +154,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
                     val task = when (step.kind) {
                         WorkTransfer.Kind.CREATE -> mutation.create(parent,step.name,cookie,agent)
                         WorkTransfer.Kind.RENAME -> mutation.rename(requireNotNull(step.sourceId),step.name,cookie,agent)
-                        WorkTransfer.Kind.MOVE -> mutation.move(requireNotNull(step.sourceId),parent,cookie,agent)
+                        WorkTransfer.Kind.MOVE, WorkTransfer.Kind.TRANSFER -> mutation.move(requireNotNull(step.sourceId),parent,cookie,agent)
                         else -> error("未授权操作")
                     }
                     mutation.observe(DrivePollPurpose.MOVE,task,cookie,agent)
@@ -120,9 +163,10 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             }
             override fun upload(area: ScannedArea, folder: ScannedCloudItem, step: HierarchyStep, bytes: ByteArray): String {
                 check(spec != null && DriveUploadHost.currentSpec() == spec && current())
-                val result = QuarkScrapeAssetUploader.uploadPlanned(ctx,area,folder,approval,step,bytes,cookie,agent) {
-                    !current() || expected != QuarkMoveGate.epoch || spec != DriveUploadHost.currentSpec()
-                }
+                val stopped = { !current() || expected != QuarkMoveGate.epoch || spec != DriveUploadHost.currentSpec() }
+                val result = if (step.asset?.replace != null)
+                    QuarkSidecarReplacement.replacePlanned(ctx,area,approval,step,bytes,cookie,agent,stopped)
+                else QuarkScrapeAssetUploader.uploadPlanned(ctx,area,folder,approval,step,bytes,cookie,agent,stopped)
                 check(result.verified) { result.message }
                 expected++
                 return requireNotNull(result.verifiedFid)

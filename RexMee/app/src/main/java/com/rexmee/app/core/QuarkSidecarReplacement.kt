@@ -1,6 +1,7 @@
 package com.rexmee.app.core
 
 import android.content.Context
+import com.rexmee.app.core.extensions.*
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import org.json.JSONObject
@@ -30,8 +31,8 @@ internal object QuarkSidecarReplacement {
     }
 
     private fun snapshot(record: JSONObject, cookie: String?, agent: String?): ScannedArea {
-        val area = QuarkDualLibraryScanner.scanPaths("Media",
-            setOf(record.getString("folder")), emptySet(), cookie, agent)
+        val paths = setOf(record.getString("folder"),record.getString("ownerFolder"))
+        val area = QuarkDualLibraryScanner.scanPaths("Media",paths,emptySet(),cookie,agent)
         check(area.complete && area.rootFid != null) { area.message }
         return area
     }
@@ -62,16 +63,14 @@ internal object QuarkSidecarReplacement {
 
     private fun checkArea(area: ScannedArea, record: JSONObject) {
         check(area.rootFid == record.getString("root")) { "Media 根目录已变化" }
-        val folder = area.entries.singleOrNull {
-            it.folder && it.fid == record.getString("parent") &&
-                it.path == record.getString("folder")
-        }
-        check(folder != null && com.rexmee.app.core.extensions.VerifiedDirectoryScope.current().movieWorkFolder(folder.path)) {
+        val folder = area.listedFolder(record.getString("folder"))?.takeIf { it.fid == record.getString("parent") }
+        check(folder != null && (record.getBoolean("planned") || VerifiedDirectoryScope.current().movieWorkFolder(folder.path))) {
             "作品目录身份已变化"
         }
         check(area.entries.count { !it.folder &&
             it.fid == record.getString("owner") &&
-            it.parentFid == folder.fid &&
+            it.parentFid == record.getString("ownerParent") &&
+            it.path == record.getString("ownerFolder") + "/" + it.name &&
             it.name == record.getString("ownerName") &&
             it.size == record.getLong("ownerSize") &&
             com.rexmee.app.core.extensions.VerifiedDirectoryScope.current().video(it.name) } == 1) {
@@ -125,29 +124,47 @@ internal object QuarkSidecarReplacement {
 
     fun replaceApproved(ctx: Context, area: ScannedArea, owner: ScannedCloudItem,
         original: ScannedCloudItem, chosenUrl: String, cookie: String?, agent: String?,
-        cancelled: () -> Boolean): ScrapeUploadResult {
+        cancelled: () -> Boolean): ScrapeUploadResult =
+        replace(ctx,area,owner,original,chosenUrl,cookie,agent,cancelled,null,null)
+
+    fun replacePlanned(ctx: Context, area: ScannedArea, approval: HierarchyApproval, step: HierarchyStep,
+                       bytes: ByteArray, cookie: String?, agent: String?, cancelled: () -> Boolean): ScrapeUploadResult {
+        val asset = requireNotNull(step.asset)
+        val old = requireNotNull(asset.replace)
+        val row = approval.items.single { it.key == step.owner }
+        require(approval.plan.review.action == WorkTransfer.Action.SCRAPE && approval.steps.any { it === step } &&
+            step.kind == WorkTransfer.Kind.SUPPLY && asset in row.assets && asset.kind != null &&
+            step.target == old.path && old.path in asset.paths && asset.xml == null &&
+            VerifiedDirectoryScope.current().replacementExtensions.contains(old.name.substringAfterLast('.').lowercase()) &&
+            area.name == "Media" && area.rootFid == approval.plan.snapshot.rootFid)
+        return replace(ctx,area,row.source.file,old,requireNotNull(asset.url),cookie,agent,cancelled,step,bytes)
+    }
+
+    private fun replace(ctx: Context, area: ScannedArea, owner: ScannedCloudItem,
+        original: ScannedCloudItem, chosenUrl: String, cookie: String?, agent: String?,
+        cancelled: () -> Boolean, planned: HierarchyStep?, downloaded: ByteArray?): ScrapeUploadResult {
         val spec = DriveUploadHost.currentSpec() ?: return ScrapeUploadResult(false, DriveUploadHost.PLUGIN_REQUIRED)
         val stopped = { cancelled() || DriveUploadHost.currentSpec() != spec }
         try { LibraryResourcePolicy.guard(ctx, owner.path, original.path) }
         catch (e: LibraryCareBlocked) { return ScrapeUploadResult(false, e.detail) }
-        if (area.entries.any { it.parentFid == owner.parentFid && it.name.startsWith("__rexmee_swap_") })
+        if (area.entries.any { it.parentFid == original.parentFid && it.name.startsWith("__rexmee_swap_") })
             return ScrapeUploadResult(false, "目录中有上次洗版候选图，请先查看网盘现状")
         if (QuarkMoveGate.active)
             return ScrapeUploadResult(false, "网盘操作正在进行")
-        val kind = original.name.substringBefore('.', "").lowercase(Locale.ROOT)
+        val kind = if (planned != null) "art" else original.name.substringBefore('.', "").lowercase(Locale.ROOT)
         if (owner.size == null || original.size == null ||
-            !com.rexmee.app.core.extensions.VerifiedDirectoryScope.current().replacementName(original.name))
+            planned == null && !com.rexmee.app.core.extensions.VerifiedDirectoryScope.current().replacementName(original.name))
             return ScrapeUploadResult(false, "请选择作品目录中的真实海报或背景图")
-        val folder = area.entries.singleOrNull {
-            it.folder && it.fid == owner.parentFid &&
-                it.path == MediaDirectoryRules.parentPath(owner.path)
+        val folder = area.listedFolder(MediaDirectoryRules.parentPath(original.path))?.takeIf {
+            it.fid == original.parentFid
         } ?: return ScrapeUploadResult(false, "电影目录已变化，请重新扫描")
-        if (!area.complete || !com.rexmee.app.core.extensions.VerifiedDirectoryScope.current().movieWorkFolder(folder.path) ||
+        if (!area.complete || (planned == null && (owner.parentFid != folder.fid ||
+            MediaDirectoryRules.parentPath(owner.path) != folder.path || !VerifiedDirectoryScope.current().movieWorkFolder(folder.path))) ||
             area.entries.count { it == owner && !it.folder } != 1 ||
             area.entries.count { it == original && !it.folder && it.parentFid == folder.fid } != 1)
             return ScrapeUploadResult(false, "正片或图片身份已变化，请重新审核")
         if (stopped()) return ScrapeUploadResult(false, "已取消或插件授权已变化，未下载")
-        val bytes = try { MetadataCapabilityHost.downloadImage(chosenUrl) }
+        val bytes = downloaded ?: try { MetadataCapabilityHost.downloadImage(chosenUrl) }
             catch (e: Exception) {
                 return ScrapeUploadResult(false, "图片下载失败：" + (e.message ?: "网络错误"))
             }
@@ -163,7 +180,8 @@ internal object QuarkSidecarReplacement {
             "_" + kind + "." + original.name.substringAfterLast('.').lowercase(Locale.ROOT)
         val record = JSONObject().put("root", area.rootFid)
             .put("parent", folder.fid).put("folder", folder.path)
-            .put("owner", owner.fid).put("ownerName", owner.name)
+            .put("ownerFolder", MediaDirectoryRules.parentPath(owner.path)).put("ownerParent",owner.parentFid)
+            .put("planned",planned != null).put("owner", owner.fid).put("ownerName", owner.name)
             .put("ownerSize", owner.size).put("oldFid", original.fid)
             .put("oldName", original.name).put("oldSize", original.size)
             .put("stageName", stageName).put("newFid", "")
@@ -178,8 +196,10 @@ internal object QuarkSidecarReplacement {
                 intent.set(record)
                 save(ctx, record, "uploading")
             }
-            val upload = QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,stageName,
-                prepared.first,prepared.second,cookie,agent,stopped,staged = true)
+            val upload = if (planned == null) QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,stageName,
+                prepared.first,prepared.second,cookie,agent,stopped,true)
+            else QuarkScrapeAssetUploader.uploadStage(ctx,area,folder,stageName,
+                prepared.first,prepared.second,cookie,agent,stopped,planned)
             if (stopped() || !upload.verified || upload.verifiedSize != prepared.first.size.toLong()) return ScrapeUploadResult(false,
                 "候选图片上传尚未核实，请刷新查看网盘现状：" + upload.message)
             val fresh = snapshot(record, cookie, agent)

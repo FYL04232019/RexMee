@@ -35,7 +35,7 @@ for name in ("TMDB", "MediaIntelligence"):
     previous_publishers[manifest["id"]] = previous
     expected.add((manifest["id"], manifest["version"], previous, sha256(old.read_bytes()).hexdigest()))
 media_id = "org.rexmee.media-intelligence"
-previous_media_versions = ("1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0")
+previous_media_versions = ("1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0")
 for version in previous_media_versions:
     prior_media = root / f"RexMee/tests/fixtures/plugins/MediaIntelligence/{version}/MediaIntelligence.rxp"
     with ZipFile(prior_media) as archive:
@@ -43,11 +43,12 @@ for version in previous_media_versions:
     assert (prior_manifest["id"], prior_manifest["version"]) == (media_id, version)
     expected.add((media_id, version, prior_manifest["publisherKeyId"],
                   sha256(prior_media.read_bytes()).hexdigest()))
-past_tmdb = root / "RexMee/tests/fixtures/plugins/TMDB/1.2.0/TMDB.rxp"
-with ZipFile(past_tmdb) as archive:
-    prior = json.loads(archive.read("manifest.json"))
-assert (prior["id"],prior["version"]) == ("org.rexmee.tmdb","1.2.0")
-expected.add((prior["id"],prior["version"],prior["publisherKeyId"],sha256(past_tmdb.read_bytes()).hexdigest()))
+for version in ("1.2.0","1.3.0"):
+    past_tmdb = root / f"RexMee/tests/fixtures/plugins/TMDB/{version}/TMDB.rxp"
+    with ZipFile(past_tmdb) as archive:
+        prior = json.loads(archive.read("manifest.json"))
+    assert (prior["id"],prior["version"]) == ("org.rexmee.tmdb",version)
+    expected.add((prior["id"],prior["version"],prior["publisherKeyId"],sha256(past_tmdb.read_bytes()).hexdigest()))
 anchors = re.findall(
     r'TrustedPublisherRecoveryAnchor\(\s*"([^"]+)",\s*"([0-9.]+)",'
     r'\s*"([a-f0-9]{64})",\s*"([a-f0-9]{64})"'
@@ -57,7 +58,7 @@ assert len(anchors) == len(expected) and actual == expected, (actual - expected,
 assert {(plugin_id, version, prior) for plugin_id, version, _, _, prior in anchors if prior} == {
     (entry["id"], entry["version"], previous_publishers[entry["id"]])
     for entry in catalog["entries"] if entry["id"] in previous_publishers
-} | {("org.rexmee.tmdb","1.2.0",previous_publishers["org.rexmee.tmdb"])} | {(media_id, version, previous_publishers[media_id]) for version in previous_media_versions}
+} | {("org.rexmee.tmdb",v,previous_publishers["org.rexmee.tmdb"]) for v in ("1.2.0","1.3.0")} | {(media_id, version, previous_publishers[media_id]) for version in previous_media_versions}
 assert "inspected.publisherSignatureVerified" in kotlin
 for token in ("inspected.manifest.id == id",
               "inspected.manifest.version == version",

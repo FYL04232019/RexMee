@@ -396,6 +396,34 @@ internal class MediaOrganizerProvider(
         } finally { dispatcher.cancel(ticket) }
     }
 
+    /** Classify the entire selection before dispatching any single-work movie review. */
+    fun previewHierarchy(ctx: Context, selected: List<ScannedCloudItem>, action: WorkTransfer.Action,
+                         token: String?, cookie: String?, agent: String?, cancelled: () -> Boolean): HierarchyReview? =
+        businessQuery { business ->
+            val source = business.work.route(action).source
+            require(selected.isNotEmpty() && selected.all { it.area == source })
+            val folders = selected.filter { it.folder }.associate { it.path to it.fid }
+            val ticket = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
+                hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
+            try {
+                val stopped = { cancelled() || !dispatcher.isCurrent(ticket) }
+                fun scan(descend: Set<String>) = QuarkDualLibraryScanner.scanPaths(source,
+                    selected.map { if (it.folder) it.path else MediaDirectoryRules.parentPath(it.path) }.toSet(),
+                    emptySet(),cookie,agent,stopped,readFolder,descend=descend,
+                    expectedDirectories=folders,strictParents=true).also {
+                        require(it.complete && !stopped()) { it.message }
+                    }
+                HierarchySession(store,dispatcher,ctx,stopped,token,readFolder).use { session ->
+                    val folder = selected.singleOrNull()?.takeIf { it.folder && action == WorkTransfer.Action.PUBLISH }
+                    val direct = folder?.let { scan(emptySet()) }
+                    if (direct != null && session.directMovie(direct,folder,business)) return@use null
+                    val area = if (direct != null && direct.entries.none { it.parentFid == folder.fid && it.folder })
+                        direct else scan(folders.keys)
+                    session.discover(area,selected,business,action)
+                }.also { check(!stopped()) }
+            } finally { dispatcher.cancel(ticket) }
+        }
+
     fun hierarchyPlan(ctx: Context, review: HierarchyReview, choices: Map<String,Int>, token: String?,
         cookie: String?, agent: String?, cancelled: () -> Boolean): HierarchyPlan =
         HierarchySession(store,dispatcher,ctx,cancelled,token,readFolder).use { it.plan(review,choices,cookie,agent) }

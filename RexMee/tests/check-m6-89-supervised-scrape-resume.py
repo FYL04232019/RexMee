@@ -16,7 +16,7 @@ assert 'getSharedPreferences' not in u
 assert 'verify(ctx, record, cookie, agent)' in u
 assert "media.rootFid == record.getString(\"root\")" in u
 assert 'folder.path + "/" + name' in u
-assert 'fresh.entries.count { it == folder } != 1' in u
+assert 'fresh.listedFolder(folder.path) != folder' in u
 assert 'if (!staged) synchronized(QuarkMoveGate.monitor)' in u
 assert "QuarkMoveGate.active = true" in u
 body=u.split("private fun verify(",1)[1].split("fun uploadApproved(",1)[0]

@@ -287,8 +287,7 @@ internal class OrganizeWorkbenchPanel(
                                val run: () -> Unit)
 
     /**
-     * Only existing, verified single-resource commands or the M6-34 Media
-     * batch engine are exposed. No invented batch publishing/returning.
+     * Actions operate on the captured selection. The provider classifies its full listing.
      */
     fun selectedActions(): List<SelectionAction> {
         if (disposed || atHome || isRunning() || !scanner.selectionActive()) return emptyList()
@@ -331,20 +330,22 @@ internal class OrganizeWorkbenchPanel(
                 add("上架", com.rexmee.app.R.drawable.ms_publish) {
                     if (guardIdle()) selectAndOpen(item, Operation.PUBLISH)
                 }
-            } else if (activeArea == "Media") {
-                add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) {
-                    organizeSelectedResources()
-                }
             }
-            // Last action is Details; tapping a file body already opens its own
-            // detail page, so avoid two nearly identical footer buttons.
+            if (item.folder && activeArea == "Media") {
+                add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) { organizeSelectedResources() }
+                add("刮削", com.rexmee.app.R.drawable.ms_auto_mode) { dispatchSelection(picked,WorkTransfer.Action.SCRAPE) }
+                add("下架", com.rexmee.app.R.drawable.ms_move_to_inbox) { dispatchSelection(picked,WorkTransfer.Action.RETURN) }
+            }
             add("详情", com.rexmee.app.R.drawable.ms_info) {
                 if (guardIdle()) showResourceInfo(item)
             }
-        } else if (activeArea == "Media" &&
-            picked.any { it.folder || classified == null || it.name in classified }) {
-            add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) {
-                organizeSelectedResources()
+        } else if (picked.any { it.folder || classified == null || it.name in classified }) {
+            if (activeArea == "Media") {
+                add("整理", com.rexmee.app.R.drawable.ms_drive_file_move) { organizeSelectedResources() }
+                add("刮削", com.rexmee.app.R.drawable.ms_auto_mode) { dispatchSelection(picked,WorkTransfer.Action.SCRAPE) }
+                add("下架", com.rexmee.app.R.drawable.ms_move_to_inbox) { dispatchSelection(picked,WorkTransfer.Action.RETURN) }
+            } else add("上架", com.rexmee.app.R.drawable.ms_publish) {
+                dispatchSelection(picked,WorkTransfer.Action.PUBLISH)
             }
         }
         return choices
@@ -864,7 +865,10 @@ internal class OrganizeWorkbenchPanel(
      * Already-organized movie sidecar recovery, not a new organizer entry.
      * Fresh Media GET + exact file/FID before exposing the manual write approval.
      */
-    private fun previewMissingScrape(file: ScannedCloudItem) {
+    private fun previewMissingScrape(file: ScannedCloudItem) =
+        dispatchSelection(listOf(file),WorkTransfer.Action.SCRAPE) { previewMovieScrape(file) }
+
+    private fun previewMovieScrape(file: ScannedCloudItem) {
         if (!guardIdle() || atHome || activeArea != "Media" || file.folder) return
         batchBusy = true
         batchCancel = false
@@ -1687,7 +1691,7 @@ internal class OrganizeWorkbenchPanel(
         if (next != Operation.NONE && next != Operation.ROOTS &&
             file == null) return
         if (next == Operation.RETURN && file != null) {
-            reviewFolder(file, WorkTransfer.Action.RETURN)
+            dispatchSelection(listOf(file),WorkTransfer.Action.RETURN) { reviewFolder(file, WorkTransfer.Action.RETURN) }
             return
         }
         if (next == Operation.PUBLISH) {
@@ -1699,8 +1703,10 @@ internal class OrganizeWorkbenchPanel(
                 return
             }
             if (file != null) {
-                if (file.folder) openFolderPublication(file)
-                else reviewFolder(file, WorkTransfer.Action.PUBLISH)
+                dispatchSelection(listOf(file),WorkTransfer.Action.PUBLISH) {
+                    if (file.folder) openFolderPublication(file)
+                    else reviewFolder(file, WorkTransfer.Action.PUBLISH)
+                }
                 return
             }
         }
@@ -1747,8 +1753,43 @@ internal class OrganizeWorkbenchPanel(
         // and GET-only recovery button remain reachable after the worker completes.
         showActivePanel()
     }
+    private fun dispatchSelection(picked: List<ScannedCloudItem>, action: WorkTransfer.Action,
+                                  movie: (() -> Unit)? = null) {
+        if (!guardIdle() || atHome || picked.any { it.area != activeArea }) return
+        val selection = picked.toList()
+        val ctx = activity.applicationContext
+        val token = runCatching { DiscoverySettingsStore(ctx).token() }.getOrNull()
+        val (cookie,agent) = DriveWebCredentials.capture(activity)
+        batchCancel = false
+        batchBusy = true
+        showBatchProgress()
+        Thread {
+            val result = runCatching {
+                mediaOrganizer.previewHierarchy(ctx,selection,action,token,cookie,agent) { disposed || batchCancel }
+            }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                if (batchCancel || atHome || activeArea != selection.first().area) return@runOnUiThread
+                val review = result.getOrNull()
+                when {
+                    review != null -> reviewHierarchy(review,token)
+                    result.isSuccess && movie != null -> movie()
+                    else -> RexMeeAlertBuilder(activity,FlowTone.WARNING).setTitle(
+                        when (action) {
+                            WorkTransfer.Action.PUBLISH -> "上架预览失败"
+                            WorkTransfer.Action.SCRAPE -> "无法生成补全计划"
+                            else -> "预览失败"
+                        })
+                        .setMessage(result.exceptionOrNull()?.message ?: "未找到剧集，请单独选择电影。").show()
+                }
+            }
+        }.start()
+    }
+
     private fun reviewHierarchy(review: HierarchyReview, token: String?) {
-        val sheet = HierarchyReviewSheet(activity,colors)
+        val sheet = HierarchyReviewSheet(activity,colors,candidatePosterRows)
         sheet.identify(review) { choices ->
             if (!guardIdle() || atHome || activeArea != review.before.name) return@identify
             val (cookie,agent) = DriveWebCredentials.capture(activity)
@@ -1780,7 +1821,7 @@ internal class OrganizeWorkbenchPanel(
         val (cookie,agent) = DriveWebCredentials.capture(activity)
         batchCancel = false
         batchBusy = true
-        val task = showBatchProgress("整理中",
+        val task = showBatchProgress(approval.plan.review.action.label() + "中",
             ExecutionStage("核验中…", if (approval.items.size == 1) ObjectPosition(1, 1) else null))
         invalidateAfterCloudAction()
         Thread {
@@ -1796,7 +1837,7 @@ internal class OrganizeWorkbenchPanel(
                 if (disposed) return@runOnUiThread
                 batchBusy = false
                 hideBatchProgress()
-                OrganizeResultSheet.show(activity,outcome,approval.items.size) {
+                OrganizeResultSheet.show(activity,outcome,approval.items.size,approval.plan.review.action.label()) {
                     if (!disposed && !atHome && operation == Operation.NONE) scanner.openCurrentFolder()
                 }
             }

@@ -14,7 +14,7 @@ internal fun JSONObject.words(key: String): List<String> = getJSONArray(key).let
 }
 
 internal fun hierarchyData(raw: String): JSONObject = JSONObject(raw).also {
-    require(raw.length <= 32768 && it.get("schemaVersion") == 1) { "层级规则版本不兼容" }
+    require(raw.length <= 32768 && it.get("schemaVersion") == 1 && it.optInt("revision") == 2) { "层级规则版本不兼容" }
 }
 
 private val field = Regex("[{]([a-zA-Z]+)[}]")
@@ -27,7 +27,8 @@ internal fun String.component() = also { name ->
 }
 
 internal data class IndexedSource(val file: ScannedCloudItem, val branch: Int, val numbers: IntRange,
-    val query: String, val year: Int?, val nested: Boolean, val container: ScannedCloudItem?)
+    val query: String, val year: Int?, val nested: Boolean, val container: ScannedCloudItem?,
+    val clues: List<String>)
 
 internal data class IndexedName(val work: String, val branch: String, val number: String,
     val index: String, val filename: String, val shared: ScrapeReadyMovieName, val title: String, val year: Int)
@@ -37,6 +38,10 @@ internal data class IndexedName(val work: String, val branch: String, val number
 internal class HierarchyIndex(raw: String, private val profile: String) {
     private val data = hierarchyData(raw)
     private fun pattern(key: String) = Regex(data.getString(key).also { require(it.length in 1..512) })
+    private val separators = pattern("normalize")
+    private val form = java.text.Normalizer.Form.valueOf(data.getString("unicode"))
+    fun normalized(value: String) = separators.replace(java.text.Normalizer.normalize(value,form)," ").trim()
+    fun key(value: String) = normalized(value).lowercase(java.util.Locale.ROOT)
     private val marker = pattern("marker")
     private val context = pattern("context")
     private val branchOnly = pattern("branchOnly")
@@ -74,13 +79,21 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
         }
         val branch = keys.singleOrNull() ?: error("上级编号缺失或与目录冲突")
         fun clean(text: String) = strip.replace(context.replace(identity.replace(text," "), " "), " ").trim(' ','-','.')
-        val fromName = clean(before)
-        val hint = fromName.ifBlank {
-            clean(parent?.name?.takeUnless(branchOnly::matches).takeIf { nested } ?: source?.name.orEmpty())
-        }
-        val date = year.find(hint)
-        val query = hint.take(date?.range?.first ?: hint.length).trim(' ','-','.','(')
-        return IndexedSource(file,branch,first..(last ?: first),query,date?.groupValues?.get(1)?.toInt(),nested,source)
+        val evidence = mapOf("file" to before, "branch" to parent?.name?.takeIf { nested },
+            "work" to source?.name)
+        val dates = mutableMapOf<String,Int>()
+        val hints = data.words("clues").mapNotNull { kind ->
+            val raw = evidence.getValue(kind) ?: return@mapNotNull null
+            if (kind == "branch" && branchOnly.matches(raw)) return@mapNotNull null
+            val hint = clean(raw)
+            val date = year.find(hint)?.takeIf { it.range.first > 0 }
+            val name = normalized(hint.take(date?.range?.first ?: hint.length).trimEnd(' ','-','.','('))
+            if (name.isEmpty()) return@mapNotNull null
+            if (date != null && kind in data.words("yearHints")) dates[key(name)] = date.groupValues[1].toInt()
+            name
+        }.distinctBy(::key)
+        val query = hints.firstOrNull().orEmpty()
+        return IndexedSource(file,branch,first..(last ?: first),query,dates[key(query)],nested,source,hints)
     }
 
     fun overlaps(row: HierarchyItem, other: ScannedCloudItem, parents: List<ScannedCloudItem>,
