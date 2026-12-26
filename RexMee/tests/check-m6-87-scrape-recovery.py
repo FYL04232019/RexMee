@@ -5,6 +5,7 @@ from retired_source import historical
 r=Path(__file__).resolve().parents[1]
 app=r/"app/src/main/java/com/rexmee/app"
 upload=(app/"core/QuarkScrapeAssetUploader.kt").read_text()
+upload += (app/"core/DriveUploadHost.kt").read_text()
 ui=(app/"ui/OrganizeWorkbenchPanel.kt").read_text()
 execution=historical("core/MediaScrapeExecution.kt")
 assert 'record.put("stage", "finish_accepted")' in upload

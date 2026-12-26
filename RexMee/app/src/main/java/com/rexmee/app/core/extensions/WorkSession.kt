@@ -271,6 +271,9 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         return WorkTransfer.execute(approval.plan,drive(ctx,approval,cancelled),true,cancelled=cancelled)
     }
 
+    private fun supplyStopped(cancelled: () -> Boolean): Boolean =
+        cancelled() || runCatching { authorize("drive.sidecar.write") }.isFailure
+
     private fun drive(ctx: Context, approval: WorkApproval, cancelled: () -> Boolean): WorkTransfer.Drive =
         object: WorkTransfer.Drive {
             override fun read() = this@WorkSession.read.invoke().workInventory(policy)
@@ -295,7 +298,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                     val instruction = approval.supplies.single { it.name == step.name }
                     val run = {
                         MediaScrapeExecution.runApproved(ctx,item,area,folder,video,instruction,
-                            assetRules,cookie,agent,cancelled)
+                            assetRules,cookie,agent) { supplyStopped(cancelled) }
                     }
                     val result = VerifiedDirectoryScope.run(business.directory) {
                         if (approval.action == Action.ORGANIZE)
@@ -376,7 +379,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                         approval.plan.review.names.getValue(owner.fid))
                     message("替换已选图片：" + asset.name)
                     val result = VerifiedDirectoryScope.run(business.directory) {
-                        QuarkSidecarReplacement.replaceApproved(ctx,scan.media,owner,original,asset.url,cookie,agent,cancelled)
+                        QuarkSidecarReplacement.replaceApproved(ctx,scan.media,owner,original,asset.url,cookie,agent) { supplyStopped(cancelled) }
                     }
                     val actual = read().workInventory(policy)
                     val prior = expected.one(asset.fid)

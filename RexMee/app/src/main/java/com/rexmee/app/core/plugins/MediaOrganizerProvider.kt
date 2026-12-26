@@ -163,11 +163,18 @@ internal class MediaOrganizerProvider(
                     approved.plan.packageHash == identities.first().hash) { "插件或授权已变化，请重新审核" }
                 val subject = approved.plan.subject
                 LibraryResourcePolicy.guard(ctx,subject.movie.path)
-                val stopped = { cancelled() || !current() }
+                val uploadSpec = if (approved.plan.steps.any {
+                    it.action in setOf(ScrapeAction.DOWNLOAD, ScrapeAction.GENERATE, ScrapeAction.REPLACE)
+                }) DriveUploadHost.requireSpec() else null
+                val stopped = { cancelled() || !current() ||
+                    (uploadSpec != null && DriveUploadHost.currentSpec() != uploadSpec) }
                 VerifiedDirectoryScope.run(rules.directory) { MediaScrapeRecovery.execute(approved, {
                     QuarkDualLibraryScanner.scanPaths(subject.movie.area,setOf(subject.folder.path),
                         emptySet(),cookie,agent, { false },readFolder)
-                }, MetadataCapabilityHost::downloadImage,
+                }, { url ->
+                    check(!stopped() && uploadSpec != null) { "插件或授权已变化，未下载" }
+                    MetadataCapabilityHost.downloadImage(url)
+                },
                     { area, folder, name, data, mime ->
                         QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,name,data,mime,cookie,agent,stopped)
                     }, { area, owner, old, url ->
@@ -330,7 +337,13 @@ internal class MediaOrganizerProvider(
                 "drive.file.rename" to HostPermission.DRIVE_FILE_RENAME,
                 "drive.folder.list" to HostPermission.DRIVE_FOLDER_READ)
             val tickets = mutableMapOf("drive.file.move" to driver)
+            var uploadSpec: DrivePluginSpec? = null
             fun authorize(key: String) {
+                if (key == "drive.sidecar.write") {
+                    val active = DriveUploadHost.requireSpec()
+                    check(uploadSpec == null || active == uploadSpec) { "网盘插件已变化，请重新审核" }
+                    uploadSpec = active
+                }
                 tickets.getOrPut(key) {
                     dispatcher.begin(move.copy(capability=UnifiedPluginCapability(key),
                         hostPermissions=setOf(permissions.getValue(key))))

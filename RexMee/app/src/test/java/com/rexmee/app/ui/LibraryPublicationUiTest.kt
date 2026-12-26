@@ -1587,7 +1587,8 @@ class LibraryPublicationUiTest {
         assertThrows(IllegalArgumentException::class.java) { drive.preview(bytes.inputStream()) }
         val spec = drive.preview(bytes.inputStream(),hash).first
         drive.install(spec,bytes,hash)
-        assertEquals("1.12.0",drive.find("quark")?.version)
+        QuarkDriveBrowser.initialize(ctx)
+        assertEquals("1.13.0",drive.find("quark")?.version)
         val registry = UnifiedPluginRegistry(listOf(
             UnifiedPluginEntry(PluginFamily.DRIVE,"quark",spec.name,spec.version,true,
                 capabilities=spec.capabilities.map { LegacyPluginCapabilities.drive(it.name) })) +

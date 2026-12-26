@@ -4,6 +4,7 @@ from pathlib import Path
 r=Path(__file__).resolve().parents[1]
 p=r/"app/src/main/java/com/rexmee/app"
 src=(p/"core/QuarkScrapeAssetUploader.kt").read_text()
+src += (p/"core/DriveUploadHost.kt").read_text()
 ui=(p/"ui/OrganizeWorkbenchPanel.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 tests=(r/"app/src/test/java/com/rexmee/app/core/MediaM692Test.kt").read_text()
@@ -18,9 +19,9 @@ assert '.put("lastOssCode", e.ossCode)' in src
 assert 'RexMeeDiagnostics.record("scrape-upload", "oss-http-rejected"' in src
 assert 'prefs(ctx).edit().putString(PENDING, record.toString()).commit()' not in src
 assert "private fun trustedOssHost(host: String, bucket: String)" in src
-assert 'info.optString("upload_url")' in src
+assert '(values["host"] ?: "") as String' in src
 assert 'if (supplied.isNotEmpty())' in src
-assert 'val (ossUrl, ossFamily) = ossEndpoint(info, bucket, region, objectKey)' in src
+assert 'values["destination"] = storageHost(values, values.getValue("bucket") as String)' in src
 assert 'RexMeeDiagnostics.record("scrape-upload", "oss-endpoint"' in src
 assert 'private fun manuallyReviewable(record: JSONObject): Boolean' not in src
 assert 'if (legacySafe(record)) return true' not in src

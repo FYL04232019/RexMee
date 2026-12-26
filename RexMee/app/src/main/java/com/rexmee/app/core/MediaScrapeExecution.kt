@@ -42,6 +42,9 @@ internal object MediaScrapeExecution {
         // Existing matching files are a failed precondition, not grounds for a new plan.
         if (siblings.any { rules.matches(step.key,it.name,owner.name) })
             return stopped("已有同名资料，请重新预览")
+        val spec = DriveUploadHost.currentSpec() ?: return stopped(DriveUploadHost.PLUGIN_REQUIRED)
+        val interrupted = { cancelled() || DriveUploadHost.currentSpec() != spec }
+        if (interrupted()) return stopped("插件或授权已变化，未下载")
         val content = when(step.action) {
             ScrapeAction.DOWNLOAD -> try {
                 MetadataCapabilityHost.downloadImage(requireNotNull(step.url))
@@ -57,14 +60,14 @@ internal object MediaScrapeExecution {
             }
             else -> error("非审核补齐动作")
         }
-        if (cancelled()) return stopped("刮削已取消")
+        if (interrupted()) return stopped("刮削已取消或授权已变化")
         val mime = when (target.substringAfterLast('.')) {
             "png" -> "image/png"
             "webp" -> "image/webp"
             "nfo" -> "application/xml"
             else -> "image/jpeg"
         }
-        val result = QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,target,content,mime,cookie,agent,cancelled)
+        val result = QuarkScrapeAssetUploader.uploadApproved(ctx,area,folder,target,content,mime,cookie,agent,interrupted)
         if (!result.verified) return stopped(step.label + " " + target + " 云端核验未完成：" + result.message)
         RexMeeDiagnostics.record("scrape","complete","verified-writes=1")
         return MediaScrapeOutcome(verifiedWrites=1,assetResults=listOf(step.label + "：已补全并核验（" + target + "）"))
