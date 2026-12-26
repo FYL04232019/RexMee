@@ -11,7 +11,7 @@ internal class MediaCleanupProvider(
     private val submit: ((String) -> Unit)? = null
 ) {
     fun clean(area: String, cookie: String?, agent: String?, sameSession: () -> Boolean,
-              cancelled: () -> Boolean, progress: (String) -> Unit): CleanupResult {
+              cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit): CleanupResult {
         fun stop(message: String) = CleanupResult(0, 0, message)
         synchronized(QuarkMoveGate.monitor) {
             if (QuarkMoveGate.active) return stop("已有网盘操作正在执行")

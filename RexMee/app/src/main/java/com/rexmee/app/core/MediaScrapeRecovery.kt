@@ -30,7 +30,7 @@ internal object MediaScrapeRecovery {
                 download: (String) -> ByteArray,
                 upload: (ScannedArea, ScannedCloudItem, String, ByteArray, String) -> ScrapeUploadResult,
                 replace: (ScannedArea, ScannedCloudItem, ScannedCloudItem, String) -> ScrapeUploadResult,
-                cancelled: () -> Boolean, progress: (String) -> Unit): MediaScrapeOutcome {
+                cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit): MediaScrapeOutcome {
         val plan = approved.plan
         val subject = plan.subject
         val results = mutableListOf<String>()
@@ -51,9 +51,10 @@ internal object MediaScrapeRecovery {
         try {
             if (cancelled()) return stopped("刮削已取消，未执行")
             checkSnapshot(read(), expected)
-            for (step in plan.steps) {
+            for ((index, step) in plan.steps.withIndex()) {
                 if (cancelled()) return stopped("刮削已暂停；已核实文件保持原状，后续步骤未执行")
-                progress(step.label + "：" + subject.movie.name)
+                progress(ExecutionStage(step.label + "：" + subject.movie.name,
+                    ObjectPosition(1, 1), index, plan.steps.size))
                 when (step.action) {
                     ScrapeAction.RETAIN -> {
                         references[step.key] = requireNotNull(step.name)

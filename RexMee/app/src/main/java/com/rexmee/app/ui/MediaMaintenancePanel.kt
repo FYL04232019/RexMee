@@ -19,9 +19,11 @@ internal class MediaMaintenancePanel(
     @Volatile private var disposed = false
     @Volatile private var generation = 0
     private var busy = false
+    private var execution: ExecutionProgress? = null
     private fun setWriteBusy(value: Boolean) {
         busy = value
-        onBusyChanged(busy)
+        if (execution == null) onBusyChanged(busy)
+        else if (!value) { execution?.close(); execution = null }
     }
     private var media: ScannedArea? = null
     val view = ui.panel()
@@ -57,6 +59,7 @@ internal class MediaMaintenancePanel(
     fun dispose() {
         generation++
         disposed = true
+        execution?.close()
         onBusyChanged(false)
     }
     fun isRunning() = busy
@@ -155,11 +158,11 @@ internal class MediaMaintenancePanel(
         if (disposed || busy) return
         onCloudMutation()
         val ticket = ++generation
+        execution = ExecutionProgress(activity, "创建分类目录中",
+            ExecutionStage("正在真实创建唯一标准分类目录并核实…\n" + approved.plan.target))
         setWriteBusy(true)
         refresh()
-        status.text = "正在真实创建唯一标准分类目录并核实…"
-        writeFeedback.text = "正在提交一次分类目录 Create Folder，之后只读核实。"
-        writeFeedback.visibility = View.VISIBLE
+        writeFeedback.visibility = View.GONE
         val (cookie, agent) = account
         Thread {
             val result = mediaOrganizer.executeCategory(approved,true,cookie,agent) {

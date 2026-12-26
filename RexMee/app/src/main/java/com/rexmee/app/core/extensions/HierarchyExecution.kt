@@ -97,7 +97,7 @@ internal interface HierarchyDrive {
  * Reading a cloud object or repeating an uncertain write is not an operation. */
 internal object HierarchyExecution {
     fun execute(approval: HierarchyApproval, confirmed: Boolean, drive: HierarchyDrive,
-                current: () -> Boolean, progress: (String) -> Unit): MediaAutoOutcome {
+                current: () -> Boolean, progress: (ExecutionStage) -> Unit): MediaAutoOutcome {
         if (!confirmed || !current()) return MediaAutoOutcome(0,0,0,true,"已取消")
         val plan = approval.plan
         var state = plan.snapshot
@@ -124,8 +124,18 @@ internal object HierarchyExecution {
         }
         try {
             unchanged()
+            val owners = approval.items.withIndex().associate { it.value.key to
+                ObjectPosition(it.index + 1, approval.items.size) }
             for ((i,step) in approval.steps.withIndex()) {
-                progress("${i+1}/${approval.steps.size} · ${step.target}")
+                val stage = when (step.kind) {
+                    Kind.MOVE -> "文件移动中…"
+                    Kind.CREATE -> "创建对象目录中…"
+                    Kind.RENAME -> "对象重命名中…"
+                    Kind.SUPPLY -> "资料补全中…"
+                    else -> "核验中…"
+                }
+                progress(ExecutionStage("$stage\n${i+1}/${approval.steps.size} · ${step.target}",
+                    owners[step.owner], done.size, approval.steps.size + 1))
                 val asset = step.asset
                 val bytes = if (asset?.url != null) {
                     val result = images.getOrPut(asset.url) {
@@ -179,6 +189,9 @@ internal object HierarchyExecution {
                 done.add(step)
                 uncertain = false
             }
+            progress(ExecutionStage("核验中…", approval.steps.lastOrNull()?.let { owners[it.owner] }
+                ?: owners.values.singleOrNull(), completed = done.size,
+                denominator = approval.steps.takeIf { it.isNotEmpty() }?.let { it.size + 1 }))
             unchanged()
         } catch (e: Exception) {
             stopped = e.message ?: "操作或回读失败"

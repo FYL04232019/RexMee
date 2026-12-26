@@ -41,7 +41,7 @@ assert 'QuarkOrganizePager(area)' in picker
 workbench=(r/'app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt').read_text()
 assert 'MediaReturnPanel(' not in workbench
 assert 'session.review(file,action,item)' in workbench and 'reviewFolder(file, WorkTransfer.Action.RETURN)' in workbench
-assert 'session.execute(ctx,approved)' in workbench and 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
+assert 'session.execute(ctx,approved, { event ->' in workbench and 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 assert '.put("originalLibraryPath"' in publisher
 assert '.put("originalLibraryFolderId"' in publisher
 assert '.put("sizeBytes"' in publisher

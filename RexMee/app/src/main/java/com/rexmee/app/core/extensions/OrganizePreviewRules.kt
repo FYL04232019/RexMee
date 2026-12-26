@@ -28,7 +28,7 @@ internal class OrganizePreviewRules private constructor(
                 guard: (String) -> Unit, filenameAnalysis: (String) -> FilenameAnalysis?,
                 identified: (ScannedCloudItem,Int) -> MediaAutoItem,
                 search: ((MovieIdentity) -> List<DiscoveryTitle>)?,
-                cancelled: () -> Boolean, progress: (String) -> Unit,
+                cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit,
                 claimed: Set<String> = emptySet()): MediaAutoPreview {
         require(media.name == area && media.complete && media.rootFid != null &&
             (selectedResources != null || media.recursive)) { "必须完整读取本次整理范围" }
@@ -39,7 +39,7 @@ internal class OrganizePreviewRules private constructor(
         val reviews = mutableListOf<MediaAutoReview>()
         for ((index,file) in files.withIndex()) {
             if (cancelled()) break
-            progress("准备整理计划 ${index + 1}/${files.size}：${file.name}")
+            progress(ExecutionStage("准备整理计划：" + file.name, ObjectPosition(index + 1, files.size)))
             try { guard(file.path) } catch (e: LibraryCareBlocked) {
                 skipped.add(file.path + "：" + e.detail)
                 continue

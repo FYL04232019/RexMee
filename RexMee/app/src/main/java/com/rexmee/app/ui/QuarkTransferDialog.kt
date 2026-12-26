@@ -1,5 +1,6 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.ExecutionStage
 import android.app.Activity
 import android.app.Dialog
 import android.content.res.ColorStateList
@@ -40,6 +41,7 @@ internal class QuarkTransferDialog(
     private var ticket = 0
     private var busy = false
     private var saving = false
+    private var execution: ExecutionProgress? = null
     private val shareFolders = mutableListOf(Folder("0", "分享根目录"))
     private var sharePage = 1
     private var shareMore = false
@@ -208,6 +210,8 @@ internal class QuarkTransferDialog(
         dialog.setTitle("转存预览")
         dialog.setOnDismissListener {
             closed = true
+            execution?.close()
+            execution = null
             ticket++
             provider.close()
             showShareBusy(false)
@@ -570,7 +574,8 @@ internal class QuarkTransferDialog(
                 if (saving || closed) return@setPositiveButton
                 saving = true; status.text = ""
                 retryRead.visibility = View.GONE
-                showShareBusy(true)
+                val task = ExecutionProgress(activity, "转存中", ExecutionStage("正在提交：" + entry.name))
+                execution = task
                 updateSelected()
                 val run = ++ticket
                 val c = cookie; val agent = ua
@@ -580,10 +585,15 @@ internal class QuarkTransferDialog(
                         val taskId = provider.save(ref, t, parent, entry, target.id, c, agent) {
                             submitted = true
                         }
+                        activity.runOnUiThread { task.stage("等待网盘处理…") }
                         val (current, saved) = provider.awaitTask(taskId, c, agent) { !active(run) }
+                        if (current == QuarkTransferState.DONE)
+                            activity.runOnUiThread { task.stage("核验目标文件：" + entry.name) }
                         val verified = current == QuarkTransferState.DONE &&
                             provider.verify(target.id, entry.name, saved, c, agent)
                         activity.runOnUiThread {
+                            task.close()
+                            if (execution === task) execution = null
                             if (!active(run)) return@runOnUiThread
                             if (verified) {
                                 preview.dismiss()
@@ -592,7 +602,6 @@ internal class QuarkTransferDialog(
                                 return@runOnUiThread
                             }
                             saving = false
-                            showShareBusy(false)
                             status.text = when (current) {
                                 QuarkTransferState.DONE ->
                                     "任务报告完成，但未能在目标目录确认新文件；请刷新目录核实"
@@ -605,9 +614,10 @@ internal class QuarkTransferDialog(
                         }
                     } catch (e: Exception) {
                         activity.runOnUiThread {
+                            task.close()
+                            if (execution === task) execution = null
                             if (active(run)) {
                                 saving = false
-                                showShareBusy(false)
                                 status.text = if (submitted)
                                     "转存请求可能已被接收，请到目标目录核实，勿重复提交"
                                 else fail(e)

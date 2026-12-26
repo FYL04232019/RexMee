@@ -28,6 +28,8 @@ assert 'QuarkDirectTransfer(this, palette, provider)' in main and 'transfer.star
 assert 'val busy = loadingSink()' in main and 'busy(true)' in main
 assert 'busy(false)' in main
 assert 'transfer.onLoading = busy' in main
-assert direct.index('onLoading(false)') < direct.index('setPositiveButton("确认转存")') < direct.index('onLoading(true)') < direct.index('submit(preview,')
+assert direct.index('onLoading(false)') < direct.index('setPositiveButton("确认转存")') < direct.index('submit(preview,')
+assert 'onLoading(true)' not in direct
+assert 'ExecutionProgress(activity, "转存中"' in direct and 'task.close()' in direct
 assert 'python3 tests/check-quark-feedback-icons.py' in workflow
 print("PASS: icon result feedback with safe success/failure/uncertain states")

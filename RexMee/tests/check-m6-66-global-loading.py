@@ -73,7 +73,7 @@ for p in (publish,returner,care):
 assert 'onBusyChanged = readBusySink()' in work
 assert 'onBusyChanged(busy || matchBusy)' in publish
 assert 'onBusyChanged(busy)' in maintenance
-assert 'showBatchProgress(BatchPhase.EXECUTE)' in work
+assert 'val task = showBatchProgress("整理中",' in work
 
 # Share transfer confirmation has visible pending state and restores on either
 # verified completion or uncertain outcome; never automatically retries write.

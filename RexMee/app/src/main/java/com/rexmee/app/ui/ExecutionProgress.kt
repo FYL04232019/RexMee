@@ -1,0 +1,119 @@
+package com.rexmee.app.ui
+
+import android.app.Activity
+import android.app.Application
+import android.app.Dialog
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.ScaleDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import com.rexmee.app.core.ExecutionStage
+
+/** One instance per running operation. All mutations and rendering are on the
+ * UI thread. Detaching a surface never runs a worker or invokes cancellation. */
+internal class ExecutionProgress(
+    private val host: Activity,
+    private val title: String,
+    initial: ExecutionStage,
+    private val stop: (() -> Unit)? = null
+) : Application.ActivityLifecycleCallbacks {
+    private var state = initial
+    private var stopping = false
+    private var closed = false
+    private var dialog: Dialog? = null
+    private var render: (() -> Unit)? = null
+
+    init {
+        host.application.registerActivityLifecycleCallbacks(this)
+        attach()
+    }
+
+    fun update(stage: ExecutionStage) {
+        if (closed) return
+        state = stage
+        render?.invoke()
+    }
+
+    fun stage(message: String) = update(ExecutionStage(message, state.position))
+
+    fun close() {
+        if (closed) return
+        closed = true
+        host.application.unregisterActivityLifecycleCallbacks(this)
+        render = null
+        dialog?.dismiss()
+        dialog = null
+    }
+
+    private fun attach() {
+        if (closed || host.isFinishing || host.isDestroyed || dialog?.isShowing == true) return
+        val sheet = RexMeeDialogs.bottomDialog(host)
+        dialog = sheet
+        sheet.setCancelable(false)
+        val colors = RexMeeDialogs.palette(host)
+        fun dp(n: Int) = host.rexDp(n.toFloat()).toInt()
+        val card = FlowStatusCard(host, colors, title, FlowTone.ACTIVE, state.message)
+        fun track(color: Int) = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(2).toFloat()
+        }
+        val bar = ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = false
+            progressDrawable = LayerDrawable(arrayOf(track(colors.outline),
+                ScaleDrawable(track(colors.accent), Gravity.LEFT, 1f, -1f))).apply {
+                setId(0, android.R.id.background)
+                setId(1, android.R.id.progress)
+            }
+            indeterminateTintList = ColorStateList.valueOf(colors.flowInk())
+            max = 1000
+        }
+        card.addView(bar, LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(12) })
+        val button = stop?.let { request ->
+            HubWidgets(host, colors).text("停止", 15f, true).apply {
+                contentDescription = "停止" + title.removeSuffix("中")
+                setOnClickListener {
+                    if (closed || stopping || dialog !== sheet || !sheet.isShowing) return@setOnClickListener
+                    stopping = true
+                    render?.invoke()
+                    request()
+                }
+            }
+        }
+        if (button != null) card.addView(flowActions(colors, button),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        render = {
+            val count = state.position?.let { " · ${it.current}/${it.total}" }.orEmpty()
+            card.updateTitle(title + count)
+            card.updateSummary(if (stopping) "停止中，等待当前操作结束…\n" + state.message else state.message)
+            val value = state.permille
+            bar.isIndeterminate = value == null
+            if (value != null) bar.setProgress(value, false)
+            button?.isEnabled = !stopping
+            button?.text = if (stopping) "停止中" else "停止"
+        }
+        render?.invoke()
+        sheet.setOnDismissListener {
+            if (dialog === sheet) {
+                dialog = null
+                render = null
+            }
+        }
+        fun empty() = View(host).apply { visibility = View.GONE }
+        RexMeeDialogs.showBottomReview(host, sheet, empty(),
+            ScrollView(host).apply { addView(card) }, empty())
+    }
+
+    override fun onActivityResumed(activity: Activity) { if (activity === host) attach() }
+    override fun onActivityDestroyed(activity: Activity) { if (activity === host) close() }
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+    override fun onActivityStarted(activity: Activity) = Unit
+    override fun onActivityPaused(activity: Activity) = Unit
+    override fun onActivityStopped(activity: Activity) = Unit
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+}

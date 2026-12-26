@@ -144,8 +144,18 @@ class HierarchyTest {
         assertTrue(approved.steps.any { it.target.endsWith("S01E02-E03.nfo") &&
             it.asset!!.xml!!.contains("<tmdbid>503") })
         val drive = Drive()
-        val done = HierarchyExecution.execute(approved,true,drive,{true}) {}
+        val stages = mutableListOf<ExecutionStage>()
+        val done = HierarchyExecution.execute(approved,true,drive,{true}) { stages.add(it) }
         assertFalse(done.message,done.stopped)
+        assertEquals(approved.steps.size + 1, stages.size)
+        approved.steps.forEachIndexed { index, step ->
+            val ordinal = approved.items.indexOfFirst { it.key == step.owner } + 1
+            assertEquals(ObjectPosition(ordinal, 5), stages[index].position)
+            assertTrue(stages[index].message.endsWith(step.target))
+            assertEquals(index, stages[index].completed)
+        }
+        assertTrue(stages.all { requireNotNull(it.permille) in 0..990 })
+        assertEquals("核验中…", stages.last().message)
         assertEquals(5,done.finished)
         assertEquals(13,done.organizeCompletion!!.works.size)
         assertTrue(unrelated in entries)

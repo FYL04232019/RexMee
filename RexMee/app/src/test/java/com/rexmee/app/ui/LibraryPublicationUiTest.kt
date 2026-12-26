@@ -3764,13 +3764,18 @@ class LibraryPublicationUiTest {
             if (mode == "cancelAfterFirst") {
                 try {
                     await { firstTransfer.get() }
-                    val pageBackdrop = PageBackdrop(RexMeeColors.forDark(dark),panel.view,View(activity),
-                        panel.view,View(activity))
-                    pageBackdrop.show(PageRoute.MEDIA)
-                    val stop = panel.view.tree().filterIsInstance<TextView>().single { it.text.toString()=="停止" && it.isShown }
-                    assertTrue(PageTextRoles.isBareBlueAction(stop))
-                    assertTrue(GroupColorPool.contrast(pageBackdrop.fill,stop.currentTextColor) >= 4.5)
+                    await { "整理中 · 1/2" in labels() }
+                    assertTrue(panel.view.tree().filterIsInstance<TextView>().none { it.text.toString() == "停止" })
+                    val card = contents().filterIsInstance<FlowStatusCard>().single()
+                    val palette = RexMeeDialogs.palette(activity)
+                    val field = (card.background as DiffuseDrawable).field
+                    assertEquals(Diffusion.single(FlowTone.ACTIVE.fill(palette),ink=palette.flowInk()),field)
+                    val stop = card.tree().filterIsInstance<TextView>().single { it.text.toString()=="停止" }
+                    assertTrue(card.tree().filterIsInstance<android.widget.ProgressBar>().single().isShown)
                     assertTrue(stop.performClick())
+                    assertFalse(stop.isEnabled)
+                    stop.performClick()
+                    assertEquals("停止中",stop.text.toString())
                 } finally { releaseTransfer.release() }
                 await { "整理未完成" in labels() }
                 assertEquals(1,files.count { it.parentFid=="movies" && it.isDirectory })

@@ -68,7 +68,7 @@ assert 'onBusyChanged(true)' in audit and 'onBusyChanged(false)' in audit
 assert 'status.text = if (r.complete) "" else "审计扫描未完成"' in audit
 # Explicit write/approval flows are unchanged and not reclassified as ordinary loading.
 assert 'it.executeBatch(ctx,approved,{ batchCancel || disposed },' in workbench
-assert 'showBatchProgress(BatchPhase.EXECUTE)' in workbench
+assert 'val task = showBatchProgress("整理中",' in workbench
 assert 'QuarkMediaMaintainer.hasPending(' not in workbench
 assert 'onBusyChanged = readBusySink()' in workbench
 assert 'if (hasPending()) {' not in workbench

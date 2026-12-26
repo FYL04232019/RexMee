@@ -369,6 +369,40 @@ class AppUpdatesTest {
         assertEquals("keep", appData.readText())
     }
 
+    @Test fun downloadCanStopOnceWithoutOpeningInstaller() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        host.setTheme(com.rexmee.app.R.style.RexMeeThemeLight)
+        var requests = 0
+        var inspected = false
+        val updates = AppUpdates(host, { release }, Executor { it.run() }, { true },
+            { _, read ->
+                requests++
+                val sheet = requireNotNull(ShadowDialog.getLatestDialog())
+                val root = requireNotNull(sheet.window).decorView
+                val stop = requireNotNull(text(root,"停止"))
+                val bar = find(root) { it is android.widget.ProgressBar } as android.widget.ProgressBar
+                assertTrue(bar.isIndeterminate)
+                read(object : java.io.ByteArrayInputStream("abc".toByteArray()) {
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        if (available() == 2) {
+                            assertEquals(330, bar.progress)
+                            assertNotNull(text(root,"已下载 33%"))
+                            stop.performClick()
+                            stop.performClick()
+                            assertFalse(sheet.isShowing)
+                        }
+                        return super.read(b,off,minOf(1,len))
+                    }
+                })
+            }, { _, _ -> inspected = true })
+        updates.checkForRelease(true)
+        tap(-1,"更新")
+        assertEquals(1,requests)
+        assertFalse(inspected)
+        assertFalse(File(host.cacheDir,"app-updates/$hash.part").exists())
+        assertNull(shadowOf(host).nextStartedActivity)
+    }
+
     @Test fun cancellationRemovesPart() {
         val part = File.createTempFile("apk", ".part")
         assertThrows(IllegalStateException::class.java) {

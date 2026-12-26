@@ -1,5 +1,6 @@
 package com.rexmee.app.ui
 
+import com.rexmee.app.core.ExecutionStage
 import android.app.Activity
 import android.webkit.CookieManager
 import com.rexmee.app.core.QuarkShareRef
@@ -123,7 +124,6 @@ internal class QuarkDirectTransfer(
             .setPositiveButton("确认转存") { _, _ ->
                 if (!confirmed) {
                     confirmed = true
-                    onLoading(true)
                     try { submit(preview, cookie, ua, onFinished) }
                     catch (e: Exception) { finish(TransferFeedbackState.FAILURE, failure(e), onFinished) }
                 }
@@ -141,6 +141,7 @@ internal class QuarkDirectTransfer(
 
     private fun submit(preview: Preview, cookie: String?, ua: String?, onFinished: () -> Unit) {
         val (ref, stoken, entries, target) = preview
+        val task = ExecutionProgress(activity, "转存中", ExecutionStage("正在提交 ${entries.size} 项至 /Library…"))
         Thread {
             var saveAttempted = false
             var outcome: String
@@ -149,11 +150,13 @@ internal class QuarkDirectTransfer(
                 val taskId = provider.saveBatch(ref, stoken, entries, target, cookie, ua) {
                     saveAttempted = true
                 }
+                activity.runOnUiThread { task.stage("等待网盘处理…") }
                 val (state, savedIds) = provider.awaitTask(taskId, cookie, ua) {
                     activity.isFinishing || activity.isDestroyed
                 }
                 outcome = when (state) {
                     QuarkTransferState.DONE -> {
+                        activity.runOnUiThread { task.stage("核验 /Library 目标文件…") }
                         val verified = provider.verifyBatch(
                             target, entries.size, savedIds, cookie, ua)
                         feedback = if (verified) TransferFeedbackState.SUCCESS
@@ -177,7 +180,7 @@ internal class QuarkDirectTransfer(
                     "转存请求可能已经发送，请检查 /Library，勿重复提交"
                 else failure(e)
             }
-            activity.runOnUiThread { finish(feedback, outcome, onFinished) }
+            activity.runOnUiThread { task.close(); finish(feedback, outcome, onFinished) }
         }.start()
     }
 
