@@ -41,6 +41,7 @@ internal class QuarkCleanupDrive(
         require(folder.isDirectory && folder.parentFid != "0" && folder.fid != "0" &&
             QuarkDriveBrowser.validFolderId(folder.fid) && !cancelled() && current())
         submit?.let { it(folder.fid); return }
+        QuarkShareTransfer.requireTaskProtocol()
         session(cookie, agent)
         val taskId = sendOnce(folder.fid, cookie, agent)
         if (taskId != null) awaitDeleteTask(taskId, cookie, agent) { cancelled() || !current() }

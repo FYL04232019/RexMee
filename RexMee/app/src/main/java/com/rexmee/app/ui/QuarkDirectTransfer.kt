@@ -38,6 +38,7 @@ internal class QuarkDirectTransfer(
             QuarkTransferError.Reason.PASSWORD -> "分享提取码缺失或错误，请在原帖核对"
             QuarkTransferError.Reason.EXPIRED -> "分享已失效或受限制"
             QuarkTransferError.Reason.REJECTED -> "夸克拒绝了本次请求，未确认转存"
+            QuarkTransferError.Reason.PLUGIN_UNAVAILABLE -> QuarkShareTransfer.PLUGIN_REQUIRED
             QuarkTransferError.Reason.FORMAT -> "分享数据无法安全解析，未发起转存"
             else -> "网络或接口异常，转存状态未确认"
         }
@@ -153,7 +154,7 @@ internal class QuarkDirectTransfer(
                 var state = QuarkTransferState.UNKNOWN
                 var savedIds = emptyList<String>()
                 for (attempt in 0 until 18) {
-                    val task = QuarkShareTransfer.task(taskId, cookie, ua)
+                    val task = provider.task(taskId, cookie, ua)
                     state = task.state
                     savedIds = task.savedIds
                     if (state !in setOf(QuarkTransferState.PENDING, QuarkTransferState.RUNNING)) break
@@ -161,7 +162,7 @@ internal class QuarkDirectTransfer(
                 }
                 outcome = when (state) {
                     QuarkTransferState.DONE -> {
-                        val verified = QuarkShareTransfer.verifyBatch(
+                        val verified = provider.verifyBatch(
                             target, entries.size, savedIds, cookie, ua)
                         feedback = if (verified) TransferFeedbackState.SUCCESS
                             else TransferFeedbackState.UNCERTAIN

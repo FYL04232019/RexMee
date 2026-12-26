@@ -77,7 +77,7 @@ class DriveFolderProtocolTest {
         assertEquals(PluginPackageFamily.LEGACY_DRIVE, PluginPackageFormat.detect(bytes.inputStream()))
         assertThrows(IllegalArgumentException::class.java) { store.preview(bytes.inputStream()) }
         val updated = install(store, official())
-        assertEquals("1.10.0", updated.version)
+        assertEquals("1.11.0", updated.version)
         assertEquals(old.capabilities, updated.capabilities)
         assertNotNull(updated.folderListing)
         assertNotNull(updated.cloudSearch)

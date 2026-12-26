@@ -177,6 +177,7 @@ object QuarkMoveProbe {
      */
     fun execute(ctx: Context, fromLibrary: Boolean, fileId: String, name: String,
                 cookie: String?, ua: String?): QuarkMoveTestResult {
+        if (QuarkShareTransfer.currentSpec() == null) return QuarkMoveTestResult(false, QuarkShareTransfer.PLUGIN_REQUIRED)
         val readEpoch = QuarkMoveGate.epoch
         val env = try { inspect(cookie, ua) } catch (e: Exception) {
             return QuarkMoveTestResult(false, "提交前检查失败：" +

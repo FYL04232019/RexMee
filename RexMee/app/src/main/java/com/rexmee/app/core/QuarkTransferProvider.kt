@@ -20,15 +20,36 @@ internal class QuarkTransferProvider private constructor(
         }
     }
 
+    private fun session(): DriveTransferSession {
+        checkCurrent()
+        val spec = QuarkShareTransfer.currentSpec()?.takeIf { it.version == ticket.version }
+            ?: throw HostDispatchException(HostDispatchError.UNSUPPORTED, QuarkShareTransfer.PLUGIN_REQUIRED)
+        return DriveTransferSession(spec, current = {
+            checkCurrent()
+            QuarkShareTransfer.currentSpec()
+        })
+    }
+
+    fun task(taskId: String, cookie: String?, ua: String?): QuarkTransferTask = session().task(taskId, cookie, ua)
+
+    fun verify(target: String, name: String, ids: List<String>, cookie: String?, ua: String?): Boolean {
+        session()
+        return QuarkShareTransfer.verify(target, name, ids, cookie, ua, ::checkCurrent)
+    }
+    fun verifyBatch(target: String, count: Int, ids: List<String>, cookie: String?, ua: String?): Boolean {
+        session()
+        return QuarkShareTransfer.verifyBatch(target, count, ids, cookie, ua, ::checkCurrent)
+    }
+
     fun token(ref: QuarkShareRef, cookie: String?, ua: String?): String {
         checkCurrent()
-        return QuarkShareTransfer.token(ref, cookie, ua)
+        return session().token(ref, cookie, ua)
     }
 
     fun list(ref: QuarkShareRef, token: String, parent: String, page: Int,
              cookie: String?, ua: String?): QuarkSharePage {
         checkCurrent()
-        return QuarkShareTransfer.list(ref, token, parent, page, cookie, ua)
+        return session().list(ref, token, parent, page, cookie, ua)
     }
 
     fun folder(parent: String, page: Int, cookie: String?, ua: String?): QuarkDrivePage {
@@ -39,7 +60,7 @@ internal class QuarkTransferProvider private constructor(
     fun save(ref: QuarkShareRef, token: String, parent: String, entry: QuarkShareEntry,
              target: String, cookie: String?, ua: String?, onSubmitting: () -> Unit): String {
         checkCurrent()
-        return QuarkShareTransfer.save(ref, token, parent, entry, target, cookie, ua) {
+        return session().save(ref, token, parent, listOf(entry), target, cookie, ua, batch = false) {
             checkCurrent()
             onSubmitting()
         }
@@ -48,7 +69,7 @@ internal class QuarkTransferProvider private constructor(
     fun saveBatch(ref: QuarkShareRef, token: String, entries: List<QuarkShareEntry>,
                   target: String, cookie: String?, ua: String?, onSubmitting: () -> Unit): String {
         checkCurrent()
-        return QuarkShareTransfer.saveBatch(ref, token, "0", entries, target, cookie, ua) {
+        return session().save(ref, token, "0", entries, target, cookie, ua, batch = true) {
             checkCurrent()
             onSubmitting()
         }
