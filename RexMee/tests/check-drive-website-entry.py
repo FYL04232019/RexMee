@@ -16,7 +16,7 @@ assert 'openDriveOfficialWebsite(item, external = false)' in detail
 assert 'openDriveOfficialWebsite(item, external = true)' in detail
 assert 'showNativeAccountDialog(item.name, true)' not in ui
 assert 'SourceAuthDialog(this).show(item.name, uri.toASCIIString(),' in entry
-assert 'quarkDesktopOnly = quarkDesktopOnly' in entry
+assert 'drive = drive)' in entry
 assert 'Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri.toASCIIString()))' in entry
 assert 'if (quarkDesktopOnly)' in entry
 assert 'if (isQuark)' in detail and 'activeQuarkBrowser = nativeBrowser' in detail

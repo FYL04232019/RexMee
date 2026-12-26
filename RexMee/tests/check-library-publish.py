@@ -37,7 +37,7 @@ import json
 with ZipFile(r.parent/'plugins/drives/Quark.rxp') as z:
     m=json.loads(z.read("manifest.json"))["mutations"]
 assert m["moveAction"]==1 and m["fields"]["ids"]=="filelist" and m["endpoints"]["move"].endswith("/file/move")
-assert 'DriveMutationHost.session().move(fid,destination,cookie,ua)' in transport
+assert 'val writer = DriveMutationHost.session()' in transport and 'writer.move(fid,destination,cookie,ua)' in transport and 'writer.observe(DrivePollPurpose.MOVE, task, cookie, ua)' in transport
 host=(r/'app/src/main/java/com/rexmee/app/core/DriveMutationHost.kt').read_text()
 assert 'requestMethod = "POST"' in host and 'instanceFollowRedirects = false' in host
 assert 'requestMethod = "POST"' not in core and 'QuarkFileMove.moveAndWait(' not in core

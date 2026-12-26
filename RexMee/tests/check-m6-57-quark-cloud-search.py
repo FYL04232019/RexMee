@@ -28,7 +28,7 @@ assert 'search.searchUrl(query, page, pageSize)' in cloud and 'search.infoUrl(id
 assert 'URLEncoder.encode(substitutions[value] ?: value, "UTF-8")' in protocol
 assert 'requestMethod = "GET"' in browser and 'instanceFollowRedirects = false' in browser
 assert 'url.host == HOST' in browser and 'MAX_RESPONSE_BYTES = 512 * 1024' in browser
-assert 'domainCookie.any' in browser and 'desktopUserAgent.contains("X11; Linux x86_64")' in browser
+assert 'domainCookie.any' in browser and 'web.accepts(desktopUserAgent)' in browser
 assert 'metadata.parsePage(requireNotNull(reply.body), page, pageSize)' in cloud
 assert 'QuarkDriveBrowser.folderPath(spec, folderId, cookie, agent, current, open)' in cloud
 assert 'search.parseInfo(requireNotNull(reply.body), id, metadata)' in cloud

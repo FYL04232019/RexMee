@@ -45,7 +45,7 @@ assert 'protocol.saveBody(ref,stoken,sourceParent,items,target)' in core
 assert '(!batch || target != "0")' in core
 assert 'fids.distinct().size != expectedCount' in core
 assert 'QuarkTransferState.DONE' in direct and 'QuarkTransferState.FAILED' in direct
-assert 'Thread.sleep(800L)' in direct
+assert 'provider.awaitTask(taskId, cookie, ua)' in direct and 'pause(policy.delayMs)' in core
 assert 'provider.save(ref, t, parent, entry, target.id, c, agent)' in dialog
 assert 'python3 tests/check-quark-direct-transfer.py' in workflow
 print("PASS direct-transfer full share -> verified /Library with single POST and fallback")

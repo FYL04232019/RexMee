@@ -21,7 +21,7 @@ assert 'android:allowBackup="false"' in manifest
 # Authorization remains checked by the core permission gate, not by a label.
 assert 'DriveApiAuthorizationGate.state(' not in ui
 assert 'directQuarkShareTransfer(' in ui
-assert 'quarkDesktopOnly = quarkDesktopOnly' in ui and 'isBlockedQuarkMobileUrl' in web
+assert 'drive = drive)' in ui and 'isBlockedMobileUrl' in web
 assert 'python3 tests/check-quark-authorization-gate.py' in workflow
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow
 print('PASS M6-12 local OAuth vault, explicit API proof gate, no fake Quark authorization')

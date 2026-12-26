@@ -14,11 +14,8 @@ import android.widget.HorizontalScrollView
 import android.widget.TextView
 import android.text.TextUtils
 import android.view.View
-import android.webkit.CookieManager
-import android.webkit.WebSettings
 import android.widget.Button
 import android.widget.LinearLayout
-import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkDriveBrowser
 import com.rexmee.app.core.QuarkPagedListing
 import com.rexmee.app.core.QuarkDriveEntry
@@ -26,7 +23,6 @@ import com.rexmee.app.core.QuarkDrivePage
 import com.rexmee.app.core.plugins.HostDispatchError
 import com.rexmee.app.core.plugins.HostDispatchException
 import com.rexmee.app.core.QuarkWebReadStatus
-import com.rexmee.app.core.QuarkWebSessionReader
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -338,8 +334,7 @@ internal class QuarkNativeBrowserPanel(
             onBusyChanged(false)
             return
         }
-        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
-        val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        val (cookie, ua) = DriveWebCredentials.capture(activity)
         val fid = stack.last().fid
         val query = activeQuery
         val page = nextPage
@@ -422,10 +417,7 @@ internal class QuarkNativeBrowserPanel(
             reload()
             return
         }
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
+        val (cookie, ua) = DriveWebCredentials.capture(activity)
         val ticket = ++generation
         loading = true
         updateControls()

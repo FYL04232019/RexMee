@@ -7,26 +7,28 @@ ui=(r/"app/src/main/java/com/rexmee/app/ui/OrganizeWorkbenchPanel.kt").read_text
 tasks=(r/"app/src/main/java/com/rexmee/app/core/QuarkShareTransfer.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 wf=(r.parent/".github/workflows/build.yml").read_text()
-assert 'private fun sendOnce(fid: String, cookie: String?, agent: String?): String?' in src
-assert 'protocol.parseTask(JSONObject(raw),metadata.successCode)' in (r/"app/src/main/java/com/rexmee/app/core/DriveMutationHost.kt").read_text()
-assert 'private fun awaitDeleteTask(taskId: String, cookie: String?, agent: String?,' in src
-assert 'QuarkShareTransfer.task(taskId, cookie, agent).state' in src
-assert 'for (attempt in 0 until 18)' in src
-assert 'state == QuarkTransferState.DONE' in src
-assert 'state == QuarkTransferState.FAILED' in src
-assert 'val taskId = sendOnce(folder.fid, cookie, agent)' in src
+host=(r/"app/src/main/java/com/rexmee/app/core/DriveMutationHost.kt").read_text()
+assert 'protocol.parseTask(JSONObject(raw),metadata.successCode)' in host
+assert 'writer.observe(DrivePollPurpose.CLEANUP, taskId, cookie, agent)' in src
+assert 'DriveTransferSession(spec, current = { current()?.takeIf { guard() } }' in host
+assert '.awaitTask(purpose, taskId, cookie, ua, cancelled = { !guard() })' in host
+assert 'task(taskId, cookie, ua)' in tasks and 'for (attempt in 1..policy.attempts)' in tasks
+assert 'if (!again || attempt == policy.attempts) return result' in tasks
+assert 'QuarkTransferState.UNKNOWN -> policy.retryUnknown' in tasks
 assert 'getSharedPreferences' not in src
-assert 'awaitDeleteTask(taskId, cookie, agent) { cancelled() || !current() }' in src
 assert 'for (attempt in 0..5)' in src
 assert 'list(parent).none { it.fid == folder.fid' in src
-assert src.count('sendOnce(folder.fid, cookie, agent)') == 1
+assert src.count('writer.trash(folder.fid,cookie,agent)') == 1
 assert 'requestMethod = "POST"' not in src and (r/"app/src/main/java/com/rexmee/app/core/DriveMutationHost.kt").read_text().count('requestMethod = "POST"') == 1
 from zipfile import ZipFile
 import json
 with ZipFile(r.parent/'plugins/drives/Quark.rxp') as z:
+    polling=json.loads(z.read("manifest.json"))["webSession"]["polling"]
+    for name,attempts,delay in [('transfer',18,800),('move',10,700),('cleanup',18,1000),('moveProbe',8,700),('replacement',12,650)]:
+        assert polling[name]==dict(attempts=attempts,delayMs=delay,retryUnknown=name=='cleanup')
     states=json.loads(z.read("manifest.json"))["shareTransfer"]["taskStates"]
 assert states["2"]=="DONE" and states["3"]=="FAILED" and "protocol.taskStates" in tasks
-assert "DriveMutationHost.session { !cancelled() && current() }.trash" in src
+assert "DriveMutationHost.session { !cancelled() && current() }" in src
 proc=ui.split('private fun cleanArea(',1)[1].split('private fun previewAutoMovies(',1)[0]
 assert proc.count('invalidateAfterCloudAction()') == 1
 assert proc.index('val outcome = provider.clean(') < proc.index('invalidateAfterCloudAction()') < proc.index('scanner.scanActiveArea()')

@@ -15,8 +15,6 @@ import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ScaleDrawable
 import android.text.TextUtils
 import android.content.res.ColorStateList
-import android.webkit.CookieManager
-import android.webkit.WebSettings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.FrameLayout
@@ -49,8 +47,6 @@ import com.rexmee.app.core.QuarkSidecarReplacement
 import com.rexmee.app.core.TmdbArtworkGallery
 import com.rexmee.app.core.MediaCompanionSelection
 import com.rexmee.app.core.MovieTitleChoice
-import com.rexmee.app.core.DriveWebLoginPolicy
-import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.storage.DiscoverySettingsStore
 import com.rexmee.app.core.MediaDirectoryRules
 import com.rexmee.app.core.QuarkLibraryPublisher
@@ -79,7 +75,7 @@ internal class OrganizeWorkbenchPanel(
     private val onBusyChanged: (Boolean) -> Unit = {},
     private val cleanup: com.rexmee.app.core.plugins.MediaCleanupProvider? = null,
     private val cleanupSession: () -> String? = {
-        CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
+        DriveWebCredentials.capture(activity).cookie
     }
 ) {
     private val ui = HubWidgets(activity, colors)
@@ -703,7 +699,7 @@ internal class OrganizeWorkbenchPanel(
         batchTitle.text = "清理 · /$area"
         batchStop.contentDescription = "停止清理"
         val cookie = cleanupSession()
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        val agent = DriveWebCredentials.capture(activity).agent
         Thread {
             val outcome = provider.clean(area, cookie, agent, { cleanupSession() == cookie },
                 { batchCancel || disposed }) { path ->
@@ -755,8 +751,7 @@ internal class OrganizeWorkbenchPanel(
         batchBusy = true
         showBatchProgress(BatchPhase.PREVIEW)
         val ctx = activity.applicationContext
-        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        val (cookie, agent) = DriveWebCredentials.capture(activity)
         Thread {
             var reviewedArea: com.rexmee.app.core.ScannedArea? = null
             val filenameAnalyses = mutableMapOf<String, Result<FilenameAnalysis>>()
@@ -1047,10 +1042,7 @@ internal class OrganizeWorkbenchPanel(
         batchCancel = false
         showBatchProgress(BatchPhase.PREVIEW)
         val ctx = activity.applicationContext
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
+        val (cookie, agent) = DriveWebCredentials.capture(activity)
         val token = try { DiscoverySettingsStore(ctx).token() }
             catch (_: Exception) { null }
         Thread {
@@ -1157,10 +1149,7 @@ internal class OrganizeWorkbenchPanel(
         // No previously cached snapshot authorizes writes.
         invalidateAfterCloudAction()
         val ctx = activity.applicationContext
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
+        val (cookie, agent) = DriveWebCredentials.capture(activity)
         Thread {
             val result = try {
                 mediaOrganizer.executeScrape(ctx, review, cookie, agent,
@@ -1220,8 +1209,7 @@ internal class OrganizeWorkbenchPanel(
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.PREVIEW)
-        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        val (cookie, agent) = DriveWebCredentials.capture(activity)
         Thread {
             val grouped = try {
                 requireRecognitionCurrent(preview)
@@ -1639,10 +1627,7 @@ internal class OrganizeWorkbenchPanel(
         showExecution("整理中")
         invalidateAfterCloudAction()
         val ctx = activity.applicationContext
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
+        val (cookie, agent) = DriveWebCredentials.capture(activity)
         Thread {
             val outcome = try {
                 require(approved.map { it.item } == preview.items)
@@ -1714,8 +1699,7 @@ internal class OrganizeWorkbenchPanel(
         batchBusy = true
         batchCancel = false
         showBatchProgress(BatchPhase.PREVIEW)
-        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        val (cookie, agent) = DriveWebCredentials.capture(activity)
         Thread {
             val result = runCatching {
                 mediaOrganizer.folderPublicationCandidates(folder,cookie,agent,
@@ -1763,8 +1747,7 @@ internal class OrganizeWorkbenchPanel(
             else -> "刮削"
         }
         if (approved != null) showExecution(verb + "中")
-        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        val (cookie, agent) = DriveWebCredentials.capture(activity)
         val ctx = activity.applicationContext
         Thread {
             var cloudId: Int? = null

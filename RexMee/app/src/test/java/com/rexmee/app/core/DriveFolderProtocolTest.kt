@@ -70,14 +70,14 @@ class DriveFolderProtocolTest {
         val previous = install(store, File("../tests/fixtures/plugins/Quark/1.9.0/Quark.rxp"))
         assertNotNull(previous.folderListing)
         assertNull(previous.cloudSearch)
-        assertEquals(QuarkWebReadStatus.DESKTOP_UA_UNAVAILABLE, QuarkDriveBrowser.listFolder("0",1,null,null).status)
+        assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkDriveBrowser.listFolder("0",1,null,null).status)
         assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkCloudSearch.search("Movie",1,null,null,50).status)
         assertNull(QuarkCloudSearch.folderPath("a",null,null))
         val bytes = official().readBytes()
         assertEquals(PluginPackageFamily.LEGACY_DRIVE, PluginPackageFormat.detect(bytes.inputStream()))
         assertThrows(IllegalArgumentException::class.java) { store.preview(bytes.inputStream()) }
         val updated = install(store, official())
-        assertEquals("1.13.0", updated.version)
+        assertEquals("1.14.0", updated.version)
         assertEquals(old.capabilities, updated.capabilities)
         assertNotNull(updated.folderListing)
         assertNotNull(updated.cloudSearch)
@@ -107,7 +107,7 @@ class DriveFolderProtocolTest {
         assertTrue(probe.query.contains("_size=20"))
         assertTrue(protocol.requestUrl("abc",1,1,true).query.contains("_fetch_full_path=1"))
         lateinit var connection: Response
-        val page = QuarkDriveBrowser.executePage(spec,"abc",2,"test-cookie","X11; Linux x86_64",
+        val page = QuarkDriveBrowser.executePage(spec,"abc",2,"test-cookie",DESKTOP_AGENT,
             current={spec},open={ url -> assertEquals(path.toExternalForm(),url.toExternalForm()); Response(url,reply).also { connection=it } })
         assertEquals(QuarkWebReadStatus.VERIFIED_READ,page.status)
         assertEquals(101,page.total)
@@ -152,16 +152,16 @@ class DriveFolderProtocolTest {
         val spec = store.preview(bytes.inputStream(),ExtensionPackageInspector.sha256(bytes)).first
         val protocol = requireNotNull(spec.folderListing)
         var requests = 0
-        val blocked = QuarkDriveBrowser.executePage(spec,"0",1,"cookie","X11; Linux x86_64",
+        val blocked = QuarkDriveBrowser.executePage(spec,"0",1,"cookie",DESKTOP_AGENT,
             current={null},open={requests++; error("unexpected network")})
         assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE,blocked.status)
         assertEquals(0,requests)
         var active: DrivePluginSpec? = spec
-        val stale = QuarkDriveBrowser.executePage(spec,"0",1,"cookie","X11; Linux x86_64",
+        val stale = QuarkDriveBrowser.executePage(spec,"0",1,"cookie",DESKTOP_AGENT,
             current={active},open={Response(it,reply,onRead={active=null})})
         assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE,stale.status)
         assertTrue(stale.entries.isEmpty())
-        val denied = QuarkDriveBrowser.executePage(spec,"0",1,"cookie","X11; Linux x86_64",
+        val denied = QuarkDriveBrowser.executePage(spec,"0",1,"cookie",DESKTOP_AGENT,
             current={spec},open={Response(it,reply,302)})
         assertEquals(QuarkWebReadStatus.LOGIN_REQUIRED,denied.status)
         val damaged = reply.replace("\"fid\":\"b\"","\"fid\":\"a\"")
@@ -179,7 +179,7 @@ class DriveFolderProtocolTest {
         assertEquals(setOf("pr=ucpro","fr=pc","q=%E6%98%9F+%26+A","_page=2","_size=50",
             "_fetch_total=1","_sort=file_name%3Aasc","_is_hl=1"),url.query.split("&").toSet())
         lateinit var connection: Response
-        val page = QuarkCloudSearch.executeSearch(spec,"  星 & A  ",2,"cookie","X11; Linux x86_64",50,
+        val page = QuarkCloudSearch.executeSearch(spec,"  星 & A  ",2,"cookie",DESKTOP_AGENT,50,
             current={spec},open={ request ->
                 assertEquals(url.toExternalForm(),request.toExternalForm())
                 Response(request,reply).also { connection=it }
@@ -195,24 +195,24 @@ class DriveFolderProtocolTest {
         var requests = 0
         val noNetwork: (URL) -> HttpsURLConnection = { requests++; error("network must not run") }
         assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkCloudSearch.executeSearch(
-            spec.copy(cloudSearch=null,shareTransfer=null,mutations=null,upload=null),"Movie",1,"cookie","X11; Linux x86_64",50,current={spec},open=noNetwork).status)
+            spec.copy(cloudSearch=null,shareTransfer=null,mutations=null,upload=null,webSession=null),"Movie",1,"cookie",DESKTOP_AGENT,50,current={spec},open=noNetwork).status)
         assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkCloudSearch.executeSearch(
-            spec,"Movie",1,"cookie","X11; Linux x86_64",50,current={null},open=noNetwork).status)
+            spec,"Movie",1,"cookie",DESKTOP_AGENT,50,current={null},open=noNetwork).status)
         assertEquals(QuarkWebReadStatus.UNEXPECTED_RESPONSE, QuarkCloudSearch.executeSearch(
-            spec,"x".repeat(121),1,"cookie","X11; Linux x86_64",50,current={spec},open=noNetwork).status)
+            spec,"x".repeat(121),1,"cookie",DESKTOP_AGENT,50,current={spec},open=noNetwork).status)
         assertEquals(QuarkWebReadStatus.UNEXPECTED_RESPONSE, QuarkCloudSearch.executeSearch(
-            spec,"Movie",1001,"cookie","X11; Linux x86_64",50,current={spec},open=noNetwork).status)
+            spec,"Movie",1001,"cookie",DESKTOP_AGENT,50,current={spec},open=noNetwork).status)
         assertEquals(0,requests)
         var active: DrivePluginSpec? = spec
-        val stale = QuarkCloudSearch.executeSearch(spec,"Movie",1,"cookie","X11; Linux x86_64",50,
+        val stale = QuarkCloudSearch.executeSearch(spec,"Movie",1,"cookie",DESKTOP_AGENT,50,
             current={active},open={Response(it,reply,onRead={active=null})})
         assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE,stale.status)
         assertTrue(stale.entries.isEmpty())
         assertEquals(QuarkWebReadStatus.LOGIN_REQUIRED,QuarkCloudSearch.executeSearch(
-            spec,"Movie",1,"cookie","X11; Linux x86_64",50,current={spec},open={Response(it,reply,302)}).status)
+            spec,"Movie",1,"cookie",DESKTOP_AGENT,50,current={spec},open={Response(it,reply,302)}).status)
         val narrowed = DriveSearchProtocol.parse(manifest().getJSONObject("cloudSearch").put("maxPage",2))
         val narrowSpec = spec.copy(cloudSearch=narrowed)
-        assertFalse(QuarkCloudSearch.executeSearch(narrowSpec,"Movie",2,"cookie","X11; Linux x86_64",50,
+        assertFalse(QuarkCloudSearch.executeSearch(narrowSpec,"Movie",2,"cookie",DESKTOP_AGENT,50,
             current={narrowSpec},open={Response(it,reply)}).hasMore)
     }
 
@@ -226,7 +226,7 @@ class DriveFolderProtocolTest {
             """{"code":0,"data":{"list":[{"fid":"$id","file_name":"$id","dir":$dir,"pdir_fid":"$parent"}]}}"""
         val noPath = """{"code":0,"data":{"list":[]}}"""
         val requests = arrayListOf<String>()
-        val chain = QuarkCloudSearch.executePath(spec,"child","cookie","X11; Linux x86_64",
+        val chain = QuarkCloudSearch.executePath(spec,"child","cookie",DESKTOP_AGENT,
             current={spec},open={ url ->
                 requests.add(url.toExternalForm())
                 Response(url,when {
@@ -240,15 +240,15 @@ class DriveFolderProtocolTest {
         assertEquals(3,requests.size)
         assertTrue(requests.first().contains("_fetch_full_path=1"))
         val direct = """{"code":0,"data":{"full_path":[{"fid":"parent","file_name":"P"},{"fid":"child","file_name":"C"}]}}"""
-        val directChain = QuarkCloudSearch.executePath(spec,"child","cookie","X11; Linux x86_64",
+        val directChain = QuarkCloudSearch.executePath(spec,"child","cookie",DESKTOP_AGENT,
             current={spec},open={ url -> assertTrue(url.path.endsWith("/sort")); Response(url,direct) })
         assertEquals(listOf("P","C"),directChain?.map { it.name })
-        assertNull(QuarkCloudSearch.executePath(spec,"child","cookie","X11; Linux x86_64",
+        assertNull(QuarkCloudSearch.executePath(spec,"child","cookie",DESKTOP_AGENT,
             current={spec},open={Response(it,if(it.path.endsWith("/sort")) noPath else info("child","child"))}))
-        assertNull(QuarkCloudSearch.executePath(spec,"child","cookie","X11; Linux x86_64",
+        assertNull(QuarkCloudSearch.executePath(spec,"child","cookie",DESKTOP_AGENT,
             current={spec},open={Response(it,if(it.path.endsWith("/sort")) noPath else info("child","0",false))}))
         var active: DrivePluginSpec? = spec
-        assertNull(QuarkCloudSearch.executePath(spec,"child","cookie","X11; Linux x86_64",
+        assertNull(QuarkCloudSearch.executePath(spec,"child","cookie",DESKTOP_AGENT,
             current={active},open={Response(it,direct,onRead={active=null})}))
         val mapping = manifest().getJSONObject("folderListing")
         mapping.getJSONObject("fields").put("parent","parentId").put("directory","isFolder")

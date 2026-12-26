@@ -3,14 +3,10 @@ package com.rexmee.app.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.view.View
-import android.webkit.CookieManager
-import android.webkit.WebSettings
 import android.widget.LinearLayout
-import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkDriveEntry
 import com.rexmee.app.core.QuarkMoveProbe
 import com.rexmee.app.core.QuarkMoveTestEnvironment
-import com.rexmee.app.core.QuarkWebSessionReader
 
 /** Isolated, one-file Quark move proof; no production Media entries are selectable. */
 internal class QuarkMoveProbePanel(
@@ -66,10 +62,7 @@ internal class QuarkMoveProbePanel(
     }
 
     private fun session(): Pair<String?, String?> {
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
+        val (cookie, ua) = DriveWebCredentials.capture(activity)
         return cookie to ua
     }
 

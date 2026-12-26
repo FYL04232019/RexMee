@@ -21,8 +21,9 @@ object QuarkWebSessionReader {
     const val COOKIE_ORIGIN = "https://drive-pc.quark.cn/"
 
     /** The old compatibility probe uses the same admitted plugin reader. */
-    fun probe(domainCookie: String?, desktopUserAgent: String?): QuarkWebReadResult {
-        val result = QuarkDriveBrowser.probe(domainCookie, desktopUserAgent)
+    fun probe(domainCookie: String?, desktopUserAgent: String?,
+              expected: DrivePluginSpec? = QuarkDriveBrowser.currentSpec()): QuarkWebReadResult {
+        val result = QuarkDriveBrowser.probe(domainCookie, desktopUserAgent, expected)
         val preview = result.entries.take(5).map {
             it.name.replace('\n', ' ').replace('\r', ' ').take(60)
         }

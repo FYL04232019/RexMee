@@ -34,7 +34,7 @@ assert m["trashAction"]==2 and m["fields"]["ids"]=="filelist"
 host=(root/'app/src/main/java/com/rexmee/app/core/DriveMutationHost.kt').read_text()
 assert 'url.protocol=="https" && url.host=="drive-pc.quark.cn"' in host
 assert 'instanceFollowRedirects = false' in host and 'setFixedLengthStreamingMode' in host
-assert 'DriveMutationHost.session { !cancelled() && current() }.trash(fid,cookie,agent)' in core
+assert 'DriveMutationHost.session { !cancelled() && current() }' in core and 'writer.trash(folder.fid,cookie,agent)' in core
 for name in ("QuarkMovieOrganizer","QuarkFileMove","QuarkMoveProbe","QuarkOrganizeProbe",
              "QuarkMediaEmptyFolderCleaner","QuarkSidecarReplacement"):
     writer=(root/f"app/src/main/java/com/rexmee/app/core/{name}.kt").read_text()

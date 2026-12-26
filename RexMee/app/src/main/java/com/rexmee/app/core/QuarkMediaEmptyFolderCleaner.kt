@@ -19,8 +19,9 @@ internal class QuarkCleanupDrive(
         require(folder.isDirectory && folder.parentFid != "0" && folder.fid != "0" &&
             QuarkDriveBrowser.validFolderId(folder.fid) && !cancelled() && current())
         submit?.let { it(folder.fid); return }
-        val taskId = sendOnce(folder.fid, cookie, agent)
-        if (taskId != null) awaitDeleteTask(taskId, cookie, agent) { cancelled() || !current() }
+        val writer = DriveMutationHost.session { !cancelled() && current() }
+        val taskId = writer.trash(folder.fid,cookie,agent)
+        writer.observe(DrivePollPurpose.CLEANUP, taskId, cookie, agent)
     }
 
     override fun absent(folder: QuarkDriveEntry): Boolean {
@@ -32,27 +33,4 @@ internal class QuarkCleanupDrive(
         }
         return false
     }
-
-    private fun sendOnce(fid: String, cookie: String?, agent: String?): String? =
-        DriveMutationHost.session { !cancelled() && current() }.trash(fid,cookie,agent)
-
-    /** Read-only polling of the accepted deletion task. Never a second POST. */
-    private fun awaitDeleteTask(taskId: String, cookie: String?, agent: String?,
-                                cancelled: () -> Boolean): QuarkTransferState {
-        var state = QuarkTransferState.UNKNOWN
-        for (attempt in 0 until 18) {
-            if (cancelled()) return state
-            state = try { QuarkShareTransfer.task(taskId, cookie, agent).state }
-                catch (_: Exception) { QuarkTransferState.UNKNOWN }
-            if (state == QuarkTransferState.DONE ||
-                state == QuarkTransferState.FAILED) return state
-            if (attempt < 17) try { Thread.sleep(1000) }
-            catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return state
-            }
-        }
-        return state
-    }
-
 }

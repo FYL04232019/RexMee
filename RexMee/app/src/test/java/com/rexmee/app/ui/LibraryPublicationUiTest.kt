@@ -619,6 +619,10 @@ class LibraryPublicationUiTest {
         val provider = mockk<QuarkTransferProvider>(relaxed = true)
         mockkObject(QuarkTransferProvider.Companion)
         every { QuarkTransferProvider.begin(any()) } returns provider
+        every { provider.parseLink(any()) } returns QuarkShareRef("fixture", "")
+        every { provider.transfer.maxBatch } returns 200
+        every { provider.transfer.pageSize } returns 50
+        every { provider.transfer.maxPage } returns 1000
         every { provider.token(any(), any(), any()) } returns "fixture"
         every { provider.list(any(), "fixture", "0", 1, any(), any()) } returns
             QuarkSharePage(listOf(QuarkShareEntry("f", "  完整名称.mkv ", false, "t")), false)
@@ -1588,7 +1592,7 @@ class LibraryPublicationUiTest {
         val spec = drive.preview(bytes.inputStream(),hash).first
         drive.install(spec,bytes,hash)
         QuarkDriveBrowser.initialize(ctx)
-        assertEquals("1.13.0",drive.find("quark")?.version)
+        assertEquals("1.14.0",drive.find("quark")?.version)
         val registry = UnifiedPluginRegistry(listOf(
             UnifiedPluginEntry(PluginFamily.DRIVE,"quark",spec.name,spec.version,true,
                 capabilities=spec.capabilities.map { LegacyPluginCapabilities.drive(it.name) })) +

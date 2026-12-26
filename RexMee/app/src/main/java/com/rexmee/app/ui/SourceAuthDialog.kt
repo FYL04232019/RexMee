@@ -1,7 +1,8 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
-import com.rexmee.app.core.DriveWebLoginPolicy
+import com.rexmee.app.core.DrivePluginSpec
+import com.rexmee.app.core.QuarkDriveBrowser
 import com.rexmee.app.core.SiteShareUrlDecoder
 import android.webkit.WebResourceResponse
 import java.io.ByteArrayInputStream
@@ -38,9 +39,17 @@ internal class SourceAuthDialog(private val activity: Activity) {
         sourceUrl: String,
         loginUrl: String? = null,
         onContinue: (() -> Unit)? = null,
-        quarkDesktopOnly: Boolean = false,
+        drive: DrivePluginSpec? = null,
         resolveShare: ((pageUrl: String, linkUrl: String) -> SiteShareUrlDecoder.Resolved?)? = null
     ) {
+        val web = drive?.webSession
+        val quarkDesktopOnly = drive != null
+        fun current() = drive == null || (web != null && drive == QuarkDriveBrowser.currentSpec())
+        if (drive != null && (!current() || web?.loginUrl != sourceUrl ||
+                loginUrl != null || onContinue != null || resolveShare != null)) {
+            RexMeeAlertBuilder(activity).setMessage(QuarkDriveBrowser.PLUGIN_REQUIRED).show()
+            return
+        }
         val origin = try { URI(sourceUrl) } catch (_: Exception) { null }
         val host = origin?.host?.lowercase()
         if (origin == null || !origin.scheme.equals("https", true) ||
@@ -58,16 +67,16 @@ internal class SourceAuthDialog(private val activity: Activity) {
         fun permitted(url: String): Boolean = try {
             val uri = URI(url)
             val targetHost = uri.host?.lowercase()
-            (!quarkDesktopOnly || !DriveWebLoginPolicy.isBlockedQuarkMobileUrl(url)) &&
+            current() && (web == null || web.permits(url)) &&
             uri.scheme.equals("https", true) && uri.port == -1 &&
                 uri.userInfo == null && targetHost != null &&
                 (targetHost == canonicalHost || targetHost == "www.$canonicalHost")
         } catch (_: Exception) { false }
 
-        val target = loginUrl?.takeIf(::permitted)
+        val target = if (quarkDesktopOnly) sourceUrl else loginUrl?.takeIf(::permitted)
             ?: sourceUrl.takeIf(::permitted) ?: "https://$host/"
         val desktopUa = if (quarkDesktopOnly)
-            DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+            web?.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))?.takeIf { web.accepts(it) }
         else null
         if (quarkDesktopOnly && desktopUa == null) {
             RexMeeAlertBuilder(activity)
@@ -196,11 +205,11 @@ internal class SourceAuthDialog(private val activity: Activity) {
             address.text = current ?: host
         }
 
-        back.setOnClickListener { if (site.canGoBack()) site.goBack() }
-        forward.setOnClickListener { if (site.canGoForward()) site.goForward() }
-        reload.setOnClickListener { if (!closed) site.reload() }
+        back.setOnClickListener { if (current() && site.canGoBack()) site.goBack() }
+        forward.setOnClickListener { if (current() && site.canGoForward()) site.goForward() }
+        reload.setOnClickListener { if (!closed && current()) site.reload() }
         dialog.setOnKeyListener(DialogInterface.OnKeyListener { _, code, event ->
-            if (code == KeyEvent.KEYCODE_BACK && site.canGoBack()) {
+            if (code == KeyEvent.KEYCODE_BACK && current() && site.canGoBack()) {
                 if (event.action == KeyEvent.ACTION_UP) site.goBack()
                 true
             } else false
@@ -230,13 +239,14 @@ internal class SourceAuthDialog(private val activity: Activity) {
                     }
                 }
                 if (permitted(next)) return false
-                showProblem(if (quarkDesktopOnly && DriveWebLoginPolicy.isBlockedQuarkMobileUrl(next))
+                showProblem(if (web?.isBlockedMobileUrl(next) == true)
                     "已拦截夸克移动版网页或推广跳转。仅允许电脑版。"
                     else "此链接无法在应用内打开。")
                 return true
             }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (quarkDesktopOnly && DriveWebLoginPolicy.isBlockedQuarkMobileUrl(request.url.toString()))
+                if (quarkDesktopOnly && (!current() || web?.isBlockedMobileUrl(request.url.toString()) != false ||
+                        (request.isForMainFrame && !permitted(request.url.toString()))))
                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 return super.shouldInterceptRequest(view, request)
             }
@@ -244,7 +254,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
                 if (closed) return
                 if (!permitted(url)) {
                     view.stopLoading()
-                    showProblem(if (quarkDesktopOnly && DriveWebLoginPolicy.isBlockedQuarkMobileUrl(url))
+                    showProblem(if (web?.isBlockedMobileUrl(url) == true)
                         "已阻止夸克移动版网页。仅允许电脑版。"
                         else "已阻止非本站的网页跳转。")
                     return
@@ -304,6 +314,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         // interfere with DOM hit testing on scrollable mobile pages.
         site.requestFocus()
         updateControls()
-        site.loadUrl(target)
+        if (quarkDesktopOnly && !permitted(target)) showProblem(QuarkDriveBrowser.PLUGIN_REQUIRED)
+        else site.loadUrl(target)
     }
 }

@@ -66,7 +66,7 @@ def build() -> bytes:
                             for item in manifest["capabilities"]]
             declared_permissions = manifest["permissions"]
         elif drive:
-            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
+            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
             drive_capabilities = {
                 "WEB_LOGIN": "drive.website.login", "FOLDER_LIST": "drive.folder.list",
                 "CLOUD_SEARCH": "drive.file.search", "SHARE_TRANSFER": "drive.share.transfer",
@@ -124,6 +124,13 @@ def build() -> bytes:
                         "prepare": "upload/pre", "probe": "update/hash",
                         "sign": "upload/auth", "confirm": "upload/finish"}.items()}
                 assert upload["storage"]["signed"] == ["callback", "date", "agent"]
+            if manifest["schemaVersion"] >= 14:
+                web = manifest["webSession"]
+                assert web["version"] == 1 and web["loginUrl"] == manifest["baseUrl"] == "https://pan.quark.cn/"
+                assert web["cookieOrigin"] == "https://drive-pc.quark.cn/"
+                assert web["loginHttp"] == [401,403] and web["probeFolder"] == "0" and web["probePage"] == 1
+                assert web["shareLink"] == dict(prefix="/s/",passcodeKey="pwd",minLength=4,maxLength=8)
+                assert set(web["polling"]) == {"transfer","move","moveProbe","cleanup","replacement"}
             fingerprint = None
             host_api = {"min": 1, "max": 1}
             capabilities = [{"id": capability, "apiVersion": 1} for capability in

@@ -91,3 +91,11 @@ Quark 1.13.0 (schema 13) adds the upload v1 recipe for new artwork and NFO
 bytes. Update RexMee to 0.7.164 before installing it. The unchanged sidecar
 capability alone cannot authorize an upload. Version 1.12.0 retains its other
 protocols and identity. Only the Quark archive changes in feed sequence 33.
+
+Quark 1.14.0 (schema 14, feed sequence 34) adds webSession v1 under
+the existing capabilities. Install RexMee 0.7.166 first. Prior archives
+remain identifiable for management and upgrade. All requests that need
+the desktop session require the new descriptor, including previously
+installed upload and metadata protocols. The official signed catalog
+authenticates the Quark archive hash. Its publisherFingerprint remains
+null. No permissions, account data or site cookies are migrated.

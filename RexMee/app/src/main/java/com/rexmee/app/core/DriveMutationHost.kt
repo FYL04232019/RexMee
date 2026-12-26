@@ -10,7 +10,7 @@ import javax.net.ssl.HttpsURLConnection
  * retain their already-approved business plans, consent, conflict checks, gate
  * and FID readback. No public arbitrary operation/payload surface. */
 internal object DriveMutationHost {
-    const val PLUGIN_REQUIRED = "请从官方目录安装、更新并启用夸克网盘 1.12.0 或更新版本"
+    const val PLUGIN_REQUIRED = "请从官方目录安装、更新并启用夸克网盘 1.14.0 或更新版本"
     internal fun currentSpec(): DrivePluginSpec? = QuarkShareTransfer.currentSpec()?.takeIf { it.mutations != null }
     internal fun session(guard: () -> Boolean = { true }): DriveMutationSession =
         DriveMutationSession(currentSpec() ?: throw IllegalStateException(PLUGIN_REQUIRED),guard=guard)
@@ -27,10 +27,23 @@ internal class DriveMutationSession(
     private fun checkCurrent() {
         check(current()==spec && guard()) { "网盘插件已变化或授权已失效，停止写入" }
     }
+    /** Observe using the exact descriptor and authorization that submitted the write.
+     * Uncertain replies still require the caller's independent directory evidence. */
+    fun observe(purpose: DrivePollPurpose, taskId: String?, cookie: String?, ua: String?) {
+        if (taskId == null) return
+        checkCurrent()
+        try {
+            DriveTransferSession(spec, current = { current()?.takeIf { guard() } }, open = open)
+                .awaitTask(purpose, taskId, cookie, ua, cancelled = { !guard() })
+        } catch (e: QuarkTransferError) {
+            if (e.reason == QuarkTransferError.Reason.PLUGIN_UNAVAILABLE) throw e
+        }
+    }
+
     private fun post(operation:String, payload:JSONObject, cookie:String?, ua:String?):String? {
         checkCurrent()
         check(!cookie.isNullOrBlank() && cookie.length<=16_384 &&
-            cookie.none { it=='\r' || it=='\n' } && !ua.isNullOrBlank() && ua.contains("X11; Linux x86_64")) {
+            cookie.none { it=='\r' || it=='\n' } && !ua.isNullOrBlank() && spec.webSession?.accepts(ua) == true) {
             "夸克电脑版登录会话无效"
         }
         val url=protocol.url(operation)
@@ -59,7 +72,9 @@ internal class DriveMutationSession(
             }
             checkCurrent()
             conn.outputStream.use { it.write(bytes) }
-            check(conn.responseCode==200) { "网盘写入 HTTP 响应不明确，请核实现状，不重复提交" }
+            val status = conn.responseCode
+            check(spec.webSession?.requiresLogin(status) == false) { "登录会话已失效，请核实现状，不重复提交" }
+            check(status==200) { "网盘写入 HTTP 响应不明确，请核实现状，不重复提交" }
             val raw=conn.inputStream.use { input ->
                 val result=ByteArrayOutputStream()
                 val buffer=ByteArray(4096)

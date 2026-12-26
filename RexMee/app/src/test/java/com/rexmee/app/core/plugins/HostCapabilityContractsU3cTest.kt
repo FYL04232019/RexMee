@@ -3,6 +3,7 @@ package com.rexmee.app.core.plugins
 import org.junit.Assert.*
 import org.junit.Test
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
 class HostCapabilityContractsU3cTest {
     private val sha = "f".repeat(64)
     private val extension = UnifiedPluginEntry(
@@ -198,6 +199,15 @@ class HostCapabilityContractsU3cTest {
         rejects(HostDispatchError.PERMISSION_DENIED) {
             dispatcher.begin(request(capability.id, drive.registryKey, permission))
         }
+        rejects(HostDispatchError.UNSUPPORTED) { com.rexmee.app.core.QuarkTransferProvider.begin(dispatcher) }
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        com.rexmee.app.core.QuarkDriveBrowser.initialize(context)
+        val store = com.rexmee.app.storage.DrivePluginStore(context)
+        val bytes = java.io.File("../../plugins/drives/Quark.rxp").readBytes()
+        val hash = com.rexmee.app.core.extensions.ExtensionPackageInspector.sha256(bytes)
+        val spec = store.preview(bytes.inputStream(),hash).first
+        store.install(spec,bytes,hash)
+        active = active.copy(version = spec.version)
         val open = com.rexmee.app.core.QuarkTransferProvider.begin(dispatcher)
         open.checkCurrent()
         active = active.copy(enabled = false)
@@ -219,6 +229,7 @@ class HostCapabilityContractsU3cTest {
             }
         }
         open.close()
+        store.uninstall("quark")
         active = active.copy(legacyId = "other-drive")
         rejects(HostDispatchError.UNVERIFIED) {
             dispatcher.begin(request(capability.id, active.registryKey, permission, gesture = true))

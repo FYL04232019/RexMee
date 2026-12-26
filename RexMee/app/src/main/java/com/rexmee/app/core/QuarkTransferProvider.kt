@@ -11,34 +11,42 @@ import com.rexmee.app.core.plugins.UnifiedPluginCapability
 /** A preview is tied to the enabled official provider that opened it. */
 internal class QuarkTransferProvider private constructor(
     private val dispatcher: HostCapabilityDispatcher,
-    private val ticket: HostInvocationTicket
+    private val ticket: HostInvocationTicket,
+    private val pinned: DrivePluginSpec
 ) : AutoCloseable {
     fun checkCurrent() {
-        if (!dispatcher.isCurrent(ticket)) {
+        if (!dispatcher.isCurrent(ticket) || QuarkShareTransfer.currentSpec() != pinned) {
             throw HostDispatchException(HostDispatchError.STALE,
                 "夸克插件已停用、变更或预览已过期，请重新打开转存")
         }
     }
 
-    private fun session(): DriveTransferSession {
+    private fun current(): DrivePluginSpec {
         checkCurrent()
-        val spec = QuarkShareTransfer.currentSpec()?.takeIf { it.version == ticket.version }
-            ?: throw HostDispatchException(HostDispatchError.UNSUPPORTED, QuarkShareTransfer.PLUGIN_REQUIRED)
-        return DriveTransferSession(spec, current = {
-            checkCurrent()
-            QuarkShareTransfer.currentSpec()
-        })
+        return pinned
     }
 
-    fun task(taskId: String, cookie: String?, ua: String?): QuarkTransferTask = session().task(taskId, cookie, ua)
+    private fun session() = DriveTransferSession(current(), current = ::current)
+
+    val web = requireNotNull(pinned.webSession)
+    val transfer = requireNotNull(pinned.shareTransfer)
+    fun parseLink(raw: String): QuarkShareRef {
+        checkCurrent()
+        return web.parseLink(raw)
+    }
+
+    fun awaitTask(taskId: String, cookie: String?, ua: String?, cancelled: () -> Boolean) =
+        session().awaitTask(DrivePollPurpose.TRANSFER, taskId, cookie, ua, cancelled)
 
     fun verify(target: String, name: String, ids: List<String>, cookie: String?, ua: String?): Boolean {
-        session()
-        return QuarkShareTransfer.verify(target, name, ids, cookie, ua, ::checkCurrent)
+        checkCurrent()
+        return QuarkShareTransfer.verify(target, name, ids) { page -> folder(target, page, cookie, ua) }
     }
     fun verifyBatch(target: String, count: Int, ids: List<String>, cookie: String?, ua: String?): Boolean {
-        session()
-        return QuarkShareTransfer.verifyBatch(target, count, ids, cookie, ua, ::checkCurrent)
+        checkCurrent()
+        return QuarkShareTransfer.verifyBatch(target, count, ids, transfer.maxBatch) { page ->
+            folder(target, page, cookie, ua)
+        }
     }
 
     fun token(ref: QuarkShareRef, cookie: String?, ua: String?): String {
@@ -54,7 +62,7 @@ internal class QuarkTransferProvider private constructor(
 
     fun folder(parent: String, page: Int, cookie: String?, ua: String?): QuarkDrivePage {
         checkCurrent()
-        return QuarkDriveBrowser.listFolder(parent, page, cookie, ua)
+        return QuarkDriveBrowser.executePage(pinned, parent, page, cookie, ua, current = ::current)
     }
 
     fun save(ref: QuarkShareRef, token: String, parent: String, entry: QuarkShareEntry,
@@ -83,7 +91,13 @@ internal class QuarkTransferProvider private constructor(
         fun begin(dispatcher: HostCapabilityDispatcher): QuarkTransferProvider {
             val request = HostCapabilityRequest(capability, "drives:quark",
                 setOf(HostPermission.DRIVE_SHARE_TRANSFER), userInitiated = true, timeoutMillis = 600_000L)
-            return QuarkTransferProvider(dispatcher, dispatcher.begin(request))
+            val ticket = dispatcher.begin(request)
+            val spec = QuarkShareTransfer.currentSpec()
+            if (spec == null || spec.version != ticket.version || !dispatcher.isCurrent(ticket)) {
+                dispatcher.cancel(ticket)
+                throw HostDispatchException(HostDispatchError.UNSUPPORTED, QuarkShareTransfer.PLUGIN_REQUIRED)
+            }
+            return QuarkTransferProvider(dispatcher, ticket, spec)
         }
     }
 }

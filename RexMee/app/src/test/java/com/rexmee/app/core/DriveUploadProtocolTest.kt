@@ -31,7 +31,7 @@ import javax.net.ssl.HttpsURLConnection
 @RunWith(RobolectricTestRunner::class)
 class DriveUploadProtocolTest {
     private val archive = File("../../plugins/drives/Quark.rxp")
-    private val agent = "X11; Linux x86_64"
+    private val agent = DESKTOP_AGENT
     private val cookie = "session=private"
     private fun descriptor() = ZipFile(archive).use {
         JSONObject(it.getInputStream(it.getEntry("manifest.json")).bufferedReader().readText()).getJSONObject("upload")
@@ -231,8 +231,8 @@ class DriveUploadProtocolTest {
         val catalog = TrustedPluginCatalog.parse(ctx.assets.open(TrustedPluginCatalog.ASSET_PATH).use { it.readBytes() })
         val item = requireNotNull(catalog.find(PluginFamily.DRIVE, "quark"))
         val bytes = archive.readBytes()
-        assertEquals("1.13.0", item.version)
-        assertEquals("f1e6209e8e42ad90499a299e3808aaf0ba2a98fb3ffc73ead9af12ae4755cc20", item.sha256)
+        assertEquals("1.14.0", item.version)
+        assertEquals("7c2e82be4af10e2039647cd2546c93dacd9b1ff2f8117e6fccd3bf351ac44a73", item.sha256)
         assertEquals(PluginPackageFamily.LEGACY_DRIVE, PluginPackageFormat.detect(bytes.inputStream()))
         val installer = TrustedCatalogInstaller(catalog)
         fun preview(data: ByteArray) = installer.verifyAndPreview(item, data) {
@@ -264,8 +264,28 @@ class DriveUploadProtocolTest {
             assertTrue(update.addedCapabilities.isEmpty())
             assertThrows(IllegalArgumentException::class.java) { manager.install(update, approved = false) }
             assertEquals("1.12.0", store.find(item.id)?.version)
-            assertEquals(item.version, manager.install(update, approved = true).version)
+            val prior = File("../tests/fixtures/plugins/Quark/1.13.0/Quark.rxp").readBytes()
+            val priorPreview = manager.previewOfficialDrive(prior.inputStream(),
+                "f1e6209e8e42ad90499a299e3808aaf0ba2a98fb3ffc73ead9af12ae4755cc20")
+            assertEquals("1.13.0", manager.install(priorPreview, approved = true).version)
+            assertNotNull(store.find(item.id)?.upload)
+            assertNull(store.find(item.id)?.webSession)
+            QuarkDriveBrowser.initialize(ctx)
+            assertNull(DriveUploadHost.currentSpec())
+            assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkWebSessionReader.probe(cookie,agent).status)
+            assertThrows(IllegalStateException::class.java) { DriveMutationHost.session() }
+            val next = preview(bytes)
+            assertEquals("1.13.0", next.previousVersion)
+            assertTrue(next.addedCapabilities.isEmpty())
+            assertThrows(IllegalArgumentException::class.java) { manager.install(next, approved = false) }
+            assertEquals("1.13.0", store.find(item.id)?.version)
+            assertEquals(item.version, manager.install(next, approved = true).version)
             assertEquals(first.spec, DrivePluginStore(ctx).find(item.id))
+            assertEquals(first.spec, QuarkDriveBrowser.currentSpec())
+            store.setEnabled(item.id,false)
+            assertNull(QuarkDriveBrowser.currentSpec())
+            assertEquals(QuarkWebReadStatus.PLUGIN_UNAVAILABLE, QuarkWebSessionReader.probe(cookie,agent).status)
+            store.setEnabled(item.id,true)
             assertEquals(DriveSessionStage.WEB_REPORTED, store.stage(item.id))
             assertFalse(item.id in store.addedIds())
         } finally {
@@ -287,7 +307,7 @@ class DriveUploadProtocolTest {
         }
         val old = install(File("../tests/fixtures/plugins/Quark/1.12.0/Quark.rxp"))
         assertTrue(DrivePluginCapability.SIDECAR_WRITE in old.capabilities)
-        assertEquals(old,DriveMutationHost.currentSpec())
+        assertNotNull(old.mutations);assertNull(DriveMutationHost.currentSpec())
         assertNotNull(old.cloudSearch)
         assertNotNull(old.shareTransfer)
         assertNull(DriveUploadHost.currentSpec())
