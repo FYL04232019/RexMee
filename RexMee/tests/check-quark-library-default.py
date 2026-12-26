@@ -19,7 +19,7 @@ assert '根目录未找到 Library' in dialog
 assert '保存到根目录' not in dialog
 assert 'save.isEnabled = selected != null && destination != null' in dialog
 assert 'provider.save(ref, t, parent, entry, target.id, c, agent)' in dialog
-assert 'QuarkShareTransfer.verify(target.id, entry.name, saved, c, agent)' in dialog
+assert 'provider.verify(target.id, entry.name, saved, c, agent)' in dialog
 assert 'fun validFolderId(fid: String)' in browser
 # Preserve the original transfer guard across newer compatible versions.
 import re

@@ -20,6 +20,7 @@ internal object QuarkFileMove {
 
     fun moveAndWait(fid: String, destination: String, cookie: String?, ua: String?): String {
         return try {
+            QuarkShareTransfer.requireTaskProtocol()
             val task = submit(fid, destination, cookie, ua)
             if (task != null) {
                 repeat(10) {
@@ -36,7 +37,7 @@ internal object QuarkFileMove {
             }
             ""
         } catch (error: Exception) {
-            (error as? QuarkFileMoveRejected)?.message ?: "请求状态未知"
+            (error as? QuarkFileMoveRejected)?.message ?: (error as? IllegalStateException)?.message ?: "请求状态未知"
         }
     }
 

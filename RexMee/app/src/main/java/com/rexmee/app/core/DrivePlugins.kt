@@ -14,7 +14,8 @@ data class DrivePluginSpec(
     val folderPageSize: Int? = null,
     val searchPageSize: Int? = null,
     val folderListing: DriveFolderProtocol? = null,
-    val cloudSearch: DriveSearchProtocol? = null
+    val cloudSearch: DriveSearchProtocol? = null,
+    val shareTransfer: DriveTransferProtocol? = null
 ) {
     init {
         require(id.matches(Regex("[a-z][a-z0-9-]{2,47}"))) { "网盘插件 ID 无效" }
@@ -49,6 +50,12 @@ data class DrivePluginSpec(
         require(cloudSearch == null || (folderListing != null && searchPageSize != null &&
             cloudSearch.maxPage <= folderListing.maxPage && DrivePluginCapability.CLOUD_SEARCH in capabilities)) {
             "网盘搜索协议无效"
+        }
+        require(shareTransfer == null || (cloudSearch != null && folderListing != null &&
+            DrivePluginCapability.SHARE_TRANSFER in capabilities &&
+            shareTransfer.passwordCodes.intersect(folderListing.loginCodes + folderListing.successCode).isEmpty() &&
+            shareTransfer.expiredCodes.intersect(folderListing.loginCodes + folderListing.successCode).isEmpty())) {
+            "网盘转存协议无效"
         }
     }
     fun versionNumbers() = version.split('.').map { it.toInt() }

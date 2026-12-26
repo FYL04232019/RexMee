@@ -86,6 +86,7 @@ internal object QuarkSidecarReplacement {
 
     private fun postOnce(endpoint: String, payload: JSONObject,
                          cookie: String?, agent: String?): String? {
+        QuarkShareTransfer.requireTaskProtocol()
         check(!cookie.isNullOrBlank() && cookie.length <= 16_384 &&
             cookie.none { it == '\r' || it == '\n' } &&
             !agent.isNullOrBlank() && agent.contains("X11; Linux x86_64")) {
@@ -190,6 +191,7 @@ internal object QuarkSidecarReplacement {
     fun replaceApproved(ctx: Context, area: ScannedArea, owner: ScannedCloudItem,
         original: ScannedCloudItem, chosenUrl: String, cookie: String?, agent: String?,
         cancelled: () -> Boolean): ScrapeUploadResult {
+        if (QuarkShareTransfer.currentSpec() == null) return ScrapeUploadResult(false, QuarkShareTransfer.PLUGIN_REQUIRED)
         try { LibraryResourcePolicy.guard(ctx, owner.path, original.path) }
         catch (e: LibraryCareBlocked) { return ScrapeUploadResult(false, e.detail) }
         if (area.entries.any { it.parentFid == owner.parentFid && it.name.startsWith("__rexmee_swap_") })

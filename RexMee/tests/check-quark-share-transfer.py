@@ -7,18 +7,29 @@ dialog=(r/'app/src/main/java/com/rexmee/app/ui/QuarkTransferDialog.kt').read_tex
 main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 workflow=(r.parent/'.github/workflows/build.yml').read_text()
 assert 'SharePayloadValidator.quarkShareUrl(raw.trim())' in core
-assert 'https://drive-pc.quark.cn/1/clouddrive/' in core
-assert 'url.protocol != "https" || url.host != HOST || url.port != -1' in core
+from zipfile import ZipFile
+import json
+protocol=(r/'app/src/main/java/com/rexmee/app/core/DriveTransferProtocol.kt').read_text()
+with ZipFile(r.parent/'plugins/drives/Quark.rxp') as archive:
+    transfer=json.loads(archive.read("manifest.json"))["shareTransfer"]
+assert transfer["endpoints"] == {k:"https://drive-pc.quark.cn/1/clouddrive/"+v for k,v in {
+    "token":"share/sharepage/token","detail":"share/sharepage/detail","save":"share/sharepage/save","task":"task"}.items()}
+assert transfer["queries"]["detail"] == {"pr":"ucpro","fr":"pc","pwd_id":"{share}","stoken":"{token}",
+    "pdir_fid":"{parent}","_page":"{page}","_size":"{size}","_fetch_total":"1","force":"0","ver":"2"}
+assert transfer["saveFields"]["ids"]=="fid_list" and transfer["saveFields"]["tokens"]=="fid_token_list"
+assert transfer["saveFields"]["parent"]=="pdir_fid" and transfer["saveFields"]["target"]=="to_pdir_fid"
+assert transfer["saveAll"] is False and transfer["scene"]=="link"
+assert 'url.protocol != "https" || url.host != "drive-pc.quark.cn" || url.port != -1' in core
 assert 'instanceFollowRedirects = false' in core
 assert 'requestMethod = if (payload == null) "GET" else "POST"' in core
 assert 'setRequestProperty("Cookie", cookie)' in core
-assert 'share/sharepage/token' in core and 'share/sharepage/detail' in core
-assert 'share/sharepage/save' in core and 'fun task(' in core
-assert '"fid_list", JSONArray().put(item.fid)' in core
-assert '"fid_token_list", JSONArray().put(item.token)' in core
-assert '"to_pdir_fid", target' in core and '"pdir_fid", sourceParent' in core
+assert 'protocol.tokenBody(ref)' in core and 'protocol.saveBody(ref,stoken,sourceParent,items,target)' in core
+assert 'JSONArray(items.map { it.fid })' in protocol and 'JSONArray(items.map { it.token })' in protocol
+assert 'fun task(' in core and 'protocol.taskStates' in core
+assert 'share/sharepage/' not in core
+assert 'checkCurrent()' in core and 'beforeSubmit?.invoke()' in core
 assert 'QuarkTransferState.DONE' in dialog
-assert 'QuarkShareTransfer.verify(target.id, entry.name, saved, c, agent)' in dialog
+assert 'provider.verify(target.id, entry.name, saved, c, agent)' in dialog
 assert 'val verified = current == QuarkTransferState.DONE &&' in dialog
 assert 'save = ui.action("转存", true) { confirmSave(dialog) }' in dialog
 verified_result = dialog.split('if (verified) {', 1)[1].split('saving = false', 1)[0]

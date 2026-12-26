@@ -75,3 +75,8 @@ Quark 1.10.0 (schema 10) additionally includes the versioned cloud-search and
 metadata ancestor-lookup protocol. RexMee 0.7.161 or later is required for that
 plugin. Version 1.9.0 can still list folders but cannot perform whole-drive
 search in 0.7.161; the host must not fall back to its former search request.
+
+Quark 1.11.0 (schema 11) adds the share-transfer and shared asynchronous task
+protocol; required by RexMee 0.7.162 and later for those operations. Prior
+folder/search descriptors remain compatible, but no former transfer or task
+request is used. Update the App first, then the official drive plugin.

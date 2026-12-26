@@ -66,7 +66,7 @@ def build() -> bytes:
                             for item in manifest["capabilities"]]
             declared_permissions = manifest["permissions"]
         elif drive:
-            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7, 8, 9, 10)
+            assert plugin_id == "quark" and manifest["schemaVersion"] in (4, 5, 6, 7, 8, 9, 10, 11)
             drive_capabilities = {
                 "WEB_LOGIN": "drive.website.login", "FOLDER_LIST": "drive.folder.list",
                 "CLOUD_SEARCH": "drive.file.search", "SHARE_TRANSFER": "drive.share.transfer",
@@ -100,6 +100,13 @@ def build() -> bytes:
                 assert set(search["infoQuery"].values()) >= {"{folder}"}
                 assert 1 <= search["maxPage"] <= listing["maxPage"]
                 assert 1 <= search["maxQuery"] <= 120 and 1 <= search["maxPathDepth"] <= 32
+            if manifest["schemaVersion"] >= 11:
+                transfer = manifest["shareTransfer"]
+                assert transfer["version"] == 1
+                assert transfer["endpoints"] == {k:"https://drive-pc.quark.cn/1/clouddrive/"+v for k,v in {
+                    "token":"share/sharepage/token","detail":"share/sharepage/detail","save":"share/sharepage/save","task":"task"}.items()}
+                assert 1 <= transfer["pageSize"] <= 50 and 1 <= transfer["maxPage"] <= 1000 and 1 <= transfer["maxBatch"] <= 200
+                assert transfer["saveAll"] is False and transfer["scene"] == "link"
             fingerprint = None
             host_api = {"min": 1, "max": 1}
             capabilities = [{"id": capability, "apiVersion": 1} for capability in

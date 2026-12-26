@@ -21,7 +21,12 @@ assert 'for (attempt in 0..5)' in src
 assert 'list(parent).none { it.fid == folder.fid' in src
 assert src.count('sendOnce(folder.fid, cookie, agent)') == 1
 assert src.count('requestMethod = "POST"') == 1
-assert '2 -> QuarkTransferState.DONE' in tasks and '3 -> QuarkTransferState.FAILED' in tasks
+from zipfile import ZipFile
+import json
+with ZipFile(r.parent/'plugins/drives/Quark.rxp') as z:
+    states=json.loads(z.read("manifest.json"))["shareTransfer"]["taskStates"]
+assert states["2"]=="DONE" and states["3"]=="FAILED" and "protocol.taskStates" in tasks
+assert "QuarkShareTransfer.requireTaskProtocol()" in src
 proc=ui.split('private fun cleanArea(',1)[1].split('private fun previewAutoMovies(',1)[0]
 assert proc.count('invalidateAfterCloudAction()') == 1
 assert proc.index('val outcome = provider.clean(') < proc.index('invalidateAfterCloudAction()') < proc.index('scanner.scanActiveArea()')

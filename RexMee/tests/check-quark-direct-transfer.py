@@ -38,11 +38,11 @@ assert 'if (!finishedRoot)' in direct
 assert 'val target = libraryId ?: throw IllegalStateException' in direct
 assert 'provider.saveBatch(ref, stoken, entries, target, cookie, ua)' in direct
 assert direct.count('provider.saveBatch(') == 1
-assert 'QuarkShareTransfer.verifyBatch(' in direct and 'target, entries.size, savedIds, cookie, ua)' in direct
-assert 'items.isEmpty() || items.size > 200' in core
-assert 'items.map { it.fid }.distinct().size != items.size' in core
-assert '.put("fid_list", ids)' in core and '.put("fid_token_list", tokens)' in core
-assert 'target == "0"' in core
+assert 'provider.verifyBatch(' in direct and 'target, entries.size, savedIds, cookie, ua)' in direct
+assert 'items.isNotEmpty() && items.size<=protocol.maxBatch' in core
+assert 'items.map { it.fid }.distinct().size==items.size' in core
+assert 'protocol.saveBody(ref,stoken,sourceParent,items,target)' in core
+assert '(!batch || target != "0")' in core
 assert 'fids.distinct().size != expectedCount' in core
 assert 'QuarkTransferState.DONE' in direct and 'QuarkTransferState.FAILED' in direct
 assert 'Thread.sleep(800L)' in direct

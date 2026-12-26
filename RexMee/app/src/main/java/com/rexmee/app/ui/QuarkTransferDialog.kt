@@ -85,6 +85,7 @@ internal class QuarkTransferDialog(
             QuarkTransferError.Reason.PASSWORD -> "提取码缺失或不正确，请填写后重试"
             QuarkTransferError.Reason.EXPIRED -> "分享已失效或受限制"
             QuarkTransferError.Reason.REJECTED -> "夸克拒绝了这次请求，接口可能已变更"
+            QuarkTransferError.Reason.PLUGIN_UNAVAILABLE -> QuarkShareTransfer.PLUGIN_REQUIRED
             QuarkTransferError.Reason.FORMAT -> "夸克返回的数据格式不受支持"
             else -> "网络或接口异常，没有确认成功"
         }
@@ -584,13 +585,13 @@ internal class QuarkTransferDialog(
                         var current = QuarkTransferState.UNKNOWN
                         var saved = emptyList<String>()
                         for (i in 0 until 18) {
-                            val check = QuarkShareTransfer.task(taskId, c, agent)
+                            val check = provider.task(taskId, c, agent)
                             current = check.state; saved = check.savedIds
                             if (current !in setOf(QuarkTransferState.PENDING, QuarkTransferState.RUNNING)) break
                             Thread.sleep(800)
                         }
                         val verified = current == QuarkTransferState.DONE &&
-                            QuarkShareTransfer.verify(target.id, entry.name, saved, c, agent)
+                            provider.verify(target.id, entry.name, saved, c, agent)
                         activity.runOnUiThread {
                             if (!active(run)) return@runOnUiThread
                             if (verified) {
