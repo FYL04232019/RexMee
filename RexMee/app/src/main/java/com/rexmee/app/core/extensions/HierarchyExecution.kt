@@ -42,11 +42,32 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 add(HierarchyStep(owner,Kind.CREATE,path))
                 dirs.add(path)
             }
+            // Whole-work transfer is allowed only for an exact, fully enumerated
+            // hierarchy. A loose file, unknown child, unlisted season, unselected
+            // episode or second source for this work precludes moving the ancestor.
+            val transfers = if (!plan.reviewedFolder) emptyMap() else items.groupBy { it.workPath }
+                .mapNotNull { (work,group) ->
+                    val dir = group.map { it.source.container }.distinct().singleOrNull() ?: return@mapNotNull null
+                    if (work in dirs || dir.name != work.substringAfterLast('/') || group.any { !it.source.nested })
+                        return@mapNotNull null
+                    val children = entries.filter { it.path.startsWith(dir.path + "/") }
+                    val seasons = group.associate { it.source.file.parentFid to it.directory }
+                    val owned = group.flatMap { it.members + it.sharedMembers }.distinct()
+                    if (children.filter { it.folder }.map { it.fid }.toSet() != seasons.keys ||
+                        children.filterNot { it.folder }.toSet() != owned.map { it.file }.toSet() ||
+                        children.filter { it.folder }.any { it.parentFid != dir.fid ||
+                            seasons[it.fid] != work + "/" + it.name } ||
+                        owned.any { it.target.substringBeforeLast('/') !=
+                            work + it.file.path.removePrefix(dir.path).substringBeforeLast('/') })
+                        return@mapNotNull null
+                    work to dir
+                }.toMap()
             val renamedBranches = mutableMapOf<String,String>()
             fun schedule(row: HierarchyItem, member: HierarchyMember) {
                 val file = member.file
                 val target = member.target
                 var path = file.path
+                transfers[row.workPath]?.let { path = row.workPath + file.path.removePrefix(it.path) }
                 if (row.rename != null) path = row.workPath + file.path.removePrefix(row.rename.path)
                 renamedBranches[file.parentFid]?.let { path = it + "/" + file.name }
                 val destination = target.substringBeforeLast('/')
@@ -62,6 +83,15 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
             val scheduled = mutableSetOf<String>()
             for (phase in plan.phases) for (row in items) when (phase) {
                 "directories" -> {
+                    transfers[row.workPath]?.takeIf { renamed.add(it.fid) }?.let { original ->
+                        add(HierarchyStep(row.key,Kind.TRANSFER,row.workPath,original.fid))
+                        dirs.add(row.workPath)
+                        for (child in entries.filter { it.path.startsWith(original.path + "/") }) {
+                            val path = row.workPath + child.path.removePrefix(original.path)
+                            if (child.folder) dirs.add(path)
+                            require(occupied.add(path.lowercase())) { "整夹流转路径冲突" }
+                        }
+                    }
                     row.rename?.takeIf { renamed.add(it.fid) }?.let { original ->
                         val work = row.workPath
                         val group = items.filter { it.rename == original }
@@ -162,6 +192,7 @@ internal object HierarchyExecution {
                 ObjectPosition(it.index + 1, approval.items.size) }
             for ((i,step) in approval.steps.withIndex()) {
                 val stage = when (step.kind) {
+                    Kind.TRANSFER -> "整夹移动中…"
                     Kind.MOVE -> "文件移动中…"
                     Kind.CREATE -> "创建对象目录中…"
                     Kind.RENAME -> "对象重命名中…"
@@ -192,6 +223,8 @@ internal object HierarchyExecution {
                 require(state.entries.filter { it.path.equals(step.target,true) } == listOfNotNull(replace))
                 when (step.kind) {
                     Kind.RENAME -> require(old != null && old.parentFid == parent)
+                    Kind.TRANSFER -> require(old != null && old.folder && old.name == step.name &&
+                        plan.reviewedFolder && old.area != folder.area)
                     Kind.MOVE -> require(old != null && !old.folder && old.name == step.name)
                     Kind.CREATE -> require(old == null)
                     Kind.SUPPLY -> require(folder != null && bytes != null && asset != null && step.target in asset.paths)
@@ -212,7 +245,7 @@ internal object HierarchyExecution {
                     expected.remove(old)
                     if (old.folder) for (child in state.entries.filter { it.path.startsWith(old.path + "/") }) {
                         expected.remove(child)
-                        expected.add(child.copy(path=actual.path + child.path.removePrefix(old.path)))
+                        expected.add(child.copy(area=actual.area,path=actual.path + child.path.removePrefix(old.path)))
                     }
                 } else if (replace != null) {
                     require(returned == actual.fid && actual.size != null && actual.size > 0 &&

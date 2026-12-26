@@ -122,7 +122,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                         WorkTransfer.Kind.RENAME -> "改名"
                         WorkTransfer.Kind.MOVE -> "移入"
                         WorkTransfer.Kind.SUPPLY -> if (it.asset?.replace != null) "同名替换" else "补齐"
-                        WorkTransfer.Kind.TRANSFER -> "流转"
+                        WorkTransfer.Kind.TRANSFER -> "整夹移动"
                     }
                     "$label · ${it.name}"
                 }

@@ -407,13 +407,19 @@ internal class MediaOrganizerProvider(
                 hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
             try {
                 val stopped = { cancelled() || !dispatcher.isCurrent(ticket) }
-                val area = QuarkDualLibraryScanner.scanPaths(source,
+                fun scan(descend: Set<String>) = QuarkDualLibraryScanner.scanPaths(source,
                     selected.map { if (it.folder) it.path else MediaDirectoryRules.parentPath(it.path) }.toSet(),
-                    emptySet(),cookie,agent,stopped,readFolder,descend=folders.keys,
-                    expectedDirectories=folders,strictParents=true)
-                require(area.complete && !stopped()) { area.message }
-                HierarchySession(store,dispatcher,ctx,stopped,token,readFolder).use {
-                    it.discover(area,selected,business,action)
+                    emptySet(),cookie,agent,stopped,readFolder,descend=descend,
+                    expectedDirectories=folders,strictParents=true).also {
+                        require(it.complete && !stopped()) { it.message }
+                    }
+                HierarchySession(store,dispatcher,ctx,stopped,token,readFolder).use { session ->
+                    val folder = selected.singleOrNull()?.takeIf { it.folder && action == WorkTransfer.Action.PUBLISH }
+                    val direct = folder?.let { scan(emptySet()) }
+                    if (direct != null && session.directMovie(direct,folder,business)) return@use null
+                    val area = if (direct != null && direct.entries.none { it.parentFid == folder.fid && it.folder })
+                        direct else scan(folders.keys)
+                    session.discover(area,selected,business,action)
                 }.also { check(!stopped()) }
             } finally { dispatcher.cancel(ticket) }
         }

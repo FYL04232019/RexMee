@@ -25,7 +25,7 @@ internal data class HierarchyItem(val source: IndexedSource, val name: IndexedNa
 }
 internal data class HierarchyPlan(val review: HierarchyReview, val snapshot: ScannedArea,
     val scope: Set<String>, val items: List<HierarchyItem>, val skipped: List<String>,
-    val phases: List<String>, val stopOnDownloadFailure: Boolean) {
+    val phases: List<String>, val stopOnDownloadFailure: Boolean, val reviewedFolder: Boolean) {
     fun restrictTo(selected: Set<String>): HierarchyReview {
         val keep = items.filter { it.key in selected && it.reason == null }
         require(keep.isNotEmpty() && keep.size == selected.size && keep.size < items.size)
@@ -426,6 +426,8 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             })
         }
         return HierarchyPlan(resolved,fresh,scope,safeItems,skipped,phases,
-            policy.assetRules.mode(review.action).downloadFailure == "stop")
+            policy.assetRules.mode(review.action).downloadFailure == "stop",
+            review.destination != null && policy.work.route(review.action).folder == "reviewed" &&
+                mode(review.action).getBoolean("carry"))
     }
 }

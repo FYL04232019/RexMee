@@ -54,6 +54,8 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         conflicts
         drive("drive.folder.list",HostPermission.DRIVE_FOLDER_READ)
         if (business.work.route(action).members) {
+            if (business.work.route(action).folder == "reviewed")
+                drive("drive.folder.move",HostPermission.DRIVE_FOLDER_MOVE)
             drive("drive.folder.create",HostPermission.DRIVE_FOLDER_CREATE)
             drive("drive.folder.rename",HostPermission.DRIVE_FOLDER_RENAME)
             drive("drive.file.move",HostPermission.DRIVE_FILE_MOVE)
@@ -62,14 +64,29 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         drive("drive.sidecar.write",HostPermission.DRIVE_SIDECAR_WRITE)
         HierarchyRecipe(body,business,names,service,work::guardPath)
     }
+    private fun claims(item: ScannedCloudItem, existing: WorkBusinessPolicy): Boolean {
+        if (item.path.startsWith(existing.directory.seriesRoot + "/")) return true
+        val classifier = runCatching { index }.getOrNull()
+        return classifier?.claims(item) ?: (existing.directory.filenameEpisode(item.name) ||
+            existing.directory.episode(item.name) != null ||
+            existing.directory.season(if (item.folder) item.path else item.path.substringBeforeLast('/')) != null)
+    }
+
+    // A movie directly owned by this publication folder retains its original
+    // non-recursive scope. Do not inspect unrelated subfolders to plan that film.
+    fun directMovie(area: ScannedArea, folder: ScannedCloudItem, policy: WorkBusinessPolicy): Boolean {
+        require(area.complete && area.readable(folder) && folder.path in area.listedPaths)
+        val children = area.entries.filter { it.parentFid == folder.fid }
+        val videos = children.filter { !it.folder && policy.ownership.video(it.name) }
+        return videos.isNotEmpty() && videos.none { claims(it,policy) } &&
+            children.none { it.folder && claims(it,policy) }
+    }
+
     fun discover(area: ScannedArea, selected: List<ScannedCloudItem>?, existing: WorkBusinessPolicy,
                  requested: WorkTransfer.Action = WorkTransfer.Action.ORGANIZE): HierarchyReview? {
         action = requested
         val files = MediaAutoOrganize.selectedVideoFiles(area,selected,existing.ownership::video)
-        val classifier = runCatching { index }.getOrNull()
-        val candidates = files.filter { it.path.startsWith(existing.directory.seriesRoot + "/") ||
-            (classifier?.claims(it) ?: (existing.directory.filenameEpisode(it.name) || existing.directory.episode(it.name) != null ||
-            existing.directory.season(it.path.substringBeforeLast('/')) != null)) }
+        val candidates = files.filter { claims(it,existing) }
         if (candidates.isEmpty()) return null
         return try {
             val active = recipe
@@ -137,7 +154,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
                     val task = when (step.kind) {
                         WorkTransfer.Kind.CREATE -> mutation.create(parent,step.name,cookie,agent)
                         WorkTransfer.Kind.RENAME -> mutation.rename(requireNotNull(step.sourceId),step.name,cookie,agent)
-                        WorkTransfer.Kind.MOVE -> mutation.move(requireNotNull(step.sourceId),parent,cookie,agent)
+                        WorkTransfer.Kind.MOVE, WorkTransfer.Kind.TRANSFER -> mutation.move(requireNotNull(step.sourceId),parent,cookie,agent)
                         else -> error("未授权操作")
                     }
                     mutation.observe(DrivePollPurpose.MOVE,task,cookie,agent)

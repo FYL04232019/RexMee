@@ -2577,7 +2577,7 @@ class LibraryPublicationUiTest {
     private fun roundTrip(series: Boolean) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
-        val organizer = signedOrganizer(ctx)
+        val organizer = signedOrganizer(ctx,if (series) "hierarchy" else "current")
         files.removeAll { it.fid == "film" }
         files.add(QuarkDriveEntry("work",folder,true,null,null,"lib"))
         val selectedName = if (series) "Arrival S01E01.mkv" else finalName
@@ -2587,7 +2587,7 @@ class LibraryPublicationUiTest {
             files.add(QuarkDriveEntry("tv","tvshow.nfo",false,23L,null,"work"))
             files.add(QuarkDriveEntry("episode","Arrival S01E01.nfo",false,31L,null,"season"))
         } else for (name in listOf("poster.jpg","fanart.jpg","movie.nfo","$folder.zh.srt"))
-            files.add(QuarkDriveEntry(name,name,false,42L,null,"work"))
+            files.add(QuarkDriveEntry("asset" + files.size,name,false,42L,null,"work"))
         files.add(QuarkDriveEntry("film",selectedName,false,1234L,null,if (series) "season" else "work"))
         mockkObject(QuarkFileMove,MetadataCapabilityHost,LibraryResourcePolicy)
         every { LibraryResourcePolicy.rules(any()) } returns rules
@@ -2598,6 +2598,15 @@ class LibraryPublicationUiTest {
             writes.add(destination)
             files[i] = files[i].copy(parentFid=destination)
             ""
+        }
+        if (series) {
+            seriesDrive()
+            mockkConstructor(DiscoverySettingsStore::class)
+            every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+            val fixture = HierarchyTest()
+            every { DiscoveryCatalog.readRelative(any(),any()) } answers {
+                fixture.stranger(firstArg()).replace("怪奇物语","Arrival").replace("Stranger Things","Arrival")
+            }
         }
         val children = files.filter { it.parentFid=="work" }
         for ((i, area) in listOf("Library","Media","Library").withIndex()) {
@@ -2613,9 +2622,31 @@ class LibraryPublicationUiTest {
             if (area=="Media") (control(if (series) "TV Shows" else "Movies").parent as View).performClick()
             (control(folder).parent as View).performClick()
             if (series) (control("Season 01").parent as View).performClick()
-            control(selectedName).performClick()
+            control(files.single { it.fid == "film" }.name).performClick()
+            val snapshot = files.toList()
+            val count = writes.size
             val label = if(area=="Media") "下架" else "上架"
             panel.selectedActions().single { it.label==label }.run()
+            if (series) {
+                await { "确认$label" in labels() }
+                assertEquals(snapshot,files)
+                assertEquals(count,writes.size)
+                assertTrue(labels().any { "整夹移动" in it })
+                button().performClick()
+                await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
+                assertTrue(labels().toString(),labels().any { it.startsWith(label+"完成") })
+                assertEquals(if (area=="Media") "lib" else "shows",files.single { it.fid=="work" }.parentFid)
+                assertEquals(i+1,writes.count { it=="work" })
+                assertEquals(children,files.filter { it.parentFid=="work" })
+                assertEquals("season",files.single { it.fid=="film" }.parentFid)
+                assertEquals("season",files.single { it.fid=="episode" }.parentFid)
+                assertEquals("$folder S01E01.mkv",files.single { it.fid=="film" }.name)
+                assertEquals("$folder S01E01.nfo",files.single { it.fid=="episode" }.name)
+                assertEquals(0,contentAttempts.get())
+                currentDialog()?.dismiss()
+                panel.dispose()
+                continue
+            }
             await { "作品目录审核" in labels() }
             assertEquals(i,writes.size)
             button().performClick()
@@ -2624,8 +2655,8 @@ class LibraryPublicationUiTest {
             currentDialog()?.dismiss()
             panel.dispose()
         }
-        val target = if (series) "shows" else "movies"
-        assertEquals(listOf(target,"lib",target),writes)
+        if (series) assertEquals(3,writes.count { it == "work" })
+        else assertEquals(listOf("movies","lib","movies"),writes)
         verify(exactly=0) { MetadataCapabilityHost.searchMovie(any(),any()) }
         verify(exactly=0) { MetadataCapabilityHost.movieDetail(any(),any()) }
     }
@@ -2924,7 +2955,7 @@ class LibraryPublicationUiTest {
         }
         if (mode == "return") {
             for (name in listOf("poster.jpg","fanart.jpg","movie.nfo"))
-                files.add(QuarkDriveEntry(name,name,false,42L,null,"work"))
+                files.add(QuarkDriveEntry("sidecar" + files.size,name,false,42L,null,"work"))
         }
         val asura = mode.startsWith("asura") || berlin
         val tagged = (mode.startsWith("asuraTagged") || berlin)
