@@ -4,6 +4,10 @@ import java.net.URI
 
 /** Host-enforced payload validation. A site plugin cannot emit arbitrary URLs or commands. */
 object SharePayloadValidator {
+    /** Site display/copy can work without an installed drive. Never grants transfer. */
+    fun isQuarkPayload(raw: String) = runCatching { quarkShareUrl(raw) }.isSuccess
+    fun displayPasscodeKey(key: String) = key.equals("pwd", ignoreCase = true)
+
     /** Only observed, canonical Quark share URLs are accepted; no tracker redirects. */
     fun quarkShareUrl(raw: String): String {
         val uri = try { URI(raw) } catch (_: Exception) { throw IllegalArgumentException("无效分享链接") }
@@ -24,7 +28,7 @@ object SharePayloadValidator {
         if (!code.matches(Regex("[A-Za-z0-9]{4,8}"))) return url
         val uri = URI(url)
         val hasPwd = uri.rawQuery.orEmpty().split('&').any {
-            it.substringBefore('=').equals("pwd", ignoreCase = true)
+            displayPasscodeKey(it.substringBefore('='))
         }
         if (hasPwd) return url
         return url + (if (uri.rawQuery == null) "?" else "&") + "pwd=$code"

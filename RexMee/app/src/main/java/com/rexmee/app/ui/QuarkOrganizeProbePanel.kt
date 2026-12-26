@@ -2,13 +2,9 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.webkit.CookieManager
-import android.webkit.WebSettings
 import android.widget.LinearLayout
-import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.OrganizeTestEnvironment
 import com.rexmee.app.core.QuarkOrganizeProbe
-import com.rexmee.app.core.QuarkWebSessionReader
 
 /**
  * M6-22: isolated test-only cloud write UI. No production file is selectable.
@@ -54,10 +50,7 @@ internal class QuarkOrganizeProbePanel(
     }
 
     private fun session(): Pair<String?, String?> {
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val agent = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
+        val (cookie, agent) = DriveWebCredentials.capture(activity)
         return cookie to agent
     }
 

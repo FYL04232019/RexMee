@@ -6,7 +6,8 @@ core=(r/'app/src/main/java/com/rexmee/app/core/QuarkShareTransfer.kt').read_text
 dialog=(r/'app/src/main/java/com/rexmee/app/ui/QuarkTransferDialog.kt').read_text()
 main=(r/'app/src/main/java/com/rexmee/app/ui/MainActivity.kt').read_text()
 workflow=(r.parent/'.github/workflows/build.yml').read_text()
-assert 'SharePayloadValidator.quarkShareUrl(raw.trim())' in core
+web=(r/'app/src/main/java/com/rexmee/app/core/DriveWebLoginPolicy.kt').read_text()
+assert 'SharePayloadValidator.quarkShareUrl(raw.trim())' in web and 'provider.parseLink(link)' in dialog
 from zipfile import ZipFile
 import json
 protocol=(r/'app/src/main/java/com/rexmee/app/core/DriveTransferProtocol.kt').read_text()
@@ -36,13 +37,13 @@ verified_result = dialog.split('if (verified) {', 1)[1].split('saving = false', 
 assert verified_result.index('preview.dismiss()') < verified_result.index('TransferFeedbackState.SUCCESS')
 assert 'return@runOnUiThread' in verified_result
 assert 'if (ids.isEmpty()) return false' in core # no filename-only verification
-assert 'current !in setOf(QuarkTransferState.PENDING, QuarkTransferState.RUNNING)' in dialog
-assert 'Thread.sleep(800)' in dialog
+assert 'QuarkTransferState.PENDING, QuarkTransferState.RUNNING -> true' in core
+assert 'provider.awaitTask(taskId, c, agent)' in dialog and 'pause(policy.delayMs)' in core
 assert 'if (!verified || inFlight || saving)' in dialog
 assert '.setPositiveButton("确认转存")' in dialog
 assert 'provider.save(ref, t, parent, entry, target.id, c, agent)' in dialog
 assert 'if (saving || closed)' in dialog
-assert 'CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)' in dialog
+assert 'DriveWebCredentials.capture(activity)' in dialog and 'cookie = snapshot.cookie' in dialog
 assert 'com.rexmee.app.R.drawable.ms_folder' in dialog
 assert 'QuarkTransferDialog(this, palette, provider).show(raw)' in main
 assert 'option("转存夸克分享链接")' in main

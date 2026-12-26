@@ -12,13 +12,11 @@ import android.view.inputmethod.InputMethodManager
 import android.view.View
 import android.widget.FrameLayout
 import android.webkit.CookieManager
-import android.webkit.WebSettings
 import android.widget.EditText
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkShareEntry
 import com.rexmee.app.core.QuarkSharePage
 import com.rexmee.app.core.QuarkShareRef
@@ -28,7 +26,6 @@ import com.rexmee.app.core.QuarkTransferState
 import com.rexmee.app.core.QuarkTransferProvider
 import com.rexmee.app.core.plugins.HostDispatchException
 import com.rexmee.app.core.QuarkWebReadStatus
-import com.rexmee.app.core.QuarkWebSessionReader
 
 /** User-driven Quark share preview, destination folder picker and confirmed single-item transfer. */
 internal class QuarkTransferDialog(
@@ -91,8 +88,9 @@ internal class QuarkTransferDialog(
         }
     private fun session() {
         // CookieManager is read on UI thread; never copy cookies into storage/logs.
-        cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
-        ua = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        val snapshot = DriveWebCredentials.capture(activity)
+        cookie = snapshot.cookie
+        ua = snapshot.agent
     }
     private fun button(label: String, click: () -> Unit) = ui.action(label, false, click)
     private fun line() = ui.divider().apply { minimumHeight = px(1) }
@@ -111,7 +109,7 @@ internal class QuarkTransferDialog(
             provider.close()
             return
         }
-        try { share = QuarkShareTransfer.parseLink(link) }
+        try { share = provider.parseLink(link) }
         catch (e: Exception) {
             provider.close()
             RexMeeAlertBuilder(activity).setMessage(fail(e))
@@ -127,7 +125,7 @@ internal class QuarkTransferDialog(
         pass = ui.input("提取码").apply {
             inputType = InputType.TYPE_CLASS_TEXT
             setText(share.passcode)
-            filters = arrayOf(android.text.InputFilter.LengthFilter(8))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(provider.web.maxLength))
         }
         passRow = ui.row().apply {
             visibility = View.GONE
@@ -229,7 +227,7 @@ internal class QuarkTransferDialog(
     private fun retryWithPasscode() {
         if (busy || saving) return
         val candidate = pass.text.toString().trim()
-        if (!candidate.matches(Regex("[A-Za-z0-9]{4,8}"))) {
+        if (!provider.web.validPasscode(candidate)) {
             status.text = "请输入有效的提取码"
             status.visibility = View.VISIBLE
             return
@@ -582,14 +580,7 @@ internal class QuarkTransferDialog(
                         val taskId = provider.save(ref, t, parent, entry, target.id, c, agent) {
                             submitted = true
                         }
-                        var current = QuarkTransferState.UNKNOWN
-                        var saved = emptyList<String>()
-                        for (i in 0 until 18) {
-                            val check = provider.task(taskId, c, agent)
-                            current = check.state; saved = check.savedIds
-                            if (current !in setOf(QuarkTransferState.PENDING, QuarkTransferState.RUNNING)) break
-                            Thread.sleep(800)
-                        }
+                        val (current, saved) = provider.awaitTask(taskId, c, agent) { !active(run) }
                         val verified = current == QuarkTransferState.DONE &&
                             provider.verify(target.id, entry.name, saved, c, agent)
                         activity.runOnUiThread {

@@ -2,8 +2,6 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import android.webkit.CookieManager
-import android.webkit.WebSettings
-import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.QuarkShareRef
 import com.rexmee.app.core.QuarkShareEntry
 import com.rexmee.app.core.QuarkShareTransfer
@@ -12,7 +10,6 @@ import com.rexmee.app.core.QuarkTransferState
 import com.rexmee.app.core.QuarkTransferProvider
 import com.rexmee.app.core.plugins.HostDispatchException
 import com.rexmee.app.core.QuarkWebReadStatus
-import com.rexmee.app.core.QuarkWebSessionReader
 
 /** Preview and confirm a whole-share transfer to an existing verified /Library. */
 internal class QuarkDirectTransfer(
@@ -45,14 +42,13 @@ internal class QuarkDirectTransfer(
     }
 
     fun start(raw: String, onFinished: () -> Unit) {
-        val ref = try { QuarkShareTransfer.parseLink(raw) }
+        val ref = try { provider.parseLink(raw) }
         catch (e: Exception) {
             finish(TransferFeedbackState.FAILURE, failure(e), onFinished)
             return
         }
         // CookieManager is read only on the UI thread.
-        val cookie = CookieManager.getInstance().getCookie(QuarkWebSessionReader.COOKIE_ORIGIN)
-        val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(WebSettings.getDefaultUserAgent(activity))
+        val (cookie, ua) = DriveWebCredentials.capture(activity)
         Thread {
             val result = runCatching { prepare(ref, cookie, ua) }
             activity.runOnUiThread {
@@ -77,14 +73,16 @@ internal class QuarkDirectTransfer(
         val stoken = provider.token(ref, cookie, ua)
         val entries = ArrayList<QuarkShareEntry>()
         var complete = false
-        for (page in 1..4) {
+        val limit = provider.transfer.maxBatch
+        val pages = (limit + provider.transfer.pageSize - 1) / provider.transfer.pageSize
+        for (page in 1..minOf(pages, provider.transfer.maxPage)) {
             val listing = provider.list(ref, stoken, "0", page, cookie, ua)
             entries.addAll(listing.entries)
-            if (entries.size > 200) break
+            if (entries.size > limit) break
             if (!listing.more) { complete = true; break }
         }
-        if (!complete || entries.size > 200)
-            throw IllegalStateException("分享根目录超过 200 项，请使用手动预览选择转存")
+        if (!complete || entries.size > limit)
+            throw IllegalStateException("分享根目录超过 $limit 项，请使用手动预览选择转存")
         if (entries.isEmpty()) throw IllegalStateException("分享中没有可转存文件")
         if (entries.map { it.fid }.distinct().size != entries.size)
             throw IllegalStateException("分享文件列表存在重复 ID，未发起转存")
@@ -151,14 +149,8 @@ internal class QuarkDirectTransfer(
                 val taskId = provider.saveBatch(ref, stoken, entries, target, cookie, ua) {
                     saveAttempted = true
                 }
-                var state = QuarkTransferState.UNKNOWN
-                var savedIds = emptyList<String>()
-                for (attempt in 0 until 18) {
-                    val task = provider.task(taskId, cookie, ua)
-                    state = task.state
-                    savedIds = task.savedIds
-                    if (state !in setOf(QuarkTransferState.PENDING, QuarkTransferState.RUNNING)) break
-                    Thread.sleep(800L)
+                val (state, savedIds) = provider.awaitTask(taskId, cookie, ua) {
+                    activity.isFinishing || activity.isDestroyed
                 }
                 outcome = when (state) {
                     QuarkTransferState.DONE -> {

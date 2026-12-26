@@ -72,7 +72,7 @@ object QuarkOrganizeProbe {
     private fun session(cookie: String?, ua: String?) {
         need(!cookie.isNullOrBlank() && cookie.length <= 16_384 &&
             cookie.none { it == '\r' || it == '\n' } &&
-            !ua.isNullOrBlank() && ua.contains("X11; Linux x86_64"),
+            !ua.isNullOrBlank() && QuarkDriveBrowser.currentSpec()?.webSession?.accepts(ua) == true,
             "电脑版登录会话无效")
     }
 

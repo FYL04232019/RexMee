@@ -18,46 +18,21 @@ class QuarkTransferError(val reason: Reason) : Exception() {
 
 /** Host-side public share link safety and destination evidence. */
 object QuarkShareTransfer {
-    const val PLUGIN_REQUIRED = "请从官方目录安装、更新并启用夸克网盘 1.11.0 或更新版本"
+    const val PLUGIN_REQUIRED = "请从官方目录安装、更新并启用夸克网盘 1.14.0 或更新版本"
     private val ID = Regex("[A-Za-z0-9_-]{1,128}")
     internal fun currentSpec(): DrivePluginSpec? = QuarkDriveBrowser.currentSpec()?.takeIf {
         DrivePluginCapability.SHARE_TRANSFER in it.capabilities && it.shareTransfer != null
     }
-    internal fun requireTaskProtocol(): DrivePluginSpec =
-        currentSpec() ?: throw IllegalStateException(PLUGIN_REQUIRED)
-    fun parseLink(raw: String): QuarkShareRef {
-        val canonical = try { SharePayloadValidator.quarkShareUrl(raw.trim()) }
-            catch (_: Exception) { throw QuarkTransferError(QuarkTransferError.Reason.LINK) }
-        val uri = URI(canonical)
-        val id = uri.path.removePrefix("/s/")
-        val rawCode = uri.rawQuery.orEmpty().split("&").firstOrNull {
-            it.substringBefore("=").equals("pwd", ignoreCase = true)
-        }?.substringAfter("=", "").orEmpty()
-        val code = try { java.net.URLDecoder.decode(rawCode, "UTF-8") }
-            catch (_: Exception) { throw QuarkTransferError(QuarkTransferError.Reason.LINK) }
-        if (!ID.matches(id) || (code.isNotEmpty() && !code.matches(Regex("[A-Za-z0-9]{4,8}"))))
-            throw QuarkTransferError(QuarkTransferError.Reason.LINK)
-        return QuarkShareRef(id, code)
-    }
-
-    /** Common async status for existing authorized mutations. Never retries a write. */
-    fun task(taskId: String, cookie: String?, ua: String?): QuarkTransferTask {
-        val spec = currentSpec() ?: throw QuarkTransferError(QuarkTransferError.Reason.PLUGIN_UNAVAILABLE)
-        return DriveTransferSession(spec).task(taskId, cookie, ua)
-    }
-
     /** Confirm all returned new top-level IDs in destination, not filename matches. */
-    fun verifyBatch(target: String, expectedCount: Int, fids: List<String>,
-                    cookie: String?, ua: String?, current: () -> Unit = {}): Boolean {
+    fun verifyBatch(target: String, expectedCount: Int, fids: List<String>, limit: Int,
+                    read: (Int) -> QuarkDrivePage): Boolean {
         if (!QuarkDriveBrowser.validFolderId(target) || target == "0" ||
-            expectedCount !in 1..200 || fids.size != expectedCount ||
+            limit !in 1..200 || expectedCount !in 1..limit || fids.size != expectedCount ||
             fids.any { !ID.matches(it) } || fids.distinct().size != expectedCount) return false
         val wanted = fids.toSet()
         val found = HashSet<String>()
         for (page in 1..1000) {
-            current()
-            val result = QuarkDriveBrowser.listFolder(target, page, cookie, ua)
-            current()
+            val result = read(page)
             if (result.status != QuarkWebReadStatus.VERIFIED_READ) return false
             result.entries.forEach { if (it.fid in wanted) found.add(it.fid) }
             if (found.size == wanted.size) return true
@@ -67,13 +42,12 @@ object QuarkShareTransfer {
     }
 
     /** Never accept a filename-only match: it could have existed before the transfer. */
-    fun verify(target: String, expectedName: String, fids: List<String>, cookie: String?, ua: String?, current: () -> Unit = {}): Boolean {
+    fun verify(target: String, expectedName: String, fids: List<String>, read: (Int) -> QuarkDrivePage): Boolean {
+        if (!QuarkDriveBrowser.validFolderId(target)) return false
         val ids = fids.filter(ID::matches).toSet()
         if (ids.isEmpty()) return false
         for (page in 1..10) {
-            current()
-            val result = QuarkDriveBrowser.listFolder(target, page, cookie, ua)
-            current()
+            val result = read(page)
             if (result.status != QuarkWebReadStatus.VERIFIED_READ) return false
             if (result.entries.any { it.fid in ids && it.name == expectedName }) return true
             if (!result.hasMore) return false
@@ -90,6 +64,7 @@ internal class DriveTransferSession(
     private val current: () -> DrivePluginSpec? = QuarkShareTransfer::currentSpec,
     private val open: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection }
 ) {
+    private val web = spec.webSession ?: throw QuarkTransferError(QuarkTransferError.Reason.PLUGIN_UNAVAILABLE)
     private val protocol = spec.shareTransfer ?: throw QuarkTransferError(QuarkTransferError.Reason.PLUGIN_UNAVAILABLE)
     private val metadata = spec.folderListing ?: throw QuarkTransferError(QuarkTransferError.Reason.PLUGIN_UNAVAILABLE)
     private val ID = Regex("[A-Za-z0-9_-]{1,128}")
@@ -104,7 +79,7 @@ internal class DriveTransferSession(
                         beforeSubmit: (() -> Unit)? = null): JSONObject {
         checkCurrent()
         if (cookie.isNullOrBlank() || cookie.length > 16384 || cookie.any { it == '\r' || it == '\n' } ||
-            ua.isNullOrBlank() || !ua.contains("X11; Linux x86_64"))
+            !web.accepts(ua))
             throw QuarkTransferError(QuarkTransferError.Reason.SESSION)
         val endpoint = URI(protocol.endpoints.getValue(operation))
         if (url.protocol != "https" || url.host != "drive-pc.quark.cn" || url.port != -1 ||
@@ -140,7 +115,7 @@ internal class DriveTransferSession(
                 conn.outputStream.use { it.write(body) }
             }
             val status = conn.responseCode
-            if (status == 401 || status == 403 || status in 300..399)
+            if (web.requiresLogin(status))
                 throw QuarkTransferError(QuarkTransferError.Reason.LOGIN)
             if (status != 200) throw QuarkTransferError(QuarkTransferError.Reason.REJECTED)
             val response = conn.inputStream.use { stream ->
@@ -171,7 +146,7 @@ internal class DriveTransferSession(
         finally { conn?.disconnect() }
     }
     fun token(ref: QuarkShareRef, cookie: String?, ua: String?): String {
-        need(ID.matches(ref.shareId) && (ref.passcode.isEmpty() || ref.passcode.matches(Regex("[A-Za-z0-9]{4,8}"))))
+        need(ID.matches(ref.shareId) && (ref.passcode.isEmpty() || web.validPasscode(ref.passcode)))
         val response = request("token",protocol.url("token"),cookie,ua,protocol.tokenBody(ref))
         val t = protocol.data(response).optString(protocol.field("shareToken"))
         need(TOKEN.matches(t))
@@ -216,6 +191,38 @@ internal class DriveTransferSession(
         checkCurrent()
         return task
     }
+    /** Only GET status is repeatable. Cancellation, stale identity, login and
+     * permission failures are terminal even when unknown status is retryable. */
+    fun awaitTask(purpose: DrivePollPurpose, taskId: String, cookie: String?, ua: String?,
+                  cancelled: () -> Boolean = { false },
+                  pause: (Long) -> Unit = { Thread.sleep(it) }): QuarkTransferTask {
+        val policy = web.polling.getValue(purpose)
+        val unknown = QuarkTransferTask(QuarkTransferState.UNKNOWN, emptyList())
+        fun stopped() = Thread.currentThread().isInterrupted || cancelled()
+        for (attempt in 1..policy.attempts) {
+            if (stopped()) return unknown
+            checkCurrent()
+            val result = try { task(taskId, cookie, ua) }
+                catch (error: QuarkTransferError) {
+                    if (!policy.retryUnknown || error.reason != QuarkTransferError.Reason.NETWORK) throw error
+                    unknown
+                }
+            if (stopped()) return unknown
+            checkCurrent()
+            val again = when (result.state) {
+                QuarkTransferState.PENDING, QuarkTransferState.RUNNING -> true
+                QuarkTransferState.UNKNOWN -> policy.retryUnknown
+                else -> false
+            }
+            if (!again || attempt == policy.attempts) return result
+            try { pause(policy.delayMs) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return unknown
+            }
+        }
+        return unknown
+    }
+
     fun task(taskId: String, cookie: String?, ua: String?): QuarkTransferTask {
         need(ID.matches(taskId))
         val data=protocol.data(request("task",protocol.url("task",mapOf("{task}" to taskId)),cookie,ua))

@@ -17,7 +17,8 @@ data class DrivePluginSpec(
     val cloudSearch: DriveSearchProtocol? = null,
     val shareTransfer: DriveTransferProtocol? = null,
     val mutations: DriveMutationProtocol? = null,
-    val upload: DriveUploadProtocol? = null
+    val upload: DriveUploadProtocol? = null,
+    val webSession: DriveWebSessionProtocol? = null
 ) {
     init {
         require(id.matches(Regex("[a-z][a-z0-9-]{2,47}"))) { "网盘插件 ID 无效" }
@@ -64,6 +65,8 @@ data class DrivePluginSpec(
                 DrivePluginCapability.FOLDER_MOVE, DrivePluginCapability.FILE_RENAME,
                 DrivePluginCapability.FOLDER_RENAME, DrivePluginCapability.FOLDER_TRASH)))) { "网盘写入协议无效" }
         require(upload == null || (mutations != null && DrivePluginCapability.SIDECAR_WRITE in capabilities)) { "网盘上传协议无效" }
+        require(webSession == null || (upload != null && webSession.loginUrl == baseUrl &&
+            DrivePluginCapability.WEB_LOGIN in capabilities)) { "网盘会话协议无效" }
     }
     fun versionNumbers() = version.split('.').map { it.toInt() }
     fun sameIdentity(other: DrivePluginSpec) = id == other.id && baseUrl == other.baseUrl && capabilities == other.capabilities

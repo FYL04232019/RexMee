@@ -34,7 +34,7 @@ data class QuarkDrivePage(
 object QuarkDriveBrowser {
     private const val HOST = "drive-pc.quark.cn"
     private const val MAX_RESPONSE_BYTES = 512 * 1024
-    const val PLUGIN_REQUIRED = "请从官方目录安装、更新并启用夸克网盘 1.9.0 或更新版本"
+    const val PLUGIN_REQUIRED = "请从官方目录安装、更新并启用夸克网盘 1.14.0 或更新版本"
     private val FID = Regex("[A-Za-z0-9_-]{1,128}")
     @Volatile private var application: Context? = null
 
@@ -49,7 +49,7 @@ object QuarkDriveBrowser {
             val store = DrivePluginStore(context)
             val spec = store.find("quark")
             spec?.takeIf { store.isEnabled(it.id) &&
-                DrivePluginCapability.FOLDER_LIST in it.capabilities && it.folderListing != null }
+                DrivePluginCapability.FOLDER_LIST in it.capabilities && it.folderListing != null && it.webSession != null }
         }.getOrNull()
     }
 
@@ -79,7 +79,8 @@ object QuarkDriveBrowser {
     ): Reply {
         val protocol = spec.folderListing ?: return Reply(QuarkWebReadStatus.PLUGIN_UNAVAILABLE)
         if (current() != spec) return Reply(QuarkWebReadStatus.PLUGIN_UNAVAILABLE)
-        if (desktopUserAgent.isNullOrBlank() || !desktopUserAgent.contains("X11; Linux x86_64"))
+        val web = spec.webSession ?: return Reply(QuarkWebReadStatus.PLUGIN_UNAVAILABLE)
+        if (!web.accepts(desktopUserAgent))
             return Reply(QuarkWebReadStatus.DESKTOP_UA_UNAVAILABLE)
         if (domainCookie.isNullOrBlank() || domainCookie.length > 16_384 ||
             domainCookie.any { it == '\r' || it == '\n' })
@@ -104,11 +105,11 @@ object QuarkDriveBrowser {
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Cache-Control", "no-store")
             }
+            if (current() != spec) return Reply(QuarkWebReadStatus.PLUGIN_UNAVAILABLE)
             val http = connection.responseCode
-            val result = when (http) {
-                401, 403 -> Reply(QuarkWebReadStatus.LOGIN_REQUIRED, http = http)
-                in 300..399 -> Reply(QuarkWebReadStatus.LOGIN_REQUIRED, http = http)
-                200 -> {
+            val result = when {
+                web.requiresLogin(http) -> Reply(QuarkWebReadStatus.LOGIN_REQUIRED, http = http)
+                http == 200 -> {
                     val body = connection.inputStream.use { capped(it, limit) }
                     if (body == null) Reply(QuarkWebReadStatus.UNEXPECTED_RESPONSE, http = http)
                     else Reply(QuarkWebReadStatus.VERIFIED_READ, body, http)
@@ -156,10 +157,13 @@ object QuarkDriveBrowser {
         return executePage(spec, folderId, page, domainCookie, desktopUserAgent, pageSize)
     }
 
-    internal fun probe(cookie: String?, ua: String?): QuarkDrivePage {
-        val spec = currentSpec() ?: return QuarkDrivePage(QuarkWebReadStatus.PLUGIN_UNAVAILABLE)
-        return executePage(spec, "0", 1, cookie, ua,
-            requireNotNull(spec.folderListing).probePageSize, 256 * 1024)
+    internal fun probe(cookie: String?, ua: String?, expected: DrivePluginSpec? = currentSpec(),
+                       current: () -> DrivePluginSpec? = ::currentSpec,
+                       open: (URL) -> HttpsURLConnection = { it.openConnection() as HttpsURLConnection }): QuarkDrivePage {
+        val spec = expected ?: return QuarkDrivePage(QuarkWebReadStatus.PLUGIN_UNAVAILABLE)
+        val web = spec.webSession ?: return QuarkDrivePage(QuarkWebReadStatus.PLUGIN_UNAVAILABLE)
+        return executePage(spec, web.probeFolder, web.probePage, cookie, ua,
+            requireNotNull(spec.folderListing).probePageSize, 256 * 1024, current, open)
     }
 
     internal fun folderPath(spec: DrivePluginSpec, folderId: String, cookie: String?,

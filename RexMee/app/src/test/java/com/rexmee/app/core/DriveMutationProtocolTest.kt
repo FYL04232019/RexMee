@@ -43,7 +43,7 @@ class DriveMutationProtocolTest {
         override fun getServerCertificates():Array<Certificate> = emptyArray()
     }
     private val cookie="cookie"
-    private val ua="X11; Linux x86_64"
+    private val ua=DESKTOP_AGENT
     private val success="""{"code":0,"data":{"task_id":"task1"}}"""
     @Test fun actualPackageOwnsAllRequestsAndOneShotTransport() {
         val spec=spec()
@@ -83,7 +83,7 @@ class DriveMutationProtocolTest {
         assertThrows(IllegalArgumentException::class.java){blocked.move("a","0",cookie,ua)}
         assertThrows(IllegalArgumentException::class.java){blocked.rename("a","../bad",cookie,ua)}
         assertEquals(0,opens)
-        assertThrows(IllegalStateException::class.java){DriveMutationSession(spec.copy(mutations=null,upload=null),current={spec})}
+        assertThrows(IllegalStateException::class.java){DriveMutationSession(spec.copy(mutations=null,upload=null,webSession=null),current={spec})}
         lateinit var denied:Response
         var permitted=true
         val revoked=DriveMutationSession(spec,current={active},guard={permitted},open={
@@ -109,7 +109,7 @@ class DriveMutationProtocolTest {
         val mapped=DriveMutationSession(altered,current={altered},open={Response(it,"""{"code":0,"data":{"asyncId":"abc"}}""")})
         assertEquals("abc",mapped.move("a","b",cookie,ua))
     }
-    @Test fun priorOfficialPackageStillSupportsTransferButCannotSubmitMutations() {
+    @Test fun priorOfficialPackageRetainsTransferMetadataButCannotStartSession() {
         val context=RuntimeEnvironment.getApplication()
         QuarkDriveBrowser.initialize(context)
         val store=DrivePluginStore(context)
@@ -122,11 +122,11 @@ class DriveMutationProtocolTest {
         val old=install(File("../tests/fixtures/plugins/Quark/1.11.0/Quark.rxp"))
         assertNotNull(old.shareTransfer);assertNull(old.mutations)
         store.setStage("quark",DriveSessionStage.WEB_REPORTED);store.setAdded("quark",true)
-        assertNotNull(QuarkShareTransfer.currentSpec());assertNull(DriveMutationHost.currentSpec())
+        assertNull(QuarkShareTransfer.currentSpec());assertNull(DriveMutationHost.currentSpec())
         assertEquals(DriveMutationHost.PLUGIN_REQUIRED,
             assertThrows(IllegalStateException::class.java){DriveMutationHost.session()}.message)
         val updated=install(archive())
-        assertEquals("1.13.0",updated.version);assertEquals(old.capabilities,updated.capabilities)
+        assertEquals("1.14.0",updated.version);assertEquals(old.capabilities,updated.capabilities)
         assertEquals(updated,DriveMutationHost.currentSpec())
         assertEquals(DriveSessionStage.WEB_REPORTED,store.stage("quark"));assertTrue("quark" in store.addedIds())
         store.setEnabled("quark",false);assertNull(DriveMutationHost.currentSpec());store.uninstall("quark")

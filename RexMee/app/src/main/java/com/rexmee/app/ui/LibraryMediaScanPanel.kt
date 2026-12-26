@@ -14,7 +14,6 @@ import android.view.View
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.webkit.CookieManager
-import android.webkit.WebSettings
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.view.inputmethod.InputMethodManager
@@ -22,12 +21,10 @@ import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.rexmee.app.core.DriveWebLoginPolicy
 import com.rexmee.app.core.DualScanResult
 import com.rexmee.app.core.plugins.MediaOrganizerProvider
 import com.rexmee.app.core.QuarkDualLibraryScanner
 import com.rexmee.app.core.QuarkOrganizePager
-import com.rexmee.app.core.QuarkWebSessionReader
 import com.rexmee.app.core.ScanSuggestion
 import com.rexmee.app.core.ScannedArea
 import com.rexmee.app.core.ScannedCloudItem
@@ -484,10 +481,7 @@ internal class LibraryMediaScanPanel(
         status.visibility = View.GONE
         status.text = ""
         // Android CookieManager must be consulted on the main thread.
-        val cookie = CookieManager.getInstance().getCookie(
-            QuarkWebSessionReader.COOKIE_ORIGIN)
-        val ua = DriveWebLoginPolicy.desktopBrowserUserAgent(
-            WebSettings.getDefaultUserAgent(activity))
+        val (cookie, ua) = DriveWebCredentials.capture(activity)
         val requestedPath = browsingFolder
         val requestedArea = activeArea
         val requestedPager = pager()

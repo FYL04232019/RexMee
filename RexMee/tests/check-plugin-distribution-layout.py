@@ -58,6 +58,7 @@ assert {line.split("  ", 1)[1] for line in lines} == {
     "RexMee/tests/fixtures/plugins/Quark/1.10.0/Quark.rxp",
     "RexMee/tests/fixtures/plugins/Quark/1.11.0/Quark.rxp",
     "RexMee/tests/fixtures/plugins/Quark/1.12.0/Quark.rxp",
+    "RexMee/tests/fixtures/plugins/Quark/1.13.0/Quark.rxp",
 }
 with ZipFile(tests / "Quark/1.8.0/Quark.rxp") as z:
     manifest = json.loads(z.read("manifest.json"))
@@ -75,6 +76,11 @@ with ZipFile(tests / "Quark/1.12.0/Quark.rxp") as z:
     manifest = json.loads(z.read("manifest.json"))
     assert manifest["id"] == "quark" and manifest["version"] == "1.12.0"
     assert "SIDECAR_WRITE" in manifest["capabilities"] and "upload" not in manifest
+with ZipFile(tests / "Quark/1.13.0/Quark.rxp") as old, ZipFile(root / "plugins/drives/Quark.rxp") as new:
+    previous, current = [json.loads(z.read("manifest.json")) for z in (old,new)]
+    assert previous["version"] == "1.13.0" and previous["schemaVersion"] == 13
+    assert current.pop("webSession")["version"] == 1
+    assert current == dict(previous,version="1.14.0",schemaVersion=14)
 for line in lines:
     digest, file = line.split("  ", 1)
     path = root / file
