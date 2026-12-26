@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 313
-        versionName = "0.7.164-m6-215-drive-upload"
+        versionCode = 314
+        versionName = "0.7.165-m6-216-quark-install"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

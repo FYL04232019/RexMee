@@ -48,7 +48,7 @@ data class DriveUploadProtocol private constructor(
             "probe" to setOf("instant"), "sign" to setOf("authorization"),
             "confirm" to setOf("accepted","identity"))
         private val field = Regex("[a-zA-Z_][a-zA-Z_0-9]{0,63}")
-        private val token = Regex("\\{([a-zA-Z]+)}")
+        private val token = Regex("\\{([a-zA-Z]+)\\}")
         internal fun render(template: String, values: Map<String, String>) =
             token.replace(template) { values.getValue(it.groupValues[1]) }
 
@@ -145,7 +145,7 @@ data class DriveUploadProtocol private constructor(
                 require(w.text("authorize") == "sign" && w.text("method") == (if (part) "PUT" else "POST"))
                 val query = if (part) w.template("query","index","upload") else w.template("query","upload")
                 require(query.split('&').size == (if (part) 2 else 1) &&
-                    query.split('&').all { it.matches(Regex("[A-Za-z]{1,40}=\\{[a-z]+}")) })
+                    query.split('&').all { it.matches(Regex("[A-Za-z]{1,40}=\\{[a-z]+\\}")) })
                 require(if (part) w.text("mime") == "{mime}" else w.text("mime") == "application/xml")
                 Write(w.text("method"), query, w.text("mime"), w.text("authorize"))
             }

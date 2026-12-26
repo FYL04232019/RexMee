@@ -1,7 +1,16 @@
 package com.rexmee.app.core
 
 import com.rexmee.app.core.extensions.ExtensionPackageInspector
+import com.rexmee.app.core.plugins.PluginFamily
+import com.rexmee.app.core.plugins.PluginPackageFamily
+import com.rexmee.app.core.plugins.PluginPackageFormat
+import com.rexmee.app.core.plugins.TrustedCatalogInstaller
+import com.rexmee.app.core.plugins.TrustedPluginCatalog
 import com.rexmee.app.storage.DrivePluginStore
+import com.rexmee.app.storage.ExtensionPackageStore
+import com.rexmee.app.storage.SitePluginStore
+import com.rexmee.app.storage.UnifiedInstallPreview
+import com.rexmee.app.storage.UnifiedPluginManager
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -201,6 +210,10 @@ class DriveUploadProtocolTest {
             val j = descriptor().also(change)
             assertThrows(IllegalArgumentException::class.java) { DriveUploadProtocol.parse(j) }
         }
+        for (query in listOf("uploadId={upload", "uploadId={upload}}", "uploadId={Upload}",
+            "uploadId={upload}&other={upload}", "x1={upload}", "x".repeat(41) + "={upload}")) {
+            reject { it.getJSONObject("storage").getJSONObject("assemble").put("query", query) }
+        }
         reject { it.put("version",2) }
         reject { it.getJSONArray("steps").put(0,"confirm") }
         reject { it.getJSONObject("storage").getJSONObject("headers").put("authorization","Cookie") }
@@ -208,6 +221,56 @@ class DriveUploadProtocolTest {
         reject { it.getJSONObject("requests").getJSONObject("sign").put("endpoint","https://evil.test") }
         reject { it.getJSONObject("requests").getJSONObject("prepare")
             .put("endpoint","https://drive-pc.quark.cn/1/clouddrive/file/download") }
+    }
+
+    @Test fun officialCatalogPreviewAndUpgradeRequireMatchingBytesAndConsent() {
+        val ctx: android.app.Application = RuntimeEnvironment.getApplication()
+        val store = DrivePluginStore(ctx)
+        val manager = UnifiedPluginManager(SitePluginStore(ctx), store,
+            ExtensionPackageStore(File(ctx.filesDir, "extensions")))
+        val catalog = TrustedPluginCatalog.parse(ctx.assets.open(TrustedPluginCatalog.ASSET_PATH).use { it.readBytes() })
+        val item = requireNotNull(catalog.find(PluginFamily.DRIVE, "quark"))
+        val bytes = archive.readBytes()
+        assertEquals("1.13.0", item.version)
+        assertEquals("f1e6209e8e42ad90499a299e3808aaf0ba2a98fb3ffc73ead9af12ae4755cc20", item.sha256)
+        assertEquals(PluginPackageFamily.LEGACY_DRIVE, PluginPackageFormat.detect(bytes.inputStream()))
+        val installer = TrustedCatalogInstaller(catalog)
+        fun preview(data: ByteArray) = installer.verifyAndPreview(item, data) {
+            manager.previewOfficialDrive(it, item.sha256)
+        }.preview as UnifiedInstallPreview.Drive
+
+        if (store.find(item.id) != null) store.uninstall(item.id)
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                preview(bytes.clone().apply { this[0] = 0 })
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                manager.previewOfficialDrive(bytes.inputStream(), "0".repeat(64))
+            }
+            val first = preview(bytes)
+            assertNull(first.previousVersion)
+            assertNotNull(first.spec.upload)
+            assertArrayEquals(bytes, first.archive)
+            assertNull(store.find(item.id))
+
+            val old = File("../tests/fixtures/plugins/Quark/1.12.0/Quark.rxp").readBytes()
+            val previous = manager.previewOfficialDrive(old.inputStream(),
+                "98b58c86c951ce2ca0b71e7eb338e87155a7c5961eee92ad4c2c50d862ac8951")
+            manager.install(previous, approved = true)
+            store.setAdded(item.id, false)
+            store.setStage(item.id, DriveSessionStage.WEB_REPORTED)
+            val update = preview(bytes)
+            assertEquals("1.12.0", update.previousVersion)
+            assertTrue(update.addedCapabilities.isEmpty())
+            assertThrows(IllegalArgumentException::class.java) { manager.install(update, approved = false) }
+            assertEquals("1.12.0", store.find(item.id)?.version)
+            assertEquals(item.version, manager.install(update, approved = true).version)
+            assertEquals(first.spec, DrivePluginStore(ctx).find(item.id))
+            assertEquals(DriveSessionStage.WEB_REPORTED, store.stage(item.id))
+            assertFalse(item.id in store.addedIds())
+        } finally {
+            if (store.find(item.id) != null) store.uninstall(item.id)
+        }
     }
 
     @Test fun originalSidecarCapabilityCannotStartUploadOrReplacement() {
