@@ -487,6 +487,13 @@ class ExtensionPackageStore(
         return ExtensionMediaEngine.run(filename, rules, id, inspected.manifest.version, capability)
     }
 
+    @Synchronized internal fun operationData(id: String, capability: String, entry: String, hash: String,
+        operation: String?): String {
+        val (pkg, data) = verifiedDeclarativeRules(id,capability,entry,operation != null,operation)
+        require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER && pkg.packageSha256 == hash) { "能力规则已变更" }
+        return data
+    }
+
     @Synchronized internal fun runMovieNaming(
         id: String, filename: String, title: String, year: Int, tmdbId: Int
     ): ScrapeReadyMovieName {

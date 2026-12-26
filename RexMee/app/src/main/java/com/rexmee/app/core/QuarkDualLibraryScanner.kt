@@ -156,7 +156,8 @@ object QuarkDualLibraryScanner {
         cookie: String?, ua: String?, cancelled: () -> Boolean = { false },
         reader: (String, Int, String?, String?) -> QuarkDrivePage = QuarkDriveBrowser::listFolder,
         descend: Set<String> = emptySet(),
-        expectedDirectories: Map<String, String> = emptyMap()
+        expectedDirectories: Map<String, String> = emptyMap(),
+        strictParents: Boolean = false
     ): ScannedArea {
         require(area == "Media" || area == "Library")
         val rootPath = "/$area"
@@ -175,7 +176,7 @@ object QuarkDualLibraryScanner {
                 val child = ScannedCloudItem(area, row.fid, id, "$path/${row.name}",
                     row.name, row.isDirectory, row.sizeBytes)
                 if (child.fid == rootId || child.path.length > MAX_PATH ||
-                    (descend.isNotEmpty() && row.parentFid != null && row.parentFid != id) ||
+                    ((strictParents || descend.isNotEmpty()) && row.parentFid != null && row.parentFid != id) ||
                     row.name.isBlank() || '/' in row.name ||
                     items[child.fid]?.let { it != child } == true)
                     throw Halt("目录身份或路径异常：" + path)

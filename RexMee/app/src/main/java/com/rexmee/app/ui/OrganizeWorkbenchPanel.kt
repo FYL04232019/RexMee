@@ -1,6 +1,8 @@
 package com.rexmee.app.ui
 
 import com.rexmee.app.core.MetadataCapabilityHost
+import com.rexmee.app.core.extensions.HierarchyReview
+import com.rexmee.app.core.extensions.HierarchyApproval
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.core.extensions.OrganizeConflictStatus
 import com.rexmee.app.core.extensions.OrganizeConflictTarget
@@ -728,10 +730,6 @@ internal class OrganizeWorkbenchPanel(
         }.start()
     }
 
-    /**
-     * Start from a complete Media scan. The preview only looks up TMDB metadata;
-     * the single approval dialog enumerates every eligible FID/title/target.
-     */
     private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null) {
         if (!guardIdle() || atHome || activeArea != "Media") return
         workDirection = null
@@ -821,9 +819,15 @@ internal class OrganizeWorkbenchPanel(
                         .show()
                     return@runOnUiThread
                 }
-                showAutoPosterConfirmation(preview, selectedTargets != null, token,
-                    reviewedArea ?: return@runOnUiThread, filenameAnalyses)
-
+                val hierarchy = preview.hierarchy
+                fun regular() { showAutoPosterConfirmation(preview, selectedTargets != null, token,
+                    reviewedArea ?: return, filenameAnalyses) }
+                if (hierarchy == null) regular()
+                else if (preview.inspected == 0) reviewHierarchy(hierarchy,token)
+                else RexMeeDialogs.options(activity,"选择审核范围",arrayOf(
+                    "剧集 · " + hierarchy.claimed.size,"电影 · " + preview.inspected)) {
+                    if (it == 0) reviewHierarchy(hierarchy,token) else regular()
+                }
             }
         }.start()
     }
@@ -1926,4 +1930,60 @@ internal class OrganizeWorkbenchPanel(
         // and GET-only recovery button remain reachable after the worker completes.
         showActivePanel()
     }
+    private fun reviewHierarchy(review: HierarchyReview, token: String?) {
+        val sheet = HierarchyReviewSheet(activity,colors)
+        sheet.identify(review) { choices ->
+            if (!guardIdle() || atHome || activeArea != review.before.name) return@identify
+            val (cookie,agent) = DriveWebCredentials.capture(activity)
+            batchCancel = false
+            batchBusy = true
+            showBatchProgress(BatchPhase.PREVIEW)
+            Thread {
+                val result = runCatching {
+                    mediaOrganizer.hierarchyPlan(activity.applicationContext,review,choices,token,cookie,agent) {
+                        batchCancel || disposed
+                    }
+                }
+                activity.runOnUiThread {
+                    if (disposed) return@runOnUiThread
+                    batchBusy = false
+                    hideBatchProgress()
+                    if (batchCancel || atHome || activeArea != review.before.name) return@runOnUiThread
+                    result.fold({ sheet.show(it,::executeHierarchy) }, {
+                        RexMeeAlertBuilder(activity,FlowTone.ERROR).setTitle("审核失败")
+                            .setMessage(it.message ?: "请重新核对目录和插件").show()
+                    })
+                }
+            }.start()
+        }
+    }
+
+    private fun executeHierarchy(approval: HierarchyApproval) {
+        if (!guardIdle() || atHome || activeArea != approval.plan.review.before.name) return
+        val (cookie,agent) = DriveWebCredentials.capture(activity)
+        batchCancel = false
+        batchBusy = true
+        showBatchProgress(BatchPhase.EXECUTE)
+        showExecution("整理中")
+        invalidateAfterCloudAction()
+        Thread {
+            val outcome = try {
+                mediaOrganizer.executeHierarchy(activity.applicationContext,approval,true,cookie,agent,
+                    { batchCancel || disposed }) { message ->
+                    activity.runOnUiThread { if (!disposed) updateExecutionMessage(message) }
+                }
+            } catch (e: Exception) {
+                MediaAutoOutcome(0,0,0,true,e.message ?: "审核已失效")
+            }
+            activity.runOnUiThread {
+                if (disposed) return@runOnUiThread
+                batchBusy = false
+                hideBatchProgress()
+                OrganizeResultSheet.show(activity,outcome,approval.items.size) {
+                    if (!disposed && !atHome && operation == Operation.NONE) scanner.openCurrentFolder()
+                }
+            }
+        }.start()
+    }
+
 }

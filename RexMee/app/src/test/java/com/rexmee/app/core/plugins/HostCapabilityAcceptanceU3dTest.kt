@@ -202,7 +202,7 @@ class HostCapabilityAcceptanceU3dTest {
             val approved = store.runMovieNaming(id, file, "疯狂动物城2", 2025, 1084242)
             val update = store.preview(ByteArrayInputStream(current))
             val now = store.install(update, approvePublisher = false)
-            assertEquals("1.7.0", now.manifest.version)
+            assertEquals("1.8.0", now.manifest.version)
             assertEquals(old.publisherFingerprint, now.publisherFingerprint)
             assertTrue(now.enabled)
             assertEquals(setOf("media.filename.parse", "media.naming.plan"),

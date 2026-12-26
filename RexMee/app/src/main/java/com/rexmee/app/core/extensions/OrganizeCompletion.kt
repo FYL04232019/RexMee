@@ -8,7 +8,8 @@ import com.rexmee.app.core.MovieNamingReviewParameter
 internal data class OrganizeCompletion(
     val works: List<Work>,
     val categoryCreated: Boolean,
-    val categoryPath: String? = null
+    val categoryPath: String? = null,
+    val unitLabel: String = "部电影"
 ) {
     enum class Status(val updated: Boolean = false) {
         UPDATED(true), UNCHANGED, SUPPLIED(true), REPLACED(true), MISSING, VERIFIED_STEP

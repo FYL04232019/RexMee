@@ -383,15 +383,29 @@ internal class MediaOrganizerProvider(
                     if (token.isNullOrBlank()) null else { identity -> MetadataCapabilityHost.searchMovie(identity,token) }
                 check(current() && !cancelled()) { "预览已停止" }
                 val area = scan()
+                val hierarchy = HierarchySession(store,dispatcher,ctx,{ cancelled() || !current() },token,readFolder)
+                    .use { it.discover(area,selected,business) }
                 val result = recipe.preview(area,selected,work::guardPath,filenameAnalysis,
                     { file,id ->
                         require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
                         identifiedPreview(ctx,area,file,id,token,business.ownership).items.single()
-                    },search,{ cancelled() || !current() },progress)
+                    },search,{ cancelled() || !current() },progress,hierarchy?.claimed.orEmpty()).copy(hierarchy=hierarchy)
                 check(current()) { "Media Organizer 或夸克授权已变化，请重新审核" }
                 return dispatcher.complete(ticket,result)
             } finally { dispatcher.cancel(list) }
         } finally { dispatcher.cancel(ticket) }
+    }
+
+    fun hierarchyPlan(ctx: Context, review: HierarchyReview, choices: Map<String,Int>, token: String?,
+        cookie: String?, agent: String?, cancelled: () -> Boolean): HierarchyPlan =
+        HierarchySession(store,dispatcher,ctx,cancelled,token,readFolder).use { it.plan(review,choices,cookie,agent) }
+
+    fun executeHierarchy(ctx: Context, approval: HierarchyApproval, confirmed: Boolean, cookie: String?,
+        agent: String?, cancelled: () -> Boolean, progress: (String) -> Unit): MediaAutoOutcome {
+        if (!confirmed || cancelled()) return MediaAutoOutcome(0,0,0,true,"已取消")
+        return HierarchySession(store,dispatcher,ctx,cancelled,null,readFolder).use {
+            it.execute(approval,cookie,agent,progress)
+        }
     }
 
     fun requirePreviewCurrent(hash: String) {

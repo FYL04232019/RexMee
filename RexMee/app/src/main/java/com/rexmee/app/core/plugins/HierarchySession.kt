@@ -1,0 +1,136 @@
+package com.rexmee.app.core.plugins
+
+import android.content.Context
+import com.rexmee.app.core.*
+import com.rexmee.app.core.extensions.*
+import com.rexmee.app.storage.DefaultMovieTitle
+import com.rexmee.app.storage.ExtensionPackageStore
+
+/** Tickets are short-lived. Review keeps exact provider identities, never a credential
+ * or a live permission. Each subsequent operation must reacquire the entire set. */
+internal class HierarchySession(private val store: ExtensionPackageStore,
+    private val dispatcher: HostCapabilityDispatcher, private val ctx: Context,
+    private val cancelled: () -> Boolean, private val token: String?,
+    private val reader: (String, Int, String?, String?) -> QuarkDrivePage) : AutoCloseable {
+    private val tickets = mutableListOf<HostInvocationTicket>()
+    private val language = DefaultMovieTitle(ctx).key()
+    private val epoch = QuarkMoveGate.epoch
+    private fun current() = !cancelled() && tickets.all(dispatcher::isCurrent)
+    private fun identities() = tickets.map { ScrapeProviderIdentity(it.providerKey,it.capability.id,
+        it.version,it.publisherFingerprint,it.packageEvidence,it.epoch) }
+    private fun begin(provider: String, capability: String, permission: HostPermission) =
+        dispatcher.begin(HostCapabilityRequest(UnifiedPluginCapability(capability),provider,
+            setOf(permission),true,600_000L)).also { tickets.add(it) }
+    private fun drive(capability: String, permission: HostPermission) = begin("drives:quark",capability,permission)
+    private fun extension(id: String, cap: String, permission: HostPermission) =
+        begin("extensions:$id",cap,permission)
+    private fun rules(ticket: HostInvocationTicket, entry: String, operation: String? = "hierarchy") =
+        store.operationData(ticket.providerKey.substringAfter(':'),ticket.capability.id,entry,
+            requireNotNull(ticket.packageEvidence),operation)
+    private val index by lazy {
+        val ticket = extension("org.rexmee.media-intelligence",MovieNamingRuleEngine.PLAN,HostPermission.LOCAL_FILENAME_RULES)
+        HierarchyIndex(rules(ticket,"planMovieName"),rules(ticket,"planMovieName",null))
+    }
+    private val organizer by lazy { extension(MediaOrganizerRules.PLUGIN_ID,MediaOrganizerRules.CAPABILITY,
+        HostPermission.LOCAL_ORGANIZE_RULES) }
+    private val business by lazy { store.workBusinessRules(requireNotNull(organizer.packageEvidence)) }
+    private val conflicts by lazy { extension(OrganizeConflictRules.PLUGIN_ID,OrganizeConflictRules.CAPABILITY,
+        HostPermission.LOCAL_ORGANIZE_RULES) }
+    private val recipe by lazy {
+        val names = index
+        val body = rules(organizer,MediaOrganizerRules.ENTRY)
+        val work = store.publicationRules(requireNotNull(organizer.packageEvidence))
+        require(work.workEnabled && work.driveProvider == "quark")
+        val catalog = extension(MetadataPluginPolicy.PLUGIN_ID,MetadataCapabilityIds.CATALOG.id,
+            HostPermission.METADATA_HOST_READ)
+        require(store.metadataSnapshot().packageHash == catalog.packageEvidence)
+        val service = HierarchyCatalog(rules(catalog,"discover"),language) { route ->
+            check(current())
+            require(!token.isNullOrBlank()) { "请配置 TMDB 凭据" }
+            DiscoveryCatalog.readRelative(route,token).also { check(current()) }
+        }
+        extension(MetadataPluginPolicy.PLUGIN_ID,MetadataCapabilityIds.IMAGE_DOWNLOAD.id,HostPermission.METADATA_HOST_READ)
+        conflicts
+        drive("drive.folder.list",HostPermission.DRIVE_FOLDER_READ)
+        drive("drive.folder.create",HostPermission.DRIVE_FOLDER_CREATE)
+        drive("drive.folder.rename",HostPermission.DRIVE_FOLDER_RENAME)
+        drive("drive.file.move",HostPermission.DRIVE_FILE_MOVE)
+        drive("drive.file.rename",HostPermission.DRIVE_FILE_RENAME)
+        drive("drive.sidecar.write",HostPermission.DRIVE_SIDECAR_WRITE)
+        HierarchyRecipe(body,business,names,service,work::guardPath)
+    }
+    fun discover(area: ScannedArea, selected: List<ScannedCloudItem>?, existing: WorkBusinessPolicy): HierarchyReview? {
+        val files = MediaAutoOrganize.selectedVideoFiles(area,selected,existing.ownership::video)
+        val classifier = runCatching { index }.getOrNull()
+        val candidates = files.filter { it.path.startsWith(existing.directory.seriesRoot + "/") ||
+            (classifier?.claims(it) ?: (existing.directory.filenameEpisode(it.name) || existing.directory.episode(it.name) != null ||
+            existing.directory.season(it.path.substringBeforeLast('/')) != null)) }
+        if (candidates.isEmpty()) return null
+        return try {
+            val active = recipe
+            require(existing.packageHash == business.packageHash)
+            active.discover(area,selected,language,identities(),epoch,::current).also { check(current()) }
+        } catch (e: Exception) {
+            check(!cancelled()) { "已取消" }
+            HierarchyReview(area,emptyList(),candidates.map { it.path +
+                " · 请从官方目录更新并启用 Media Intelligence、Media Organizer、TMDB 及依赖：" + e.message },
+                candidates.map { it.fid }.toSet(),false,language,emptyList(),epoch)
+        }
+    }
+    private fun requireReview(review: HierarchyReview) {
+        recipe
+        require(current() && review.identities == identities() && review.language == language &&
+            epoch == review.epoch && !QuarkMoveGate.active) { "插件、片名语言或网盘已变化，请重新审核" }
+    }
+    private fun read(area: String, paths: Set<String>, cookie: String?, agent: String?) =
+        QuarkDualLibraryScanner.scanPaths(area,emptySet(),paths,cookie,agent,{ !current() },reader,strictParents=true)
+            .also { require(it.complete) { it.message } }
+
+    fun plan(review: HierarchyReview, choices: Map<String,Int>, cookie: String?, agent: String?): HierarchyPlan {
+        requireReview(review)
+        return recipe.freeze(review,choices,::current,{ read(review.before.name,it,cookie,agent) }) { targets,area ->
+            store.runOrganizeConflictCheck(targets,area,requireNotNull(conflicts.packageEvidence))
+        }.also { requireReview(review) }
+    }
+    fun execute(approval: HierarchyApproval, cookie: String?, agent: String?, progress: (String) -> Unit): MediaAutoOutcome {
+        val review = approval.plan.review
+        requireReview(review)
+        val mutation = DriveMutationHost.session(::current)
+        val spec = if (approval.steps.any { it.asset != null }) DriveUploadHost.requireSpec() else null
+        var expected = epoch
+        val adapter = object : HierarchyDrive {
+            override fun read(paths: Set<String>) = read(review.before.name,paths,cookie,agent)
+            override fun image(url: String): ByteArray {
+                check(spec != null && DriveUploadHost.currentSpec() == spec && current())
+                return MetadataCapabilityHost.downloadImage(url)
+            }
+            override fun mutate(step: HierarchyStep, parent: String) {
+                val issue = QuarkLibraryPublisher.reserveMove(expected,::current) { LibraryResourcePolicy.guard(ctx,step.target) }
+                check(issue == null) { issue?.message.orEmpty() }
+                try {
+                    val task = when (step.kind) {
+                        WorkTransfer.Kind.CREATE -> mutation.create(parent,step.name,cookie,agent)
+                        WorkTransfer.Kind.RENAME -> mutation.rename(requireNotNull(step.sourceId),step.name,cookie,agent)
+                        WorkTransfer.Kind.MOVE -> mutation.move(requireNotNull(step.sourceId),parent,cookie,agent)
+                        else -> error("未授权操作")
+                    }
+                    mutation.observe(DrivePollPurpose.MOVE,task,cookie,agent)
+                } finally { QuarkLibraryPublisher.releaseMove() }
+                expected++
+            }
+            override fun upload(area: ScannedArea, folder: ScannedCloudItem, step: HierarchyStep, bytes: ByteArray): String {
+                check(spec != null && DriveUploadHost.currentSpec() == spec && current())
+                val result = QuarkScrapeAssetUploader.uploadPlanned(ctx,area,folder,approval,step,bytes,cookie,agent) {
+                    !current() || expected != QuarkMoveGate.epoch || spec != DriveUploadHost.currentSpec()
+                }
+                check(result.verified) { result.message }
+                expected++
+                return requireNotNull(result.verifiedFid)
+            }
+        }
+        return VerifiedDirectoryScope.run(business.directory) {
+            HierarchyExecution.execute(approval,true,adapter,{ current() && expected == QuarkMoveGate.epoch },progress)
+        }
+    }
+    override fun close() = tickets.forEach(dispatcher::cancel)
+}
