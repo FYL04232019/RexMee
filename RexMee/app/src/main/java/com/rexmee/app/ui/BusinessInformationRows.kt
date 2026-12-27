@@ -13,7 +13,8 @@ import com.rexmee.app.core.MovieNamingReviewParameter
  * reviewed plan or the verified result. No provider identity or execution callback. */
 internal data class BusinessAssetRow(val label: String, val name: String,
     val action: String, val source: String? = null, val original: String? = null,
-    val control: View? = null, val paths: List<String> = emptyList())
+    val control: View? = null, val paths: List<String> = emptyList(),
+    val bindAction: ((TextView) -> Unit)? = null)
 
 internal fun HubWidgets.auditSummary(value: String, tone: FlowTone = FlowTone.PREVIEW): TextView =
     caption(value).apply {
@@ -22,13 +23,15 @@ internal fun HubWidgets.auditSummary(value: String, tone: FlowTone = FlowTone.PR
     }
 
 internal fun HubWidgets.businessActionRow(title: String, value: String?,
-    action: String, role: GroupRole, heading: Boolean = false, inlineValue: Boolean = false): LinearLayout {
+    action: String, role: GroupRole, heading: Boolean = false, inlineValue: Boolean = false,
+    bindAction: ((TextView) -> Unit)? = null): LinearLayout {
     val label = groupText(title, role, if (heading) 16f else 14f, true)
     val ctx = label.context
     val actionText = action.takeIf { it.isNotBlank() }?.let {
         groupText(it, role, 13f).apply {
             gravity = Gravity.END
             tag = "business_action"
+            bindAction?.invoke(this)
             maxWidth = (ctx.resources.displayMetrics.widthPixels * .45f).toInt()
         }
     }
@@ -63,9 +66,9 @@ private fun HubWidgets.businessValue(label: String, value: String, role: GroupRo
 internal fun HubWidgets.businessDirectory(host: LinearLayout, target: String?,
     original: String?, actions: String, result: Boolean = false,
     extra: List<View> = emptyList(), locationTag: Boolean = false,
-    originals: List<String> = emptyList()) {
+    originals: List<String> = emptyList(), bindAction: ((TextView) -> Unit)? = null) {
     val role = GroupRole.TARGET
-    val rows = mutableListOf<View>(businessActionRow("目录信息",null,actions,role,true))
+    val rows = mutableListOf<View>(businessActionRow("目录信息",null,actions,role,true,bindAction=bindAction))
     if (!target.isNullOrBlank()) rows.add(businessValue(if (result) "最终路径" else "目标路径",
         target,role,"directory:target",true,if (locationTag) "organize_result_path" else "business_target_path").apply {
             if (locationTag) tag = "organize_result_location"
@@ -78,9 +81,9 @@ internal fun HubWidgets.businessDirectory(host: LinearLayout, target: String?,
 
 internal fun HubWidgets.businessFile(host: LinearLayout, target: String?,
     original: String?, actions: String, result: Boolean = false, fullPath: String? = null, relativeDir: String? = null,
-    originalFullPath: String? = null) {
+    originalFullPath: String? = null, bindAction: ((TextView) -> Unit)? = null) {
     val role = GroupRole.PLAN
-    val rows = mutableListOf<View>(businessActionRow("正片文件",null,actions,role,true))
+    val rows = mutableListOf<View>(businessActionRow("正片文件",null,actions,role,true,bindAction=bindAction))
     if (!target.isNullOrBlank()) rows.add(businessValue(if (result) "最终名称" else "目标名称",
         target,role,"file:target",true,"business_target_name").apply {
             val value = findViewWithTag<TextView>("business_target_name")
@@ -142,7 +145,7 @@ internal fun HubWidgets.businessAssets(host: LinearLayout, assets: List<Business
         val value = listOfNotNull(asset.name.takeIf { it.isNotBlank() },asset.source)
             .joinToString(" · ") + (asset.original?.takeIf { it != asset.name }
                 ?.let { "\n原始名称：$it" } ?: "")
-        businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true).apply {
+        businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true,bindAction=asset.bindAction).apply {
             asset.control?.let { addView(it) }
             if (asset.paths.isNotEmpty()) findViewWithTag<TextView>("business_asset_value")?.apply {
                 contentDescription = asset.paths.joinToString("\n")

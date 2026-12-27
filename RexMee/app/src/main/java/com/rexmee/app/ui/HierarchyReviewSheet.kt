@@ -129,6 +129,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             .setNegativeButton("取消",null).setPositiveButton("确认$verb",null).create()
         var approval: HierarchyApproval? = null
         var replan = false
+        val information = HierarchyInformation(plan.items,emptyList())
         val available = mutableListOf<Pair<CheckBox,Set<String>>>()
         fun refresh() {
             for ((choice,owners) in available) choice.isEnabled = owners.any { it in selected }
@@ -136,7 +137,9 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             approval = result.getOrNull()?.takeIf { it.steps.isNotEmpty() }
             val steps = approval?.steps.orEmpty()
             summary.updateSummary("已选 ${selected.size} 项 · ${steps.size} 步 · 跳过 ${plan.skipped.size + plan.items.size - selected.size} 项")
-            category.text = HierarchyInformation(plan.items,steps).category()
+            val current = HierarchyInformation(plan.items,steps)
+            information.refresh(current,selected,result.isSuccess)
+            category.text = current.category()
             category.visibility = if (category.text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
             info.text = result.exceptionOrNull()?.message ?: steps.filter { step ->
                 step.kind != WorkTransfer.Kind.CREATE && step.kind != WorkTransfer.Kind.SUPPLY
@@ -167,10 +170,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             }
         val owners = plan.items.filter { it.reason == null }.flatMap { row -> row.assets.map { it.paths to row.key } }
             .groupBy({ it.first },{ it.second })
-        val initial = runCatching {
-            HierarchyApproval.freeze(plan,selected,emptySet()).steps
-        }.getOrDefault(emptyList())
-        HierarchyInformation(plan.items,initial).render(ui,host,
+        information.render(ui,host,
             candidate = { work,first ->
                 val option = first.option
                 candidate(work,option,first.source,plan.review.language,plan.review.naming[option.id],

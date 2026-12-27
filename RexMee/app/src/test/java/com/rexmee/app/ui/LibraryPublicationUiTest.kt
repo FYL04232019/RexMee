@@ -1680,6 +1680,13 @@ class LibraryPublicationUiTest {
                 if (action == "整理") {
                     fun lastEpisode() = contents().filterIsInstance<android.widget.CheckBox>()
                         .single { it.text.toString() == "S01E08" }
+                    fun unselected() = contents().filterIsInstance<TextView>()
+                        .count { it.tag == "business_action" && it.text.toString() == "未选择" }
+                    val initialCount = unselected()
+                    lastEpisode().performClick()
+                    assertTrue(unselected() > initialCount)
+                    lastEpisode().performClick()
+                    assertEquals(initialCount,unselected())
                     lastEpisode().performClick()
                     contents().filterIsInstance<TextView>().single {
                         it.text.toString() == "怪奇物语" && it.isClickable
@@ -1687,6 +1694,7 @@ class LibraryPublicationUiTest {
                     contents().first { it.contentDescription == "Stranger Things，原名" && it.isClickable }.performClick()
                     await { "确认整理" in labels() && !panel.isRunning() }
                     assertFalse(lastEpisode().isChecked)
+                    assertTrue(unselected() > initialCount)
                     assertTrue(labels().any { "Stranger Things (2016) {tmdb-66732}" in it })
                     assertEquals(before,files)
                     assertTrue(writes.isEmpty())

@@ -2,6 +2,7 @@ package com.rexmee.app.ui
 
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.rexmee.app.core.extensions.*
 import com.rexmee.app.core.extensions.WorkTransfer.Kind
 
@@ -12,6 +13,27 @@ internal data class ScopedMaterial(val level: String, val type: String, val path
 
 internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: List<HierarchyStep>,
                                    val report: HierarchyReport? = null) {
+    // A selection can turn a whole-folder transfer into individual moves.
+    // Keep the views and their focus, and rebind from the new immutable queue.
+    private val actions = mutableListOf<(HierarchyInformation,Set<String>,Boolean) -> Unit>()
+    private fun bind(rows: List<HierarchyItem>, label: (HierarchyInformation) -> String): ((TextView) -> Unit)? {
+        if (report != null) return null
+        val keys = rows.filter { it.reason == null }.map { it.key }
+        return { view ->
+            actions.add { current,selected,ready ->
+                view.text = when {
+                    keys.isEmpty() -> "不可执行"
+                    keys.none { it in selected } -> "未选择"
+                    !ready -> "待重新审核"
+                    else -> label(current)
+                }
+            }
+        }
+    }
+    fun refresh(current: HierarchyInformation, selected: Set<String>, ready: Boolean) {
+        actions.forEach { it(current,selected,ready) }
+    }
+
     private val byPath = steps.associateBy { it.target }
     private val bySource = steps.filter { it.sourceId != null }.groupBy { it.sourceId }
     private val done = report?.verifiedSteps.orEmpty()
@@ -38,7 +60,11 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
     }.joinToString("\n") { "分类目录 · " + status(it) + " · " + it.target }
 
     private fun directory(path: String): String = byPath[path]?.let(::status)
-        ?: if (report == null) "保留" else if (report.directoryVerified(path)) "已核实" else "待核实"
+        ?: when {
+            report != null -> if (report.directoryVerified(path)) "已核实" else "待核实"
+            steps.any { it.kind == Kind.TRANSFER && path.startsWith(it.target + "/") } -> "随目录移动"
+            else -> "保留"
+        }
 
     fun memberStatus(member: HierarchyMember): String {
         val actions = bySource[member.file.fid].orEmpty()
@@ -75,7 +101,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
         return entries.values.toList()
     }
 
-    private fun assetRow(m: ScopedMaterial, control: View?): BusinessAssetRow {
+    private fun assetRow(m: ScopedMaterial, control: View?, rows: List<HierarchyItem>): BusinessAssetRow {
         val label = when (m.type) {
             "poster" -> "海报"
             "background" -> "背景图"
@@ -86,7 +112,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
         val a = m.asset
         fun action(path: String): String = when {
             m.member != null -> memberStatus(m.member)
-            a == null -> if (report == null) "保留" else if (report.checked) "已核实 · 保留" else "待核实"
+            a == null -> if (report == null) "保留" else if (report.checked && report.state.entries.any { !it.folder && it.path == path }) "已核实 · 保留" else "待核实"
             !a.available -> "缺少来源"
             report == null -> if (control == null) "不可执行" else if (a.replace != null) "同名替换" else "补齐"
             else -> byPath[path]?.let(::status) ?: if (a.replace == null) "未选择" else "保留"
@@ -97,7 +123,18 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             path.substringAfterLast('/') + if (mixed) " · " + action(path) else ""
         }
         return BusinessAssetRow(label,names,if (mixed) "" else evidence.first(),
-            original=m.original?.substringAfterLast('/'),control=control,paths=m.paths)
+            original=m.original?.substringAfterLast('/'),control=control,paths=m.paths,
+            bindAction=when {
+                m.member != null -> bind(rows.filter { m.member in it.members || m.member in it.sharedMembers }) {
+                    it.memberStatus(m.member)
+                }
+                a != null && control != null -> bind(rows.filter { a in it.assets }) { current ->
+                    if (m.paths.none { it in current.byPath }) {
+                        if (a.replace != null) "保留" else "未选择"
+                    } else evidence.first()
+                }
+                else -> null
+            })
     }
 
     fun render(ui: HubWidgets, host: LinearLayout,
@@ -106,22 +143,22 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                toggle: ((HierarchyAsset) -> View?)? = null) {
         fun assets(parent: LinearLayout, rows: List<HierarchyItem>, level: String) {
             ui.businessAssets(parent,materials(rows,level).map { material ->
-                assetRow(material,material.asset?.takeIf { it.available }?.let { toggle?.invoke(it) })
+                assetRow(material,material.asset?.takeIf { it.available }?.let { toggle?.invoke(it) },rows)
             })
         }
-        fun folder(parent: LinearLayout, path: String, originals: List<String>) {
+        fun folder(parent: LinearLayout, path: String, originals: List<String>, owners: List<HierarchyItem>) {
             val verified = report?.directoryVerified(path) == true
             ui.businessDirectory(parent,path,null,directory(path),result=verified,
-                originals=originals,locationTag=verified)
+                originals=originals,locationTag=verified,bindAction=bind(owners) { it.directory(path) })
         }
         for ((workPath,rows) in items.groupBy { it.workPath }) {
             val work = ui.column()
             candidate(work,rows.first())
-            folder(work,workPath,rows.map { it.source.container?.path ?: it.source.file.path.substringBeforeLast('/') })
+            folder(work,workPath,rows.map { it.source.container?.path ?: it.source.file.path.substringBeforeLast('/') },rows)
             assets(work,rows,"work")
             for ((path,season) in rows.groupBy { it.directory }) {
                 val branch = ui.column()
-                folder(branch,path,season.map { it.source.file.path.substringBeforeLast('/') })
+                folder(branch,path,season.map { it.source.file.path.substringBeforeLast('/') },season)
                 assets(branch,season,"branch")
                 for (row in season) {
                     val file = row.source.file
@@ -131,7 +168,8 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                     val member = ui.column().apply { colorScope("cloud:" + file.fid) }
                     val verified = report?.memberVerified(primary) == true
                     ui.businessFile(member,primary.target.substringAfterLast('/'),file.name,memberStatus(primary),
-                        result=verified,fullPath=primary.target,originalFullPath=file.path)
+                        result=verified,fullPath=primary.target,originalFullPath=file.path,
+                        bindAction=bind(listOf(row)) { it.memberStatus(primary) })
                     ui.businessParameters(member,row.name.shared.reviewParameters)
                     assets(member,listOf(row),"leaf")
                     val incomplete = report != null && !report.complete(row)
