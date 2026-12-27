@@ -24,7 +24,9 @@ stage = (r / "app/src/main/java/com/rexmee/app/core/ExecutionStage.kt").read_tex
 assert 'beforeStep = ::report, verifiedStep = { verified++; report(it) }' in session
 assert 'MediaAutoObjectProgress(1, 1, operation(step), verified, approval.plan.steps.size)' in session
 assert 'completed.coerceAtLeast(0) * 1000L / it' in stage and 'coerceAtMost(990)' in stage
-for part in ('ScaleDrawable(track(colors.accent), Gravity.LEFT, 1f, -1f)',
+for part in ('ScaleDrawable(track(ink), Gravity.LEFT, 1f, -1f)',
+             'indeterminateDrawable = MovingTrack(ink,rail)', 'canvas.drawRoundRect(',
+             'roundedProgress(host,colors.flowInk()', 'setPadding(0,0,0,0)',
              'cornerRadius = dp(2).toFloat()', 'setId(1, android.R.id.progress)',
              'card.addView(bar, LinearLayout.LayoutParams(-1, dp(4))',
              'bar.isIndeterminate = value == null', 'bar.setProgress(value, false)',

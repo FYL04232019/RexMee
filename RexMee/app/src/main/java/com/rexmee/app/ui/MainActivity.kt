@@ -589,6 +589,15 @@ class MainActivity : Activity() {
         searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP).apply {
             topMargin = dp(10)
         })
+        header.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            val top = (view.layoutParams as FrameLayout.LayoutParams).topMargin
+            val start = scrollStartSpacer.layoutParams
+            val needed = top + view.height + dp(16)
+            if (start.height != needed) {
+                start.height = needed
+                scrollStartSpacer.layoutParams = start
+            }
+        }
         home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
         chatDock = column()
         searchBackdropLayer.addView(chatDock, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
@@ -694,7 +703,7 @@ class MainActivity : Activity() {
                 }
                 browser.setPadding(0, bars.top, 0, bars.bottom)
                 val startParams = scrollStartSpacer.layoutParams as LinearLayout.LayoutParams
-                val startHeight = dp(82) + bars.top
+                val startHeight = dp(82) + bars.top + (header.height - dp(56)).coerceAtLeast(0)
                 if (startParams.height != startHeight) {
                     startParams.height = startHeight
                     scrollStartSpacer.layoutParams = startParams
@@ -795,6 +804,16 @@ class MainActivity : Activity() {
     private fun showOrganizeSelectionChrome(active: Boolean, count: Int,
                                             allCurrentFolder: Boolean, area: String) {
         if (!active && !organizeSelectionShown) return
+        if (organizeSelectionShown != active) {
+            val header = toolbarTitle.parent as LinearLayout
+            header.isBaselineAligned = false
+            toolbarTitle.maxLines = if (active) Int.MAX_VALUE else 1
+            toolbarTitle.ellipsize = if (active) null else android.text.TextUtils.TruncateAt.END
+            toolbarTitle.minimumHeight = dp(56)
+            for (view in listOf(header,toolbarTitle,toolbarActions)) {
+                view.layoutParams = view.layoutParams.apply { height = if (active) -2 else dp(56) }
+            }
+        }
         organizeSelectionShown = active
         tabs.visibility = if (active) View.GONE else View.VISIBLE
         organizeSelectionDock.visibility = if (active) View.VISIBLE else View.GONE
@@ -831,15 +850,13 @@ class MainActivity : Activity() {
                 activeOrganizeWorkbench?.toggleSelectAllCurrentFolder()
             }
         }
-        selectAll.addView(label("全选", 15f, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 0, dp(5), 0)
-        })
-        val allIndicator = selectionIndicator(this, palette, allCurrentFolder, multiple = true)
+        val caption = label("全选", 15f, true)
+        val allIndicator = selectionIndicator(this, palette, allCurrentFolder, multiple = true).compactChoice()
+        selectAll.spaceChoiceCapsule(caption,allIndicator)
+        selectAll.addView(caption, LinearLayout.LayoutParams(-2,-2))
         selectAll.addView(allIndicator, LinearLayout.LayoutParams(allIndicator.selectionSlotWidth(),
             allIndicator.selectionSlotHeight()))
-        selectAll.minimumWidth = dp(88)
-        toolbarActions.addView(selectAll, LinearLayout.LayoutParams(-2, allIndicator.selectionSlotHeight()))
+        toolbarActions.addView(selectAll, LinearLayout.LayoutParams(-2,-2))
 
         // Every button below is wired to its existing guarded workbench action.
         organizeSelectionActionRow.removeAllViews()

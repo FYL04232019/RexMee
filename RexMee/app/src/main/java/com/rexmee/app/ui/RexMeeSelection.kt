@@ -18,7 +18,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RadioButton
 
-private data class ChoiceInk(val width: Int, val height: Int, val right: Int, val top: Int, val bottom: Int) {
+private data class ChoiceInk(val width: Int, val height: Int, val left: Int, val right: Int, val top: Int, val bottom: Int) {
     val visibleHeight get() = bottom - top
 }
 private val choiceInks = WeakHashMap<CompoundButton, ChoiceInk>()
@@ -32,6 +32,7 @@ private fun nativeChoiceInk(native: Drawable): ChoiceInk {
     val originalState = native.state.copyOf()
     val originalBounds = Rect(native.bounds)
     val bitmap = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+    var left = w
     var right = 0
     var top = h
     var bottom = 0
@@ -45,6 +46,7 @@ private fun nativeChoiceInk(native: Drawable): ChoiceInk {
             native.draw(Canvas(bitmap))
             for (y in 0 until h) for (x in 0 until w) {
                 if (Color.alpha(bitmap.getPixel(x,y)) > 16) {
+                    left = minOf(left,x)
                     right = maxOf(right,x+1)
                     top = minOf(top,y)
                     bottom = maxOf(bottom,y+1)
@@ -59,7 +61,7 @@ private fun nativeChoiceInk(native: Drawable): ChoiceInk {
     }
     // Legacy framework test graphics can return transparent pixels. Never
     // discard drawable bounds in that case; keep the entire native input.
-    return ChoiceInk(w,h,if (right > 0) right else w, if (bottom > top) top else 0, if (bottom > top) bottom else h)
+    return ChoiceInk(w,h,if (left < w) left else 0,if (right > 0) right else w, if (bottom > top) top else 0, if (bottom > top) bottom else h)
 }
 
 /** The indicator may be the direct child or a holder (the click target).
@@ -144,8 +146,39 @@ internal fun selectionIndicator(context: Context, colors: RexMeeColors,
         minimumHeight = selectionSlotHeight()
     }
 
+/** In a capsule the entire parent is the touch target. Keep the original
+ * drawable bounds and align only the measured ink, including both states. */
+internal fun CompoundButton.compactChoice(): CompoundButton = apply {
+    require(selectionOnly[this] == true && !isClickable)
+    val glyph = choiceInks.getValue(this)
+    val native = requireNotNull((compoundDrawables[2] as InsetDrawable).drawable)
+    val visible = glyph.right - glyph.left
+    val width = maxOf(context.rexDp(24f).toInt(), visible + 2)
+    val start = (width - visible) / 2
+    val inset = InsetDrawable(native, start - glyph.left, 1 - glyph.top,
+        width - start - visible - (glyph.width - glyph.right), 1 - (glyph.height - glyph.bottom))
+    setCompoundDrawablesWithIntrinsicBounds(null,null,inset,null)
+    minimumWidth = width
+}
+
+internal fun LinearLayout.spaceChoiceCapsule(label: android.widget.TextView, indicator: CompoundButton) {
+    val glyph = choiceInks.getValue(indicator)
+    val spare = indicator.selectionSlotWidth() - (glyph.right - glyph.left)
+    val pad = CardGeometry.px(context,CardGeometry.INSET_DP)
+    val gap = CardGeometry.px(context,CardGeometry.COMPONENT_DP)
+    val ink = Rect()
+    val text = label.text.toString()
+    label.paint.getTextBounds(text,0,text.length,ink)
+    val trailing = if (ink.isEmpty) 0 else kotlin.math.ceil(label.paint.measureText(text)).toInt() - ink.right
+    isBaselineAligned = false
+    minimumHeight = indicator.selectionSlotHeight()
+    minimumWidth = minimumHeight
+    setPadding((pad - ink.left).coerceAtLeast(0),0,(pad - (spare - spare/2)).coerceAtLeast(0),0)
+    label.setPadding(0,0,(gap - spare/2 - trailing).coerceAtLeast(0),0)
+}
+
 internal fun CompoundButton.selectionSlotWidth(): Int =
-    maxOf(context.rexDp(48f).toInt(), compoundDrawables[2]?.intrinsicWidth ?: 0)
+    maxOf(minimumWidth, compoundDrawables[2]?.intrinsicWidth ?: 0)
 
 internal fun CompoundButton.selectionSlotHeight(): Int =
     maxOf(context.rexDp(48f).toInt(), compoundDrawables[2]?.intrinsicHeight ?: 0)

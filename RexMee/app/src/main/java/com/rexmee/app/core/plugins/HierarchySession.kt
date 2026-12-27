@@ -54,10 +54,9 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         conflicts
         drive("drive.folder.list",HostPermission.DRIVE_FOLDER_READ)
         if (business.work.route(action).members) {
-            if (business.work.route(action).folder == "reviewed")
+            if (business.work.route(action).transfer == "always" && business.work.route(action).folder == "reviewed")
                 drive("drive.folder.move",HostPermission.DRIVE_FOLDER_MOVE)
             drive("drive.folder.create",HostPermission.DRIVE_FOLDER_CREATE)
-            drive("drive.folder.rename",HostPermission.DRIVE_FOLDER_RENAME)
             drive("drive.file.move",HostPermission.DRIVE_FILE_MOVE)
             drive("drive.file.rename",HostPermission.DRIVE_FILE_RENAME)
         }

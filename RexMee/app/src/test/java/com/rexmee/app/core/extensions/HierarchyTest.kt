@@ -24,7 +24,7 @@ class HierarchyTest {
             }
         }
     private val names = rule("MediaIntelligence","1.9.0","planMovieName/hierarchy")
-    private val organizer = rule("MediaOrganizer","1.13.0","publishLibraryFile/hierarchy")
+    private val organizer = rule("MediaOrganizer","1.14.0","publishLibraryFile/hierarchy")
     private val metadata = rule("TMDB","1.4.0","discover/hierarchy")
     private val profile = rule("MediaIntelligence","1.9.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->
@@ -94,7 +94,7 @@ class HierarchyTest {
         val other = row("unknown.txt",parent=folder)
         val audio = row(file.name.substringBeforeLast('.') + ".en.flac",parent=folder)
         val frozen = approve(plan(file))
-        val target = "/Media/incoming/$work/Season 01/$work S01E01 - BluRay.1080p.H265"
+        val target = "/Media/TV Shows/$work/Season 01/$work S01E01 - BluRay.1080p.H265"
         assertEquals("$target.mkv",frozen.items.single().target)
         val drive = Drive()
         HierarchyExecution.execute(frozen,false,drive,{ true }) {}
@@ -204,13 +204,13 @@ class HierarchyTest {
     }
 
     @Test fun independentScrapePreservesNfoAndOnlyReplacesExplicitExactImageFid() {
-        val dir = row(work,true)
+        val dir = row(work,true,row("TV Shows",true))
         val season = row("Season 01",true,dir)
-        val file = row("Test.S01E01.mkv",parent=season)
-        val nfo = row("Test.S01E01.nfo",parent=season)
+        val file = row("$work S01E01.mkv",parent=season)
+        val nfo = row("$work S01E01.nfo",parent=season)
         val shared = row("tvshow.nfo",parent=dir)
         val art = row("poster.jpg",parent=dir)
-        val other = row("Test.S01E01-thumb.jpg",parent=season)
+        val other = row("$work S01E01-thumb.jpg",parent=season)
         val r = recipe()
         val review = r.discover(area(),listOf(dir),"zh-CN",emptyList(),0L,WorkTransfer.Action.SCRAPE) { true }
         val plan = r.freeze(review,emptyMap(),{true},{area()}) { targets,a ->
@@ -236,11 +236,12 @@ class HierarchyTest {
         val dir = row("raw",true)
         val file = row("Test.S01E01.mkv",parent=dir)
         val a = approve(plan(file))
-        assertEquals(dir.fid,a.items.single().rename?.fid)
+        assertTrue(a.steps.none { it.sourceId == dir.fid })
         val drive = Drive()
         val result = HierarchyExecution.execute(a,true,drive,{true}) {}
         assertFalse(result.message,result.stopped)
-        assertEquals("/Media/$work",entries.single { it.fid == dir.fid }.path)
+        assertTrue(dir in entries)
+        assertEquals("/Media/TV Shows/$work/Season 01/$work S01E01.mkv",entries.single { it.fid == file.fid }.path)
         val occupied = row("Test.S01E01.mkv",parent=entries.single { it.fid == dir.fid })
         assertNotNull(plan(occupied).items.single().reason)
     }
@@ -279,7 +280,7 @@ class HierarchyTest {
     }
 
     @Test fun occupiedVersionAtDestinationUsesIdentityNotExtension() {
-        val show = row(work,true)
+        val show = row(work,true,row("TV Shows",true))
         val group = row("Season 01",true,show)
         row("$work S01E01 - 1080p.mkv",parent=group)
         val copy = row("Test.S01E01.1080p.mp4",parent=show)
@@ -288,16 +289,16 @@ class HierarchyTest {
         assertNull(plan(other).items.single().reason)
     }
 
-    @Test fun dedicatedTreeRenamedOnceNeverCarriesUncheckedFiles() {
+    @Test fun dedicatedTreeRoutesOnceNeverCarriesUncheckedFiles() {
         val root = row("Test",true)
         val first = row("Season 01",true,root)
         val second = row("Season 2",true,root)
         val one = row("Test.S01E01.mkv",parent=first)
         val two = row("Test.S02E02.mkv",parent=second)
         val p = plan(root)
-        assertThrows(IllegalArgumentException::class.java) {
-            HierarchyApproval.freeze(p,setOf(one.fid),emptySet())
-        }
+        val direct = HierarchyApproval.freeze(p,setOf(one.fid),emptySet())
+        assertTrue(direct.steps.none { it.sourceId in setOf(root.fid,first.fid,second.fid,two.fid) })
+        assertEquals("/Media/TV Shows/$work/Season 01/$work S01E01.mkv",direct.items.single().target)
         val reduced = recipe().freeze(p.restrictTo(setOf(one.fid)),emptyMap(),{true},{area()}) { targets,a ->
             OrganizeConflictRules.evaluate(conflict,targets,a)
         }
@@ -305,11 +306,12 @@ class HierarchyTest {
         assertEquals(1,partial.items.size)
         assertTrue(partial.steps.none { it.sourceId == root.fid || it.sourceId == two.fid })
         val approved = approve(p)
-        assertEquals(1,approved.steps.count { it.sourceId == root.fid })
+        assertEquals(0,approved.steps.count { it.sourceId == root.fid })
+        assertEquals(1,approved.steps.count { it.target == "/Media/TV Shows/$work" })
         val done = HierarchyExecution.execute(approved,true,Drive(),{ true }) {}
         assertFalse(done.message,done.stopped)
         assertEquals(2,done.finished)
-        assertEquals("/Media/$work/Season 02/$work S02E02.mkv",entries.single { it.fid == two.fid }.path)
+        assertEquals("/Media/TV Shows/$work/Season 02/$work S02E02.mkv",entries.single { it.fid == two.fid }.path)
     }
 
     internal fun stranger(route: String, ambiguous: Boolean = false): String {
@@ -325,7 +327,17 @@ class HierarchyTest {
 
     @Test fun realSeasonExactOriginalWithLocalizedOutputAndEightVerifiedEpisodes() {
         var node = row("Videos",true)
-        for (dir in listOf("TV shows","US","Stranger.Things","Stranger.Things.Season.01.2016")) node=row(dir,true,node)
+        for (dir in listOf("TV shows","US","Stranger.Things")) node=row(dir,true,node)
+        val seasons = listOf("01.2016","02.2017","03.2019","04.2022","05.2025").map {
+            row("Stranger.Things.Season.$it",true,node)
+        }
+        row("tvshow.nfo",parent=node)
+        for ((i,season) in seasons.drop(1).withIndex()) {
+            row("Stranger.Things.S0${i+2}E01.mp4",parent=season)
+            row("season.nfo",parent=season)
+        }
+        val preserved = entries.toList()
+        node = seasons.first()
         for (ep in 1..8) row("Stranger.Things.S01E0$ep.HD2160P.BluRay.AAC5.1.H264.CHS-ENG.星球放映室4K小组@一番.mp4",parent=node)
         val p = plan(node,recipe=recipe(response={ stranger(it) }))
         assertEquals(8,p.review.rows.size)
@@ -336,7 +348,7 @@ class HierarchyTest {
         assertEquals(1,p.review.rows.map { it.group }.distinct().size)
         for (r in p.items) {
             assertNull(r.reason)
-            assertTrue(r.target,r.target.startsWith("/Media/Videos/TV shows/US/怪奇物语 (2016) {tmdb-66732}/Season 01/"))
+            assertTrue(r.target,r.target.startsWith("/Media/TV Shows/怪奇物语 (2016) {tmdb-66732}/Season 01/"))
             assertTrue(r.target,r.target.endsWith("BluRay.2160p.H264.AAC5.1.mp4"))
         }
         val a = approve(p)
@@ -347,7 +359,10 @@ class HierarchyTest {
         val result = HierarchyExecution.execute(a,true,drive,{true}) {}
         assertFalse(result.message,result.stopped)
         assertEquals(8,result.finished)
+        assertTrue(entries.containsAll(preserved))
+        assertEquals(1,a.steps.count { it.target == "/Media/TV Shows" })
         assertEquals(a.steps.map { it.target },drive.writes)
+        for (item in p.items) assertEquals(item.target,entries.single { it.fid == item.key }.path)
     }
 
     @Test fun aliasesAmbiguityFailureAndChangedSignedInstructions() {
@@ -372,5 +387,49 @@ class HierarchyTest {
         assertTrue(review(recipe(response={ error("offline") })).skipped.all { "查询失败" in it })
         assertTrue(review(recipe(response={ """{"results":[]}""" })).skipped.all { "未找到" in it })
         assertTrue(one in entries)
+    }
+
+    @Test fun appendSeasonsReuseExactParentsRejectAliasesAndWrongIdentities() {
+        val one = row("Test.S01E01.mkv")
+        val two = row("Test.S02E01.mkv")
+        val next = row("Test.S01E02.mkv")
+        val drive = Drive()
+        fun run(file: ScannedCloudItem, creates: Int) {
+            val a = approve(plan(file))
+            assertEquals(creates,a.steps.count { it.kind == WorkTransfer.Kind.CREATE })
+            val result = HierarchyExecution.execute(a,true,drive,{true}) {}
+            assertFalse(result.message,result.stopped)
+            assertEquals(a.items.single().target,entries.single { it.fid == file.fid }.path)
+        }
+        run(one,3)
+        val stable = entries.filter { it.folder || it.name.endsWith(".nfo") }
+        run(two,1)
+        run(next,0)
+        assertTrue(entries.containsAll(stable))
+        assertEquals(1,entries.count { it.name == "tvshow.nfo" })
+        assertEquals(2,entries.count { it.name == "season.nfo" })
+        val incoming = row("Test.S01E03.mkv")
+        val alias = row("Season 1",true,entries.single { it.name == work })
+        assertNotNull(plan(incoming).items.single().reason)
+        entries.remove(alias)
+        val foreign = row("Other {tmdb-42} S01E05.mp4",parent=entries.single { it.name=="Season 01" })
+        assertNotNull(plan(incoming).items.single().reason)
+        entries.remove(foreign)
+        row("Alias (2008) {tmdb-1396}",true,entries.single { it.name=="TV Shows" })
+        assertNotNull(plan(incoming).items.single().reason)
+    }
+
+    @Test fun invalidSourceScrapeAndCategoryCollisionsCannotAuthorizeWrites() {
+        val file = row("Test.S01E01.mkv")
+        val r = recipe()
+        val review = r.discover(area(),listOf(file),"zh-CN",emptyList(),0,WorkTransfer.Action.SCRAPE) { true }
+        val p = r.freeze(review,emptyMap(),{true},{area()}) { _,_ -> error("no targets") }
+        assertTrue(p.items.isEmpty() && p.skipped.single().contains("请先整理"))
+        assertTrue(runCatching { approve(p) }.isFailure)
+        val category = row("TV Shows")
+        assertThrows(MediaMaintainBlocked::class.java) { plan(file) }
+        entries.remove(category)
+        row("tv shows",true)
+        assertThrows(MediaMaintainBlocked::class.java) { plan(file) }
     }
 }
