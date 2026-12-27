@@ -23,10 +23,10 @@ class HierarchyTest {
                 actual.decodeToString()
             }
         }
-    private val names = rule("MediaIntelligence","1.10.0","planMovieName/hierarchy")
+    private val names = rule("MediaIntelligence","1.11.0","planMovieName/hierarchy")
     private val organizer = rule("MediaOrganizer","1.14.0","publishLibraryFile/hierarchy")
     private val metadata = rule("TMDB","1.5.0","discover/hierarchy")
-    private val profile = rule("MediaIntelligence","1.10.0","filename")
+    private val profile = rule("MediaIntelligence","1.11.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->
         z.getInputStream(z.entries().asSequence().single { it.name.startsWith("rules/") }).bufferedReader().readText()
     }
@@ -186,6 +186,38 @@ class HierarchyTest {
         val result = HierarchyExecution.execute(approved,true,Drive(),{true}) {}
         assertFalse(result.message,result.stopped)
         assertEquals(2,result.finished)
+    }
+
+    @Test fun sameEpisodeAliasesNeverChooseAWinnerOrWriteTheirCompanions() {
+        val x = row("Test {tmdb-1396} S01E01.1080p.x265.mkv")
+        val y = row("Test {tmdb-1396} S01E01.1080p.HEVC.mkv")
+        val z = row("Test {tmdb-1396} S01E01.2160p.HEVC.mkv")
+        val companions = listOf(x,y).map { row(it.name.substringBeforeLast('.') + ".en.srt") }
+        val p = plan(y,z,x)
+        val rejected = p.items.filter { it.reason != null }
+        assertEquals(setOf(x,y),rejected.map { it.source.file }.toSet())
+        assertEquals(1,rejected.map { it.target }.distinct().size)
+        assertTrue(rejected.all { it.target.endsWith("1080p.H265.mkv") &&
+            it.name.shared.originalFilename == it.source.file.name })
+        val approved = approve(p)
+        assertEquals(z.fid, approved.items.single().key)
+        assertTrue(approved.items.single().target.endsWith("2160p.H265.mkv"))
+        assertTrue(approved.steps.none { it.owner in setOf(x.fid,y.fid) || "1080p" in it.target })
+        val d = Drive()
+        HierarchyExecution.execute(approved,false,d,{true}) {}
+        assertTrue(d.writes.isEmpty() && d.downloads.isEmpty())
+        val result = HierarchyExecution.execute(approved,true,d,{true}) {}
+        assertFalse(result.message,result.stopped)
+        assertTrue(entries.containsAll(companions + x + y))
+        assertTrue(d.writes.none { "1080p" in it })
+        val dest = entries.single { it.fid == z.fid }
+        assertEquals(approved.items.single().target,dest.path)
+        assertEquals(dest.path,plan(dest).items.single().target)
+        val other = row("Test {tmdb-1396} S01E01.2160p.x265.mkv")
+        val occupied = plan(other).items.single()
+        assertEquals(dest.path,occupied.target)
+        assertNotNull(occupied.reason)
+        assertTrue(listOf(dest,other).all { it in entries })
     }
 
     @Test fun signedInputsDriveRealChangesAndExistingNfoIsNeverReplaced() {

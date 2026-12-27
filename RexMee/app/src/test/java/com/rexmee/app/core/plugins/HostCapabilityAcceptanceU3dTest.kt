@@ -81,17 +81,17 @@ class HostCapabilityAcceptanceU3dTest {
             rejects(HostDispatchError.NOT_ENABLED) { plan() }
             store.setEnabled(installed.manifest.id, true)
             val approved = plan()
-            assertEquals("红海龟 (2016) {tmdb-337703} - BluRay.1080p.x265.H265.10bit.mp4",
+            assertEquals("红海龟 (2016) {tmdb-337703} - BluRay.1080p.H265.10bit.mp4",
                 approved.filename)
             val porco = adapter.plan(
                 "[x265 高码]红猪.1992.H265.1080P.国粤日英韩五语.中日特效字幕" + promotion + ".mp4",
                 "红猪", 1992, 11621, catalog)
-            assertEquals("红猪 (1992) {tmdb-11621} - 1080p.x265.H265.mp4",
+            assertEquals("红猪 (1992) {tmdb-11621} - 1080p.H265.mp4",
                 porco.filename)
             val yamadaSource =
                 "[x265 高码]我的邻居山田君.1999.BluRay.1080P.H265.10bit.国日双语.中日特效字幕"
             val yamada = adapter.plan(yamadaSource + promotion + ".mkv", "我的邻居山田君", 1999, 16198, catalog)
-            assertEquals("我的邻居山田君 (1999) {tmdb-16198} - BluRay.1080p.x265.H265.10bit.mkv",
+            assertEquals("我的邻居山田君 (1999) {tmdb-16198} - BluRay.1080p.H265.10bit.mkv",
                 yamada.filename)
             assertEquals(yamadaSource + promotion + ".mkv", yamada.originalFilename)
             val mixed = adapter.plan(
@@ -107,7 +107,7 @@ class HostCapabilityAcceptanceU3dTest {
             }
             val asura = "阿修罗 (2016) {tmdb-408620}"
             checkName("$asura - 1080p.BluRay.DTS.x265-10bit-HDS.mkv", "阿修罗", 2016, 408620,
-                "$asura - BluRay.1080p.x265.10bit.DTS.mkv")
+                "$asura - BluRay.1080p.H265.10bit.DTS.mkv")
             checkName("[WEB-DL][HEVC][HDR10][DDP5.1][PROPER][REPACK][V2].mkv", "Film", 2024, 99,
                 "Film (2024) {tmdb-99} - WEB-DL.H265.HDR10.DDP5.1.mkv")
             checkName("The.Web.1080P.{tmdb-265}.V2.HDS.mkv", "The Web 1080P", 2024, 265,
@@ -198,21 +198,38 @@ class HostCapabilityAcceptanceU3dTest {
             val id = old.manifest.id
             store.setEnabled(id, true)
             val file = "Zootopia.2.2025.2160p.x265.10bit.DDP5.1.English.Cantonese.Taiwanes.CHS.ENG.mp4"
-            val before = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, file)
-            val approved = store.runMovieNaming(id, file, "疯狂动物城2", 2025, 1084242)
+            fun requiresUpdate() {
+                val parse = assertThrows(IllegalArgumentException::class.java) {
+                    store.runMediaCapability(id, ExtensionMediaEngine.PARSE, file)
+                }
+                assertTrue(filenameAnalysisFailure(parse).contains("更新 Media Intelligence"))
+                val plan = assertThrows(IllegalArgumentException::class.java) {
+                    store.runMovieNaming(id, file, "疯狂动物城2", 2025, 1084242)
+                }
+                assertEquals(parse.message, plan.message)
+            }
+            requiresUpdate()
+            val prior = java.io.File("../tests/fixtures/plugins/MediaIntelligence/1.10.0/MediaIntelligence.rxp")
+            val priorState = store.install(store.preview(prior.inputStream()), approvePublisher = false)
+            assertTrue(priorState.enabled)
+            requiresUpdate()
             val update = store.preview(ByteArrayInputStream(current))
             val now = store.install(update, approvePublisher = false)
-            assertEquals("1.10.0", now.manifest.version)
+            assertEquals("1.11.0", now.manifest.version)
             assertEquals(old.publisherFingerprint, now.publisherFingerprint)
             assertTrue(now.enabled)
             assertEquals(setOf("media.filename.parse", "media.naming.plan"),
                 now.manifest.capabilities.map { it.id }.toSet())
             val after = store.runMediaCapability(id, ExtensionMediaEngine.PARSE, file)
-            assertEquals(before.copy(pluginVersion = after.pluginVersion), after)
+            assertEquals(file, after.originalName)
+            assertEquals(listOf("Zootopia 2"), after.searchTitles)
+            assertEquals("H265", after.fields()["videoCodec"])
+            assertEquals("x265", after.tags.single { it.field == "videoCodec" }.original)
             val canonical = store.runMovieNaming(id, file, "疯狂动物城2", 2025, 1084242)
-            assertEquals(approved.folder, canonical.folder)
-            assertEquals(approved.filename, canonical.filename)
-            assertEquals("疯狂动物城2 (2025) {tmdb-1084242} - 2160p.x265.10bit.DDP5.1.mp4",
+            assertEquals("疯狂动物城2 (2025) {tmdb-1084242}", canonical.folder)
+            assertEquals(after.fields(), canonical.reviewParameters.associate { it.field to it.value })
+            assertNotEquals(priorState.packageHash, canonical.packageHash)
+            assertEquals("疯狂动物城2 (2025) {tmdb-1084242} - 2160p.H265.10bit.DDP5.1.mp4",
                 canonical.filename)
             assertTrue(runCatching { store.runMediaCapability(id, "media.naming.suggest", file) }.isFailure)
         } finally { folder.deleteRecursively() }

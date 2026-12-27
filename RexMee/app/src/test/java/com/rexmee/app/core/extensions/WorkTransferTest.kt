@@ -237,7 +237,7 @@ class WorkTransferTest {
         assertTrue(selected(area.copy(entries=files + parent.copy(name="Film (2016) {tmdb-1}"))).isEmpty())
         assertTrue(selected(area.copy(rootFid="w")).isEmpty())
         assertFalse(assets[1] in selected(area.copy(entries=area.entries + row("poster.png"))))
-        val target = "$folder - BluRay.1080P.x265.10bit.DTS.mkv"
+        val target = "$folder - BluRay.1080p.H265.10bit.DTS.mkv"
         val bundle = officialBusiness().ownership.classify(video,files,target,408620,folder,false)
         assertTrue(bundle.missing.isEmpty())
         val inventory = base.copy(rows=base.rows.filter { it.id in setOf("m","c") }.toSet() +

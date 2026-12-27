@@ -24,7 +24,7 @@ class MediaM686Test {
             "BluRay-REMUX.1080p.H264.DTS-HD-MA6.1", "大话西游之月光宝盒")
         assertEquals(listOf("source","resolution","videoCodec","audio"), first.reviewParameters.map { it.field })
         val second = checkName("庇护之地.HD2160P.X265.10Bit.AC3.DDP5.1.Mandarin&English.CHS-ENG.MP4",
-            "2160p.x265.10bit.AC3.DDP5.1", "庇护之地")
+            "2160p.H265.10bit.AC3.DDP5.1", "庇护之地")
         assertEquals(MovieNamingReviewParameter("audio","AC3、DDP5.1"), second.reviewParameters.last())
     }
 
@@ -38,7 +38,7 @@ class MediaM686Test {
     @Test fun canonicalRowsOnly() {
         checkName("DD.ac-3.AC3.DD.5.1.AC35.1.AC-3-5.1.DD7.1.4.mkv","AC3.AC35.1.AC37.1.4")
         checkName("HDR10.10Bit.1080I.avc.H.264.x264.hevc.x265.4K.HD2160p.WEB-DL.mkv",
-            "WEB-DL.1080i.2160p.H264.x264.H265.x265.10bit.HDR10")
+            "WEB-DL.1080i.2160p.H264.H265.10bit.HDR10")
         checkName("Film.2024.Extended.Cut.CD1.CHS-ENG.REPACK-CMCT.mkv","")
         checkName("Film.2024.unknown.AC3-CMCT.mkv","AC3")
         checkName("红海龟.2016.BluRay.1080P.H265.10bit.无台词.mp4","BluRay.1080p.H265.10bit","红海龟")

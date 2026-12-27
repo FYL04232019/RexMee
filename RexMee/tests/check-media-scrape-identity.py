@@ -21,9 +21,9 @@ for token in ['fun read(', 'fun save(', 'fun migrateVerified(',
     assert token in store, token
 for token in ['fun propose(', 'fun safeTitle(', 'provider.plan(', 'requireCurrent(result)']:
     assert token in naming, token
-engine=get('core/extensions/MovieNamingRuleEngine.kt')
+engine=get('core/extensions/MovieNamingRuleEngine.kt') + get('core/extensions/FilenameParameters.kt')
 for token in ['getJSONObject("movieNaming")',  'getJSONArray("orderedFields")',
-              'ids.findAll(stem)', 'return orderedPlan(policy, sourceStem, title, folder',
+              'ids.findAll(sourceStem)', 'parameters.extract(sourceStem, title).groups',
               'groups.values.flatten()', 'reviewParameters = review' ]:
     assert token in engine, token
 for token in ['fun inspect(', 'safeForSingleVideoWrite', 'srt', 'ass', 'mka',

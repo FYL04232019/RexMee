@@ -142,7 +142,7 @@ class LibraryPublicationUiTest {
         val ui = HubWidgets(host,RexMeeColors.forDark(false))
         val layout = ui.column()
         ui.addSection(layout,ui.auditSummary("待审核 1 项 · 跳过 0 项"))
-        val long = "疯狂动物城2 (2025) {tmdb-1084242} - 2160p.x265.10bit.DDP5.1.mp4"
+        val long = "疯狂动物城2 (2025) {tmdb-1084242} - 2160p.H265.10bit.DDP5.1.mp4"
         ui.businessDirectory(layout,"/Media/Movies/疯狂动物城2 (2025) {tmdb-1084242}",
             "/Library/Cartoons/Cartoon Movies/US/Zootopia","重命名 · 整夹移动")
         ui.businessFile(layout,long,"Zootopia.2.2025.2160p.x265.10bit.DDP5.1.English.Cantonese.Taiwanes.CHS.ENG.mp4","重命名")
@@ -3413,7 +3413,7 @@ class LibraryPublicationUiTest {
                 assertTrue("/Media/Movies/$title" in labels())
                 val target = (option("目标名称").parent as ViewGroup).tree().filterIsInstance<TextView>().single { it.text.endsWith(".mkv") }.text.toString()
                 assertTrue(target.startsWith("$title - "))
-                if (!berlin) assertEquals("$title - BluRay.1080p.x265.10bit.DTS.mkv", target)
+                if (!berlin) assertEquals("$title - BluRay.1080p.H265.10bit.DTS.mkv", target)
                 if (berlin || mode == "asuraTagged") {
                     val field = option(target)
                     assertTrue(field.lineCount > 1)
@@ -3450,7 +3450,7 @@ class LibraryPublicationUiTest {
                 ((option("TMDB ID：408620").parent as View).parent as View).performClick()
                 button().performClick()
                 await { "确认执行" in labels() }
-                assertTrue("阿修罗 (2016) {tmdb-408620} - BluRay.1080p.x265.10bit.DTS.mkv" in labels())
+                assertTrue("阿修罗 (2016) {tmdb-408620} - BluRay.1080p.H265.10bit.DTS.mkv" in labels())
                 assertEquals("movie.nfo",files.single { it.fid == "n" }.name)
                 dialog().cancel()
                 assertTrue(writes.isEmpty())
@@ -3767,7 +3767,7 @@ class LibraryPublicationUiTest {
 
     @Test fun reviewMultipleAudioOnOneLine() {
         sample = "[黑亚当][Black.Adam][HD2160P.X265.10Bit.AC3.DDP5.1.Mandarin&English.CHS-ENG].mkv"
-        expectedSuffix = "2160p.x265.10bit.AC3.DDP5.1"
+        expectedSuffix = "2160p.H265.10bit.AC3.DDP5.1"
         expectedAudio = "AC3、DDP5.1"
         exercise(true,false,"adam")
     }
@@ -4025,6 +4025,9 @@ class LibraryPublicationUiTest {
     /** Actual selected/overflow UI entry, installed official signed rule package,
      * complete fake directory listings and the real WorkSession -> WorkTransfer
      * adapter. Every cloud mutation is intercepted and applied to the fake graph. */
+    @Test fun movieAliasesShowBothOriginalsAndOnlyUniqueVersionCanProceed() = organizePlacement("aliases")
+    @Test fun movieAliasCannotReplaceTargetOwnedByAnotherId() = organizePlacement("aliasOccupied")
+
     private fun organizePlacement(mode: String, dark: Boolean = false, longPath: Boolean = false) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         activity.setTheme(if (dark) com.rexmee.app.R.style.RexMeeThemeDark else com.rexmee.app.R.style.RexMeeThemeLight)
@@ -4032,15 +4035,29 @@ class LibraryPublicationUiTest {
         val ctx = activity.applicationContext
         val organizer = signedOrganizer(ctx)
         val asura = "$asuraTitle (2016) {tmdb-408620}"
-        val asuraName = "$asura.mkv"
+        val aliasCase = mode == "aliases" || mode == "aliasOccupied"
+        val asuraName = if (aliasCase) "$asura - 1080p.x265.mkv" else "$asura.mkv"
+        val alternate = "$asura - 1080p.HEVC.mkv"
+        val high = "$asura - 2160p.HEVC.mkv"
+        val normalized = "$asura - 1080p.H265.mkv"
         val interstellar = "Interstellar (2014) {tmdb-157336}"
         val sameSource = mode in setOf("sameSource","cancelAfterFirst","missingCategory")
         val inMovies = mode == "ready" || mode == "artwork"
-        val sourceDir = if (sameSource) "Raw" else asura
+        val sourceDir = if (sameSource || aliasCase) "Raw" else asura
         files.removeAll { it.fid == "film" || mode == "missingCategory" && it.fid == "movies" }
         files.add(QuarkDriveEntry("original",sourceDir,true,null,null,if(inMovies) "movies" else "media"))
         files.add(QuarkDriveEntry("a",asuraName,false,100L,null,"original"))
-        if (sameSource) {
+        if (aliasCase) {
+            if (mode == "aliases") {
+                files.add(QuarkDriveEntry("b",alternate,false,100L,null,"original"))
+                files.add(QuarkDriveEntry("c",high,false,300L,null,"original"))
+                files.add(QuarkDriveEntry("subb",alternate.removeSuffix(".mkv")+".en.srt",false,19L,null,"original"))
+            } else {
+                files.add(QuarkDriveEntry("occupied",asura,true,null,null,"movies"))
+                files.add(QuarkDriveEntry("owner",normalized,false,70L,null,"occupied"))
+            }
+            files.add(QuarkDriveEntry("suba",asuraName.removeSuffix(".mkv")+".en.srt",false,18L,null,"original"))
+        } else if (sameSource) {
             files.add(QuarkDriveEntry("b","$interstellar.mkv",false,200L,null,"original"))
             files.add(QuarkDriveEntry("subtitle","$asura.srt",false,10L,null,"original"))
         } else {
@@ -4071,6 +4088,23 @@ class LibraryPublicationUiTest {
             ScrapeReadyMovieName(target,"$target.mkv",null,id,firstArg(),packageHash="fixture")
         }
         every { MediaScrapeNaming.requireCurrent(any()) } just Runs
+        val checkTargets = if (!aliasCase) conflicts else {
+            val store = com.rexmee.app.storage.ExtensionPackageStore(java.io.File(ctx.cacheDir,"names-$mode"))
+            fun install(name: String) = store.install(java.io.File("../../plugins/metadata/$name.rxp")
+                .inputStream().use { store.preview(it) },true).also { store.setEnabled(it.manifest.id,true) }
+            val mi = install("MediaIntelligence")
+            val occ = install("OrganizeConflictCheck")
+            every { MediaScrapeNaming.propose(any(),any(),any(),any()) } answers {
+                store.runMovieNaming(mi.manifest.id,firstArg(),secondArg(),thirdArg(),arg(3))
+            }
+            every { MediaScrapeNaming.requireCurrent(any()) } answers {
+                require(firstArg<ScrapeReadyMovieName>().packageHash == mi.packageHash)
+            }
+            val signedCheck: PublicationConflicts = { targets,area ->
+                store.runOrganizeConflictCheck(targets,area,occ.packageHash)
+            }
+            signedCheck
+        }
         every { QuarkDriveBrowser.listFolder(any(),any(),any(),any()) } answers {
             reader(firstArg(),secondArg(),thirdArg(),arg(3))
         }
@@ -4120,7 +4154,7 @@ class LibraryPublicationUiTest {
         val before = files.toList()
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(dark),readFolder=reader,
             onParseFilename={ error("Tagged fixture: no fallback filename search") },
-            onCheckConflicts=conflicts,mediaOrganizer=organizer)
+            onCheckConflicts=checkTargets,mediaOrganizer=organizer)
         activity.setContentView(panel.view)
         panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
         fun control(name:String): View {
@@ -4131,7 +4165,10 @@ class LibraryPublicationUiTest {
         if (inMovies) (control("Movies").parent as View).performClick()
         (control(sourceDir).parent as View).performClick()
         assertLegacyOrganizerAbsent(panel.view)
-        if (sameSource) {
+        if (mode == "aliases") {
+            listOf(asuraName,alternate,high).forEach { control(it).performClick() }
+            panel.selectedActions().single { it.label == "整理" }.run()
+        } else if (sameSource) {
             control(asuraName).performClick()
             control("$interstellar.mkv").performClick()
             panel.selectedActions().single { it.label == "整理" }.run()
@@ -4146,6 +4183,38 @@ class LibraryPublicationUiTest {
         assertTrue(asuraName in labels())
         assertEquals(before,files.toList())
         assertTrue(writes.isEmpty())
+        if (aliasCase) {
+            val target = "/Media/Movies/$asura/$normalized"
+            assertFalse(labels().toString(),button().isEnabled)
+            if (mode == "aliases") {
+                assertTrue(labels().toString(),listOf(asuraName,alternate,high).all { it in labels() })
+                assertEquals(2,labels().count { "本批次目标重名：$target" in it })
+                assertTrue(labels().any { "$asura - 2160p.H265.mkv" in it })
+                for (name in listOf(asuraName,alternate)) {
+                    contents().single { it.contentDescription == "跳过此项 · /Media/Raw/$name" }.performClick()
+                    await { labels().none { "正在重新检查目标" in it } &&
+                        "已跳过 · /Media/Raw/$name" in labels() }
+                }
+                await { button().isEnabled }
+                assertTrue(writes.isEmpty())
+                button().performClick()
+                await { "整理完成 · 部分待补全" in labels() }
+                assertEquals(listOf("create:media:$asura","move:c:created-1",
+                    "rename:c:$asura - 2160p.H265.mkv","supply:created-1:movie.nfo",
+                    "move:created-1:movies"), writes)
+                assertEquals("$asura - 2160p.H265.mkv",files.single { it.fid == "c" }.name)
+                assertTrue(files.containsAll(before.filter { it.fid in setOf("a","b","suba","subb") }))
+                assertTrue(writes.none { "1080p" in it })
+            } else {
+                assertTrue(labels().toString(),labels().any { "目标已被占用：$target" in it })
+                dialog().cancel()
+                assertEquals(before,files.toList())
+                assertTrue(writes.isEmpty())
+            }
+            assertEquals(0,contentAttempts.get())
+            panel.dispose()
+            return
+        }
         if (mode == "conflict" || mode == "cancel") {
             if (mode == "conflict") assertFalse(button().isEnabled)
             dialog().cancel()

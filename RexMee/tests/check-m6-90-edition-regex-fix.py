@@ -6,7 +6,24 @@ r = Path(__file__).resolve().parents[1]
 from zipfile import ZipFile
 import json
 with ZipFile(r.parent / "plugins/metadata/MediaIntelligence.rxp") as archive:
-    current = json.loads(archive.read("rules/filename.json"))["movieNaming"]
+    naming = json.loads(archive.read("rules/filename.json"))["movieNaming"]
+    assert not any(k in naming for k in ("editionIdPattern","editionPattern","preserveTokens","orderedFields"))
+    current = naming["parameters"]
+    assert [row["field"] for row in current["orderedFields"]] == [
+        "source","resolution","videoCodec","bitDepth","hdr","audio","spatialAudio","remux"]
+    assert current["orderedFields"][-2]["joinPrevious"] == "audio"
+    assert current["orderedFields"][-1]["whenValue"] == "BluRay"
+with ZipFile(r / "tests/fixtures/plugins/MediaIntelligence/1.10.0/MediaIntelligence.rxp") as archive:
+    previous = json.loads(archive.read("rules/filename.json"))["movieNaming"]
+    assert all(previous[k] == naming[k] for k in ("folderTemplate","suffixPrefix","idPattern"))
+    aliases = {a.lower() for spec in current["orderedFields"] for row in spec["values"] for a in row}
+    for spec in previous["orderedFields"]:
+        for row in spec["values"]:
+            for alias in row:
+                assert alias.lower() in aliases
+                if spec["field"] == "audio":
+                    assert alias.lower().replace(" ", ".") in aliases
+    current = previous
     assert current["editionIdPattern"] == current["editionPattern"] == "(?!)"
     assert not current["preserveTokens"]
     assert [spec["field"] for spec in current["orderedFields"]] == [
