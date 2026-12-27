@@ -69,7 +69,8 @@ internal object GroupedRowColors {
         bindings[view] = row
         val id = identity(view, row)
         row.identity = id
-        paint(view, row, if (old != null && old.index >= 0 && old.identity == id) old.index else GroupColorPool.preferred(id))
+        val start = if (old != null && old.index >= 0 && old.identity == id) old.index else GroupColorPool.preferred(id)
+        paint(view,row,SurfaceInk.initialSlot(view,palette,start))
         if (listeners.put(view, Unit) == null) view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = register(v.rootView)
             override fun onViewDetachedFromWindow(v: View) {}
@@ -81,13 +82,16 @@ internal object GroupedRowColors {
         val weak = WeakReference(root)
         root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             private var last = emptyList<Pair<GroupColorPool.Key, WeakReference<View>>>()
+            private var blue = emptyList<Boolean>()
             override fun onPreDraw(): Boolean {
                 val view = weak.get() ?: return true
                 val rows = collect(view)
                 val same = rows.size == last.size && rows.indices.all {
-                    rows[it].second === last[it].second.get() && rows[it].first == last[it].first
+                    rows[it].second === last[it].second.get() && rows[it].first == last[it].first &&
+                        SurfaceInk.requiresBlue(rows[it].second) == blue[it]
                 }
                 if (!same) {
+                    blue = rows.map { SurfaceInk.requiresBlue(it.second) }
                     applyRows(rows)
                     last = rows.map { it.first to WeakReference(it.second) }
                 } else rows.forEach { (_, child) ->
@@ -126,7 +130,11 @@ internal object GroupedRowColors {
         val prior = rows.filterNot { it.first in repeated }.mapNotNull { (key, view) ->
             (preferences[key] ?: if (keys.containsKey(view)) related[key.identity] else null)?.let { key to it }
         }.toMap()
-        val assignments = GroupColorPool.assign(keyList, prior)
+        val blue = rows.map { (_,view) -> SurfaceInk.requiresBlue(view) }
+        val assignments = if (blue.none { it }) GroupColorPool.assign(keyList, prior)
+            else GroupColorPool.assignConstrained(keyList,prior,blue) { i,slot ->
+                SurfaceInk.supportsBlue(bindings.getValue(rows[i].second).palette,slot)
+            }
         rows.forEachIndexed { i, (key, view) ->
             val row = bindings[view] ?: return@forEachIndexed
             val index = assignments[i]

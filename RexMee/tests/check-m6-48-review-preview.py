@@ -12,18 +12,23 @@ workflow = (root.parent / ".github/workflows/build.yml").read_text()
 for token in (
     "RexMeeArtworkView(activity)",
     "scaleType = ImageView.ScaleType.CENTER_CROP",
-    "val posterParams = if (onNamingSelected != null)",
+    "val posterParams = LinearLayout.LayoutParams(dp(84), dp(126))",
     "LinearLayout.LayoutParams(dp(84), dp(126))",
-    "else LinearLayout.LayoutParams(dp(62), dp(92))",
+    "internal data class CandidateCard(",
     "line.addView(poster, posterParams)",
     'labels.addView(ui.caption("TMDB ID：" + movie.id))',
     'labels.addView(ui.caption("年份：" + movie.year +',
-    "if (onNamingSelected != null) {",
+    "if (onNamingSelected != null && canChoose) {",
     'nameRow.addView(ui.caption("片名："))',
     "currentTitle.setOnClickListener",
     "loadPoster(movie, poster, valid, posterToken)",
 ):
     assert token in poster, token
+
+assert "dp(62)" not in poster and "dp(92)" not in poster
+assert "TMDB #" not in poster and 'ui.caption("原名："' not in poster
+assert "posterRows.addRow(listHost," in (ui / "TmdbCandidateReview.kt").read_text()
+assert 'posters.addRow(host,option.card()' in (ui / "HierarchyReviewSheet.kt").read_text()
 
 artwork = (ui / "RexMeeArtwork.kt").read_text()
 assert "RADIUS_DP = 8f" in artwork and "clip.addRoundRect(bounds, radius, radius" in artwork

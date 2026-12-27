@@ -57,6 +57,13 @@ internal object OfficialPluginPublisherRecovery {
                 "ff7ff64f593b3b7bad210422404baaf1a0e4836174a9148f49cecd5a8418964d"
         ),
         TrustedPublisherRecoveryAnchor(
+            "org.rexmee.tmdb", "1.5.0",
+            "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61",
+            "a78a4206f8b67fcdd03e27ca9f14ca49a841a4b36c7840691283108dad760f36",
+            previousPublisherFingerprint =
+                "ff7ff64f593b3b7bad210422404baaf1a0e4836174a9148f49cecd5a8418964d"
+        ),
+        TrustedPublisherRecoveryAnchor(
             "org.rexmee.media-intelligence", "1.1.0",
             "c763243a7925b86813ec997362e730504c2f1281516c623d2a14b999e366718b",
             "a9208c7b1802080895a331e99a283289ba7f34df1a1c67861d4c6ef8e579772d"
@@ -114,6 +121,13 @@ internal object OfficialPluginPublisherRecovery {
             "org.rexmee.media-intelligence", "1.9.0",
             "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61",
             "702593a7a2a2cbd8279a2c4dc73cc58d1bfc862dfd4819eee3869ab28f6f6a08",
+            previousPublisherFingerprint =
+                "c763243a7925b86813ec997362e730504c2f1281516c623d2a14b999e366718b"
+        ),
+        TrustedPublisherRecoveryAnchor(
+            "org.rexmee.media-intelligence", "1.10.0",
+            "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61",
+            "4409f195c316606098395bbe1e10de600c2cf13f927ab5ebdc242afea00aec94",
             previousPublisherFingerprint =
                 "c763243a7925b86813ec997362e730504c2f1281516c623d2a14b999e366718b"
         )

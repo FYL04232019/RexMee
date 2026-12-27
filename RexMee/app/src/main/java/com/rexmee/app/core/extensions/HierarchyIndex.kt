@@ -53,6 +53,27 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
     private val width = data.getInt("width").also { require(it in 1..6) }
     private val limit = data.getInt("maxSpan").also { require(it in 1..1000) }
 
+    private val ranking by lazy {
+        parseMovieCandidatePolicy(requireNotNull(data.optJSONObject("ranking")) {
+            "请更新 Media Intelligence 的剧集匹配规则"
+        },"tv")
+    }
+
+    fun scored(source: IndexedSource, option: CatalogOption): CatalogOption {
+        require(data.optJSONObject("ranking") != null && data.optJSONArray("scoreNames") != null) {
+            "请更新 Media Intelligence 的剧集匹配规则"
+        }
+        val queries = source.clues.map(::normalized).filter { it.isNotBlank() }
+        if (queries.isEmpty()) return option
+        val names = option.names(data.words("scoreNames")).map(::normalized)
+        if (names.isEmpty()) return option
+        val title = DiscoveryTitle(option.id,option.title,option.original,"",option.year,null,option.poster,"tv")
+        val hints = AutoMovieSearchHints(source.year ?: 0,source.query,queries,source.file.name)
+        return option.copy(score=ranking.score(title,hints,names),
+            exact=source.year != null && source.year == option.year.toIntOrNull() &&
+                names.any { key(it) == key(source.query) })
+    }
+
     fun claims(file: ScannedCloudItem): Boolean =
         marker.containsMatchIn(file.name) || context.containsMatchIn(file.name) || suspect.containsMatchIn(file.name) ||
             context.containsMatchIn(file.path.substringBeforeLast('/').substringAfterLast('/'))

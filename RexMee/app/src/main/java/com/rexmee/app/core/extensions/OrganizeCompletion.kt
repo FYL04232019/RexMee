@@ -9,7 +9,8 @@ internal data class OrganizeCompletion(
     val works: List<Work>,
     val categoryCreated: Boolean,
     val categoryPath: String? = null,
-    val unitLabel: String = "部电影"
+    val unitLabel: String = "部电影",
+    val hierarchy: HierarchyReport? = null
 ) {
     enum class Status(val updated: Boolean = false) {
         UPDATED(true), UNCHANGED, SUPPLIED(true), REPLACED(true), MISSING, VERIFIED_STEP
@@ -32,8 +33,8 @@ internal data class OrganizeCompletion(
             get() = !completed || notices.isNotEmpty() || rows.any { it.status == Status.MISSING }
     }
 
-    val updates: Int get() = works.sumOf { work -> work.rows.count { it.status.updated } }
-    val needsAttention: Boolean get() = works.any { it.needsAttention }
+    val updates: Int get() = hierarchy?.verifiedSteps?.size ?: works.sumOf { work -> work.rows.count { it.status.updated } }
+    val needsAttention: Boolean get() = hierarchy?.attention == true || works.any { it.needsAttention }
 
     companion object {
         private fun assetLabel(name: String) = when (name.substringBeforeLast('.').lowercase(java.util.Locale.ROOT)) {

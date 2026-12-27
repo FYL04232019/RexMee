@@ -1788,9 +1788,9 @@ internal class OrganizeWorkbenchPanel(
         }.start()
     }
 
-    private fun reviewHierarchy(review: HierarchyReview, token: String?) {
+    private fun reviewHierarchy(review: HierarchyReview, token: String?, excluded: Set<String> = emptySet()) {
         val sheet = HierarchyReviewSheet(activity,colors,candidatePosterRows)
-        sheet.identify(review) { choices ->
+        sheet.identify(review) { identified,choices ->
             if (!guardIdle() || atHome || activeArea != review.before.name) return@identify
             val (cookie,agent) = DriveWebCredentials.capture(activity)
             batchCancel = false
@@ -1798,7 +1798,7 @@ internal class OrganizeWorkbenchPanel(
             showBatchProgress()
             Thread {
                 val result = runCatching {
-                    mediaOrganizer.hierarchyPlan(activity.applicationContext,review,choices,token,cookie,agent) {
+                    mediaOrganizer.hierarchyPlan(activity.applicationContext,identified,choices,token,cookie,agent) {
                         batchCancel || disposed
                     }
                 }
@@ -1807,7 +1807,9 @@ internal class OrganizeWorkbenchPanel(
                     batchBusy = false
                     hideBatchProgress()
                     if (batchCancel || atHome || activeArea != review.before.name) return@runOnUiThread
-                    result.fold({ sheet.show(it,::executeHierarchy) { subset -> reviewHierarchy(subset,token) } }, {
+                    result.fold({ sheet.show(it,::executeHierarchy,excluded) { subset,unchecked ->
+                        reviewHierarchy(subset,token,unchecked)
+                    } }, {
                         RexMeeAlertBuilder(activity,FlowTone.ERROR).setTitle("审核失败")
                             .setMessage(it.message ?: "请重新核对目录和插件").show()
                     })

@@ -160,28 +160,21 @@ internal class TmdbCandidateReview(
         alternativesHost.addView(fold)
         if (!expanded) return
         for (movie in alternatives.take(candidatePolicy.maxCandidates)) {
-            val row = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(48)
-                isClickable = true
-                isFocusable = true
-                applyCardGeometry()
-            }
-            val labels = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-            }
-            labels.addView(ui.text(movie.title, 13f))
-            labels.addView(ui.caption(movie.year + " · TMDB #" + movie.id))
-            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            hints?.let {
-                row.addView(ui.caption("匹配评分：" + candidatePolicy.score(movie, it))
-                    .apply { setPadding(dp(6), 0, 0, 0) })
-            }
-            row.addSelectionIndicator(ui.rowPalette(), false)
-            row.setOnClickListener { choose(movie) }
-            row.colorKey("tmdb:" + movie.id)
-            ui.appendGroupRow(listHost, row, role = GroupRole.CHOICE)
+            posterRows.addRow(listHost, movie, hints?.year ?: 0,
+                valid = { valid() && rowGeneration == generation },
+                onClick = { choose(movie) }, posterToken = token, selectionChecked = false,
+                onNamingSelected = { choice ->
+                    if (valid() && rowGeneration == generation) {
+                        selected = movie
+                        namingChoice = choice
+                        expanded = false
+                        render()
+                    }
+                },
+                matchingSummary = hints?.let {
+                    "匹配评分：" + candidatePolicy.score(movie, it) +
+                        (if (candidatePolicy.isExact(movie,it)) " · 精确匹配" else "")
+                })
         }
     }
 

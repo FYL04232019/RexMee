@@ -12,7 +12,8 @@ import com.rexmee.app.core.MovieNamingReviewParameter
 /** Presentation-only information components. All values/actions are supplied by the
  * reviewed plan or the verified result. No provider identity or execution callback. */
 internal data class BusinessAssetRow(val label: String, val name: String,
-    val action: String, val source: String? = null, val original: String? = null)
+    val action: String, val source: String? = null, val original: String? = null,
+    val control: View? = null, val paths: List<String> = emptyList())
 
 internal fun HubWidgets.auditSummary(value: String, tone: FlowTone = FlowTone.PREVIEW): TextView =
     caption(value).apply {
@@ -61,41 +62,54 @@ private fun HubWidgets.businessValue(label: String, value: String, role: GroupRo
 /** Target before original; only a verified value may use 最终. */
 internal fun HubWidgets.businessDirectory(host: LinearLayout, target: String?,
     original: String?, actions: String, result: Boolean = false,
-    extra: List<View> = emptyList(), locationTag: Boolean = false) {
+    extra: List<View> = emptyList(), locationTag: Boolean = false,
+    originals: List<String> = emptyList()) {
     val role = GroupRole.TARGET
     val rows = mutableListOf<View>(businessActionRow("目录信息",null,actions,role,true))
     if (!target.isNullOrBlank()) rows.add(businessValue(if (result) "最终路径" else "目标路径",
         target,role,"directory:target",true,if (locationTag) "organize_result_path" else "business_target_path").apply {
             if (locationTag) tag = "organize_result_location"
         })
-    if (!original.isNullOrBlank() && original != target)
-        rows.add(businessValue("原始路径",original,role,"directory:original",false,"business_original_path"))
+    for (path in (listOfNotNull(original) + originals).distinct()) if (path.isNotBlank() && path != target)
+        rows.add(businessValue("原始路径",path,role,"directory:original:$path",false,"business_original_path"))
     rows.addAll(extra)
     group(host,rows,role)
 }
 
 internal fun HubWidgets.businessFile(host: LinearLayout, target: String?,
-    original: String?, actions: String, result: Boolean = false, fullPath: String? = null, relativeDir: String? = null) {
+    original: String?, actions: String, result: Boolean = false, fullPath: String? = null, relativeDir: String? = null,
+    originalFullPath: String? = null) {
     val role = GroupRole.PLAN
     val rows = mutableListOf<View>(businessActionRow("正片文件",null,actions,role,true))
     if (!target.isNullOrBlank()) rows.add(businessValue(if (result) "最终名称" else "目标名称",
         target,role,"file:target",true,"business_target_name").apply {
-            if (fullPath != null) {
-                val value = findViewWithTag<TextView>("business_target_name")
-                value.contentDescription = fullPath
-                value.setOnLongClickListener {
-                    val clipboard = value.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("完整路径",fullPath))
-                    android.widget.Toast.makeText(value.context,"已复制完整路径",android.widget.Toast.LENGTH_SHORT).show()
-                    true
-                }
-            }
+            val value = findViewWithTag<TextView>("business_target_name")
+            if (fullPath != null) value.copyPath(fullPath,
+                originalFullPath?.takeIf { original == target && it != fullPath })
         })
     if (!relativeDir.isNullOrBlank())
         rows.add(businessValue("所在目录",relativeDir,role,"file:relative",false))
     if (!original.isNullOrBlank() && original != target)
-        rows.add(businessValue("原始名称",original,role,"file:original",false,"business_original_name"))
+        rows.add(businessValue("原始名称",original,role,"file:original",false,"business_original_name").apply {
+            if (originalFullPath != null) findViewWithTag<TextView>("business_original_name").copyPath(originalFullPath)
+        })
     group(host,rows,role)
+}
+
+private fun TextView.copyPath(path: String, other: String? = null) {
+    contentDescription = path
+    fun copy(value: String) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("完整路径",value))
+        android.widget.Toast.makeText(context,"已复制完整路径",android.widget.Toast.LENGTH_SHORT).show()
+    }
+    setOnLongClickListener {
+        if (other == null) copy(path)
+        else RexMeeDialogs.options(context as android.app.Activity,"复制完整路径",arrayOf("复制目标路径","复制原始路径")) { i ->
+            copy(if (i == 0) path else other)
+        }
+        true
+    }
 }
 
 internal fun HubWidgets.businessParameters(host: LinearLayout, parameters: List<MovieNamingReviewParameter>) {
@@ -116,8 +130,9 @@ internal fun businessAssetDisplayLabel(label: String): String =
 internal fun businessAssetDisplayRank(label: String): Int = when (businessAssetDisplayLabel(label)) {
     "海报" -> 0
     "背景图" -> 1
-    "NFO" -> 2
-    else -> 3
+    "集缩略图" -> 2
+    "NFO" -> 3
+    else -> 4
 }
 
 internal fun HubWidgets.businessAssets(host: LinearLayout, assets: List<BusinessAssetRow>) {
@@ -128,6 +143,11 @@ internal fun HubWidgets.businessAssets(host: LinearLayout, assets: List<Business
             .joinToString(" · ") + (asset.original?.takeIf { it != asset.name }
                 ?.let { "\n原始名称：$it" } ?: "")
         businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true).apply {
+            asset.control?.let { addView(it) }
+            if (asset.paths.isNotEmpty()) findViewWithTag<TextView>("business_asset_value")?.apply {
+                contentDescription = asset.paths.joinToString("\n")
+                if (asset.paths.size == 1) copyPath(asset.paths.single())
+            }
             colorKey("asset:${asset.label}:${asset.name}")
         }
     }

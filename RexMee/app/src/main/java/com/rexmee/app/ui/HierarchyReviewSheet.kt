@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import com.rexmee.app.core.DiscoveryTitle
+import com.rexmee.app.core.MovieTitleChoice
 import com.rexmee.app.core.extensions.*
 
 internal fun WorkTransfer.Action.label() = when (this) {
@@ -24,6 +25,18 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
     }
     private fun CatalogOption.card() = DiscoveryTitle(id,title,original,"",year,null,poster,"tv")
 
+    private fun candidate(host: LinearLayout, option: CatalogOption, src: IndexedSource,
+                          language: String, chosen: MovieTitleChoice?, selected: Boolean,
+                          valid: () -> Boolean, pick: (() -> Unit)? = null,
+                          change: (MovieTitleChoice) -> Unit) {
+        val title = chosen?.title ?: if (language == "original") option.original else option.title
+        val key = option.choices.firstOrNull { it.title == title && it.key == (chosen?.key ?: language) }?.key
+        posters.addRow(host,option.card(),src.year ?: 0,valid,onClick=pick,
+            initialNamingTitle=title,initialNamingLocale=key.orEmpty(),titles=option.choices,
+            onNamingSelected=change,selectionChecked=selected,
+            matchingSummary=option.score?.let { "匹配评分：" + it + if (option.exact) " · 精确匹配" else "" })
+    }
+
     private fun notices(host: LinearLayout, skipped: List<String>) {
         for ((reason,paths) in skipped.groupBy { it.substringAfter(" · ") }) {
             host.addView(ui.auditSummary("$reason · ${paths.size} 项",FlowTone.WARNING))
@@ -33,9 +46,10 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         }
     }
 
-    fun identify(review: HierarchyReview, next: (Map<String,Int>) -> Unit) {
+    fun identify(review: HierarchyReview, next: (HierarchyReview,Map<String,Int>) -> Unit) {
         val pending = review.rows.filter { it.id == null }.groupBy { it.group }
-        if (pending.isEmpty() && review.rows.isNotEmpty()) return next(emptyMap())
+        if (pending.isEmpty() && review.rows.isNotEmpty()) return next(review,emptyMap())
+        val naming = review.naming.toMutableMap()
         val choices = mutableMapOf<String,Int>()
         val host = body()
         val summary = FlowStatusCard(activity,colors,
@@ -59,12 +73,18 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             fun display() {
                 list.removeAllViews()
                 val picked = choices[src.file.fid]
-                for (option in options) posters.addRow(list,option.card(),src.year ?: option.year.toIntOrNull() ?: 0,
-                    { dialog.isShowing },onClick={
+                for (option in options) {
+                    fun select() {
                         rows.forEach { choices[it.source.file.fid] = option.id }
                         display()
                         refresh()
-                    },selectionChecked=picked == option.id)
+                    }
+                    candidate(list,option,src,review.language,naming[option.id],picked == option.id,
+                        { dialog.isShowing },::select) {
+                        naming[option.id] = it
+                        select()
+                    }
+                }
                 val skip = CheckBox(activity).trailingChoice(colors).apply {
                     text = "跳过此作品"
                     isChecked = picked == 0
@@ -90,17 +110,18 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         refresh()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
             dialog.dismiss()
-            next(choices.toMap())
+            next(review.copy(naming=naming.toMap()),choices.toMap())
         }
     }
 
-    fun show(plan: HierarchyPlan, execute: (HierarchyApproval) -> Unit, recheck: (HierarchyReview) -> Unit) {
+    fun show(plan: HierarchyPlan, execute: (HierarchyApproval) -> Unit, excluded: Set<String>,
+             recheck: (HierarchyReview, Set<String>) -> Unit) {
         val host = body()
         val verb = plan.review.action.label()
-        val selected = plan.items.filter { it.reason == null }.mapTo(mutableSetOf()) { it.key }
+        val selected = plan.items.filter { it.reason == null && it.key !in excluded }.mapTo(mutableSetOf()) { it.key }
         val supplies = mutableSetOf<String>()
-        val seen = mutableSetOf<List<String>>()
-        val retained = mutableSetOf<String>()
+        val category = ui.caption("")
+        host.addView(category)
         val summary = FlowStatusCard(activity,colors,verb + "审核",FlowTone.PREVIEW)
         val info = ui.caption("")
         val dialog = RexMeeAlertBuilder(activity,FlowTone.PREVIEW)
@@ -115,7 +136,11 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             approval = result.getOrNull()?.takeIf { it.steps.isNotEmpty() }
             val steps = approval?.steps.orEmpty()
             summary.updateSummary("已选 ${selected.size} 项 · ${steps.size} 步 · 跳过 ${plan.skipped.size + plan.items.size - selected.size} 项")
-            info.text = result.exceptionOrNull()?.message ?: steps.groupBy { it.parent }.entries.joinToString("\n") { (path,ops) ->
+            category.text = HierarchyInformation(plan.items,steps).category()
+            category.visibility = if (category.text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+            info.text = result.exceptionOrNull()?.message ?: steps.filter { step ->
+                step.kind != WorkTransfer.Kind.CREATE && step.kind != WorkTransfer.Kind.SUPPLY
+            }.groupBy { it.parent }.entries.joinToString("\n") { (path,ops) ->
                 path + "\n" + ops.joinToString("\n") {
                     val label = when (it.kind) {
                         WorkTransfer.Kind.CREATE -> "创建目录"
@@ -126,7 +151,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                     }
                     "$label · ${it.name}"
                 }
-            }.ifBlank { "已到位，无需写入" }
+            }.ifBlank { if (steps.isEmpty()) "已到位，无需写入" else "仅目录与资料操作" }
             replan = result.exceptionOrNull() is SelectionReviewNeeded
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
                 text = if (replan) "按所选重新审核" else "确认$verb"
@@ -142,66 +167,43 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             }
         val owners = plan.items.filter { it.reason == null }.flatMap { row -> row.assets.map { it.paths to row.key } }
             .groupBy({ it.first },{ it.second })
-        fun assets(parent: LinearLayout, rows: List<HierarchyItem>, level: String) {
-            val data = rows.filter { it.reason == null }.flatMap { it.assets }
-                .filter { it.level == level && seen.add(it.paths) }
-            val labels = data.map { asset ->
-                val paths = asset.paths.joinToString("、") { it.substringAfterLast('/') }
-                if (!asset.available) ui.caption("缺少来源 · $paths")
-                else {
+        val initial = runCatching {
+            HierarchyApproval.freeze(plan,selected,emptySet()).steps
+        }.getOrDefault(emptyList())
+        HierarchyInformation(plan.items,initial).render(ui,host,
+            candidate = { work,first ->
+                val option = first.option
+                candidate(work,option,first.source,plan.review.language,plan.review.naming[option.id],
+                    true,{ dialog.isShowing }) { title ->
+                    if (title.title != first.name.title) {
+                        approval = null
+                        dialog.dismiss()
+                        val unchecked = plan.items.filter { it.reason == null && it.key !in selected }
+                            .mapTo(mutableSetOf()) { it.key }
+                        val review = plan.review.copy(
+                            rows=plan.review.rows.filter { it.id != null }, skipped=plan.skipped,
+                            naming=plan.review.naming + (option.id to title))
+                        recheck(review,unchecked)
+                    }
+                }
+            },
+            select = { row ->
+                choice(row.name.index,row.key in selected) {
+                    if (it) selected.add(row.key) else selected.remove(row.key)
+                }.apply { isEnabled = row.reason == null }
+            },
+            toggle = { asset ->
+                owners[asset.paths]?.let { keys ->
                     val replace = asset.replace != null
                     if (!replace) supplies.addAll(asset.paths)
-                    val label = if (replace) "同名替换" else "补齐"
-                    val toggle = choice("$label · $paths",!replace) {
+                    choice("",!replace) {
                         if (it) supplies.addAll(asset.paths) else supplies.removeAll(asset.paths.toSet())
+                    }.apply {
+                        contentDescription = (if (replace) "同名替换" else "补齐") + " · " + asset.paths.joinToString("、")
+                        available.add(this to keys.toSet())
                     }
-                    available.add(toggle to owners.getValue(asset.paths).toSet())
-                    toggle
                 }
-            }
-            if (labels.isNotEmpty()) ui.group(parent,listOf(ui.businessActionRow("刮削资料",null,"",GroupRole.ASSET,true)) +
-                labels,GroupRole.ASSET)
-        }
-        for ((_,rows) in plan.items.groupBy { it.name.shared.metadataId }) {
-            val work = column()
-            val first = rows.first()
-            first.option.let {
-                posters.addRow(work,it.card(),first.name.year,{ dialog.isShowing },selectionChecked=true)
-            }
-            for ((path,group) in rows.groupBy { it.workPath }) {
-                ui.businessDirectory(work,path,group.first().source.container?.path,verb)
-                assets(work,group,"work")
-                for ((_,season) in group.groupBy { it.source.branch to it.directory }) {
-                    val branch = column()
-                    val head = season.first()
-                    if (head.directory != path) ui.businessDirectory(branch,head.directory,
-                        head.source.file.path.substringBeforeLast('/'),verb)
-                    assets(branch,season,"branch")
-                    for (row in season) {
-                        val file = row.source.file
-                        val control = choice(row.name.index,row.key in selected) {
-                            if (it) selected.add(row.key) else selected.remove(row.key)
-                        }
-                        control.isEnabled = row.reason == null
-                        ui.group(branch,listOf(control),GroupRole.CHOICE)
-                        row.reason?.let { branch.addView(ui.auditSummary(it,FlowTone.WARNING)) }
-                        val member = column().apply { colorScope("cloud:" + file.fid) }
-                        ui.businessFile(member,row.name.filename,file.name,
-                            if (file.name == row.name.filename) "保留名称" else "改名",fullPath=row.target)
-                        ui.businessParameters(member,row.name.shared.reviewParameters)
-                        ui.businessAssets(member,(row.members.drop(1) + row.sharedMembers).filter {
-                            retained.add(it.file.fid)
-                        }.map { BusinessAssetRow("配套",it.target.substringAfterLast('/'),"随正片",original=it.file.name) } +
-                            row.existing.filter { retained.add(it) }.map { BusinessAssetRow("已有",it.substringAfterLast('/'),"保留") })
-                        assets(member,listOf(row),"leaf")
-                        ui.addSection(member,ui.collapsible("原始路径",ui.caption(file.path),compact=true))
-                        ui.addSection(branch,ui.collapsible(row.name.filename,member,season.size == 1,compact=true))
-                    }
-                    ui.addSection(work,ui.collapsible(head.name.branch + " · ${season.size} 项",branch,true))
-                }
-            }
-            ui.addSection(host,work)
-        }
+            })
         notices(host,plan.skipped)
         ui.addSection(host,ui.collapsible("操作明细",info,compact=true))
         dialog.show()
@@ -209,7 +211,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (replan) {
                 dialog.dismiss()
-                recheck(plan.restrictTo(selected))
+                recheck(plan.restrictTo(selected),emptySet())
                 return@setOnClickListener
             }
             val frozen = approval ?: return@setOnClickListener

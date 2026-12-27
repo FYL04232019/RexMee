@@ -23,10 +23,10 @@ class HierarchyTest {
                 actual.decodeToString()
             }
         }
-    private val names = rule("MediaIntelligence","1.9.0","planMovieName/hierarchy")
+    private val names = rule("MediaIntelligence","1.10.0","planMovieName/hierarchy")
     private val organizer = rule("MediaOrganizer","1.14.0","publishLibraryFile/hierarchy")
-    private val metadata = rule("TMDB","1.4.0","discover/hierarchy")
-    private val profile = rule("MediaIntelligence","1.9.0","filename")
+    private val metadata = rule("TMDB","1.5.0","discover/hierarchy")
+    private val profile = rule("MediaIntelligence","1.10.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->
         z.getInputStream(z.entries().asSequence().single { it.name.startsWith("rules/") }).bufferedReader().readText()
     }
@@ -431,5 +431,69 @@ class HierarchyTest {
         entries.remove(category)
         row("tv shows",true)
         assertThrows(MediaMaintainBlocked::class.java) { plan(file) }
+    }
+    @Test fun flatJourneyKeepsBothSourceScopesAndOnlyOneSetOfSharedEvidence() {
+        val folder = row("西游记",true)
+        for (i in 1..52) row("西游记.S01E" + i.toString().padStart(2,'0') + ".mkv",parent=folder)
+        val service = recipe(response={ route ->
+            if ("/season/" in route) {
+                val episodes = (1..52).joinToString(",") {
+                    """{"id":${500+it},"season_number":1,"episode_number":$it,"show_id":1396}"""
+                }
+                """{"id":101,"season_number":1,"name":"第一季","poster_path":"/group.jpg","episodes":[$episodes]}"""
+            } else read(route).replace("Test","西游记").replace("2008","1999")
+        })
+        val p = plan(folder,recipe=service)
+        assertEquals(p.skipped.toString(),52,p.items.size)
+        assertTrue(p.items.all { it.source.container == folder && !it.source.nested })
+        val frozen = approve(p)
+        val drive = Drive()
+        HierarchyExecution.execute(frozen,false,drive,{true}) {}
+        assertTrue(drive.writes.isEmpty())
+        val outcome = HierarchyExecution.execute(frozen,true,drive,{true}) {}
+        assertEquals(outcome.message,52,outcome.finished)
+        val report = requireNotNull(outcome.organizeCompletion?.hierarchy)
+        assertEquals(frozen.steps,report.verifiedSteps.toList())
+        val info = com.rexmee.app.ui.HierarchyInformation(report.items,report.steps,report)
+        assertEquals(1,info.category().lines().size)
+        assertEquals(3,info.materials(report.items,"work").size)
+        val season = info.materials(report.items,"branch")
+        assertEquals(2,season.size)
+        assertEquals(2,season.single { it.type == "poster" }.paths.size)
+        for (item in report.items) {
+            assertTrue(report.complete(item))
+            assertEquals(listOf("nfo","thumbnail"),info.materials(listOf(item),"leaf").map { it.type })
+        }
+    }
+
+    @Test fun titleSelectionUsesTvTranslationsAndRechecksIdentityAcrossAllSeasons() {
+        val one = row("Stranger.Things.S01E01.mp4",parent=row("sourceA",true))
+        val two = row("Stranger.Things.S02E01.mp4",parent=row("sourceB",true))
+        val provider = recipe(response={ route ->
+            assertFalse(route.contains("/movie/"))
+            stranger(route).replace("\"seasons\":",""""translations":{"translations":[{"iso_639_1":"zh","iso_3166_1":"TW","data":{"name":"怪奇物語"}}]},"seasons":""")
+        })
+        val review = provider.discover(area(),listOf(one,two),"zh-CN",emptyList(),0L) { true }
+        val option = review.rows.first().options.single()
+        assertEquals(76,option.score)
+        assertFalse(option.choices.any { it.title == "Montauk" })
+        fun select(choice: MovieTitleChoice) = provider.freeze(review.copy(naming=mapOf(66732 to choice)),
+            emptyMap(),{true},{area()}) { targets,a -> OrganizeConflictRules.evaluate(conflict,targets,a) }
+        val title = option.choices.single { it.key == "zh-TW" }
+        val p = select(title)
+        assertEquals(2,p.items.size)
+        assertEquals(2,p.items.map { it.source.container?.path }.distinct().size)
+        assertTrue(p.items.all { "怪奇物語" in it.target && it.name.title == title.title })
+        assertTrue(select(title.copy(title="Montauk")).items.isEmpty())
+        val approval = approve(p)
+        val drive = Drive()
+        val result = HierarchyExecution.execute(approval,true,drive,{true}) {
+            if (drive.writes.size == 2) drive.lost = true
+        }
+        assertTrue(result.uncertain)
+        val report = requireNotNull(result.organizeCompletion?.hierarchy)
+        assertEquals(approval.steps.take(2),report.verifiedSteps.toList())
+        assertEquals(approval.steps[2],report.uncertainStep)
+        assertTrue(report.items.none(report::complete))
     }
 }

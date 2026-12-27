@@ -45,33 +45,63 @@ internal object SurfaceInk {
         return Limits(low,high).also { bounds.put(field,it) }
     }
 
-    /** Explicit link roles use the same blue as existing exposed actions.
-     * Keep the accent wherever it passes; otherwise move a blue token toward
-     * the surface's verified ordinary ink without changing the surface. */
+    // Search within the blue family. Never blend into ordinary text. An identity
+    // that cannot support the minimum chroma is rejected before allocation.
     private data class BlueKey(val range: Limits, val ordinaryInk: Int, val accent: Int)
-    private val blueCache = android.util.LruCache<BlueKey,Int>(256)
+    private val blueCache = android.util.LruCache<BlueKey,Int>(512)
     private fun blueActionInk(colors: RexMeeColors, range: Limits, ordinaryInk: Int,
                               enabled: Boolean): Int {
         if (!enabled) return ordinaryInk
         val key = BlueKey(range,ordinaryInk,colors.accent)
         blueCache.get(key)?.let { return it }
-        val towardWhite = ordinaryInk == Color.WHITE
-        val base = colors.blueActionText(towardWhite)
-        val result = if (range.contrast(colors.accent) >= 4.5) colors.accent else {
-            // Mixing within the blue family retains hue; for a light ink
-            // brightness rises toward white, for dark ink it falls toward black.
-            var selected = ordinaryInk
-            val anchor = if (towardWhite) 255 else 0
-            for (step in 0..255) {
-                fun c(channel: Int) = ((channel*(255-step) + anchor*step + 127)/255)
-                val candidate = Color.rgb(c(Color.red(base)),c(Color.green(base)),c(Color.blue(base)))
-                if (range.contrast(candidate) >= 4.5) { selected = candidate; break }
+        val light = ordinaryInk == Color.WHITE
+        val base = colors.blueActionText(light)
+        val result = when {
+            range.contrast(colors.accent) >= 4.5 -> colors.accent
+            range.contrast(base) >= 4.5 -> base
+            else -> {
+                // RGB chroma >= 64, hue 204–224°. Test every rounded candidate.
+                var ink = base
+                for (c in 128 downTo 64) {
+                    val candidate = if (light) Color.rgb(255-c,255-c*2/5,255)
+                        else Color.rgb(0,c*4/15,c)
+                    ink = candidate
+                    if (range.contrast(candidate) >= 4.5) break
+                }
+                ink
             }
-            selected
         }
         blueCache.put(key,result)
         return result
     }
+    private val slots = mutableMapOf<Pair<Boolean,Int>,Boolean>()
+    fun supportsBlue(colors: RexMeeColors, index: Int): Boolean =
+        slots.getOrPut(colors.darkTheme to index) {
+            listOf(colors.groupFill(index),colors.groupSelectedFill(index),colors.groupDisabledFill(index)).all { fill ->
+                val field = Diffusion.single(fill,index)
+                (0..3).all { state ->
+                    val actual = field.state(state)
+                    limits(actual).contrast(blueActionInk(colors,actual)) >= 4.5
+                }
+            }
+        }
+
+    fun requiresBlue(view: View): Boolean {
+        if (view is TextView) return PageTextRoles.isActionText(view)
+        if (view is ViewGroup) for (i in 0 until view.childCount) {
+            val child = view.getChildAt(i)
+            val bg = child.background
+            if (bg != null && !(bg is android.graphics.drawable.ColorDrawable && Color.alpha(bg.color) == 0)) continue
+            if (requiresBlue(child)) return true
+        }
+        return false
+    }
+    fun initialSlot(view: View, colors: RexMeeColors, start: Int): Int {
+        if (!requiresBlue(view)) return start
+        return (0 until GroupColorPool.size).map { (start + it * 7) % GroupColorPool.size }
+            .first { supportsBlue(colors,it) }
+    }
+
     internal fun blueActionInk(colors: RexMeeColors, field: Diffusion.Field,
                                enabled: Boolean = true): Int =
         blueActionInk(colors,limits(field),field.ink,enabled)
@@ -119,7 +149,7 @@ internal object SurfaceInk {
     fun ordinary(view: View, key: String, colors: RexMeeColors, radius: Float) {
         ordinary[view] = key
         val slot = GroupColorPool.preferred(GroupColorPool.hash(key))
-        decorate(view,colors,slot,view.context.rexDp(radius))
+        decorate(view,colors,initialSlot(view,colors,slot),view.context.rexDp(radius))
     }
     fun releaseOrdinary(view: View) {
         ordinary.remove(view)
@@ -171,13 +201,16 @@ internal object SurfaceInk {
         val iconSlots = mutableSetOf<Int>()
         var last = -1
         var lastIcon = -1
-        fun choose(id: Long, prior: Int?, seen: MutableSet<Int>, before: Int): Int {
+        fun choose(id: Long, prior: Int?, seen: MutableSet<Int>, before: Int, blue: Boolean = false): Int {
+            fun allowed(slot: Int) = !blue || supportsBlue(colors,slot)
             if (seen.size == GroupColorPool.size) seen.clear()
             val start = prior ?: GroupColorPool.preferred(id)
             for (i in 0 until GroupColorPool.size) {
                 val slot = (start + i*7)%GroupColorPool.size
-                if (slot !in seen && (before < 0 || GroupColorPool.compatible(before,slot))) return slot
+                if (allowed(slot) && slot !in seen && (before < 0 || GroupColorPool.compatible(before,slot))) return slot
             }
+            if (blue) return (0 until GroupColorPool.size).filter { allowed(it) &&
+                (before < 0 || GroupColorPool.compatible(before,it)) }.minBy { (it-start+GroupColorPool.size)%GroupColorPool.size }
             return (0 until GroupColorPool.size).filterNot { it in seen }.maxBy {
                 GroupColorPool.distance(colors.groupFill(it),colors.groupFill(before))
             }
@@ -188,7 +221,7 @@ internal object SurfaceInk {
             val bg = v.background
             if (bg is DiffuseDrawable && ordinary.containsKey(v) && GroupedRowColors.identityIndex(v) == null) {
                 val id = GroupColorPool.hash(ordinary.getValue(v)) xor identity
-                val slot = choose(id,previous[v],used,last)
+                val slot = choose(id,previous[v],used,last,requiresBlue(v))
                 used.add(slot); last = slot; previous[v] = slot
                 if (assigned[v] != slot) decorate(v,colors,slot,bg.cornerRadius)
             }

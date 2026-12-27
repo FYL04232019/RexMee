@@ -1659,8 +1659,13 @@ class LibraryPublicationUiTest {
             panel.selectedActions().single { it.label == action }.run()
             await { "下一步" in labels() && !panel.isRunning() }
             assertFalse(button().isEnabled)
-            assertEquals(2,contents().count { it.contentDescription == "TMDB 海报：怪奇物语" })
-            val id = contents().filterIsInstance<TextView>().single { "TMDB #66732" in it.text }
+            assertEquals(2,contents().count { it.contentDescription == "TMDB 海报：怪奇物语" &&
+                it.layoutParams.width == activity.rexDp(84f).toInt() && it.layoutParams.height == activity.rexDp(126f).toInt() })
+            assertEquals(2,labels().count { it == "片名：" })
+            assertEquals(2,labels().count { it.startsWith("年份：2016") })
+            assertEquals(2,labels().count { it.startsWith("匹配评分：") })
+            assertTrue(labels().none { " · TMDB #" in it || it.startsWith("原名：") })
+            val id = contents().filterIsInstance<TextView>().single { "TMDB ID：66732" in it.text }
             ((id.parent as View).parent as View).performClick()
             assertTrue(button().isEnabled)
             button().performClick()
@@ -1671,7 +1676,21 @@ class LibraryPublicationUiTest {
             } else {
                 assertEquals(8,labels().count { it.matches(Regex("S01E0[1-8]")) })
                 assertTrue(button().isEnabled)
-                assertEquals(1,labels().count { "TMDB #66732" in it })
+                assertEquals(1,labels().count { "TMDB ID：66732" in it })
+                if (action == "整理") {
+                    fun lastEpisode() = contents().filterIsInstance<android.widget.CheckBox>()
+                        .single { it.text.toString() == "S01E08" }
+                    lastEpisode().performClick()
+                    contents().filterIsInstance<TextView>().single {
+                        it.text.toString() == "怪奇物语" && it.isClickable
+                    }.performClick()
+                    contents().first { it.contentDescription == "Stranger Things，原名" && it.isClickable }.performClick()
+                    await { "确认整理" in labels() && !panel.isRunning() }
+                    assertFalse(lastEpisode().isChecked)
+                    assertTrue(labels().any { "Stranger Things (2016) {tmdb-66732}" in it })
+                    assertEquals(before,files)
+                    assertTrue(writes.isEmpty())
+                }
             }
             (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
             if (area=="Media" && !panel.selectedActions().any { it.label == "整理" }) folder()!!.performClick()
@@ -1764,7 +1783,9 @@ class LibraryPublicationUiTest {
             }
             panel.selectedActions().single { it.label == verb }.run()
             await { "确认$verb" in labels() && !panel.isRunning() }
-            assertEquals(1,labels().count { "TMDB #66732" in it })
+            assertEquals(1,labels().count { "TMDB ID：66732" in it })
+            assertEquals(2,labels().count { it == "目录信息" })
+            assertEquals(8,labels().count { it == "正片文件" })
             assertTrue(labels().any { "已选 8 项" in it && "跳过 0 项" in it })
             assertTrue(writes.isEmpty() && button().isEnabled)
             val target = (if (verb=="下架") "/Library" else "/Media/TV Shows") + "/$title/Season 01"
@@ -1773,6 +1794,9 @@ class LibraryPublicationUiTest {
             button().performClick()
             await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
             assertTrue(labels().toString(),labels().any { it.startsWith(verb + "完成") })
+            assertEquals(2,labels().count { it == "目录信息" })
+            assertEquals(8,labels().count { it == "正片文件" })
+            assertFalse(labels().contains("资料"))
             assertTrue(writes.isNotEmpty())
             assertTrue(files.containsAll(before.filterNot { it.fid.startsWith("ep") }))
             assertEquals(1,files.count { it.name == "TV Shows" && it.parentFid == "media" })
@@ -2338,10 +2362,11 @@ class LibraryPublicationUiTest {
                         it.contentDescription == "搜索 TMDB" && it.isEnabled } }
                     assertEquals(MovieIdentity("Arrival alternate",2016),queries.last())
                     assertTrue("请选择 TMDB 作品" in labels())
-                    assertEquals(1,labels().count { it == "2016 · TMDB #${movie.id}" })
-                    assertFalse(labels().any { "TMDB #0" in it || "TMDB #1" == it })
+                    assertEquals(1,labels().count { it == "TMDB ID：${movie.id}" })
+                    assertTrue(labels().any { it.startsWith("年份：2016") })
+                    assertFalse(labels().any { "TMDB ID：0" in it || "TMDB ID：1" == it })
                     val candidate = contents().filterIsInstance<TextView>().single {
-                        it.text.toString() == "2016 · TMDB #${movie.id}" }
+                        it.text.toString() == "TMDB ID：${movie.id}" }
                     ((candidate.parent as View).parent as View).performClick()
                 }
             }
@@ -3409,12 +3434,12 @@ class LibraryPublicationUiTest {
                     verify { MetadataCapabilityHost.searchMovie(MovieIdentity("Black Adam",0),"fixture") }
                 }
                 assertTrue("请选择 TMDB 作品" in labels())
-                assertTrue(labels().containsAll(listOf("2022 · TMDB #436270","1999 · TMDB #12")))
+                assertTrue(labels().containsAll(listOf("TMDB ID：436270","TMDB ID：12")))
                 button().performClick()
                 assertTrue(dialog().isShowing)
             } else {
                 verify { MetadataCapabilityHost.searchMovie(any(),any()) }
-                ((option("2016 · TMDB #408620").parent as View).parent as View).performClick()
+                ((option("TMDB ID：408620").parent as View).parent as View).performClick()
                 button().performClick()
                 await { "确认执行" in labels() }
                 assertTrue("阿修罗 (2016) {tmdb-408620} - BluRay.1080p.x265.10bit.DTS.mkv" in labels())
@@ -3433,7 +3458,7 @@ class LibraryPublicationUiTest {
             // the nested subtitle remains outside this movie's companion ownership.
             assertTrue("sup" in reads)
             if (mode == "adam") {
-                ((option("2022 · TMDB #436270").parent as View).parent as View).performClick()
+                ((option("TMDB ID：436270").parent as View).parent as View).performClick()
                 button().performClick()
                 await { "确认执行" in labels() }
                 assertTrue("黑亚当 (2022) {tmdb-436270} - $expectedSuffix.mkv" in labels())
