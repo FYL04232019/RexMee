@@ -1,10 +1,12 @@
 package com.rexmee.app.core.extensions
 
+import com.rexmee.app.core.MovieTitleChoice
 import org.json.JSONObject
 import java.net.URLEncoder
 
 internal data class CatalogOption(val id: Int, val title: String, val year: String,
-    val original: String, val aliases: List<String>, val poster: String?, val complete: Boolean) {
+    val original: String, val aliases: List<String>, val poster: String?, val complete: Boolean,
+    val choices: List<MovieTitleChoice>, val score: Int? = null, val exact: Boolean = false) {
     fun names(fields: List<String>) = fields.flatMap {
         when (it) {
             "title" -> listOf(title)
@@ -15,7 +17,7 @@ internal data class CatalogOption(val id: Int, val title: String, val year: Stri
     }.filter { it.isNotBlank() }
 }
 internal data class CatalogPath(val root: Map<String,String>, val branch: Map<String,String>,
-    val leaves: List<Map<String,String>>)
+    val leaves: List<Map<String,String>>, val option: CatalogOption)
 
 /** Bounded read-only projection. The transport never receives a plugin URL or headers. */
 internal class HierarchyCatalog(raw: String, language: String, private val read: (String) -> String) {
@@ -55,19 +57,45 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
                 val detail = call("root","id" to id.toString())
                 val v = values(detail)
                 require(v.id() == id) { "作品身份不符" }
-                val aliases = detail.optJSONObject(rule.getString("alternate"))
-                    ?.rows(rule.getString("alternateRows")).orEmpty().mapNotNull { obj ->
-                        (obj.opt(rule.getString("alternateTitle")) as? String)?.trim()?.takeIf { it.isNotEmpty() }
-                    }.distinct()
-                val name = v["title"].orEmpty()
-                require(name.isNotBlank()) { "作品缺少名称" }
-                CatalogOption(id,name,v["premiere"].orEmpty().take(4),v["original"].orEmpty(),
-                    aliases,v["poster"]?.takeIf { image(it) != null },complete)
+                option(detail,v,complete)
             }
         }
     }
 
-    fun resolve(id: Int, source: IndexedSource, confirmed: CatalogOption? = null): CatalogPath {
+    private fun option(detail: JSONObject, v: Map<String,String>, complete: Boolean): CatalogOption {
+        val aliases = detail.optJSONObject(rule.getString("alternate"))
+            ?.rows(rule.getString("alternateRows")).orEmpty().mapNotNull { obj ->
+                (obj.opt(rule.getString("alternateTitle")) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            }.distinct()
+        val spec = requireNotNull(rule.optJSONObject("titles")) { "请更新 TMDB 的剧集片名规则" }
+        val rows = detail.optJSONObject(spec.getString("container"))?.rows(spec.getString("rows")).orEmpty()
+        val name = v["title"].orEmpty()
+        require(name.isNotBlank()) { "作品缺少名称" }
+        val choices = buildList {
+            fun record(key: String, label: String, raw: String?) {
+                val value = raw?.trim() ?: return
+                if (value.length in 1..180 && value.none { it.isISOControl() })
+                    add(MovieTitleChoice(key,value,label))
+            }
+            record(rule.getString("originalChoice"),"原名",v["original"])
+            for (item in spec.rows("locales")) {
+                val value = item.words("regions").firstNotNullOfOrNull { region ->
+                    rows.firstOrNull { row ->
+                        row.opt(spec.getString("region")) == region &&
+                            row.opt(spec.getString("language")) == item.getString("language")
+                    }?.optJSONObject(spec.getString("payload"))?.opt(spec.getString("field"))
+                        ?.let { it as? String }?.takeIf { it.isNotBlank() }
+                }
+                val key = item.getString("key")
+                record(key,item.getString("label"),value ?: name.takeIf { key == locale })
+            }
+        }
+        return CatalogOption(v.id(),name,v["premiere"].orEmpty().take(4),v["original"].orEmpty(),
+            aliases,v["poster"]?.takeIf { image(it) != null },complete,choices)
+    }
+
+    fun resolve(id: Int, source: IndexedSource, confirmed: CatalogOption? = null,
+                selection: MovieTitleChoice? = null): CatalogPath {
         require(id > 0)
         val key = "id" to id.toString()
         val detail = call("root",key)
@@ -79,6 +107,9 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
             confirmed.title == work["title"] && confirmed.original == work["original"].orEmpty()) {
             "候选身份已变化，请重新审核"
         }
+        val option = option(detail,work,confirmed?.complete ?: true)
+        require(selection == null || selection in option.choices) { "片名候选已变化，请重新审核" }
+        val selectedTitle = selection?.title ?: title(work)
         val ref = detail.rows(rule.getString("branches")).map(::values)
             .singleOrNull { it.number("branch") == source.branch } ?: error("未找到唯一上级目录记录")
         val branch = call("branch",key,"branch" to source.branch.toString())
@@ -89,9 +120,9 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
             val row = members.singleOrNull { it.number("leaf") == number } ?: error("编号 $number 缺失或重号")
             require(row.number("branch") == source.branch && ("root" !in row || row.number("root") == id) &&
                 members.count { it.id() == row.id() } == 1) { "成员身份冲突" }
-            row + ("workTitle" to title(work))
+            row + ("workTitle" to selectedTitle)
         }
-        return CatalogPath(work + mapOf("year" to year,"title" to title(work)),group,leaves)
+        return CatalogPath(work + mapOf("year" to year,"title" to selectedTitle),group,leaves,option)
     }
     fun image(path: String?): String? {
         if (path.isNullOrBlank() || !path.matches(Regex("/[A-Za-z0-9_-]{5,160}[.](?:jpg|jpeg|png|webp)"))) return null

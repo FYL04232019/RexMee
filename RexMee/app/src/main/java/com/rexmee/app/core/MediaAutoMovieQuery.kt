@@ -64,9 +64,9 @@ internal class MovieCandidatePolicy(
         return (2.0 * common) / (a.length + b.length - 2)
     }
 
-    fun score(movie: DiscoveryTitle, hints: AutoMovieSearchHints): Int {
+    fun score(movie: DiscoveryTitle, hints: AutoMovieSearchHints, names: List<String> = listOf(movie.title, movie.originalTitle)): Int {
         if (!accepts(movie)) return 0
-        val candidates = listOf(movie.title, movie.originalTitle).filter { it.isNotBlank() }
+        val candidates = names.filter { it.isNotBlank() }
         val queries = hints.queries.filter { it.isNotBlank() }
         val match = queries.maxOfOrNull { query ->
             candidates.maxOfOrNull { title ->

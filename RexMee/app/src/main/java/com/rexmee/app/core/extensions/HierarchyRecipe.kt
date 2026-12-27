@@ -9,7 +9,8 @@ internal data class HierarchyReview(val before: ScannedArea, val rows: List<Inde
     val claimed: Set<String>, val batch: Boolean, val language: String,
     val identities: List<ScrapeProviderIdentity>, val epoch: Long,
     val action: WorkTransfer.Action = WorkTransfer.Action.ORGANIZE, val destination: String? = null,
-    val selectedFolders: Set<String> = emptySet())
+    val selectedFolders: Set<String> = emptySet(),
+    val naming: Map<Int,MovieTitleChoice> = emptyMap())
 internal data class HierarchyMember(val file: ScannedCloudItem, val target: String)
 internal data class HierarchyAsset(val paths: List<String>, val xml: String? = null,
     val url: String? = null, val mime: String? = null, val level: String, val kind: String?,
@@ -20,7 +21,8 @@ internal data class HierarchyItem(val source: IndexedSource, val name: IndexedNa
     val directory: String, val members: List<HierarchyMember>,
     val assets: List<HierarchyAsset>, val existing: List<String> = emptyList(),
     val reason: String? = null, val workPath: String,
-    val sharedMembers: List<HierarchyMember>, val option: CatalogOption) {
+    val sharedMembers: List<HierarchyMember>, val option: CatalogOption,
+    val inventory: List<HierarchyAsset> = emptyList()) {
     val key get() = source.file.fid
     val target get() = members.first().target
 }
@@ -117,7 +119,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 require(ids.size <= 1 && ids.all { it > 0 }) { "作品 ID 冲突" }
                 val names = src.clues.map(index::key)
                 val options = if (ids.isNotEmpty()) emptyList() else try {
-                    catalog.search(src)
+                    catalog.search(src).map { index.scored(src,it) }
                 } catch (e: Exception) {
                     error("作品查询失败 · " + (e.message ?: "请检查 TMDB"))
                 }
@@ -235,7 +237,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
 
     private fun item(review: HierarchyReview, src: IndexedSource, id: Int): HierarchyItem {
         val option = review.rows.single { it.source.file.fid == src.file.fid }.options.singleOrNull { it.id == id }
-        val path = catalog.resolve(id,src,option)
+        val path = catalog.resolve(id,src,option,review.naming[id])
         val name = index.name(src,path.root.getValue("title"),path.root.getValue("year").toInt(),id)
         val file = src.file
         val owned = companions(review.before,file)
@@ -286,8 +288,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 }
             }
         return HierarchyItem(src,name,folder,members,assets,workPath=work,sharedMembers=shared,
-            option=CatalogOption(id,name.title,name.year.toString(),path.root["original"].orEmpty(),
-                emptyList(),path.root["poster"],true))
+            option=index.scored(src,path.option),inventory=known)
     }
 
     fun freeze(review: HierarchyReview, choices: Map<String,Int>, current: () -> Boolean,
@@ -395,6 +396,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 else -> null
             }
             val existing = mutableListOf<String>()
+            val retained = mutableListOf<HierarchyAsset>()
             val replacements = mutableListOf<HierarchyAsset>()
             var assetConflict = false
             val missing = row.assets.mapNotNull { asset ->
@@ -404,6 +406,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                     val present = found.singleOrNull()
                     if (present != null) {
                         existing.add(present.path)
+                        retained.add(asset.copy(paths=listOf(present.path)))
                         if (asset.kind in allowed && asset.url != null && present.size != null &&
                             policy.assetRules.mode(review.action).existingSelected == "REPLACE")
                             replacements.add(asset.copy(paths=listOf(present.path),replace=present))
@@ -413,7 +416,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 if (paths.isEmpty()) null else asset.copy(paths=paths)
             }
             row.copy(reason=conflictReason ?: if (assetConflict) "资料路径冲突" else null,
-                assets=missing + replacements,existing=existing)
+                assets=missing + replacements,existing=existing,inventory=row.inventory + retained)
         }
         val safeItems = items.map { row ->
             row.copy(sharedMembers=row.sharedMembers.filter { member ->

@@ -107,28 +107,113 @@ class PageColorPoolTest {
         for (dark in listOf(false,true)) {
             val palette = RexMeeColors.forDark(dark)
             val fields = mutableListOf<Diffusion.Field>()
+            val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val ui = HubWidgets(activity,palette)
+            val action = ui.caption("记忆中的玛妮").apply {
+                PageTextRoles.markBareBlueAction(this)
+                setOnClickListener {}
+            }
+            val row = ui.column().apply { addView(action) }
+            val allowed = (0 until GroupColorPool.size).filter { SurfaceInk.supportsBlue(palette,it) }
+            assertTrue("eligible=$allowed",allowed.size >= 4)
             for (slot in 0 until GroupColorPool.size) {
-                for (fill in listOf(palette.groupFill(slot),palette.groupSelectedFill(slot),palette.groupDisabledFill(slot))) {
-                    val base = Diffusion.single(fill,slot)
-                    fields.add(base)
-                    fields.add(base.state(1))
-                    fields.add(base.state(2))
-                    fields.add(base.state(3))
+                val assigned = SurfaceInk.initialSlot(row,palette,slot)
+                assertTrue(assigned in allowed)
+                assertEquals(slot in allowed,assigned == slot)
+                // A rejected identity must have an actual incompatible state.
+                fun variants(i: Int) = listOf(palette.groupFill(i),palette.groupSelectedFill(i),
+                    palette.groupDisabledFill(i)).flatMap { fill ->
+                    val base = Diffusion.single(fill,i)
+                    (0..3).map { base.state(it) }
                 }
+                assertEquals(slot in allowed,variants(slot).all {
+                    SurfaceInk.limits(it).contrast(SurfaceInk.blueActionInk(palette,it)) >= 4.5
+                })
+                fields.addAll(variants(assigned))
+                assertTrue(allowed.any { GroupColorPool.compatible(slot,it) })
             }
             for (route in PageRoute.entries) fields.add(Diffusion.page(route,dark))
             for (role in Diffusion.Panel.entries) fields.add(Diffusion.panel(role,dark))
             for (category in com.rexmee.app.core.DiscoveryCategory.entries)
                 fields.add(DiscoveryPalette.field(category,dark))
-            for (tone in FlowTone.entries) fields.add(Diffusion.single(tone.fill(palette),ink=palette.flowInk()))
+            for (tone in FlowTone.entries) {
+                val field = Diffusion.single(tone.fill(palette),ink=palette.flowInk())
+                // Fixed status blocks use their semantic foreground, never a random slot.
+                assertTrue(SurfaceInk.limits(field).contrast(field.ink) >= 4.5)
+                assertEquals(field.ink,SurfaceInk.blueActionInk(palette,field,false))
+                val block = ui.caption("状态").apply { flowBlock(tone,palette) }
+                assertNull(GroupedRowColors.identityIndex(block))
+                assertEquals(field.ink,block.currentTextColor)
+            }
             for (field in fields) {
                 val ink = SurfaceInk.blueActionInk(palette,field)
                 assertTrue("ink=$ink field=$field",SurfaceInk.limits(field).contrast(ink) >= 4.5)
                 assertTrue("blue role must not become ordinary ink: $ink field=$field",
                     Color.blue(ink) > Color.red(ink) && Color.blue(ink) >= Color.green(ink))
+                val hsv = FloatArray(3)
+                Color.colorToHSV(ink,hsv)
+                assertTrue("blue hue ${hsv[0]}",hsv[0] in 200f..228f)
+                assertTrue(Color.blue(ink)-Color.red(ink) >= 64)
                 assertNotEquals(field.ink,ink)
                 assertEquals(field.ink,SurfaceInk.blueActionInk(palette,field,false))
             }
+        }
+    }
+
+    @Test fun actualPosterLinksStayBlueAtTextBoundsThroughPressReloadAndSelection() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        for (dark in listOf(false,true)) {
+            val palette = RexMeeColors.forDark(dark)
+            val ui = HubWidgets(host,palette)
+            val root = ui.column()
+            val posters = MovieCandidatePosterRows(host,ui)
+            val names = listOf("怪奇物语","记忆中的玛妮","西游记","降临")
+            names.forEachIndexed { i,name ->
+                val title = com.rexmee.app.core.DiscoveryTitle(i+1,name,name,"","2016",null,null,
+                    if (i%2==0) "tv" else "movie")
+                posters.addRow(root,title,2016,{true},selectionChecked=i==0,
+                    titles=listOf(com.rexmee.app.core.MovieTitleChoice("original",name,"原名")),
+                    onNamingSelected={},matchingSummary="匹配评分：76")
+            }
+            val width = host.rexDp(320f).toInt()
+            root.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),0)
+            root.layout(0,0,width,root.measuredHeight)
+            GroupedRowColors.reconcile(root)
+            fun slots() = names.indices.map { requireNotNull(GroupedRowColors.identityIndex(root.getChildAt(it))) }
+            val initial = slots()
+            assertEquals(names.size,initial.distinct().size)
+            initial.zipWithNext().forEach { (a,b) -> assertTrue(GroupColorPool.compatible(a,b)) }
+            for (i in names.indices) {
+                val row = root.getChildAt(i) as LinearLayout
+                val labels = row.getChildAt(1) as LinearLayout
+                val link = (labels.getChildAt(1) as LinearLayout).getChildAt(1) as android.widget.TextView
+                assertEquals(names[i],link.text.toString())
+                assertTrue(link.width > 0 && link.height > 0)
+                val rect = android.graphics.Rect(0,0,link.width,link.height)
+                row.offsetDescendantRectToMyCoords(link,rect)
+                for (state in 0..4) {
+                    link.isEnabled = state != 1
+                    row.isSelected = state == 2
+                    row.isPressed = state == 3
+                    row.refreshDrawableState()
+                    GroupedRowColors.reconcile(root)
+                    SurfaceInk.reconcile(root,palette)
+                    assertEquals(initial,slots())
+                    val field = (row.background as DiffuseDrawable).active
+                    val ink = link.currentTextColor
+                    if (link.isEnabled) {
+                        val hsv = FloatArray(3)
+                        Color.colorToHSV(ink,hsv)
+                        assertTrue(hsv[0] in 200f..228f && Color.blue(ink)-Color.red(ink) >= 64)
+                    } else assertEquals(field.ink,ink)
+                    assertTrue(SurfaceInk.limits(field).contrast(ink) >= 4.5)
+                    val pixels = field.pixels()
+                    val n = Diffusion.N
+                    for (y in rect.top until rect.bottom) for (x in rect.left until rect.right)
+                        assertTrue(GroupColorPool.contrast(ink,pixels[(y*n/row.height)*n+x*n/row.width]) >= 4.5)
+                }
+            }
+            posters.dispose()
         }
     }
 

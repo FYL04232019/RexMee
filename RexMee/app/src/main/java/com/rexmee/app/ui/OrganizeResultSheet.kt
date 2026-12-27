@@ -63,25 +63,22 @@ internal object OrganizeResultSheet {
                 addView(fullText("分类目录：已创建并核实 $path", 13f, secondary = true), params(8))
             }
         }
-        val seasons = mutableMapOf<Triple<String,String,String?>,LinearLayout>()
-        val shown = mutableSetOf<String>()
-        for (work in works) {
-            val episode = work.episode
-            val parent = if (episode == null) body else seasons.getOrPut(
-                Triple(episode.work,episode.season,work.finalPath)) {
-                if (shown.add(episode.work)) body.addView(fullText(episode.work,18f,true),params(16))
-                val section = column()
-                if (work.finalPath != null) ui.businessDirectory(section,work.finalPath,work.originalPath,
-                    "已核实",result = true,locationTag = true)
-                ui.addSection(body,ui.collapsible(episode.season,section,true))
-                section
-            }
+        val report = completion?.hierarchy
+        if (report != null) {
+            val information = HierarchyInformation(report.items,report.steps,report)
+            val category = information.category()
+            if (category.isNotBlank()) body.addView(fullText(category,13f,secondary=true),params(8))
+            information.render(ui,body,candidate={ work,item ->
+                work.addView(fullText(item.name.work,18f,true),params(16))
+            })
+            for (notice in report.skipped) body.addView(ui.auditSummary("已跳过 · $notice",FlowTone.WARNING))
+        } else for (work in works) {
             val group = column().apply {
                 tag = "organize_result_work"
                 colorScope("result:" + (work.finalPath ?: work.title))
             }
-            group.addView(fullText(episode?.index ?: work.title, 18f, true), params())
-            if (episode == null && work.finalPath != null) ui.businessDirectory(group,work.finalPath,work.originalPath,
+            group.addView(fullText(work.title, 18f, true), params())
+            if (work.finalPath != null) ui.businessDirectory(group,work.finalPath,work.originalPath,
                 "已核实",result = true,locationTag = true)
             for (notice in work.notices) {
                 group.addView(fullText(notice, 14f, true), params(8))
@@ -98,7 +95,8 @@ internal object OrganizeResultSheet {
             if (work.completed) {
                 for (detail in work.rows.filter { it.label == "正片" })
                     ui.businessFile(rows,detail.name,detail.originalName,status(detail),result = true,
-                        fullPath = work.finalPath?.let { path -> detail.name?.let { "$path/$it" } })
+                        fullPath = work.finalPath?.let { path -> detail.name?.let { "$path/$it" } },
+                        originalFullPath = work.originalPath?.let { path -> detail.originalName?.let { "$path/$it" } })
                 ui.businessParameters(rows,work.parameters)
                 ui.businessAssets(rows,work.rows.filter { it.label != "正片" }.map {
                     BusinessAssetRow(if (it.label == "封面") "海报" else it.label,it.name.orEmpty(),
@@ -116,7 +114,7 @@ internal object OrganizeResultSheet {
                 ui.addSection(group, fold)
 
             }
-            parent.addView(group, params(16))
+            body.addView(group, params(16))
         }
         val dialog = RexMeeDialogs.bottomDialog(activity)
         dialog.setOnDismissListener { onDismiss() }

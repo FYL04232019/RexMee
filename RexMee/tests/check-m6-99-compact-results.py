@@ -25,9 +25,12 @@ assert "OrganizeResultSheet.show(activity, outcome, preview.items.size)" in ui
 assert "MediaResultFormatter.compact(outcome.reportLines)" not in ui
 assert "completion?.updates" in sheet
 assert "work.rows.count { it.status.updated }" in completion
-assert "if (episode == null && work.finalPath != null) ui.businessDirectory(group,work.finalPath" in sheet
+assert "if (work.finalPath != null) ui.businessDirectory(group,work.finalPath" in sheet
 assert sheet.count("ui.businessDirectory(group,work.finalPath") == 1
-assert "seasons.getOrPut(" in sheet and "ui.businessDirectory(section,work.finalPath" in sheet
+hierarchy = (core.parent / "ui/HierarchyInformation.kt").read_text()
+assert "information.render(ui,body" in sheet and "seasons.getOrPut(" not in sheet
+assert "rows.groupBy { it.directory }" in hierarchy and "folder(branch,path,season.map" in hierarchy
+assert "folder(work,workPath,rows.map" in hierarchy and "ui.businessDirectory(parent,path" in hierarchy
 assert 'ui.collapsible("查看详情", rows, compact = true)' in sheet
 assert "if (work.needsAttention)" in sheet
 assert "ui.businessAssets(rows,work.rows.filter" in sheet

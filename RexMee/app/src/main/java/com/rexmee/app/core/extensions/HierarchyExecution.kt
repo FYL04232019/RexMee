@@ -235,36 +235,15 @@ internal object HierarchyExecution {
         } catch (e: Exception) {
             stopped = e.message ?: "操作或回读失败"
         }
-        val reported = mutableSetOf<String>()
-        val works = approval.items.map { row ->
-            val steps = done.filter { it.owner == row.key }
-            val complete = verified && approval.steps.filter { step ->
-                step.owner == row.key || row.assets.any { step.target in it.paths }
-            }.all { it in done } && (row.members + row.sharedMembers).all { member -> state.entries.singleOrNull {
-                it.fid == member.file.fid && it.path == member.target && it.size == member.file.size
-            } != null }
-            val details = mutableListOf<Row>()
-            val notices = mutableListOf<String>()
-            if (complete) {
-                row.members.forEachIndexed { n,m -> details.add(Row(if (n == 0) "正片" else "配套",
-                    if (m.file.path == m.target) Status.UNCHANGED else Status.UPDATED,
-                    m.target.substringAfterLast('/'),m.file.name)) }
-            } else notices.add("未完成 · " + row.source.file.path)
-            for (step in steps) if (!complete || step.kind == Kind.CREATE)
-                details.add(Row(step.target,Status.VERIFIED_STEP))
-            for (path in row.existing) if (approval.steps.none { it.target == path } && reported.add(path)) details.add(Row("已有",Status.UNCHANGED,path))
-            for (asset in row.assets) for (path in asset.paths) {
-                if (!reported.add(path)) continue
-                if (done.any { it.target == path }) details.add(Row("资料",
-                    if (asset.replace == null) Status.SUPPLIED else Status.REPLACED,path.substringAfterLast('/')))
-                else notices.add((failed[path] ?: if (!asset.available) "缺少来源" else if (approval.steps.none {
-                    it.target == path }) "未选择" else "未核实") + " · " + path)
-            }
-            Work(row.name.work + " " + row.name.index,row.directory.takeIf { complete },details,notices,
+        val report = HierarchyReport.from(approval,done,failed,verified,state,uncertain,stopped)
+        val works = report.items.map { row ->
+            val complete = report.complete(row)
+            Work(row.name.work + " " + row.name.index,row.directory.takeIf { complete },emptyList(),
+                listOfNotNull(("未完成 · " + row.source.file.path).takeUnless { complete }),
                 complete,row.source.file.path.substringBeforeLast('/'),row.name.shared.reviewParameters,
                 Episode(row.name.work,row.name.branch,row.name.index))
         } + approval.skipped.map { Work("已跳过",null,emptyList(),listOf(it),false) }
         return MediaAutoOutcome(works.count { it.completed },0,done.size,stopped != null,stopped.orEmpty(),
-            uncertain=uncertain,organizeCompletion=OrganizeCompletion(works,false,unitLabel="个文件"))
+            uncertain=uncertain,organizeCompletion=OrganizeCompletion(works,false,unitLabel="个文件",hierarchy=report))
     }
 }

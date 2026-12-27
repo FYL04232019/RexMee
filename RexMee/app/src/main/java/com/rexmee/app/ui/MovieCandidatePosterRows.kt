@@ -21,6 +21,11 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
 
+internal data class CandidateCard(
+    val movie: DiscoveryTitle, val yearHint: Int, val namingTitle: String, val namingLocale: String,
+    val titles: List<MovieTitleChoice>?, val matchingSummary: String?, val selected: Boolean?
+)
+
 /**
  * Same native TMDB poster/identity row for manual matching and automatic
  * batch approval. A failed poster GET never changes the selected identity.
@@ -50,7 +55,19 @@ internal class MovieCandidatePosterRows(
                matchingSummary: String? = null,
                autoSelectNamingLocale: String? = null,
                onNamingLoading: (Boolean) -> Unit = {},
-               selectionChecked: Boolean? = null) {
+               selectionChecked: Boolean? = null,
+               titles: List<MovieTitleChoice>? = null) {
+        val card = CandidateCard(movie, yearHint, initialNamingTitle ?: movie.originalTitle.ifBlank { movie.title },
+            initialNamingLocale, titles, matchingSummary, selectionChecked)
+        render(host,card,valid,onClick,sourcePath,posterToken.takeIf { movie.mediaType == "movie" },
+            onNamingSelected,autoSelectNamingLocale,onNamingLoading)
+    }
+
+    private fun render(host: LinearLayout, card: CandidateCard, valid: () -> Boolean,
+                       onClick: (() -> Unit)?, sourcePath: String?, posterToken: String?,
+                       onNamingSelected: ((MovieTitleChoice) -> Unit)?, autoSelectNamingLocale: String?,
+                       onNamingLoading: (Boolean) -> Unit) {
+        val (movie, yearHint, namingTitle, namingLocale, titles, matchingSummary, selectionChecked) = card
         if (closed) return
         val line = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -65,34 +82,29 @@ internal class MovieCandidatePosterRows(
             contentDescription = "TMDB 海报：" + movie.title
 
         }
-        val posterParams = if (onNamingSelected != null)
-            LinearLayout.LayoutParams(dp(84), dp(126))
-        else LinearLayout.LayoutParams(dp(62), dp(92))
+        val posterParams = LinearLayout.LayoutParams(dp(84), dp(126))
         line.addView(poster, posterParams)
         val labels = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, 0)
         }
         labels.addView(ui.text(movie.title, 14f, true))
-        if (onNamingSelected == null) {
-            labels.addView(ui.caption("原名：" +
-                movie.originalTitle.trim().ifBlank { movie.title }))
-        } else {
-            val nameRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            nameRow.addView(ui.caption("片名："))
-            val currentTitle = ui.caption(initialNamingTitle ?: movie.originalTitle.ifBlank {
-                movie.title
-            }).apply {
+        val nameRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        nameRow.addView(ui.caption("片名："))
+        val currentTitle = ui.caption(namingTitle)
+        val canChoose = !titles.isNullOrEmpty() || (movie.mediaType == "movie" && !posterToken.isNullOrBlank())
+        if (onNamingSelected != null && canChoose) {
+            currentTitle.apply {
                 setTextColor(RexMeeDialogs.palette(activity).accent)
                 PageTextRoles.markBareBlueAction(this)
                 isClickable = true
                 isFocusable = true
             }
-            var locale = initialNamingLocale
-            var cached: List<MovieTitleChoice>? = null
+            var locale = namingLocale
+            var cached: List<MovieTitleChoice>? = titles
             var fetching = false
             fun rowValid() = !closed && valid() && line.parent === host
             fun select(choice: MovieTitleChoice) {
@@ -103,6 +115,7 @@ internal class MovieCandidatePosterRows(
             }
             fun requestTitles(automatic: Boolean) {
                 if (fetching || closed || !valid()) return
+                if (movie.mediaType != "movie") return
                 val token = posterToken
                 if (token.isNullOrBlank()) {
                     if (!automatic) Toast.makeText(activity, "TMDB 未配置", Toast.LENGTH_SHORT).show()
@@ -155,20 +168,14 @@ internal class MovieCandidatePosterRows(
                     RexMeeDialogs.titleOptions(activity, available, locale, ::select)
                 else requestTitles(automatic = false)
             }
-            if (autoSelectNamingLocale != null) requestTitles(automatic = true)
-            nameRow.addView(currentTitle, LinearLayout.LayoutParams(0, -2, 1f))
-            labels.addView(nameRow)
+            if (titles == null && autoSelectNamingLocale != null) requestTitles(automatic = true)
         }
-        if (onNamingSelected != null) {
-            labels.addView(ui.caption("年份：" + movie.year +
-                if (movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
-            labels.addView(ui.caption("TMDB ID：" + movie.id))
-            if (!matchingSummary.isNullOrBlank())
-                labels.addView(ui.caption(matchingSummary))
-        } else {
-            labels.addView(ui.caption("年份：" + movie.year + " · TMDB #" + movie.id +
-                if (movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
-        }
+        nameRow.addView(currentTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        labels.addView(nameRow)
+        if (movie.year.isNotBlank()) labels.addView(ui.caption("年份：" + movie.year +
+            if (yearHint > 0 && movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
+        labels.addView(ui.caption("TMDB ID：" + movie.id))
+        if (!matchingSummary.isNullOrBlank()) labels.addView(ui.caption(matchingSummary))
         if (!sourcePath.isNullOrBlank()) {
             labels.addView(ui.caption("文件：" + sourcePath).apply { maxLines = 4 })
         }
@@ -177,8 +184,8 @@ internal class MovieCandidatePosterRows(
         if (onClick != null) line.setOnClickListener {
             if (!closed && valid()) onClick()
         }
-        line.colorKey("tmdb:" + movie.id)
-        host.addView(line, ui.groupRow(line, 0, 1, role = GroupRole.CHOICE).apply {
+        line.colorKey("tmdb:" + movie.mediaType + ":" + movie.id)
+        host.addView(line, ui.groupRow(line, 0, 1, current = selectionChecked == true, role = GroupRole.CHOICE).apply {
             if (host.childCount > 0) topMargin = dp(12)
         })
         loadPoster(movie, poster, valid, posterToken)

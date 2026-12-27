@@ -17,7 +17,7 @@ assert "labels.addView(ui.caption(matchingSummary))" in poster
 assert poster.index('labels.addView(ui.caption("TMDB ID：" + movie.id))') < poster.index(
     "labels.addView(ui.caption(matchingSummary))") < poster.index(
     'labels.addView(ui.caption("文件：" + sourcePath)')
-assert "ui.groupRow(line, 0, 1, role = GroupRole.CHOICE)" in poster
+assert "ui.groupRow(line, 0, 1, current = selectionChecked == true, role = GroupRole.CHOICE)" in poster
 assert "ui.divider()" not in poster
 assert 'candidatePosterRows.addRow(body, movie' in panel
 assert 'posterRows.addRow(selectedHost, current' in picker

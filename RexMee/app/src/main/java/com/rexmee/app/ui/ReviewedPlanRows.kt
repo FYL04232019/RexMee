@@ -71,7 +71,8 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
                 ?.removePrefix(originalDirectory + "/") else null
         val fullPath = plan.finalPath.trimEnd('/') + "/" + (parentInWork?.let { "$it/" } ?: "") + name
         businessFile(host,name,entries[id]?.name,actions(id).joinToString(" · ").ifEmpty { "保留" }
-            .let { if (result) "已核实 · $it" else it },result = result,fullPath = fullPath,relativeDir = parentInWork)
+            .let { if (result) "已核实 · $it" else it },result = result,fullPath = fullPath,relativeDir = parentInWork,
+            originalFullPath = entries[id]?.let { before.path(it.parent) + "/" + it.name })
         val naming = approval.versionNamings[id] ?: approval.item?.approvedNaming?.takeIf { id == primary }
         if (naming != null) {
             businessParameters(host,naming.reviewParameters)

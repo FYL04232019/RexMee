@@ -116,13 +116,13 @@ internal class OrganizePreviewRules private constructor(
 }
 
 /** Shared declarative candidate-policy interpreter. No default recipe. */
-internal fun parseMovieCandidatePolicy(search: JSONObject): MovieCandidatePolicy {
+internal fun parseMovieCandidatePolicy(search: JSONObject, expectedType: String = "movie"): MovieCandidatePolicy {
     fun JSONObject.number(key: String, range: IntRange): Int = getInt(key).also { require(it in range) }
     require(search.keys().asSequence().toSet() == setOf("minYear","maxYear","maxTerms","maxTermLength",
         "parentFallback","queryYear","candidateType","maxCandidates","titleWeight","yearExact","yearAdjacent",
         "sequelMatch","sequelMismatch","sequelMissing","selection","retry","unconfirmed") &&
         search.getString("parentFallback") == "missingOrBracketed" && search.getString("queryYear") == "hintOnly" &&
-        search.getString("candidateType") == "movie" &&
+        search.getString("candidateType") == expectedType &&
         search.getString("selection") == "singleOrExplicit" && search.getString("retry") == "retainValid" &&
         search.getString("unconfirmed") == "skip")
     val min = search.number("minYear",1900..2099)

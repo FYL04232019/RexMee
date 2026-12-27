@@ -80,6 +80,31 @@ internal object GroupColorPool {
     data class Key(val scope: Long, val identity: Long)
     fun preferred(id: Long) = Math.floorMod(id, size.toLong()).toInt()
 
+    /** Reserve compatible identities for upcoming actions. A run longer than
+     * the eligible subset cycles least recently used colors, never adjacent ones. */
+    fun assignConstrained(keys: List<Key>, prior: Map<Key,Int>, blue: List<Boolean>,
+                          fits: (Int,Int) -> Boolean): List<Int> {
+        val last = IntArray(size) { -size }
+        var before = -1
+        return keys.mapIndexed { i,key ->
+            val eligible = (0 until size).filter { slot ->
+                (!blue[i] || fits(i,slot)) && (before < 0 || compatible(before,slot))
+            }
+            val next = (i+1 until min(keys.size,i+size)).firstOrNull { blue[it] }
+            val preferred = prior[key] ?: preferred(key.identity)
+            val slot = eligible.minWith(compareBy<Int>(
+                { if (i-last[it] >= size) 0 else 1 },
+                { if (i-last[it] < size) last[it] else 0 },
+                { if (!blue[i] && next != null && fits(next,it)) 1 else 0 },
+                { if (it == preferred) 0 else 1 },
+                { hash("${key.scope}:${key.identity}:$it") }
+            ))
+            last[slot] = i
+            before = slot
+            slot
+        }
+    }
+
     /** A bounded palette permutation per block. Prefer previously assigned
      * identities, reserve the other surviving items' colors, and backtrack
      * only when the final unused colors cannot satisfy adjacent constraints.
