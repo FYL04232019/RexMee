@@ -1,31 +1,37 @@
 # RexMee 正片命名与审核展示
 
-整理、上架复用 Media Intelligence 的 `media.naming.plan`。只传正片原文件名和已确认的作品身份。版本信息只取自文件名。不得打开、下载或在内存读取网盘已有的正片、NFO、图片、字幕等内容。确认前和取消后均不写入。目录主干、标准 NFO 字段和整理写入规则保持原样。
+凡生成正片规范名称的业务入口（含电影、剧集、整理、上架及其他实际重命名入口）复用 Media Intelligence 的 `media.naming.plan`。只传正片原文件名和已确认的作品身份。版本信息只取自文件名。不得打开、下载或在内存读取网盘已有的正片、NFO、图片、字幕等内容。确认前和取消后均不写入。目录主干、标准 NFO 字段和整理写入规则保持原样。
 
-## 规则来源
+## 规则来源（0.7.172 参数治理）
 
-[官方签名包](../plugins/metadata/MediaIntelligence.rxp) 内的 `rules/filename.json → movieNaming.orderedFields[].values` 是别名表。每行是一个等价组。1.7.0 的 [发布输入](../RexMee/publisher-inputs/MediaIntelligence/1.7.0/unsigned.zip) 可用于逐行核对。更新词项时在插件维护，禁止界面另建识别表。旧包没有有序表时提示更新，禁止截取原文兜底。
+本节为全局参数治理目标，正式生效以对应签名插件和 App 完整交付为准。[架构规范](architecture/REXMEE_ARCHITECTURE_SPEC.md)保持不变。Media Intelligence 是参数语义、别名、标准写法、合成、冲突处理及顺序的唯一所有者；签名包内的 `rules/filename.json` 及其版本化命名契约为可执行规则。App 仅校验、解释签名契约、展示和执行已确认的业务计划，禁止另设别名、规范值替换、组优先级或旧包回退。电影、剧集的原文件名解析与正式命名共用权威参数数据，识别证据与最终标准化值区分；审核与最终命名使用同一结果。
 
-[命名解释器](../RexMee/app/src/main/java/com/rexmee/app/core/extensions/MovieNamingRuleEngine.kt) 按边界忽略大小写、优先最长匹配，排除已确认片名和 TMDB 标识。按下表渲染。组内保留首次出现顺序，按完整规范值去重。未命中项和语言、字幕标记、修订版、发布组不输出、不借 NFO 转存。
+## 参数标准化
+
+边界内忽略大小写、最长完整匹配，排除已确认作品名和 TMDB 标识。先提取原始证据，再依据插件表标准化语义、绑定修饰、按完整组合去重、按六类顺序输出；不以出现先后决定真实冲突，不截断、复制未知原文或凭文件内容消除歧义。组内按首次出现的有效规范值稳定排列。
 
 |顺序|表字段|规范写法与组合|
 |---|---|---|
-|片源|source|BluRay 紧接 REMUX 合成 BluRay-REMUX，REMUX 不单列|
-|分辨率|resolution|1080p、1080i、2160p。HD2160P 只保留 2160p|
-|视频编码|videoCodec|AVC → H264，HEVC → H265。x264、x265 独立保留|
-|位深|bitDepth|10Bit → 10bit|
-|HDR|hdr|HDR10 等采用表内拼写|
-|音频|audio|DD、AC-3、AC3 选同一行的 AC3 写法，明确声道原样保留。DTS-HD.MA.6.1 → DTS-HD-MA6.1。spatialAudio 仅修饰紧邻的前一个音频，归属不明则略去|
+|片源|source|统一 BluRay、WEB-DL、WEBRip 等既定词表写法；BluRay 紧接 REMUX 合成 BluRay-REMUX，REMUX 不单列；不将 WEB-DL、WEBRip、HDTV 等不同来源互当别名|
+|分辨率|resolution|1080p、1080i、2160p，p/i 小写；HD2160P、既定 4K 别名归入 2160p；2K 等含义不明确的原有标识不擅自推定具体像素值；逐行保持扫描方式区别|
+|视频编码|videoCodec|H.264、AVC、x264 等对应 H264；H.265、HEVC、x265 等对应 H265；AV1、VP9 等按标准族与签名表输出。编码器不是第二个编码标准，原始编码器证据只保留在原始名称/解析证据中，不能与其编码标准重复进入目标名称。H264 与 H265 等异族标记不互相覆盖|
+|位深|bitDepth|10Bit、10-bit、10 bit、10.bit → 10bit；8bit、10bit、12bit 不等价|
+|HDR|hdr|HDR10Plus → HDR10+，DV → DolbyVision 等采用签名表；HDR10、HDR10+、HLG、DolbyVision 等并非互换别名，明确共存的独立格式保留；泛称 HDR 不推断为具体格式|
+|音频|audio|沿用已定 AC3、DDP 等项目写法；DD、AC-3、AC3 同组，DD+、E-AC-3、EAC3、DDP 同组；声道及完整子类型均保留，如 DTS-HD.MA.6.1 → DTS-HD-MA6.1。spatialAudio 仅修饰紧邻且归属明确的前一个音频，不推断声道或 Atmos|
 
-先绑定修饰，再分组。同一值用短杠连接修饰，声道小数点完整保留。文件名以点连接独立值，最后只加一个小写扩展名。审核和文件名共享同一组结果，每类一行，以顿号连接多个值，空类省略。
+视频编码标准与编码器区别参考 [ITU-T H.264](https://www.itu.int/rec/T-REC-H.264)、[ITU-T H.265](https://www.itu.int/rec/T-REC-H.265) 和 [x265 官方介绍](https://x265.readthedocs.io/en/2.7/introduction.html)。文件名中的 H264/H265、六类排列和分隔符是 RexMee 自身约定，不宣称为行业强制文件命名标准。
+
+- 仅合并等价完整语义。不同值或不明确归属不得按同类一律删除；多音轨、不同声道、子类型以及实际可共存的 HDR 保留为不同值。裸音频标签与带声道/Atmos 标签在无法确认同一音轨时不得擅自合并。冲突或归属无法确认时沿用现有审核机制，展示证据，不自动选胜者、不凭空补造参数，不新增无关拦截。
+- 同一值用短杠连接修饰，声道小数点完整保留。文件名以点连接独立值，最后只加一个小写扩展名。审核与文件名共享同一组标准化结果，每类一行，以顿号连接多个值，空类省略。
+- 仅六类进入正片文件名；语言、字幕标记、修订版、发布组等未命中项不输出、不借 NFO 转存。禁止读取已有网盘文件内容；原有资料及目录业务规则、确认和执行路径不变。
 
 ## 回归
 
+- 记忆中的玛妮 `[x265 高码]记忆中的玛妮.2014.BluRay.1080P.H265.10bit.mp4` → `BluRay.1080p.H265.10bit.mp4` 参数后缀；视频编码一行 H265。反向排列、只有 x265、只有 HEVC、H.265 与 H265 的结果一致，H264/AVC/x264 同理。原始名称仍完整显示。
 - 大话西游之月光宝盒 `1080p.BluRay.Remux.AVC.DTS-HD.MA.6.1` → `BluRay-REMUX.1080p.H264.DTS-HD-MA6.1`。片源和音频各一个值。
-- 庇护之地 `HD2160P.X265.10Bit.AC3.DDP5.1.Mandarin&English.CHS-ENG.MP4` → `2160p.x265.10bit.AC3.DDP5.1.mp4`。音频一行显示 AC3、DDP5.1。
-- `DDP5.1-Atmos.AC3` 与 `AC3.DDP5.1-Atmos` 均保持原归属。再次整理不得漂移。
-
-运行完整 release 单测。MediaM686Test、MediaM690Test 核对当前包与二次整理，LibraryPublicationUiTest 通过假网盘核对整理审核与取消。
+- 庇护之地 `HD2160P.X265.10Bit.AC3.DDP5.1.Mandarin&English.CHS-ENG.MP4` → `2160p.H265.10bit.AC3.DDP5.1.mp4`。音频一行显示 AC3、DDP5.1。
+- `DDP5.1-Atmos.AC3` 与 `AC3.DDP5.1-Atmos` 均保持原归属；`AC3.AC-3` 合为 AC3，`DDP5.1.E-AC-3.5.1` 合为 DDP5.1，不合并不同声道及不同编码。HDR10 与 DolbyVision 明确共存时不合并。
+- 全量验证签名词表每个别名、大小写、合法分隔和完整组合；处理不明确的互斥编码/位深/分辨率但不擅自选择。逐入口验证电影及剧集、单项及批量、审核及实际名称一致，规范化后二次整理不得漂移；未选作品不变、取消不写入。旧插件不提供新契约时明确提示更新，不回退；验证真实 Android 签名安装升级和完整 release 单测、Lint 与 CI，不删减无关既有回归。
 
 ## 剧集正片命名（0.7.167 起）
 
