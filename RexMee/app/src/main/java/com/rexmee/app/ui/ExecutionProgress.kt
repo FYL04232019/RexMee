@@ -3,7 +3,12 @@ package com.rexmee.app.ui
 import android.app.Activity
 import android.app.Application
 import android.app.Dialog
-import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.Drawable
+import android.graphics.PixelFormat
+import kotlin.math.roundToInt
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ScaleDrawable
@@ -57,22 +62,9 @@ internal class ExecutionProgress(
         dialog = sheet
         sheet.setCancelable(false)
         val colors = RexMeeDialogs.palette(host)
-        fun dp(n: Int) = host.rexDp(n.toFloat()).toInt()
+        fun dp(n: Int) = host.rexDp(n.toFloat()).roundToInt()
         val card = FlowStatusCard(host, colors, title, FlowTone.ACTIVE, state.message)
-        fun track(color: Int) = GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(2).toFloat()
-        }
-        val bar = ProgressBar(host, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = false
-            progressDrawable = LayerDrawable(arrayOf(track(colors.outline),
-                ScaleDrawable(track(colors.accent), Gravity.LEFT, 1f, -1f))).apply {
-                setId(0, android.R.id.background)
-                setId(1, android.R.id.progress)
-            }
-            indeterminateTintList = ColorStateList.valueOf(colors.flowInk())
-            max = 1000
-        }
+        val bar = roundedProgress(host,colors.flowInk(),0xFF092951.toInt()).apply { max = 1000 }
         card.addView(bar, LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(12) })
         val button = stop?.let { request ->
             HubWidgets(host, colors).text("停止", 15f, true).apply {
@@ -87,6 +79,14 @@ internal class ExecutionProgress(
         }
         if (button != null) card.addView(flowActions(colors, button),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        button?.apply {
+            val base = Color.rgb(174,53,16)
+            val field = Diffusion.single(base,ink=colors.flowInk())
+            background = DiffuseDrawable(field,base,interactive=true,semanticStatus=true).apply {
+                cornerRadius = host.rexDp(999f)
+            }
+            setTextColor(field.ink)
+        }
         render = {
             val count = state.position?.let { " · ${it.current}/${it.total}" }.orEmpty()
             card.updateTitle(title + count)
@@ -116,4 +116,46 @@ internal class ExecutionProgress(
     override fun onActivityPaused(activity: Activity) = Unit
     override fun onActivityStopped(activity: Activity) = Unit
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+}
+
+/** ProgressBar drives the indeterminate drawable level while visible. This
+ * animation never feeds an estimate back to the task or its accessibility value. */
+internal class MovingTrack(private val ink: Int, private val rail: Int) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onLevelChange(level: Int): Boolean { invalidateSelf(); return true }
+    override fun draw(canvas: Canvas) {
+        val r = bounds.height() / 2f
+        val width = bounds.width().toFloat()
+        paint.color = rail
+        canvas.drawRoundRect(bounds.left.toFloat(),bounds.top.toFloat(),bounds.right.toFloat(),
+            bounds.bottom.toFloat(),r,r,paint)
+        val travel = (1f - kotlin.math.cos(level * Math.PI * 2 / 10000).toFloat()) / 2f
+        val start = bounds.left + width * .65f * travel
+        paint.color = ink
+        canvas.drawRoundRect(start,bounds.top.toFloat(),start + width * .35f,bounds.bottom.toFloat(),r,r,paint)
+    }
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
+    @Deprecated("Deprecated in Android")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
+internal fun roundedProgress(host: android.content.Context, ink: Int, rail: Int): ProgressBar {
+    fun dp(n: Int) = host.rexDp(n.toFloat()).roundToInt()
+    fun track(color: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(2).toFloat()
+    }
+    return ProgressBar(host,null,android.R.attr.progressBarStyleHorizontal).apply {
+        isIndeterminate = false
+        setPadding(0,0,0,0)
+        progressTintList = null
+        progressBackgroundTintList = null
+        progressDrawable = LayerDrawable(arrayOf(track(rail),
+            ScaleDrawable(track(ink), Gravity.LEFT, 1f, -1f))).apply {
+            setId(0, android.R.id.background)
+            setId(1, android.R.id.progress)
+        }
+        indeterminateDrawable = MovingTrack(ink,rail)
+    }
 }

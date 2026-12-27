@@ -48,7 +48,8 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
             val transfers = if (!plan.reviewedFolder) emptyMap() else items.groupBy { it.workPath }
                 .mapNotNull { (work,group) ->
                     val dir = group.map { it.source.container }.distinct().singleOrNull() ?: return@mapNotNull null
-                    if (work in dirs || dir.name != work.substringAfterLast('/') || group.any { !it.source.nested })
+                    if (dir.fid !in plan.review.selectedFolders || work in dirs ||
+                        dir.name != work.substringAfterLast('/') || group.any { !it.source.nested })
                         return@mapNotNull null
                     val children = entries.filter { it.path.startsWith(dir.path + "/") }
                     val seasons = group.associate { it.source.file.parentFid to it.directory }
@@ -62,14 +63,11 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                         return@mapNotNull null
                     work to dir
                 }.toMap()
-            val renamedBranches = mutableMapOf<String,String>()
             fun schedule(row: HierarchyItem, member: HierarchyMember) {
                 val file = member.file
                 val target = member.target
                 var path = file.path
                 transfers[row.workPath]?.let { path = row.workPath + file.path.removePrefix(it.path) }
-                if (row.rename != null) path = row.workPath + file.path.removePrefix(row.rename.path)
-                renamedBranches[file.parentFid]?.let { path = it + "/" + file.name }
                 val destination = target.substringBeforeLast('/')
                 if (path.substringBeforeLast('/') != destination) {
                     val intermediate = destination + "/" + file.name
@@ -90,36 +88,6 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                             val path = row.workPath + child.path.removePrefix(original.path)
                             if (child.folder) dirs.add(path)
                             require(occupied.add(path.lowercase())) { "整夹流转路径冲突" }
-                        }
-                    }
-                    row.rename?.takeIf { renamed.add(it.fid) }?.let { original ->
-                        val work = row.workPath
-                        val group = items.filter { it.rename == original }
-                        val members = group.flatMap { it.members }.map { it.file }.toSet()
-                        val nested = members.map { it.parentFid }.toSet()
-                        require(original.path.substringBeforeLast('/') == work.substringBeforeLast('/') &&
-                            group.all { it.workPath == work })
-                        add(HierarchyStep(row.key,Kind.RENAME,work,original.fid))
-                        dirs.add(work)
-                        for (child in entries.filter { it.path.startsWith(original.path + "/") }) {
-                            if (child !in members && (!child.folder || child.fid !in nested)) throw SelectionReviewNeeded()
-                            val path = work + child.path.removePrefix(original.path)
-                            if (child.folder) dirs.add(path)
-                            require(occupied.add(path.lowercase())) { "目录改名后路径冲突" }
-                        }
-                    }
-                    // Preserve the branch FID when an entire dedicated subtree is renamed.
-                    val source = row.source.file
-                    if (row.rename != null && row.source.nested && row.directory !in dirs &&
-                        items.filter { it.source.file.parentFid == source.parentFid }.all { it.directory == row.directory }) {
-                        val original = entries.single { it.fid == source.parentFid && it.folder }
-                        val old = row.workPath + "/" + original.name
-                        if (old in dirs && items.none { it.directory == old }) {
-                            add(HierarchyStep(row.key,Kind.RENAME,row.directory,original.fid))
-                            renamedBranches[original.fid] = row.directory
-                            dirs.add(row.directory)
-                            for (child in entries.filter { it.parentFid == original.fid })
-                                require(occupied.add((row.directory + "/" + child.name).lowercase()))
                         }
                     }
                     ensure(row.key,row.directory)
@@ -222,9 +190,9 @@ internal object HierarchyExecution {
                 val replace = asset?.replace
                 require(state.entries.filter { it.path.equals(step.target,true) } == listOfNotNull(replace))
                 when (step.kind) {
-                    Kind.RENAME -> require(old != null && old.parentFid == parent)
+                    Kind.RENAME -> require(old != null && !old.folder && old.parentFid == parent)
                     Kind.TRANSFER -> require(old != null && old.folder && old.name == step.name &&
-                        plan.reviewedFolder && old.area != folder.area)
+                        plan.reviewedFolder && old.fid in plan.review.selectedFolders && old.area != folder.area)
                     Kind.MOVE -> require(old != null && !old.folder && old.name == step.name)
                     Kind.CREATE -> require(old == null)
                     Kind.SUPPLY -> require(folder != null && bytes != null && asset != null && step.target in asset.paths)
@@ -236,7 +204,7 @@ internal object HierarchyExecution {
                     else { drive.mutate(step,parent); null }
                 val fresh = read()
                 val actual = fresh.entries.single { it.path == step.target }
-                require(actual.parentFid == parent && actual.name == step.name &&
+                require(actual.area == folder.area && actual.parentFid == parent && actual.name == step.name &&
                     actual.folder == (old?.folder ?: (step.kind == Kind.CREATE)) &&
                     actual.fid.isNotBlank() && actual.fid != "0" && actual.fid != state.rootFid)
                 val expected = state.entries.toMutableSet()

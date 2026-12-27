@@ -56,7 +56,10 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         private set
 
     private fun series(scan: DualScanResult, video: ScannedCloudItem, action: Action): WorkApproval {
-        require(policy.destinationPath(action,series=true) != null) { "当前剧集仅支持规范季目录整夹上架和下架" }
+        // This legacy whole-folder operation cannot represent a partial selection.
+        require(policy.route(action).transfer == "always" && policy.destinationPath(action,series=true) != null) {
+            "请从剧集审核入口按所选范围操作"
+        }
         val state = scan.workInventory(policy)
         val season = state.one(video.parentFid)
         val show = state.one(season.parent)
@@ -73,7 +76,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         if (action == Action.RETURN) require(state.path(show.parent) ==
             policy.destinationPath(Action.PUBLISH,series=true))
         val target = requireNotNull(policy.destination(scan,action,series=true))
-        require(route.transfer == "always" || route.transfer == "different" && target != show.parent)
+        require(target != show.parent)
         val final = state.path(target) + "/" + show.name
         rules.guardPath(state.path(show.id))
         rules.guardPath(final)
