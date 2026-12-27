@@ -25,7 +25,9 @@ assert "MovieBindingStore" not in auto
 assert "if (hints == null)" not in auto
 assert "previewLegacy(" not in auto
 assert "name in" not in recipe
-assert 'require(policy.has("orderedFields"))' in name
+params=read("core/extensions/FilenameParameters.kt")
+assert 'FilenameParameters.load(rules)' in name
+assert 'policy.getJSONArray("orderedFields")' in params and 'profile.optInt("schemaVersion") == 2' in params
 assert 'preserveTokens' not in name and 'yearToken.find' not in name
 assert 'mapOf("title" to title, "year" to year.toString(), "id" to tmdbId.toString())' in name
 assert "require(!parts.containsMatchIn" not in name

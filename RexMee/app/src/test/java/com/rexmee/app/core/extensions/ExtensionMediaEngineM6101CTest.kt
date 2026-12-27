@@ -80,7 +80,10 @@ class ExtensionMediaEngineM6101CTest {
         val first = parse(filename, v1)
         val second = parse(filename, v11)
         assertNull(first.fields()["videoCodec"])
-        assertEquals("H.265", second.fields()["videoCodec"])
+        assertTrue(second.fields().isEmpty())
+        assertEquals(listOf("2160p","WEB-DL","H.265"),second.tags.map { it.canonical })
+        assertEquals("H265",second.tags.last().original)
+        assertTrue(second.tags.all { it.field == "tag" })
         assertTrue(first.unknownTokens.any { it.original == "H265" })
         assertFalse(second.unknownTokens.any { it.original == "H265" })
     }
@@ -97,7 +100,8 @@ class ExtensionMediaEngineM6101CTest {
             fail("should reject path-like filename")
         } catch (_: IllegalArgumentException) { }
         val token = """{"tokens":{"x265":"H.265"}}"""
-        assertEquals("H.265", parse("Movie.2020.x265.mkv", token).fields()["videoCodec"])
+        assertEquals(FilenameTag("tag","H.265","x265",11,15),
+            parse("Movie.2020.x265.mkv", token).tags.single())
     }
 
     @Test fun signedPluginIsActuallyInvokedAndUpgradeRollbackChangesOutputWithoutApkUpdate() {

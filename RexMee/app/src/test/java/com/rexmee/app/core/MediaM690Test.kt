@@ -20,7 +20,7 @@ class MediaM690Test {
         val first = SignedMovieNamingFixture.propose(
             "Film.2024.WEB-DL.2160p.x265.EAC3-Group.mkv", "Film", 2024, 99)
         assertEquals(
-            "Film (2024) {tmdb-99} - WEB-DL.2160p.x265.DDP.mkv",
+            "Film (2024) {tmdb-99} - WEB-DL.2160p.H265.DDP.mkv",
             first.filename)
     }
 

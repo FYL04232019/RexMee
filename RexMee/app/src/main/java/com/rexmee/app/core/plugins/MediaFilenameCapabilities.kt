@@ -2,6 +2,7 @@ package com.rexmee.app.core.plugins
 
 import com.rexmee.app.core.ScrapeReadyMovieName
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
+import com.rexmee.app.core.extensions.FilenameParameters
 import com.rexmee.app.core.extensions.MovieNamingRuleEngine
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
@@ -96,5 +97,5 @@ internal fun filenameAnalysisFailure(error: Throwable): String =
         HostDispatchError.UNVERIFIED -> "Media Intelligence 签名校验失败"
         HostDispatchError.STALE -> "Media Intelligence 状态已变更，请重新预览"
         HostDispatchError.TIMEOUT -> "Media Intelligence 分析超时"
-        else -> "Media Intelligence 分析失败"
+        else -> if (error.message == FilenameParameters.UPDATE) FilenameParameters.UPDATE else "Media Intelligence 分析失败"
     }

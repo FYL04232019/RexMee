@@ -7,11 +7,8 @@ import java.util.Locale
  * M6-101C. Host-owned, deterministic interpreter of SIGNED declarative media rules.
  * No arbitrary script, native module, media stream access or cloud operation.
  *
- * Rule schema:
- * {"schemaVersion":1,"entries":[{"field":"videoCodec","value":"H.265",
- * "aliases":["H265","x265"]}]}
- *
- * The M6-101B demo {"tokens":{"H265":"H.265"}} is also supported.
+ * A naming-capable package must provide the shared parameter contract.
+ * Earlier parse-only samples have no authority to produce names.
  */
 data class FilenameTag(
     val field: String, val canonical: String, val original: String,
@@ -30,11 +27,12 @@ data class FilenameAnalysis(
     val tags: List<FilenameTag>,
     val unknownTokens: List<FilenameUnknown>,
     val evidence: String = "filename",
-    val searchTitles: List<String> = listOf(title)
+    val searchTitles: List<String> = listOf(title),
+    val parameters: Map<String, String>? = null
 ) {
     /** Best-effort filename inference, never a claim about the file's real streams. */
     fun fields(): Map<String, String> =
-        tags.filter { it.field != "tag" }.associate { it.field to it.canonical }
+        parameters ?: tags.filter { it.field != "tag" }.associate { it.field to it.canonical }
 }
 
 object ExtensionMediaEngine {
@@ -47,6 +45,7 @@ object ExtensionMediaEngine {
     private data class Rule(val field: String, val value: String, val aliases: List<String>)
     private data class Config(
         val rules: List<Rule>,
+        val parameters: FilenameParameters?,
         val leadingLabelTokens: Set<String>,
         val separateLeadingHanTitle: Boolean
     )
@@ -55,7 +54,9 @@ object ExtensionMediaEngine {
         require(data.length <= 256 * 1024) { "媒体解析规则过大" }
         val json = JSONObject(data)
         val rules = mutableListOf<Rule>()
-        if (json.has("entries")) {
+        val parameters = if (json.has("movieNaming") || json.optInt("schemaVersion") == 2)
+            FilenameParameters.load(data) else null
+        if (parameters == null && json.has("entries")) {
             require(json.optInt("schemaVersion", -1) == 1) { "不支持的媒体规则版本" }
             val entries = json.getJSONArray("entries")
             require(entries.length() in 1..128) { "媒体规则数量无效" }
@@ -72,7 +73,7 @@ object ExtensionMediaEngine {
                 val aliases = (0 until aliasesArray.length()).map { aliasesArray.getString(it) }
                 rules += Rule(field, value, aliases)
             }
-        } else {
+        } else if (parameters == null) {
             // Preserve the already released M6-101B signed demo plugin format.
             require(json.keys().asSequence().toSet() == setOf("tokens")) { "媒体规则格式无效" }
             val tokens = json.getJSONObject("tokens")
@@ -80,13 +81,8 @@ object ExtensionMediaEngine {
             require(names.size in 1..128) { "媒体规则数量无效" }
             names.forEach { name ->
                 val value = tokens.getString(name)
-                val field = when {
-                    value.matches(Regex("(?i)(?:[1248]k|[0-9]{3,4}p)")) -> "resolution"
-                    value.matches(Regex("(?i)(?:h\\.?26[45]|x26[45])")) -> "videoCodec"
-                    value.equals("WEB-DL", true) || value.equals("BluRay", true) -> "source"
-                    else -> "tag"
-                }
-                rules += Rule(field, value, listOf(name))
+                // Untyped demo data can report literal evidence only.
+                rules += Rule("tag", value, listOf(name))
             }
         }
         require(rules.sumOf { it.aliases.size } <= 512) { "媒体规则别名超限" }
@@ -112,7 +108,7 @@ object ExtensionMediaEngine {
             }
             token.lowercase(Locale.ROOT)
         }.toSet()
-        return Config(rules, labelTokens,
+        return Config(rules, parameters, labelTokens,
             search?.optBoolean("separateLeadingHanTitle", false) ?: false)
     }
 
@@ -126,7 +122,7 @@ object ExtensionMediaEngine {
         if (cfg.separateLeadingHanTitle) {
             val fields = Regex("""\[([^\[\]]{1,96})\]""").findAll(head).take(16).toList()
             val boundary = fields.indexOfFirst { field ->
-                cfg.rules.any { rule -> rule.aliases.any { it.equals(field.groupValues[1], true) } }
+                cfg.parameters?.recognizes(field.groupValues[1]) ?: cfg.rules.any { rule -> rule.aliases.any { it.equals(field.groupValues[1], true) } }
             }
             if (boundary >= 2 && fields.first().range.first == 0 &&
                 fields.take(boundary + 1).zipWithNext().all { (a,b) -> a.range.last + 1 == b.range.first }) {
@@ -134,7 +130,7 @@ object ExtensionMediaEngine {
                     .singleOrNull { (cn,en) ->
                         cn.matches(Regex("""[\p{IsHan}·0-9 ]+""")) && !cn.endsWith("字幕组") &&
                             en.matches(Regex("""[A-Za-z][A-Za-z0-9 ._'-]+""")) &&
-                            en.uppercase(Locale.ROOT) !in setOf("WEB","WEB-DL","BD","HDTV")
+                            cfg.parameters?.recognizes(en) != true
                     }
                 if (pair != null) return pair.map { it.replace(Regex("[._ ]+"), " ") }
             }
@@ -180,10 +176,15 @@ object ExtensionMediaEngine {
         val suffixStart = yearMatch?.range?.last?.plus(1) ?: stem.length
         val suffix = stem.substring(suffixStart)
 
-        // For files without a reliable work/year boundary, preserve the name.
-        // Inferred attributes may only be taken from the suffix AFTER the year.
+        // Evidence retains original offsets, including aliases before a year marker.
+        val result = cfg.parameters?.extract(stem)
         val matches = mutableListOf<FilenameTag>()
         val occupied = BooleanArray(stem.length)
+        result?.evidence?.forEach { tag ->
+            matches.add(tag)
+            for (index in tag.start until tag.endExclusive) occupied[index] = true
+        }
+        // Parse-only archives predate the naming capability. Never use them for plans.
         data class Candidate(val start: Int, val end: Int, val rule: Rule, val alias: String)
         val candidates = mutableListOf<Candidate>()
         for (rule in cfg.rules) for (alias in rule.aliases) {
@@ -197,8 +198,7 @@ object ExtensionMediaEngine {
                 }
             }
         }
-        // Prefer longest matches to prevent WEB and WEB-DL, or H.265 and H265,
-        // from overlapping or claiming the same filename span twice.
+        // Preserve the original span for each parse-only sample entry.
         for (candidate in candidates.sortedWith(compareByDescending<Candidate> { it.end - it.start }
                 .thenBy { it.start }.thenBy { it.rule.field }.thenBy { it.rule.value })) {
             if ((candidate.start until candidate.end).any { occupied[it] }) continue
@@ -207,8 +207,8 @@ object ExtensionMediaEngine {
                 stem.substring(candidate.start, candidate.end), candidate.start, candidate.end)
         }
         // Release-group is an inference from the trailing "-Group", not stream data.
-        // Never confuse a hyphen INSIDE a matched literal alias (e.g. WEB-DL).
-        if (year != null) {
+        // Never split a matched literal alias.
+        if (result == null && year != null) {
             val tailHyphen = stem.lastIndexOf('-')
             if (tailHyphen >= suffixStart && !occupied[tailHyphen]) {
                 val group = stem.substring(tailHyphen + 1)
@@ -253,6 +253,8 @@ object ExtensionMediaEngine {
         }
         return FilenameAnalysis(pluginId, pluginVersion, capability, filename,
             queries.first(), year, extension, suffix, sorted, combinedUnknown,
-            searchTitles = queries)
+            searchTitles = queries, parameters = result?.groups?.mapValues {
+                it.value.joinToString(requireNotNull(cfg.parameters).reviewSeparator)
+            })
     }
 }
