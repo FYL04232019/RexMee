@@ -19,14 +19,18 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
     private val chrome = ChromeMetrics(context)
     private val ui = HubWidgets(host, colors)
     private val input = ui.input("输入消息…", multiline = true, role = InputRole.COMPOUND_FIELD)
-    private val label = ui.text(model, 13f)
+    private val body = LinearLayout(host).apply {
+        isBaselineAligned = false
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private val controls = FrameLayout(host)
+    private val modelTarget = FrameLayout(host)
     private var keyboard = false
 
     init {
         isFocusableInTouchMode = true
         setPadding(chrome.inset,chrome.inset,chrome.inset,chrome.inset)
-        val column = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
-        addView(column, LayoutParams(-1, -2))
+        addView(body, LayoutParams(-1, -2))
         input.apply {
             minLines = 1
             isEnabled = !busy
@@ -39,16 +43,29 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
                 override fun afterTextChanged(s: Editable?) { onDraft(s.toString()) }
             })
         }
-        column.addView(input, LinearLayout.LayoutParams(-1, -2))
-        label.apply {
-            SurfaceInk.ordinary(this,"model",colors,20f)
-            setPadding(px(12), px(7), px(12), px(7))
+        body.addView(input)
+        body.addView(controls)
+        // Only the transparent target owns the touch minimum. The painted
+        // label keeps its natural text height, including at large font scales.
+        modelTarget.apply {
+            minimumWidth = chrome.touch
             minimumHeight = chrome.touch
+            contentDescription = model
             isFocusable = true
             setOnClickListener { onModels() }
+            addView(ui.text(model, 13f).apply {
+                SurfaceInk.ordinary(this, "model", colors, 20f)
+                setPadding(px(12), px(7), px(12), px(7))
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+                isDuplicateParentStateEnabled = true
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LayoutParams(-2, -2, Gravity.CENTER))
         }
-        column.addView(label, LinearLayout.LayoutParams(-2, -2).apply {
-            setMargins(px(10), px(4), px(56), px(10))
+        controls.addView(modelTarget, LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+            marginStart = px(10)
+            marginEnd = chrome.touch + px(8)
         })
         val action = FrameLayout(host).apply {
             contentDescription = if (busy) "停止" else "发送"
@@ -73,17 +90,23 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
                 if (busy || value.isNotBlank()) onSubmit(value)
             }
         }
-        addView(action, LayoutParams(px(48), px(48), Gravity.END or Gravity.BOTTOM))
+        controls.addView(action, LayoutParams(chrome.touch, chrome.touch, Gravity.END or Gravity.CENTER_VERTICAL))
         expand(false)
     }
 
     private fun expand(editing: Boolean) {
         background = colors.panel(context,Diffusion.Panel.COMPOSER,if (editing) 20f else 48f)
         cleanSurfaceShadow(colors, SurfaceDepth.FLOATING, capsule = !editing)
-        label.visibility = if (editing) VISIBLE else GONE
+        // Keep both controls on one centerline. In the collapsed row the
+        // action occupies its own 48dp of the original 52dp end reservation.
+        body.orientation = if (editing) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        modelTarget.visibility = if (editing) VISIBLE else GONE
+        controls.layoutParams = LinearLayout.LayoutParams(if (editing) -1 else chrome.touch, -2)
+        input.layoutParams = if (editing) LinearLayout.LayoutParams(-1, -2)
+            else LinearLayout.LayoutParams(0, -2, 1f)
         input.minimumHeight = chrome.touch
         input.maxLines = if (editing) 4 else 1
-        input.setPadding(px(16), px(9), px(if (editing) 16 else 52), px(9))
+        input.setPadding(px(16), px(9), if (editing) px(16) else px(52) - chrome.touch, px(9))
     }
 
     fun onKeyboard(visible: Boolean) {
