@@ -407,3 +407,31 @@ jobs:
           cmp "dist/$apk" "$RUNNER_TEMP/download.apk"
           sha256sum "dist/$apk"
           grep 'certificate SHA-256 digest' dist/*-SIGNATURE.txt
+          # Verify the public download independently. Publish only the public
+          # certificate, so consumers can also authenticate the detached feed.
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/download.apk" | tee "$RUNNER_TEMP/public-verification.txt"
+          sha256sum "$RUNNER_TEMP/download.apk"
+          cat > "$RUNNER_TEMP/PublicCert.java" <<'JAVA'
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          import java.util.Base64;
+          class PublicCert {
+              public static void main(String[] args) throws Exception {
+                  var result = new ApkVerifier.Builder(new File(args[0])).build().verify();
+                  if (!result.isVerified() || result.getSignerCertificates().size() != 1) throw new IllegalStateException();
+                  System.out.println("Public X509 " + Base64.getEncoder().encodeToString(result.getSignerCertificates().get(0).getEncoded()));
+              }
+          }
+          JAVA
+          java -cp "$ANDROID_HOME/build-tools/35.0.1/lib/apksigner.jar" "$RUNNER_TEMP/PublicCert.java" "$RUNNER_TEMP/download.apk"
+          {
+            gh release view "$tag" --json body --jq .body
+            echo
+            echo "## Android $VERSION_NAME ($VERSION_CODE)"
+            echo "发布包已回读并通过 apksigner 校验。手机覆盖安装和设备端视觉效果待验。"
+            echo
+            echo "- [构建及回读记录](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo "- APK SHA-256 \`$(sha256sum "$RUNNER_TEMP/download.apk" | cut -d' ' -f1)\`"
+            echo "- 证书 SHA-256 \`$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist/*-SIGNATURE.txt | head -n 1)\`"
+          } > "$RUNNER_TEMP/public-notes.md"
+          gh release edit "$tag" --notes-file "$RUNNER_TEMP/public-notes.md"

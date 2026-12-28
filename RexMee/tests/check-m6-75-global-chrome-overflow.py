@@ -17,7 +17,10 @@ assert 'searchBackdropLayer.addView(tabs,' in shell
 assert 'clipToPadding = false' in shell
 assert 'clipChildren = false' in shell
 assert 'internal class RexMeeChromeLayer' in ui
-assert 'override fun drawChild(' not in ui and 'drawShadowsInto' not in ui
+chrome = ui.split('internal class RexMeeChromeLayer',1)[1].split('internal fun View.removeSurfaceShadow',1)[0]
+assert 'override fun drawChild(' in chrome and 'child is RexMeeShadowHost' in chrome
+assert chrome.index('ExteriorDepth.children(') < chrome.index('super.drawChild(')
+assert 'clipRect(' not in chrome and 'canvas.concat(child.matrix)' in chrome
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'REXMEE_CERT_SHA256' in wf

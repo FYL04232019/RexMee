@@ -506,7 +506,17 @@ class MainActivity : Activity() {
     /** One shared bottom menu. Bottom destinations never duplicate inside it. */
     private fun buildShell() {
         val root = column()
-        home = column()
+        home = object : LinearLayout(this) {
+            override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
+                if (child === organizeSelectionDock && child.visibility == View.VISIBLE) {
+                    val saved = canvas.save()
+                    canvas.translate(child.x,child.y)
+                    ExteriorDepth.children(canvas,organizeSelectionDock)
+                    canvas.restoreToCount(saved)
+                }
+                return super.drawChild(canvas,child,drawingTime)
+            }
+        }.apply { orientation = LinearLayout.VERTICAL }
         // Floating chrome is layered over the scroll surface, never a full-width bar.
         val header = RexMeeShadowHost(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -519,7 +529,7 @@ class MainActivity : Activity() {
             isFocusable = true
             isClickable = true
             background = palette.panel(this@MainActivity, Diffusion.Panel.LEADING, 28f)
-            cleanSurfaceShadow(this@MainActivity, 3f)
+            cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
         }
         header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
             rightMargin = dp(10)
@@ -527,7 +537,7 @@ class MainActivity : Activity() {
         toolbarTitle = label("", 21f, true).apply {
             gravity = Gravity.CENTER
             background = palette.panel(this@MainActivity, Diffusion.Panel.TITLE, 28f)
-            cleanSurfaceShadow(this@MainActivity, 3f)
+            cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(12), 0, dp(12), 0)
@@ -599,7 +609,7 @@ class MainActivity : Activity() {
             }
         }
         home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
-        chatDock = column()
+        chatDock = RexMeeShadowHost(this).apply { orientation = LinearLayout.VERTICAL }
         searchBackdropLayer.addView(chatDock, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             bottomMargin = dp(76)
             leftMargin = dp(14)
@@ -627,7 +637,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(12), dp(10), dp(10))
             background = palette.panel(this@MainActivity, Diffusion.Panel.SELECTION, 20f)
-            elevation = 0f // No heavy shadow at the four corners
+            cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
         }
         organizeSelectionActionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -785,7 +795,7 @@ class MainActivity : Activity() {
                 isClickable = true
                 isFocusable = true
                 background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 28f)
-                cleanSurfaceShadow(this@MainActivity, 3f)
+                cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
                 addView(materialSymbolView(this@MainActivity, actionIcon, palette.accent).apply {
                     if (verticalDots) rotation = 90f
                 },
@@ -840,6 +850,7 @@ class MainActivity : Activity() {
         toolbarActions.removeAllViews()
         val selectAll = LinearLayout(this).apply {
             background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 24f)
+            cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             isClickable = true
@@ -1318,7 +1329,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = palette.panel(this@MainActivity, Diffusion.Panel.NAVIGATION, 28f)
-                cleanSurfaceShadow(this@MainActivity, 3f)
+                cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
                 setPadding(dp(3), dp(3), dp(3), dp(3))
             }
             primary.forEach { id ->
@@ -1337,7 +1348,7 @@ class MainActivity : Activity() {
             val selected = activeTab == RexMeeDestinations.AI
             val ai = tabItem(RexMeeDestinations.AI, selected).apply {
                 background = palette.panel(this@MainActivity, Diffusion.Panel.ASSISTANT, 28f)
-                cleanSurfaceShadow(this@MainActivity, 3f)
+                cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
             }
             tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
                 if (primary.isNotEmpty()) leftMargin = dp(10)
@@ -1533,7 +1544,7 @@ class MainActivity : Activity() {
         val box = RexMeeCardColumn(this).apply {
             applyCardGeometry()
             SurfaceInk.ordinary(this, "card", palette, 14f)
-            cleanSurfaceShadow(this@MainActivity, 1.5f)
+            cleanSurfaceShadow(palette, SurfaceDepth.CARD)
             body()
         }
         content.addView(box, LinearLayout.LayoutParams(-1, -2).apply {
@@ -4430,6 +4441,7 @@ class MainActivity : Activity() {
             val bubble = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 SurfaceInk.ordinary(this, "message:$mine:" + message.content.hashCode(), palette, 14f)
+                cleanSurfaceShadow(palette, SurfaceDepth.CARD)
                 setPadding(dp(13), dp(12), dp(13), dp(12))
             }
             bubble.addView(ui.caption(if (mine) "你" else profile.name))

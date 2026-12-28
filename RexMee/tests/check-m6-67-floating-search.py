@@ -18,8 +18,8 @@ assert 'internal data class Choice(' in floating
 assert 'rightMargin = dp(18)' in floating and 'private val restingBottom = dp(80)' in floating
 assert 'LinearLayout.LayoutParams(dp(56), dp(56))' in floating
 assert 'com.rexmee.app.R.drawable.ms_search' in floating
-assert 'cleanSurfaceShadow(activity, 3f)' in floating
-assert 'cleanSurfaceShadow(activity, 1.5f)' in floating
+assert floating.count('cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)') == 4
+assert 'group.addView(row, ui.groupRow(' in floating
 assert 'SurfaceInk.ordinary(this,"search",colors,28f)' in floating and '(background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(25f)' in floating
 assert 'private val stack = RexMeeShadowHost(activity)' in floating
 assert 'setBackgroundColor(Color.TRANSPARENT)' in floating

@@ -137,7 +137,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
     fun panel(): LinearLayout = RexMeeCardColumn(context).apply {
         orientation = LinearLayout.VERTICAL
         SurfaceInk.ordinary(this,"panel",colors,16f)
-        cleanSurfaceShadow(context, 1.5f)
+        cleanSurfaceShadow(colors, SurfaceDepth.CARD)
         applyCardGeometry()
     }
     enum class Tone { NEUTRAL, SUCCESS, INFO, SERIES, YEAR, SCORE, WARNING }

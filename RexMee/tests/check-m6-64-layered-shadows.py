@@ -10,11 +10,17 @@ search = (ui_dir / 'SearchWidgets.kt').read_text()
 gradle = (root / 'app/build.gradle.kts').read_text()
 workflow = (root.parent / '.github/workflows/build.yml').read_text()
 
-# v2.5 replaces layered shadow volume with one opaque mesh.
+# The mesh remains opaque. Only the exterior renderer may blur a mask.
 host = ui.split('internal class RexMeeShadowHost(',1)[1].split('/** All app-owned EditText',1)[0]
 mesh = (ui_dir/'Diffusion.kt').read_text()
 for forbidden in ('setShadowLayer','drawRoundRect','BlurMaskFilter','RenderEffect','setStroke(', 'rexmeeShadowSpecs'):
     assert forbidden not in host + mesh
+depth = (ui_dir/'SurfaceDepth.kt').read_text()
+for token in ('layer(4f, 6f, .04f)', 'layer(1f, 1f, .06f)', 'layer(10f, 15f, .10f)',
+              'layer(3f, 5f, .14f)', 'BlurMaskFilter((sigma - .5f) / .57735f',
+              'canvas.clipOutPath(', 'Color.argb(23,148,163,184)', 'Color.argb(97,255,255,255)'):
+    assert token in depth
+assert 'GradientDrawable' not in depth and 'setShadowLayer(' not in depth
 for expected in ('BitmapShader(', 'Path.Direction.CW','canvas.drawPath(path,paint)','Shader.TileMode.CLAMP','val weights by lazy'):
     assert expected in mesh
 for expected in ('elevation = 0f','translationZ = 0f','clipToOutline = false','stateListAnimator = null'):
@@ -27,12 +33,12 @@ assert 'Color.rgb(9, 19, 35), Color.rgb(17, 31, 49), Color.rgb(25, 43, 64)' in u
 shell = main.split('private fun buildShell() {', 1)[1].split('/** One shared top bar', 1)[0]
 top = main.split('private fun setToolbar(', 1)[1].split('/**', 1)[0]
 nav = main.split('private fun drawNavigation() {', 1)[1].split('private fun showSettings()', 1)[0]
-assert shell.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 2
-assert top.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 1
-assert nav.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 2
-assert 'cleanSurfaceShadow(this@MainActivity, 1.5f)' in main
-assert 'cleanSurfaceShadow(context, 1.5f)' in hub
-assert 'cleanSurfaceShadow(context, 1.5f)' in search
+assert shell.count('cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)') == 3  # leading, title and selection dock
+assert top.count('cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)') == 1
+assert nav.count('cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)') == 2
+assert 'cleanSurfaceShadow(palette, SurfaceDepth.CARD)' in main
+assert 'cleanSurfaceShadow(colors, SurfaceDepth.CARD)' in hub
+assert 'cleanSurfaceShadow(colors, SurfaceDepth.CARD)' in search
 assert 'clipChildren = false' in shell and 'clipToPadding = false' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

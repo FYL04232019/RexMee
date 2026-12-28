@@ -21,6 +21,7 @@ internal class RexMeePathBar(context: Context, private val colors: RexMeeColors)
     init {
         orientation = VERTICAL
         background = colors.panel(context, Diffusion.Panel.BREADCRUMB, 16f)
+        cleanSurfaceShadow(colors, SurfaceDepth.CARD)
         setPadding(CardGeometry.px(context, CardGeometry.INSET_DP), dp(8),
             CardGeometry.px(context, CardGeometry.INSET_DP), dp(8))
         addView(scroll, LayoutParams(-1, dp(44)))

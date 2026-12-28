@@ -65,6 +65,7 @@ internal class QuarkNativeBrowserPanel(
     private val searchCard = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         background = colors.panel(activity,Diffusion.Panel.SEARCH,16f)
+        cleanSurfaceShadow(colors, SurfaceDepth.CARD)
         setPadding(dp(16), dp(12), dp(16), dp(12))
     }
     private val filesCard = LinearLayout(activity).apply {

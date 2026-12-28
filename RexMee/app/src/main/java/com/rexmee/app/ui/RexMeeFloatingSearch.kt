@@ -242,7 +242,7 @@ internal class RexMeeFloatingSearch(
             setPadding(dp(16), 0, dp(16), 0)
             SurfaceInk.ordinary(this,"filter:$text",colors,24f)
             isSelected = selected
-            cleanSurfaceShadow(activity, 1.5f)
+            cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
             isClickable = onTap != null
             isFocusable = onTap != null
             if (onTap != null) setOnClickListener { onTap() }
@@ -258,7 +258,7 @@ internal class RexMeeFloatingSearch(
     private fun addIconPill(iconRes: Int, description: String, onTap: () -> Unit) {
         val button = FrameLayout(activity).apply {
             SurfaceInk.ordinary(this,"filter:$iconRes",colors,24f)
-            cleanSurfaceShadow(activity, 1.5f)
+            cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
             contentDescription = description
             isClickable = true
             isFocusable = true
@@ -364,7 +364,7 @@ internal class RexMeeFloatingSearch(
                 setTextColor(colors.text)
                 setHintTextColor(colors.secondaryText)
                 (background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(25f)
-                cleanSurfaceShadow(activity, 1.5f)
+                cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
                 setPadding(dp(16), 0, dp(16), 0)
                 setText(typed)
                 setSelection(text.length)
@@ -391,7 +391,7 @@ internal class RexMeeFloatingSearch(
             isFocusable = true
             contentDescription = if (expanded) "收起当前页面搜索" else "展开当前页面搜索"
             SurfaceInk.ordinary(this,"search",colors,28f)
-            cleanSurfaceShadow(activity, 3f)
+            cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
             addView(materialSymbolView(activity, com.rexmee.app.R.drawable.ms_search,
                 colors.accent), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             setOnClickListener {

@@ -15,11 +15,20 @@ chrome = ui.split('internal class RexMeeChromeLayer(',1)[1].split(
 shell = main.split('private fun buildShell() {',1)[1].split(
     'private fun setSearchBackgroundBlur(',1)[0]
 
-# v2.5: crisp outlines, no shadow drawing even on the full-screen canvas.
+# Full-screen parent draws each host once, behind it and above prior siblings.
 assert 'clipChildren = false' in shadow and 'clipToPadding = false' in shadow
 assert 'FrameLayout(context)' in chrome
-for legacy in ('drawOwnShadows','drawShadowsInto','drawShadowsOf','setShadowLayer','override fun drawChild','topChrome','bottomChrome'):
+for legacy in ('drawOwnShadows','drawShadowsInto','drawShadowsOf','setShadowLayer','topChrome','bottomChrome'):
     assert legacy not in shadow+chrome+shell
+assert 'override fun drawChild(' in chrome
+assert 'if (parent !is RexMeeChromeLayer)' in shadow
+assert 'ExteriorDepth.children(canvas,child,child.alpha)' in chrome
+dialogs = (r/'app/src/main/java/com/rexmee/app/ui/RexMeeDialogs.kt').read_text()
+assert dialogs.index('ExteriorDepth.sheet(canvas,this)') < dialogs.index('super.draw(canvas)')
+assert 'SurfaceDepth.SHEET' in dialogs and 'clipChildren = false' in dialogs
+native = (r/'app/src/test/java/com/rexmee/app/ui/SurfaceDepthTest.kt').read_text()
+for token in ('GraphicsMode.Mode.NATIVE','MainActivity::class.java','getPixel(', 'performClick()', 'scrollTo(', 'isPressed', 'ShadowDialog'):
+    assert token in native
 assert 'private lateinit var tabs: RexMeeShadowHost' in main
 for role in ('LEADING','TITLE','ACTION','NAVIGATION','ASSISTANT'):
     assert 'palette.panel(this@MainActivity, Diffusion.Panel.'+role+', 28f)' in main

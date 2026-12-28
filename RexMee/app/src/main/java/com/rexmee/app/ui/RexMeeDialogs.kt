@@ -383,6 +383,7 @@ internal object RexMeeDialogs {
         val contentBottom = dp(activity, 10)
         val sheet = BottomMenuLayout(activity, scroll, expanded, dialog::cancel).apply {
             SurfaceInk.install(this, colors)
+            cleanSurfaceShadow(colors, SurfaceDepth.SHEET)
             background = colors.panel(activity, Diffusion.Panel.SHEET, 0f).apply {
                 cornerRadii = floatArrayOf(topRadius, topRadius, topRadius, topRadius, 0f, 0f, 0f, 0f)
             }
@@ -433,6 +434,8 @@ internal object RexMeeDialogs {
 
     private fun bottomOverlay(activity: Activity, dialog: Dialog, sheet: View) =
         FrameLayout(activity).apply {
+            clipChildren = false
+            clipToPadding = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setOnClickListener { dialog.cancel() }
             addView(sheet, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
@@ -541,6 +544,31 @@ internal object RexMeeDialogs {
         private val expanded: Boolean,
         private val dismiss: () -> Unit
     ) : LinearLayout(activity) {
+        // Project before the background, within both the legacy slide animation
+        // and the live drag transform. Only the overlay permits exterior overflow.
+        override fun draw(canvas: android.graphics.Canvas) {
+            ExteriorDepth.sheet(canvas,this)
+            super.draw(canvas)
+        }
+
+        override fun dispatchDraw(canvas: android.graphics.Canvas) {
+            val saved = canvas.save()
+            canvas.clipRect(0,0,width,height)
+            ExteriorDepth.children(canvas,this)
+            canvas.restoreToCount(saved)
+            super.dispatchDraw(canvas)
+        }
+
+        private val onScroll = android.view.ViewTreeObserver.OnScrollChangedListener { invalidate() }
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            viewTreeObserver.addOnScrollChangedListener(onScroll)
+        }
+        override fun onDetachedFromWindow() {
+            viewTreeObserver.removeOnScrollChangedListener(onScroll)
+            super.onDetachedFromWindow()
+        }
+
         private val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
         private val dismissDistance = dp(activity, 56)
         private var startX = 0f

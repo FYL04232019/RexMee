@@ -50,8 +50,7 @@ internal object TransferResultOverlay {
             (old.parent as? ViewGroup)?.removeView(old)
         }
         val px = { value: Float -> activity.rexDp(value).toInt() }
-        val card = LinearLayout(activity).apply {
-            tag = RESULT_TAG
+        val surface = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(px(10f), px(16f), px(10f), px(12f))
@@ -60,20 +59,26 @@ internal object TransferResultOverlay {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             contentDescription = "$label。$detail"
         }
-        card.addView(materialSymbolView(activity, iconRes, colors.flowInk()),
+        surface.addView(materialSymbolView(activity, iconRes, colors.flowInk()),
             LinearLayout.LayoutParams(px(40f), px(40f)))
-        card.addView(TextView(activity).apply {
+        surface.addView(TextView(activity).apply {
             text = label
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(colors.flowInk())
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(9f) })
-        card.flowBlock(tone, colors)
-        root.addView(card, FrameLayout.LayoutParams(px(180f), -2, Gravity.CENTER))
+        surface.flowBlock(tone, colors)
+        surface.cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
+        val card = RexMeeShadowHost(activity).apply {
+            tag = RESULT_TAG
+            gravity = Gravity.CENTER
+            addView(surface, LinearLayout.LayoutParams(px(180f), -2))
+        }
+        root.addView(card, FrameLayout.LayoutParams(-1, -1))
         card.alpha = 0f
         card.animate().alpha(1f).setDuration(140L).start()
-        card.announceForAccessibility("$label。$detail")
+        surface.announceForAccessibility("$label。$detail")
         Handler(Looper.getMainLooper()).postDelayed({
             if (card.parent != null) {
                 card.animate().alpha(0f).setDuration(140L).withEndAction {
