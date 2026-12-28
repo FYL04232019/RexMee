@@ -28,7 +28,7 @@ for token in (
 assert "dp(62)" not in poster and "dp(92)" not in poster
 assert "TMDB #" not in poster and 'ui.caption("原名："' not in poster
 assert "posterRows.addRow(listHost," in (ui / "TmdbCandidateReview.kt").read_text()
-assert 'posters.addRow(host,option.card()' in (ui / "HierarchyReviewSheet.kt").read_text()
+assert 'posters.addRow(host,option.card(src.type)' in (ui / "HierarchyReviewSheet.kt").read_text()
 
 artwork = (ui / "RexMeeArtwork.kt").read_text()
 assert "RADIUS_DP = 8f" in artwork and "clip.addRoundRect(bounds, radius, radius" in artwork

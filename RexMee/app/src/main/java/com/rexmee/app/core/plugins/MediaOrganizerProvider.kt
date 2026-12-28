@@ -382,14 +382,18 @@ internal class MediaOrganizerProvider(
                 val search: ((MovieIdentity) -> List<DiscoveryTitle>)? =
                     if (token.isNullOrBlank()) null else { identity -> MetadataCapabilityHost.searchMovie(identity,token) }
                 check(current() && !cancelled()) { "预览已停止" }
+                val epoch = QuarkMoveGate.epoch
                 val area = scan()
+                check(!QuarkMoveGate.active && QuarkMoveGate.epoch == epoch) { "扫描期间网盘已变化，请重新扫描" }
                 val hierarchy = HierarchySession(store,dispatcher,ctx,{ cancelled() || !current() },token,readFolder)
-                    .use { it.discover(area,selected,business) }
-                val result = recipe.preview(area,selected,work::guardPath,filenameAnalysis,
+                    .use { it.discover(area,selected?.distinct(),business) }
+                val result = if (hierarchy != null)
+                    MediaAutoPreview(emptyList(),emptyList(),0,false,organizePreviewHash=hash,hierarchy=hierarchy)
+                else recipe.preview(area,selected?.distinct(),work::guardPath,filenameAnalysis,
                     { file,id ->
                         require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
                         identifiedPreview(ctx,area,file,id,token,business.ownership).items.single()
-                    },search,{ cancelled() || !current() },progress,hierarchy?.claimed.orEmpty()).copy(hierarchy=hierarchy)
+                    },search,{ cancelled() || !current() },progress)
                 check(current()) { "Media Organizer 或夸克授权已变化，请重新审核" }
                 return dispatcher.complete(ticket,result)
             } finally { dispatcher.cancel(list) }
@@ -414,12 +418,8 @@ internal class MediaOrganizerProvider(
                         require(it.complete && !stopped()) { it.message }
                     }
                 HierarchySession(store,dispatcher,ctx,stopped,token,readFolder).use { session ->
-                    val folder = selected.singleOrNull()?.takeIf { it.folder && action == WorkTransfer.Action.PUBLISH }
-                    val direct = folder?.let { scan(emptySet()) }
-                    if (direct != null && session.directMovie(direct,folder,business)) return@use null
-                    val area = if (direct != null && direct.entries.none { it.parentFid == folder.fid && it.folder })
-                        direct else scan(folders.keys)
-                    session.discover(area,selected,business,action)
+                    val area = scan(folders.keys)
+                    session.discover(area,selected.distinct(),business,action)
                 }.also { check(!stopped()) }
             } finally { dispatcher.cancel(ticket) }
         }

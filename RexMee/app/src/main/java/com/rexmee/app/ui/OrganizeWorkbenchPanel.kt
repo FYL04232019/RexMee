@@ -645,14 +645,9 @@ internal class OrganizeWorkbenchPanel(
                     return@runOnUiThread
                 }
                 val hierarchy = preview.hierarchy
-                fun regular() { showAutoPosterConfirmation(preview, selectedTargets != null, token,
-                    reviewedArea ?: return, filenameAnalyses) }
-                if (hierarchy == null) regular()
-                else if (preview.inspected == 0) reviewHierarchy(hierarchy,token)
-                else RexMeeDialogs.options(activity,"选择审核范围",arrayOf(
-                    "剧集 · " + hierarchy.claimed.size,"电影 · " + preview.inspected)) {
-                    if (it == 0) reviewHierarchy(hierarchy,token) else regular()
-                }
+                if (hierarchy != null) reviewHierarchy(hierarchy,token)
+                else showAutoPosterConfirmation(preview, selectedTargets != null, token,
+                    reviewedArea ?: return@runOnUiThread, filenameAnalyses)
             }
         }.start()
     }
@@ -1782,7 +1777,7 @@ internal class OrganizeWorkbenchPanel(
                             WorkTransfer.Action.SCRAPE -> "无法生成补全计划"
                             else -> "预览失败"
                         })
-                        .setMessage(result.exceptionOrNull()?.message ?: "未找到剧集，请单独选择电影。").show()
+                        .setMessage(result.exceptionOrNull()?.message ?: "未找到可处理的作品，请核对选择范围。").show()
                 }
             }
         }.start()

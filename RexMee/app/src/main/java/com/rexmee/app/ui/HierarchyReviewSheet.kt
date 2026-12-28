@@ -23,7 +23,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val pad = activity.rexDp(12f).toInt()
         setPadding(pad,pad/2,pad,pad)
     }
-    private fun CatalogOption.card() = DiscoveryTitle(id,title,original,"",year,null,poster,"tv")
+    private fun CatalogOption.card(type: String) = DiscoveryTitle(id,title,original,"",year,null,poster,type)
 
     private fun candidate(host: LinearLayout, option: CatalogOption, src: IndexedSource,
                           language: String, chosen: MovieTitleChoice?, selected: Boolean,
@@ -31,7 +31,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                           change: (MovieTitleChoice) -> Unit) {
         val title = chosen?.title ?: if (language == "original") option.original else option.title
         val key = option.choices.firstOrNull { it.title == title && it.key == (chosen?.key ?: language) }?.key
-        posters.addRow(host,option.card(),src.year ?: 0,valid,onClick=pick,
+        posters.addRow(host,option.card(src.type),src.year ?: 0,valid,onClick=pick,
             initialNamingTitle=title,initialNamingLocale=key.orEmpty(),titles=option.choices,
             onNamingSelected=change,selectionChecked=selected,
             matchingSummary=option.score?.let { "匹配评分：" + it + if (option.exact) " · 精确匹配" else "" })
@@ -49,7 +49,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
     fun identify(review: HierarchyReview, next: (HierarchyReview,Map<String,Int>) -> Unit) {
         val pending = review.rows.filter { it.id == null }.groupBy { it.group }
         if (pending.isEmpty() && review.rows.isNotEmpty()) return next(review,emptyMap())
-        val naming = review.naming.toMutableMap()
+        var named = review
         val choices = mutableMapOf<String,Int>()
         val host = body()
         val summary = FlowStatusCard(activity,colors,
@@ -79,9 +79,9 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                         display()
                         refresh()
                     }
-                    candidate(list,option,src,review.language,naming[option.id],picked == option.id,
+                    candidate(list,option,src,review.language,named.title(src,option.id),picked == option.id,
                         { dialog.isShowing },::select) {
-                        naming[option.id] = it
+                        named = named.titled(src,option.id,it)
                         select()
                     }
                 }
@@ -110,7 +110,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         refresh()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
             dialog.dismiss()
-            next(review.copy(naming=naming.toMap()),choices.toMap())
+            next(named,choices.toMap())
         }
     }
 
@@ -131,7 +131,13 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         var replan = false
         val information = HierarchyInformation(plan.items,emptyList())
         val available = mutableListOf<Pair<CheckBox,Set<String>>>()
+        val boxes = mutableListOf<CheckBox>()
+        val all = CheckBox(activity).trailingChoice(colors).apply { text = "全选" }
+        val selectable = plan.items.count { it.reason == null }
+        var updating = false
         fun refresh() {
+            if (updating) return
+            all.isChecked = selected.size == selectable && selectable > 0
             for ((choice,owners) in available) choice.isEnabled = owners.any { it in selected }
             val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies) }
             approval = result.getOrNull()?.takeIf { it.steps.isNotEmpty() }
@@ -170,10 +176,19 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             }
         val owners = plan.items.filter { it.reason == null }.flatMap { row -> row.assets.map { it.paths to row.key } }
             .groupBy({ it.first },{ it.second })
+        if (selectable > 1) {
+            all.setOnClickListener {
+                updating = true
+                boxes.forEach { it.isChecked = all.isChecked }
+                updating = false
+                refresh()
+            }
+            ui.group(host,listOf(all),GroupRole.CHOICE)
+        }
         information.render(ui,host,
             candidate = { work,first ->
                 val option = first.option
-                candidate(work,option,first.source,plan.review.language,plan.review.naming[option.id],
+                candidate(work,option,first.source,plan.review.language,plan.review.title(first.source,option.id),
                     true,{ dialog.isShowing }) { title ->
                     if (title.title != first.name.title) {
                         approval = null
@@ -181,8 +196,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                         val unchecked = plan.items.filter { it.reason == null && it.key !in selected }
                             .mapTo(mutableSetOf()) { it.key }
                         val review = plan.review.copy(
-                            rows=plan.review.rows.filter { it.id != null }, skipped=plan.skipped,
-                            naming=plan.review.naming + (option.id to title))
+                            rows=plan.review.rows.filter { row -> plan.items.any { it.key == row.source.file.fid } },
+                            skipped=plan.skipped).titled(first.source,option.id,title)
                         recheck(review,unchecked)
                     }
                 }
@@ -190,7 +205,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             select = { row ->
                 choice(row.name.index,row.key in selected) {
                     if (it) selected.add(row.key) else selected.remove(row.key)
-                }.apply { isEnabled = row.reason == null }
+                }.apply { isEnabled = row.reason == null; if (isEnabled) boxes.add(this) }
             },
             toggle = { asset ->
                 owners[asset.paths]?.let { keys ->
