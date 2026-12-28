@@ -15,12 +15,12 @@ wf=(root.parent/'.github/workflows/build.yml').read_text()
 assert 'internal class RexMeeFloatingSearch(' in floating
 assert 'internal data class Spec(' in floating
 assert 'internal data class Choice(' in floating
-assert 'rightMargin = dp(18)' in floating and 'private val restingBottom = dp(80)' in floating
-assert 'LinearLayout.LayoutParams(dp(56), dp(56))' in floating
+assert 'rightMargin = chrome.side' in floating and 'private var restingBottom = chrome.rest' in floating
+assert 'LinearLayout.LayoutParams(chrome.bar, chrome.bar)' in floating
 assert 'com.rexmee.app.R.drawable.ms_search' in floating
 assert floating.count('cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)') == 4
 assert 'group.addView(row, ui.groupRow(' in floating
-assert 'SurfaceInk.ordinary(this,"search",colors,28f)' in floating and '(background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(25f)' in floating
+assert 'SurfaceInk.ordinary(this,"search",colors,ChromeMetrics.RADIUS_DP)' in floating and '(background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(25f)' in floating
 assert 'private val stack = RexMeeShadowHost(activity)' in floating
 assert 'setBackgroundColor(Color.TRANSPARENT)' in floating
 assert 'if (expanded) {' in floating
@@ -35,9 +35,9 @@ assert 'hideSoftInputFromWindow' in floating
 # One overlay in the same contentHost as the floating AI nav.
 assert main.count('floatingSearch = RexMeeFloatingSearch(this, palette,') == 1
 assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main
-assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in main
-assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in main
-assert 'setPadding(dp(18), dp(4), dp(18), dp(12))' in main
+assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))' in main
+assert 'tabs.addView(ai, LinearLayout.LayoutParams(chrome.bar, chrome.bar)' in main
+assert 'setPadding(chrome.side, 0, chrome.side, chrome.gap)' in main
 assert 'floatingSearch.configure(null)' in main
 assert 'floatingSearch.dismissOneLayer()' in main
 assert 'RexMeeDestinations.SEARCH -> setToolbar("发现")' in main

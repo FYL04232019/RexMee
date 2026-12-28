@@ -10,7 +10,7 @@ workflow=(root.parent/".github/workflows/build.yml").read_text()
 
 circle=floating.split('private fun render() {',1)[1].split(
     'val button = FrameLayout(activity).apply {',1)[1].split(
-    'stack.addView(button, LinearLayout.LayoutParams(dp(56), dp(56)))',1)[0]
+    'stack.addView(button, LinearLayout.LayoutParams(chrome.bar, chrome.bar))',1)[0]
 assert 'setOnClickListener {' in circle
 button=circle.split('setOnClickListener {',1)[1]
 assert button.index('if (!expanded) {') < button.index(
@@ -33,7 +33,7 @@ assert 'workbench.filterCurrentResources(keyword)' in main
 # Preserve selected-source behavior, keyboard spacing, and release identity.
 assert 'selected = spec.id == activeSearchPluginId' in main
 assert 'floatingSearch.reopenWithoutKeyboard()' in main
-assert 'private val keyboardGap = dp(12)' in floating
+assert 'private val keyboardGap = chrome.gap' in floating
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle

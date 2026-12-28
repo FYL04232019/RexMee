@@ -174,6 +174,21 @@ internal class DiffuseDrawable(val field: Diffusion.Field, base: Int = field.sto
     internal var active = field
         private set
     private var dirty = true
+    internal var face: FloatingFace? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            dirty = true
+            invalidateSelf()
+        }
+    internal fun outerRadius(width: Int, height: Int): Float {
+        val limit = minOf(width,height)/2f
+        return if (face?.capsule == true) limit else minOf(limit,cornerRadius)
+    }
+    override fun getOutline(outline: Outline) {
+        if (face == null) return super.getOutline(outline)
+        outline.setRoundRect(bounds,outerRadius(bounds.width(),bounds.height()))
+    }
     init { setColor(base) }
     override fun isStateful() = interactive
     override fun onStateChange(stateSet: IntArray): Boolean {
@@ -196,6 +211,7 @@ internal class DiffuseDrawable(val field: Diffusion.Field, base: Int = field.sto
         if (bounds.isEmpty) return
         if (dirty) {
             val rect = RectF(bounds)
+            val radius = face?.fit(rect,outerRadius(bounds.width(),bounds.height())) ?: cornerRadius
             val shader = BitmapShader(Diffusion.bitmap(active), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             shader.setLocalMatrix(Matrix().apply {
                 setRectToRect(RectF(0f,0f,Diffusion.N.toFloat(),Diffusion.N.toFloat()),rect,Matrix.ScaleToFit.FILL)
@@ -204,9 +220,10 @@ internal class DiffuseDrawable(val field: Diffusion.Field, base: Int = field.sto
             path.reset()
             val radii = cornerRadii
             if (radii != null) path.addRoundRect(rect,radii,Path.Direction.CW)
-            else path.addRoundRect(rect,cornerRadius,cornerRadius,Path.Direction.CW)
+            else path.addRoundRect(rect,radius,radius,Path.Direction.CW)
             dirty = false
         }
+        face?.draw(canvas)
         canvas.drawPath(path,paint)
     }
 }

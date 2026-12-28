@@ -160,6 +160,7 @@ class MainActivity : Activity() {
     private lateinit var pageBackdrop: PageBackdrop
     private lateinit var home: LinearLayout
     private lateinit var browser: LinearLayout
+    private val chrome by lazy { ChromeMetrics(this) }
     private lateinit var tabs: RexMeeShadowHost
     private lateinit var content: LinearLayout
     private lateinit var toolbarLeading: FrameLayout
@@ -523,35 +524,35 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(18), 0, dp(18), 0)
+            isBaselineAligned = false
+            setPadding(chrome.side, 0, chrome.side, 0)
         }
         toolbarLeading = FrameLayout(this).apply {
             isFocusable = true
             isClickable = true
-            background = palette.panel(this@MainActivity, Diffusion.Panel.LEADING, 28f)
+            background = palette.panel(this@MainActivity, Diffusion.Panel.LEADING, ChromeMetrics.RADIUS_DP)
             cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
         }
-        header.addView(toolbarLeading, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
-            rightMargin = dp(10)
+        header.addView(toolbarLeading, LinearLayout.LayoutParams(chrome.bar, chrome.bar).apply {
+            rightMargin = chrome.gap
         })
         toolbarTitle = label("", 21f, true).apply {
             gravity = Gravity.CENTER
-            background = palette.panel(this@MainActivity, Diffusion.Panel.TITLE, 28f)
+            background = palette.panel(this@MainActivity, Diffusion.Panel.TITLE, ChromeMetrics.RADIUS_DP)
             cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(12), 0, dp(12), 0)
+            minimumHeight = chrome.bar
+            setPadding(chrome.gap, chrome.inset, chrome.gap, chrome.inset)
         }
-        header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(56), 1f).apply {
-            rightMargin = dp(10)
-        })
+        header.addView(toolbarTitle, LinearLayout.LayoutParams(0, -2, 1f))
         toolbarActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
         }
-        header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(56)))
+        header.addView(toolbarActions, LinearLayout.LayoutParams(-2, -2).apply {
+            leftMargin = chrome.gap
+        })
         content = RexMeeShadowHost(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(24))
@@ -570,9 +571,9 @@ class MainActivity : Activity() {
         val scrollBody = column().apply {
             clipChildren = false
             clipToPadding = false
-            addView(scrollStartSpacer, LinearLayout.LayoutParams(-1, dp(82)))
+            addView(scrollStartSpacer, LinearLayout.LayoutParams(-1, chrome.start))
             addView(content, LinearLayout.LayoutParams(-1, -2))
-            addView(scrollEndSpacer, LinearLayout.LayoutParams(-1, dp(152)))
+            addView(scrollEndSpacer, LinearLayout.LayoutParams(-1, chrome.tail))
         }
         homeScroll = ScrollView(this).apply {
             setPadding(0, 0, 0, 0)
@@ -596,7 +597,7 @@ class MainActivity : Activity() {
         searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))
         loadingOverlay = centeredLoadingLayer(this, palette)
         searchBackdropLayer.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))
-        searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP).apply {
+        searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply {
             topMargin = dp(10)
         })
         header.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
@@ -611,14 +612,14 @@ class MainActivity : Activity() {
         home.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
         chatDock = RexMeeShadowHost(this).apply { orientation = LinearLayout.VERTICAL }
         searchBackdropLayer.addView(chatDock, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-            bottomMargin = dp(76)
-            leftMargin = dp(14)
-            rightMargin = dp(14)
+            bottomMargin = chrome.rest
+            leftMargin = chrome.side
+            rightMargin = chrome.side
         })
         chatDock.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             val params = homeScroll.layoutParams as FrameLayout.LayoutParams
             val extra = if (chatDock.childCount == 0) 0 else chatDock.height +
-                ((chatDock.layoutParams as FrameLayout.LayoutParams).bottomMargin - dp(76)).coerceAtLeast(0)
+                ((chatDock.layoutParams as FrameLayout.LayoutParams).bottomMargin - chrome.rest).coerceAtLeast(0)
             if (params.bottomMargin != extra) {
                 params.bottomMargin = extra
                 homeScroll.layoutParams = params
@@ -628,7 +629,7 @@ class MainActivity : Activity() {
         // while circles are selected; no cloud mutation is initiated by selection.
         organizeSelectionDock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(20))
+            setPadding(chrome.side, chrome.gap, chrome.side, dp(20))
             // Transparent dock: rounded corners never expose a grey rectangle.
             setBackgroundColor(Color.TRANSPARENT)
             visibility = View.GONE
@@ -637,7 +638,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(12), dp(10), dp(10))
             background = palette.panel(this@MainActivity, Diffusion.Panel.SELECTION, 20f)
-            cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
+            cleanSurfaceShadow(palette, SurfaceDepth.FLOATING, capsule = false)
         }
         organizeSelectionActionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -650,12 +651,12 @@ class MainActivity : Activity() {
         tabs = RexMeeShadowHost(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(4), dp(18), dp(12))
+            setPadding(chrome.side, 0, chrome.side, chrome.gap)
             setBackgroundColor(Color.TRANSPARENT)
             clipChildren = false
             clipToPadding = false
         }
-        searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))
+        searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         // An invisible clickable modal barrier prevents taps, scrolling, drawer
         // swipes and pull-refresh over the blurred page. No tinted backdrop.
         searchTouchBlocker = View(this).apply {
@@ -672,6 +673,25 @@ class MainActivity : Activity() {
             onExpansionChanged = { expanded -> setSearchBackgroundBlur(expanded) })
         // Separate search button, vertically above the AI circle.
         contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))
+        var navigationInset = 0
+        var imeInset = 0
+        fun alignBottom() {
+            val resting = maxOf(tabs.height,chrome.bar + chrome.gap) + chrome.gap
+            floatingSearch.onNavigationHeight(resting)
+            val dockParams = chatDock.layoutParams as FrameLayout.LayoutParams
+            val dockMargin = maxOf(resting + navigationInset, imeInset + chrome.gap)
+            if (dockParams.bottomMargin != dockMargin) {
+                dockParams.bottomMargin = dockMargin
+                chatDock.layoutParams = dockParams
+            }
+            val endParams = scrollEndSpacer.layoutParams as LinearLayout.LayoutParams
+            val endHeight = resting + chrome.bar + chrome.gap + navigationInset
+            if (endParams.height != endHeight) {
+                endParams.height = endHeight
+                scrollEndSpacer.layoutParams = endParams
+            }
+        }
+        tabs.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> alignBottom() }
         root.addView(home, LinearLayout.LayoutParams(-1, 0, 1f))
         val shell = FrameLayout(this)
         // Site HTML compatibility executor is attached *behind* the opaque native UI.
@@ -689,7 +709,7 @@ class MainActivity : Activity() {
         pageBackdrop = PageBackdrop(palette, root, homeScroll, content, loadingOverlay)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             shell.setOnApplyWindowInsetsListener { view, insets ->
-                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 // Do not shrink the whole window: scrolling content must be
                 // visible behind the status/navigation bars and floating chrome.
                 view.setPadding(0, 0, 0, 0)
@@ -704,28 +724,23 @@ class MainActivity : Activity() {
                     bottomParams.bottomMargin = bars.bottom
                     tabs.layoutParams = bottomParams
                 }
-                val dockParams = chatDock.layoutParams as FrameLayout.LayoutParams
+                navigationInset = bars.bottom
+                imeInset = insets.getInsets(WindowInsets.Type.ime()).bottom
                 (chatDock.getChildAt(0) as? AiComposer)?.onKeyboard(insets.isVisible(WindowInsets.Type.ime()))
-                val dockMargin = maxOf(dp(76) + bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
-                if (dockParams.bottomMargin != dockMargin) {
-                    dockParams.bottomMargin = dockMargin
-                    chatDock.layoutParams = dockParams
-                }
+                alignBottom()
+                header.setPadding(chrome.side + bars.left,0,chrome.side + bars.right,0)
+                tabs.setPadding(chrome.side + bars.left,0,chrome.side + bars.right,chrome.gap)
+                chatDock.setPadding(bars.left,0,bars.right,0)
+                floatingSearch.view.setPadding(bars.left,bars.top,bars.right,0)
                 browser.setPadding(0, bars.top, 0, bars.bottom)
                 val startParams = scrollStartSpacer.layoutParams as LinearLayout.LayoutParams
-                val startHeight = dp(82) + bars.top + (header.height - dp(56)).coerceAtLeast(0)
+                val startHeight = chrome.start + bars.top + (header.height - chrome.bar).coerceAtLeast(0)
                 if (startParams.height != startHeight) {
                     startParams.height = startHeight
                     scrollStartSpacer.layoutParams = startParams
                 }
-                val endParams = scrollEndSpacer.layoutParams as LinearLayout.LayoutParams
-                val endHeight = dp(152) + bars.bottom
-                if (endParams.height != endHeight) {
-                    endParams.height = endHeight
-                    scrollEndSpacer.layoutParams = endParams
-                }
-                organizeSelectionDock.setPadding(dp(18), dp(12),
-                    dp(18), dp(20) + bars.bottom)
+                organizeSelectionDock.setPadding(chrome.side + bars.left, chrome.gap,
+                    chrome.side + bars.right, dp(20) + bars.bottom)
                 floatingSearch.onSystemNavigationInset(bars.bottom)
                 floatingSearch.onImeInsets(insets.isVisible(WindowInsets.Type.ime()),
                     insets.getInsets(WindowInsets.Type.ime()).bottom)
@@ -789,12 +804,13 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         toolbarLeading.setOnClickListener { if (back == null) openMainMenu() else back() }
         toolbarActions.removeAllViews()
+        toolbarActions.visibility = if (actionIcon != null && action != null) View.VISIBLE else View.GONE
         if (actionIcon != null && action != null) {
             val control = FrameLayout(this).apply {
                 contentDescription = actionLabel
                 isClickable = true
                 isFocusable = true
-                background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 28f)
+                background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, ChromeMetrics.RADIUS_DP)
                 cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
                 addView(materialSymbolView(this@MainActivity, actionIcon, palette.accent).apply {
                     if (verticalDots) rotation = 90f
@@ -802,7 +818,7 @@ class MainActivity : Activity() {
                     FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
                 setOnClickListener { action() }
             }
-            toolbarActions.addView(control, LinearLayout.LayoutParams(dp(56), dp(56)))
+            toolbarActions.addView(control, LinearLayout.LayoutParams(chrome.bar, chrome.bar))
         }
     }
 
@@ -814,16 +830,6 @@ class MainActivity : Activity() {
     private fun showOrganizeSelectionChrome(active: Boolean, count: Int,
                                             allCurrentFolder: Boolean, area: String) {
         if (!active && !organizeSelectionShown) return
-        if (organizeSelectionShown != active) {
-            val header = toolbarTitle.parent as LinearLayout
-            header.isBaselineAligned = false
-            toolbarTitle.maxLines = if (active) Int.MAX_VALUE else 1
-            toolbarTitle.ellipsize = if (active) null else android.text.TextUtils.TruncateAt.END
-            toolbarTitle.minimumHeight = dp(56)
-            for (view in listOf(header,toolbarTitle,toolbarActions)) {
-                view.layoutParams = view.layoutParams.apply { height = if (active) -2 else dp(56) }
-            }
-        }
         organizeSelectionShown = active
         tabs.visibility = if (active) View.GONE else View.VISIBLE
         organizeSelectionDock.visibility = if (active) View.VISIBLE else View.GONE
@@ -848,6 +854,7 @@ class MainActivity : Activity() {
             activeOrganizeWorkbench?.leaveMultiSelection()
         }
         toolbarActions.removeAllViews()
+        toolbarActions.visibility = View.VISIBLE
         val selectAll = LinearLayout(this).apply {
             background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 24f)
             cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
@@ -887,6 +894,8 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     isClickable = true
                     isFocusable = true
+                    minimumHeight = dp(70)
+                    minimumWidth = chrome.touch
                     contentDescription = action.label
                     setOnClickListener { action.run() }
                     setPadding(dp(2), dp(4), dp(2), dp(2))
@@ -895,12 +904,10 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams(dp(26), dp(26)))
                 cell.addView(label(action.label, 11f, false).apply {
                     gravity = Gravity.CENTER
-                    maxLines = 2
-                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(0, dp(7), 0, 0)
                 }, LinearLayout.LayoutParams(-1, -2))
                 organizeSelectionActionRow.addView(cell,
-                    LinearLayout.LayoutParams(0, dp(70), 1f))
+                    LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
     }
@@ -1328,30 +1335,33 @@ class MainActivity : Activity() {
             val segments = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = palette.panel(this@MainActivity, Diffusion.Panel.NAVIGATION, 28f)
+                background = palette.panel(this@MainActivity, Diffusion.Panel.NAVIGATION, ChromeMetrics.RADIUS_DP)
                 cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
-                setPadding(dp(3), dp(3), dp(3), dp(3))
+                isBaselineAligned = false
+                minimumHeight = chrome.bar
+                val pad = chrome.segmentPad
+                setPadding(pad,pad,pad,pad)
             }
             primary.forEach { id ->
                 val selected = id == activeTab
                 val item = tabItem(id, selected).apply {
-                    background = if (selected)
-                        DiffuseDrawable(Diffusion.single(palette.groupFill(GroupColorPool.preferred(GroupColorPool.hash("nav:$id")))), interactive = true).apply { cornerRadius = this@MainActivity.rexDp(25f) } else null
+                    minimumHeight = chrome.bar - 2 * chrome.segmentPad
+                    background = if (selected) NavigationIndicator(palette) else null
                 }
                 segments.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
             }
-            tabs.addView(segments, LinearLayout.LayoutParams(0, dp(56), 1f))
+            tabs.addView(segments, LinearLayout.LayoutParams(0, -2, 1f))
         }
 
         // AI stays detached on the right; its original Material Symbol is unchanged.
         if (RexMeeDestinations.AI in navigationConfig.visible) {
             val selected = activeTab == RexMeeDestinations.AI
             val ai = tabItem(RexMeeDestinations.AI, selected).apply {
-                background = palette.panel(this@MainActivity, Diffusion.Panel.ASSISTANT, 28f)
+                background = palette.panel(this@MainActivity, Diffusion.Panel.ASSISTANT, ChromeMetrics.RADIUS_DP)
                 cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
             }
-            tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
-                if (primary.isNotEmpty()) leftMargin = dp(10)
+            tabs.addView(ai, LinearLayout.LayoutParams(chrome.bar, chrome.bar).apply {
+                if (primary.isNotEmpty()) leftMargin = chrome.gap
             })
         }
     }

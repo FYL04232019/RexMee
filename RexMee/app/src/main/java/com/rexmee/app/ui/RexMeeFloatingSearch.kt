@@ -44,6 +44,7 @@ internal class RexMeeFloatingSearch(
     )
 
     private fun dp(value: Int) = activity.rexDp(value.toFloat()).toInt()
+    private val chrome = ChromeMetrics(activity)
     private val stack = RexMeeShadowHost(activity).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.END
@@ -60,8 +61,13 @@ internal class RexMeeFloatingSearch(
         isFillViewport = false
         addView(stack, FrameLayout.LayoutParams(-2, -2))
     }
-    private val restingBottom = dp(80)
-    private val keyboardGap = dp(12)
+    private var restingBottom = chrome.rest
+    fun onNavigationHeight(resting: Int) {
+        if (restingBottom == resting) return
+        restingBottom = resting
+        view.post { avoidKeyboardOverlap() }
+    }
+    private val keyboardGap = chrome.gap
     private var navigationInsetBottom = 0
     private val visibleFrame = Rect()
     private val screenPosition = IntArray(2)
@@ -78,7 +84,8 @@ internal class RexMeeFloatingSearch(
         addView(scroller, FrameLayout.LayoutParams(-2, -2,
             Gravity.END or Gravity.BOTTOM).apply {
             // Match AI trailing edge and keep the 12dp resting gap.
-            rightMargin = dp(18)
+            leftMargin = chrome.side
+            rightMargin = chrome.side
             bottomMargin = restingBottom
         })
         visibility = View.GONE
@@ -144,7 +151,7 @@ internal class RexMeeFloatingSearch(
 
         // Never let an expanded source chooser push the search field behind
         // the keyboard or above the visible window. No solid overlay is added.
-        val maxHeight = (view.height - desiredMargin - dp(12)).coerceAtLeast(dp(80))
+        val maxHeight = (view.height - view.paddingTop - desiredMargin - chrome.gap).coerceAtLeast(dp(80))
         val desiredHeight = if (stack.measuredHeight > maxHeight) maxHeight else
             FrameLayout.LayoutParams.WRAP_CONTENT
         if (params.height != desiredHeight) {
@@ -237,9 +244,8 @@ internal class RexMeeFloatingSearch(
             textSize = 13f
             setTextColor(if (selected) colors.accent else colors.text)
             gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(16), 0, dp(16), 0)
+            minimumHeight = chrome.touch
+            setPadding(chrome.side, chrome.inset, chrome.side, chrome.inset)
             SurfaceInk.ordinary(this,"filter:$text",colors,24f)
             isSelected = selected
             cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
@@ -252,7 +258,7 @@ internal class RexMeeFloatingSearch(
         text: String, onTap: (() -> Unit)? = null, selected: Boolean = false
     ) {
         stack.addView(pill(text, onTap, selected),
-            LinearLayout.LayoutParams(-2, dp(42)).apply { bottomMargin = dp(8) })
+            LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = chrome.gap })
     }
 
     private fun addIconPill(iconRes: Int, description: String, onTap: () -> Unit) {
@@ -266,8 +272,8 @@ internal class RexMeeFloatingSearch(
                 FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             setOnClickListener { onTap() }
         }
-        stack.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-            bottomMargin = dp(8)
+        stack.addView(button, LinearLayout.LayoutParams(chrome.touch, chrome.touch).apply {
+            bottomMargin = chrome.gap
         })
     }
 
@@ -331,7 +337,7 @@ internal class RexMeeFloatingSearch(
                     group.addView(row, ui.groupRow(row, index, rows.size, row.isSelected, GroupRole.CHOICE))
                 }
                 stack.addView(group, LinearLayout.LayoutParams(
-                    minOf(dp(280), activity.resources.displayMetrics.widthPixels - dp(36)),
+                    minOf(dp(280), activity.resources.displayMetrics.widthPixels - 2 * chrome.side),
                     -2).apply { bottomMargin = dp(12) })
             }
             spec.scopeLabel?.let { label ->
@@ -365,7 +371,7 @@ internal class RexMeeFloatingSearch(
                 setHintTextColor(colors.secondaryText)
                 (background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(25f)
                 cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
-                setPadding(dp(16), 0, dp(16), 0)
+                setPadding(chrome.side, chrome.inset, chrome.side, chrome.inset)
                 setText(typed)
                 setSelection(text.length)
                 addTextChangedListener(object : TextWatcher {
@@ -382,15 +388,15 @@ internal class RexMeeFloatingSearch(
             }
             field = input
             stack.addView(input, LinearLayout.LayoutParams(
-                minOf(dp(280), activity.resources.displayMetrics.widthPixels - dp(36)),
-                -2).apply { bottomMargin = dp(8) })
+                minOf(dp(280), activity.resources.displayMetrics.widthPixels - 2 * chrome.side),
+                -2).apply { bottomMargin = chrome.gap })
         }
 
         val button = FrameLayout(activity).apply {
             isClickable = true
             isFocusable = true
             contentDescription = if (expanded) "收起当前页面搜索" else "展开当前页面搜索"
-            SurfaceInk.ordinary(this,"search",colors,28f)
+            SurfaceInk.ordinary(this,"search",colors,ChromeMetrics.RADIUS_DP)
             cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
             addView(materialSymbolView(activity, com.rexmee.app.R.drawable.ms_search,
                 colors.accent), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
@@ -407,7 +413,7 @@ internal class RexMeeFloatingSearch(
                 }
             }
         }
-        stack.addView(button, LinearLayout.LayoutParams(dp(56), dp(56)))
+        stack.addView(button, LinearLayout.LayoutParams(chrome.bar, chrome.bar))
         if (expanded) {
             // Prevent EditText from stealing focus until it is actually tapped.
             stack.isFocusableInTouchMode = true

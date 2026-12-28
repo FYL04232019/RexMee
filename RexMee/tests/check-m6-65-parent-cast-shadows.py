@@ -11,7 +11,7 @@ workflow=(r.parent/'.github/workflows/build.yml').read_text()
 host=ui.split('internal class RexMeeShadowHost(',1)[1].split('internal fun View.cleanSurfaceShadow(',1)[0]
 helper=ui.split('internal fun View.cleanSurfaceShadow(',1)[1].split('/** All app-owned EditText',1)[0]
 
-# v2.22: parent stays transparent, children alone paint inside their paths.
+# v2.23: parent stays transparent, children alone paint inside their paths.
 for text in ['clipChildren = false','clipToPadding = false','stateListAnimator = null','translationZ = 0f','elevation = 0f']:
     assert text in host
 for text in ['override fun onDraw(', 'setShadowLayer(', 'drawShadowsOf(', 'rexmeeShadowSpecs', 'GradientDrawable(']:
@@ -22,7 +22,7 @@ assert 'RexMeeLayeredShadowDrawable' not in ui
 assert main.count('RexMeeShadowHost(this).apply') == 4
 assert 'chatDock = RexMeeShadowHost(this).apply' in main
 assert 'if (parent !is RexMeeChromeLayer) ExteriorDepth.children(canvas,this)' in host
-assert 'ExteriorDepth.bind(this,role,colors)' in helper
+assert 'ExteriorDepth.bind(this,role,colors,capsule = capsule)' in helper
 assert 'ExteriorDepth.bind(row, SurfaceDepth.CARD, palette, index)' in (r/'app/src/main/java/com/rexmee/app/ui/FlowViews.kt').read_text()
 assert 'val header = RexMeeShadowHost(this).apply' in main
 assert 'content = RexMeeShadowHost(this).apply' in main

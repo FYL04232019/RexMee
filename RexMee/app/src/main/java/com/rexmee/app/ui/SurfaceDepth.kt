@@ -20,11 +20,19 @@ import kotlin.math.roundToInt
 internal enum class SurfaceDepth { CARD, FLOATING, SHEET }
 
 internal object ExteriorDepth {
-    private data class Binding(val role: SurfaceDepth, val dark: Boolean, val row: Int = -1)
+    private data class Binding(val role: SurfaceDepth, val row: Int = -1)
     private val bindings = WeakHashMap<View, Binding>()
-    fun clear(view: View) { bindings.remove(view) }
-    fun bind(view: View, role: SurfaceDepth, colors: RexMeeColors, row: Int = -1) {
-        bindings[view] = Binding(role, colors.darkTheme, row)
+    fun clear(view: View) {
+        bindings.remove(view)
+        (view.background as? DiffuseDrawable)?.face = null
+    }
+    fun bind(view: View, role: SurfaceDepth, colors: RexMeeColors, row: Int = -1, capsule: Boolean = true) {
+        bindings[view] = Binding(role, row)
+        val surface = view.background as? DiffuseDrawable ?: return
+        surface.face = if (role == SurfaceDepth.FLOATING)
+            FloatingFace(view.context,colors,capsule)
+        else null
+        view.invalidateOutline()
     }
 
     // Blur a compact silhouette on a software bitmap once, never a window-sized
@@ -66,7 +74,6 @@ internal object ExteriorDepth {
     }
 
     private val filter = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG)
     private fun project(canvas: Canvas, bounds: RectF, density: Float, top: Float, bottom: Float,
                         spec: Binding, alpha: Float) {
         val card = spec.role == SurfaceDepth.CARD
@@ -104,13 +111,6 @@ internal object ExteriorDepth {
             dst.set(dx[x-1],dy[y-1],dx[x],dy[y])
             canvas.drawBitmap(image,src,dst,filter)
         }
-        if (spec.role == SurfaceDepth.FLOATING) {
-            val gap = 2.5f * density
-            val outer = RectF(bounds).apply { inset(-gap,-gap) }
-            ring.color = if (spec.dark) Color.argb(23,148,163,184) else Color.argb(97,255,255,255)
-            ring.alpha = (ring.alpha * alpha).roundToInt()
-            canvas.drawPath(outline(outer,upper+gap,lower+gap),ring)
-        }
         canvas.restoreToCount(save)
     }
 
@@ -127,7 +127,39 @@ internal object ExteriorDepth {
             view.context.rexDp(1f),corners[0],corners[4],spec,1f)
     }
 
+    // A transparent ring can reveal a neighbouring caster. Exclude every
+    // floating outline in this host from the entire projection pass, including
+    // actions nested inside the transparent toolbar slot.
+    private fun cutouts(parent: ViewGroup): Path? {
+        var result: Path? = null
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChildAt(i)
+            if (child.visibility != View.VISIBLE || child.alpha <= 0f || child.width == 0 || child.height == 0) continue
+            val surface = child.background as? DiffuseDrawable
+            val path = when {
+                surface?.face != null && bindings[child]?.role == SurfaceDepth.FLOATING -> {
+                    val radius = surface.outerRadius(child.width,child.height)
+                    outline(RectF(0f,0f,child.width.toFloat(),child.height.toFloat()),radius,radius)
+                }
+                surface == null && child is ViewGroup && child !is RexMeeShadowHost ->
+                    cutouts(child)?.apply { offset(-child.scrollX.toFloat(),-child.scrollY.toFloat()) }
+                else -> null
+            } ?: continue
+            if (!child.matrix.isIdentity) path.transform(child.matrix)
+            if (result == null) result = Path()
+            result.addPath(path,child.left.toFloat(),child.top.toFloat())
+        }
+        return result
+    }
+
     fun children(canvas: Canvas, parent: ViewGroup, alpha: Float = 1f) {
+        val saved = canvas.save()
+        cutouts(parent)?.let { canvas.clipOutPath(it) }
+        projectChildren(canvas,parent,alpha)
+        canvas.restoreToCount(saved)
+    }
+
+    private fun projectChildren(canvas: Canvas, parent: ViewGroup, alpha: Float) {
         var i = 0
         while (i < parent.childCount) {
             val child = parent.getChildAt(i++)
@@ -153,13 +185,13 @@ internal object ExteriorDepth {
                 val tail = last.background as? DiffuseDrawable ?: surface
                 val bounds = RectF(0f,0f,child.width.toFloat(),(last.bottom-child.top).toFloat())
                 project(canvas,bounds,child.context.rexDp(1f),
-                    surface.cornerRadii?.get(0) ?: surface.cornerRadius,
-                    tail.cornerRadii?.get(4) ?: tail.cornerRadius,binding,opacity)
+                    surface.cornerRadii?.get(0) ?: surface.outerRadius(child.width,child.height),
+                    tail.cornerRadii?.get(4) ?: tail.outerRadius(last.width,last.height),binding,opacity)
             } else if (child is ViewGroup && surface == null && child !is RexMeeShadowHost) {
                 if (child is ScrollView && (child.getChildAt(0)?.height ?: 0) > child.height)
                     canvas.clipRect(-parent.width,0,parent.width+child.width,child.height)
                 canvas.translate(-child.scrollX.toFloat(),-child.scrollY.toFloat())
-                children(canvas,child,opacity)
+                projectChildren(canvas,child,opacity)
             }
             canvas.restoreToCount(saved)
         }

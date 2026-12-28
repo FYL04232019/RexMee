@@ -14,8 +14,8 @@ render = floating.split('private fun render() {',1)[1].split('val button = Frame
 assert 'searchBackdropLayer = RexMeeChromeLayer(this).apply {' in shell
 assert 'contentHost.addView(searchBackdropLayer, FrameLayout.LayoutParams(-1, -1))' in shell
 assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
-assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
-assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
+assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, -2, Gravity.TOP)' in shell
+assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))' in shell
 assert 'searchBackdropLayer.addView(loadingOverlay, FrameLayout.LayoutParams(-1, -1))' in shell
 assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in shell
 assert 'searchBackdropLayer.addView(floatingSearch.view' not in main

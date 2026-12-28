@@ -9,10 +9,10 @@ wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 wf=(r.parent/".github/workflows/build.yml").read_text()
 dock=main.split('organizeSelectionDock = LinearLayout(this).apply {',1)[1].split('tabs = RexMeeShadowHost(this).apply {',1)[0]
-assert 'setPadding(dp(18), dp(12), dp(18), dp(20))' in dock
+assert 'setPadding(chrome.side, chrome.gap, chrome.side, dp(20))' in dock
 assert 'setBackgroundColor(Color.TRANSPARENT)' in dock
 assert 'setBackgroundColor(palette.background)' not in dock
-assert 'cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)' in dock
+assert 'cleanSurfaceShadow(palette, SurfaceDepth.FLOATING, capsule = false)' in dock
 assert 'elevation = 0f' in (ui/'RexMeeUi.kt').read_text()
 assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.SELECTION, 20f)' in dock
 circle=scan.split('val circleControl = FrameLayout(activity).apply {',1)[1].split('row.addView(circleControl,',1)[0]

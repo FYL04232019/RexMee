@@ -24,18 +24,18 @@ assert 'setPadding(0, dp(82), 0, dp(152))' not in shell
 
 # Scrollable start gap leaves initial labels below toolbar, then disappears
 # with scrolling. End gap belongs AFTER all dynamic content, not to viewport.
-idx_start = shell.index('addView(scrollStartSpacer, LinearLayout.LayoutParams(-1, dp(82)))')
+idx_start = shell.index('addView(scrollStartSpacer, LinearLayout.LayoutParams(-1, chrome.start))')
 idx_body = shell.index('addView(content, LinearLayout.LayoutParams(-1, -2))')
-idx_end = shell.index('addView(scrollEndSpacer, LinearLayout.LayoutParams(-1, dp(152)))')
+idx_end = shell.index('addView(scrollEndSpacer, LinearLayout.LayoutParams(-1, chrome.tail))')
 assert idx_start < idx_body < idx_end
 assert 'addView(scrollBody, FrameLayout.LayoutParams(-1, -2))' in shell
 assert 'isFillViewport = false' in shell
 assert 'clipToPadding = false' in shell
 assert 'clipChildren = false' in shell
-assert 'val startHeight = dp(82) + bars.top' in insets
-assert 'val endHeight = dp(152) + bars.bottom' in insets
+assert 'val startHeight = chrome.start + bars.top' in insets
+assert 'val endHeight = resting + chrome.bar + chrome.gap + navigationInset' in shell and 'alignBottom()' in insets
 assert 'scrollStartSpacer.layoutParams = startParams' in insets
-assert 'scrollEndSpacer.layoutParams = endParams' in insets
+assert 'scrollEndSpacer.layoutParams = endParams' in shell and 'navigationInset = bars.bottom' in insets
 assert 'content.removeAllViews()' in main
 assert 'content.addView(nativeBrowser.view, LinearLayout.LayoutParams(-1, -2))' in main
 

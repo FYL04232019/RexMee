@@ -13,11 +13,11 @@ nav = main.split("private fun drawNavigation() {", 1)[1].split("private fun show
 
 # Real overlay: no reserved header/bottom bar and no full width white dividers.
 assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
-assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
-assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, dp(72), Gravity.BOTTOM))' in shell
+assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, -2, Gravity.TOP)' in shell
+assert 'searchBackdropLayer.addView(tabs, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))' in shell
 assert 'setPadding(0, 0, 0, 0)' in shell  # no viewport reservation
-assert 'addView(scrollStartSpacer, LinearLayout.LayoutParams(-1, dp(82)))' in shell
-assert 'addView(scrollEndSpacer, LinearLayout.LayoutParams(-1, dp(152)))' in shell
+assert 'addView(scrollStartSpacer, LinearLayout.LayoutParams(-1, chrome.start))' in shell
+assert 'addView(scrollEndSpacer, LinearLayout.LayoutParams(-1, chrome.tail))' in shell
 assert 'clipToPadding = false' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
 assert 'home.addView(header' not in shell
@@ -27,24 +27,24 @@ assert 'setBackgroundColor(palette.surface)' not in shell.split("tabs = RexMeeSh
 
 # Title has no enclosing card; original leading/menu/back and action icons survive.
 assert 'toolbarTitle = label("", 21f, true)' in shell
-assert 'header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(56), 1f).apply {' in shell
-assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.LEADING, 28f)' in shell
-assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 28f)' in top
+assert 'header.addView(toolbarTitle, LinearLayout.LayoutParams(0, -2, 1f))' in shell
+assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.LEADING, ChromeMetrics.RADIUS_DP)' in shell
+assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, ChromeMetrics.RADIUS_DP)' in top
 assert 'com.rexmee.app.R.drawable.ms_arrow_back' in top
 assert 'RexMeeMenuIcon(this, palette.text)' in top
 assert 'materialSymbolView(this@MainActivity, actionIcon, palette.accent)' in top
-assert 'toolbarActions.addView(control, LinearLayout.LayoutParams(dp(56), dp(56)))' in top
+assert 'toolbarActions.addView(control, LinearLayout.LayoutParams(chrome.bar, chrome.bar))' in top
 
 # No icon replacement. Four segments preserve enabled order; AI is the ONLY detached circle.
 assert 'navigationConfig.visibleOrder.filter { it != RexMeeDestinations.AI }' in nav
 assert 'primary.forEach { id ->' in nav
 assert 'segments.addView(item, LinearLayout.LayoutParams(0, -1, 1f))' in nav
-assert 'palette.panel(this@MainActivity, Diffusion.Panel.NAVIGATION, 28f)' in nav
-assert 'DiffuseDrawable(Diffusion.single(palette.groupFill' in nav and 'this@MainActivity.rexDp(25f)' in nav
-assert 'tabs.addView(segments, LinearLayout.LayoutParams(0, dp(56), 1f))' in nav
+assert 'palette.panel(this@MainActivity, Diffusion.Panel.NAVIGATION, ChromeMetrics.RADIUS_DP)' in nav
+assert 'background = if (selected) NavigationIndicator(palette) else null' in nav and 'DiffuseDrawable(Diffusion.single' not in nav
+assert 'tabs.addView(segments, LinearLayout.LayoutParams(0, -2, 1f))' in nav
 assert 'if (RexMeeDestinations.AI in navigationConfig.visible)' in nav
-assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply' in nav
-assert 'if (primary.isNotEmpty()) leftMargin = dp(10)' in nav
+assert 'tabs.addView(ai, LinearLayout.LayoutParams(chrome.bar, chrome.bar).apply' in nav
+assert 'if (primary.isNotEmpty()) leftMargin = chrome.gap' in nav
 assert 'RexMeeTabIcon(this@MainActivity, id,' in nav
 assert 'RexMeeDestinations.title(id)' in nav
 assert 'showTab(id)' in nav

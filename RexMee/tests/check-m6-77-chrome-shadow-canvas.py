@@ -31,7 +31,7 @@ for token in ('GraphicsMode.Mode.NATIVE','MainActivity::class.java','getPixel(',
     assert token in native
 assert 'private lateinit var tabs: RexMeeShadowHost' in main
 for role in ('LEADING','TITLE','ACTION','NAVIGATION','ASSISTANT'):
-    assert 'palette.panel(this@MainActivity, Diffusion.Panel.'+role+', 28f)' in main
+    assert 'palette.panel(this@MainActivity, Diffusion.Panel.'+role+', ChromeMetrics.RADIUS_DP)' in main
 assert 'searchBackdropLayer = RexMeeChromeLayer(this).apply {' in shell
 assert 'searchBackdropLayer.addView(homeScroll, FrameLayout.LayoutParams(-1, -1))' in shell
 assert shell.index('searchBackdropLayer.addView(homeScroll') < shell.index(
@@ -39,9 +39,9 @@ assert shell.index('searchBackdropLayer.addView(homeScroll') < shell.index(
 assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in shell
 assert 'searchTouchBlocker.visibility = if (expanded) View.VISIBLE else View.GONE' in main
 assert 'RenderEffect.createBlurEffect(' in main
-assert 'setPadding(dp(18), dp(4), dp(18), dp(12))' in shell
-assert 'setPadding(dp(18), 0, dp(18), 0)' in shell
-assert 'private val restingBottom = dp(80)' in floating
+assert 'setPadding(chrome.side, 0, chrome.side, chrome.gap)' in shell
+assert 'setPadding(chrome.side, 0, chrome.side, 0)' in shell
+assert 'private var restingBottom = chrome.rest' in floating
 
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)

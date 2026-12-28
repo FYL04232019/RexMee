@@ -103,10 +103,10 @@ internal fun View.removeSurfaceShadow() {
     elevation = 0f
 }
 
-internal fun View.cleanSurfaceShadow(colors: RexMeeColors, role: SurfaceDepth) {
+internal fun View.cleanSurfaceShadow(colors: RexMeeColors, role: SurfaceDepth, capsule: Boolean = true) {
     removeSurfaceShadow()
     clipToOutline = false
-    ExteriorDepth.bind(this,role,colors)
+    ExteriorDepth.bind(this,role,colors,capsule = capsule)
 }
 
 /** All app-owned EditText widgets use one input factory; only a painted standalone field owns its own surface.

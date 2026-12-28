@@ -16,6 +16,7 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
                           onDraft: (String) -> Unit, onModels: () -> Unit,
                           onSubmit: (String) -> Unit) : FrameLayout(host) {
     private fun px(n: Int) = context.rexDp(n.toFloat()).toInt()
+    private val chrome = ChromeMetrics(context)
     private val ui = HubWidgets(host, colors)
     private val input = ui.input("输入消息…", multiline = true, role = InputRole.COMPOUND_FIELD)
     private val label = ui.text(model, 13f)
@@ -23,6 +24,7 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
 
     init {
         isFocusableInTouchMode = true
+        setPadding(chrome.inset,chrome.inset,chrome.inset,chrome.inset)
         val column = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL }
         addView(column, LayoutParams(-1, -2))
         input.apply {
@@ -41,8 +43,7 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
         label.apply {
             SurfaceInk.ordinary(this,"model",colors,20f)
             setPadding(px(12), px(7), px(12), px(7))
-            isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            minimumHeight = chrome.touch
             isFocusable = true
             setOnClickListener { onModels() }
         }
@@ -78,8 +79,9 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
 
     private fun expand(editing: Boolean) {
         background = colors.panel(context,Diffusion.Panel.COMPOSER,if (editing) 20f else 48f)
-        cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
+        cleanSurfaceShadow(colors, SurfaceDepth.FLOATING, capsule = !editing)
         label.visibility = if (editing) VISIBLE else GONE
+        input.minimumHeight = chrome.touch
         input.maxLines = if (editing) 4 else 1
         input.setPadding(px(16), px(9), px(if (editing) 16 else 52), px(9))
     }
