@@ -10,9 +10,9 @@ gradle = (root/'app/build.gradle.kts').read_text()
 workflow = (root.parent/'.github/workflows/build.yml').read_text()
 old_bar = (ui/'RexMeeSearchBar.kt').read_text()
 
-# 80dp resting anchor is used ONLY when the IME is hidden.
-assert 'private val restingBottom = dp(80)' in floating
-assert 'private val keyboardGap = dp(12)' in floating
+# Measured resting anchor is used ONLY when the IME is hidden.
+assert 'private var restingBottom = chrome.rest' in floating
+assert 'private val keyboardGap = chrome.gap' in floating
 assert 'val keyboardShown = imeVisible || hostAlreadyResized || overlap > dp(96)' in floating
 assert 'val baseMargin = if (keyboardShown) keyboardGap' in floating
 assert 'else restingBottom + navigationInsetBottom' in floating

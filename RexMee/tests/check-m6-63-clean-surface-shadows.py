@@ -15,7 +15,7 @@ assert 'Color.rgb(246, 247, 249), Color.WHITE, Color.rgb(239, 244, 250)' in ui
 assert 'Color.rgb(9, 19, 35), Color.rgb(17, 31, 49), Color.rgb(25, 43, 64)' in ui
 assert 'Color.rgb(22, 34, 52), Color.rgb(103, 117, 134), Color.rgb(22, 105, 242)' in ui
 
-# v2.22 permits only exterior depth, with native Z held at zero.
+# v2.23 permits only exterior depth, with native Z held at zero.
 helper = ui.split('internal fun View.removeSurfaceShadow()',1)[1].split('/** All app-owned EditText',1)[0]
 for code in ('stateListAnimator = null','translationZ = 0f','elevation = 0f','clipToOutline = false'):
     assert code in helper
@@ -28,15 +28,16 @@ top = main.split('private fun setToolbar(', 1)[1].split('/**', 1)[0]
 nav = main.split('private fun drawNavigation() {', 1)[1].split('private fun showSettings()', 1)[0]
 
 # Three independent top pills and bottom primary-pill / AI circle only.
-assert shell.count('cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)') == 3  # leading, title and selection dock
+assert shell.count('cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)') == 2
+assert shell.count('cleanSurfaceShadow(palette, SurfaceDepth.FLOATING, capsule = false)') == 1
 assert top.count('cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)') == 1
 assert nav.count('cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)') == 2
 assert 'clipChildren = false' in shell and 'clipToPadding = false' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
-assert 'palette.panel(this@MainActivity, Diffusion.Panel.NAVIGATION, 28f)' in nav
-assert 'DiffuseDrawable(Diffusion.single(palette.groupFill' in nav and 'this@MainActivity.rexDp(25f)' in nav
-assert 'palette.panel(this@MainActivity, Diffusion.Panel.ASSISTANT, 28f)' in nav
-assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in nav
+assert 'palette.panel(this@MainActivity, Diffusion.Panel.NAVIGATION, ChromeMetrics.RADIUS_DP)' in nav
+assert 'background = if (selected) NavigationIndicator(palette) else null' in nav and 'DiffuseDrawable(Diffusion.single' not in nav
+assert 'palette.panel(this@MainActivity, Diffusion.Panel.ASSISTANT, ChromeMetrics.RADIUS_DP)' in nav
+assert 'tabs.addView(ai, LinearLayout.LayoutParams(chrome.bar, chrome.bar)' in nav
 
 # Reused card factories: no shadows on icons, chip labels or the selected segment.
 assert 'cleanSurfaceShadow(palette, SurfaceDepth.CARD)' in main

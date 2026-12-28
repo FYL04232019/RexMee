@@ -25,7 +25,25 @@ internal object SurfaceInk {
     private val bounds = android.util.LruCache<Diffusion.Field,Limits>(256)
     fun limits(field: Diffusion.Field): Limits {
         bounds.get(field)?.let { return it }
+        return measure(field.pixels()).also { bounds.put(field,it) }
+    }
+
+    private val overlays = android.util.LruCache<Pair<Diffusion.Field,Int>,Limits>(16)
+    fun compositeLimits(field: Diffusion.Field, material: Int): Limits {
+        val key = field to material
+        overlays.get(key)?.let { return it }
         val pixels = field.pixels()
+        val alpha = Color.alpha(material)
+        fun blend(base: Int, top: Int) = (base * (255-alpha) + top * alpha + 127) / 255
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            pixels[i] = Color.rgb(blend(Color.red(c),Color.red(material)),
+                blend(Color.green(c),Color.green(material)),blend(Color.blue(c),Color.blue(material)))
+        }
+        return measure(pixels).also { overlays.put(key,it) }
+    }
+
+    private fun measure(pixels: IntArray): Limits {
         val n = Diffusion.N
         var low = 1.0; var high = 0.0
         for (y in 0 until n-1) for (x in 0 until n-1) {
@@ -42,7 +60,7 @@ internal object SurfaceInk {
             }
             low = min(a,low); high = max(b,high)
         }
-        return Limits(low,high).also { bounds.put(field,it) }
+        return Limits(low,high)
     }
 
     // Search within the blue family. Never blend into ordinary text. An identity
@@ -159,7 +177,11 @@ internal object SurfaceInk {
     private fun decorate(view: View, colors: RexMeeColors, slot: Int, radius: Float) {
         assigned[view] = slot
         val fill = colors.groupFill(slot)
-        view.background = DiffuseDrawable(Diffusion.single(fill,slot), fill,true).apply { cornerRadius = radius }
+        val floating = (view.background as? DiffuseDrawable)?.face
+        view.background = DiffuseDrawable(Diffusion.single(fill,slot), fill,true).apply {
+            cornerRadius = radius
+            face = floating
+        }
         if (view is TextView) view.setTextColor(colors.groupInk(fill))
     }
 
@@ -173,6 +195,24 @@ internal object SurfaceInk {
             if (light) hsv[1] = max(.10f,hsv[1]-.025f) else hsv[2] = max(.16f,hsv[2]-.025f)
         }
         return Color.HSVToColor(hsv)
+    }
+    // Move along the source hue toward a lighter or darker tone. A press
+    // deepens that feedback in the foreground without stacking another fill.
+    private fun navigationInk(base: Int, range: Limits, light: Boolean,
+                              required: Double, pressed: Boolean): Int {
+        val end = if (light) 255 else 0
+        fun channel(c: Int, step: Int) = (c*(100-step) + end*step + 50)/100
+        for (step in 0..100) {
+            val ink = Color.rgb(channel(Color.red(base),step),channel(Color.green(base),step),
+                channel(Color.blue(base),step))
+            if (range.contrast(ink) >= required) {
+                if (!pressed) return ink
+                val more = step + (100-step)/4
+                return Color.rgb(channel(Color.red(base),more),channel(Color.green(base),more),
+                    channel(Color.blue(base),more))
+            }
+        }
+        return if (light) Color.WHITE else Color.BLACK
     }
     fun install(root: View, colors: RexMeeColors) {
         // Resolve cross-group assignments before choosing the glyph tint,
@@ -215,7 +255,7 @@ internal object SurfaceInk {
                 GroupColorPool.distance(colors.groupFill(it),colors.groupFill(before))
             }
         }
-        fun walk(v: View, parent: Diffusion.Field?, parentSemantic: Boolean, key: Long) {
+        fun walk(v: View, parent: Diffusion.Field?, parentSemantic: Boolean, key: Long, selectedTab: View? = null) {
             if (v.visibility != View.VISIBLE || v is android.webkit.WebView || v is ObjectCardIcon) return
             val identity = GroupedRowColors.stableKey(v) ?: key
             val bg = v.background
@@ -226,12 +266,20 @@ internal object SurfaceInk {
                 if (assigned[v] != slot) decorate(v,colors,slot,bg.cornerRadius)
             }
             val surface = v.background
+            val tab = when (surface) {
+                is NavigationIndicator -> v
+                null -> selectedTab
+                else -> null
+            }
             val field = when (surface) {
+                is NavigationIndicator -> parent
                 is DiffuseDrawable -> surface.active
                 null -> parent
                 is android.graphics.drawable.ColorDrawable -> if (Color.alpha(surface.color)==0) parent else null
                 else -> if (v is CompoundButton) parent else null
             }
+            val composite = if (tab != null && field != null)
+                compositeLimits(field,(tab.background as NavigationIndicator).material) else null
             // Semantic state icons and text retain the fixed state ink. Nested
             // independently painted controls still resolve their own fields.
             val semantic = if (surface is DiffuseDrawable) surface.semanticStatus
@@ -247,6 +295,8 @@ internal object SurfaceInk {
                 val original = if (old?.second == current) old.first else current
                 val range = limits(field)
                 val target = when {
+                    composite != null -> navigationInk(original,composite,field.ink == Color.WHITE,
+                        4.5,tab?.isPressed == true)
                     semantic -> field.ink
                     Color.alpha(original)==255 && range.contrast(original)>=4.5 -> original
                     original == colors.accent && range.contrast(colors.pageBlueActionText())>=4.5 -> colors.pageBlueActionText()
@@ -269,11 +319,13 @@ internal object SurfaceInk {
                     val slot = choose(identity xor res,previous[v],iconSlots,lastIcon)
                     previous[v] = slot; iconSlots.add(slot); lastIcon = slot
                     val hue = (slot * 137.508f)%360f
-                    symbol(hue,field,!v.isEnabled)
+                    val ink = symbol(hue,field,!v.isEnabled)
+                    if (composite == null) ink else navigationInk(ink,composite,field.ink == Color.WHITE,
+                        3.0,tab?.isPressed == true)
                 }
                 if (lastTint[v] != tint || v.colorFilter == null) { v.setColorFilter(tint); lastTint[v] = tint }
             }
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i),field,semantic,identity)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i),field,semantic,identity,tab)
         }
         walk(root,null,false,0L)
     }

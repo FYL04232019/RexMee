@@ -71,10 +71,13 @@ internal object TransferResultOverlay {
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(9f) })
         surface.flowBlock(tone, colors)
-        surface.cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
+        surface.cleanSurfaceShadow(colors, SurfaceDepth.FLOATING, capsule = false)
+        val chrome = ChromeMetrics(activity)
         val card = RexMeeShadowHost(activity).apply {
+            setPadding(chrome.side,chrome.gap,chrome.side,chrome.gap)
             gravity = Gravity.CENTER
-            addView(surface, LinearLayout.LayoutParams(px(180f), -2))
+            val width = root.width.takeIf { it > 0 } ?: activity.resources.displayMetrics.widthPixels
+            addView(surface, LinearLayout.LayoutParams(minOf(px(180f),width - 2*chrome.side), -2))
         }
         root.addView(card, FrameLayout.LayoutParams(-1, -1))
         card.alpha = 0f

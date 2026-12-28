@@ -10,8 +10,8 @@ gradle=(root/'app/build.gradle.kts').read_text()
 workflow=(root.parent/'.github/workflows/build.yml').read_text()
 
 assert 'android:windowSoftInputMode="adjustResize"' in manifest
-assert 'private val restingBottom = dp(80)' in search
-assert 'private val keyboardGap = dp(12)' in search
+assert 'private var restingBottom = chrome.rest' in search
+assert 'private val keyboardGap = chrome.gap' in search
 assert 'view.viewTreeObserver.addOnGlobalLayoutListener { avoidKeyboardOverlap() }' in search
 assert 'getWindowVisibleDisplayFrame(visibleFrame)' in search
 assert 'fun onImeInsets(visible: Boolean, bottom: Int)' in search
@@ -38,11 +38,11 @@ assert 'choicesOpen = !choicesOpen' in search
 assert 'spec.choices.sortedByDescending { it.selected }.take(3)' in search
 assert 'isVerticalScrollBarEnabled = false' in search
 assert 'setBackgroundColor(Color.TRANSPARENT)' in search
-assert 'SurfaceInk.ordinary(this,"search",colors,28f)' in search and '(background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(25f)' in search
+assert 'SurfaceInk.ordinary(this,"search",colors,ChromeMetrics.RADIUS_DP)' in search and '(background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(25f)' in search
 
 # No change to the anchor location, original search actions, or drawer system.
 assert 'contentHost.addView(floatingSearch.view, FrameLayout.LayoutParams(-1, -1))' in main
-assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56))' in main
+assert 'tabs.addView(ai, LinearLayout.LayoutParams(chrome.bar, chrome.bar)' in main
 assert 'fun configure(spec: Spec?, keepExpanded: Boolean = false)' in search
 assert 'fun collapse(): Boolean' in search
 assert 'spec.submit(value)' in search
