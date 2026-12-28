@@ -315,7 +315,7 @@ class LibraryPublicationUiTest {
         root.tree().first { it.isClickable && it.contentDescription?.startsWith("$title，") == true }.performClick()
         val dock = root.tree().filterIsInstance<AiComposer>().single()
         dock.tree().filterIsInstance<EditText>().single().requestFocusFromTouch()
-        dock.tree().filterIsInstance<TextView>().first { it.text.toString() == "flash" }.performClick()
+        assertTrue(dock.tree().single { it.isClickable && it.contentDescription == "flash" }.performClick())
         val sheet = contents().first { it.contentDescription == "收起弹层" }.parent as ViewGroup
         val scroll = sheet.tree().filterIsInstance<android.widget.ScrollView>().single()
         fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
@@ -364,7 +364,7 @@ class LibraryPublicationUiTest {
         val root = activity.window.decorView
         fun dock() = root.tree().filterIsInstance<AiComposer>().single()
         fun editor() = dock().tree().filterIsInstance<EditText>().single()
-        fun model() = dock().tree().filterIsInstance<TextView>().first { it.text.toString() == before.model }
+        fun model() = dock().tree().single { it.isClickable && it.contentDescription == before.model }
         val input = editor()
         val send = dock().tree().single { it.contentDescription == "发送" }
         assertEquals(View.GONE, model().visibility)
