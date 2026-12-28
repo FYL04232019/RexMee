@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 322
-        versionName = "0.7.173-m6-224-batch"
+        versionCode = 323
+        versionName = "0.7.174-m6-225-depth"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

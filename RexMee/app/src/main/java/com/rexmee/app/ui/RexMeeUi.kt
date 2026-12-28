@@ -69,21 +69,44 @@ internal fun roundedFill(context: Context, fill: Int, radius: Float = 14f): Grad
         cornerRadius = context.rexDp(radius)
     }
 
-/** The former shadow hosts retain their layout and clipping contract only. */
+/** Chrome is projected by the full-window parent immediately before its child.
+ * Scrolling content projects in its own coordinates, moving with the list. */
 internal class RexMeeShadowHost(context: Context) : android.widget.LinearLayout(context) {
     init { clipChildren = false; clipToPadding = false }
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        if (parent !is RexMeeChromeLayer) ExteriorDepth.children(canvas,this)
+        super.dispatchDraw(canvas)
+    }
 }
-internal class RexMeeChromeLayer(context: Context) : FrameLayout(context)
+
+internal class RexMeeChromeLayer(context: Context) : FrameLayout(context) {
+    override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
+        if (child is RexMeeShadowHost && child.visibility == View.VISIBLE && child.alpha > 0f) {
+            val saved = canvas.save()
+            canvas.translate(child.left.toFloat(),child.top.toFloat())
+            canvas.concat(child.matrix)
+            ExteriorDepth.children(canvas,child,child.alpha)
+            canvas.restoreToCount(saved)
+        }
+        return super.drawChild(canvas,child,drawingTime)
+    }
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed,left,top,right,bottom)
+        invalidate()
+    }
+}
 
 internal fun View.removeSurfaceShadow() {
+    ExteriorDepth.clear(this)
     stateListAnimator = null
     translationZ = 0f
     elevation = 0f
 }
 
-internal fun View.cleanSurfaceShadow(context: Context, heightDp: Float) {
+internal fun View.cleanSurfaceShadow(colors: RexMeeColors, role: SurfaceDepth) {
     removeSurfaceShadow()
     clipToOutline = false
+    ExteriorDepth.bind(this,role,colors)
 }
 
 /** All app-owned EditText widgets use one input factory; only a painted standalone field owns its own surface.

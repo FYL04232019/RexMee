@@ -78,6 +78,7 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
 
     private fun expand(editing: Boolean) {
         background = colors.panel(context,Diffusion.Panel.COMPOSER,if (editing) 20f else 48f)
+        cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
         label.visibility = if (editing) VISIBLE else GONE
         input.maxLines = if (editing) 4 else 1
         input.setPadding(px(16), px(9), px(if (editing) 16 else 52), px(9))

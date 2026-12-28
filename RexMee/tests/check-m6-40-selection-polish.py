@@ -12,7 +12,8 @@ dock=main.split('organizeSelectionDock = LinearLayout(this).apply {',1)[1].split
 assert 'setPadding(dp(18), dp(12), dp(18), dp(20))' in dock
 assert 'setBackgroundColor(Color.TRANSPARENT)' in dock
 assert 'setBackgroundColor(palette.background)' not in dock
-assert 'elevation = 0f' in dock
+assert 'cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)' in dock
+assert 'elevation = 0f' in (ui/'RexMeeUi.kt').read_text()
 assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.SELECTION, 20f)' in dock
 circle=scan.split('val circleControl = FrameLayout(activity).apply {',1)[1].split('row.addView(circleControl,',1)[0]
 assert 'addCenteredSelection(checkedIndicator)' in circle

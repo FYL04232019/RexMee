@@ -21,8 +21,8 @@ assert 'header.addView(toolbarTitle, LinearLayout.LayoutParams(0, dp(56), 1f).ap
 assert 'header.addView(toolbarActions, LinearLayout.LayoutParams(-2, dp(56)))' in header
 assert 'toolbarActions.addView(control, LinearLayout.LayoutParams(dp(56), dp(56)))' in top
 assert 'background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 28f)' in top
-assert header.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 2
-assert 'cleanSurfaceShadow(this@MainActivity, 3f)' in top
+assert header.count('cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)') == 2
+assert 'cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)' in top
 
 # Floating overlays do not reserve a second white toolbar or nav strip.
 assert 'searchBackdropLayer.addView(header, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP)' in shell
@@ -39,7 +39,7 @@ assert 'navigationConfig.visibleOrder.filter { it != RexMeeDestinations.AI }' in
 assert 'tabs.addView(segments, LinearLayout.LayoutParams(0, dp(56), 1f))' in nav
 assert 'tabs.addView(ai, LinearLayout.LayoutParams(dp(56), dp(56)).apply' in nav
 assert 'DiffuseDrawable(Diffusion.single(palette.groupFill' in nav and 'this@MainActivity.rexDp(25f)' in nav
-assert nav.count('cleanSurfaceShadow(this@MainActivity, 3f)') == 2
+assert nav.count('cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)') == 2
 assert 'addView(iconHolder, LinearLayout.LayoutParams(dp(28), dp(24)))' in nav
 assert 'RexMeeTabIcon(this@MainActivity, id,' in nav
 assert 'showTab(id)' in nav

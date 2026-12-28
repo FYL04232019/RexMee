@@ -51,6 +51,7 @@ internal fun View.flowBlock(tone: FlowTone, palette: RexMeeColors) {
     // A state block has a fixed semantic identity, never an ordinary color
     // allocation. Reused rows must release their former decoration.
     GroupedRowColors.release(this)
+    ExteriorDepth.bind(this, SurfaceDepth.CARD, palette)
     SurfaceInk.releaseOrdinary(this)
     val fill = tone.fill(palette)
     val field = Diffusion.single(fill, ink = palette.flowInk())
@@ -78,6 +79,7 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boo
     row.isSelected = current
     if (row is android.widget.RadioButton) row.isChecked = current
     GroupedRowColors.bind(row, palette, role, top, bottom, current)
+    ExteriorDepth.bind(row, SurfaceDepth.CARD, palette, index)
     row.applyCardGeometry()
     return LinearLayout.LayoutParams(-1, -2).apply {
         if (index > 0) topMargin = ctx.rexDp(2f).toInt().coerceAtLeast(1)

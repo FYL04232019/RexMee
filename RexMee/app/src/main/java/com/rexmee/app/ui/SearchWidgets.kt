@@ -33,7 +33,7 @@ internal class SearchWidgets(private val context: Context, private val colors: R
     fun panel(): LinearLayout = RexMeeCardColumn(context).apply {
         orientation = LinearLayout.VERTICAL
         SurfaceInk.ordinary(this,"panel",colors,16f)
-        cleanSurfaceShadow(context, 1.5f)
+        cleanSurfaceShadow(colors, SurfaceDepth.CARD)
         applyCardGeometry()
     }
 
