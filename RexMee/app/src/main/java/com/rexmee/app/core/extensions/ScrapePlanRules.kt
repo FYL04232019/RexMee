@@ -43,6 +43,7 @@ internal class ScrapePlanRules private constructor(
             bundle.retained.map { it.name })
     }
 
+    fun keys() = slots.map { it.key }
     private fun slot(key: String) = slots.single { it.key == key }
 
     private fun matches(slot: Slot, filename: String, videoName: String): Boolean {

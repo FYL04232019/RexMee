@@ -24,7 +24,7 @@ class HierarchyTest {
             }
         }
     private val names = rule("MediaIntelligence","1.11.0","planMovieName/hierarchy")
-    private val organizer = rule("MediaOrganizer","1.14.0","publishLibraryFile/hierarchy")
+    private val organizer = rule("MediaOrganizer","1.15.0","publishLibraryFile/hierarchy")
     private val metadata = rule("TMDB","1.5.0","discover/hierarchy")
     private val profile = rule("MediaIntelligence","1.11.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->

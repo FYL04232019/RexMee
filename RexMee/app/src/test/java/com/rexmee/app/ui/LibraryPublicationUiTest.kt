@@ -1582,6 +1582,7 @@ class LibraryPublicationUiTest {
             "workOld" -> "../tests/fixtures/plugins/MediaOrganizer/1.8.0/MediaOrganizer.rxp"
             "businessOld" -> "../tests/fixtures/plugins/MediaOrganizer/1.9.0/MediaOrganizer.rxp"
             "directoryOld" -> "../tests/fixtures/plugins/MediaOrganizer/1.10.0/MediaOrganizer.rxp"
+            "hierarchyPriorBatch" -> "../tests/fixtures/plugins/MediaOrganizer/1.14.0/MediaOrganizer.rxp"
             "hierarchyPriorMO" -> "../tests/fixtures/plugins/MediaOrganizer/1.13.0/MediaOrganizer.rxp"
             else -> "../../plugins/metadata/MediaOrganizer.rxp"
         }
@@ -1709,6 +1710,154 @@ class LibraryPublicationUiTest {
     }
 
     private var lost = false
+    @Test fun mixedFoldersAndLooseVideosUseOneApprovalForEveryAction() = batchEntry(true)
+    @Test fun movieBatchesUseOneApprovalForEveryAction() = batchEntry(false)
+
+    private fun batchEntry(mixed: Boolean) {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = activity.applicationContext
+        val provider = signedOrganizer(ctx,"hierarchy")
+        mockkConstructor(DiscoverySettingsStore::class)
+        every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+        seriesDrive()
+        mockkObject(MetadataCapabilityHost)
+        every { MetadataCapabilityHost.movieDetail(any(),any()) } answers {
+            val id = firstArg<Int>()
+            val label = if (id == movie.id) "Arrival" else "Second"
+            TmdbMovieMetadata(id,label,label,"",2016,"",8.0,116,"",emptyList(),emptyList(),
+                emptyList(),null,"https://fixture.invalid/front.jpg","https://fixture.invalid/back.jpg")
+        }
+        every { MetadataCapabilityHost.movieTitles(any(),any(),any()) } returns emptyList()
+        every { MetadataCapabilityHost.downloadImage(any()) } returns byteArrayOf(1,2,3)
+        val roots = files.filterNot { it.fid == "film" } + QuarkDriveEntry("tv","TV Shows",true,null,null,"media")
+        fun path(id: String): String {
+            if (id == "0") return ""
+            val row = files.single { it.fid == id }
+            return path(requireNotNull(row.parentFid)) + "/" + row.name
+        }
+        for (verb in listOf("整理","刮削","上架","下架")) {
+            files.clear()
+            files.addAll(roots)
+            writes.clear()
+            val area = if (verb == "上架") "Library" else "Media"
+            val root = if (area == "Library") "lib" else "media"
+            val scrape = verb == "刮削"
+            val series = "怪奇物语 (2016) {tmdb-66732}"
+            val second = "Second (2016) {tmdb-66732}"
+            fun dir(id: String, name: String, parent: String) {
+                files.add(QuarkDriveEntry(id,name,true,null,null,parent))
+            }
+            fun file(id: String, name: String, parent: String) {
+                files.add(QuarkDriveEntry(id,name,false,527L,null,parent))
+            }
+            val picks = mutableListOf<String>()
+            if (scrape) {
+                dir("first",folder,"movies")
+                dir("next",second,"movies")
+                picks.add("Movies")
+                if (mixed) {
+                    dir("show",series,"tv")
+                    dir("season","Season 01","show")
+                    picks.add("TV Shows")
+                }
+            } else {
+                dir("incoming","US",root)
+                picks.add("US")
+                if (mixed) dir("season","Season 01","incoming")
+                picks.add("$second.mkv")
+            }
+            file("film",finalName,if (scrape) "first" else "incoming")
+            file("second","$second.mkv",if (scrape) "next" else root)
+            file("untouched","untouched.txt",if (scrape) "first" else "incoming")
+            file("unselected","Other.2012.mkv",root)
+            if (mixed) for (n in 1..8) file("ep$n","$series S01E0$n.mp4","season")
+            val before = files.toList()
+            if (mixed && verb == "上架") {
+                fun audit(): HierarchyPlan {
+                    val scan = QuarkDualLibraryScanner.scanPaths(area,setOf("/Library"),emptySet(),null,null,
+                        reader=reader,descend=setOf("/Library/US"))
+                    val selection = listOf("incoming","season","ep1","ep1","film","second").map { key ->
+                        scan.entries.single { it.fid == key }
+                    }
+                    val review = requireNotNull(provider.previewHierarchy(ctx,selection,WorkTransfer.Action.PUBLISH,
+                        "fixture",null,null) { false })
+                    assertEquals(10,review.rows.size)
+                    return provider.hierarchyPlan(ctx,review,emptyMap(),"fixture",null,null) { false }
+                }
+                fun approve(plan: HierarchyPlan) = HierarchyApproval.freeze(plan,plan.items.map { it.key }.toSet(),
+                    plan.items.flatMap { it.assets }.flatMap { it.paths }.toSet())
+                fun run(a: HierarchyApproval, confirm: Boolean = true, stop: () -> Boolean = {false}) =
+                    provider.executeHierarchy(ctx,a,confirm,null,null,stop,{})
+                val old = approve(audit())
+                assertTrue(run(old,false).stopped)
+                hierarchyDispatcher.invalidate("extensions:org.rexmee.media-intelligence")
+                assertTrue(runCatching { run(old) }.isFailure)
+                val changed = approve(audit())
+                dir("late",folder,"movies")
+                file("conflict",finalName,"late")
+                assertTrue(run(changed).stopped)
+                val conflict = audit()
+                assertNotNull(conflict.items.single { it.key == "film" }.reason)
+                assertTrue(conflict.items.filter { it.key.startsWith("ep") }.all { it.reason == null })
+                assertTrue(writes.isEmpty())
+                files.removeAll { it.fid in setOf("late","conflict") }
+                val a = approve(audit())
+                val b = approve(audit())
+                lost = true
+                val outcome = run(a)
+                assertTrue(outcome.stopped && outcome.uncertain)
+                lost = false
+                assertTrue(runCatching { run(a) }.isFailure)
+                assertTrue(runCatching { run(b) }.isFailure)
+                assertEquals(1,writes.size)
+                files.clear()
+                files.addAll(before)
+                writes.clear()
+                assertTrue(run(approve(audit())) { writes.isNotEmpty() }.stopped)
+                assertEquals(1,writes.size)
+                files.clear()
+                files.addAll(before)
+                writes.clear()
+            }
+            val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+                onParseFilename={ error("unexpected fallback") },onCheckConflicts=conflicts,mediaOrganizer=provider)
+            activity.setContentView(panel.view)
+            panel.view.tree().first { it.contentDescription == "$area，进入资源库" }.performClick()
+            for (name in picks) {
+                fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
+                await { row() != null && !panel.isRunning() }
+                row()!!.performClick()
+            }
+            val count = if (mixed) 10 else 2
+            panel.selectedActions().single { it.label == verb }.run()
+            await { "确认$verb" in labels() && !panel.isRunning() }
+            assertEquals(labels().toString(),count,labels().count { it == "正片文件" })
+            assertEquals(if (mixed) 2 else 1,labels().count { "TMDB ID：66732" in it })
+            val all = contents().filterIsInstance<android.widget.CheckBox>().single { it.text == "全选" }
+            all.performClick()
+            assertFalse(button().isEnabled)
+            all.performClick()
+            assertTrue(labels().toString(),button().isEnabled)
+            assertEquals(before,files)
+            assertTrue(writes.isEmpty())
+            button().performClick()
+            await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
+            assertTrue(labels().toString(),labels().any { it.startsWith(verb + "完成") })
+            assertEquals(count,labels().count { it == "正片文件" })
+            val base = if (verb == "下架") "/Library" else "/Media/Movies"
+            assertEquals("$base/$folder/$finalName",path("film"))
+            assertEquals("$base/$second/$second.mkv",path("second"))
+            if (mixed) for (n in 1..8) {
+                val showRoot = if (verb == "下架") "/Library" else "/Media/TV Shows"
+                assertEquals("$showRoot/$series/Season 01/$series S01E0$n.mp4",path("ep$n"))
+            }
+            assertTrue(files.containsAll(before.filter { scrape || it.fid in setOf("untouched","unselected") }))
+            assertEquals(0,contentAttempts.get())
+            dialog().dismiss()
+            panel.dispose()
+        }
+    }
+
     private fun seriesDrive() {
         val fixture = HierarchyTest()
         mockkObject(DiscoveryCatalog,DriveMutationHost,QuarkScrapeAssetUploader)
@@ -1962,7 +2111,7 @@ class LibraryPublicationUiTest {
         files.add(QuarkDriveEntry("in","Stranger.Things.S01E01.mp4",false,12L,null,"lib"))
         files.add(QuarkDriveEntry("out","Stranger.Things.S01E01.mp4",false,12L,null,"media"))
         val before = files.toList()
-        for (mode in listOf("absent","disabled","hierarchyPriorMO","hierarchyPrior","hierarchyMissing","hierarchyDisabled")) {
+        for (mode in listOf("absent","disabled","hierarchyPriorBatch","hierarchyPriorMO","hierarchyPrior","hierarchyMissing","hierarchyDisabled")) {
             val provider = signedOrganizer(ctx,mode)
             for (action in WorkTransfer.Action.entries) {
                 val library = action == WorkTransfer.Action.PUBLISH
@@ -2108,7 +2257,7 @@ class LibraryPublicationUiTest {
      * exercise that exact callback target with an already selected source too.
      */
     @Test fun selectedFolderReusesUnnormalizedDedicatedFidAndAttachments() = transferRecognitionEntry(true,"folderReuse")
-    @Test fun selectedFolderRetainsMixedItemsWithoutDescending() = transferRecognitionEntry(true,"folderMixed")
+    @Test fun selectedFolderListsNestedVideosAndRetainsUnselectedItems() = transferRecognitionEntry(true,"folderMixed")
     @Test fun selectedFolderOnlySuppliesMissingNfo() = transferRecognitionEntry(true,"folderMissing")
     @Test fun selectedFolderCanonicalOnlyMovesFolder() = transferRecognitionEntry(true,"folderCanonical")
     @Test fun selectedFolderMultipleWorksRequireExplicitChoice() = transferRecognitionEntry(true,"folderMulti")
@@ -2200,7 +2349,9 @@ class LibraryPublicationUiTest {
             if (mode in setOf("folderIncomplete","folderNestedIncomplete") && id == root) result.copy(total = result.entries.size + 1)
             else result
         }
+        val grouped = mode in setOf("folderMixed","folderMulti","folderNestedMulti","folderVersions")
         val organizer = signedOrganizer(ctx,when (mode) {
+            "folderMixed","folderMulti","folderNestedMulti","folderVersions" -> "hierarchy"
             "transferOldReReview" -> "transferOld"
             "folderNestedOld" -> "folderOld"
             "absent","disabled","transferOld","directoryOld" -> mode
@@ -2271,6 +2422,12 @@ class LibraryPublicationUiTest {
         if (mode == "folderVersions") every { MediaScrapeNaming.propose("Arrival.2016.2160p.mkv","Arrival",2016,movie.id) } returns
             ScrapeReadyMovieName(folder,"$folder-2160p.mkv",null,movie.id,"Arrival.2016.2160p.mkv",packageHash="fixture")
         every { MediaScrapeNaming.requireCurrent(any()) } just Runs
+        if (grouped) {
+            seriesDrive()
+            every { MetadataCapabilityHost.movieDetail(12,any()) } returns TmdbMovieMetadata(
+                12,"Other","Other","",2000,"",8.0,95,"",emptyList(),emptyList(),emptyList(),
+                null,"https://fixture.invalid/front.jpg","https://fixture.invalid/back.jpg")
+        }
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=scopedReader,
             onParseFilename={ filename ->
                 FilenameAnalysis("org.rexmee.media-intelligence","fixture",ExtensionMediaEngine.PARSE,
@@ -2303,10 +2460,48 @@ class LibraryPublicationUiTest {
             panel.dispose()
             return
         }
-        if (mode in setOf("folderMulti","folderNestedMulti")) {
-            await { "选择上架作品" in labels() }
-            assertFalse(next in labels())
-            contents().single { it.contentDescription == if (nestedEntry) "$directoryName / $name" else name }.performClick()
+        if (grouped) {
+            await { "下一步" in labels() && !panel.isRunning() }
+            if (mode == "folderMixed") {
+                assertTrue("nested" in reads)
+                assertTrue(labels().any { "NotSelected.mkv" in it })
+                contents().filterIsInstance<android.widget.CheckBox>().last { it.text == "跳过此作品" }.performClick()
+            }
+            val ids = contents().filterIsInstance<TextView>().filter { "TMDB ID：329865" in it.text }
+            assertEquals(if (mode == "folderVersions" || mode == "folderMixed") 2 else 1,ids.size)
+            for (id in ids.take(if (mode == "folderVersions") 2 else 1))
+                ((id.parent as View).parent as View).performClick()
+            assertTrue(button().isEnabled)
+            button().performClick()
+            await { "确认上架" in labels() && !panel.isRunning() }
+            if (mode == "folderMulti" || mode == "folderNestedMulti") {
+                contents().filterIsInstance<android.widget.CheckBox>().single { it.text.startsWith("Other (") }.performClick()
+            }
+            assertTrue(labels().toString(),button().isEnabled)
+            assertTrue(writes.isEmpty())
+            assertEquals(before,files)
+            if (mode == "folderMulti") {
+                dialog().cancel()
+                assertTrue(writes.isEmpty())
+            } else {
+                button().performClick()
+                await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
+                val target = files.single { it.parentFid == "movies" && it.name == folder }
+                assertEquals(target.fid,files.single { it.fid == "film" }.parentFid)
+                assertEquals(finalName,files.single { it.fid == "film" }.name)
+                if (mode == "folderVersions") {
+                    val version = files.single { it.fid == "version" }
+                    assertEquals(target.fid,version.parentFid)
+                    assertEquals("$folder - 2160p.mkv",version.name)
+                }
+                assertEquals(target.fid,files.single { it.fid == assetId("Arrival.2016.zh.srt") }.parentFid)
+                for (asset in listOf("poster.jpg","fanart.jpg","movie.nfo"))
+                    assertEquals(target.fid,files.single { it.fid == assetId(asset) }.parentFid)
+                assertTrue(files.containsAll(before.filter { it.fid in setOf("nested","nestedFilm","junk",
+                    "wrapper","otherNested","otherNestedFilm") }))
+            }
+            panel.dispose()
+            return
         }
         if (mode == "folderCanonical") {
             await { "作品目录审核" in labels() }
@@ -2411,17 +2606,11 @@ class LibraryPublicationUiTest {
                         assertTrue(writes.isEmpty())
                         assertEquals(before,files.toList())
                     }
-                    if (mode == "folderMissing" || mode == "folderMixed") {
-                        val shown = contents().filterIsInstance<TextView>().filter { it.isShown }
-                        if (mode == "folderMissing") {
-                            val nfo = shown.single { it.tag == "business_asset_value" && it.text.toString() == "movie.nfo" }
-                            val row = nfo.parent as InformationColumns
-                            assertTrue(row.tree().filterIsInstance<TextView>().any { it.tag == "business_action" && it.text == "生成" })
-                        }
-                        if (mode == "folderMixed") {
-                            assertTrue(shown.any { it.tag == "business_action" && "归入作品夹" in it.text })
-                            assertTrue(shown.any { it.tag == "business_target_path" && it.text.toString() == "/Media/Movies/$folder" })
-                        }
+                    if (mode == "folderMissing") {
+                        val nfo = contents().filterIsInstance<TextView>().single {
+                            it.isShown && it.tag == "business_asset_value" && it.text.toString() == "movie.nfo" }
+                        val row = nfo.parent as InformationColumns
+                        assertTrue(row.tree().filterIsInstance<TextView>().any { it.tag == "business_action" && it.text == "生成" })
                         assertTrue(writes.isEmpty())
                     }
                     if (mode in setOf("folderSourceChanged","folderNestedChanged")) {
@@ -2494,7 +2683,7 @@ class LibraryPublicationUiTest {
                         assertEquals(finalName,files.single { it.fid == "film" }.name)
                         assertEquals(actualFolder.fid,files.single { it.fid == "film" }.parentFid)
                         if (folderEntry) {
-                            assertEquals(if (mode == "folderMixed") "createdWork" else root,actualFolder.fid)
+                            assertEquals(root,actualFolder.fid)
                             for (asset in listOf("poster.jpg","fanart.jpg","Arrival.2016.zh.srt")) {
                                 assertEquals(actualFolder.fid,files.single { it.fid == assetId(asset) }.parentFid)
                             }
@@ -2503,22 +2692,10 @@ class LibraryPublicationUiTest {
                                 assertEquals(actualFolder.fid,files.single { it.fid == assetId("movie.nfo") }.parentFid)
                                 assertFalse(writes.any { it.startsWith("upload:") })
                             }
-                            if (mode == "folderMixed") {
-                                assertEquals(root,files.single { it.fid == "junk" }.parentFid)
-                                assertEquals(root,files.single { it.fid == "nested" }.parentFid)
-                                assertFalse("nested" in reads)
-                            } else assertFalse(writes.any { it.startsWith("create:") })
+                            assertFalse(writes.any { it.startsWith("create:") })
                             if (nestedEntry) {
                                 assertEquals("lib",files.single { it.fid == "wrapper" }.parentFid)
                                 assertFalse(writes.any { it.startsWith("rename:wrapper:") || it.startsWith("move:wrapper:") })
-                                if (mode == "folderNestedMulti") {
-                                    assertEquals("wrapper",files.single { it.fid == "otherNested" }.parentFid)
-                                    assertEquals("otherNested",files.single { it.fid == "otherNestedFilm" }.parentFid)
-                                }
-                            }
-                            if (mode == "folderVersions") {
-                                assertEquals(actualFolder.fid,files.single { it.fid == "version" }.parentFid)
-                                assertEquals("$folder-2160p.mkv",files.single { it.fid == "version" }.name)
                             }
                             assertEquals(0,contentAttempts.get())
                             panel.dispose()
@@ -3088,7 +3265,7 @@ class LibraryPublicationUiTest {
         }
         val standalone = mode.startsWith("scrape")
         val selection = TmdbArtworkChoice("/approved-poster.jpg","en",500,750,1,8.0)
-        val realOrganizer = if (standalone) {
+        val realOrganizer = if (mode == "selectedTree") signedOrganizer(ctx,"hierarchy") else if (standalone) {
             val store = com.rexmee.app.storage.ExtensionPackageStore(
                 java.nio.file.Files.createTempDirectory("scrape-organizer").toFile())
             val signed = java.io.File(if (mode == "scrapeOld")
@@ -3198,7 +3375,7 @@ class LibraryPublicationUiTest {
                 return
             }
             await { "下一步" in labels() }
-            assertTrue(labels().any { it.contains("待审核 2 项") })
+            assertTrue(labels().any { it.contains("已确认 1 项") })
             assertTrue(labels().any { it.contains("Second.mkv") })
             assertFalse(labels().any { it.contains("Outside.mkv") || it.contains("Ignore.mkv") })
             assertTrue(reads.containsAll(listOf("movies", "work", "deep")))
@@ -3956,7 +4133,7 @@ class LibraryPublicationUiTest {
         val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
         val signedRules = java.util.zip.ZipFile(pkg).use { zip ->
             val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
-            assertEquals("1.14.0",manifest.getString("version"))
+            assertEquals("1.15.0",manifest.getString("version"))
             val recipe = zip.getInputStream(zip.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
             val work = JSONObject(recipe).getJSONObject("work")
             assertFalse(work.getBoolean("overwrite"))
@@ -4422,7 +4599,7 @@ class LibraryPublicationUiTest {
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
             .single { it.text == "Media Organizer" }.currentTextColor)
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
-            .single { it.text == "v1.14.0" }.currentTextColor)
+            .single { it.text == "v1.15.0" }.currentTextColor)
         val scroll = field("homeScroll").get(host) as android.widget.ScrollView
         val decor = host.window.decorView
         decor.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
@@ -4431,7 +4608,7 @@ class LibraryPublicationUiTest {
         scroll.scrollTo(0, 200)
         val before = scroll.scrollY
         row.performClick()
-        await { "发现新版本" in labels() && "v1.14.0" in labels() }
+        await { "发现新版本" in labels() && "v1.15.0" in labels() }
         assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
         assertTrue(labels().any { it.contains("新增能力") })
         (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
@@ -4455,11 +4632,11 @@ class LibraryPublicationUiTest {
         assertNotEquals("已更新", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         dialog().dismiss()
         row.performClick()
-        await { dialog().isShowing && "发现新版本" in labels() && "v1.14.0" in labels() }
+        await { dialog().isShowing && "发现新版本" in labels() && "v1.15.0" in labels() }
         button().performClick()
-        await { store.find(old.manifest.id)?.manifest?.version == "1.14.0" && !dialog().isShowing }
+        await { store.find(old.manifest.id)?.manifest?.version == "1.15.0" && !dialog().isShowing }
         val installed = requireNotNull(store.find(old.manifest.id))
-        assertEquals("1.14.0", installed.manifest.version)
+        assertEquals("1.15.0", installed.manifest.version)
         assertEquals(old.publisherFingerprint, installed.publisherFingerprint)
         assertTrue(installed.enabled)
         assertEquals("Media Organizer · 已安装", row.contentDescription)

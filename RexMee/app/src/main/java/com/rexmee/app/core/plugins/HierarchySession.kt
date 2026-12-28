@@ -37,6 +37,30 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
     private val conflicts by lazy { extension(OrganizeConflictRules.PLUGIN_ID,OrganizeConflictRules.CAPABILITY,
         HostPermission.LOCAL_ORGANIZE_RULES) }
     private var action = WorkTransfer.Action.ORGANIZE
+    private var withWorks = false
+    private fun workRecipe(): BatchWorkRecipe {
+        val hash = business.packageHash
+        val provider = "org.rexmee.media-intelligence"
+        val parse = extension(provider,ExtensionMediaEngine.PARSE,HostPermission.LOCAL_FILENAME_RULES)
+        require(parse.packageEvidence == tickets.first { it.capability.id == MovieNamingRuleEngine.PLAN }.packageEvidence)
+        require(extension(MediaOrganizerRules.PLUGIN_ID,ScrapePlanRules.CAPABILITY,
+            HostPermission.LOCAL_ORGANIZE_RULES).packageEvidence == hash)
+        for (id in listOf(MetadataCapabilityIds.SEARCH,MetadataCapabilityIds.DETAIL,MetadataCapabilityIds.TITLES))
+            extension(MetadataPluginPolicy.PLUGIN_ID,id.id,HostPermission.METADATA_HOST_READ)
+        fun credential(): String {
+            check(current())
+            return requireNotNull(token?.takeIf { it.isNotBlank() }) { "请配置 TMDB 凭据" }
+        }
+        return BatchWorkRecipe(business,store.scrapeRules(hash),store.organizePreviewRules(hash),
+            store.transferRecognitionRules(hash),
+            { check(current()); store.runMediaCapability(provider,ExtensionMediaEngine.PARSE,it) },
+            { MetadataCapabilityHost.searchMovie(it,credential()) },
+            { MetadataCapabilityHost.movieDetail(it,credential()) },
+            { id,title -> MetadataCapabilityHost.movieTitles(id,title,credential()) },
+            { file,title,year,id -> store.runMovieNaming(provider,file,title,year,id).also {
+                check(current() && it.packageHash == parse.packageEvidence)
+            } })
+    }
     private val recipe by lazy {
         val names = index
         val body = rules(organizer,MediaOrganizerRules.ENTRY)
@@ -61,7 +85,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             drive("drive.file.rename",HostPermission.DRIVE_FILE_RENAME)
         }
         drive("drive.sidecar.write",HostPermission.DRIVE_SIDECAR_WRITE)
-        HierarchyRecipe(body,business,names,service,work::guardPath)
+        HierarchyRecipe(body,business,names,service,if (withWorks) workRecipe() else null,work::guardPath)
     }
     private fun claims(item: ScannedCloudItem, existing: WorkBusinessPolicy): Boolean {
         if (item.path.startsWith(existing.directory.seriesRoot + "/")) return true
@@ -71,35 +95,36 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             existing.directory.season(if (item.folder) item.path else item.path.substringBeforeLast('/')) != null)
     }
 
-    // A movie directly owned by this publication folder retains its original
-    // non-recursive scope. Do not inspect unrelated subfolders to plan that film.
-    fun directMovie(area: ScannedArea, folder: ScannedCloudItem, policy: WorkBusinessPolicy): Boolean {
-        require(area.complete && area.readable(folder) && folder.path in area.listedPaths)
-        val children = area.entries.filter { it.parentFid == folder.fid }
-        val videos = children.filter { !it.folder && policy.ownership.video(it.name) }
-        return videos.isNotEmpty() && videos.none { claims(it,policy) } &&
-            children.none { it.folder && claims(it,policy) }
-    }
-
     fun discover(area: ScannedArea, selected: List<ScannedCloudItem>?, existing: WorkBusinessPolicy,
                  requested: WorkTransfer.Action = WorkTransfer.Action.ORGANIZE): HierarchyReview? {
         action = requested
         val files = MediaAutoOrganize.selectedVideoFiles(area,selected,existing.ownership::video)
-        val candidates = files.filter { claims(it,existing) }
-        if (candidates.isEmpty()) return null
+        val indexed = files.filter { claims(it,existing) }
+        if (indexed.isEmpty()) {
+            // Keep the existing, already unified all-movie organize and single-work reviews.
+            if (selected?.singleOrNull()?.folder == false) return null
+            if (action == WorkTransfer.Action.ORGANIZE && (selected == null || files.size <= 1 && selected.size == 1))
+                return null
+            if (action == WorkTransfer.Action.PUBLISH && selected?.singleOrNull()?.folder == true && files.size <= 1)
+                return null
+        }
+        withWorks = files.size > indexed.size
         return try {
             val active = recipe
             require(existing.packageHash == business.packageHash)
-            active.discover(area,selected,language,identities(),epoch,action,::current).also { check(current()) }
+            active.discover(area,selected,language,identities(),epoch,action,::current).also {
+                check(current() && epoch == QuarkMoveGate.epoch && !QuarkMoveGate.active)
+            }
         } catch (e: Exception) {
             check(!cancelled()) { "已取消" }
-            HierarchyReview(area,emptyList(),candidates.map { it.path +
+            HierarchyReview(area,emptyList(),files.ifEmpty { selected.orEmpty() }.map { it.path +
                 " · 请从官方目录更新并启用 Media Intelligence、Media Organizer、TMDB 及依赖：" + e.message },
-                candidates.map { it.fid }.toSet(),false,language,emptyList(),epoch,action)
+                files.map { it.fid }.toSet(),false,language,emptyList(),epoch,action)
         }
     }
     private fun requireReview(review: HierarchyReview) {
         action = review.action
+        withWorks = review.identities.any { it.capability == ExtensionMediaEngine.PARSE }
         recipe
         require(current() && review.identities == identities() && review.language == language &&
             epoch == review.epoch && !QuarkMoveGate.active) { "插件、片名语言或网盘已变化，请重新审核" }
@@ -120,7 +145,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             require(local.size == paths.size)
             return before
         }
-        val after = read(target,(paths - local) + requireNotNull(review.destination),cookie,agent)
+        val after = read(target,paths - local,cookie,agent)
         require(after.rootFid != before.rootFid && (before.entries + after.entries).none {
             it.fid == before.rootFid || it.fid == after.rootFid
         }) { "跨库目录身份冲突" }

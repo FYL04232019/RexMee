@@ -151,15 +151,18 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             ui.businessDirectory(parent,path,null,directory(path),result=verified,
                 originals=originals,locationTag=verified,bindAction=bind(owners) { it.directory(path) })
         }
-        for ((workPath,rows) in items.groupBy { it.workPath }) {
+        for (rows in items.groupBy { it.source.type to it.workPath }.values) {
+            val workPath = rows.first().workPath
             val work = ui.column()
             candidate(work,rows.first())
             folder(work,workPath,rows.map { it.source.container?.path ?: it.source.file.path.substringBeforeLast('/') },rows)
             assets(work,rows,"work")
             for ((path,season) in rows.groupBy { it.directory }) {
-                val branch = ui.column()
-                folder(branch,path,season.map { it.source.file.path.substringBeforeLast('/') },season)
-                assets(branch,season,"branch")
+                val branch = if (path == workPath) work else ui.column()
+                if (branch !== work) {
+                    folder(branch,path,season.map { it.source.file.path.substringBeforeLast('/') },season)
+                    assets(branch,season,"branch")
+                }
                 for (row in season) {
                     val file = row.source.file
                     val primary = row.members.first()
@@ -175,9 +178,10 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                     val incomplete = report != null && !report.complete(row)
                     val heading = if (report == null) row.name.filename else row.name.index +
                         if (incomplete) " · 未完成" else " · 已核实"
-                    ui.addSection(branch,ui.collapsible(heading,member,season.size == 1 || incomplete,compact=true))
+                    if (branch === work) ui.addSection(branch,member)
+                    else ui.addSection(branch,ui.collapsible(heading,member,season.size == 1 || incomplete,compact=true))
                 }
-                ui.addSection(work,ui.collapsible(season.first().name.branch + " · ${season.size} 项",branch,true))
+                if (branch !== work) ui.addSection(work,ui.collapsible(season.first().name.branch + " · ${season.size} 项",branch,true))
             }
             ui.addSection(host,work)
         }

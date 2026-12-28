@@ -10,7 +10,14 @@ internal data class HierarchyReview(val before: ScannedArea, val rows: List<Inde
     val identities: List<ScrapeProviderIdentity>, val epoch: Long,
     val action: WorkTransfer.Action = WorkTransfer.Action.ORGANIZE, val destination: String? = null,
     val selectedFolders: Set<String> = emptySet(),
-    val naming: Map<Int,MovieTitleChoice> = emptyMap())
+    val naming: Map<Int,MovieTitleChoice> = emptyMap(),
+    val workNaming: Map<Int,MovieTitleChoice> = emptyMap(),
+    val workDestination: String? = null) {
+    fun title(source: IndexedSource, id: Int) = if (source.type == "movie") workNaming[id] else naming[id]
+    fun titled(source: IndexedSource, id: Int, title: MovieTitleChoice) =
+        if (source.type == "movie") copy(workNaming=workNaming + (id to title))
+        else copy(naming=naming + (id to title))
+}
 internal data class HierarchyMember(val file: ScannedCloudItem, val target: String)
 internal data class HierarchyAsset(val paths: List<String>, val xml: String? = null,
     val url: String? = null, val mime: String? = null, val level: String, val kind: String?,
@@ -43,8 +50,9 @@ internal data class HierarchyPlan(val review: HierarchyReview, val snapshot: Sca
  * produces immutable paths. No network or drive mutation is available here. */
 internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPolicy,
     private val index: HierarchyIndex, private val catalog: HierarchyCatalog,
-    private val guard: (String) -> Unit) {
+    private val works: BatchWorkRecipe? = null, private val guard: (String) -> Unit) {
     private val data = hierarchyData(raw)
+    private val contract = BatchContract(data)
     private val ownership = policy.ownership
     private val category = policy.directory.seriesRoot
     private val audio = Regex(data.getString("audio"),RegexOption.IGNORE_CASE)
@@ -69,7 +77,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             phases.first() == "directories" && phases.last() == "missing" &&
             phases.size == 4 && phases.toSet() == setOf("directories","members","companions","missing"))
     }
-    private fun destination(action: WorkTransfer.Action): String {
+    private fun destination(action: WorkTransfer.Action, series: Boolean = true): String {
         val route = policy.work.route(action)
         val config = mode(action)
         val targetAction = when (config.getString("destination")) {
@@ -79,7 +87,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             }
             else -> error("请更新 Media Organizer 的目标路径规则")
         }
-        return requireNotNull(policy.work.destinationPath(targetAction,series=true)) { "缺少已签名目标" }
+        return requireNotNull(policy.work.destinationPath(targetAction,series)) { "缺少已签名目标" }
     }
 
     fun discover(area: ScannedArea, selected: List<ScannedCloudItem>?, language: String,
@@ -87,19 +95,20 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                  action: WorkTransfer.Action = WorkTransfer.Action.ORGANIZE, current: () -> Boolean): HierarchyReview {
         require(area.name == policy.work.route(action).source)
         val destination = destination(action)
-        val selection = MediaAutoOrganize.selectedVideoFiles(area,selected,ownership::video)
-        val files = selection.filter { index.claims(it) || it.path.startsWith("$category/") }
+        val files = MediaAutoOrganize.selectedVideoFiles(area,selected?.distinct(),ownership::video)
         val byId = area.entries.associateBy { it.fid }
         val skipped = mutableListOf<String>()
-        if (action != WorkTransfer.Action.ORGANIZE) {
-            val claimed = files.mapTo(hashSetOf()) { it.fid }
-            selection.filterNot { it.fid in claimed }.forEach {
-                skipped.add(it.path + " · 不属于本次剧集范围，请单独选择")
-            }
+        for (item in selected.orEmpty().distinct()) {
+            if (item.folder && files.none { it.path.startsWith(item.path + "/") })
+                skipped.add(item.path + " · 未找到可处理的正片")
+            if (!item.folder && item !in files) skipped.add(item.path + " · 非正片，仅按配套归属处理")
         }
         val rows = files.mapNotNull { file ->
             check(current()) { "预览已停止" }
             try {
+                if (contract.channel(index.claims(file) || file.path.startsWith("$category/")) == "work")
+                    return@mapNotNull requireNotNull(works) { "请更新并启用作品计划依赖" }
+                        .discover(area,file,action,contract.operation(action),guard,current)
                 guard(file.path)
                 require(file.size != null && file.size >= 0) { "文件大小未核实" }
                 val parents = mutableListOf<ScannedCloudItem>()
@@ -140,7 +149,8 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         }
         return HierarchyReview(area,rows,skipped,files.map { it.fid }.toSet(),
             selected == null || selected.size > 1,language,identities,epoch,action,destination,
-            selected.orEmpty().filter { it.folder }.map { it.fid }.toSet())
+            selected.orEmpty().filter { it.folder }.map { it.fid }.toSet(),
+            workDestination=destination(action,false).takeIf { rows.any { it.source.type == "movie" } })
     }
 
     private fun companions(area: ScannedArea, file: ScannedCloudItem): List<ScannedCloudItem> {
@@ -216,7 +226,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         val area = review.before
         if (!area.recursive && directory.path !in area.listedPaths) return false
         val tree = area.entries.filter { it.path.startsWith(directory.path + "/") }
-        val owned = review.rows.filter { it.id == id &&
+        val owned = review.rows.filter { it.source.type == src.type && it.id == id &&
             (level == "work" || it.source.branch == src.branch) }.map { it.source.file }.toSet()
         // An exact, identified work may receive missing artwork without opening
         // sibling seasons. Moving any shared source still needs full ownership.
@@ -236,6 +246,12 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
     }
 
     private fun item(review: HierarchyReview, src: IndexedSource, id: Int): HierarchyItem {
+        if (src.type == "movie") {
+            val target = destination(review.action,false)
+            require(target == review.workDestination) { "作品目标已变化" }
+            return requireNotNull(works).item(review,src,id,target,mode(review.action).getBoolean("supply"),
+                mode(review.action).getBoolean("carry"),guard)
+        }
         val option = review.rows.single { it.source.file.fid == src.file.fid }.options.singleOrNull { it.id == id }
         val path = catalog.resolve(id,src,option,review.naming[id])
         val name = index.name(src,path.root.getValue("title"),path.root.getValue("year").toInt(),id)
@@ -323,21 +339,31 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 resolved.rows.none { it.source.file.path.startsWith(base) && it.source.file.fid !in accepted }
             })
         }
+        val targetsInUse = draft.map { it.workPath.substringBeforeLast('/') }.toSet()
+        targetsInUse.forEach(guard)
         val scope = draft.flatMap { row ->
             val source = row.source.file.path.substringBeforeLast('/')
             listOfNotNull(source,row.directory,row.workPath,row.source.container?.path)
-        }.toSet() + target
+        }.toSet() + targetsInUse + review.before.listedPaths
         val fresh = scan(scope)
         require(fresh.complete && !fresh.rootFid.isNullOrBlank() &&
             fresh.entries.distinctBy { it.fid }.size == fresh.entries.size)
         require(fresh.name == target.removePrefix("/").substringBefore('/')) { "目标根目录不一致" }
         if (fresh.name == review.before.name) require(fresh.rootFid == review.before.rootFid)
-        if (draft.isNotEmpty() && target != "/" + fresh.name) {
+        for (target in targetsInUse) if (target != "/" + fresh.name) {
             if (route.createTarget) {
                 QuarkMediaMaintainer.rootStep(fresh,target)
             } else require(fresh.entries.singleOrNull { it.path.equals(target,true) }?.let {
                 it.folder && it.path == target && it.parentFid == fresh.rootFid && it.area == fresh.name
             } == true) { "找不到唯一目标分类：$target" }
+        }
+        if (!review.before.recursive) {
+            val sourcePaths = review.before.listedPaths
+            require(sourcePaths.all { it in fresh.listedPaths } &&
+                fresh.entries.filter { it.path.substringBeforeLast('/') in sourcePaths }.toSet() ==
+                    review.before.entries.filter { it.path.substringBeforeLast('/') in sourcePaths }.toSet()) {
+                "选中范围或来源目录已变化，请重新扫描"
+            }
         }
         val parents = draft.flatMap { listOfNotNull(it.source.file.parentFid,it.source.container?.fid) }.toSet()
         require(fresh.entries.filter { it.parentFid in parents }.toSet() ==
@@ -350,20 +376,26 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         val blocked = members.zip(checks).filter { it.second !in setOf(OrganizeConflictStatus.SAME_FILE,
             OrganizeConflictStatus.AVAILABLE) }.map { it.first }.toSet()
         val repeated = members.groupBy { it.file.fid }.filterValues { it.size > 1 }.keys
+        val collisions = members.groupBy { it.target.lowercase() }.filterValues { it.size > 1 }.keys
         val replace = mode(review.action).getJSONArray("replace")
         val allowed = List(replace.length()) { replace.getString(it) }
         val planned = members.map { it.target }.toSet()
         val byPath = fresh.entries.groupBy { it.path.substringBeforeLast('/') }
         val items = draft.map { row ->
             val work = row.workPath
+            val flat = row.source.type == "movie"
             val duplicate = draft.any { other ->
-                other != row && row.name.shared.metadataId == other.name.shared.metadataId &&
-                    row.source.branch == other.source.branch && row.source.numbers.first <= other.source.numbers.last &&
-                    other.source.numbers.first <= row.source.numbers.last &&
-                    (row.name.shared.versionLabel == null || other.name.shared.versionLabel == null ||
+                other != row && row.source.type == other.source.type && row.name.shared.metadataId == other.name.shared.metadataId &&
+                    (flat || row.source.branch == other.source.branch && row.source.numbers.first <= other.source.numbers.last &&
+                    other.source.numbers.first <= row.source.numbers.last) &&
+                    (!flat && (row.name.shared.versionLabel == null || other.name.shared.versionLabel == null) ||
                         row.name.shared.versionLabel == other.name.shared.versionLabel)
             }
-            val existingOverlap = byPath[row.directory].orEmpty().any { other ->
+            val existingOverlap = if (flat) byPath[work].orEmpty().any { other ->
+                !other.folder && other.fid != row.key && ownership.video(other.name) &&
+                    (!ownership.movieVideoMatchesFolder(other.name,row.name.work) ||
+                        index.versionConflict(row,other))
+            } else byPath[row.directory].orEmpty().any { other ->
                 !other.folder && other.fid != row.key && ownership.video(other.name) &&
                     !(review.action == WorkTransfer.Action.SCRAPE && (draft.any {
                         it.key == other.fid && (it.option.id != row.option.id || it.source.branch != row.source.branch)
@@ -371,14 +403,15 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                     index.overlaps(row,other,fresh.entries.filter { it.path == row.directory },policy.ownershipRules.identity)
             }
             val conflictReason = when {
+                draft.any { it.workPath.equals(work,true) && it.source.type != row.source.type } -> "作品类型目标冲突"
                 existingOverlap -> "已有文件编号重叠或版本不明确"
                 byPath[work.substringBeforeLast('/')].orEmpty().any { other ->
                     other.folder && other.path != work &&
                         row.name.shared.metadataId in ownership.ids(other.name)
                 } -> "同一作品已有其他目录，请核对"
                 duplicate -> "编号重复或版本不明确"
-                (row.members + row.sharedMembers).any { it in blocked || it.file.fid in repeated } -> "配套归属或目标冲突"
-                draft.any { it.option.id == row.option.id && it.workPath != work } -> "同一作品目标不一致"
+                (row.members + row.sharedMembers).any { it in blocked || it.file.fid in repeated || it.target.lowercase() in collisions } -> "配套归属或目标冲突"
+                draft.any { it.source.type == row.source.type && it.option.id == row.option.id && it.workPath != work } -> "同一作品目标不一致"
                 listOf(work,row.directory).any { path ->
                     val found = fresh.entries.filter { it.path.equals(path,true) }
                     found.isNotEmpty() && found.singleOrNull()?.let {
@@ -387,9 +420,10 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                             (fresh.recursive || path in fresh.listedPaths)
                     } != true
                 } -> "目录路径或身份冲突"
-                byPath[work].orEmpty().any { child ->
+                !flat && byPath[work].orEmpty().any { child ->
                     child.folder && child.path != row.directory && policy.directory.season(child.path) == row.source.branch
                 } -> "同一季已有其他目录，请核对"
+                flat && byPath[work].orEmpty().any { it.folder && policy.directory.season(it.path) != null } -> "电影目标包含季目录"
                 byPath[row.directory].orEmpty().any { child ->
                     !child.folder && ownership.video(child.name) && ownership.ids(child.name).any { it != row.option.id }
                 } -> "目标季存在其他作品"
@@ -415,12 +449,31 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 }
                 if (paths.isEmpty()) null else asset.copy(paths=paths)
             }
+            if (row.members.drop(1).any { m ->
+                policy.ownership.artwork.matches(m.file.name) && byPath[work].orEmpty().any {
+                    it.fid != m.file.fid && policy.ownership.artwork.matches(it.name) &&
+                        it.name.substringBeforeLast('.').equals(m.file.name.substringBeforeLast('.'),true)
+                }
+            }) assetConflict = true
             row.copy(reason=conflictReason ?: if (assetConflict) "资料路径冲突" else null,
                 assets=missing + replacements,existing=existing,inventory=row.inventory + retained)
         }
-        val safeItems = items.map { row ->
+        val pending = items.filter { it.reason == null }.flatMap { row ->
+            row.assets.filter { it.available && it.replace == null }.flatMap { a -> a.paths.map { path ->
+                OrganizeConflictTarget(path,row.key)
+            } }
+        }.distinctBy { it.path }
+        val assetBlocks = if (pending.isEmpty()) emptySet() else {
+            val verdicts = requireNotNull(conflict(pending,fresh))
+            require(verdicts.size == pending.size)
+            pending.zip(verdicts).filter { it.second != OrganizeConflictStatus.AVAILABLE }.map { it.first.path }.toSet()
+        }
+        val checked = items.map { row ->
+            if (row.assets.any { a -> a.paths.any { it in assetBlocks } }) row.copy(reason="资料目标冲突") else row
+        }
+        val safeItems = checked.map { row ->
             row.copy(sharedMembers=row.sharedMembers.filter { member ->
-                items.none { it.reason != null && member in it.sharedMembers }
+                checked.none { it.reason != null && member in it.sharedMembers }
             })
         }
         return HierarchyPlan(resolved,fresh,scope,safeItems,skipped,phases,

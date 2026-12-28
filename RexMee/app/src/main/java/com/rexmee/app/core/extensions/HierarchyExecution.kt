@@ -14,6 +14,11 @@ internal class SelectionReviewNeeded : IllegalArgumentException("目录含未选
 
 internal class HierarchyApproval private constructor(val plan: HierarchyPlan, val items: List<HierarchyItem>,
     val steps: List<HierarchyStep>, val skipped: List<String>) {
+    // Once any write is issued this approval cannot be replayed, even if the
+    // transport failed before returning an ID or the directory looks unchanged.
+    private val submitted = java.util.concurrent.atomic.AtomicBoolean()
+    fun beginWrites() = check(submitted.compareAndSet(false,true)) { "本次审核已经提交，请重新扫描" }
+
     companion object {
         fun freeze(plan: HierarchyPlan, selected: Set<String>, supplies: Set<String>): HierarchyApproval {
             val items = plan.items.filter { it.key in selected && it.reason == null }
@@ -199,6 +204,7 @@ internal object HierarchyExecution {
                     else -> error("未经审核的操作")
                 }
                 active()
+                if (done.isEmpty()) approval.beginWrites()
                 uncertain = true
                 val returned = if (bytes != null) drive.upload(state,requireNotNull(folder),step,bytes)
                     else { drive.mutate(step,parent); null }
@@ -241,7 +247,7 @@ internal object HierarchyExecution {
             Work(row.name.work + " " + row.name.index,row.directory.takeIf { complete },emptyList(),
                 listOfNotNull(("未完成 · " + row.source.file.path).takeUnless { complete }),
                 complete,row.source.file.path.substringBeforeLast('/'),row.name.shared.reviewParameters,
-                Episode(row.name.work,row.name.branch,row.name.index))
+                Episode(row.name.work,row.name.branch,row.name.index).takeIf { row.workPath != row.directory })
         } + approval.skipped.map { Work("已跳过",null,emptyList(),listOf(it),false) }
         return MediaAutoOutcome(works.count { it.completed },0,done.size,stopped != null,stopped.orEmpty(),
             uncertain=uncertain,organizeCompletion=OrganizeCompletion(works,false,unitLabel="个文件",hierarchy=report))

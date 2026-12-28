@@ -28,7 +28,7 @@ internal fun String.component() = also { name ->
 
 internal data class IndexedSource(val file: ScannedCloudItem, val branch: Int, val numbers: IntRange,
     val query: String, val year: Int?, val nested: Boolean, val container: ScannedCloudItem?,
-    val clues: List<String>)
+    val clues: List<String>, val type: String = "tv")
 
 internal data class IndexedName(val work: String, val branch: String, val number: String,
     val index: String, val filename: String, val shared: ScrapeReadyMovieName, val title: String, val year: Int)
@@ -122,6 +122,10 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
         val parsed = runCatching { parse(other,parents,identity) }.getOrNull() ?: return claims(other)
         if (parsed.branch != row.source.branch) return true
         if (parsed.numbers.last < row.source.numbers.first || parsed.numbers.first > row.source.numbers.last) return false
+        return versionConflict(row,other)
+    }
+
+    fun versionConflict(row: HierarchyItem, other: ScannedCloudItem): Boolean {
         val prior = row.name.shared.versionLabel ?: return true
         val label = MovieNamingRuleEngine.plan(profile,other.name,row.name.title,
             row.name.year,row.name.shared.metadataId).versionLabel
