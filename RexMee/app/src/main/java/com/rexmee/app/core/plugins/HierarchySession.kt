@@ -103,8 +103,11 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         if (indexed.isEmpty()) {
             // Keep the existing, already unified all-movie organize and single-work reviews.
             if (selected?.singleOrNull()?.folder == false) return null
-            if (action == WorkTransfer.Action.ORGANIZE && (selected == null || files.size <= 1 && selected.size == 1))
-                return null
+            // The signed organize recipe already freezes one movie queue for a
+            // flat file selection, including alias conflicts and optional subtitles.
+            if (action == WorkTransfer.Action.ORGANIZE && (selected == null ||
+                selected.all { !it.folder } && selected.size == files.size ||
+                files.size <= 1 && selected.size == 1)) return null
             if (action == WorkTransfer.Action.PUBLISH && selected?.singleOrNull()?.folder == true && files.size <= 1)
                 return null
         }

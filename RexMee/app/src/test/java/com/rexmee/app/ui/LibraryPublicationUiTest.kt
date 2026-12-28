@@ -1713,7 +1713,12 @@ class LibraryPublicationUiTest {
     @Test fun mixedFoldersAndLooseVideosUseOneApprovalForEveryAction() = batchEntry(true)
     @Test fun movieBatchesUseOneApprovalForEveryAction() = batchEntry(false)
 
-    private fun batchEntry(mixed: Boolean) {
+
+    @Test fun seriesFromSelectionThroughCompletion() = batchEntry(true,"series")
+    @Test fun mixedSelectionLeavesUncheckedEpisodeAndMaterialsUntouched() = batchEntry(true,"partial")
+    @Test fun mixedLooseFilesFromSelectionThroughCompletion() = batchEntry(true,"loose")
+    @Test fun looseMovieTransfersFromSelectionThroughCompletion() = batchEntry(false,"loose")
+    private fun batchEntry(mixed: Boolean, variant: String = "default") {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
         val provider = signedOrganizer(ctx,"hierarchy")
@@ -1735,7 +1740,14 @@ class LibraryPublicationUiTest {
             val row = files.single { it.fid == id }
             return path(requireNotNull(row.parentFid)) + "/" + row.name
         }
-        for (verb in listOf("整理","刮削","上架","下架")) {
+        // Standalone scrape is always in place. Flat movie organize has its
+        // own tests for subtitle approval, stop, missing category and aliases.
+        val actions = when {
+            variant != "loose" -> listOf("整理","刮削","上架","下架")
+            mixed -> listOf("整理","上架","下架")
+            else -> listOf("上架","下架")
+        }
+        for (verb in actions) {
             files.clear()
             files.addAll(roots)
             writes.clear()
@@ -1771,8 +1783,21 @@ class LibraryPublicationUiTest {
             file("untouched","untouched.txt",if (scrape) "first" else "incoming")
             file("unselected","Other.2012.mkv",root)
             if (mixed) for (n in 1..8) file("ep$n","$series S01E0$n.mp4","season")
+            val seriesOnly = variant == "series"
+            val partial = variant == "partial"
+            if (seriesOnly) {
+                files.removeAll { it.fid in setOf("film","second","first","next","untouched") }
+                picks.removeAll { it == "Movies" || it == "$second.mkv" }
+            }
+            if (!scrape && variant == "loose") {
+                picks.clear()
+                for (ix in files.indices) if (files[ix].fid in setOf("film","second") || files[ix].fid.startsWith("ep")) {
+                    files[ix] = files[ix].copy(parentFid=root)
+                    picks.add(files[ix].name)
+                }
+            }
             val before = files.toList()
-            if (mixed && verb == "上架") {
+            if (mixed && variant == "default" && verb == "上架") {
                 fun audit(): HierarchyPlan {
                     val scan = QuarkDualLibraryScanner.scanPaths(area,setOf("/Library"),emptySet(),null,null,
                         reader=reader,descend=setOf("/Library/US"))
@@ -1828,26 +1853,36 @@ class LibraryPublicationUiTest {
                 await { row() != null && !panel.isRunning() }
                 row()!!.performClick()
             }
-            val count = if (mixed) 10 else 2
+            val count = if (seriesOnly) 8 else if (mixed) 10 else 2
             panel.selectedActions().single { it.label == verb }.run()
             await { "确认$verb" in labels() && !panel.isRunning() }
             assertEquals(labels().toString(),count,labels().count { it == "正片文件" })
-            assertEquals(if (mixed) 2 else 1,labels().count { "TMDB ID：66732" in it })
+            assertEquals(if (mixed && !seriesOnly) 2 else 1,labels().count { "TMDB ID：66732" in it })
             val all = contents().filterIsInstance<android.widget.CheckBox>().single { it.text == "全选" }
             all.performClick()
             assertFalse(button().isEnabled)
             all.performClick()
             assertTrue(labels().toString(),button().isEnabled)
+            if (partial) {
+                contents().filterIsInstance<android.widget.CheckBox>().single { it.text=="S01E08" }.performClick()
+                assertTrue(button().isEnabled)
+            }
             assertEquals(before,files)
             assertTrue(writes.isEmpty())
             button().performClick()
             await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
             assertTrue(labels().toString(),labels().any { it.startsWith(verb + "完成") })
-            assertEquals(count,labels().count { it == "正片文件" })
+            assertEquals(if (partial) count-1 else count,labels().count { it == "正片文件" })
             val base = if (verb == "下架") "/Library" else "/Media/Movies"
-            assertEquals("$base/$folder/$finalName",path("film"))
-            assertEquals("$base/$second/$second.mkv",path("second"))
+            if (!seriesOnly) assertEquals("$base/$folder/$finalName",path("film"))
+            if (!seriesOnly) assertEquals("$base/$second/$second.mkv",path("second"))
             if (mixed) for (n in 1..8) {
+                if (partial && n == 8) {
+                    assertTrue(before.single { it.fid=="ep8" } in files)
+                    assertTrue("ep8" !in writes)
+                    assertTrue(files.none { "S01E08" in it.name && it.fid != "ep8" })
+                    continue
+                }
                 val showRoot = if (verb == "下架") "/Library" else "/Media/TV Shows"
                 assertEquals("$showRoot/$series/Season 01/$series S01E0$n.mp4",path("ep$n"))
             }
