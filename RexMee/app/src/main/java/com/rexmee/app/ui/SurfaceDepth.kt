@@ -114,7 +114,12 @@ internal object ExteriorDepth {
         canvas.restoreToCount(save)
     }
 
-    /** Called inside the sheet's own transform, before View draws the opaque surface. */
+    fun clipSheet(canvas: Canvas, view: View) {
+        val corners = (view.background as? DiffuseDrawable)?.cornerRadii ?: return
+        canvas.clipPath(outline(RectF(0f,0f,view.width.toFloat(),view.height.toFloat()),corners[0],corners[4]))
+    }
+
+    /** Project from the window within the sheet transform before the opaque surface. */
     fun sheet(canvas: Canvas, view: View) {
         val spec = bindings[view] ?: return
         val corners = (view.background as? DiffuseDrawable)?.cornerRadii ?: return

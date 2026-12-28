@@ -433,7 +433,49 @@ internal object RexMeeDialogs {
     }
 
     private fun bottomOverlay(activity: Activity, dialog: Dialog, sheet: View) =
-        FrameLayout(activity).apply {
+        object : FrameLayout(activity) {
+            // A full-window canvas can project above the panel even when Android
+            // clips the child's display list. Reuse the XML slide's own matrix.
+            private val transform = android.view.animation.Transformation()
+            private var previousY = Float.NaN
+            private val position = ViewTreeObserver.OnPreDrawListener {
+                if (previousY != sheet.y || sheet.animation != null) {
+                    previousY = sheet.y
+                    invalidate()
+                }
+                true
+            }
+
+            override fun onAttachedToWindow() {
+                super.onAttachedToWindow()
+                viewTreeObserver.addOnPreDrawListener(position)
+            }
+            override fun onDetachedFromWindow() {
+                viewTreeObserver.removeOnPreDrawListener(position)
+                super.onDetachedFromWindow()
+            }
+
+            override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
+                if (child === sheet && child.visibility == View.VISIBLE) {
+                    val saved = canvas.save()
+                    canvas.translate(child.left.toFloat(),child.top.toFloat())
+                    val slide = child.animation
+                    if (slide != null && !slide.hasEnded()) {
+                        if (slide.isInitialized && slide.hasStarted()) {
+                            transform.clear()
+                            slide.getTransformation(drawingTime,transform)
+                            canvas.concat(transform.matrix)
+                        } else if (dialog !is BottomMenuDialog || !dialog.closing) {
+                            canvas.translate(0f,child.height.toFloat())
+                        }
+                    }
+                    canvas.concat(child.matrix)
+                    ExteriorDepth.sheet(canvas,child)
+                    canvas.restoreToCount(saved)
+                }
+                return super.drawChild(canvas,child,drawingTime)
+            }
+        }.apply {
             clipChildren = false
             clipToPadding = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -505,7 +547,8 @@ internal object RexMeeDialogs {
     private class BottomMenuDialog(activity: Activity) :
         Dialog(activity, com.rexmee.app.R.style.RexMeeBottomMenuWindow) {
         var sheet: View? = null
-        private var closing = false
+        var closing = false
+            private set
 
         override fun dispatchTouchEvent(event: MotionEvent): Boolean =
             closing || super.dispatchTouchEvent(event)
@@ -544,16 +587,9 @@ internal object RexMeeDialogs {
         private val expanded: Boolean,
         private val dismiss: () -> Unit
     ) : LinearLayout(activity) {
-        // Project before the background, within both the legacy slide animation
-        // and the live drag transform. Only the overlay permits exterior overflow.
-        override fun draw(canvas: android.graphics.Canvas) {
-            ExteriorDepth.sheet(canvas,this)
-            super.draw(canvas)
-        }
-
         override fun dispatchDraw(canvas: android.graphics.Canvas) {
             val saved = canvas.save()
-            canvas.clipRect(0,0,width,height)
+            ExteriorDepth.clipSheet(canvas,this)
             ExteriorDepth.children(canvas,this)
             canvas.restoreToCount(saved)
             super.dispatchDraw(canvas)

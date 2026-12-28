@@ -103,14 +103,22 @@ class SurfaceDepthTest {
             val overlay = sheet.parent as View
             frame(decor)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(320))
+            // Manual bitmap captures have no vsync. Seek the real XML
+            // animation to its final frame using the parent drawing clock.
+            sheet.animation?.let { it.startTime = overlay.drawingTime - it.duration - 2 }
             frame(decor)
+            frame(decor)
+            assertTrue(sheet.animation == null || sheet.animation.hasEnded())
             assertTrue(sheet.top > 20)
             val x = overlay.width/2
             fun upward(y: Int) {
                 val before = baseline(overlay)
                 val after = frame(overlay)
-                assertTrue("sheet edge at $y", Color.alpha(after.getPixel(x,y-5)) >
-                    Color.alpha(before.getPixel(x,y-5)))
+                val old = Color.alpha(before.getPixel(x,y-5))
+                val projected = Color.alpha(after.getPixel(x,y-5))
+                assertTrue("sheet edge at $y: $old -> $projected, interior=${Color.alpha(after.getPixel(x,y+3))}",
+                    projected > old && projected in 1..64)
+                assertEquals(255,Color.alpha(after.getPixel(x,y+3)))
                 assertEquals(before.getPixel(x,y+3),after.getPixel(x,y+3))
             }
             upward(sheet.top)
@@ -178,14 +186,23 @@ class SurfaceDepthTest {
             val row = ui.text("row $i")
             list.addView(row,ui.groupRow(row,i,3))
         }
-        val scroll = ScrollView(host).apply { addView(list) }
-        layout(scroll,300,206)
+        val scroll = ScrollView(host).apply {
+            clipChildren = false
+            clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            addView(list)
+        }
+        // Android applies scrollY in the parent drawChild pass.
+        val window = android.widget.FrameLayout(host).apply { addView(scroll) }
+        layout(window,300,206)
         for (offset in listOf(0,33)) {
             scroll.scrollTo(0,offset)
             assertEquals(offset,scroll.scrollY)
-            val rendered = frame(scroll)
+            val rendered = frame(window)
             val first = list.getChildAt(0)
-            assertTrue(Color.alpha(rendered.getPixel(first.left-2,first.top+30-offset)) in 1..25)
+            val shadow = Color.alpha(rendered.getPixel(first.left-2,first.top+30-offset))
+            assertTrue("left edge alpha=$shadow scroll=$offset first=${first.left}/${first.top}",shadow in 1..25)
+            assertEquals(255, Color.alpha(rendered.getPixel(first.left+30,first.top+30-offset)))
             for (i in 1..2) {
                 val bottom = list.getChildAt(i-1).bottom
                 assertEquals(2,list.getChildAt(i).top-bottom)

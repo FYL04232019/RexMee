@@ -24,7 +24,7 @@ assert 'override fun drawChild(' in chrome
 assert 'if (parent !is RexMeeChromeLayer)' in shadow
 assert 'ExteriorDepth.children(canvas,child,child.alpha)' in chrome
 dialogs = (r/'app/src/main/java/com/rexmee/app/ui/RexMeeDialogs.kt').read_text()
-assert dialogs.index('ExteriorDepth.sheet(canvas,this)') < dialogs.index('super.draw(canvas)')
+assert dialogs.index('ExteriorDepth.sheet(canvas,child)') < dialogs.index('super.drawChild(canvas,child,drawingTime)')
 assert 'SurfaceDepth.SHEET' in dialogs and 'clipChildren = false' in dialogs
 native = (r/'app/src/test/java/com/rexmee/app/ui/SurfaceDepthTest.kt').read_text()
 for token in ('GraphicsMode.Mode.NATIVE','MainActivity::class.java','getPixel(', 'performClick()', 'scrollTo(', 'isPressed', 'ShadowDialog'):

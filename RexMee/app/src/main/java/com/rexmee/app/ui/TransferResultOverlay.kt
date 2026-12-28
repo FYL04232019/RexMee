@@ -47,10 +47,12 @@ internal object TransferResultOverlay {
             }
         }
         root.findViewWithTag<View>(RESULT_TAG)?.let { old ->
-            (old.parent as? ViewGroup)?.removeView(old)
+            val layer = old.parent as? RexMeeShadowHost
+            if (layer != null) root.removeView(layer) else (old.parent as? ViewGroup)?.removeView(old)
         }
         val px = { value: Float -> activity.rexDp(value).toInt() }
         val surface = LinearLayout(activity).apply {
+            tag = RESULT_TAG
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(px(10f), px(16f), px(10f), px(12f))
@@ -71,7 +73,6 @@ internal object TransferResultOverlay {
         surface.flowBlock(tone, colors)
         surface.cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
         val card = RexMeeShadowHost(activity).apply {
-            tag = RESULT_TAG
             gravity = Gravity.CENTER
             addView(surface, LinearLayout.LayoutParams(px(180f), -2))
         }
