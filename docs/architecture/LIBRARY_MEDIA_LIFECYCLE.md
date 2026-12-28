@@ -257,3 +257,7 @@ Create Folder 和 Rename 经 M6-22 真机测试后，正式范围只开放 **Lib
 ## 22. v0.6.51 — industry-standard target hierarchy and real Media organization
 
 This supersedes M6-24 as a destination policy: legacy paths like /Media/Videos/Movies are SOURCES only, not targets. The fixed category targets are /Media/Movies and /Media/TV Shows. The app can create either root with a confirmed real Quark Create Folder. For ONE Media MOVIE file, a verified English title/year guides work-folder creation, same-FID Move, then same-FID Rename. Every step is independently confirmed and independently verified; changed RexMee publication records are migrated after cloud proof. There are no copies, deletes, folder moves, unattended batch jobs, or automatic follow-on writes. TV series season-aware file migration and companion multi-file work remain future phases. See ../M6-25-CANONICAL-MEDIA-REORGANIZATION.md.
+
+## 批量选择与资源边界
+
+四项业务的散文件、目录及重叠选择按真实父子关系展开。同一 FID 的相同证据只计一次，冲突证据拒绝执行。目录授权只覆盖所选子树，文件授权不扩展到同级作品。仅携带明确归属的配套。共享资料和整夹移动要求完整枚举并确认全部相关成员，缩小选择时重新审核。取消或未确认零写入。整理和上架按规范直达 Media，下架返回 Library，独立刮削在原规范位置补缺。详见 [Media Organizer 设计](../MEDIA-ORGANIZER-DESIGN.md)。
