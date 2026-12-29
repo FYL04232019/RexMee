@@ -49,15 +49,6 @@ internal data class MediaAutoOutcome(
     val organizeCompletion: com.rexmee.app.core.extensions.OrganizeCompletion? = null
 )
 
-internal data class MediaAutoObjectProgress(
-    val current: Int,
-    val total: Int,
-    val operation: String?,
-    val verifiedWrites: Int,
-    val plannedWrites: Int?,
-    val completed: Boolean = false
-)
-
 internal object MediaAutoOrganize {
     /**
      * A scoped scan includes ancestor listings for navigation. Those siblings are

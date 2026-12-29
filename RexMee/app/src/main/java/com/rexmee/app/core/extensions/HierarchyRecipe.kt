@@ -64,6 +64,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
     private val sharedLevels = data.words("shared")
     private fun mode(action: WorkTransfer.Action) = data.getJSONObject("actions").getJSONObject(action.name)
     init {
+        require(fields == listOf("title","original")) { "请更新 Media Organizer 至 1.17.0" }
         for (action in WorkTransfer.Action.entries) {
             val spec = mode(action)
             if (policy.work.route(action).members) require(spec.opt("folderTransfer") is Boolean) { "请更新 Media Organizer 的目标路径规则" }

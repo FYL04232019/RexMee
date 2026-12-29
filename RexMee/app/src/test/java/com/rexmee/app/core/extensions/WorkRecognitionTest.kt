@@ -18,16 +18,16 @@ class WorkRecognitionTest {
                 .also { assertEquals(input,it) }
         }
     }
-    private val profile = read("MediaIntelligence","1.12.0","filename")
-    private val catalog = read("TMDB","1.6.0","discover/hierarchy")
-    private fun rule(key: String) = read("MediaOrganizer","1.16.0","publishLibraryFile/$key")
+    private val profile = read("MediaIntelligence","1.13.0","filename")
+    private val catalog = read("TMDB","1.7.0","discover/hierarchy")
+    private fun rule(key: String) = read("MediaOrganizer","1.17.0","publishLibraryFile/$key")
     private val key = "a".repeat(64)
     private val policy = WorkBusinessPolicy.parse(rule("workBusiness"),key,
         WorkPlanPolicy.parse(rule("workPlan"),key),rule("directoryPolicy"))
     private val organize = OrganizePreviewRules.parse(rule("organizePreview"),key,policy.ownership)
     private val transfer = TransferMovieRecognitionRules.parse(rule("transferMovieRecognition"),key,policy.ownership)
     private fun parse(name: String) = ExtensionMediaEngine.run(name,profile,"org.rexmee.media-intelligence",
-        "1.12.0",ExtensionMediaEngine.PARSE)
+        "1.13.0",ExtensionMediaEngine.PARSE)
     private val summer = "[x264 标清]菊次郎的夏天.1999.BluRay.1080P.H264.国日双语.中日特效字幕.mkv"
     private val lupin = "[x265 高码]鲁邦三世： 卡里奥斯特罗城.1979.BluRay.1080P.H265.10bit.mp4"
     private val rows = mutableListOf<ScannedCloudItem>()
@@ -142,7 +142,7 @@ class WorkRecognitionTest {
     }
 
     @Test fun tvQueriesUsePremiereYearAndDeferAllDetailsUntilConfirmed() {
-        val names = read("MediaIntelligence","1.12.0","planMovieName/hierarchy")
+        val names = read("MediaIntelligence","1.13.0","planMovieName/hierarchy")
         val calls = mutableListOf<String>()
         val service = HierarchyCatalog(catalog,"zh-CN") {
             calls.add(it)
@@ -167,4 +167,22 @@ class WorkRecognitionTest {
         assertNull(result.rows.single { it.source.year==2005 }.id)
         assertEquals(7,result.rows.single { it.source.file==files[3] }.id)
     }
+    @Test fun aliasOnlyHitNeverBecomesExactOrPreselected() {
+        val names = read("MediaIntelligence","1.13.0","planMovieName/hierarchy")
+        val service = HierarchyCatalog(catalog,"zh-CN") {
+            """{"results":[{"id":7,"name":"Actual Show","original_name":"Original Show","first_air_date":"2002-01-01","alternative_titles":{"results":[{"title":"Alias Only"}]}}]}"""
+        }
+        val recipe = HierarchyRecipe(rule("hierarchy"),policy,HierarchyIndex(names,profile),service) {}
+        val input = file("Alias.Only.2002.S01E01.mkv")
+        val review = recipe.discover(listing(),listOf(input),"zh-CN",emptyList(),0) { true }
+        val row = review.rows.single()
+        assertNull(row.id)
+        assertNull(row.recommendedId)
+        val candidate = row.options.single()
+        assertFalse(candidate.exact)
+        assertFalse(candidate.names(listOf("title","original")).contains("Alias Only"))
+        assertFalse(candidate.choices.any { it.title == "Alias Only" })
+        assertFalse(JSONObject(catalog).getString("root").contains("alternative_titles"))
+    }
+
 }

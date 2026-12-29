@@ -4529,7 +4529,7 @@ class LibraryPublicationUiTest {
         // This is the same completion call following each movie in the existing batch.
         // The replacement request is intercepted before any actual mutation or bytes read.
         val completion = session.executeBatch(ctx,listOf(requireNotNull(
-            session.review(file,WorkTransfer.Action.ORGANIZE,approved))),{false},{},{})
+            session.review(file,WorkTransfer.Action.ORGANIZE,approved))),{false},{})
         assertTrue(completion.message.contains("同名图片替换结果未核实"))
         verify(exactly=1) { QuarkSidecarReplacement.replaceApproved(any(),any(),eq(file),
             match { it.fid == "asset0" },eq(chosen.originalUrl),any(),any(),any()) }

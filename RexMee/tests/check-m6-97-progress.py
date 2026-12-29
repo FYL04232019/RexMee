@@ -10,22 +10,22 @@ scrape = historical("core/MediaScrapeExecution.kt")
 gradle = (r / "app/build.gradle.kts").read_text()
 workflow = (r.parent / ".github/workflows/build.yml").read_text()
 execution_ui = ui.split("private fun startAutoMovies(", 1)[1].split("private fun showResourceInfo(", 1)[0]
-object_ui = ui.split("private fun ExecutionProgress.updateObjectProgress(", 1)[1].split("private fun hideBatchProgress()", 1)[0]
+object_ui = (core / "ExecutionStage.kt").read_text()
 surface = (core.parent / "ui/ExecutionProgress.kt").read_text()
 assert 'fun stage(message: String) = update(ExecutionStage(message, state.position))' in surface
 assert 'bar.isIndeterminate = value == null' in surface
-assert "{ message -> activity.runOnUiThread { task.stage(message) } })" in execution_ui
+assert "task.update(event)" in execution_ui
 assert "{ _ -> }, token)" not in execution_ui
-assert '正片已核验，继续处理配套及刮削资料' in object_ui
+assert 'val step: OperationStep? = null' in object_ui
 assert 'setProgress(1000' not in ui + surface
 assert 'OrganizeResultSheet.show(activity, outcome, preview.items.size)' in execution_ui
 assert 'outcome.uncertain || outcome.stopped' in (core.parent / "ui/OrganizeResultSheet.kt").read_text()
 assert 'percent == 100' in (core.parent / "ui/AppUpdates.kt").read_text()
 session = (core / "extensions/WorkSession.kt").read_text()
 batch = (core / "extensions/WorkBatchTransfer.kt").read_text()
-assert 'progress(MediaAutoObjectProgress(' in session
-assert 'Kind.SUPPLY -> "supply"' in session
-assert 'if (verified) counts[index]++' in session
+assert 'progress(ExecutionStage(' in session
+assert 'Kind.SUPPLY -> "资料补全中…"' in session
+assert 'if (verified) verifiedCount++ else ordinal++' in session
 assert 'if (result.issue != null || result.uncertain)' in batch
 assert 'completed++' in batch and 'fun run(' not in auto
 for stage in ("读取 TMDB 作品资料：", "核验云端目录：",

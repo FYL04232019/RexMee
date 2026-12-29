@@ -29,6 +29,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             requireNotNull(ticket.packageEvidence),operation)
     private val index by lazy {
         val ticket = extension("org.rexmee.media-intelligence",MovieNamingRuleEngine.PLAN,HostPermission.LOCAL_FILENAME_RULES)
+        require(com.rexmee.app.storage.PluginVersionPolicy.compare(ticket.version,"1.13.0") >= 0) { "请更新 Media Intelligence 至 1.13.0" }
         HierarchyIndex(rules(ticket,"planMovieName"),rules(ticket,"planMovieName",null))
     }
     private val organizer by lazy { extension(MediaOrganizerRules.PLUGIN_ID,MediaOrganizerRules.CAPABILITY,
@@ -65,11 +66,13 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
     }
     private val recipe by lazy {
         val names = index
+        require(com.rexmee.app.storage.PluginVersionPolicy.compare(organizer.version,"1.17.0") >= 0) { "请更新 Media Organizer 至 1.17.0" }
         val body = rules(organizer,MediaOrganizerRules.ENTRY)
         val work = store.publicationRules(requireNotNull(organizer.packageEvidence))
         require(work.workEnabled && work.driveProvider == "quark")
         val catalog = extension(MetadataPluginPolicy.PLUGIN_ID,MetadataCapabilityIds.CATALOG.id,
             HostPermission.METADATA_HOST_READ)
+        require(com.rexmee.app.storage.PluginVersionPolicy.compare(catalog.version,"1.7.0") >= 0) { "请更新 TMDB 至 1.7.0" }
         require(store.metadataSnapshot().packageHash == catalog.packageEvidence)
         val service = HierarchyCatalog(rules(catalog,"discover"),language) { route ->
             check(current())
