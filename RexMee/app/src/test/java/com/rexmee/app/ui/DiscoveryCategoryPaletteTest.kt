@@ -89,7 +89,11 @@ class DiscoveryCategoryPaletteTest {
                         root.measure(View.MeasureSpec.makeMeasureSpec(320,exact),View.MeasureSpec.makeMeasureSpec(568,exact))
                         root.layout(0,0,320,568)
                         root.viewTreeObserver.dispatchOnPreDraw()
-                        tabView.assertTextPixels()
+                        val ink = tabView.assertTextPixels()
+                        val cy = (tabView.compoundPaddingTop + tabView.height - tabView.compoundPaddingBottom) / 2f
+                        val cx = (tabView.compoundPaddingLeft + tabView.width - tabView.compoundPaddingRight) / 2f
+                        assertTrue("actual category ink: $ink",kotlin.math.abs(ink.exactCenterY()-cy)<=2f)
+                        assertTrue("actual category ink: $ink",kotlin.math.abs(ink.exactCenterX()-cx)<=2f)
                         val badge = tabView.background as DiffuseDrawable
                         assertEquals(DiscoveryPalette.categoryBadge(identity),badge.field)
                         assertEquals(badge.field,badge.active)

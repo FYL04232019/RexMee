@@ -106,7 +106,7 @@ check('MainActivity.kt','internal fun showCatalogSummary','private fun showTrust
 check('MainActivity.kt','private fun showAbout()', 'private fun showPreviousCrash',
       ['ui.collapsible("版本详情"', '检查更新'], ['ms_chevron_right','ui.divider()'])
 check('ReviewedPlanRows.kt','val assets = mutableListOf<BusinessAssetRow>()','businessAssets(host,assets)',
-    ['plan.review.names.filterKeys', 'entries[id]?.name', 'assets.add(BusinessAssetRow', 'plan.steps.filter { it.kind == Kind.SUPPLY }'])
+    ['plan.review.names.filterKeys', 'entries[id]?.name', 'addAsset(', 'plan.steps.filter { it.kind == Kind.SUPPLY }'])
 assert 'businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true,bindAction=asset.bindAction)' in all_ui['BusinessInformationRows.kt']
 assert 'assets.sortedBy { businessAssetDisplayRank(it.label) }' in all_ui['BusinessInformationRows.kt']
 assert all_ui['OrganizeWorkbenchPanel.kt'].count('candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }') == 2
@@ -122,7 +122,7 @@ assert 'ui.appendGroupRow(list, row, role = GroupRole.CHOICE)' in all_ui['QuarkT
 assert 'ui.appendGroupRow(pageList, itemRow, role = GroupRole.CHOICE)' in all_ui['QuarkTransferDialog.kt']
 check('RexMeeFloatingSearch.kt','// The expanded choices','spec.scopeLabel?.let',
       ['ui.groupRow(row, index, rows.size, row.isSelected, GroupRole.CHOICE)', 'choice.select(value)', 'spec.choices[i].select(value)'], ['addPill('])
-assert 'ui.collapsible("候选作品' in all_ui['TmdbCandidateReview.kt']
+assert 'ReviewCardControls(details,onSelect=' in all_ui['TmdbCandidateReview.kt']
 assert 'connection.addView(row, ui.groupRow(row, i, views.size, chosen,' in all_ui['ProviderPage.kt']
 assert 'if (protocolExpanded) views.addAll(protocolOptions)' in all_ui['ProviderPage.kt']
 assert 'ui.group(view, rows, GroupRole.CHOICE)' in all_ui['TmdbArtworkPicker.kt']

@@ -140,7 +140,8 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
     fun render(ui: HubWidgets, host: LinearLayout,
                candidate: (LinearLayout,HierarchyItem) -> Unit,
                select: ((HierarchyItem) -> View)? = null,
-               toggle: ((HierarchyAsset) -> View?)? = null) {
+               toggle: ((HierarchyAsset) -> View?)? = null,
+               compound: ((LinearLayout,List<HierarchyItem>,LinearLayout) -> Unit)? = null) {
         fun assets(parent: LinearLayout, rows: List<HierarchyItem>, level: String) {
             ui.businessAssets(parent,materials(rows,level).map { material ->
                 assetRow(material,material.asset?.takeIf { it.available }?.let { toggle?.invoke(it) },rows)
@@ -153,8 +154,16 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
         }
         for (rows in items.groupBy { it.source.type to it.workPath }.values) {
             val workPath = rows.first().workPath
-            val work = ui.column()
-            candidate(work,rows.first())
+            val section = ui.column()
+            val work = if (compound == null) section else ui.column()
+            if (compound == null) candidate(work,rows.first())
+            else {
+                compound(section,rows,work)
+                rows.filter { it.reason != null }.forEach { row ->
+                    section.addView(ui.auditSummary(row.source.file.name + " · " + row.reason,FlowTone.WARNING))
+                }
+                ui.addSection(section,work)
+            }
             folder(work,workPath,rows.map { it.source.container?.path ?: it.source.file.path.substringBeforeLast('/') },rows)
             for ((path,season) in rows.groupBy { it.directory }) {
                 val branch = if (path == workPath) work else ui.column()
@@ -164,13 +173,12 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                 for (row in season) {
                     val file = row.source.file
                     val primary = row.members.first()
-                    if (select != null) ui.group(branch,listOf(select(row)),GroupRole.CHOICE)
-                    row.reason?.let { branch.addView(ui.auditSummary(it,FlowTone.WARNING)) }
+                    if (compound == null) row.reason?.let { branch.addView(ui.auditSummary(it,FlowTone.WARNING)) }
                     val member = ui.column().apply { colorScope("cloud:" + file.fid) }
                     val verified = report?.memberVerified(primary) == true
                     ui.businessFile(member,primary.target.substringAfterLast('/'),file.name,memberStatus(primary),
                         result=verified,fullPath=primary.target,originalFullPath=file.path,
-                        bindAction=bind(listOf(row)) { it.memberStatus(primary) })
+                        bindAction=bind(listOf(row)) { it.memberStatus(primary) },selection=select?.invoke(row))
                     ui.businessParameters(member,row.name.shared.reviewParameters)
                     if (branch !== work) assets(member,listOf(row),"leaf")
                     val incomplete = report != null && !report.complete(row)
@@ -192,7 +200,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                     assetRow(m,m.asset?.takeIf { it.available }?.let { toggle?.invoke(it) },rows)
                 })
             } else assets(work,rows,"work")
-            ui.addSection(host,work)
+            ui.addSection(host,section)
         }
     }
 }

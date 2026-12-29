@@ -693,23 +693,12 @@ internal class OrganizeWorkbenchPanel(
             }
             if (manualSearch) body.addView(ui.caption("Media Intelligence 未识别出片名，请手动搜索"))
         }
-        val multiple = preview.items.size + preview.reviews.size > 1
-        val sourceNames = (preview.items.map { it.source } + preview.reviews.map { it.source })
-            .groupingBy { it.name }.eachCount()
-        var ordinal = 0
-        fun startSource(owner: ScannedCloudItem) {
-            if (!publishing && multiple) {
-                val identity = if ((sourceNames[owner.name] ?: 0) > 1) owner.path else owner.name
-                ui.addSection(body,ui.subheading("作品 ${++ordinal} · " + identity).apply {
-                    setPadding(0, 0, 0, dp(6))
-                })
-            }
-        }
-        fun addCompanionChoices(owner: ScannedCloudItem) {
+        val verifiedSelected = preview.items.mapTo(mutableSetOf()) { it.source.fid }
+        fun addCompanionChoices(owner: ScannedCloudItem, target: LinearLayout = body) {
             if (publishing) return
             val candidates = mediaOrganizer.companionCandidates(mediaSnapshot, owner)
             if (candidates.isEmpty()) return
-            body.addView(ui.subheading(if (multiple) "作品 $ordinal · 配套文件" else "配套文件"))
+            target.addView(ui.subheading("配套文件"))
             val picked = mutableSetOf<String>()
             companionSelections[owner.fid] = picked
             val choices = candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }.map { candidate ->
@@ -726,7 +715,7 @@ internal class OrganizeWorkbenchPanel(
                     }
                 }
             }
-            ui.group(body, choices, GroupRole.CHOICE)
+            ui.group(target, choices, GroupRole.CHOICE)
         }
         val pickers = mutableListOf<Pair<com.rexmee.app.core.MediaAutoReview, TmdbCandidateReview>>()
         fun refreshRecognition() {
@@ -734,15 +723,15 @@ internal class OrganizeWorkbenchPanel(
             // Only candidate-selection flows need an identity-status breakdown.
             val ready = pickers.size == preview.reviews.size && pendingTitles.isEmpty() &&
                 pickers.all { !it.second.namingPending && (it.second.selected != null || it.second.skipped) } &&
-                (preview.items.isNotEmpty() || pickers.any { it.second.selected != null })
+                (verifiedSelected.isNotEmpty() || pickers.any { it.second.selected != null })
             if (dialog.isShowing) dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = ready
             if (preview.reviews.isEmpty()) {
-                summary.updateSummary("待审核 ${preview.items.size} 项 · 跳过 ${preview.skipped.size} 项")
+                summary.updateSummary("待审核 ${verifiedSelected.size} 项 · 跳过 ${preview.skipped.size + preview.items.size - verifiedSelected.size} 项")
                 return
             }
             val preselected = pickers.count { it.second.preselected }
-            val confirmed = preview.items.size + pickers.count { it.second.selected != null && !it.second.preselected }
-            val skipped = preview.skipped.size + pickers.count { it.second.skipped }
+            val confirmed = verifiedSelected.size + pickers.count { it.second.selected != null && !it.second.preselected }
+            val skipped = preview.skipped.size + preview.items.size - verifiedSelected.size + pickers.count { it.second.skipped }
             val unresolved = pickers.count { it.second.selected == null && !it.second.skipped }
             summary.updateSummary("待确认 $unresolved 项 · 已确认 $confirmed 项" +
                 (if (preselected > 0) " · 已预选 $preselected 项" else "") + " · 跳过 $skipped 项")
@@ -756,22 +745,30 @@ internal class OrganizeWorkbenchPanel(
 
         // Use the identity just resolved from the cloud listing.
         val verifiedNames = mutableMapOf<Int,String>()
-        for (item in preview.items) {
-            startSource(item.source)
-            if (verifiedNames.putIfAbsent(item.tmdbId,item.source.fid) != null) {
-                addCompanionChoices(item.source)
-                continue
-            }
+        for (versions in preview.items.groupBy { it.tmdbId }.values) {
+            val item = versions.first()
+            verifiedNames[item.tmdbId] = item.source.fid
+            val details = ui.column()
+            val keys = versions.mapTo(linkedSetOf()) { it.source.fid }
+            lateinit var controls: ReviewCardControls
+            controls = ReviewCardControls(details,onSelect={
+                toggleWork(keys,verifiedSelected)
+                controls.refresh(workChoice(keys,verifiedSelected))
+                refreshRecognition()
+            })
+            if (versions.size > 1) details.addView(ui.caption(versions.joinToString("\n") { it.source.name }))
+
             val movie = item.candidate ?: DiscoveryTitle(
                 item.tmdbId, item.title, item.originalTitle, "",
                 item.year.toString(), null, item.scrape?.posterUrl?.let { "/" + it.substringAfterLast('/') }, "movie")
             candidatePosterRows.addRow(body, movie, item.year,
                 valid = valid,
-                sourcePath = if (publishing) item.source.name else null,
+                sourcePath = null,
                 posterToken = token,
                 initialNamingTitle = item.title,
                 initialNamingLocale = item.selectedLocale,
                 selectionChecked = true,
+                controls = controls,
                 autoSelectNamingLocale = defaultLocale.takeIf { item.selectedLocale == "original" },
                 onNamingLoading = { pending ->
                     if (pending) pendingTitles.add(item.source.fid)
@@ -781,24 +778,24 @@ internal class OrganizeWorkbenchPanel(
                 onNamingSelected = { choice ->
                     titleChoices[item.source.fid] = choice
                 })
-            addCompanionChoices(item.source)
+            versions.forEach { addCompanionChoices(it.source,details) }
+            ui.addSection(body,details)
         }
 
         // New IDs are only suggestions until this same dialog's Confirm action.
         // An empty search result remains actionable using the inline TMDB search.
         val shared = mutableMapOf<Int,TmdbCandidateReview>()
         for (review in preview.reviews) {
-            startSource(review.source)
             val recommended = review.candidatePolicy.initial(review.candidates,review.hints)?.id
             val existing = shared[recommended]
             if (existing != null) {
                 pickers.add(review to existing)
                 addRecognitionWarning(review.source)
-                addCompanionChoices(review.source)
+                addCompanionChoices(review.source,existing.companionDetails)
                 continue
             }
             val picker = TmdbCandidateReview(activity, ui, candidatePosterRows,
-                (if (publishing || !multiple) review.source.name else ""), review.hints, review.candidates, token, valid,
+                review.source.path, review.hints, review.candidates, token, valid,
                 showSelectedSource = publishing,
                 candidatePolicy = review.candidatePolicy,
                 requireCurrent = { requireRecognitionCurrent(preview) },
@@ -809,7 +806,7 @@ internal class OrganizeWorkbenchPanel(
             refreshRecognition()
             ui.addSection(body, picker.view)
             addRecognitionWarning(review.source, manualSearch = review.hints == null)
-            addCompanionChoices(review.source)
+            addCompanionChoices(review.source,picker.companionDetails)
         }
 
         if (preview.skipped.isNotEmpty()) {
@@ -839,7 +836,7 @@ internal class OrganizeWorkbenchPanel(
                         Toast.makeText(activity, e.message ?: "Media Organizer 不可用，请重新预览", Toast.LENGTH_LONG).show()
                         return@setOnClickListener
                     }
-                    val approvedItems = preview.items.map { item ->
+                    val approvedItems = preview.items.filter { it.source.fid in verifiedSelected }.map { item ->
                         val selectedName = titleChoices[verifiedNames.getValue(item.tmdbId)]
                         if (selectedName == null) item else item.copy(
                             title = MediaScrapeNaming.safeTitle(selectedName.title),
@@ -935,13 +932,33 @@ internal class OrganizeWorkbenchPanel(
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(6), dp(12), dp(8))
                     }
-                    candidatePosterRows.confirmed(body,review.item,{ !disposed && !activity.isDestroyed })
-                    ui.businessDirectory(body,review.folderPath,review.folderPath,"保留")
-                    ui.businessFile(body,review.item.source.name,review.item.source.name,"保留",fullPath = review.item.source.path)
-                    review.item.approvedNaming?.let { ui.businessParameters(body,it.reviewParameters) }
-                    ui.group(body,review.retained.map { ui.field("原位保留",it,GroupRole.ORIGINAL) },GroupRole.ORIGINAL)
+                    val information = ui.column()
+                    lateinit var picker: TmdbArtworkPicker
+                    var included = true
+                    lateinit var dialog: AlertDialog
+                    lateinit var controls: ReviewCardControls
+                    val fileChoice = CheckBox(activity).trailingChoice(colors).apply {
+                        isChecked = true
+                        contentDescription = "选择正片 " + review.item.source.name
+                    }
+                    fun toggleSelection() {
+                        included = !included
+                        fileChoice.isChecked = included
+                        controls.refresh(if (included) ReviewChoice.ALL else ReviewChoice.NONE)
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = included
+                    }
+                    controls = ReviewCardControls(information,onSelect=::toggleSelection,
+                        onPoster={ picker.showChoices() })
+                    fileChoice.setOnClickListener { toggleSelection() }
+                    candidatePosterRows.confirmed(body,review.item,{ !disposed && !activity.isDestroyed },
+                        controls=controls)
+                    ui.addSection(body,information)
+                    ui.businessDirectory(information,review.folderPath,review.folderPath,"保留")
+                    ui.businessFile(information,review.item.source.name,review.item.source.name,"保留",fullPath = review.item.source.path,selection=fileChoice)
+                    review.item.approvedNaming?.let { ui.businessParameters(information,it.reviewParameters) }
+                    ui.group(information,review.retained.map { ui.field("原位保留",it,GroupRole.ORIGINAL) },GroupRole.ORIGINAL)
                     val summary = ui.column()
-                    ui.addSection(body, summary)
+                    ui.addSection(information, summary)
                     var approved: ApprovedScrape? = mediaOrganizer.confirmScrape(review,null,null)
                     fun showPlan(plan: ApprovedScrape?) {
                         summary.removeAllViews()
@@ -959,7 +976,6 @@ internal class OrganizeWorkbenchPanel(
                         })
                     }
                     showPlan(approved)
-                    lateinit var picker: TmdbArtworkPicker
                     picker = TmdbArtworkPicker(activity, ui, review.item.gallery,
                         review.item.selectedLocale, details?.originalLanguage.orEmpty(),
                         review.existing.contains("poster"),
@@ -984,19 +1000,15 @@ internal class OrganizeWorkbenchPanel(
                                 picker.setLocale(choice.key)
                             }
                         }
-                        ui.group(body, listOf(language), GroupRole.CHOICE)
-                        body.addView(ui.caption("仅影响图片候选排序，不修改现有片名或目录"))
+                        ui.group(information, listOf(language), GroupRole.CHOICE)
+                        information.addView(ui.caption("仅影响图片候选排序，不修改现有片名或目录"))
                     }
-                    ui.group(body, listOf(ui.text("选择海报与背景图", 15f, true).apply {
-                        setPadding(dp(12), dp(8), dp(12), dp(8))
-                        setOnClickListener { picker.showChoices() }
-                    }), GroupRole.ACTION)
-                    val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
+                    dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
                         .setTitle("刮削资料补全与洗版审核")
                         .setView(body).setNegativeButton("取消", null)
                         .setPositiveButton("确认补全/洗版") { _, _ ->
                             val frozen = approved
-                            if (frozen != null) executeMissingScrape(frozen)
+                            if (frozen != null && included) executeMissingScrape(frozen)
                             else RexMeeAlertBuilder(activity, FlowTone.ERROR).setTitle("无法生成补全计划")
                                 .setMessage("选图计划不可用，请重新审核").show()
                         }.create()
@@ -1206,12 +1218,27 @@ internal class OrganizeWorkbenchPanel(
                 fun selectedItems() = includedItems().map(::withChoices)
                 var plans = initialPlans
                 val planLabels = mutableMapOf<String,LinearLayout>()
-
+                val workSections = mutableMapOf<String,WorkReviewInformation>()
                 val reviewStatus = ui.auditSummary("").apply { visibility = View.GONE }
                 body.addView(reviewStatus)
                 val itemUpdates = mutableListOf<() -> Unit>()
                 var conflictResults = initialConflicts
                 var checkingConflicts = false
+                lateinit var changeVersion: (Set<String>) -> Unit
+                lateinit var chooseAll: (Boolean) -> Unit
+                val allChoice = if (enriched.size > 1) CheckBox(activity).trailingChoice(colors).apply {
+                    text = "全选"
+                    setOnClickListener { chooseAll(isChecked) }
+                } else null
+                allChoice?.let { ui.group(body,listOf(it),GroupRole.CHOICE) }
+                fun versionChoice(id: String): View = CheckBox(activity).trailingChoice(colors).apply {
+                    isChecked = id !in skippedIds
+                    isEnabled = !checkingConflicts
+                    contentDescription = "选择正片 " + enriched.single { it.source.fid == id }.source.name
+                    setOnClickListener { changeVersion(setOf(id)) }
+                }
+
+
                 val blocked = if (!publishing) null else runCatching {
                     markNotice(activity, enriched.single().source)
                 }.getOrElse { it.message ?: "无法核实状态" }
@@ -1222,6 +1249,10 @@ internal class OrganizeWorkbenchPanel(
                 var confirmButton: Button? = null
                 val titleErrors = mutableMapOf<String,String>()
                 fun refreshReview() {
+                    allChoice?.apply {
+                        isChecked = skippedIds.isEmpty()
+                        isEnabled = !checkingConflicts
+                    }
                     val lines = mutableListOf<String>()
                     lines.addAll(titleErrors.values)
                     blocked?.let {
@@ -1253,12 +1284,16 @@ internal class OrganizeWorkbenchPanel(
                                 }
                             } == true)
                     }
+                    val groups = workSections.values.distinct()
+                    groups.forEach { it.reset() }
                     for ((id,label) in planLabels) {
+                        val shared = workSections[id]
                         val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }
-                        if (plan != null && !checkingConflicts) ui.showReviewedPlan(label,plan)
+                        if (plan != null && !checkingConflicts) ui.showReviewedPlan(label,plan,select={ key -> if (key == id) versionChoice(id) else null },shared=shared)
                         else ui.showUnverifiedInformation(label,enriched.single { it.source.fid == id },
-                            targetsBySource[id]?.singleOrNull { it.sourceId == id }?.path)
+                            targetsBySource[id]?.singleOrNull { it.sourceId == id }?.path,versionChoice(id),shared)
                     }
+                    groups.forEach { ui.businessAssets(it.materials,it.assets) }
                     itemUpdates.forEach { it() }
                 }
                 var revision = 0
@@ -1280,9 +1315,9 @@ internal class OrganizeWorkbenchPanel(
                         }
                     }.start()
                 }
-                fun toggleSkipped(sourceId: String) {
+                fun setIncluded(ids: Set<String>, include: Boolean) {
                     if (checkingConflicts || !reviewOpen) return
-                    if (!skippedIds.remove(sourceId)) skippedIds.add(sourceId)
+                    if (include) skippedIds.removeAll(ids) else skippedIds.addAll(ids)
                     if (organizing) refreshPlans()
                     else {
                         val remaining = includedItems()
@@ -1300,18 +1335,31 @@ internal class OrganizeWorkbenchPanel(
                     }
                 }
 
-                for (item in enriched) {
-                    val sourceId = item.source.fid
-                    val name = requireNotNull(item.approvedNaming)
-                    MediaScrapeNaming.requireCurrent(name)
-                    val planned = plans?.getOrNull()?.singleOrNull { it.source.fid == sourceId }
-                    val folder = planned?.plan?.finalPath ?: targetsBySource[sourceId]?.firstOrNull()?.path
-                        ?.let(MediaDirectoryRules::parentPath) ?: "未核实"
-                    val firstRow = body.childCount
+                fun toggleSkipped(ids: Set<String>) = setIncluded(ids,ids.all { it in skippedIds })
+                changeVersion = ::toggleSkipped
+                chooseAll = { include -> setIncluded(enriched.mapTo(linkedSetOf()) { it.source.fid },include) }
+                for (versions in enriched.groupBy { it.tmdbId }.values) {
                     val card = ui.column()
+                    val workDetail = ui.column()
+                    val keys = versions.mapTo(linkedSetOf()) { it.source.fid }
+                    val artworkActions = linkedMapOf<String,() -> Unit>()
+                    val workControl = ReviewCardControls(workDetail,onSelect={ toggleSkipped(keys) },
+                        onPoster={
+                            if (artworkActions.size == 1) artworkActions.values.single().invoke()
+                            else {
+                                val choices = versions.filter { it.source.fid in artworkActions }
+                                RexMeeDialogs.options(activity,"选择正片版本",choices.map { it.source.name }.toTypedArray()) { i ->
+                                    artworkActions[choices[i].source.fid]?.invoke()
+                                }
+                            }
+                        })
+                    val representative = versions.first()
+                    val sourceId = representative.source.fid
                     ui.addSection(body,card)
                     val score = matches[sourceId]?.label
-                    candidatePosterRows.confirmed(card,item,{ reviewOpen && !disposed },token,score) { choice ->
+                    candidatePosterRows.confirmed(card,representative,{ reviewOpen && !disposed },token,score,
+                        controls=workControl) { choice ->
+                        val item = representative
                         if (!reviewOpen || !reviewDialog.isShowing) return@confirmed
                         titleErrors.remove(sourceId)
                         if (choice.key == item.selectedLocale && choice.title == item.title) {
@@ -1334,138 +1382,123 @@ internal class OrganizeWorkbenchPanel(
                         showScrapeReview(preview.copy(items=updated),token,mediaSnapshot,
                             companionSelections,matches,skippedIds.toSet(),retained)
                     }
-                    val information = ui.column().apply { colorScope("review:$sourceId") }
-                    planLabels[sourceId] = information
-                    ui.addSection(body, information)
-                    val conflictNotice = ui.caption("").apply { flowBlock(FlowTone.WARNING, colors) }
-                    val skip = ui.action("跳过此项") { toggleSkipped(sourceId) }.apply {
-                        contentDescription = "跳过此项 · " + item.source.path
-                    }
-                    body.addView(conflictNotice)
-                    body.addView(skip, LinearLayout.LayoutParams(-2, -2).apply { skip.minimumHeight = dp(48) })
-                    val known = if (transferring) planned?.plan?.review?.names?.values.orEmpty().toList()
-                    else snapshot?.entries?.filter {
-                        !it.folder && MediaDirectoryRules.parentPath(it.path) == folder
-                    }?.map { it.name }.orEmpty() + item.companions.map { it.targetName }
-                    val hasPoster = known.any { it.startsWith("poster.", true) }
-                    val hasFanart = known.any { it.startsWith("fanart.", true) }
-                    fun keptArtwork(slot: String) = if (folderScope != null)
-                        plans?.getOrNull()?.singleOrNull { it.source.fid == sourceId }?.plan?.review?.names?.values
-                            .orEmpty().any { it.substringBeforeLast('.').equals(slot,true) }
-                    else publicationCompanions.getValue(sourceId).any {
-                        it.targetName.substringBeforeLast('.').equals(slot,true)
-                    }
-                    if (publishing) {
-                        val candidates = if (folderScope != null) emptyList()
-                            else mediaOrganizer.companionCandidates(mediaSnapshot,item.source,item.tmdbId)
-                        if (candidates.isNotEmpty()) body.addView(ui.subheading("配套文件"))
-                        val candidateRows = candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }.map { candidate ->
-                            val choice = MediaCompanionSelection(candidate.source,
-                                mediaOrganizer.companionTargetName(name.filename,candidate),candidate.kind)
-                            val selections = publicationCompanions.getValue(sourceId)
-                            CheckBox(activity).trailingChoice(colors).apply {
-                                colorKey("cloud:" + candidate.source.fid)
-                                minimumHeight = dp(48)
-                                text = businessAssetDisplayLabel(candidate.kind.label) + " · " + candidate.source.name + "\n" +
-                                    (if (candidate.selectable) "目标：" + choice.targetName else candidate.reason)
-                                setTextColor(colors.text)
-                                isEnabled = candidate.selectable
-                                isChecked = choice in selections
-                                setOnCheckedChangeListener { _, checked ->
-                                    if (checked) selections.add(choice) else selections.remove(choice)
-                                    artworkPickers[sourceId]?.updateExisting(keptArtwork("poster"),keptArtwork("fanart"))
-                                    refreshPlans()
+                    ui.addSection(card,workDetail)
+                    val shared = WorkReviewInformation(ui.column(),ui.column(),ui.column())
+                    ui.addSection(workDetail,shared.directories)
+                    ui.addSection(workDetail,shared.files)
+                    ui.addSection(workDetail,shared.materials)
+                    itemUpdates.add { workControl.refresh(workChoice(keys,keys - skippedIds)) }
+                    for (item in versions) {
+                        val sourceId = item.source.fid
+                        val name = requireNotNull(item.approvedNaming)
+                        MediaScrapeNaming.requireCurrent(name)
+                        val planned = plans?.getOrNull()?.singleOrNull { it.source.fid == sourceId }
+                        val folder = planned?.plan?.finalPath ?: targetsBySource[sourceId]?.firstOrNull()?.path
+                            ?.let(MediaDirectoryRules::parentPath) ?: "未核实"
+                        val information = ui.column().apply { colorScope("review:$sourceId") }
+                        planLabels[sourceId] = information
+                        workSections[sourceId] = shared
+                        ui.addSection(shared.files, information)
+                        val conflictNotice = ui.caption("").apply { flowBlock(FlowTone.WARNING, colors) }
+                        body.addView(conflictNotice)
+                        val known = if (transferring) planned?.plan?.review?.names?.values.orEmpty().toList()
+                        else snapshot?.entries?.filter {
+                            !it.folder && MediaDirectoryRules.parentPath(it.path) == folder
+                        }?.map { it.name }.orEmpty() + item.companions.map { it.targetName }
+                        val hasPoster = known.any { it.startsWith("poster.", true) }
+                        val hasFanart = known.any { it.startsWith("fanart.", true) }
+                        fun keptArtwork(slot: String) = if (folderScope != null)
+                            plans?.getOrNull()?.singleOrNull { it.source.fid == sourceId }?.plan?.review?.names?.values
+                                .orEmpty().any { it.substringBeforeLast('.').equals(slot,true) }
+                        else publicationCompanions.getValue(sourceId).any {
+                            it.targetName.substringBeforeLast('.').equals(slot,true)
+                        }
+                        if (publishing) {
+                            val candidates = if (folderScope != null) emptyList()
+                                else mediaOrganizer.companionCandidates(mediaSnapshot,item.source,item.tmdbId)
+                            if (candidates.isNotEmpty()) workDetail.addView(ui.subheading("配套文件"))
+                            val candidateRows = candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }.map { candidate ->
+                                val choice = MediaCompanionSelection(candidate.source,
+                                    mediaOrganizer.companionTargetName(name.filename,candidate),candidate.kind)
+                                val selections = publicationCompanions.getValue(sourceId)
+                                CheckBox(activity).trailingChoice(colors).apply {
+                                    colorKey("cloud:" + candidate.source.fid)
+                                    minimumHeight = dp(48)
+                                    text = businessAssetDisplayLabel(candidate.kind.label) + " · " + candidate.source.name + "\n" +
+                                        (if (candidate.selectable) "目标：" + choice.targetName else candidate.reason)
+                                    setTextColor(colors.text)
+                                    isEnabled = candidate.selectable
+                                    isChecked = choice in selections
+                                    setOnCheckedChangeListener { _, checked ->
+                                        if (checked) selections.add(choice) else selections.remove(choice)
+                                        artworkPickers[sourceId]?.updateExisting(keptArtwork("poster"),keptArtwork("fanart"))
+                                        refreshPlans()
+                                    }
                                 }
                             }
+                            ui.group(workDetail, candidateRows, GroupRole.CHOICE)
                         }
-                        ui.group(body, candidateRows, GroupRole.CHOICE)
-                    }
-                    if (!publishing && item.scrape == null)
-                        body.addView(ui.caption(if (returning) "TMDB 详情读取失败或未配置；必要资料缺失时不能下架。"
-                            else "TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
-                    // Load image candidates only when this movie's picker is opened.
-                    // A collapsed picker has no effect on the verified M6-95 flow.
-                    val openChoicesLabel =
-                        "选择海报与背景图（各最多${TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES}张）"
-                    val openChoices = ui.text(openChoicesLabel, 14f, true).apply {
-                        setTextColor(colors.accent)
-                        setPadding(0, dp(10), 0, dp(8))
-                        isClickable = true
-                        isFocusable = true
-                    }
-                    openChoices.setOnClickListener {
-                        val existingPicker = artworkPickers[item.source.fid]
-                        if (existingPicker != null) {
-                            existingPicker.showChoices()
-                        } else if (loadingArtworks.add(item.source.fid)) {
-                            if (transferring) refreshReview()
-                            openChoices.text = "正在读取 TMDB 图片候选…"
-                            Thread {
-                                val gallery = try {
-                                    item.gallery ?: token?.takeIf { it.isNotBlank() }?.let {
-                                        MetadataCapabilityHost.movieImages(item.tmdbId, it)
+                        if (!publishing && item.scrape == null)
+                            card.addView(ui.auditSummary(if (returning) "TMDB 详情读取失败或未配置；必要资料缺失时不能下架。"
+                                else "TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。",FlowTone.WARNING))
+                        // Load image candidates only when this movie's picker is opened.
+                        // A collapsed picker has no effect on the verified M6-95 flow.
+                        val openChoices: () -> Unit = {
+                            val existingPicker = artworkPickers[item.source.fid]
+                            if (existingPicker != null) {
+                                existingPicker.showChoices()
+                            } else if (loadingArtworks.add(item.source.fid)) {
+                                if (transferring) refreshReview()
+
+                                Thread {
+                                    val gallery = try {
+                                        item.gallery ?: token?.takeIf { it.isNotBlank() }?.let {
+                                            MetadataCapabilityHost.movieImages(item.tmdbId, it)
+                                        }
+                                    } catch (_: Exception) { null }
+                                    activity.runOnUiThread {
+                                        loadingArtworks.remove(item.source.fid)
+                                        if (!reviewOpen || disposed || activity.isDestroyed)
+                                            return@runOnUiThread
+                                        val picker = TmdbArtworkPicker(activity, ui, gallery,
+                                            item.selectedLocale,
+                                            item.scrape?.originalLanguage.orEmpty(),
+                                            if (publishing) keptArtwork("poster") else hasPoster,
+                                            if (publishing) keptArtwork("fanart") else hasFanart, missingOnly = transferring,
+                                            onSelectionChanged = { refreshPlans() })
+                                        picker.restore(item.selectedPosterUrl,item.selectedBackdropUrl)
+                                        artworkPickers[item.source.fid] = picker
+                                        refreshPlans()
+
+                                        picker.showChoices()
                                     }
-                                } catch (_: Exception) { null }
-                                activity.runOnUiThread {
-                                    loadingArtworks.remove(item.source.fid)
-                                    if (!reviewOpen || disposed || activity.isDestroyed)
-                                        return@runOnUiThread
-                                    val picker = TmdbArtworkPicker(activity, ui, gallery,
-                                        item.selectedLocale,
-                                        item.scrape?.originalLanguage.orEmpty(),
-                                        if (publishing) keptArtwork("poster") else hasPoster,
-                                        if (publishing) keptArtwork("fanart") else hasFanart, missingOnly = transferring,
-                                        onSelectionChanged = { refreshPlans() })
-                                    picker.restore(item.selectedPosterUrl,item.selectedBackdropUrl)
-                                    artworkPickers[item.source.fid] = picker
-                                    refreshPlans()
-                                    openChoices.text = openChoicesLabel
-                                    picker.showChoices()
-                                }
-                            }.start()
-                        }
-                    }
-                    openChoices.setPadding(dp(12), dp(8), dp(12), dp(8))
-                    openChoices.minimumHeight = dp(48)
-                    ui.group(body, listOf(openChoices), GroupRole.ACTION)
-                    // Keep review rows in the scroll body's vertical layout.
-                    val reviewRows = (firstRow until body.childCount).map(body::getChildAt)
-                    val skippedLabel = ui.auditSummary("已跳过 · " + item.source.path)
-                    val restore = ui.action("恢复此项") { toggleSkipped(sourceId) }.apply {
-                        contentDescription = "恢复此项 · " + item.source.path
-                    }
-                    body.addView(skippedLabel)
-                    restore.minimumHeight = dp(48)
-                    body.addView(restore, LinearLayout.LayoutParams(-2, -2))
-                    itemUpdates.add {
-                        val skipped = sourceId in skippedIds
-                        reviewRows.forEach { it.visibility = if (skipped) View.GONE else View.VISIBLE }
-                        skippedLabel.visibility = if (skipped) View.VISIBLE else View.GONE
-                        restore.visibility = skippedLabel.visibility
-                        restore.isEnabled = !checkingConflicts
-                        val results = conflictResults.getOrNull().takeUnless { checkingConflicts || skipped }
-                        val notices = mutableListOf<String>()
-                        var hasConflict = false
-                        if (!transferring && results != null) {
-                            for (target in targetsBySource.getValue(sourceId)) {
-                                when (results.getValue(target)) {
-                                    OrganizeConflictStatus.BATCH_CONFLICT -> {
-                                        notices.add("本批次目标重名：${target.path}")
-                                        hasConflict = true
-                                    }
-                                    OrganizeConflictStatus.OCCUPIED -> {
-                                        notices.add("目标已被占用：${target.path}")
-                                        hasConflict = true
-                                    }
-                                    OrganizeConflictStatus.INCOMPLETE ->
-                                        notices.add("目标未核实：${target.path}")
-                                    OrganizeConflictStatus.SAME_FILE, OrganizeConflictStatus.AVAILABLE -> Unit
-                                }
+                                }.start()
                             }
                         }
-                        conflictNotice.text = notices.joinToString("\n")
-                        conflictNotice.visibility = if (notices.isEmpty()) View.GONE else View.VISIBLE
-                        skip.visibility = if (!publishing && !returning && (hasConflict || plans?.isFailure == true) && !skipped) View.VISIBLE else View.GONE
+                        artworkActions[sourceId] = openChoices
+                        itemUpdates.add {
+                            val skipped = sourceId in skippedIds
+                            val results = conflictResults.getOrNull().takeUnless { checkingConflicts || skipped }
+                            val notices = mutableListOf<String>()
+                            if (!transferring && results != null) {
+                                for (target in targetsBySource.getValue(sourceId)) {
+                                    when (results.getValue(target)) {
+                                        OrganizeConflictStatus.BATCH_CONFLICT -> {
+                                            notices.add("本批次目标重名：${target.path}")
+                                        }
+                                        OrganizeConflictStatus.OCCUPIED -> {
+                                            notices.add("目标已被占用：${target.path}")
+                                        }
+                                        OrganizeConflictStatus.INCOMPLETE ->
+                                            notices.add("目标未核实：${target.path}")
+                                        OrganizeConflictStatus.SAME_FILE, OrganizeConflictStatus.AVAILABLE -> Unit
+                                    }
+                                }
+                            }
+                            if (skipped) notices.add("已排除 · " + item.source.name)
+                            conflictNotice.text = notices.joinToString("\n")
+                            conflictNotice.visibility = if (notices.isEmpty()) View.GONE else View.VISIBLE
+                        }
                     }
                 }
                 val title = flowHeading(activity,reviewHeading)
@@ -1748,26 +1781,35 @@ internal class OrganizeWorkbenchPanel(
                         previewMovies(listOf(file), publishing = action == WorkTransfer.Action.PUBLISH, cloudId = cloudId)
                     }
                     else -> {
+                        var included = true
+                        lateinit var confirmation: AlertDialog
                         val summary = LinearLayout(activity).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(16), dp(8), dp(16), dp(8))
-                            review.verifiedWork?.let { movie ->
-                                candidatePosterRows.addRow(this,movie,movie.year.toIntOrNull() ?: 0,
-                                    { !disposed },selectionChecked=true)
-                            }
                             val planRows = ui.column()
+                            review.verifiedWork?.let { movie ->
+                                lateinit var controls: ReviewCardControls
+                                controls = ReviewCardControls(planRows,onSelect={
+                                    included = !included
+                                    controls.refresh(if (included) ReviewChoice.ALL else ReviewChoice.NONE)
+                                    confirmation.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled =
+                                        included && review.plan.steps.isNotEmpty()
+                                })
+                                candidatePosterRows.addRow(this,movie,movie.year.toIntOrNull() ?: 0,
+                                    { !disposed },selectionChecked=true,controls=controls)
+                            }
                             ui.showReviewedPlan(planRows, review)
                             ui.addSection(this,planRows)
-
                         }
-                        val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
+                        val builder = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
                             .setCustomTitle(flowHeading(activity,"作品目录审核",FlowTone.PREVIEW,
                                 verb + " · 共 " + review.plan.steps.size + " 步"))
                             .setView(summary).setNegativeButton("取消", null)
-                        if (review.plan.steps.isNotEmpty()) dialog.setPositiveButton("确认执行") { _, _ ->
-                            reviewFolder(file,action,item,review,recognitionHash)
+                        if (review.plan.steps.isNotEmpty()) builder.setPositiveButton("确认执行") { _, _ ->
+                            if (included) reviewFolder(file,action,item,review,recognitionHash)
                         }
-                        dialog.show()
+                        confirmation = builder.create()
+                        confirmation.show()
                     }
                 }
             }

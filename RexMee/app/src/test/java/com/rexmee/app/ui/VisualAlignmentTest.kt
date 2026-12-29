@@ -103,7 +103,12 @@ class VisualAlignmentTest {
                     label.text = value
                     layout()
                     val visible = label.assertTextPixels()
-                    assertEquals(0f to 0f, VisualAlignment.correction(label))
+                    if (value == "模型 Gy" || value == "本周热门") {
+                        val cy = (label.compoundPaddingTop + label.height - label.compoundPaddingBottom) / 2f
+                        val cx = (label.compoundPaddingLeft + label.width - label.compoundPaddingRight) / 2f
+                        assertTrue("actual vertical ink: $value $visible",abs(visible.exactCenterY()-cy)<=2f)
+                        assertTrue("actual horizontal ink: $value $visible",abs(visible.exactCenterX()-cx)<=2f)
+                    }
                     assertTrue(visible.top > 0 && visible.bottom < label.height)
                     assertTrue(visible.left >= 0 && visible.right <= label.width)
                 }

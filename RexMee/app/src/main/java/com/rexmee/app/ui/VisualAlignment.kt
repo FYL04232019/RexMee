@@ -17,22 +17,29 @@ import android.widget.TextView
 internal object VisualAlignment {
     fun correction(view: TextView): Pair<Float,Float> {
         val line = view.layout ?: return 0f to 0f
-        // A horizontally scrolling TextView may lay out in a virtual million-pixel
-        // line. Its scroll and clip are owned by TextView, even before pre-draw.
-        val available = view.width - view.compoundPaddingLeft - view.compoundPaddingRight
-        if (line.width > available || view.scrollX != 0 || view.scrollY != 0 ||
-            view.transformationMethod != null || view.editableText != null ||
-            view.lineCount != 1 || view.isTextSelectable || view.compoundDrawables.any { it != null } ||
-            line.getEllipsisCount(0) != 0 || view.text.isNullOrBlank() || view.text is android.text.Spanned)
-            return 0f to 0f
+        // Scrolling/transform safety belongs to the affected axis. Native
+        // single-line transformations can preserve the actual text exactly.
+        if (view.editableText != null || view.lineCount != 1 || view.isTextSelectable ||
+            view.compoundDrawables.any { it != null } ||
+            view.text.isNullOrBlank() || view.text is android.text.Spanned) return 0f to 0f
         val vertical = view.gravity and Gravity.VERTICAL_GRAVITY_MASK
         val horizontal = Gravity.getAbsoluteGravity(view.gravity,view.layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK
         if (vertical != Gravity.CENTER_VERTICAL && horizontal != Gravity.CENTER_HORIZONTAL) return 0f to 0f
-        val value = line.text.toString().trimEnd('\n')
-        if (value.isBlank() || value != view.text.toString() || line.getParagraphDirection(0) != 1 ||
-            java.text.Bidi.requiresBidi(value.toCharArray(),0,value.length)) return 0f to 0f
+        val value = view.text.toString()
+        val transformed = view.transformationMethod?.getTransformation(view.text,view)?.toString() ?: value
+        // Layout's Ellipsizer may replace characters with ellipsis/fillers in
+        // toString(). Use unchanged source text and the actual ellipsis range.
+        if (value.isBlank() || transformed != value || line.getParagraphDirection(0) != 1 ||
+            java.text.Bidi.requiresBidi(value.toCharArray(),0,value.length) ||
+            (line.getEllipsisCount(0) == 0 && line.text.toString().trimEnd('\n') != value)) return 0f to 0f
+        val visible = if (line.getEllipsisCount(0) > 0) {
+            val start = line.getEllipsisStart(0)
+            val end = (start + line.getEllipsisCount(0)).coerceAtMost(value.length)
+            if (start !in 0..end) return 0f to 0f
+            value.substring(0,start) + "…" + value.substring(end)
+        } else value
         val ink = Rect()
-        view.paint.getTextBounds(value,0,value.length,ink)
+        view.paint.getTextBounds(visible,0,visible.length,ink)
         if (ink.isEmpty) return 0f to 0f
         val middleX = (view.compoundPaddingLeft + view.width - view.compoundPaddingRight) / 2f
         val middleY = (view.compoundPaddingTop + view.height - view.compoundPaddingBottom) / 2f
@@ -46,10 +53,11 @@ internal object VisualAlignment {
         fun safe(delta: Float, start: Float, end: Float, low: Int, high: Int) =
             if (kotlin.math.abs(delta) <= view.textSize * 0.25f &&
                 start + delta >= low && end + delta <= high) delta else 0f
-        val dx = if (horizontal == Gravity.CENTER_HORIZONTAL)
+        val dx = if (horizontal == Gravity.CENTER_HORIZONTAL &&
+            line.getEllipsisCount(0) == 0)
             safe(middleX - actualX,left + ink.left,left + ink.right,
                 view.compoundPaddingLeft,view.width - view.compoundPaddingRight) else 0f
-        val dy = if (vertical == Gravity.CENTER_VERTICAL)
+        val dy = if (vertical == Gravity.CENTER_VERTICAL && view.scrollY == 0)
             safe(middleY - actualY,baseline + ink.top.toFloat(),baseline + ink.bottom.toFloat(),
                 view.compoundPaddingTop,view.height - view.compoundPaddingBottom) else 0f
         return dx to dy

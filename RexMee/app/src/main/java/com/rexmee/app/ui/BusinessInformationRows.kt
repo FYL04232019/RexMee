@@ -81,15 +81,27 @@ internal fun HubWidgets.businessDirectory(host: LinearLayout, target: String?,
 
 internal fun HubWidgets.businessFile(host: LinearLayout, target: String?,
     original: String?, actions: String, result: Boolean = false, fullPath: String? = null, relativeDir: String? = null,
-    originalFullPath: String? = null, bindAction: ((TextView) -> Unit)? = null) {
+    originalFullPath: String? = null, bindAction: ((TextView) -> Unit)? = null,
+    selection: View? = null) {
     val role = GroupRole.PLAN
     val rows = mutableListOf<View>(businessActionRow("正片文件",null,actions,role,true,bindAction=bindAction))
-    if (!target.isNullOrBlank()) rows.add(businessValue(if (result) "最终名称" else "目标名称",
-        target,role,"file:target",true,"business_target_name").apply {
-            val value = findViewWithTag<TextView>("business_target_name")
-            if (fullPath != null) value.copyPath(fullPath,
-                originalFullPath?.takeIf { original == target && it != fullPath })
+    if (!target.isNullOrBlank()) {
+        val targetRow = businessValue(if (result) "最终名称" else "目标名称",
+            target,role,"file:target",true,"business_target_name")
+        val value = targetRow.findViewWithTag<TextView>("business_target_name")
+        if (fullPath != null) value.copyPath(fullPath,
+            originalFullPath?.takeIf { original == target && it != fullPath })
+        rows.add(if (selection == null) targetRow else LinearLayout(value.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            colorKey("file:target")
+            applyCardGeometry()
+            targetRow.setPadding(0,0,0,0)
+            addView(targetRow,LinearLayout.LayoutParams(0,-2,1f))
+            addView(selection,LinearLayout.LayoutParams(
+                value.context.rexDp(48f).toInt(),value.context.rexDp(48f).toInt()))
         })
+    }
     if (!relativeDir.isNullOrBlank())
         rows.add(businessValue("所在目录",relativeDir,role,"file:relative",false))
     if (!original.isNullOrBlank() && original != target)

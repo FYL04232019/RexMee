@@ -24,7 +24,7 @@ assert '候选（最多' not in picker
 assert 'val action = if (!existing) "补齐" else if (selected == null) "保留" else "替换"' in picker
 assert 'rows.add(ui.groupText("TMDB 暂无可展示的候选"' in picker
 assert 'val rows = mutableListOf<android.view.View>(heading, clear)' in picker
-assert 'TmdbArtworkGallery.MAX_VISIBLE_CANDIDATES' in panel
+assert 'onPoster={ picker.showChoices() }' in panel
 assert '?language=' not in gallery and 'include_image_language=' not in gallery
 assert 'selectedLocale' in gallery and 'originalLanguage' in gallery
 assert 'selectedPosterUrl()' in picker and 'selectedBackdropUrl()' in picker

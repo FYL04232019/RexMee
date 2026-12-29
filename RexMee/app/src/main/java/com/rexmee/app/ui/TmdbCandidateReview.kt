@@ -48,6 +48,8 @@ internal class TmdbCandidateReview(
         orientation = LinearLayout.VERTICAL
     }
     private val alternativesHost = ui.column()
+    private val searchRow = ui.row()
+    val companionDetails = ui.column()
     private val searchInput: EditText = ui.input("搜索 TMDB 作品").apply {
         setText(hints?.primaryTitle.orEmpty())
         textSize = 14f
@@ -85,7 +87,7 @@ internal class TmdbCandidateReview(
         initialCandidates.forEach { byId[it.id] = it }
         selection = WorkSelection(candidatePolicy.initial(byId.values,hints)?.id)
         expanded = byId.isNotEmpty() && selected == null
-        val searchRow = LinearLayout(activity).apply {
+        searchRow.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(6), 0, dp(6))
@@ -99,9 +101,7 @@ internal class TmdbCandidateReview(
         }
         searchRow.addView(actionHolder,
             LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(8) })
-        view.addView(searchRow)
         view.addView(selectedHost, LinearLayout.LayoutParams(-1, -2))
-        ui.addSection(view, alternativesHost)
         searchInput.setOnEditorActionListener { _, action, _ ->
             if (action == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
                 search()
@@ -127,19 +127,24 @@ internal class TmdbCandidateReview(
         namingPending = false
         selectedHost.removeAllViews()
         val current = selected
-        hints?.directoryEvidence?.let { selectedHost.addView(ui.caption("目录依据：" + it)) }
-        if (current == null) {
-            if (sourcePath.isNotBlank()) selectedHost.addView(ui.caption("文件：" + sourcePath).apply {
-                maxLines = 3
+        (searchRow.parent as? android.view.ViewGroup)?.removeView(searchRow)
+        (alternativesHost.parent as? android.view.ViewGroup)?.removeView(alternativesHost)
+        (companionDetails.parent as? android.view.ViewGroup)?.removeView(companionDetails)
+        val details = ui.column()
+        if (current == null || byId.size > 1) {
+            hints?.directoryEvidence?.let { details.addView(ui.caption("目录依据：" + it)) }
+            if (sourcePath.isNotBlank()) details.addView(ui.caption("文件：" + sourcePath).apply {
                 setPadding(dp(4), dp(8), dp(4), dp(8))
             })
-            selectedHost.addView(ui.caption(if (byId.isEmpty()) "无匹配候选" else "请选择 TMDB 作品"))
+        }
+        if (current == null) {
+            details.addView(ui.caption(if (byId.isEmpty()) "无匹配候选" else "请选择 TMDB 作品"))
         } else {
             posterRows.addRow(selectedHost, current, hints?.year?.takeIf { it > 0 } ?: (current.year.toIntOrNull() ?: 0),
                 valid = { valid() && rowGeneration == generation && selected?.id == current.id },
-                sourcePath = sourcePath.takeIf { showSelectedSource },
+                sourcePath = null,
                 posterToken = token,
-                onClick = { choose(current) },
+                controls = ReviewCardControls(details,onSelect={ choose(current) },initiallyExpanded=expanded,onExpandedChanged={ expanded=it }),
                 selectionChecked = true,
                 initialNamingTitle = namingChoice?.title
                     ?: current.originalTitle.ifBlank { current.title },
@@ -157,18 +162,13 @@ internal class TmdbCandidateReview(
                 },
                 matchingSummary = match(current)?.label)
         }
-        if (allowSkip) {
-            val skip = android.widget.CheckBox(activity).trailingChoice(ui.rowPalette()).apply {
-                text = "跳过此作品"
-                isChecked = skipped
-                setOnClickListener {
-                    selection.skip(isChecked)
-                    expanded = true
-                    render()
-                }
-            }
-            ui.group(selectedHost,listOf(skip),GroupRole.CHOICE)
-        }
+        if (allowSkip) details.addView(ui.action(if (skipped) "取消排除" else "排除此作品") {
+            selection.skip(!skipped); expanded = true; render()
+        })
+        details.addView(searchRow)
+        ui.addSection(details,alternativesHost)
+        details.addView(companionDetails)
+        ui.addSection(selectedHost,details)
         onSelectionChanged()
         val ordered = ordered()
         val alternatives = ordered.filter { it.id != current?.id }
@@ -176,12 +176,7 @@ internal class TmdbCandidateReview(
         (listHost.parent as? android.view.ViewGroup)?.removeView(listHost)
         listHost.removeAllViews()
         if (alternatives.isEmpty()) return
-        val fold = ui.collapsible("候选作品 · " + alternatives.size + " 部", listHost,
-            initiallyExpanded = expanded, role = GroupRole.CHOICE,
-            onExpandedChanged = { if (valid()) { expanded = it; render() } })
-        fold.getChildAt(0).colorKey("tmdb-candidates")
-        alternativesHost.addView(fold)
-        if (!expanded) return
+        alternativesHost.addView(listHost)
         for (movie in alternatives.take(candidatePolicy.maxCandidates)) {
             posterRows.addRow(listHost, movie, hints?.year ?: 0,
                 valid = { valid() && rowGeneration == generation },
@@ -190,10 +185,10 @@ internal class TmdbCandidateReview(
                 initialNamingLocale = names[movie.id]?.key ?: "original",
                 onNamingSelected = { choice ->
                     if (valid() && rowGeneration == generation) {
-                        selection.set(movie.id)
                         names[movie.id] = choice
-                        expanded = false
-                        render()
+                        // Do not change the current identity when only naming
+                        // a different candidate; selection remains independent.
+                        onSelectionChanged()
                     }
                 },
                 matchingSummary = match(movie)?.label)

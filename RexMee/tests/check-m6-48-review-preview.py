@@ -40,9 +40,9 @@ assert '.setNegativeButton("取消", null)' in organize
 assert 'showScrapeReview(preview.copy(items = approvedItems), token,' in organize
 assert 'startAutoMovies(preview.copy(items = items), approved)' in organize
 assert 'candidatePosterRows.addRow(body, movie, item.year,' in organize
-assert 'sourcePath = if (publishing) item.source.name else null' in organize
+assert 'controls = controls' in organize
 assert 'ui.collapsible("原路径", ui.caption(owner.path)' not in organize
-assert 'val identity = if ((sourceNames[owner.name] ?: 0) > 1) owner.path else owner.name' in organize
+assert 'for (versions in preview.items.groupBy { it.tmdbId }.values)' in organize
 assert 'text = companionReviewLabel(candidate)' in organize
 assert '核对片名与配套文件，下一步' not in organize
 assert 'onNamingSelected = { choice ->' in organize

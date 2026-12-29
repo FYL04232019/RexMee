@@ -125,7 +125,13 @@ class AiComposerTest {
                 assertTrue(target.box().right + dp(8) <= send.box().left)
                 assertTrue(abs(label.box().exactCenterY() - disk.box().exactCenterY()) <= 1f)
                 assertEquals(1, label.lineCount)
-                label.assertTextPixels()
+                val ink = label.assertTextPixels()
+                val centerY = (label.compoundPaddingTop + label.height - label.compoundPaddingBottom) / 2f
+                assertTrue("actual model ink center: $ink",abs(ink.exactCenterY()-centerY)<=2f)
+                if (model.length <= 100) {
+                    val centerX = (label.compoundPaddingLeft + label.width - label.compoundPaddingRight) / 2f
+                    assertTrue("actual model ink center: $ink",abs(ink.exactCenterX()-centerX)<=2f)
+                }
                 assertEquals(TextUtils.TruncateAt.END, label.ellipsize)
                 assertEquals(model.length > 100, label.layout.getEllipsisCount(0) > 0)
                 assertEquals(dp(12), label.paddingLeft)

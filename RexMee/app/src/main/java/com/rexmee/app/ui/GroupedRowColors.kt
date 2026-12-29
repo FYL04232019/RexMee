@@ -13,7 +13,7 @@ internal fun View.colorKey(key: String) { GroupedRowColors.key(this, key) }
 internal fun View.colorScope(scope: String) { GroupedRowColors.scope(this, scope) }
 internal object GroupedRowColors {
     private data class Row(val palette: RexMeeColors, val role: GroupRole,
-                           val top: Float, val bottom: Float, val selected: Boolean,
+                           val top: Float, val bottom: Float, var selected: Boolean,
                            var index: Int = -1, var enabled: Boolean = true, var identity: Long = 0,
                            var reconciled: Boolean = false)
     private val bindings = WeakHashMap<View, Row>()
@@ -76,6 +76,13 @@ internal object GroupedRowColors {
             override fun onViewDetachedFromWindow(v: View) {}
         })
         if (view.isAttachedToWindow) register(view.rootView)
+    }
+    fun updateSelection(view: View, selected: Boolean) {
+        val row = bindings[view] ?: return
+        if (row.selected != selected) {
+            row.selected = selected
+            if (row.index >= 0) paint(view,row,row.index)
+        }
     }
     fun register(root: View) {
         if (roots.put(root, Unit) != null) return

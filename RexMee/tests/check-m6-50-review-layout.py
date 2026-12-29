@@ -22,20 +22,20 @@ assert "ui.divider()" not in poster
 assert 'candidatePosterRows.addRow(body, movie' in panel
 assert 'posterRows.addRow(selectedHost, current' in picker
 
-# Search stays inside the current popup but appears ABOVE the poster/metadata.
+# Search remains available inside the compound work-card details (visible for unresolved identity).
 assert 'ui.input("搜索 TMDB 作品")' in picker
-assert picker.index("view.addView(searchRow)") < picker.index(
-    "view.addView(selectedHost") < picker.index("ui.addSection(view, alternativesHost)")
+assert "view.addView(selectedHost" in picker
+assert "details.addView(searchRow)" in picker and "ui.addSection(details,alternativesHost)" in picker
 assert "MetadataCapabilityHost.searchMovie(identity, apiToken)" in picker
 
 # Shared fold controls visibility, preserves original initial state and review callbacks.
 assert "private var expanded = false" in picker
 assert "expanded = byId.isNotEmpty() && selected == null" in picker
-assert "ui.collapsible(" in picker
-assert "initiallyExpanded = expanded, role = GroupRole.CHOICE" in picker
-assert "onExpandedChanged = { if (valid()) { expanded = it; render() } }" in picker
+assert "ReviewCardControls(details,onSelect=" in picker
+assert "initiallyExpanded=expanded,onExpandedChanged=" in picker
+assert "onExpandedChanged={ expanded=it }" in picker
 assert "if (alternatives.isEmpty()) return" in picker
-assert "if (!expanded) return" in picker
+assert "details.visibility = if (expanded) View.VISIBLE else View.GONE" in (ui / "ReviewCardControls.kt").read_text()
 assert "ms_chevron_right" not in picker and "toggleIcon" not in picker
 shared = (ui / "HubWidgets.kt").read_text()
 assert "body.visibility = if (expanded) View.VISIBLE else View.GONE" in shared
