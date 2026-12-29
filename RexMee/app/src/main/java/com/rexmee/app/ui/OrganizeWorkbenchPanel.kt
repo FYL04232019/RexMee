@@ -732,6 +732,12 @@ internal class OrganizeWorkbenchPanel(
         }
         val pickers = mutableListOf<Pair<com.rexmee.app.core.MediaAutoReview, TmdbCandidateReview>>()
         fun refreshRecognition() {
+            // Already verified identities still need the original final review.
+            // Only candidate-selection flows need an identity-status breakdown.
+            if (preview.reviews.isEmpty()) {
+                summary.updateSummary("待审核 ${preview.items.size} 项 · 跳过 ${preview.skipped.size} 项")
+                return
+            }
             val preselected = pickers.count { it.second.preselected }
             val confirmed = preview.items.size + pickers.count { it.second.selected != null && !it.second.preselected }
             val skipped = preview.skipped.size + pickers.count { it.second.skipped }
