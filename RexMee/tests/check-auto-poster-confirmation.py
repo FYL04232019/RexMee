@@ -21,12 +21,12 @@ for token in [
 ]:
     assert token in rows, token
 assert "lookupPosterById" not in rows and "api.themoviedb.org/3/movie/" not in rows
-assert "item.scrape?.posterUrl" in auto
+assert "item.cardTitle()" in auto and "selectedPosterUrl ?: scrape?.posterUrl" in rows
 # The category-only panel no longer owns movie/poster approval.
 assert 'MovieCandidatePosterRows' not in manual
 assert 'confirmMovie(' not in manual
 for token in [
-    'candidatePosterRows.addRow(body, movie, item.year,',
+    'candidatePosterRows.addRow(parent,entry,item.year,active,',
     'showAutoPosterConfirmation(preview, selectedTargets != null, token,',
     'flowHeading(activity,summary)',
     'controls = controls', 'posterToken = token',

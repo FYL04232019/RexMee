@@ -33,14 +33,14 @@ assert "OrganizeResultSheet.show(activity, outcome, preview.items.size)" in pane
 assert "OrganizeCompletion.from(approvals,execution,replaced)" in session
 assert "val result = execution.items.getOrNull(index)" in completion
 assert "index >= execution.completed || result == null" in completion
-assert "Work(title, null, rows, notices, false)" in completion
+assert "Work(title, null, rows, notices, false,identity=identity)" in completion
 assert "Work(title, plan.finalPath, ordered, result.missing, true," in completion
 assert "result.verified.filter { it.kind == Kind.SUPPLY }" in completion
 assert 'verb: String = "整理"' in sheet
 assert '"${verb}完成"' in sheet and '"${verb}未完成"' in sheet
 assert 'approval.items.size,approval.plan.review.action.label()' in panel
 assert "outcome.reportLines" not in sheet and "MediaResultFormatter" not in sheet
-assert "work.needsAttention" in sheet and "FlowTone.WARNING" in sheet
+assert "versions.any { it.needsAttention }" in sheet and "FlowTone.WARNING" in sheet
 assert "result.assetResults)" in panel
 assert "result.records.map" in panel
 assert 'val report = "完成 " + outcome.finished' not in panel

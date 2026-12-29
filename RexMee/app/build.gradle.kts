@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 330
-        versionName = "0.7.181-m6-232-review-geometry"
+        versionCode = 331
+        versionName = "0.7.182-m6-233-work-candidates"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

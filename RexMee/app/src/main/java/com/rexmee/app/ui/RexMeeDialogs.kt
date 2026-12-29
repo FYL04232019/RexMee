@@ -50,6 +50,7 @@ internal object RexMeeDialogs {
         window.setSoftInputMode((softInput and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val decor = window.decorView
+        trackEditors(window)
         // AlertController installs its native title, custom view and buttons
         // during show(). Mount those same views before their first frame.
         decor.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
@@ -76,6 +77,34 @@ internal object RexMeeDialogs {
                 return false
             }
         })
+    }
+
+    // AlertController inspects the custom view only at installation. Dynamic
+    // forms also need to participate in IME focus on the first user touch.
+    private fun trackEditors(window: Window) {
+        val decor = window.decorView
+        val alternate = WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+        fun editor(view: View): Boolean {
+            if (view.visibility != View.VISIBLE) return false
+            if (view.isEnabled && view.isFocusable && view.onCheckIsTextEditor()) return true
+            if (view is ViewGroup) for (i in 0 until view.childCount) {
+                if (editor(view.getChildAt(i))) return true
+            }
+            return false
+        }
+        fun sync(focus: View?) {
+            val attrs = window.attributes
+            if (attrs.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE != 0) return
+            val editable = focus != null && focus.isShown && focus.isEnabled && focus.onCheckIsTextEditor() ||
+                editor(decor)
+            if ((attrs.flags and alternate != 0) == editable) {
+                if (editable) window.clearFlags(alternate) else window.addFlags(alternate)
+            }
+        }
+        // Native editors own cursor positioning, click, showSoftInput and
+        // hardware keyboard handling. Never focus a newly inserted editor.
+        decor.viewTreeObserver.addOnGlobalLayoutListener { sync(decor.findFocus()) }
+        decor.viewTreeObserver.addOnGlobalFocusChangeListener { _, focus -> sync(focus) }
     }
 
     data class Action(val label: String, val hint: String?, val key: String, val run: () -> Unit) {

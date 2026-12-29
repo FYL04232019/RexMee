@@ -73,14 +73,23 @@ internal class BatchWorkRecipe(
                 candidate.posterPath,candidate.completePage,emptyList(),review?.hints?.let { review.candidatePolicy.score(candidate,it) },
                 exact=review?.hints?.let { review.candidatePolicy.isExact(candidate,it) } == true)
         }
-        require(id != null || options.isNotEmpty()) { preview?.skipped?.firstOrNull() ?: "未找到可核实作品" }
+        require(id != null || review != null) { preview?.skipped?.firstOrNull() ?: "未找到可核实作品" }
         val src = IndexedSource(file,0,IntRange.EMPTY,review?.hints?.primaryTitle ?: file.name,
             review?.hints?.year,false,parent,emptyList(),"movie")
         // A unique recommendation shares one editable decision across versions.
         // It remains distinct from an independently verified ID.
         val group = if (recommendation != null) listOf(src.type,"recommendation",recommendation.toString())
             else listOf(src.type,"file",file.fid)
-        return IndexReview(src,id,options,group,recommendation)
+        return IndexReview(src,id,options,group,recommendation,review?.searchFailure)
+    }
+
+    fun candidates(source: IndexedSource, query: MovieIdentity): List<CatalogOption> {
+        val ranking = organize.ranking
+        val hints = AutoMovieSearchHints(source.year ?: 0, source.query, listOf(source.query),source.file.name)
+        return ranking.ordered(search(query).filter(ranking::accepts),hints).map { movie ->
+            CatalogOption(movie.id,movie.title,movie.year,movie.originalTitle,emptyList(),
+                movie.posterPath,movie.completePage,emptyList(),ranking.score(movie,hints),ranking.isExact(movie,hints))
+        }
     }
 
     private val details = mutableMapOf<Int,TmdbMovieMetadata>()

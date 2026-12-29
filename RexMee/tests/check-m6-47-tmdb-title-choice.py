@@ -64,8 +64,8 @@ assert "onSelected(choice)" in sheet
 for item in [
     "val titleChoices = mutableMapOf<String, MovieTitleChoice>()",
     "titleChoices[item.source.fid] = choice",
-    "initialNamingTitle = item.title",
-    "initialNamingLocale = item.selectedLocale",
+    "initialNamingTitle=if (current) choice?.title ?: item.title",
+    "initialNamingLocale=choice?.key ?: item.selectedLocale",
     "showScrapeReview(preview.copy(items = approvedItems), token,",
     "MediaScrapeNaming.safeTitle(selectedName.title)",
     "showScrapeReview(preview.copy(items = approvedItems), token,",

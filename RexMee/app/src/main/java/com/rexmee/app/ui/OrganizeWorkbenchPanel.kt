@@ -748,37 +748,39 @@ internal class OrganizeWorkbenchPanel(
         for (versions in preview.items.groupBy { it.tmdbId }.values) {
             val item = versions.first()
             verifiedNames[item.tmdbId] = item.source.fid
-            val details = ui.column()
             val keys = versions.mapTo(linkedSetOf()) { it.source.fid }
-            lateinit var controls: ReviewCardControls
-            controls = ReviewCardControls(null,onSelect={
-                toggleWork(keys,verifiedSelected)
-                controls.refresh(workChoice(keys,verifiedSelected))
-                refreshRecognition()
-            })
-
-            val movie = item.candidate ?: DiscoveryTitle(
-                item.tmdbId, item.title, item.originalTitle, "",
-                item.year.toString(), null, item.scrape?.posterUrl?.let { "/" + it.substringAfterLast('/') }, "movie")
-            candidatePosterRows.addRow(body, movie, item.year,
-                valid = valid,
-                sourcePath = null,
-                posterToken = token,
-                initialNamingTitle = item.title,
-                initialNamingLocale = item.selectedLocale,
-                selectionChecked = true,
-                controls = controls,
-                autoSelectNamingLocale = defaultLocale.takeIf { item.selectedLocale == "original" },
-                onNamingLoading = { pending ->
-                    if (pending) pendingTitles.add(item.source.fid)
-                    else pendingTitles.remove(item.source.fid)
+            val movie = item.cardTitle()
+            val decision = WorkSelection(movie.id)
+            val controller = WorkCandidateGroup(activity,ui,decision,listOf(movie),movie.title,
+                DiscoveryTitle::id,valid,lookup={ input ->
+                    requireRecognitionCurrent(preview)
+                    val identity = if (input == null) com.rexmee.app.core.MovieIdentity(movie.title,0) else
+                        requireNotNull(mediaOrganizer.manualSearchPolicy().query(input)) { "请输入有效片名" }
+                    MetadataCapabilityHost.searchMovie(identity,
+                        requireNotNull(token?.takeIf { it.isNotBlank() }) { "TMDB 未配置" }).also {
+                            requireRecognitionCurrent(preview)
+                        }
+                },bind={ parent,entry,checked,controls,active ->
+                    val current = entry.id == item.tmdbId
+                    if (current) pendingTitles.remove(item.source.fid)
+                    val choice = titleChoices[item.source.fid]
+                    candidatePosterRows.addRow(parent,entry,item.year,active,
+                        posterToken = token.takeIf { current },
+                        initialNamingTitle=if (current) choice?.title ?: item.title else null,
+                        initialNamingLocale=choice?.key ?: item.selectedLocale,
+                        selectionChecked=checked,controls = controls,
+                        autoSelectNamingLocale=defaultLocale.takeIf { checked && choice == null && item.selectedLocale == "original" },
+                        onNamingLoading={ pending ->
+                            if (pending) pendingTitles.add(item.source.fid) else pendingTitles.remove(item.source.fid)
+                            refreshRecognition()
+                        },
+                        onNamingSelected = { choice -> if (current) titleChoices[item.source.fid] = choice })
+                },changed={
+                    if (decision.id == null) verifiedSelected.removeAll(keys) else verifiedSelected.addAll(keys)
                     refreshRecognition()
-                },
-                onNamingSelected = { choice ->
-                    titleChoices[item.source.fid] = choice
-                })
-            versions.forEach { addCompanionChoices(it.source,details) }
-            if (details.childCount > 0) ui.addSection(body,details)
+                },lockedId=movie.id)
+            versions.forEach { addCompanionChoices(it.source,controller.companionDetails) }
+            ui.addSection(body,controller.view)
         }
 
         // New IDs are only suggestions until this same dialog's Confirm action.
@@ -794,10 +796,11 @@ internal class OrganizeWorkbenchPanel(
                 continue
             }
             val picker = TmdbCandidateReview(activity, ui, candidatePosterRows,
-                review.source.path, review.hints, review.candidates, token, valid,
+                review.hints, review.candidates, token, valid,
                 candidatePolicy = review.candidatePolicy,
                 requireCurrent = { requireRecognitionCurrent(preview) },
                 manualPolicy = review.manualPolicy,
+                initialFailure = review.searchFailure,
                 onSelectionChanged = ::refreshRecognition)
             if (recommended != null) shared[recommended] = picker
             pickers.add(review to picker)
@@ -1058,13 +1061,27 @@ internal class OrganizeWorkbenchPanel(
                     else -> "补全完成"
                 })
                     .setView(ui.column().apply {
-                        addView(ui.text("《" + review.item.title + "》（" + review.item.year + "）",16f,true))
-                        ui.businessAssets(this,result.records.map {
+                        val info = ui.column()
+                        val state = when {
+                            result.stoppedReason != null -> "未完成"
+                            result.missing.isNotEmpty() -> "部分待补全"
+                            result.records.isEmpty() -> "待核实"
+                            else -> "已核实"
+                        }
+                        candidatePosterRows.result(this,review.item.cardTitle().copy(
+                            title=review.item.title + " (" + review.item.year + ")"),info,state)
+                        val source = review.item.source
+                        val verified = result.stoppedReason == null && result.records.isNotEmpty()
+                        ui.businessDirectory(info,review.plan.subject.folder.path,null,state,result=verified)
+                        ui.businessFile(info,source.name,null,state,result=verified,fullPath=source.path)
+                        ui.businessParameters(info,review.item.approvedNaming?.reviewParameters.orEmpty())
+                        ui.businessAssets(info,result.records.map {
                             BusinessAssetRow(if (it.label == "封面") "海报" else it.label,it.name.orEmpty(),
                                 it.status,it.detail)
                         })
                         if (result.records.isEmpty() && result.assetResults.isNotEmpty())
-                            addView(ui.text(result.assetResults.joinToString("\n")))
+                            info.addView(ui.text(result.assetResults.joinToString("\n")))
+                        result.missing.distinct().forEach { addView(ui.caption(it)) }
                         result.stoppedReason?.let { ui.addSection(this,ui.auditSummary("原因：" + it,FlowTone.WARNING)) }
                     })
                     .show()
@@ -1753,13 +1770,22 @@ internal class OrganizeWorkbenchPanel(
                                 done.issue != null && done.verified.isEmpty() && !done.uncertain)
                                 addView(ui.text("未写入，请刷新后重新审核上架目标。"))
                             if (done.uncertain) addView(ui.text("最后一步未核实，请刷新后重新预览"))
-                            if (complete && approved != null) {
-                                val information = ui.column()
+                            val information = ui.column()
+                            val work = approved?.item?.let { it.cardTitle().copy(title=it.title + " (" + it.year + ")") }
+                                ?: approved?.verifiedWork ?:
+                                DiscoveryTitle(0,file.name,"","","",null,null,"")
+                            val state = when {
+                                complete -> "已核实"
+                                done.uncertain -> "待核实"
+                                done.issue != null -> "失败"
+                                else -> "部分待补全"
+                            }
+                            candidatePosterRows.result(this,work,information,state)
+                            if (approved != null && done.issue == null && !done.uncertain) {
                                 ui.showReviewedPlan(information,approved,done)
-                                ui.addSection(this,information)
-                            } else if (done.verified.isNotEmpty()) ui.group(this,done.verified.map {
+                            } else if (done.verified.isNotEmpty()) ui.group(information,done.verified.map {
                                 ui.businessActionRow("已核实",it.name,reviewedStepAction(it.kind),GroupRole.LIST)
-                            })
+                            }) else information.addView(ui.caption("暂无已核实步骤"))
                             if (done.missing.isNotEmpty()) ui.addSection(this,
                                 ui.auditSummary(done.missing.joinToString("\n"),FlowTone.WARNING))
                         }
@@ -1918,7 +1944,11 @@ internal class OrganizeWorkbenchPanel(
     private fun reviewHierarchy(review: HierarchyReview, token: String?, excluded: Set<String> = emptySet(),
                                 previous: HierarchyReviewSheet? = null) {
         if (previous == null) candidatePosterRows.beginReview()
-        val sheet = previous ?: HierarchyReviewSheet(activity,colors,candidatePosterRows,token)
+        val sheet = previous ?: HierarchyReviewSheet(activity,colors,candidatePosterRows,token) { original,source,input ->
+            mediaOrganizer.hierarchyCandidates(activity.applicationContext,original,source,input,token) {
+                disposed || atHome || activeArea != original.before.name
+            }
+        }
         sheet.identify(review) { identified,choices ->
             if (!guardIdle() || atHome || activeArea != review.before.name) return@identify
             val (cookie,agent) = DriveWebCredentials.capture(activity)

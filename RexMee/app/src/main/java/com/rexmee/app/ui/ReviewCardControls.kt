@@ -21,12 +21,19 @@ internal fun toggleWork(keys: Set<String>, selected: MutableSet<String>) {
 internal class ReviewCardControls(
     val details: View?, val onSelect: () -> Unit, val onPoster: (() -> Unit)? = null,
     val enabled: Boolean = true, initiallyExpanded: Boolean = false,
+    val result: Boolean = false,
     val onExpandedChanged: (Boolean) -> Unit = {}
 ) {
     private var expanded = initiallyExpanded
+    private var updateFold: (() -> Unit)? = null
+    fun setExpanded(open: Boolean) {
+        expanded = open
+        updateFold?.invoke()
+    }
     private var selector: CompoundButton? = null
     private var card: LinearLayout? = null
     fun bindLeading(row: LinearLayout, colors: RexMeeColors) {
+        if (result) return
         card = row
         val choice = selectionIndicator(row.context,colors,false,false).compactChoice(visualOnly = true)
         selector = choice
@@ -42,11 +49,13 @@ internal class ReviewCardControls(
     fun bindTrailing(row: LinearLayout, ink: Int) {
         val content = details ?: return
         val icon = OpticalFoldIndicator(row.context,ink,true)
+        if (result) icon.tag = "organize_result_toggle"
         fun display() {
             icon.showFoldState(expanded)
             content.visibility = if (expanded) View.VISIBLE else View.GONE
             icon.contentDescription = if (expanded) "收起详情" else "展开详情"
         }
+        updateFold = ::display
         display()
         row.addView(icon,icon.foldIndicatorParams())
         icon.independentAction(row) { expanded = !expanded; display(); onExpandedChanged(expanded) }

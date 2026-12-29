@@ -27,7 +27,8 @@ internal data class OrganizeCompletion(
         val completed: Boolean,
         val originalPath: String? = null,
         val parameters: List<MovieNamingReviewParameter> = emptyList(),
-        val episode: Episode? = null
+        val episode: Episode? = null,
+        val identity: com.rexmee.app.core.DiscoveryTitle? = null
     ) {
         val needsAttention: Boolean
             get() = !completed || notices.isNotEmpty() || rows.any { it.status == Status.MISSING }
@@ -49,6 +50,9 @@ internal data class OrganizeCompletion(
             val works = approvals.mapIndexed { index, approval ->
                 val item = requireNotNull(approval.item)
                 val title = item.title + " (" + item.year + ")"
+                val identity = com.rexmee.app.core.DiscoveryTitle(item.tmdbId,title,item.originalTitle,"",
+                    item.year.toString(),null,(item.selectedPosterUrl ?: item.scrape?.posterUrl)
+                        ?.substringAfterLast('/')?.let { "/$it" } ?: item.candidate?.posterPath,"movie")
                 val result = execution.items.getOrNull(index)
                 val replacements = replaced[index].orEmpty()
                 if (index >= execution.completed || result == null) {
@@ -72,7 +76,7 @@ internal data class OrganizeCompletion(
                             addAll(result.missing)
                         }
                     }
-                    Work(title, null, rows, notices, false)
+                    Work(title, null, rows, notices, false,identity=identity)
                 } else {
                     val plan = approval.plan
                     // Only completed works have passed the existing final
@@ -107,7 +111,7 @@ internal data class OrganizeCompletion(
                     }
                     Work(title, plan.finalPath, ordered, result.missing, true,
                         plan.before.path(plan.before.one(approval.source.fid).parent),
-                        item.approvedNaming?.reviewParameters.orEmpty())
+                        item.approvedNaming?.reviewParameters.orEmpty(),identity=identity)
                 }
             }
             return OrganizeCompletion(works, execution.categoryCreated,

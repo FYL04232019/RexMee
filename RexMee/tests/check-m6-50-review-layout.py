@@ -19,19 +19,20 @@ assert poster.index('labels.addView(ui.caption("TMDB ID：" + movie.id))') < pos
     'labels.addView(ui.caption("文件：" + sourcePath)')
 assert "ui.groupRow(line, 0, 1, current = selectionChecked == true, role = GroupRole.CHOICE)" in poster
 assert "ui.divider()" not in poster
-assert 'candidatePosterRows.addRow(body, movie' in panel
-assert 'posterRows.addRow(selectedHost, current' in picker
+assert 'candidatePosterRows.addRow(parent,entry' in panel
+assert 'bind(selectedHost,current' in picker
 
-# Search remains available for unresolved identity without first-stage fold.
+# Search remains available for unresolved identity with an independent first-stage fold.
 assert 'ui.input("搜索 TMDB 作品")' in picker
-assert "view.addView(selectedHost" in picker
-assert "details.addView(searchRow)" in picker and "selectedHost.addView(alternativesHost)" in picker
+assert picker.index("if (decision.id == null) view.addView(searchRow)") < picker.index("ui.addSection(view,selectedHost)")
+assert picker.index("ui.addSection(view,selectedHost)") < picker.index("ui.addSection(view,alternativesHost)")
 assert "MetadataCapabilityHost.searchMovie(identity, apiToken)" in picker
 
-# First-stage card is selection-only; second-stage fold preserves real details.
+# First-stage fold owns candidates only. Second-stage fold preserves real details.
 assert "ReviewCardControls(null,onSelect=" in picker
 assert "排除此作品" not in picker and "取消排除" not in picker
-assert "if (alternatives.isEmpty()) return" in picker
+assert "alternatives.isEmpty() ->" in picker and "没有其他候选" in picker
+assert "ReviewCardControls(alternativesHost,onSelect={ current?.let(::choose) }" in picker
 controls = (ui / "ReviewCardControls.kt").read_text()
 assert "val content = details ?: return" in controls
 assert "content.visibility = if (expanded) View.VISIBLE else View.GONE" in controls
@@ -42,7 +43,7 @@ assert 'toggle.showFoldState(expanded)' in shared
 fold = (ui / "RexMeeFoldIndicator.kt").read_text()
 assert "ms_chevron_right" in fold and "if (expanded) -90f else 90f" in fold
 
-assert "matchingSummary = match(current)?.label" in picker and "matchingSummary = match(movie)?.label" in picker
+assert "bind(alternativesHost,movie,false,controls)" in picker and "matchingSummary = match(movie)?.label" in picker
 assert "review.source.fid to picker.selectedMatch" in panel and "matches[sourceId]?.label" in panel
 assert 'MatchEvidence(candidatePolicy.score(movie, it),candidatePolicy.isExact(movie,it))' in picker
 assert '"匹配评分：" + score + if (exact) " · 精确匹配"' in (ui / "WorkSelection.kt").read_text()

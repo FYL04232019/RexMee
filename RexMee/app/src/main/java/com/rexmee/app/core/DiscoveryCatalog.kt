@@ -19,6 +19,15 @@ enum class DiscoveryCategory(val label: String, val path: String) {
 }
 enum class DiscoveryFailure { NETWORK, AUTH, RATE_LIMIT, UNEXPECTED }
 class DiscoveryException(val type: DiscoveryFailure) : Exception()
+internal fun Exception.searchReason(): String = when (this) {
+    is DiscoveryException -> when (type) {
+        DiscoveryFailure.AUTH -> "TMDB 认证失败，请检查凭据"
+        DiscoveryFailure.RATE_LIMIT -> "TMDB 请求过于频繁，请稍后重试"
+        DiscoveryFailure.NETWORK -> "TMDB 网络请求失败"
+        DiscoveryFailure.UNEXPECTED -> "TMDB 返回数据异常"
+    }
+    else -> message?.takeIf { it.isNotBlank() } ?: "TMDB 查询失败"
+}
 
 /** TMDB read-only metadata. Never attribute its scores to Douban. */
 object DiscoveryCatalog {

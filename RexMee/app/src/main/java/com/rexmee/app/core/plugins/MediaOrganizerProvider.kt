@@ -406,7 +406,7 @@ internal class MediaOrganizerProvider(
                     // If its signed providers are unavailable, it returns its
                     // explicit upgrade notice; never dispatch a movie fallback.
                     profile()
-                    recipe.preview(area,selected?.distinct(),work::guardPath,filenameAnalysis,
+                    val preview = recipe.preview(area,selected?.distinct(),work::guardPath,filenameAnalysis,
                         { file,id ->
                             require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
                             identifiedPreview(ctx,area,file,id,token,business.ownership,details).items.single()
@@ -414,6 +414,10 @@ internal class MediaOrganizerProvider(
                             check(current() && !cancelled())
                             MetadataCapabilityHost.findMovie(it,requireNotNull(token))
                         })
+                    if (preview.reviews.isEmpty()) preview else {
+                        val manual = store.transferRecognitionRules(hash).manual
+                        preview.copy(reviews=preview.reviews.map { it.copy(manualPolicy=manual) })
+                    }
                 }
                 check(current()) { "Media Organizer 或夸克授权已变化，请重新审核" }
                 return dispatcher.complete(ticket,result)
@@ -444,6 +448,14 @@ internal class MediaOrganizerProvider(
                 }.also { check(!stopped()) }
             } finally { dispatcher.cancel(ticket) }
         }
+
+    fun hierarchyCandidates(ctx: Context, review: HierarchyReview, source: IndexedSource,
+                            input: String?, token: String?, cancelled: () -> Boolean): List<CatalogOption> =
+        HierarchySession(store,dispatcher,ctx,cancelled,token,readFolder).use {
+            it.candidates(review,source,input)
+        }
+
+    fun manualSearchPolicy() = businessQuery { store.transferRecognitionRules(it.packageHash).manual }
 
     fun hierarchyPlan(ctx: Context, review: HierarchyReview, choices: Map<String,Int>, token: String?,
         cookie: String?, agent: String?, cancelled: () -> Boolean): HierarchyPlan =

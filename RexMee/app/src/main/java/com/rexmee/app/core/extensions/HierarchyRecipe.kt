@@ -4,7 +4,7 @@ import com.rexmee.app.core.*
 import org.json.JSONObject
 
 internal data class IndexReview(val source: IndexedSource, val id: Int?, val options: List<CatalogOption>,
-    val group: List<String>, val recommendedId: Int? = null)
+    val group: List<String>, val recommendedId: Int? = null, val searchFailure: String? = null)
 internal data class HierarchyReview(val before: ScannedArea, val rows: List<IndexReview>, val skipped: List<String>,
     val claimed: Set<String>, val batch: Boolean, val language: String,
     val identities: List<ScrapeProviderIdentity>, val epoch: Long,
@@ -132,15 +132,16 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 fun trusted(options: List<CatalogOption>) = options.singleOrNull()?.takeIf {
                     it.complete && it.exact && matches(it)
                 }
+                var failure: String? = null
                 val options = if (explicit != null) emptyList() else try {
                     val primary = catalog.search(src).map { index.scored(src,it) }
                     if (trusted(primary) != null || src.alternate == null || !current()) primary
                     else (primary + catalog.search(src.copy(query=src.alternate)).map { index.scored(src,it) })
                         .distinctBy { it.id }
                 } catch (e: Exception) {
-                    error("作品查询失败 · " + (e.message ?: "请检查 TMDB"))
+                    failure = e.searchReason()
+                    emptyList()
                 }
-                require(explicit != null || options.isNotEmpty()) { "未找到可核实作品" }
                 val ordered = options.sortedWith(compareByDescending<CatalogOption> { matches(it) }
                     .thenByDescending { src.year != null && it.year.toIntOrNull() == src.year })
                 val facts = mapOf("query" to index.key(src.query),"year" to src.year?.toString().orEmpty())
@@ -149,7 +150,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                     else if (recommendation != null) listOf(src.type,"recommendation",recommendation.toString())
                     else listOf(src.type,"review") + group.map(facts::getValue) +
                         listOf(src.container?.fid.orEmpty(),options.map { it.id }.sorted().joinToString())
-                IndexReview(src,explicit,ordered,grouping,recommendation)
+                IndexReview(src,explicit,ordered,grouping,recommendation,failure)
             } catch (e: Exception) {
                 skipped.add(file.path + " · " + (e.message ?: "身份未核实"))
                 null
@@ -314,6 +315,13 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         return HierarchyItem(src,name,folder,members,assets,workPath=work,sharedMembers=shared,
             option=path.option.copy(score=option?.score,exact=option?.exact == true,
                 choices=if (inPlace) emptyList() else path.option.choices),inventory=known)
+    }
+
+    fun candidates(source: IndexedSource, query: MovieIdentity): List<CatalogOption> {
+        if (source.type == "movie") return requireNotNull(works).candidates(source,query)
+        val request = source.copy(query=query.title,year=query.year.takeIf { it > 0 })
+        return catalog.search(request).map { index.scored(source,it) }
+            .sortedByDescending { it.score }
     }
 
     fun freeze(review: HierarchyReview, choices: Map<String,Int>, current: () -> Boolean,

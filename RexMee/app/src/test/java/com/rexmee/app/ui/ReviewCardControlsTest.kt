@@ -138,4 +138,90 @@ class ReviewCardControlsTest {
             assertTrue(circle.isChecked)
         } finally { rows.dispose() }
     }
+
+    @Test fun dynamicReviewEditorParticipatesInImeOnlyWhileVisible() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val res = activity.resources
+        val saved = android.content.res.Configuration(res.configuration)
+        res.updateConfiguration(android.content.res.Configuration(saved).apply { fontScale=1.6f },res.displayMetrics)
+        val ui = HubWidgets(activity,RexMeeColors.forDark(false))
+        val posters = MovieCandidatePosterRows(activity,ui)
+        val movie = DiscoveryTitle(13,"秒速五厘米","秒速五厘米","","2007",null,null,"movie")
+        val picker = TmdbCandidateReview(activity,ui,posters,
+            com.rexmee.app.core.AutoMovieSearchHints(2007,movie.title,listOf(movie.title),"original"),
+            listOf(movie),null,{true})
+        val dialog = RexMeeAlertBuilder(activity,FlowTone.PREVIEW).setView(picker.view)
+            .setPositiveButton("下一步",null).show()
+        val window = requireNotNull(dialog.window)
+        val root = window.decorView
+        val alternate = android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+        fun layout() {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            repeat(3) {
+                root.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(568,View.MeasureSpec.EXACTLY))
+                root.layout(0,0,320,568)
+                root.viewTreeObserver.dispatchOnGlobalLayout()
+                root.viewTreeObserver.dispatchOnPreDraw()
+            }
+            val frame = android.graphics.Bitmap.createBitmap(320,568,android.graphics.Bitmap.Config.ARGB_8888)
+            root.draw(android.graphics.Canvas(frame))
+            frame.recycle()
+        }
+        fun card() = picker.view.tree().filterIsInstance<CompoundButton>().single().parent as LinearLayout
+        fun touch(target: View,x: Float,y: Float) {
+            val time = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP)) {
+                val event = android.view.MotionEvent.obtain(time,time,action,x,y,0)
+                try { assertTrue(target.dispatchTouchEvent(event)) } finally { event.recycle() }
+            }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        try {
+            layout()
+            assertTrue(window.attributes.flags and alternate != 0)
+            assertEquals(100,picker.selectedMatch?.score)
+            assertTrue(picker.preselected)
+            assertTrue(card().tree().any { it.contentDescription == "展开详情" })
+            touch(card(),18f,card().height/2f)
+            layout()
+            assertNull(picker.selected)
+            assertEquals(0,window.attributes.flags and alternate)
+            assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+                window.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+            val input = picker.view.tree().filterIsInstance<android.widget.EditText>().single()
+            assertTrue(input.isShown && input.width > 0 && input.height >= 48)
+            assertTrue(input.showSoftInputOnFocus)
+            assertFalse(input.hasFocus())
+            touch(input,input.width/2f,input.height/2f)
+            assertTrue(input.hasFocus())
+            val editor = android.view.inputmethod.EditorInfo()
+            val connection = requireNotNull(input.onCreateInputConnection(editor))
+            input.selectAll()
+            assertTrue(connection.commitText("碟中谍",1))
+            assertEquals("碟中谍",input.text.toString())
+            val insets = android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.ime(),
+                android.graphics.Insets.of(0,0,0,210)).setVisible(android.view.WindowInsets.Type.ime(),true).build()
+            root.dispatchApplyWindowInsets(insets)
+            layout()
+            assertTrue(root.tree().any { it.paddingBottom == 210 })
+            assertTrue(input.hasFocus())
+            input.visibility = View.GONE
+            layout()
+            assertTrue(window.attributes.flags and alternate != 0)
+            input.visibility = View.VISIBLE
+            layout()
+            assertEquals(0,window.attributes.flags and alternate)
+            card().performClick()
+            layout()
+            assertTrue(window.attributes.flags and alternate != 0)
+            assertTrue(root.tree().none { it is android.widget.EditText })
+            assertEquals(movie,picker.selected)
+        } finally {
+            dialog.dismiss()
+            picker.close()
+            posters.dispose()
+            res.updateConfiguration(saved,res.displayMetrics)
+        }
+    }
 }

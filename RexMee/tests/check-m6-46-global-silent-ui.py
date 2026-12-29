@@ -67,7 +67,7 @@ assert 'flowHeading(activity,summary)' in wb
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")' in wb
 assert "showScrapeReview(preview.copy(items = approvedItems), token," in wb
 assert "hasPending()" not in wb
-assert "candidatePosterRows.addRow(body, movie, item.year," in wb
+assert "candidatePosterRows.addRow(parent,entry,item.year,active," in wb
 assert "controls = controls" in wb
 # The official website WebView must keep its high, keyboard-adaptive dialog.
 assert "RexMeeDialogs.showBottomForm(activity, dialog, content)" in auth

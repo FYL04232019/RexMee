@@ -435,8 +435,12 @@ class HierarchyTest {
         assertTrue(review(recipe(mo=currentOnly,response={ stranger(it) })).rows.all { it.id == null })
         val changed = JSONObject(names).put("normalize","[a-z]+").toString()
         assertNotEquals("montauk",HierarchyIndex(changed,profile).key("montauk"))
-        assertTrue(review(recipe(response={ error("offline") })).skipped.all { "查询失败" in it })
-        assertTrue(review(recipe(response={ """{"results":[]}""" })).skipped.all { "未找到" in it })
+        val failed = review(recipe(response={ error("offline") }))
+        val empty = review(recipe(response={ """{"results":[]}""" }))
+        assertEquals(2,failed.rows.size)
+        assertEquals(2,empty.rows.size)
+        assertTrue(failed.rows.all { it.searchFailure == "offline" && it.id == null && it.options.isEmpty() })
+        assertTrue(empty.rows.all { it.searchFailure == null && it.id == null && it.options.isEmpty() })
         assertTrue(one in entries)
     }
 

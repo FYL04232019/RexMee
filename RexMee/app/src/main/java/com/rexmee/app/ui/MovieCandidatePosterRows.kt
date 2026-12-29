@@ -20,6 +20,9 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
 
+internal fun MediaAutoItem.cardTitle() = candidate ?: DiscoveryTitle(tmdbId,title,originalTitle,"",
+    year.toString(),null,(selectedPosterUrl ?: scrape?.posterUrl)?.substringAfterLast('/')?.let { "/$it" },"movie")
+
 internal data class CandidateCard(
     val movie: DiscoveryTitle, val yearHint: Int, val namingTitle: String, val namingLocale: String,
     val titles: List<MovieTitleChoice>?, val matchingSummary: String?, val selected: Boolean?
@@ -45,6 +48,15 @@ internal class MovieCandidatePosterRows(
         closed = true
         posterExecutor.shutdownNow()
         titlesExecutor.shutdownNow()
+    }
+
+    fun result(host: LinearLayout, movie: DiscoveryTitle, details: LinearLayout, status: String) {
+        host.tag = "organize_result_work"
+        details.tag = "organize_result_details"
+        val controls = ReviewCardControls(details,onSelect={},enabled=false,result=true)
+        addRow(host,movie,0,{ !activity.isFinishing && !activity.isDestroyed && host.isAttachedToWindow },
+            matchingSummary=status,controls=controls)
+        ui.addSection(host,details)
     }
 
     fun confirmed(host: LinearLayout, item: MediaAutoItem, valid: () -> Boolean,
@@ -197,10 +209,10 @@ internal class MovieCandidatePosterRows(
             if (titles == null && autoSelectNamingLocale != null) requestTitles(automatic = true)
         }
         nameRow.addView(currentTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        labels.addView(nameRow)
-        if (movie.year.isNotBlank()) labels.addView(ui.caption("年份：" + movie.year +
+        if (controls?.result != true) labels.addView(nameRow)
+        if (controls?.result != true && movie.year.isNotBlank()) labels.addView(ui.caption("年份：" + movie.year +
             if (yearHint > 0 && movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
-        labels.addView(ui.caption("TMDB ID：" + movie.id))
+        if (movie.id > 0) labels.addView(ui.caption("TMDB ID：" + movie.id))
         if (!matchingSummary.isNullOrBlank()) labels.addView(ui.caption(matchingSummary))
         if (!sourcePath.isNullOrBlank()) {
             labels.addView(ui.caption("文件：" + sourcePath).apply { maxLines = 4 })

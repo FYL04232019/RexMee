@@ -59,6 +59,7 @@ internal class MovieRequests(
                cancelled: () -> Boolean, manual: MovieManualSearchPolicy? = null): MediaAutoReview {
         val parsed = analyze(file.name,analysis)?.let(ranking::fromPlugin)
         val byId = linkedMapOf<Int,DiscoveryTitle>()
+        var failure: String? = null
         val attempted = mutableSetOf<MovieIdentity>()
         fun query(hints: AutoMovieSearchHints): Boolean {
             if (search == null) return false
@@ -67,7 +68,7 @@ internal class MovieRequests(
                 val key = MovieIdentity(title,hints.year)
                 if (!attempted.add(key)) continue
                 val page = try { results.getOrPut(key) { search.invoke(key) } }
-                    catch (e: DiscoveryException) { break }
+                    catch (e: DiscoveryException) { failure = e.searchReason(); break }
                 ranking.merge(byId,page)
                 if (ranking.initial(byId.values,hints) != null) return true
             }
@@ -86,6 +87,6 @@ internal class MovieRequests(
                 }
             }
         }
-        return MediaAutoReview(file,evidence,ranking.ordered(byId.values,evidence),ranking,manual)
+        return MediaAutoReview(file,evidence,ranking.ordered(byId.values,evidence),ranking,manual,failure)
     }
 }

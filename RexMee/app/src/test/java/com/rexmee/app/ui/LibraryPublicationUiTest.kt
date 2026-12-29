@@ -1674,7 +1674,9 @@ class LibraryPublicationUiTest {
         every { MetadataCapabilityHost.searchMovie(any(),any()) } answers {
             val work = firstArg<MovieIdentity>()
             calls.add(work)
-            listOf(DiscoveryTitle(if (work.year == 1979) 15371 else 10001,
+            if (work.year == 0) listOf(10001,999,999).map {
+                DiscoveryTitle(it,work.title,work.title,"",if (it == 999) "2001" else "1999",null,null,"movie")
+            } else listOf(DiscoveryTitle(if (work.year == 1979) 15371 else 10001,
                 work.title,work.title,"",work.year.toString(),null,null,"movie"))
         }
         every { MetadataCapabilityHost.movieTitles(any(),any(),any()) } returns emptyList()
@@ -1718,7 +1720,30 @@ class LibraryPublicationUiTest {
             await { button().isEnabled }
             assertTrue(labels().any { "已确认 2 项" in it && "已预选 1 项" in it })
         }
-        assertTrue(contents().none { it.contentDescription == "展开详情" })
+        assertEquals(2,contents().count { it.contentDescription == "展开详情" })
+        assertTrue(contents().none { it is EditText })
+        fun arrow(id: Int) = card(id).tree().filterIsInstance<OpticalFoldIndicator>().single()
+        assertTrue(arrow(10001).performClick())
+        await { "TMDB ID：999" in labels() }
+        assertEquals(1,labels().count { it == "TMDB ID：999" })
+        assertEquals(1,calls.count { it.year == 0 })
+        assertEquals("收起详情",arrow(10001).contentDescription)
+        assertEquals("展开详情",arrow(15371).contentDescription)
+        assertTrue(card(10001).isSelected && card(15371).isSelected)
+        assertSame(section,card(999).parent.parent)
+        assertTrue(arrow(10001).performClick())
+        assertTrue(arrow(10001).performClick())
+        card(10001).performClick()
+        assertSame(section,contents().filterIsInstance<EditText>().single().parent.parent)
+        assertTrue(card(15371).isSelected)
+        assertFalse(card(10001).isSelected)
+        assertEquals("收起详情",arrow(10001).contentDescription)
+        arrow(10001).performClick()
+        assertEquals("展开详情",arrow(10001).contentDescription)
+        assertEquals(1,contents().filterIsInstance<EditText>().size)
+        card(10001).performClick()
+        await { button().isEnabled }
+        assertEquals(1,calls.count { it.year == 0 })
         assertTrue(labels().none { it == "排除此作品" || it == "取消排除" })
         card(10001).performClick()
         card(15371).performClick()
@@ -1744,7 +1769,12 @@ class LibraryPublicationUiTest {
         mockkConstructor(DiscoverySettingsStore::class)
         every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
         mockkObject(DiscoveryCatalog)
-        every { DiscoveryCatalog.readRelative(any(),any()) } answers { fixture.stranger(firstArg(),true) }
+        val searches = java.util.concurrent.CopyOnWriteArrayList<String>()
+        every { DiscoveryCatalog.readRelative(any(),any()) } answers {
+            val route = firstArg<String>()
+            if ("search/tv" in route) searches.add(route)
+            fixture.stranger(route,true)
+        }
         val season = "Stranger.Things.Season.01.2016"
         files.add(QuarkDriveEntry("tv","TV Shows",true,null,null,"media"))
         files.add(QuarkDriveEntry("season",season,true,null,null,if (area=="Media") "media" else "lib"))
@@ -1769,6 +1799,16 @@ class LibraryPublicationUiTest {
             assertEquals(2,labels().count { it.startsWith("年份：2016") })
             assertEquals(2,labels().count { it.startsWith("匹配评分：") })
             assertTrue(labels().none { " · TMDB #" in it || it.startsWith("原名：") })
+            val beforeSearch = searches.size
+            val search = contents().filterIsInstance<EditText>().single()
+            search.setText("Different series")
+            contents().single { it.contentDescription == "搜索 TMDB" }.performClick()
+            await { contents().any { it.contentDescription == "搜索 TMDB" && it.isEnabled } }
+            assertEquals(beforeSearch + 1,searches.size)
+            assertTrue(searches.last().contains("Different+series"))
+            assertFalse(searches.last().contains("year="))
+            assertFalse(button().isEnabled)
+            assertEquals(1,labels().count { it == "TMDB ID：66732" })
             val id = contents().filterIsInstance<TextView>().single { "TMDB ID：66732" in it.text }
             ((id.parent as View).parent as View).performClick()
             assertTrue(button().isEnabled)
@@ -2002,6 +2042,15 @@ class LibraryPublicationUiTest {
             button().performClick()
             await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
             assertTrue(labels().toString(),labels().any { it.startsWith(verb + "完成") })
+            val completed = contents().filter { it.tag == "organize_result_details" }
+            val arrows = contents().filter { it.tag == "organize_result_toggle" }
+            assertEquals(if (seriesOnly) 1 else if (mixed) 3 else 2,completed.size)
+            assertEquals(completed.size,arrows.size)
+            assertTrue(completed.all { it.visibility == View.GONE })
+            assertTrue(contents().none { it is android.widget.CompoundButton })
+            arrows.first().performClick()
+            assertTrue(completed.first().isShown)
+            assertTrue(completed.drop(1).all { it.visibility == View.GONE })
             assertEquals(if (partial) count-1 else count,labels().count { it == "正片文件" })
             val base = if (verb == "下架") "/Library" else "/Media/Movies"
             if (!seriesOnly) assertEquals("$base/$folder/$finalName",path("film"))
@@ -2113,6 +2162,11 @@ class LibraryPublicationUiTest {
             }
             await { "确认$verb" in labels() && !panel.isRunning() }
             assertEquals(1,labels().count { "TMDB ID：66732" in it })
+            assertTrue(contents().none { it.tag == "organize_result_details" || it.tag == "organize_result_toggle" })
+            val workCard = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：66732" }.parent.parent as View
+            assertTrue(workCard.tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
+            assertTrue(workCard.tree().single { it.contentDescription == "展开详情" }.performClick())
+            assertTrue(workCard.tree().any { it.contentDescription == "收起详情" })
             assertEquals(2,labels().count { it == "目录信息" })
             assertEquals(8,labels().count { it == "正片文件" })
             assertTrue(labels().any { "已选 8 项" in it && "跳过 0 项" in it })
@@ -2123,6 +2177,9 @@ class LibraryPublicationUiTest {
             button().performClick()
             await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
             assertTrue(labels().toString(),labels().any { it.startsWith(verb + "完成") })
+            assertEquals(View.GONE,contents().single { it.tag == "organize_result_details" }.visibility)
+            contents().single { it.tag == "organize_result_toggle" }.performClick()
+            assertTrue(contents().single { it.tag == "organize_result_details" }.isShown)
             assertEquals(2,labels().count { it == "目录信息" })
             assertEquals(8,labels().count { it == "正片文件" })
             assertFalse(labels().contains("资料"))
@@ -2653,8 +2710,9 @@ class LibraryPublicationUiTest {
             await { "下一步" in labels() && !panel.isRunning() }
             if (mode == "folderMixed") {
                 assertTrue("nested" in reads)
-                assertTrue(labels().any { "NotSelected.mkv" in it })
-                assertTrue(contents().none { it.contentDescription == "展开详情" })
+                assertTrue(labels().none { "NotSelected.mkv" in it })
+                assertEquals(2,contents().count { it.contentDescription == "展开详情" })
+                assertEquals(1,contents().filterIsInstance<EditText>().size)
                 assertTrue(labels().none { it == "排除此作品" })
             }
             val ids = contents().filterIsInstance<TextView>().filter { "TMDB ID：329865" in it.text }
@@ -2787,20 +2845,20 @@ class LibraryPublicationUiTest {
                     assertEquals(listOf(MovieIdentity("Arrival",2016),MovieIdentity("Arrival",2016)),queries.toList())
                 }
                 if (mode == "noMatch") {
-                    assertTrue("无匹配候选" in labels())
+                    assertTrue(labels().any { it.startsWith("无匹配候选") })
                     button().performClick()
                     assertTrue(next in labels())
                     assertFalse("确认执行" in labels())
                 } else if (mode == "ambiguous") {
-                    assertTrue("请选择 TMDB 作品" in labels())
+                    assertTrue(labels().any { "请选择 TMDB 作品" in it })
                     button().performClick()
                     assertFalse("确认执行" in labels())
                     contents().filterIsInstance<EditText>().single().setText("Arrival alternate")
                     contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
                     await { queries.size == 2 && contents().any {
                         it.contentDescription == "搜索 TMDB" && it.isEnabled } }
-                    assertEquals(MovieIdentity("Arrival alternate",2016),queries.last())
-                    assertTrue("请选择 TMDB 作品" in labels())
+                    assertEquals(MovieIdentity("Arrival alternate",0),queries.last())
+                    assertTrue(labels().any { "请选择 TMDB 作品" in it })
                     assertEquals(1,labels().count { it == "TMDB ID：${movie.id}" })
                     assertTrue(labels().any { it.startsWith("年份：2016") })
                     assertFalse(labels().any { "TMDB ID：0" in it || "TMDB ID：1" == it })
@@ -3648,7 +3706,11 @@ class LibraryPublicationUiTest {
             }
             await { "下一步" in labels() }
             assertTrue(labels().any { it.contains("已确认 1 项") })
-            assertTrue(labels().any { it.contains("Second.mkv") })
+            val pending = contents().filterIsInstance<EditText>().single()
+            assertTrue(pending.isShown)
+            assertEquals("Second",pending.text.toString())
+            assertFalse(labels().any { it.contains("Second.mkv") })
+            verify(exactly=1) { MetadataCapabilityHost.searchMovie(MovieIdentity("Second",0),"fixture") }
             assertFalse(labels().any { it.contains("Outside.mkv") || it.contains("Ignore.mkv") })
             assertTrue(reads.containsAll(listOf("movies", "work", "deep")))
             assertFalse(reads.contains("ignored"))
@@ -3904,7 +3966,7 @@ class LibraryPublicationUiTest {
                 if (sample.startsWith("[酷漫字幕组]")) {
                     verify { MetadataCapabilityHost.searchMovie(MovieIdentity("Black Adam",0),"fixture") }
                 }
-                assertTrue("请选择 TMDB 作品" in labels())
+                assertTrue(labels().any { "请选择 TMDB 作品" in it })
                 assertTrue(labels().containsAll(listOf("TMDB ID：436270","TMDB ID：12")))
                 button().performClick()
                 assertTrue(dialog().isShowing)
@@ -4039,10 +4101,11 @@ class LibraryPublicationUiTest {
             }
             if (mode in setOf("mixed","mixedExecute")) {
                 assertTrue(labels().any { "源文件与作品夹身份不一致" in it })
-                assertTrue("无匹配候选" in labels() && "请选择 TMDB 作品" in labels())
+                assertTrue(labels().any { it.startsWith("无匹配候选") } && "请选择 TMDB 作品" in labels())
                 ((option("TMDB ID：157336").parent as View).parent as View).performClick()
                 assertTrue(labels().none { it == "排除此作品" || it == "取消排除" })
-                assertTrue(contents().none { it.contentDescription == "展开详情" })
+                assertTrue(contents().any { it.contentDescription == "展开详情" })
+                assertTrue(contents().any { it.contentDescription == "收起详情" })
                 await { button().isEnabled }
                 button().performClick()
                 await { "确认执行" in labels() }
@@ -4149,7 +4212,7 @@ class LibraryPublicationUiTest {
             contents().filterIsInstance<EditText>().first().setText("Arrival")
             contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
             await { "TMDB ID：${movie.id}" in labels() }
-            assertTrue("请选择 TMDB 作品" in labels())
+            assertTrue(labels().any { "请选择 TMDB 作品" in it })
             ((option("TMDB ID：${movie.id}").parent as View).parent as View).performClick()
         } else verify(exactly = 0) { MetadataCapabilityHost.searchMovie(any(), any()) }
         if (mode == "titlePublish") {
@@ -4739,7 +4802,8 @@ class LibraryPublicationUiTest {
                 await { "整理结果未核实" in labels() }
                 assertEquals(before, files.toList())
                 assertTrue(contents().none { it.tag == "organize_result_path" })
-                assertTrue(contents().none { it.tag == "organize_result_toggle" })
+                assertEquals(1,contents().count { it.tag == "organize_result_toggle" })
+                assertEquals(View.GONE,contents().single { it.tag == "organize_result_details" }.visibility)
                 assertTrue(labels().any { it.startsWith("原因：") })
                 assertTrue("最后一步未核实，请刷新后核对" in labels())
                 val card = contents().single { it.tag == "organize_result_status" }
@@ -4767,8 +4831,9 @@ class LibraryPublicationUiTest {
             if (sameSource) {
                 // Both works have missing image sources. They must remain
                 // visible and receive warning treatment, not green success.
-                assertTrue(resultViews.none { it.tag == "organize_result_toggle" })
-                assertTrue(resultViews.filter { it.tag == "organize_result_details" }.all { it.visibility == View.VISIBLE })
+                assertEquals(2,resultViews.count { it.tag == "organize_result_toggle" })
+                assertTrue(resultViews.filter { it.tag == "organize_result_details" }.all { it.visibility == View.GONE })
+                assertEquals(2,resultViews.filterIsInstance<TextView>().count { it.isShown && "缺失（待补全）" in it.text })
                 assertTrue("缺失（待补全）" in labels())
                 assertTrue("/Media/Movies/$interstellar" in labels())
             } else {
@@ -4778,13 +4843,16 @@ class LibraryPublicationUiTest {
                 val detail = resultViews.single { it.tag == "organize_result_details" }
                 val toggle = resultViews.single { it.tag == "organize_result_toggle" }
                 assertEquals(View.GONE, detail.visibility)
-                assertEquals("查看详情，已收起，点击展开", toggle.contentDescription)
+                assertEquals("展开详情", toggle.contentDescription)
+                assertTrue(toggle is OpticalFoldIndicator)
+                assertTrue("查看详情" !in labels())
+                assertTrue(groups.single().tree().none { it is android.widget.CompoundButton })
                 toggle.performClick()
                 assertEquals(View.VISIBLE, detail.visibility)
                 assertTrue(detail.tree().filterIsInstance<TextView>().map { it.text.toString() }
                     .containsAll(listOf("正片文件", "海报", "背景图", "NFO")))
-                assertFalse(detail.tree().filterIsInstance<TextView>().any { it.text.toString() == path.text.toString() })
-                assertTrue((detail as ViewGroup).childCount in 2..3)
+                assertEquals(1,detail.tree().filterIsInstance<TextView>().count { it.text.toString() == path.text.toString() })
+                assertTrue((detail as ViewGroup).childCount in 3..4)
                 if (longPath) {
                     fun px(n: Int) = activity.rexDp(n.toFloat()).toInt()
                     val decor = requireNotNull(dialog().window).decorView
@@ -4853,7 +4921,7 @@ class LibraryPublicationUiTest {
         val rows = MovieCandidatePosterRows(activity, HubWidgets(activity, RexMeeColors.forDark(false)))
         val exact = AutoMovieSearchHints(2016, "Arrival", listOf("Arrival"), "Arrival.2016.mkv")
         fun picker(hints: AutoMovieSearchHints? = exact) = TmdbCandidateReview(activity, HubWidgets(activity, RexMeeColors.forDark(false)),
-            rows, "", hints, listOf(movie), "fixture", { true })
+            rows, hints, listOf(movie), "fixture", { true })
         // A single unproven candidate no longer authorizes an automatic choice.
         // Title-language preference is tested with independently matching name/year.
         val unproven = picker(null)
@@ -5012,4 +5080,69 @@ class LibraryPublicationUiTest {
     @Test fun longPressCancels() = exercise(true, true, "cancel")
     @Test fun overflowConflict() = exercise(false, true, "conflict")
     @Test fun longPressConflict() = exercise(true, true, "conflict")
+
+    @Test fun manualMovieQueryIsolatedFromTheOriginalYearEvidenceAndFailures() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ui = HubWidgets(activity,RexMeeColors.forDark(false))
+        val posters = MovieCandidatePosterRows(activity,ui)
+        val basis = movie.copy(id=31,title="秒速五厘米",originalTitle="秒速五厘米",year="2007")
+        val target = movie.copy(id=62,title="碟中谍",originalTitle="Mission Impossible",year="1996")
+        val calls = java.util.concurrent.CopyOnWriteArrayList<MovieIdentity>()
+        mockkObject(MetadataCapabilityHost)
+        every { MetadataCapabilityHost.movieTitles(any(),any(),any()) } returns emptyList()
+        every { MetadataCapabilityHost.searchMovie(any(),any()) } answers {
+            val value = firstArg<MovieIdentity>()
+            calls.add(value)
+            when (value.title) {
+                "失败" -> throw DiscoveryException(DiscoveryFailure.AUTH)
+                "碟中谍" -> listOf(target,target,target.copy(id=63,year="2000"))
+                else -> emptyList()
+            }
+        }
+        val picker = TmdbCandidateReview(activity,ui,posters,AutoMovieSearchHints(2007,basis.title,
+            listOf(basis.title),"original"),listOf(basis),"fixture",{true},
+            manualPolicy=MovieManualSearchPolicy(2,180))
+        val dialog = RexMeeAlertBuilder(activity).setView(picker.view).show()
+        fun card(id: Int) = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：$id" }.parent.parent as View
+        fun arrow() = card(31).tree().filterIsInstance<OpticalFoldIndicator>().single()
+        fun submit(query: String) {
+            contents().filterIsInstance<EditText>().single().setText(query)
+            contents().single { it.contentDescription == "搜索 TMDB" }.performClick()
+            await { contents().any { it.contentDescription == "搜索 TMDB" && it.isEnabled } }
+            assertNull(picker.selected)
+        }
+        try {
+            await { !picker.namingPending }
+            val evidence = picker.selectedMatch
+            assertEquals(100,evidence?.score)
+            arrow().performClick()
+            await { "没有其他候选" in labels() }
+            assertEquals(listOf(MovieIdentity("秒速五厘米",0)),calls.toList())
+            assertTrue(picker.preselected)
+            assertEquals(basis,picker.selected)
+            card(31).performClick()
+            submit("不存在")
+            assertTrue("未找到匹配作品" in labels())
+            assertTrue((arrow().parent.parent.parent as View).tree().none { it.contentDescription == "TMDB 海报：碟中谍" })
+            submit("失败")
+            assertTrue(labels().any { it.contains("认证失败") })
+            assertFalse("未找到匹配作品" in labels())
+            submit("碟中谍 (1996)")
+            assertEquals(MovieIdentity("碟中谍",1996),calls.last())
+            submit("碟中谍")
+            assertEquals(MovieIdentity("碟中谍",0),calls.last())
+            assertEquals(1,labels().count { it == "TMDB ID：62" })
+            assertTrue(card(63).isShown)
+            assertNotSame(card(31).parent,card(62).parent)
+            assertTrue(card(62).performClick())
+            assertEquals(target,picker.selected)
+            assertFalse(picker.preselected)
+            assertTrue(contents().none { it is EditText })
+            assertTrue(card(31).performClick())
+            assertEquals(evidence,picker.selectedMatch)
+            assertFalse(picker.preselected)
+            assertTrue(writes.isEmpty())
+            assertEquals(0,contentAttempts.get())
+        } finally { dialog.dismiss(); picker.close(); posters.dispose() }
+    }
 }
