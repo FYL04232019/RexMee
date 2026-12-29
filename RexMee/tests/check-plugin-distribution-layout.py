@@ -13,10 +13,10 @@ expected = {
     "sites/FilmyHub.rxp": ("filmy-hub", None),
     "sites/HMXZ.rxp": ("hmxz", None),
     "drives/Quark.rxp": (None, None),
-    "metadata/TMDB.rxp": ("org.rexmee.tmdb", "1.6.0"),
-    "metadata/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.12.0"),
+    "metadata/TMDB.rxp": ("org.rexmee.tmdb", "1.7.0"),
+    "metadata/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.13.0"),
     "metadata/MediaCleanup.rxp": ("org.rexmee.media-cleanup", "1.0.0"),
-    "metadata/MediaOrganizer.rxp": ("org.rexmee.media-organizer", "1.16.0"),
+    "metadata/MediaOrganizer.rxp": ("org.rexmee.media-organizer", "1.17.0"),
     "metadata/OrganizeConflictCheck.rxp": ("org.rexmee.organize-conflict-check", "1.0.0"),
 }
 actual = {str(f.relative_to(plugins)) for f in plugins.rglob("*.rxp")}
@@ -59,6 +59,9 @@ assert {line.split("  ", 1)[1] for line in lines} == {
     "RexMee/tests/fixtures/plugins/Quark/1.11.0/Quark.rxp",
     "RexMee/tests/fixtures/plugins/Quark/1.12.0/Quark.rxp",
     "RexMee/tests/fixtures/plugins/Quark/1.13.0/Quark.rxp",
+    "RexMee/tests/fixtures/plugins/TMDB/1.6.0/TMDB.rxp",
+    "RexMee/tests/fixtures/plugins/MediaIntelligence/1.12.0/MediaIntelligence.rxp",
+    "RexMee/tests/fixtures/plugins/MediaOrganizer/1.16.0/MediaOrganizer.rxp",
 }
 with ZipFile(tests / "Quark/1.8.0/Quark.rxp") as z:
     manifest = json.loads(z.read("manifest.json"))
