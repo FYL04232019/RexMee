@@ -69,19 +69,21 @@ internal class TmdbCandidateReview(
     var namingPending = false
         private set
 
-    var preselected = false
-        private set
-    var skipped = false
-        private set
-    var selected: DiscoveryTitle? = null
-        private set
-    var namingChoice: MovieTitleChoice? = null
-        private set
+    private val evidence = mutableMapOf<DiscoveryTitle,MatchEvidence>()
+    private fun match(movie: DiscoveryTitle) = hints?.let {
+        evidence.getOrPut(movie) { MatchEvidence(candidatePolicy.score(movie, it),candidatePolicy.isExact(movie,it)) }
+    }
+    val selectedMatch get() = selected?.let(::match)
+    private val selection: WorkSelection
+    private val names = mutableMapOf<Int, MovieTitleChoice>()
+    val preselected get() = selection.preselected
+    val skipped get() = selection.skipped
+    val selected: DiscoveryTitle? get() = selection.id?.let(byId::get)
+    val namingChoice: MovieTitleChoice? get() = selection.id?.let(names::get)
 
     init {
         initialCandidates.forEach { byId[it.id] = it }
-        selected = candidatePolicy.initial(byId.values,hints)
-        preselected = selected != null
+        selection = WorkSelection(candidatePolicy.initial(byId.values,hints)?.id)
         expanded = byId.isNotEmpty() && selected == null
         val searchRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -114,11 +116,8 @@ internal class TmdbCandidateReview(
 
     private fun choose(movie: DiscoveryTitle) {
         if (!valid() || !candidatePolicy.accepts(movie)) return
-        selected = movie
-        preselected = false
-        skipped = false
-        namingChoice = null
-        expanded = false
+        selection.toggle(movie.id)
+        expanded = selected == null
         render()
     }
 
@@ -140,38 +139,30 @@ internal class TmdbCandidateReview(
                 valid = { valid() && rowGeneration == generation && selected?.id == current.id },
                 sourcePath = sourcePath.takeIf { showSelectedSource },
                 posterToken = token,
-                onClick = {
-                    if (preselected) {
-                        preselected = false
-                        onSelectionChanged()
-                    }
-                },
+                onClick = { choose(current) },
                 selectionChecked = true,
                 initialNamingTitle = namingChoice?.title
                     ?: current.originalTitle.ifBlank { current.title },
                 initialNamingLocale = namingChoice?.key ?: "original",
                 autoSelectNamingLocale = defaultLocale.takeIf { namingChoice == null },
                 onNamingLoading = { pending ->
-                    if (rowGeneration == generation) namingPending = pending
+                    if (rowGeneration == generation) {
+                        namingPending = pending
+                        onSelectionChanged()
+                    }
                 },
                 onNamingSelected = { choice ->
                     if (valid() && selected?.id == current.id)
-                        namingChoice = choice
+                        names[current.id] = choice
                 },
-                matchingSummary = hints?.let {
-                    "匹配评分：" + candidatePolicy.score(current, it) +
-                        (if (candidatePolicy.isExact(current, it)) " · 精确匹配" else "")
-                })
+                matchingSummary = match(current)?.label)
         }
         if (allowSkip) {
             val skip = android.widget.CheckBox(activity).trailingChoice(ui.rowPalette()).apply {
                 text = "跳过此作品"
                 isChecked = skipped
                 setOnClickListener {
-                    skipped = isChecked
-                    preselected = false
-                    selected = null
-                    namingChoice = null
+                    selection.skip(isChecked)
                     expanded = true
                     render()
                 }
@@ -195,20 +186,17 @@ internal class TmdbCandidateReview(
             posterRows.addRow(listHost, movie, hints?.year ?: 0,
                 valid = { valid() && rowGeneration == generation },
                 onClick = { choose(movie) }, posterToken = token, selectionChecked = false,
+                initialNamingTitle = names[movie.id]?.title,
+                initialNamingLocale = names[movie.id]?.key ?: "original",
                 onNamingSelected = { choice ->
                     if (valid() && rowGeneration == generation) {
-                        selected = movie
-                        preselected = false
-                        skipped = false
-                        namingChoice = choice
+                        selection.set(movie.id)
+                        names[movie.id] = choice
                         expanded = false
                         render()
                     }
                 },
-                matchingSummary = hints?.let {
-                    "匹配评分：" + candidatePolicy.score(movie, it) +
-                        (if (candidatePolicy.isExact(movie,it)) " · 精确匹配" else "")
-                })
+                matchingSummary = match(movie)?.label)
         }
     }
 
@@ -250,10 +238,9 @@ internal class TmdbCandidateReview(
                     return@runOnUiThread
                 }
                 candidatePolicy.merge(byId,results)
-                if (selected == null && !skipped) {
-                    selected = candidatePolicy.initial(byId.values,hints)
-                    preselected = selected != null
-                }
+                // A manual search must not silently restore a cleared choice.
+                if (preselected && candidatePolicy.initial(byId.values,hints)?.id != selection.id)
+                    selection.set(null)
                 expanded = true
                 render()
                 if (results.isEmpty())

@@ -112,6 +112,14 @@ class DiscoveryDetailTest {
         assertTrue(grid.filterIsInstance<TextView>().any { it.text.toString() == "7.7" })
         val card = grid.first { it.contentDescription?.toString()?.startsWith(movie.title + "，") == true }
         assertEquals(3, (card.parent as ViewGroup).childCount)
+        val gridWidth = activity.resources.displayMetrics.widthPixels
+        val row = card.parent as ViewGroup
+        row.measure(View.MeasureSpec.makeMeasureSpec(gridWidth,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+        row.layout(0,0,gridWidth,row.measuredHeight)
+        row.viewTreeObserver.dispatchOnPreDraw()
+        for (value in listOf(movie.title,movie.year,"7.7"))
+            views(card).filterIsInstance<TextView>().single { it.text.toString() == value }.assertTextPixels()
         val source = views(card).filterIsInstance<ImageView>().single()
         assertEquals(ImageView.ScaleType.CENTER_CROP, source.scaleType)
         fun bitmap(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {

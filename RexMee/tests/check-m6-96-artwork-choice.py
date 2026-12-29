@@ -34,7 +34,7 @@ assert 'if (chosenUrl == null) {' in execution
 assert 'QuarkSidecarReplacement.replace(' in execution
 assert 'gallery = try { MetadataCapabilityHost.movieImages' in provider
 assert 'titleChoices: List<MovieTitleChoice>' in recovery
-assert 'item.copy(selectedPosterUrl = picker?.selectedPosterUrl()' in panel
+assert 'item.copy(selectedPosterUrl = if (picker == null) item.selectedPosterUrl else picker.selectedPosterUrl()' in panel
 assert 'mediaOrganizer.confirmScrape(review,' in panel and 'picker.selectedPosterUrl(), picker.selectedBackdropUrl()' in panel
 assert 'QuarkSidecarReplacement.hasPending(' not in panel
 assert 'hasPending(ctx)' not in replace and 'fun reconcile(' not in replace

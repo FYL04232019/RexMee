@@ -26,7 +26,7 @@ wb=read('ui/OrganizeWorkbenchPanel.kt')
 for phrase in ['ranking::fromPlugin', 'ranking.ordered(byId.values,evidence)',
                'ranking.merge(byId,page)', 'reviews=listOf(review)']:
     assert phrase in auto,phrase
-for phrase in ['MetadataCapabilityHost.searchMovie(', 'var selected: DiscoveryTitle?',
+for phrase in ['MetadataCapabilityHost.searchMovie(', 'val selected: DiscoveryTitle?',
                'MovieCandidatePosterRows', 'fun close()']:
     assert phrase in picker,phrase
 assert 'MetadataCapabilityHost.searchMovie(' in provider

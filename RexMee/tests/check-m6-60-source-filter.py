@@ -12,7 +12,7 @@ gradle = (root / "app/build.gradle.kts").read_text()
 workflow = (root.parent / ".github/workflows/build.yml").read_text()
 
 assert "Official Google Material Symbols Outlined: filter_list" in icon
-assert 'android:viewportWidth="24"' in icon
+assert 'android:viewportWidth="960"' in icon
 assert 'leadingIcon: Int? = null' in shared
 assert 'onLeading: (() -> Unit)? = null' in shared
 assert 'if (leadingIcon != null && onLeading != null)' in shared
