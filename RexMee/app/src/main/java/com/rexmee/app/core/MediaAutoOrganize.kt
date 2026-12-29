@@ -25,7 +25,8 @@ internal data class MediaAutoReview(
     val hints: AutoMovieSearchHints?,
     val candidates: List<DiscoveryTitle>,
     val candidatePolicy: MovieCandidatePolicy,
-    val manualPolicy: MovieManualSearchPolicy? = null
+    val manualPolicy: MovieManualSearchPolicy? = null,
+    val searchFailure: String? = null
 )
 internal data class MediaAutoPreview(
     val items: List<MediaAutoItem>,

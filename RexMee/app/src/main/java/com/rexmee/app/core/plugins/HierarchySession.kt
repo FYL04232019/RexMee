@@ -134,6 +134,14 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         require(current() && review.identities == identities() && review.language == language &&
             epoch == review.epoch && !QuarkMoveGate.active) { "插件、片名语言或网盘已变化，请重新审核" }
     }
+    fun candidates(review: HierarchyReview, source: IndexedSource, input: String?): List<CatalogOption> {
+        requireReview(review)
+        require(review.rows.any { it.source == source })
+        val query = if (input == null) MovieIdentity(source.query,0) else
+            requireNotNull(store.transferRecognitionRules(business.packageHash).manual.query(input)) { "请输入有效片名" }
+        return recipe.candidates(source,query).also { requireReview(review) }
+    }
+
     private fun read(area: String, paths: Set<String>, cookie: String?, agent: String?) =
         QuarkDualLibraryScanner.scanPaths(area,emptySet(),paths,cookie,agent,{ !current() },reader,strictParents=true)
             .also { require(it.complete) { it.message } }

@@ -27,7 +27,7 @@ for token in (
 
 assert "dp(62)" not in poster and "dp(92)" not in poster
 assert "TMDB #" not in poster and 'ui.caption("原名："' not in poster
-assert "posterRows.addRow(listHost," in (ui / "TmdbCandidateReview.kt").read_text()
+assert "posterRows.addRow(host,movie," in (ui / "TmdbCandidateReview.kt").read_text()
 assert 'posters.addRow(host,option.card(src.type)' in (ui / "HierarchyReviewSheet.kt").read_text()
 
 artwork = (ui / "RexMeeArtwork.kt").read_text()
@@ -39,7 +39,7 @@ assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")' not in or
 assert '.setNegativeButton("取消", null)' in organize
 assert 'showScrapeReview(preview.copy(items = approvedItems), token,' in organize
 assert 'startAutoMovies(preview.copy(items = items), approved)' in organize
-assert 'candidatePosterRows.addRow(body, movie, item.year,' in organize
+assert 'candidatePosterRows.addRow(parent,entry,item.year,active,' in organize
 assert 'controls = controls' in organize
 assert 'ui.collapsible("原路径", ui.caption(owner.path)' not in organize
 assert 'for (versions in preview.items.groupBy { it.tmdbId }.values)' in organize

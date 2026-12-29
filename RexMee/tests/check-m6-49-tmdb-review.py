@@ -43,15 +43,23 @@ for phrase in (
     "private val byId = LinkedHashMap<Int, DiscoveryTitle>()",
     "val selected: DiscoveryTitle? get() = selection.id?.let(byId::get)",
     "val namingChoice: MovieTitleChoice? get() = selection.id?.let(names::get)",
-    'ReviewCardControls(null,onSelect={ choose(current) }',
+    'ReviewCardControls(alternativesHost,onSelect={ current?.let(::choose) }',
     'ReviewCardControls(null,onSelect={ choose(movie) }',
-    "fun close() { searchTicket++; rowGeneration++; namingPending = false }",
+    "fun close() { closed = true; searchTicket++; generation++; listGeneration++ }",
     "MetadataCapabilityHost.searchMovie(identity, apiToken)",
-    "manualPolicy.query(input,hints)",
+    "requireNotNull(manualPolicy)",
+    ".query(input)",
+    "ticket != searchTicket || !valid()",
+    "if (input == null) expandedOnce = true else page = hits",
+    "group.close(); namingPending = false",
     "candidatePolicy.merge(byId,results)",
     "candidatePolicy.score(movie, it)",
 ):
     assert phrase in picker, phrase
+assert "fun query(input: String): MovieIdentity?" in query
+assert "hints?.year" not in query.split("class MovieManualSearchPolicy",1)[1].split("object MediaAutoMovieQuery",1)[0]
+assert 'MovieIdentity(hints?.primaryTitle ?: byId.values.first().title,0)' in picker
+assert 'WorkCandidateGroup(activity,ui,decision,options' in (ui/"HierarchyReviewSheet.kt").read_text()
 for phrase in (
     "for (review in preview.reviews)",
     "TmdbCandidateReview(activity, ui, candidatePosterRows,",

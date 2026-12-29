@@ -1,7 +1,7 @@
 package com.rexmee.app.ui
 
 import android.app.Activity
-import android.view.Gravity
+import com.rexmee.app.core.DiscoveryTitle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -13,6 +13,7 @@ internal object OrganizeResultSheet {
     fun show(activity: Activity, outcome: MediaAutoOutcome, requested: Int, verb: String = "整理", onDismiss: () -> Unit) {
         val colors = RexMeeDialogs.palette(activity)
         val ui = HubWidgets(activity, colors)
+        val posters = MovieCandidatePosterRows(activity,ui)
         val completion = outcome.organizeCompletion
         val works = completion?.works.orEmpty()
         val unresolved = outcome.uncertain || outcome.stopped || works.isEmpty() ||
@@ -68,22 +69,44 @@ internal object OrganizeResultSheet {
             val information = HierarchyInformation(report.items,report.steps,report)
             val category = information.category()
             if (category.isNotBlank()) body.addView(fullText(category,13f,secondary=true),params(8))
-            information.render(ui,body,candidate={ work,item ->
-                work.addView(fullText(item.name.work,18f,true),params(16))
+            information.render(ui,body,candidate={ _,_ -> },compound={ section,items,details ->
+                val first = items.first()
+                val option = first.option
+                val movie = DiscoveryTitle(option.id,first.name.work,option.original,"",option.year,
+                    null,option.poster,first.source.type)
+                val paths = items.flatMap { it.assets }.flatMap { it.paths }.toSet()
+                val problems = report.failures.filterKeys { it in paths }.values.distinct()
+                val state = when {
+                    problems.isNotEmpty() -> "失败 · " + problems.joinToString("\n")
+                    items.all(report::complete) -> "已核实"
+                    !report.checked || report.uncertainStep != null -> "待核实"
+                    else -> report.stopped ?: "未完成"
+                }
+                posters.result(section,movie,details,state)
             })
             for (notice in report.skipped) body.addView(ui.auditSummary("已跳过 · $notice",FlowTone.WARNING))
-        } else for (work in works) {
-            val group = column().apply {
-                tag = "organize_result_work"
-                colorScope("result:" + (work.finalPath ?: work.title))
+        } else for (versions in works.groupBy { it.identity?.id ?: it.finalPath ?: it.title }.values) {
+            val first = versions.first()
+            val section = column().apply { colorScope("result:" + (first.finalPath ?: first.title)) }
+            val group = column()
+            val movie = first.identity ?: DiscoveryTitle(0,first.title,"","","",null,null,"movie")
+            val state = when {
+                versions.any { !it.completed } -> if (outcome.uncertain) "待核实" else "未完成"
+                versions.any { it.needsAttention } -> "已核实 · 部分待补全"
+                else -> "已核实"
             }
-            group.addView(fullText(work.title, 18f, true), params())
-            if (work.finalPath != null) ui.businessDirectory(group,work.finalPath,work.originalPath,
-                "已核实",result = true,locationTag = true)
-            for (notice in work.notices) {
-                group.addView(fullText(notice, 14f, true), params(8))
+            posters.result(section,movie,group,state)
+            for (notice in versions.flatMap { it.notices }.distinct()) {
+                section.addView(fullText(notice,14f,true),params(12))
             }
-            val rows = column().apply { tag = "organize_result_details" }
+            val missing = versions.flatMap { it.rows }.filter { it.status == OrganizeCompletion.Status.MISSING }
+            if (missing.isNotEmpty()) section.addView(fullText(missing.map { it.label }.distinct()
+                .joinToString("、") + " · 缺失（待补全）",14f,true),params(12))
+            for (work in versions.distinctBy { it.finalPath }) {
+                if (work.finalPath != null) ui.businessDirectory(group,work.finalPath,work.originalPath,
+                    "已核实",result=true,locationTag=true,originals=versions.filter { it.finalPath == work.finalPath }
+                        .mapNotNull { it.originalPath }.distinct())
+            }
             fun status(detail: OrganizeCompletion.Row) = when (detail.status) {
                 OrganizeCompletion.Status.UPDATED -> "已${verb}并核验"
                 OrganizeCompletion.Status.UNCHANGED -> if (detail.label == "正片") "原本已就绪" else "原本已就绪"
@@ -92,32 +115,28 @@ internal object OrganizeResultSheet {
                 OrganizeCompletion.Status.MISSING -> "缺失（待补全）"
                 OrganizeCompletion.Status.VERIFIED_STEP -> "已核实"
             }
-            if (work.completed) {
+            for (work in versions) {
+                val rows = group
+                if (work.completed) {
                 for (detail in work.rows.filter { it.label == "正片" })
                     ui.businessFile(rows,detail.name,detail.originalName,status(detail),result = true,
                         fullPath = work.finalPath?.let { path -> detail.name?.let { "$path/$it" } },
                         originalFullPath = work.originalPath?.let { path -> detail.originalName?.let { "$path/$it" } })
                 ui.businessParameters(rows,work.parameters)
-                ui.businessAssets(rows,work.rows.filter { it.label != "正片" }.map {
-                    BusinessAssetRow(if (it.label == "封面") "海报" else it.label,it.name.orEmpty(),
-                        status(it),original = it.originalName)
+                } else ui.group(rows,work.rows.map {
+                    ui.businessActionRow(it.label,it.name,status(it),GroupRole.LIST)
                 })
-            } else ui.group(rows,work.rows.map {
-                ui.businessActionRow(it.label,it.name,status(it),GroupRole.LIST)
-            })
-            if (work.needsAttention) {
-                // Incomplete work and missing assets must not be concealed.
-                if (work.rows.isNotEmpty()) group.addView(rows, params(10))
-            } else if (work.rows.isNotEmpty()) {
-                val fold = ui.collapsible("查看详情", rows, compact = true)
-                fold.getChildAt(0).tag = "organize_result_toggle"
-                ui.addSection(group, fold)
-
             }
-            body.addView(group, params(16))
+            val assets = versions.filter { it.completed }.flatMap { it.rows }.filter { it.label != "正片" }.distinct()
+            ui.businessAssets(group,assets.map {
+                BusinessAssetRow(if (it.label == "封面") "海报" else it.label,it.name.orEmpty(),
+                    status(it),original = it.originalName)
+            })
+            if (group.childCount == 0) group.addView(ui.caption("暂无已核实步骤"))
+            ui.addSection(body,section)
         }
         val dialog = RexMeeDialogs.bottomDialog(activity)
-        dialog.setOnDismissListener { onDismiss() }
+        dialog.setOnDismissListener { posters.dispose(); onDismiss() }
         RexMeeDialogs.showBottomResult(activity, dialog, body)
     }
 }

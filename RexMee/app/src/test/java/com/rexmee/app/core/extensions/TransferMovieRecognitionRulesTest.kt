@@ -45,8 +45,12 @@ class TransferMovieRecognitionRulesTest {
             assertEquals(listOf(exact,other),review.candidates)
             assertNull(review.candidatePolicy.initial(review.candidates,review.hints))
             val manual = requireNotNull(review.manualPolicy)
-            assertEquals(MovieIdentity("New title",2016),manual.query(" New title ",review.hints))
-            assertNull(manual.query("x",review.hints))
+            assertEquals(MovieIdentity("New title",0),manual.query(" New title "))
+            assertEquals(MovieIdentity("碟中谍",0),manual.query("碟中谍"))
+            assertEquals(MovieIdentity("碟中谍",1996),manual.query("碟中谍 (1996)"))
+            assertEquals(MovieIdentity("碟中谍",1996),manual.query("碟中谍 1996"))
+            assertEquals(MovieIdentity("2012",0),manual.query("2012"))
+            assertNull(manual.query("x"))
             assertTrue(result.items.isEmpty())
             assertEquals(hash,result.transferRecognitionHash)
         }
@@ -85,8 +89,8 @@ class TransferMovieRecognitionRulesTest {
         val review = rules.preview(scope(file),file,WorkTransfer.Action.RETURN,{}, {},
             { analyzed(it,"Arrival") },{ listOf(exact) },{false},{}).reviews.single()
         val manual = requireNotNull(review.manualPolicy)
-        assertNull(manual.query("abc",review.hints))
-        assertEquals(MovieIdentity("abcdef",2016),manual.query("abcdef",review.hints))
+        assertNull(manual.query("abc"))
+        assertEquals(MovieIdentity("abcdef",0),manual.query("abcdef"))
     }
 
     @Test fun officialCatalogUpdates160InPlaceAndEnablesSignedRecipe() {

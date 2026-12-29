@@ -124,9 +124,19 @@ internal class MovieCandidatePolicy(
 
 /** Manual search interpreter for the signed transfer recipe. */
 internal class MovieManualSearchPolicy(private val minLength: Int, private val maxLength: Int) {
-    fun query(input: String, hints: AutoMovieSearchHints?): MovieIdentity? =
-        input.trim().takeIf { it.length in minLength..maxLength }
-            ?.let { MovieIdentity(it,hints?.year ?: 0) }
+    // The hintOnly input belongs to this query. Filename evidence is only
+    // for ranking, never an implicit filter on an edited title.
+    fun query(input: String): MovieIdentity? {
+        val value = input.trim()
+        val match = explicitYear.matchEntire(value)
+        val title = match?.groupValues?.get(1)?.trimEnd() ?: value
+        val year = match?.groupValues?.drop(2)?.firstOrNull { it.isNotEmpty() }?.toInt() ?: 0
+        return title.takeIf { it.length in minLength..maxLength && it.none(Char::isISOControl) }
+            ?.let { MovieIdentity(it,year) }
+    }
+    private companion object {
+        val explicitYear = Regex("""(.+?)(?:\s+((?:19|20)\d{2})|\s*[(（]((?:19|20)\d{2})[)）])""")
+    }
 }
 
 /** Standalone discovery only; organizer workflows use verified recipes. */

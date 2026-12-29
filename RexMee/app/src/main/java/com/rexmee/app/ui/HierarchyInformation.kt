@@ -162,7 +162,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                 rows.filter { it.reason != null }.forEach { row ->
                     section.addView(ui.auditSummary(row.source.file.name + " · " + row.reason,FlowTone.WARNING))
                 }
-                ui.addSection(section,work)
+                if (work.parent == null) ui.addSection(section,work)
             }
             folder(work,workPath,rows.map { it.source.container?.path ?: it.source.file.path.substringBeforeLast('/') },rows)
             for ((path,season) in rows.groupBy { it.directory }) {

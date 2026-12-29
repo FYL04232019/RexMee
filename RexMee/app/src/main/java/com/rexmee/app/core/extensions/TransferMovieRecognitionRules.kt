@@ -12,7 +12,7 @@ internal class TransferMovieRecognitionRules private constructor(
     private val extensions: Set<String>,
     private val excludedPrefix: String,
     private val ranking: MovieCandidatePolicy,
-    private val manual: MovieManualSearchPolicy,
+    val manual: MovieManualSearchPolicy,
     val packageHash: String, private val ownership: MovieOwnership
 ) {
     private data class ActionRule(val area: String, val care: String, val episode: String)

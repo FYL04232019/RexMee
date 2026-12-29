@@ -17,7 +17,8 @@ internal fun WorkTransfer.Action.label() = when (this) {
 
 internal class HierarchyReviewSheet(private val activity: Activity, private val colors: RexMeeColors,
                                    private val posters: MovieCandidatePosterRows,
-                                   private val token: String? = null) {
+                                   private val token: String?,
+                                   private val search: (HierarchyReview,IndexedSource,String?) -> List<CatalogOption>) {
     private val ui = HubWidgets(activity,colors)
     // File names can change on replan. A replacement can only retain consent
     // for the same existing FID and image. Never carry it across works.
@@ -91,65 +92,45 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             summary.updateSummary("待确认 $unresolved 部 · 已确认 ${confirmed-preselected} 项$suggested · 跳过 ${review.skipped.size + verifiedRows.size - verifiedSelected.size} 项")
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = confirmed > 0
         }
-        for (rows in review.rows.filter { it.id != null }.groupBy { it.source.type to it.id }.values) {
-            val first = rows.first()
-            val option = rows.flatMap { it.options }.firstOrNull { it.id == first.id }
-            val keys = rows.mapTo(linkedSetOf()) { it.source.file.fid }
-            lateinit var controls: ReviewCardControls
-            controls = ReviewCardControls(null,onSelect={
-                toggleWork(keys,verifiedSelected)
-                controls.refresh(workChoice(keys,verifiedSelected))
-                refresh()
-            })
-            if (option == null) {
-                // A verified ID may have no catalog projection at this stage.
-                // Render only the supplied source label, ID and available year;
-                // no fabricated poster, match score, or new metadata fetch.
-                val source = first.source
-                val id = requireNotNull(first.id)
-                val display = DiscoveryTitle(id,source.query,source.query,"",
-                    source.year?.toString().orEmpty(),null,null,source.type)
-                posters.addRow(host,display,source.year ?: 0,{ dialog.isShowing },
-                    selectionChecked=true,controls=controls)
-            } else candidate(host,option,first.source,review.language,named.title(first.source,option.id),
-                true,{ dialog.isShowing },controls=controls) { choice ->
-                named = named.titled(first.source,option.id,choice)
-            }
-        }
-        for ((group,rows) in pending) {
-            val decision = decisions.getValue(group)
-            val section = column()
-            ui.addSection(host,section)
+        val groups = mutableListOf<WorkCandidateGroup<CatalogOption>>()
+        fun attach(rows: List<IndexReview>, decision: WorkSelection, verified: Int? = null) {
             val src = rows.first().source
-            val list = column()
-
-            val options = rows.flatMap { it.options }.distinctBy { it.id }
-            fun display() {
-                list.removeAllViews()
-                val picked = decision.id
-                if (picked == null && options.isNotEmpty() && (options.size > 1 || options.none { it.complete && it.exact })) {
-                    list.addView(ui.caption("待确认 · " + src.query))
-                    list.addView(ui.caption(rows.joinToString("\n") { it.source.file.path }))
-                }
-                for (option in options) {
-                    val controls = ReviewCardControls(null,onSelect={
-                        decision.toggle(option.id); display(); refresh()
-                    })
-                    candidate(list,option,src,review.language,named.title(src,option.id),picked == option.id,
-                        { dialog.isShowing },pick={ decision.toggle(option.id); display(); refresh() },controls=controls) {
-                        named = named.titled(src,option.id,it)
+            val original = rows.flatMap { it.options }.distinctBy { it.id }
+            val options = if (verified == null) original else listOf(
+                original.firstOrNull { it.id == verified } ?: CatalogOption(verified,src.query,
+                    src.year?.toString().orEmpty(),src.query,emptyList(),null,false,emptyList()))
+            val keys = rows.mapTo(linkedSetOf()) { it.source.file.fid }
+            val controller = WorkCandidateGroup(activity,ui,decision,options,src.query,CatalogOption::id,
+                { dialog.isShowing },{ input -> search(review,src,input) },
+                bind={ parent,option,selected,controls,active ->
+                    candidate(parent,option,src,review.language,named.title(src,option.id),selected,
+                        active,pick=controls.onSelect,controls=controls) { choice ->
+                        named = named.titled(src,option.id,choice)
                         refresh()
                     }
-                }
-                if (options.isEmpty()) {
-                    list.addView(ui.auditSummary("无匹配候选 · " + src.query,FlowTone.WARNING))
-                    list.addView(ui.caption(rows.joinToString("\n") { it.source.file.path }))
-                }
-            }
-            section.addView(list)
-            display()
-
+                },changed={
+                    if (verified != null) {
+                        if (decision.id == null) verifiedSelected.removeAll(keys) else verifiedSelected.addAll(keys)
+                    }
+                    refresh()
+                },lockedId=verified,initialFailure=rows.firstNotNullOfOrNull { it.searchFailure },
+                accepted={ hits ->
+                    // Preserve the original evidence per file. A manual result is
+                    // eligible for explicit review only, never a verified ID.
+                    if (verified == null) named = named.copy(rows=named.rows.map { row ->
+                        if (row.source.file.fid !in keys) row else
+                            row.copy(options=(row.options + hits).distinctBy { it.id })
+                    })
+                })
+            groups.add(controller)
+            ui.addSection(host,controller.view)
         }
+        for (rows in verifiedRows.groupBy { it.source.type to it.id }.values) {
+            val verified = requireNotNull(rows.first().id)
+            attach(rows,WorkSelection(verified),verified)
+        }
+        for ((group,rows) in pending) attach(rows,decisions.getValue(group))
+        dialog.setOnDismissListener { groups.forEach { it.close() } }
         notices(host,review.skipped)
         dialog.show()
         refresh()

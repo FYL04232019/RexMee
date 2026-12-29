@@ -53,9 +53,9 @@ assert 'if (busy || value.isNotBlank()) onSubmit(value)' in composer
 assert 'onSubmit = { if (aiBusy) aiClient?.cancel() else sendAi(it) }' in main
 
 # TMDB candidate search and API test are local, animated, lifecycle-bound.
-assert 'private val searchSpinner = inlineLoadingSpinner(' in candidate
-assert 'searchSpinner.visibility = View.VISIBLE' in candidate
-assert 'searchSpinner.visibility = View.GONE' in candidate
+assert 'private val spinner = inlineLoadingSpinner(' in candidate
+assert 'spinner.visibility = if (value) View.VISIBLE else View.GONE' in candidate
+assert 'ticket != searchTicket || !valid()' in candidate
 assert 'val spinner = inlineLoadingSpinner(activity, colors)' in tmdb
 assert 'spinner.visibility = View.GONE' in tmdb
 assert 'resultLabel.text = message' in tmdb

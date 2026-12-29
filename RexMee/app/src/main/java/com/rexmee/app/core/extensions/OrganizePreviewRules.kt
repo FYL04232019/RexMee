@@ -7,7 +7,7 @@ import java.util.Locale
 /** Interpreter for the signed, read-only organizer preview operation. No default recipe. */
 internal class OrganizePreviewRules private constructor(
     private val area: String, private val extensions: Set<String>, private val excludedPrefix: String,
-    private val rootCategories: Set<String>, private val ranking: MovieCandidatePolicy,
+    private val rootCategories: Set<String>, val ranking: MovieCandidatePolicy,
     val packageHash: String, private val ownership: MovieOwnership
 ) {
     private fun video(name: String) = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in extensions

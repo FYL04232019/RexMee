@@ -127,7 +127,7 @@ assert 'connection.addView(row, ui.groupRow(row, i, views.size, chosen,' in all_
 assert 'if (protocolExpanded) views.addAll(protocolOptions)' in all_ui['ProviderPage.kt']
 assert 'ui.group(view, rows, GroupRole.CHOICE)' in all_ui['TmdbArtworkPicker.kt']
 assert 'ui.groupRow(row, i, names.size, chosen, GroupRole.CHOICE)' in all_ui['ProviderPage.kt']
-assert 'ui.businessAssets(rows,work.rows.filter' in all_ui['OrganizeResultSheet.kt']
+assert 'ui.businessAssets(group,assets.map' in all_ui['OrganizeResultSheet.kt']
 assert 'ui.groupRow(card, position, plugins.size)' in all_ui['ExtensionPluginManagementPanel.kt']
 assert 'showDivider' not in all_ui['MovieCandidatePosterRows.kt']
 assert 'ui.divider()' not in all_ui['MovieCandidatePosterRows.kt']

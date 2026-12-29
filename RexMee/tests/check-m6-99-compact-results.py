@@ -31,9 +31,12 @@ hierarchy = (core.parent / "ui/HierarchyInformation.kt").read_text()
 assert "information.render(ui,body" in sheet and "seasons.getOrPut(" not in sheet
 assert "rows.groupBy { it.directory }" in hierarchy and "folder(branch,path,season.map" in hierarchy
 assert "folder(work,workPath,rows.map" in hierarchy and "ui.businessDirectory(parent,path" in hierarchy
-assert 'ui.collapsible("查看详情", rows, compact = true)' in sheet
-assert "if (work.needsAttention)" in sheet
-assert "ui.businessAssets(rows,work.rows.filter" in sheet
+assert '"查看详情"' not in sheet and 'posters.result(section,movie,group,state)' in sheet
+assert 'posters.result(section,movie,details,state)' in sheet
+assert ui.count('candidatePosterRows.result(') == 2
+assert 'ReviewCardControls(details,onSelect={},enabled=false,result=true)' in (core.parent/'ui/MovieCandidatePosterRows.kt').read_text()
+assert "versions.any { it.needsAttention }" in sheet
+assert "ui.businessAssets(group,assets.map" in sheet
 assert "outcome.reportLines" not in sheet and "take(80)" not in sheet
 assert "result.assetResults)" in ui
 assert "outcome.reportLines.take(80).joinToString" not in ui
