@@ -2162,9 +2162,11 @@ class LibraryPublicationUiTest {
             }
             await { "确认$verb" in labels() && !panel.isRunning() }
             assertEquals(1,labels().count { "TMDB ID：66732" in it })
-            assertEquals(View.GONE,contents().single { it.tag == "organize_result_details" }.visibility)
-            contents().single { it.tag == "organize_result_toggle" }.performClick()
-            assertTrue(contents().single { it.tag == "organize_result_details" }.isShown)
+            assertTrue(contents().none { it.tag == "organize_result_details" || it.tag == "organize_result_toggle" })
+            val workCard = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：66732" }.parent.parent as View
+            assertTrue(workCard.tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
+            assertTrue(workCard.tree().single { it.contentDescription == "展开详情" }.performClick())
+            assertTrue(workCard.tree().any { it.contentDescription == "收起详情" })
             assertEquals(2,labels().count { it == "目录信息" })
             assertEquals(8,labels().count { it == "正片文件" })
             assertTrue(labels().any { "已选 8 项" in it && "跳过 0 项" in it })
