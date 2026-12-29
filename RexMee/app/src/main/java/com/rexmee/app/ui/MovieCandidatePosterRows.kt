@@ -78,6 +78,7 @@ internal class MovieCandidatePosterRows(
             onNamingSelected,autoSelectNamingLocale,onNamingLoading,controls)
     }
 
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun render(host: LinearLayout, card: CandidateCard, valid: () -> Boolean,
                        onClick: (() -> Unit)?, sourcePath: String?, posterToken: String?,
                        onNamingSelected: ((MovieTitleChoice) -> Unit)?, autoSelectNamingLocale: String?,
@@ -103,6 +104,11 @@ internal class MovieCandidatePosterRows(
             poster.isFocusable = true
             poster.contentDescription = "选择海报与背景图：" + movie.title
             poster.setOnClickListener { if (!closed && valid()) action() }
+        }
+        // An unavailable artwork picker must not act like the selection target.
+        // Keep the non-actionable artwork accessible as an image, not a button.
+        if (controls != null && controls.onPoster == null) {
+            poster.setOnTouchListener { _,_ -> true }
         }
         val posterParams = LinearLayout.LayoutParams(dp(84), dp(126))
         line.addView(poster, posterParams)

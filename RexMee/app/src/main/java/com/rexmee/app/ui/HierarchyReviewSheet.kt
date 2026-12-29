@@ -47,7 +47,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         posters.addRow(host,option.card(src.type),src.year ?: 0,valid,onClick=pick,
             initialNamingTitle=title,initialNamingLocale=key.orEmpty(),titles=option.choices.takeUnless { lookup != null },
             posterToken=lookup,
-            onNamingSelected=change,selectionChecked=selected,controls=controls,
+            onNamingSelected=change,selectionChecked=selected.takeIf { pick != null || controls != null },controls=controls,
             matchingSummary=option.score?.let { MatchEvidence(it,option.exact).label })
     }
 
