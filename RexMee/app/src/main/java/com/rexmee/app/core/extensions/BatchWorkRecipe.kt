@@ -67,9 +67,11 @@ internal class BatchWorkRecipe(
             else -> error("缺少可核实的作品身份")
         }
         val review = preview?.reviews?.singleOrNull()
+        val recommendation = review?.let { it.candidatePolicy.initial(it.candidates,it.hints)?.id }
         val options = review?.candidates.orEmpty().map { candidate ->
             CatalogOption(candidate.id,candidate.title,candidate.year,candidate.originalTitle,emptyList(),
-                candidate.posterPath,false,emptyList(),review?.hints?.let { review.candidatePolicy.score(candidate,it) })
+                candidate.posterPath,candidate.completePage,emptyList(),review?.hints?.let { review.candidatePolicy.score(candidate,it) },
+                exact=review?.hints?.let { review.candidatePolicy.isExact(candidate,it) } == true)
         }
         require(id != null || options.isNotEmpty()) { preview?.skipped?.firstOrNull() ?: "未找到可核实作品" }
         val src = IndexedSource(file,0,IntRange.EMPTY,review?.hints?.primaryTitle ?: file.name,
@@ -77,7 +79,7 @@ internal class BatchWorkRecipe(
         // Search evidence can recommend a candidate, but must not silently
         // bypass the existing per-file selection sheet for folder/batch reviews.
         // The shared MovieRequests cache still queries each identity only once.
-        return IndexReview(src,id,options,listOf(src.type,file.fid))
+        return IndexReview(src,id,options,listOf(src.type,file.fid),recommendation)
     }
 
     private val details = mutableMapOf<Int,TmdbMovieMetadata>()

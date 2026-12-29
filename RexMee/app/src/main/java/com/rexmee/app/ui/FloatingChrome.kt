@@ -55,3 +55,37 @@ internal class NavigationIndicator(colors: RexMeeColors) : GradientDrawable() {
         cornerRadius = minOf(bounds.width(),bounds.height()) / 2f
     }
 }
+
+
+/** Equal-height siblings include the measured ring. Measure natural widths
+ * first, then give every visible sibling the largest required row height.
+ * The nested action strip receives that same height from the header. */
+internal fun android.widget.LinearLayout.equalizeChromeChildren(heightMeasureSpec: Int): Int {
+    val children = (0 until childCount).map(::getChildAt).filter { it.visibility != android.view.View.GONE }
+    if (children.isEmpty()) return measuredHeight
+    val desired = maxOf(ChromeMetrics(context).bar, children.maxOf { it.measuredHeight })
+    val available = when (android.view.View.MeasureSpec.getMode(heightMeasureSpec)) {
+        android.view.View.MeasureSpec.UNSPECIFIED -> desired
+        else -> (android.view.View.MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0)
+    }
+    val height = minOf(desired,available)
+    for (child in children) {
+        child.measure(android.view.View.MeasureSpec.makeMeasureSpec(child.measuredWidth,android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(height,android.view.View.MeasureSpec.EXACTLY))
+    }
+    return height + paddingTop + paddingBottom
+}
+internal class ChromeActionStrip(context: Context) : android.widget.LinearLayout(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec,heightMeasureSpec)
+        if (android.view.View.MeasureSpec.getMode(heightMeasureSpec) == android.view.View.MeasureSpec.EXACTLY) {
+            val h = android.view.View.MeasureSpec.getSize(heightMeasureSpec)
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.visibility != android.view.View.GONE)
+                    child.measure(android.view.View.MeasureSpec.makeMeasureSpec(child.measuredWidth,android.view.View.MeasureSpec.EXACTLY),
+                        android.view.View.MeasureSpec.makeMeasureSpec(h,android.view.View.MeasureSpec.EXACTLY))
+            }
+        }
+    }
+}

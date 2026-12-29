@@ -4,7 +4,7 @@ import com.rexmee.app.core.*
 import org.json.JSONObject
 
 internal data class IndexReview(val source: IndexedSource, val id: Int?, val options: List<CatalogOption>,
-    val group: List<String>)
+    val group: List<String>, val recommendedId: Int? = null)
 internal data class HierarchyReview(val before: ScannedArea, val rows: List<IndexReview>, val skipped: List<String>,
     val claimed: Set<String>, val batch: Boolean, val language: String,
     val identities: List<ScrapeProviderIdentity>, val epoch: Long,
@@ -144,11 +144,12 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 val ordered = options.sortedWith(compareByDescending<CatalogOption> { matches(it) }
                     .thenByDescending { src.year != null && it.year.toIntOrNull() == src.year })
                 val facts = mapOf("query" to index.key(src.query),"year" to src.year?.toString().orEmpty())
-                val id = explicit ?: trusted(options)?.id
-                val grouping = if (id != null) listOf(src.type,"id",id.toString())
+                val recommendation = trusted(options)?.id
+                val grouping = if (explicit != null) listOf(src.type,"id",explicit.toString())
+                    else if (recommendation != null) listOf(src.type,"recommendation",recommendation.toString())
                     else listOf(src.type,"review") + group.map(facts::getValue) +
                         listOf(src.container?.fid.orEmpty(),options.map { it.id }.sorted().joinToString())
-                IndexReview(src,id,ordered,grouping)
+                IndexReview(src,explicit,ordered,grouping,recommendation)
             } catch (e: Exception) {
                 skipped.add(file.path + " · " + (e.message ?: "身份未核实"))
                 null

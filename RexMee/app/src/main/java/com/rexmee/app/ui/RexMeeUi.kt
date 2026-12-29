@@ -71,7 +71,15 @@ internal fun roundedFill(context: Context, fill: Int, radius: Float = 14f): Grad
 
 /** Chrome is projected by the full-window parent immediately before its child.
  * Scrolling content projects in its own coordinates, moving with the list. */
-internal class RexMeeShadowHost(context: Context) : android.widget.LinearLayout(context) {
+internal class RexMeeShadowHost(context: Context, private val equalChromeHeight: Boolean = false) :
+    android.widget.LinearLayout(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec,heightMeasureSpec)
+        if (equalChromeHeight && orientation == HORIZONTAL) {
+            val h = equalizeChromeChildren(heightMeasureSpec)
+            setMeasuredDimension(measuredWidth, resolveSize(h,heightMeasureSpec))
+        }
+    }
     init { clipChildren = false; clipToPadding = false }
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         if (parent !is RexMeeChromeLayer) ExteriorDepth.children(canvas,this)
@@ -150,7 +158,7 @@ internal fun flatTextInput(context: Context, colors: RexMeeColors,
 internal fun flatActionButton(
     context: Context, value: String, palette: RexMeeColors, primary: Boolean,
     fontSizeSp: Float = 13f, onClick: () -> Unit
-): Button = Button(context).apply {
+): Button = RexMeeButton(context).apply {
     text = value
     isAllCaps = false
     textSize = fontSizeSp

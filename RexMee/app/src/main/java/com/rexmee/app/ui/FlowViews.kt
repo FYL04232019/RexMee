@@ -81,6 +81,7 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boo
     GroupedRowColors.bind(row, palette, role, top, bottom, current)
     ExteriorDepth.bind(row, SurfaceDepth.CARD, palette, index)
     row.applyCardGeometry()
+    if (row is TextView) VisualAlignment.groupedText(row)
     return LinearLayout.LayoutParams(-1, -2).apply {
         if (index > 0) topMargin = ctx.rexDp(2f).toInt().coerceAtLeast(1)
     }
@@ -161,6 +162,8 @@ internal class FlowFooter(context: android.content.Context) : ViewGroup(context)
             total += child.measuredWidth + if (i == 0) 0 else gap
             tallest = maxOf(tallest, child.measuredHeight)
         }
+        VisualAlignment.footerControls((0 until childCount).mapNotNull { getChildAt(it) as? TextView },
+            context.rexDp(6f).roundToInt())
         stacked = total > available
         for (i in 0 until childCount) {
             val child = getChildAt(i)
@@ -188,7 +191,7 @@ internal class FlowFooter(context: android.content.Context) : ViewGroup(context)
  * distinct information remain separate. The summary may change during review. */
 internal class FlowStatusCard(context: android.content.Context, palette: RexMeeColors,
     title: CharSequence, tone: FlowTone, summary: CharSequence? = null) : LinearLayout(context) {
-    private val summaryView = TextView(context).apply {
+    private val summaryView = RexMeeTextView(context).apply {
         tag = "flow_status_summary"
         textSize = 14f
         setLineSpacing(0f, 1.1f)
@@ -197,7 +200,7 @@ internal class FlowStatusCard(context: android.content.Context, palette: RexMeeC
     init {
         orientation = VERTICAL
         tag = "flow_status_card"
-        addView(TextView(context).apply {
+        addView(RexMeeTextView(context).apply {
             tag = "flow_status_title"
             text = title
             textSize = 21f

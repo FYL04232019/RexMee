@@ -63,7 +63,7 @@ internal object TransferResultOverlay {
         }
         surface.addView(materialSymbolView(activity, iconRes, colors.flowInk()),
             LinearLayout.LayoutParams(px(40f), px(40f)))
-        surface.addView(TextView(activity).apply {
+        surface.addView(RexMeeTextView(activity).apply {
             text = label
             textSize = 14f
             gravity = Gravity.CENTER
