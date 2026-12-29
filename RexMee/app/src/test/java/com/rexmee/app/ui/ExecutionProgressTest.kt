@@ -8,6 +8,8 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import com.rexmee.app.core.ExecutionStage
 import com.rexmee.app.core.ObjectPosition
+import com.rexmee.app.core.OperationStep
+import com.rexmee.app.core.workPositions
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +45,9 @@ class ExecutionProgressTest {
         }
         assertEquals("上架中 · 1/1", title())
         assertTrue(bar().isIndeterminate)
-        task.update(ExecutionStage("文件移动中…", ObjectPosition(3,8), 1, 5))
+        val path = "/Media/Movies/作品 (2026) {tmdb-1}/poster.jpg"
+        task.update(ExecutionStage("文件移动中…", ObjectPosition(3,8), 1, 5, OperationStep(2,4,path)))
+        assertTrue(views().filterIsInstance<TextView>().any { it.text.toString().contains("2/4 · $path") })
         assertEquals("上架中 · 3/8", title())
         assertEquals(200, bar().progress)
         val card = views().filterIsInstance<FlowStatusCard>().single()
@@ -91,6 +95,7 @@ class ExecutionProgressTest {
     }
 
     @Test fun unknownWorkAndFinalByteNeverMeanVerifiedCompletion() {
+        assertEquals(listOf(ObjectPosition(1,2),ObjectPosition(1,2),ObjectPosition(2,2)),workPositions(listOf("tv:42","tv:42","movie:42")))
         assertNull(ExecutionStage("扫描中",ObjectPosition(8,8)).permille)
         assertNull(ExecutionStage("下载中",completed = 4,denominator = 0).permille)
         assertEquals(990,ExecutionStage("核验中",completed = 100,denominator = 100).permille)

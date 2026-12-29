@@ -38,6 +38,7 @@ internal object MediaScrapeRecovery {
         val missing = mutableListOf<String>()
         val references = mutableMapOf<String,String>()
         var writes = 0
+        var verifiedSteps = 0
         var expected = subject.inventory
         fun stopped(reason: String) = MediaScrapeOutcome(writes, missing.toList(), reason, results.toList(), records.toList())
         fun checkSnapshot(area: ScannedArea, inventory: Set<ScannedCloudItem>) {
@@ -53,13 +54,15 @@ internal object MediaScrapeRecovery {
             checkSnapshot(read(), expected)
             for ((index, step) in plan.steps.withIndex()) {
                 if (cancelled()) return stopped("刮削已暂停；已核实文件保持原状，后续步骤未执行")
-                progress(ExecutionStage(step.label + "：" + subject.movie.name,
-                    ObjectPosition(1, 1), index, plan.steps.size))
+                progress(ExecutionStage(step.label + "处理中…", ObjectPosition(1, 1),
+                    verifiedSteps, plan.steps.size + 1, OperationStep(index+1,plan.steps.size,
+                        step.name?.let { subject.folder.path + "/" + it })))
                 when (step.action) {
                     ScrapeAction.RETAIN -> {
                         references[step.key] = requireNotNull(step.name)
                         results.add(step.label + "：原有文件已保留（" + step.name + "）")
                         records.add(MediaScrapeAssetRecord(step.label,step.name,"已保留"))
+                        verifiedSteps++
                         continue
                     }
                     ScrapeAction.UNAVAILABLE -> {
@@ -123,6 +126,7 @@ internal object MediaScrapeRecovery {
                 }
                 expected = base + added
                 checkSnapshot(after, expected)
+                verifiedSteps++
             }
         } catch (e: Exception) {
             return stopped(e.message ?: "未完成核验，请重新审核")

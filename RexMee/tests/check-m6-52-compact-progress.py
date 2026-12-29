@@ -45,7 +45,7 @@ transfer=(root/"app/src/main/java/com/rexmee/app/core/extensions/TransferMovieRe
 assert 'ObjectPosition(index + 1, files.size)' in recipe
 assert 'ObjectPosition(1, 1)' in transfer
 session=(root/"app/src/main/java/com/rexmee/app/core/extensions/WorkSession.kt").read_text()
-assert "progress(MediaAutoObjectProgress(index+1,approvals.size,operation,counts[index]," in session
+assert "progress(ExecutionStage(message,positions[index],verifiedCount" in session
 assert 'progress: (ExecutionStage) -> Unit' in recipe and 'progress: (ExecutionStage) -> Unit' in transfer
 preview = wb.split('private fun previewAutoMovies(', 1)[1].split(
     'private fun showAutoPosterConfirmation(', 1)[0]

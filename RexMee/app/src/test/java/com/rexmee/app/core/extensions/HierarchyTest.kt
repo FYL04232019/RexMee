@@ -23,10 +23,10 @@ class HierarchyTest {
                 actual.decodeToString()
             }
         }
-    private val names = rule("MediaIntelligence","1.12.0","planMovieName/hierarchy")
-    private val organizer = rule("MediaOrganizer","1.16.0","publishLibraryFile/hierarchy")
-    private val metadata = rule("TMDB","1.6.0","discover/hierarchy")
-    private val profile = rule("MediaIntelligence","1.12.0","filename")
+    private val names = rule("MediaIntelligence","1.13.0","planMovieName/hierarchy")
+    private val organizer = rule("MediaOrganizer","1.17.0","publishLibraryFile/hierarchy")
+    private val metadata = rule("TMDB","1.7.0","discover/hierarchy")
+    private val profile = rule("MediaIntelligence","1.13.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->
         z.getInputStream(z.entries().asSequence().single { it.name.startsWith("rules/") }).bufferedReader().readText()
     }
@@ -153,9 +153,9 @@ class HierarchyTest {
         assertFalse(done.message,done.stopped)
         assertEquals(approved.steps.size + 1, stages.size)
         approved.steps.forEachIndexed { index, step ->
-            val ordinal = approved.items.indexOfFirst { it.key == step.owner } + 1
-            assertEquals(ObjectPosition(ordinal, 5), stages[index].position)
-            assertTrue(stages[index].message.endsWith(step.target))
+            assertEquals(ObjectPosition(1,1), stages[index].position)
+            assertEquals(OperationStep(index+1,approved.steps.size,step.target),stages[index].step)
+            assertTrue(stages[index].summary.endsWith(step.target))
             assertEquals(index, stages[index].completed)
         }
         assertTrue(stages.all { requireNotNull(it.permille) in 0..990 })

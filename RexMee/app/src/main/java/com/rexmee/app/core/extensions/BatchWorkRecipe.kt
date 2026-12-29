@@ -69,7 +69,7 @@ internal class BatchWorkRecipe(
         val review = preview?.reviews?.singleOrNull()
         val recommendation = review?.let { it.candidatePolicy.initial(it.candidates,it.hints)?.id }
         val options = review?.candidates.orEmpty().map { candidate ->
-            CatalogOption(candidate.id,candidate.title,candidate.year,candidate.originalTitle,emptyList(),
+            CatalogOption(candidate.id,candidate.title,candidate.year,candidate.originalTitle,
                 candidate.posterPath,candidate.completePage,emptyList(),review?.hints?.let { review.candidatePolicy.score(candidate,it) },
                 exact=review?.hints?.let { review.candidatePolicy.isExact(candidate,it) } == true)
         }
@@ -87,7 +87,7 @@ internal class BatchWorkRecipe(
         val ranking = organize.ranking
         val hints = AutoMovieSearchHints(source.year ?: 0, source.query, listOf(source.query),source.file.name)
         return ranking.ordered(search(query).filter(ranking::accepts),hints).map { movie ->
-            CatalogOption(movie.id,movie.title,movie.year,movie.originalTitle,emptyList(),
+            CatalogOption(movie.id,movie.title,movie.year,movie.originalTitle,
                 movie.posterPath,movie.completePage,emptyList(),ranking.score(movie,hints),ranking.isExact(movie,hints))
         }
     }
@@ -174,7 +174,7 @@ internal class BatchWorkRecipe(
             HierarchyAsset(listOf(target),xml,step.url,mime,"work",kind)
         }
         val label = IndexedName(folder,"","",filename,filename,naming,title,year)
-        val option = CatalogOption(id,title,year.toString(),original,emptyList(),
+        val option = CatalogOption(id,title,year.toString(),original,
             metadata.posterUrl?.substringAfterLast('/')?.let { "/$it" },true,
             if (subject == null) choices else emptyList(),candidate?.score,exact=candidate?.exact == true)
         return HierarchyItem(src,label,work,members,supplies,workPath=work,
