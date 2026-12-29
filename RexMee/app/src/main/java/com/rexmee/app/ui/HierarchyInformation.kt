@@ -156,12 +156,10 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             val work = ui.column()
             candidate(work,rows.first())
             folder(work,workPath,rows.map { it.source.container?.path ?: it.source.file.path.substringBeforeLast('/') },rows)
-            assets(work,rows,"work")
             for ((path,season) in rows.groupBy { it.directory }) {
                 val branch = if (path == workPath) work else ui.column()
                 if (branch !== work) {
                     folder(branch,path,season.map { it.source.file.path.substringBeforeLast('/') },season)
-                    assets(branch,season,"branch")
                 }
                 for (row in season) {
                     val file = row.source.file
@@ -174,20 +172,27 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                         result=verified,fullPath=primary.target,originalFullPath=file.path,
                         bindAction=bind(listOf(row)) { it.memberStatus(primary) })
                     ui.businessParameters(member,row.name.shared.reviewParameters)
-                    assets(member,listOf(row),"leaf")
+                    if (branch !== work) assets(member,listOf(row),"leaf")
                     val incomplete = report != null && !report.complete(row)
                     val heading = if (report == null) row.name.filename else row.name.index +
                         if (incomplete) " · 未完成" else " · 已核实"
                     if (branch === work) ui.addSection(branch,member)
                     else ui.addSection(branch,ui.collapsible(heading,member,season.size == 1 || incomplete,compact=true))
                 }
-                if (branch !== work) ui.addSection(work,ui.collapsible(season.first().name.branch + " · ${season.size} 项",branch,true))
+                if (branch !== work) {
+                    assets(branch,season,"branch")
+                    ui.addSection(work,ui.collapsible(season.first().name.branch + " · ${season.size} 项",branch,true))
+                }
             }
+            // Movies have no season. Merge their companions and supplied artwork
+            // in one stable type order after every primary file and its parameters.
+            if (rows.first().source.type == "movie") {
+                val materials = materials(rows,"work") + materials(rows,"leaf")
+                ui.businessAssets(work,materials.map { m ->
+                    assetRow(m,m.asset?.takeIf { it.available }?.let { toggle?.invoke(it) },rows)
+                })
+            } else assets(work,rows,"work")
             ui.addSection(host,work)
-        }
-        if (report != null && report.stopped != null) {
-            val details = steps.joinToString("\n") { status(it) + " · " + it.target }
-            ui.addSection(host,ui.collapsible("执行证据",ui.caption(details),compact=true))
         }
     }
 }

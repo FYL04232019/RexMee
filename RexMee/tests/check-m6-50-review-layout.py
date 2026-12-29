@@ -43,8 +43,10 @@ assert 'toggle.showFoldState(expanded)' in shared
 fold = (ui / "RexMeeFoldIndicator.kt").read_text()
 assert "ms_chevron_right" in fold and "if (expanded) -90f else 90f" in fold
 
-assert "matchingSummary = hints?.let" in picker
-assert '"匹配评分：" + candidatePolicy.score(movie, it)' in picker
+assert "matchingSummary = match(current)?.label" in picker and "matchingSummary = match(movie)?.label" in picker
+assert "review.source.fid to picker.selectedMatch" in panel and "matches[sourceId]?.label" in panel
+assert 'MatchEvidence(candidatePolicy.score(movie, it),candidatePolicy.isExact(movie,it))' in picker
+assert '"匹配评分：" + score + if (exact) " · 精确匹配"' in (ui / "WorkSelection.kt").read_text()
 assert '"匹配分 "' not in picker
 assert "showScrapeReview(preview.copy(items = approvedItems), token," in panel
 assert 'requestMethod = "POST"' not in poster + picker + panel

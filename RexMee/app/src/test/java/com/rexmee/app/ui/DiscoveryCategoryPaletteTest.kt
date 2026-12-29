@@ -19,6 +19,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w320dp-h568dp")
 class DiscoveryCategoryPaletteTest {
@@ -84,6 +85,11 @@ class DiscoveryCategoryPaletteTest {
                     assertEquals(DiscoveryPalette.field(c,dark),(root.background as DiffuseDrawable).field)
                     assertEquals((root.background as DiffuseDrawable).field,(overlay.background as DiffuseDrawable).field)
                     for ((identity, tabView) in chip) {
+                        val exact = View.MeasureSpec.EXACTLY
+                        root.measure(View.MeasureSpec.makeMeasureSpec(320,exact),View.MeasureSpec.makeMeasureSpec(568,exact))
+                        root.layout(0,0,320,568)
+                        root.viewTreeObserver.dispatchOnPreDraw()
+                        tabView.assertTextPixels()
                         val badge = tabView.background as DiffuseDrawable
                         assertEquals(DiscoveryPalette.categoryBadge(identity),badge.field)
                         assertEquals(badge.field,badge.active)

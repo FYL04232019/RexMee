@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import com.rexmee.app.core.DiscoveryCatalog
 import com.rexmee.app.core.DiscoveryTitle
+import com.rexmee.app.core.MediaAutoItem
 import com.rexmee.app.core.MovieTitleChoice
 import com.rexmee.app.storage.DefaultMovieTitle
 import java.io.ByteArrayOutputStream
@@ -44,6 +45,17 @@ internal class MovieCandidatePosterRows(
         closed = true
         posterExecutor.shutdownNow()
         titlesExecutor.shutdownNow()
+    }
+
+    fun confirmed(host: LinearLayout, item: MediaAutoItem, valid: () -> Boolean,
+                  token: String? = null, summary: String? = null,
+                  change: ((MovieTitleChoice) -> Unit)? = null) {
+        val movie = item.candidate ?: DiscoveryTitle(item.tmdbId,item.scrape?.title ?: item.title,
+            item.originalTitle,"",item.year.toString(),null,
+            item.scrape?.posterUrl?.substringAfterLast('/')?.let { "/$it" },"movie")
+        addRow(host,movie,item.year,valid,posterToken=token,initialNamingTitle=item.title,
+            initialNamingLocale=item.selectedLocale,onNamingSelected=change,matchingSummary=summary,
+            selectionChecked=true)
     }
 
     fun addRow(host: LinearLayout, movie: DiscoveryTitle, yearHint: Int,
@@ -106,7 +118,7 @@ internal class MovieCandidatePosterRows(
             }
             var locale = namingLocale
             val task = titleCache
-            var cached: List<MovieTitleChoice>? = titles
+            var cached = titles?.takeIf { it.isNotEmpty() }
             var fetching = false
             fun rowValid() = !closed && valid() && line.parent === host
             fun select(choice: MovieTitleChoice) {
@@ -186,7 +198,7 @@ internal class MovieCandidatePosterRows(
         line.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
         if (selectionChecked != null) line.addSelectionIndicator(ui.rowPalette(), selectionChecked)
         if (onClick != null) line.setOnClickListener {
-            if (!closed && valid()) onClick()
+            if (!closed && valid() && line.parent === host) onClick()
         }
         line.colorKey("tmdb:" + movie.mediaType + ":" + movie.id)
         host.addView(line, ui.groupRow(line, 0, 1, current = selectionChecked == true, role = GroupRole.CHOICE).apply {

@@ -76,10 +76,11 @@ internal class BatchWorkRecipe(
         require(id != null || options.isNotEmpty()) { preview?.skipped?.firstOrNull() ?: "未找到可核实作品" }
         val src = IndexedSource(file,0,IntRange.EMPTY,review?.hints?.primaryTitle ?: file.name,
             review?.hints?.year,false,parent,emptyList(),"movie")
-        // Search evidence can recommend a candidate, but must not silently
-        // bypass the existing per-file selection sheet for folder/batch reviews.
-        // The shared MovieRequests cache still queries each identity only once.
-        return IndexReview(src,id,options,listOf(src.type,file.fid),recommendation)
+        // A unique recommendation shares one editable decision across versions.
+        // It remains distinct from an independently verified ID.
+        val group = if (recommendation != null) listOf(src.type,"recommendation",recommendation.toString())
+            else listOf(src.type,"file",file.fid)
+        return IndexReview(src,id,options,group,recommendation)
     }
 
     private val details = mutableMapOf<Int,TmdbMovieMetadata>()
@@ -166,7 +167,7 @@ internal class BatchWorkRecipe(
         val label = IndexedName(folder,"","",filename,filename,naming,title,year)
         val option = CatalogOption(id,title,year.toString(),original,emptyList(),
             metadata.posterUrl?.substringAfterLast('/')?.let { "/$it" },true,
-            if (subject == null) choices else emptyList(),candidate?.score)
+            if (subject == null) choices else emptyList(),candidate?.score,exact=candidate?.exact == true)
         return HierarchyItem(src,label,work,members,supplies,workPath=work,
             sharedMembers=shared,option=option,inventory=supplies)
     }

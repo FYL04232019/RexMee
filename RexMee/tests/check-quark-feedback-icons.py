@@ -10,7 +10,7 @@ workflow=(root.parent/'.github/workflows/build.yml').read_text()
 for name in ("check_circle", "highlight_off", "error_outline"):
     file=root/'app/src/main/res/drawable'/('ms_'+name+'.xml')
     assert ET.parse(file).getroot().tag == "vector"
-    assert 'Official Google Material Icons Outlined' in file.read_text()
+    assert 'Official Google Material Symbols Outlined' in file.read_text()
     assert 'R.drawable.ms_'+name in overlay
 assert 'TransferFeedbackState.SUCCESS' in overlay
 assert 'TransferFeedbackState.FAILURE' in overlay

@@ -89,6 +89,10 @@ class AiComposerTest {
             resize()
             assertTrue(root.tree().single { it.contentDescription == "AI，切换页面" }.performClick())
             keyboard(0)
+            val nav = root.tree().filter { it.contentDescription?.endsWith("，切换页面") == true }
+                .flatMap { it.tree() }.filterIsInstance<TextView>()
+            assertEquals(4,nav.size)
+            nav.forEach { it.assertTextPixels() }
             val composer = root.tree().filterIsInstance<AiComposer>().single()
             val editor = composer.tree().filterIsInstance<EditText>().single()
             val label = composer.tree().filterIsInstance<TextView>().single { it.text.toString() == model }
@@ -121,6 +125,7 @@ class AiComposerTest {
                 assertTrue(target.box().right + dp(8) <= send.box().left)
                 assertTrue(abs(label.box().exactCenterY() - disk.box().exactCenterY()) <= 1f)
                 assertEquals(1, label.lineCount)
+                label.assertTextPixels()
                 assertEquals(TextUtils.TruncateAt.END, label.ellipsize)
                 assertEquals(model.length > 100, label.layout.getEllipsisCount(0) > 0)
                 assertEquals(dp(12), label.paddingLeft)

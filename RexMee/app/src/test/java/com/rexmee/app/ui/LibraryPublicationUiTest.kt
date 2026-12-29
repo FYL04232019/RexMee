@@ -208,6 +208,11 @@ class LibraryPublicationUiTest {
             val b = sheet.getButton(AlertDialog.BUTTON_POSITIVE)
             assertEquals(a.height, b.height)
             assertEquals(a.top + a.baseline, b.top + b.baseline)
+            a.assertTextPixels()
+            b.assertTextPixels()
+            assertEquals(px(12),a.paddingTop + a.paddingBottom)
+            assertEquals(a.paddingTop,b.paddingTop)
+            assertEquals(a.paddingBottom,b.paddingBottom)
             assertEquals(a.paddingLeft, b.paddingRight)
             assertEquals(a.paddingRight, b.paddingLeft)
             val footer = b.parent as ViewGroup
@@ -1670,17 +1675,39 @@ class LibraryPublicationUiTest {
         await { "下一步" in labels() && !panel.isRunning() }
         assertEquals(listOf(MovieIdentity("鲁邦三世：卡里奥斯特罗城",1979),MovieIdentity("菊次郎的夏天",1999)),
             calls.sortedBy { it.year })
-        assertEquals(2,labels().count { it=="TMDB ID：10001" })
+        assertEquals(1,labels().count { it=="TMDB ID：10001" })
         assertEquals(1,labels().count { it=="TMDB ID：15371" })
         assertTrue(button().isEnabled)
         assertTrue(labels().any { it.contains("已预选 3 项") })
-        val skip = contents().filterIsInstance<android.widget.CheckBox>().first { it.text == "跳过此作品" }
-        skip.performClick()
-        assertTrue(labels().any { it.contains("已预选 2 项") && it.contains("跳过 1 项") })
-        val id = contents().filterIsInstance<TextView>().first { it.text == "TMDB ID：10001" }
-        ((id.parent as View).parent as View).performClick()
-        assertTrue(button().isEnabled)
-        assertTrue(labels().any { it.contains("已确认 1 项") && it.contains("已预选 2 项") })
+        fun card(id: Int): View {
+            val label = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：$id" }
+            return label.parent.parent as View
+        }
+        val section = card(10001).parent.parent as View
+        val secondSection = card(15371).parent.parent as View
+        assertTrue(listOf(section,secondSection).any {
+            (it.layoutParams as android.widget.LinearLayout.LayoutParams).topMargin == activity.rexDp(12f).toInt()
+        })
+        assertTrue(card(10001).tree().filterIsInstance<TextView>().any { PageTextRoles.isBareBlueAction(it) })
+        await { button().isEnabled }
+        repeat(2) {
+            assertTrue(card(10001).tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
+            card(10001).performClick()
+            assertFalse(button().isEnabled)
+            assertFalse(card(10001).tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
+            assertTrue(labels().any { "待确认 2 项" in it })
+            card(10001).performClick()
+            await { button().isEnabled }
+            assertTrue(labels().any { "已确认 2 项" in it && "已预选 1 项" in it })
+        }
+        fun skip() = section.tree().filterIsInstance<android.widget.CheckBox>()
+            .single { it.text == "跳过此作品" }.performClick()
+        skip()
+        assertTrue(labels().any { "跳过 2 项" in it })
+        skip()
+        assertFalse(button().isEnabled)
+        card(10001).performClick()
+        await { button().isEnabled }
         verify(exactly=0) { MetadataCapabilityHost.movieDetail(any(),any()) }
         dialog().cancel()
         assertEquals(before,files.toList())
@@ -1748,12 +1775,18 @@ class LibraryPublicationUiTest {
                     lastEpisode().performClick()
                     assertEquals(initialCount,unselected())
                     lastEpisode().performClick()
+                    fun sharedNfo() = contents().filterIsInstance<android.widget.CheckBox>().single {
+                        it.contentDescription?.toString()?.endsWith("/tvshow.nfo") == true
+                    }
+                    assertTrue(sharedNfo().isChecked)
+                    sharedNfo().performClick()
                     contents().filterIsInstance<TextView>().single {
                         it.text.toString() == "怪奇物语" && it.isClickable
                     }.performClick()
                     contents().first { it.contentDescription == "Stranger Things，原名" && it.isClickable }.performClick()
                     await { "确认整理" in labels() && !panel.isRunning() }
                     assertFalse(lastEpisode().isChecked)
+                    assertFalse(sharedNfo().isChecked)
                     assertTrue(unselected() > initialCount)
                     assertTrue(labels().any { "Stranger Things (2016) {tmdb-66732}" in it })
                     assertEquals(before,files)
@@ -1916,10 +1949,23 @@ class LibraryPublicationUiTest {
             panel.selectedActions().single { it.label == verb }.run()
             await { "确认$verb" in labels() && !panel.isRunning() }
             assertEquals(labels().toString(),count,labels().count { it == "正片文件" })
+            assertTrue(labels().none { it == "操作明细" || it == "执行证据" })
+            if (!mixed) {
+                val sections = labels().filter { it in listOf("目录信息","正片文件","命名参数","刮削资料") }
+                assertEquals(2,sections.count { it == "目录信息" })
+                for ((i,field) in sections.withIndex()) if (field == "目录信息") {
+                    val work = sections.drop(i+1).takeWhile { it != "目录信息" }
+                    assertEquals("正片文件",work.first())
+                    assertEquals(work.sortedBy { listOf("正片文件","命名参数","刮削资料").indexOf(it) },work)
+                }
+            }
             assertEquals(if (mixed && !seriesOnly) 2 else 1,labels().count { "TMDB ID：66732" in it })
             val all = contents().filterIsInstance<android.widget.CheckBox>().single { it.text == "全选" }
             all.performClick()
             assertFalse(button().isEnabled)
+            assertTrue(contents().filterIsInstance<TextView>().any {
+                "请选择无冲突的文件" in it.text && it.visibility == View.VISIBLE
+            })
             all.performClick()
             assertTrue(labels().toString(),button().isEnabled)
             if (partial) {
@@ -2365,6 +2411,7 @@ class LibraryPublicationUiTest {
     @Test fun selectedFolderOnlySuppliesMissingNfo() = transferRecognitionEntry(true,"folderMissing")
     @Test fun selectedFolderCanonicalOnlyMovesFolder() = transferRecognitionEntry(true,"folderCanonical")
     @Test fun selectedFolderMultipleWorksRequireExplicitChoice() = transferRecognitionEntry(true,"folderMulti")
+    @Test fun singlePublicationRecalculatesTitleWithoutWriting() = transferRecognitionEntry(true,"renameTitle")
     @Test fun selectedFolderVersionsUseOneWorkAndKeepBothFids() = transferRecognitionEntry(true,"folderVersions")
     @Test fun selectedFolderNoVideoStopsBeforeReview() = transferRecognitionEntry(true,"folderEmpty")
     @Test fun selectedFolderEpisodeDoesNotEnterMovieFlow() = transferRecognitionEntry(true,"folderEpisodes")
@@ -2511,7 +2558,20 @@ class LibraryPublicationUiTest {
                 else -> listOf(movie,movie)
             }
         }
-        every { MetadataCapabilityHost.movieTitles(any(),any(),any()) } returns emptyList()
+        val rename = mode == "renameTitle" || mode == "folderVersions"
+        val translated = "降临 (2016) {tmdb-329865}"
+        every { MetadataCapabilityHost.movieTitles(any(),any(),any()) } returns if (rename)
+            listOf(MovieTitleChoice("original","Arrival","原名"),MovieTitleChoice("zh-CN","降临","简体中文"),
+                MovieTitleChoice("fr-FR","...","法语"))
+            else emptyList()
+        if (rename) every { MediaScrapeNaming.propose(name,"降临",2016,movie.id) } returns
+            ScrapeReadyMovieName(translated,"$translated.mkv",null,movie.id,name,packageHash="fixture")
+        fun changeTitle(label: String) {
+            val link = contents().filterIsInstance<TextView>().single { PageTextRoles.isBareBlueAction(it) && it.isClickable }
+            assertTrue(link.performClick())
+            await { "简体中文" in labels() }
+            contents().single { it.contentDescription == label && it.isClickable }.performClick()
+        }
         val chosenPoster = TmdbArtworkChoice("/approved-poster.png","en",500,750,1,8.0)
         every { MetadataCapabilityHost.movieImages(any(),any()) } returns
             TmdbArtworkGallery(listOf(chosenPoster),emptyList())
@@ -2572,16 +2632,38 @@ class LibraryPublicationUiTest {
                 contents().filterIsInstance<android.widget.CheckBox>().last { it.text == "跳过此作品" }.performClick()
             }
             val ids = contents().filterIsInstance<TextView>().filter { "TMDB ID：329865" in it.text }
-            assertEquals(if (mode == "folderVersions" || mode == "folderMixed") 2 else 1,ids.size)
+            assertEquals(if (mode == "folderMixed") 2 else 1,ids.size)
+            val evidence = labels().first { it.startsWith("匹配评分：") }
             if (mode == "folderVersions") {
-                // Both FIDs remain explicitly selectable, but share the same work query.
+                // One identity decision, two independently selectable files.
                 assertEquals(listOf(MovieIdentity("Arrival",2016)),queries.toList())
             }
-            for (id in ids.take(if (mode == "folderVersions") 2 else 1))
-                ((id.parent as View).parent as View).performClick()
+            fun toggleArrival() {
+                val id = contents().filterIsInstance<TextView>().first { it.text == "TMDB ID：329865" }
+                (id.parent.parent as View).performClick()
+            }
+            if (!button().isEnabled) toggleArrival()
             assertTrue(button().isEnabled)
+            if (mode == "folderVersions") {
+                assertTrue("精确匹配" in evidence)
+                toggleArrival()
+                assertFalse(button().isEnabled)
+                toggleArrival()
+                assertTrue(button().isEnabled)
+                changeTitle("降临，简体中文")
+            }
             button().performClick()
             await { "确认上架" in labels() && !panel.isRunning() }
+            if (mode == "folderVersions") {
+                assertTrue(evidence in labels())
+                assertEquals(2,labels().count { it=="正片文件" })
+                assertTrue(labels().toString(),"/Media/Movies/$translated" in labels())
+                assertTrue(writes.isEmpty())
+                changeTitle("Arrival，原名")
+                await { "/Media/Movies/$folder" in labels() && !panel.isRunning() }
+                assertTrue(evidence in labels())
+                assertFalse("/Media/Movies/$translated" in labels())
+            }
             if (mode == "folderMulti" || mode == "folderNestedMulti") {
                 contents().filterIsInstance<android.widget.CheckBox>().single { it.text.startsWith("Other (") }.performClick()
             }
@@ -2680,6 +2762,41 @@ class LibraryPublicationUiTest {
                         it.text.toString() == "TMDB ID：${movie.id}" }
                     ((candidate.parent as View).parent as View).performClick()
                 }
+            }
+            if (mode == "renameTitle") {
+                await { button().isEnabled }
+                val evidence = labels().single { it.startsWith("匹配评分：") }
+                assertTrue("精确匹配" in evidence)
+                fun toggle() {
+                    val id = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：329865" }
+                    (id.parent.parent as View).performClick()
+                }
+                toggle()
+                assertFalse(button().isEnabled)
+                toggle()
+                await { button().isEnabled }
+                changeTitle("降临，简体中文")
+                button().performClick()
+                await { "确认执行" in labels() && !panel.isRunning() }
+                assertTrue(evidence in labels())
+                assertTrue(labels().toString(),"/Media/Movies/$translated" in labels())
+                assertEquals(1,labels().count { it == "TMDB ID：329865" })
+                changeTitle("...，法语")
+                assertFalse(button().isEnabled)
+                assertTrue(labels().any { "不适合用作文件夹名称" in it })
+                assertTrue(writes.isEmpty())
+                changeTitle("降临，简体中文")
+                assertTrue(button().isEnabled)
+                changeTitle("Arrival，原名")
+                await { "/Media/Movies/$folder" in labels() && !panel.isRunning() }
+                assertTrue(evidence in labels())
+                assertFalse("/Media/Movies/$translated" in labels())
+                dialog().cancel()
+                assertTrue(writes.isEmpty())
+                assertEquals(before,files)
+                assertEquals(0,contentAttempts.get())
+                panel.dispose()
+                return
             }
             if (mode != "noMatch") {
                 if (mode == "returnCompanions") {
@@ -3104,6 +3221,7 @@ class LibraryPublicationUiTest {
     @Test fun protectedLongPress() = exercise(true, true, "protected")
     @Test fun newlyRestrictedOverflow() = exercise(false, true, "lateMark")
     @Test fun newlyRestrictedLongPress() = exercise(true, true, "lateMark")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun markInheritedDetail() = exercise(false, false, "inherited")
     @Test fun markLibraryFile() = exercise(true, false, "markFile")
     @Test fun markMediaFolder() = exercise(true, false, "markFolder")
@@ -3529,6 +3647,20 @@ class LibraryPublicationUiTest {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             assertEquals(raw.length, requireNotNull(fullName.layout).getLineEnd(fullName.lineCount - 1))
             assertEquals(0, fullName.layout.getEllipsisCount(fullName.lineCount - 1))
+            fun measureStatus(view: View) {
+                val width = activity.rexDp(320f).toInt()
+                view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(activity.rexDp(568f).toInt(),View.MeasureSpec.AT_MOST))
+                view.layout(0,0,width,view.measuredHeight)
+                view.viewTreeObserver.dispatchOnPreDraw()
+                view.tree().filterIsInstance<TextView>().first { it.text.startsWith("状态") &&
+                    it.text.contains("上级限制") }.assertTextPixels()
+            }
+            measureStatus(panel.view)
+            panel.showMoreActions()
+            (option("详情").parent as View).performClick()
+            measureStatus(requireNotNull(dialog().window).decorView)
+            dialog().cancel()
             detail().first { it.text.startsWith("状态") && it.text.contains("上级限制") }.performClick()
             assertTrue(option("保全").isSelected)
             option("普通").performClick()
@@ -3863,6 +3995,12 @@ class LibraryPublicationUiTest {
                 assertTrue(labels().any { "源文件与作品夹身份不一致" in it })
                 assertTrue("无匹配候选" in labels() && "请选择 TMDB 作品" in labels())
                 ((option("TMDB ID：157336").parent as View).parent as View).performClick()
+                assertFalse(button().isEnabled)
+                contents().filterIsInstance<android.widget.CheckBox>().filter { it.text == "跳过此作品" }
+                    .filter { box -> (box.parent.parent.parent as View).tree().filterIsInstance<TextView>().none {
+                        it.text == "TMDB ID：157336"
+                    } }.forEach { it.performClick() }
+                await { button().isEnabled }
                 button().performClick()
                 await { "确认执行" in labels() }
                 verify(exactly = 1) { MediaScrapeNaming.propose("Interstellar.mkv","Interstellar",2014,157336) }
@@ -4685,6 +4823,18 @@ class LibraryPublicationUiTest {
         first.view.tree().filterIsInstance<TextView>().single { it.text == "降临" }.performClick()
         contents().filterIsInstance<TextView>().first { it.text == "英文" }.let { (it.parent.parent as View).performClick() }
         assertEquals("en", first.namingChoice?.key)
+        fun toggle() {
+            val id = first.view.tree().filterIsInstance<TextView>().single { it.text == "TMDB ID：329865" }
+            (id.parent.parent as View).performClick()
+        }
+        repeat(2) {
+            toggle()
+            assertNull(first.selected)
+            assertFalse(first.preselected || first.skipped)
+            toggle()
+            assertEquals(movie,first.selected)
+            assertEquals("en",first.namingChoice?.key)
+        }
         assertEquals("zh-CN", prefs.key())
         val second = picker()
         await { !second.namingPending }

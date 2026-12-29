@@ -1,0 +1,275 @@
+{
+  "ms_add": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/add/default/24px.svg",
+    "svgSHA256": "e9532de2b9be01ce951e899e98ee673bb97acd574f0db118feb72fe074a1c376",
+    "pathSHA256": "0a20ca0a4d89622e1ce75682795d28694647081ecbf0c751a35c54db394cabea",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_apk_document": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/apk_document/default/24px.svg",
+    "svgSHA256": "2631cea359127b1f185e8ff663d8371fec876d711227e4ad70e080e5db9bb84b",
+    "pathSHA256": "501f87f5e648a4fccc424e649d569c77d8989129ad0d284bb6e228678c046ba9",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_arrow_back": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/arrow_back/default/24px.svg",
+    "svgSHA256": "bf55d4c9579f814d48fc03045f1098b1eb4d2f86f479dcc82c18ef521b957e62",
+    "pathSHA256": "3f525a2f9a67d03788b3ea8427a14a6f0b87803449b6997dd320f876f17439d7",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_arrow_forward": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/arrow_forward/default/24px.svg",
+    "svgSHA256": "717c65e2e704a07b7b73e194b202858f52befbaa6dd363565a1d75d117c3a2aa",
+    "pathSHA256": "674681b269599f0e40e545460a6a3223095e9c86135beeee541b1cfb1266694c",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_auto_awesome": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/auto_awesome/default/24px.svg",
+    "svgSHA256": "30f1a29bcfaaee07f1443fb5d85505dda40d27ee18c15356166af5ea5f8caddb",
+    "pathSHA256": "e72a2c90ba3a89fa5db005b98d5a37bb479c053457f3591f4e51bf9cdafe5667",
+    "viewport": 24,
+    "translateY": 0
+  },
+  "ms_auto_mode": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/auto_mode/default/24px.svg",
+    "svgSHA256": "14e65514c25ff13307738b00d89f83d103d738b13fababa42718ed50011ee309",
+    "pathSHA256": "b129e662737afd3e0bb7992737ea7fb0077aa1c16e940689968aaa08204ba04b",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_check_circle": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/check_circle/default/24px.svg",
+    "svgSHA256": "42bf0950bc12ecf7952a8c3be86e0131f225095a7dc6c824a659a13df442e373",
+    "pathSHA256": "44da5c34659e1e2c9543ffcf2c0237e04652d666ac29cc9b1190ff8eac89b63d",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_check_circle_filled": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/check_circle/fill1/24px.svg",
+    "svgSHA256": "354897ca84a6336f4d7622cec60f0b9de01e23ea380d58cfc960b3f77f26794d",
+    "pathSHA256": "eb902487d6a3061518845b0f6db2911904c3b030bbb696b8aea2293b31cbb75b",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_chevron_right": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/chevron_right/default/24px.svg",
+    "svgSHA256": "f6b777ee0ce9059b5f8eea987d813ab12c4f309ba431063153841c742e668ac0",
+    "pathSHA256": "7c857416d9a004ba89c06421e73412c1adb9144b2ed77f7054d59402af2a108a",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_close": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/close/default/24px.svg",
+    "svgSHA256": "a82592b0faa0b104a4d4b0530bb05c6a4bfed5728f5aad03ae8e7a19f32b5511",
+    "pathSHA256": "b477995f4584f6005756e022f76a184eeb24df0c9e280269ff373de986dd7a6a",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_cloud": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/cloud/default/24px.svg",
+    "svgSHA256": "a432f176f21f1f8b66fb55ba64507d4280f3ea82c3e4df0e360ead8907f8c27c",
+    "pathSHA256": "0580946392f77d33f0ab7605145a469ed2cf36420f173c3ff2e20eafd937ad06",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_code": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/code/default/24px.svg",
+    "svgSHA256": "c143cc75a602f8d003d3d1aea63e20a11a713af876f0926659f67af04f7cc026",
+    "pathSHA256": "203c5fd3fbe7a2cfe4839cb4ef2db63ecfbb93b05cf4a5b420f88db01a782497",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_description": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/description/default/24px.svg",
+    "svgSHA256": "65e2c1ac1ca2d0a894c8d8d89e530cb5df940d7ff0effbeb8c5f4b234a477670",
+    "pathSHA256": "d26c9adb91370f7a906781ce4e4a218e0ed41b3b54040401a02d18205597df6c",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_draft": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/draft/default/24px.svg",
+    "svgSHA256": "793c2395719befb456d504ad8c08e8307bc388825ca2a372fac6eabab86b6593",
+    "pathSHA256": "b2e634b4e478a2d2182a2e2745201d70e46878e9edc577817ed6c0911767eb25",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_drive_file_move": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/drive_file_move/default/24px.svg",
+    "svgSHA256": "f30976c077847c45cf3190953757056fa6a139f4ed9c80517216d32c4a90f4be",
+    "pathSHA256": "c1d06bc30404a58239798b87e04561fe1d8c2e9159c60a1b34b98ec49aa03959",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_error_outline": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/error/default/24px.svg",
+    "svgSHA256": "9585008bf88a7e2b41e91243f72ac7ad731c0eea4c9c221549e0c4fb7c8d0da1",
+    "pathSHA256": "7fd47ea8ba1cd1007496a695197e4b1e7f7ec2d1d5b310f4b4fca8eb385f33f7",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_explore": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/explore/default/24px.svg",
+    "svgSHA256": "8d1a4133ce37a2ebb7e84d9db01f86fcf440fafe46229d91f99c3255351f1d10",
+    "pathSHA256": "d45e40eaa5db3ef1c15ae970a97059b7d70249446aa97649dbc6db01a8133d6e",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_filter_list": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/filter_list/default/24px.svg",
+    "svgSHA256": "0607fbd24e76dfb4af08ca50f784291fc0b85fe3bfd1451bb55a369df8af1b55",
+    "pathSHA256": "0ca82a96cedcb2f7375bf2333d1c66d4a888a81b9e496c38ca17cc64e136782e",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_folder": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/folder/default/24px.svg",
+    "svgSHA256": "79fb2fcbc1c00108eefe7f9fcff7537ea9fe812bc00e1c8cba6050cf69f3e087",
+    "pathSHA256": "aadfe9d0507a58232809d359dfaf5d15cdf5df7f36459b35e32e7b8ae4f2b859",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_folder_zip": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/folder_zip/default/24px.svg",
+    "svgSHA256": "2647b80c7ca01f53c9dd96f2e6c21a1f44c1213e4c0e6ab623ca483d33b53073",
+    "pathSHA256": "f9a25500abe36646d1a408b69ea802dee965ce3a9ad91022dc4905963c92b3e3",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_graphic_eq": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/graphic_eq/default/24px.svg",
+    "svgSHA256": "6c3e0539f00b3388c124c488caef9cb3a02c13141a6438add8ad9048d6822f6d",
+    "pathSHA256": "97ab79198a94f9eec876523de031cf7b73295dc9b5f19db855586ea1b6f02799",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_highlight_off": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/cancel/default/24px.svg",
+    "svgSHA256": "1f12eb865f787d805c0611ad9a4db706e2201cfc6d480a0d083bd2235425d07e",
+    "pathSHA256": "a38b0615011a99d5247083d10b96ff45908c1a5ae14222c51a568a2ea00b6e00",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_image": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/image/default/24px.svg",
+    "svgSHA256": "529a1c66444e63ab1425fbf7b354a8c6e284aee654a0fc9b05df44b9cf7c7269",
+    "pathSHA256": "ef646c420842bebf2da6c56976276c21405c086dfcc4a1e7b9427b2aefe51d03",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_info": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/info/default/24px.svg",
+    "svgSHA256": "44c9766237887382099640f1f8b9587d37312ca9ade22e40c6425c23b6f594fa",
+    "pathSHA256": "6e14198051f54f43f7d35736f0bdca1b542130bbb24afd8965d771bd0d7f8a0a",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_language": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/language/default/24px.svg",
+    "svgSHA256": "71b28a5c798ba00c4b3b331835a24c80dbfca40036ad90183bca759f19ee0862",
+    "pathSHA256": "8c879af6c850a78612e85b26afdd622338e023d0402806a8c034458d314b1be7",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_menu": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/menu/default/24px.svg",
+    "svgSHA256": "30f1250c0ee5bfc0c4eaf6d4f2b4c25701b84c55af69929e93a5e751084f224d",
+    "pathSHA256": "98b70843a91ebbb848df5ccb7d5d4304d08cc668925df66d8c74a5278aca99f9",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_more_horiz": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/more_horiz/default/24px.svg",
+    "svgSHA256": "498ade89fbbdd4f4ab9b90bb49bae4cc6b2dc0ff0f019b6b051ac641a7bd5872",
+    "pathSHA256": "7ad2f399f6d2db826a8d24c6b92dd210bd37fb1fe026d071a29b59ff745725e6",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_move_to_inbox": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/move_to_inbox/default/24px.svg",
+    "svgSHA256": "1709eae5d154cdc2519559ba799c387e656f2cb56933c93a0a2419aae43548a8",
+    "pathSHA256": "5582bafaf2ac912fe129ff84e29c4fb2f2b2b34b24bbfe29e562d3ca2e3102d8",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_open_in_new": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/open_in_new/default/24px.svg",
+    "svgSHA256": "8b464b3779cc1d22fe0a84d722d6bc0f7fb425e7dafa46298636d376a3808458",
+    "pathSHA256": "778fb27d7c1c4f226a9743ab5c0526d059c5f570312792d6e3452a09d30e2cc4",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_policy": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/policy/default/24px.svg",
+    "svgSHA256": "3001711b8ceaf900b696d9ab31e7eaa19c4d5b8a72055d6997544d57395587d6",
+    "pathSHA256": "43d85f10f0fe0f9e3e88eacae7076f2bd2c2bafa3d1399693b6790363ef884ab",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_publish": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/publish/default/24px.svg",
+    "svgSHA256": "2beed3c9b8993e4227ee57798204b6d79ffc36dbcd2c1cc09877db20c15cb035",
+    "pathSHA256": "910a2bd9327e21135ad4e9a05423b09a7a98f4b8537a9578c931a3060214b59c",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_radio_button_unchecked": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/radio_button_unchecked/default/24px.svg",
+    "svgSHA256": "870df9ce188e633c2ce9d8409f524976c6b78796d58d53753ac8de0940e3d159",
+    "pathSHA256": "814ea561cc9bcc16f3faac55da6ef88a56d94746f6d2aa65531f1cc4ac284188",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_refresh": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/refresh/default/24px.svg",
+    "svgSHA256": "e56d7ee330abd6d410cca7778419c524cebacf300c3b6e1b97ca9d0f3c3c1f7c",
+    "pathSHA256": "e28819bd0619154f239865bc62a3e93d4745c61f9e6497b88d3e8a5762e886c6",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_rule_folder": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/rule_folder/default/24px.svg",
+    "svgSHA256": "afdd55f5af711883839558a070464d07e75d172abd0962db3f19bf01f423169a",
+    "pathSHA256": "c8d5da2b6e2a0532f398c02546fc7f9b389cd398f65f68bab826c8a8f1badbef",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_search": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/search/default/24px.svg",
+    "svgSHA256": "46d4ab85eba6eb4fe7c9a9a4c4db2fdf8fa9cc74c1f398ac72e7d872d490dd4c",
+    "pathSHA256": "1625c734760cbd357f25ff262d8e48d414144b3c1aa61bf5742c7d6f57ce8546",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_table_chart": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/table_chart/default/24px.svg",
+    "svgSHA256": "313d38c549f6ff6952d716c83f375282bb010af61eb48a4d7740d952bee51ef9",
+    "pathSHA256": "a7a671b6009e1a938041c477aabde5f6819b666729eb4059010d53b247394ce9",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_terminal": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/terminal/default/24px.svg",
+    "svgSHA256": "02d50185ce66a04950f8b7eed976005aec13442b818e693247c2d3a791febaa8",
+    "pathSHA256": "dd55a32d38dd3e173527b34e3895e6f1087c59b631b173b94e2f61e428c6487a",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_tune": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/tune/default/24px.svg",
+    "svgSHA256": "b1a4320c966b3f7c421bf3dad47cabdb1ac8a18c1dfff1d8a51236beb2aa697e",
+    "pathSHA256": "02fb88cdb9a92b3298f11db119952bbcde78ad9396268ce570777683a3786a89",
+    "viewport": 960,
+    "translateY": 960
+  },
+  "ms_video_file": {
+    "url": "https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsoutlined/video_file/default/24px.svg",
+    "svgSHA256": "04af66e258dadea4057f5234015af997c7c25b944c53e746847635b850e88dab",
+    "pathSHA256": "afd2d9003956320361ba7e53659974c63385b8170e0ef8c72e05ff24290ccbff",
+    "viewport": 960,
+    "translateY": 960
+  }
+}

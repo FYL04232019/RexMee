@@ -16,8 +16,18 @@ internal fun WorkTransfer.Action.label() = when (this) {
 }
 
 internal class HierarchyReviewSheet(private val activity: Activity, private val colors: RexMeeColors,
-                                   private val posters: MovieCandidatePosterRows) {
+                                   private val posters: MovieCandidatePosterRows,
+                                   private val token: String? = null) {
     private val ui = HubWidgets(activity,colors)
+    // File names can change on replan. A replacement can only retain consent
+    // for the same existing FID and image. Never carry it across works.
+    private data class Slot(val type: String, val id: Int, val level: String,
+        val season: Int?, val file: String?, val kind: String?, val replacement: String?, val url: String?)
+    private val remembered = mutableMapOf<Slot,Boolean>()
+    private fun slot(row: HierarchyItem, asset: HierarchyAsset) =
+        Slot(row.source.type,row.option.id,asset.level,row.source.branch.takeIf { asset.level == "branch" },
+            row.key.takeIf { asset.level == "leaf" },asset.kind,asset.replace?.fid,asset.url)
+
     private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private fun body() = column().apply {
         val pad = activity.rexDp(12f).toInt()
@@ -29,12 +39,15 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                           language: String, chosen: MovieTitleChoice?, selected: Boolean,
                           valid: () -> Boolean, pick: (() -> Unit)? = null,
                           change: (MovieTitleChoice) -> Unit) {
-        val title = chosen?.title ?: if (language == "original") option.original else option.title
-        val key = option.choices.firstOrNull { it.title == title && it.key == (chosen?.key ?: language) }?.key
+        val title = chosen?.title ?: if (pick != null && language == "original")
+            option.original.ifBlank { option.title } else option.title
+        val key = chosen?.key ?: option.choices.firstOrNull { it.title == title && it.key == language }?.key
+        val lookup = token.takeIf { pick != null && src.type == "movie" && option.choices.isEmpty() }
         posters.addRow(host,option.card(src.type),src.year ?: 0,valid,onClick=pick,
-            initialNamingTitle=title,initialNamingLocale=key.orEmpty(),titles=option.choices,
+            initialNamingTitle=title,initialNamingLocale=key.orEmpty(),titles=option.choices.takeUnless { lookup != null },
+            posterToken=lookup,
             onNamingSelected=change,selectionChecked=selected,
-            matchingSummary=option.score?.let { "匹配评分：" + it + if (option.exact) " · 精确匹配" else "" })
+            matchingSummary=option.score?.let { MatchEvidence(it,option.exact).label })
     }
 
     private fun notices(host: LinearLayout, skipped: List<String>) {
@@ -52,15 +65,11 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         var named = review
         // A recommendation initializes the editable selection only. Never assign
         // IndexReview.id: that is an independently verified identity.
-        val choices = mutableMapOf<String,Int>()
-        val recommendations = mutableSetOf<String>()
-        for (rows in pending.values) {
+        val decisions = pending.mapValues { (_,rows) ->
             val recommended = rows.map { it.recommendedId }.distinct().singleOrNull()
-            if (recommended != null && rows.all { row -> row.options.singleOrNull()?.id == recommended })
-                rows.forEach {
-                    choices[it.source.file.fid] = recommended
-                    recommendations.add(it.source.file.fid)
-                }
+            WorkSelection(recommended?.takeIf { id -> rows.all {
+                it.options.singleOrNull()?.let { o -> o.id == id && o.complete && o.exact } == true
+            } })
         }
         val host = body()
         val summary = FlowStatusCard(activity,colors,
@@ -70,55 +79,52 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             .setCustomTitle(flowHeading(activity,summary)).setView(host).setNegativeButton("取消",null)
             .apply { if (pending.isNotEmpty()) setPositiveButton("下一步",null) }.create()
         fun refresh() {
-            val unresolved = pending.values.count { it.first().source.file.fid !in choices }
-            val confirmed = review.rows.count { it.id != null || (choices[it.source.file.fid] ?: 0) > 0 }
-            val preselected = recommendations.size
+            val unresolved = decisions.values.count { it.id == null }
+            val confirmed = review.rows.count { it.id != null || (decisions[it.group]?.id ?: 0) > 0 }
+            val preselected = review.rows.count { decisions[it.group]?.preselected == true }
             val suggested = if (preselected > 0) " · 已预选 $preselected 项" else ""
-            summary.updateSummary("待确认 $unresolved 部 · 已确认 ${confirmed-preselected} 项$suggested · 跳过 ${review.skipped.size + choices.count { it.value == 0 }} 项")
+            summary.updateSummary("待确认 $unresolved 部 · 已确认 ${confirmed-preselected} 项$suggested · 跳过 ${review.skipped.size + review.rows.count { decisions[it.group]?.skipped == true }} 项")
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = unresolved == 0 && confirmed > 0
         }
-        for (rows in pending.values) {
+        for ((group,rows) in pending) {
+            val decision = decisions.getValue(group)
+            val section = column()
+            ui.addSection(host,section)
             val src = rows.first().source
             val list = column()
-            host.addView(ui.subheading("${src.query} · ${rows.size} 项"))
+            section.addView(ui.subheading("${src.query} · ${rows.size} 项"))
             val options = rows.flatMap { it.options }.distinctBy { it.id }
-            host.addView(ui.caption(if (options.size > 1) "有多个候选，请核对作品" else "请核对作品名称与身份"))
+            section.addView(ui.caption(if (options.size > 1) "有多个候选，请核对作品" else "请核对作品名称与身份"))
             fun display() {
                 list.removeAllViews()
-                val picked = choices[src.file.fid]
+                val picked = decision.id
                 for (option in options) {
-                    fun select() {
-                        rows.forEach {
-                            choices[it.source.file.fid] = option.id
-                            recommendations.remove(it.source.file.fid)
-                        }
+                    candidate(list,option,src,review.language,named.title(src,option.id),picked == option.id,
+                        { dialog.isShowing }, {
+                            decision.toggle(option.id)
+                            display()
+                            refresh()
+                        }) {
+                        named = named.titled(src,option.id,it)
+                        decision.set(option.id)
                         display()
                         refresh()
-                    }
-                    candidate(list,option,src,review.language,named.title(src,option.id),picked == option.id,
-                        { dialog.isShowing },::select) {
-                        named = named.titled(src,option.id,it)
-                        select()
                     }
                 }
                 val skip = CheckBox(activity).trailingChoice(colors).apply {
                     text = "跳过此作品"
                     isChecked = picked == 0
                     setOnClickListener {
-                        for (row in rows) {
-                            recommendations.remove(row.source.file.fid)
-                            if (isChecked) choices[row.source.file.fid] = 0
-                            else choices.remove(row.source.file.fid)
-                        }
+                        decision.skip(isChecked)
                         display()
                         refresh()
                     }
                 }
                 ui.group(list,listOf(skip),GroupRole.CHOICE)
             }
-            host.addView(list)
+            section.addView(list)
             display()
-            ui.addSection(host,ui.collapsible("原始文件",ui.caption(rows.groupBy {
+            ui.addSection(section,ui.collapsible("原始文件",ui.caption(rows.groupBy {
                 it.source.file.path.substringBeforeLast('/')
             }.entries.joinToString("\n") { (path,files) ->
                 path + "\n" + files.joinToString("\n") { it.source.file.name }
@@ -128,8 +134,12 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         dialog.show()
         refresh()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            if (!it.isEnabled || !dialog.isShowing) return@setOnClickListener
+            val choices = pending.values.flatten().associate { row ->
+                row.source.file.fid to requireNotNull(decisions.getValue(row.group).id)
+            }
             dialog.dismiss()
-            next(named,choices.toMap())
+            next(named,choices)
         }
     }
 
@@ -142,7 +152,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val category = ui.caption("")
         host.addView(category)
         val summary = FlowStatusCard(activity,colors,verb + "审核",FlowTone.PREVIEW)
-        val info = ui.caption("")
+        val failure = ui.auditSummary("",FlowTone.WARNING)
+        host.addView(failure)
         val dialog = RexMeeAlertBuilder(activity,FlowTone.PREVIEW)
             .setCustomTitle(flowHeading(activity,summary)).setView(host)
             .setNegativeButton("取消",null).setPositiveButton("确认$verb",null).create()
@@ -166,20 +177,14 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             information.refresh(current,selected,result.isSuccess)
             category.text = current.category()
             category.visibility = if (category.text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
-            info.text = result.exceptionOrNull()?.message ?: steps.filter { step ->
-                step.kind != WorkTransfer.Kind.CREATE && step.kind != WorkTransfer.Kind.SUPPLY
-            }.groupBy { it.parent }.entries.joinToString("\n") { (path,ops) ->
-                path + "\n" + ops.joinToString("\n") {
-                    val label = when (it.kind) {
-                        WorkTransfer.Kind.CREATE -> "创建目录"
-                        WorkTransfer.Kind.RENAME -> "改名"
-                        WorkTransfer.Kind.MOVE -> "移入"
-                        WorkTransfer.Kind.SUPPLY -> if (it.asset?.replace != null) "同名替换" else "补齐"
-                        WorkTransfer.Kind.TRANSFER -> "整夹移动"
-                    }
-                    "$label · ${it.name}"
-                }
-            }.ifBlank { if (steps.isEmpty()) "已到位，无需写入" else "仅目录与资料操作" }
+            val problem = result.exceptionOrNull()
+            failure.text = if (problem == null) "" else problem.message?.takeIf { it.isNotBlank() }
+                ?: "执行计划无法核实，请重新审核"
+            failure.visibility = if (problem == null) android.view.View.GONE else android.view.View.VISIBLE
+            if (problem == null && steps.isEmpty() && selected.isNotEmpty()) {
+                failure.text = "已到位，无需写入"
+                failure.visibility = android.view.View.VISIBLE
+            }
             replan = result.exceptionOrNull() is SelectionReviewNeeded
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
                 text = if (replan) "按所选重新审核" else "确认$verb"
@@ -209,7 +214,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 val option = first.option
                 candidate(work,option,first.source,plan.review.language,plan.review.title(first.source,option.id),
                     true,{ dialog.isShowing }) { title ->
-                    if (title.title != first.name.title) {
+                    if (title != plan.review.title(first.source,option.id)) {
                         approval = null
                         dialog.dismiss()
                         val unchecked = plan.items.filter { it.reason == null && it.key !in selected }
@@ -229,8 +234,11 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             toggle = { asset ->
                 owners[asset.paths]?.let { keys ->
                     val replace = asset.replace != null
-                    if (!replace) supplies.addAll(asset.paths)
-                    choice("",!replace) {
+                    val slot = slot(plan.items.first { it.key == keys.first() },asset)
+                    val checked = remembered[slot] ?: !replace
+                    if (checked) supplies.addAll(asset.paths)
+                    choice("",checked) {
+                        remembered[slot] = it
                         if (it) supplies.addAll(asset.paths) else supplies.removeAll(asset.paths.toSet())
                     }.apply {
                         contentDescription = (if (replace) "同名替换" else "补齐") + " · " + asset.paths.joinToString("、")
@@ -239,10 +247,10 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 }
             })
         notices(host,plan.skipped)
-        ui.addSection(host,ui.collapsible("操作明细",info,compact=true))
         dialog.show()
         refresh()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (!it.isEnabled || !dialog.isShowing) return@setOnClickListener
             if (replan) {
                 dialog.dismiss()
                 recheck(plan.restrictTo(selected),emptySet())

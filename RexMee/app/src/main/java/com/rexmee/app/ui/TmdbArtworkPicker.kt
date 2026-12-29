@@ -49,6 +49,12 @@ internal class TmdbArtworkPicker(
 
     init { render() }
 
+    fun restore(poster: String?, backdrop: String?) {
+        posterPath = gallery?.posters?.firstOrNull { it.originalUrl == poster }?.filePath
+        backdropPath = gallery?.backdrops?.firstOrNull { it.originalUrl == backdrop }?.filePath
+        if (hasSelection()) render()
+    }
+
     fun setLocale(key: String) {
         if (closed) return
         locale = key

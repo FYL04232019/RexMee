@@ -312,7 +312,8 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 }
             }
         return HierarchyItem(src,name,folder,members,assets,workPath=work,sharedMembers=shared,
-            option=index.scored(src,path.option),inventory=known)
+            option=path.option.copy(score=option?.score,exact=option?.exact == true,
+                choices=if (inPlace) emptyList() else path.option.choices),inventory=known)
     }
 
     fun freeze(review: HierarchyReview, choices: Map<String,Int>, current: () -> Boolean,

@@ -17,7 +17,8 @@ internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: Scanne
     val folderScope: FolderPublicationScope? = null,
     val versionNamings: Map<String,ScrapeReadyMovieName> = emptyMap(),
     val supplies: List<ScrapeStep> = emptyList(),
-    val continueAfterDownloadFailure: Boolean = false) {
+    val continueAfterDownloadFailure: Boolean = false,
+    val verifiedWork: DiscoveryTitle? = null) {
     fun describe() = buildString {
         appendLine("最终位置：" + plan.finalPath)
         if (plan.review.destination == WorkBatchTransfer.PENDING_MOVIES)
@@ -118,7 +119,8 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
             emptySet(),target,true)
         val plan = WorkTransfer.Plan(state,review,listOf(
             WorkTransfer.Step(Kind.TRANSFER,show.id,target,show.name)),emptySet(),final)
-        return WorkApproval(plan,video,action,null,rules.packageHash,epoch,driverEpoch,id)
+        return WorkApproval(plan,video,action,null,rules.packageHash,epoch,driverEpoch,id,
+            verifiedWork=DiscoveryTitle(id,title,title,"","",null,null,"tv"))
     }
 
     private val canonicalFolder get() = ownership.canonicalReview
@@ -271,7 +273,10 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
             }
         }
         return WorkApproval(plan,video,action,item,rules.packageHash,epoch,driverEpoch,id,
-            missingAssets,artwork,folderScope,versionNamings,supplies.toList(),assetRules.continueAfterDownloadFailure(action))
+            missingAssets,artwork,folderScope,versionNamings,supplies.toList(),assetRules.continueAfterDownloadFailure(action),
+            verifiedWork=if (item != null) null else requireNotNull(match).groupValues.let {
+                DiscoveryTitle(id,it[1],it[1],"",it[2],null,null,"movie")
+            })
     }
 
     fun execute(ctx: Context, approval: WorkApproval,

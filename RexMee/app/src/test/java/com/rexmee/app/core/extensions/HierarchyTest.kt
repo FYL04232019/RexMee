@@ -534,6 +534,8 @@ class HierarchyTest {
         assertTrue(requests.all { "search" in it })
         val matched = provider.freeze(review,decisions,{true},{area()}) { targets,a ->
             OrganizeConflictRules.evaluate(conflict,targets,a) }
+        assertEquals(option.score,matched.items.first().option.score)
+        assertEquals(option.exact,matched.items.first().option.exact)
         val title = matched.items.first().option.choices.single { it.key == "zh-TW" }
         val p = select(title)
         assertEquals(2,p.items.size)

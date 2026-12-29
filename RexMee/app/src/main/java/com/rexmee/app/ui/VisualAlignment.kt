@@ -17,29 +17,41 @@ import android.widget.TextView
 internal object VisualAlignment {
     fun correction(view: TextView): Pair<Float,Float> {
         val line = view.layout ?: return 0f to 0f
-        if (view.lineCount != 1 || view.isTextSelectable || view.compoundDrawables.any { it != null } ||
+        // A horizontally scrolling TextView may lay out in a virtual million-pixel
+        // line. Its scroll and clip are owned by TextView, even before pre-draw.
+        val available = view.width - view.compoundPaddingLeft - view.compoundPaddingRight
+        if (line.width > available || view.scrollX != 0 || view.scrollY != 0 ||
+            view.transformationMethod != null || view.editableText != null ||
+            view.lineCount != 1 || view.isTextSelectable || view.compoundDrawables.any { it != null } ||
             line.getEllipsisCount(0) != 0 || view.text.isNullOrBlank() || view.text is android.text.Spanned)
             return 0f to 0f
         val vertical = view.gravity and Gravity.VERTICAL_GRAVITY_MASK
         val horizontal = Gravity.getAbsoluteGravity(view.gravity,view.layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK
         if (vertical != Gravity.CENTER_VERTICAL && horizontal != Gravity.CENTER_HORIZONTAL) return 0f to 0f
         val value = line.text.toString().trimEnd('\n')
-        if (value.isBlank()) return 0f to 0f
+        if (value.isBlank() || value != view.text.toString() || line.getParagraphDirection(0) != 1 ||
+            java.text.Bidi.requiresBidi(value.toCharArray(),0,value.length)) return 0f to 0f
         val ink = Rect()
         view.paint.getTextBounds(value,0,value.length,ink)
         if (ink.isEmpty) return 0f to 0f
         val middleX = (view.compoundPaddingLeft + view.width - view.compoundPaddingRight) / 2f
         val middleY = (view.compoundPaddingTop + view.height - view.compoundPaddingBottom) / 2f
-        val left = view.totalPaddingLeft + line.getLineLeft(0)
+        val left = view.totalPaddingLeft + line.getLineLeft(0) - view.scrollX
         val actualX = left + (ink.left + ink.right) / 2f
-        val actualY = view.baseline + (ink.top + ink.bottom) / 2f
-        // Use no horizontal correction for bidirectional runs; native Layout
-        // already handles direction and alignment. Do not move overflowing ink.
-        val singleDirection = line.getParagraphDirection(0) == 1 && !java.text.Bidi.requiresBidi(value.toCharArray(),0,value.length)
-        val dx = if (horizontal == Gravity.CENTER_HORIZONTAL && singleDirection &&
-            ink.width() <= view.width - view.compoundPaddingLeft - view.compoundPaddingRight) middleX - actualX else 0f
-        val dy = if (vertical == Gravity.CENTER_VERTICAL &&
-            ink.height() <= view.height - view.compoundPaddingTop - view.compoundPaddingBottom) middleY - actualY else 0f
+        val baseline = view.baseline - view.scrollY
+        val actualY = baseline + (ink.top + ink.bottom) / 2f
+        // Limit correction in font units and require the new ink to fit
+        // inside both the text area and the view. Never translate the clip
+        // to bring an offscreen layout back into view.
+        fun safe(delta: Float, start: Float, end: Float, low: Int, high: Int) =
+            if (kotlin.math.abs(delta) <= view.textSize * 0.25f &&
+                start + delta >= low && end + delta <= high) delta else 0f
+        val dx = if (horizontal == Gravity.CENTER_HORIZONTAL)
+            safe(middleX - actualX,left + ink.left,left + ink.right,
+                view.compoundPaddingLeft,view.width - view.compoundPaddingRight) else 0f
+        val dy = if (vertical == Gravity.CENTER_VERTICAL)
+            safe(middleY - actualY,baseline + ink.top.toFloat(),baseline + ink.bottom.toFloat(),
+                view.compoundPaddingTop,view.height - view.compoundPaddingBottom) else 0f
         return dx to dy
     }
 
@@ -49,8 +61,11 @@ internal object VisualAlignment {
     fun footerControls(controls: List<TextView>, basePad: Int) {
         val offsets = controls.mapNotNull { v ->
             val line = v.layout ?: return@mapNotNull null
-            if (line.lineCount != 1 || line.getEllipsisCount(0) != 0) return@mapNotNull null
+            if (line.lineCount != 1 || line.getEllipsisCount(0) != 0 || v.text.isNullOrBlank() ||
+                v.text is android.text.Spanned || v.isTextSelectable || v.scrollX != 0 || v.scrollY != 0 ||
+                v.transformationMethod != null || line.getParagraphDirection(0) != 1) return@mapNotNull null
             val value = line.text.toString()
+            if (java.text.Bidi.requiresBidi(value.toCharArray(),0,value.length)) return@mapNotNull null
             val bounds = Rect().apply { v.paint.getTextBounds(value,0,value.length,this) }
             if (bounds.isEmpty) return@mapNotNull null
             val top = line.getLineBaseline(0) + bounds.top - line.height / 2f
@@ -81,6 +96,7 @@ internal class RexMeeTextView(context: Context) : TextView(context) {
     var centerDrawing = true
     override fun onDraw(canvas: Canvas) {
         val (x,y) = if (centerDrawing) VisualAlignment.correction(this) else (0f to 0f)
+        if (x == 0f && y == 0f) return super.onDraw(canvas)
         val save = canvas.save()
         canvas.translate(x,y)
         super.onDraw(canvas)
@@ -92,6 +108,7 @@ internal class RexMeeButton(context: Context) : Button(context) {
     var centerDrawing = true
     override fun onDraw(canvas: Canvas) {
         val (x,y) = if (centerDrawing) VisualAlignment.correction(this) else (0f to 0f)
+        if (x == 0f && y == 0f) return super.onDraw(canvas)
         val save = canvas.save()
         canvas.translate(x,y)
         super.onDraw(canvas)

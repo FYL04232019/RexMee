@@ -694,16 +694,14 @@ internal class OrganizeWorkbenchPanel(
             if (manualSearch) body.addView(ui.caption("Media Intelligence 未识别出片名，请手动搜索"))
         }
         val multiple = preview.items.size + preview.reviews.size > 1
-        if (multiple && !publishing && preview.reviews.isNotEmpty())
-            body.addView(ui.caption("未选定作品的文件将保持原样"))
         val sourceNames = (preview.items.map { it.source } + preview.reviews.map { it.source })
             .groupingBy { it.name }.eachCount()
         var ordinal = 0
         fun startSource(owner: ScannedCloudItem) {
             if (!publishing && multiple) {
                 val identity = if ((sourceNames[owner.name] ?: 0) > 1) owner.path else owner.name
-                body.addView(ui.subheading("作品 ${++ordinal} · " + identity).apply {
-                    setPadding(0, dp(12), 0, dp(6))
+                ui.addSection(body,ui.subheading("作品 ${++ordinal} · " + identity).apply {
+                    setPadding(0, 0, 0, dp(6))
                 })
             }
         }
@@ -734,6 +732,10 @@ internal class OrganizeWorkbenchPanel(
         fun refreshRecognition() {
             // Already verified identities still need the original final review.
             // Only candidate-selection flows need an identity-status breakdown.
+            val ready = pickers.size == preview.reviews.size && pendingTitles.isEmpty() &&
+                pickers.all { !it.second.namingPending && (it.second.selected != null || it.second.skipped) } &&
+                (preview.items.isNotEmpty() || pickers.any { it.second.selected != null })
+            if (dialog.isShowing) dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = ready
             if (preview.reviews.isEmpty()) {
                 summary.updateSummary("待审核 ${preview.items.size} 项 · 跳过 ${preview.skipped.size} 项")
                 return
@@ -753,21 +755,28 @@ internal class OrganizeWorkbenchPanel(
             activeArea == mediaSnapshot.name && !activity.isFinishing && !activity.isDestroyed }
 
         // Use the identity just resolved from the cloud listing.
+        val verifiedNames = mutableMapOf<Int,String>()
         for (item in preview.items) {
+            startSource(item.source)
+            if (verifiedNames.putIfAbsent(item.tmdbId,item.source.fid) != null) {
+                addCompanionChoices(item.source)
+                continue
+            }
             val movie = item.candidate ?: DiscoveryTitle(
                 item.tmdbId, item.title, item.originalTitle, "",
                 item.year.toString(), null, item.scrape?.posterUrl?.let { "/" + it.substringAfterLast('/') }, "movie")
-            startSource(item.source)
             candidatePosterRows.addRow(body, movie, item.year,
                 valid = valid,
                 sourcePath = if (publishing) item.source.name else null,
                 posterToken = token,
                 initialNamingTitle = item.title,
                 initialNamingLocale = item.selectedLocale,
-                autoSelectNamingLocale = defaultLocale,
+                selectionChecked = true,
+                autoSelectNamingLocale = defaultLocale.takeIf { item.selectedLocale == "original" },
                 onNamingLoading = { pending ->
                     if (pending) pendingTitles.add(item.source.fid)
                     else pendingTitles.remove(item.source.fid)
+                    refreshRecognition()
                 },
                 onNamingSelected = { choice ->
                     titleChoices[item.source.fid] = choice
@@ -777,15 +786,25 @@ internal class OrganizeWorkbenchPanel(
 
         // New IDs are only suggestions until this same dialog's Confirm action.
         // An empty search result remains actionable using the inline TMDB search.
+        val shared = mutableMapOf<Int,TmdbCandidateReview>()
         for (review in preview.reviews) {
             startSource(review.source)
+            val recommended = review.candidatePolicy.initial(review.candidates,review.hints)?.id
+            val existing = shared[recommended]
+            if (existing != null) {
+                pickers.add(review to existing)
+                addRecognitionWarning(review.source)
+                addCompanionChoices(review.source)
+                continue
+            }
             val picker = TmdbCandidateReview(activity, ui, candidatePosterRows,
                 (if (publishing || !multiple) review.source.name else ""), review.hints, review.candidates, token, valid,
                 showSelectedSource = publishing,
                 candidatePolicy = review.candidatePolicy,
                 requireCurrent = { requireRecognitionCurrent(preview) },
-                manualPolicy = review.manualPolicy, allowSkip = multiple && !publishing,
+                manualPolicy = review.manualPolicy, allowSkip = true,
                 onSelectionChanged = ::refreshRecognition)
+            if (recommended != null) shared[recommended] = picker
             pickers.add(review to picker)
             refreshRecognition()
             ui.addSection(body, picker.view)
@@ -808,8 +827,9 @@ internal class OrganizeWorkbenchPanel(
             if (publishing) dialog.setButton(AlertDialog.BUTTON_POSITIVE, "查看上架预览") { _, _ -> }
             else dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步") { _, _ -> }
             dialog.setOnShowListener {
+                refreshRecognition()
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-                    if (!valid()) return@setOnClickListener
+                    if (!valid() || !it.isEnabled || !dialog.isShowing) return@setOnClickListener
                     if (pendingTitles.isNotEmpty() || pickers.any { it.second.namingPending }) {
                         Toast.makeText(activity, "正在读取片名，请稍候", Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
@@ -820,23 +840,22 @@ internal class OrganizeWorkbenchPanel(
                         return@setOnClickListener
                     }
                     val approvedItems = preview.items.map { item ->
-                        val selectedName = titleChoices[item.source.fid]
+                        val selectedName = titleChoices[verifiedNames.getValue(item.tmdbId)]
                         if (selectedName == null) item else item.copy(
                             title = MediaScrapeNaming.safeTitle(selectedName.title),
                             selectedLocale = selectedName.key)
                     }.toMutableList()
                     for ((review, picker) in pickers) {
+                        if (picker.skipped) continue
                         val movie = picker.selected
                         if (movie == null || movie.id <= 0 ||
                             movie.mediaType != "movie") {
-                            if (multiple && !publishing) continue
                             Toast.makeText(activity, "请选择 TMDB 作品",
                                 Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
                         }
                         val year = movie.year.toIntOrNull()
                         if (year == null || year !in 1900..2099) {
-                            if (multiple && !publishing) continue
                             Toast.makeText(activity, "TMDB 发行年份无效",
                                 Toast.LENGTH_SHORT).show()
                             return@setOnClickListener
@@ -848,7 +867,6 @@ internal class OrganizeWorkbenchPanel(
                                 choice?.title ?: original)
                             safe
                         } catch (e: Exception) {
-                            if (multiple && !publishing) continue
                             Toast.makeText(activity, e.message ?: "整理目标不安全",
                                 Toast.LENGTH_LONG).show()
                             return@setOnClickListener
@@ -861,10 +879,19 @@ internal class OrganizeWorkbenchPanel(
                         Toast.makeText(activity, "没有选定的作品，文件保持原样", Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
                     }
+                    if (approvedItems.groupBy { it.tmdbId }.values.any { group ->
+                            group.map { it.title to it.selectedLocale }.distinct().size > 1
+                        }) {
+                        Toast.makeText(activity,"同一作品的片名选择不一致，请重新核对",Toast.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
                     val selectedCompanions = companionSelections.mapValues { it.value.toSet() }
                     dialog.dismiss()
+                    val matches = pickers.associate { (review,picker) ->
+                        review.source.fid to picker.selectedMatch
+                    }
                     showScrapeReview(preview.copy(items = approvedItems), token,
-                        mediaSnapshot, selectedCompanions)
+                        mediaSnapshot, selectedCompanions, matches)
                 }
             }
         }
@@ -908,10 +935,10 @@ internal class OrganizeWorkbenchPanel(
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(12), dp(6), dp(12), dp(8))
                     }
+                    candidatePosterRows.confirmed(body,review.item,{ !disposed && !activity.isDestroyed })
                     ui.businessDirectory(body,review.folderPath,review.folderPath,"保留")
                     ui.businessFile(body,review.item.source.name,review.item.source.name,"保留",fullPath = review.item.source.path)
-                    ui.group(body,listOf(ui.field("TMDB ID",review.item.tmdbId.toString(),GroupRole.TARGET,true),
-                        ui.field("电影",details?.title ?: review.item.title,GroupRole.TARGET)),GroupRole.TARGET)
+                    review.item.approvedNaming?.let { ui.businessParameters(body,it.reviewParameters) }
                     ui.group(body,review.retained.map { ui.field("原位保留",it,GroupRole.ORIGINAL) },GroupRole.ORIGINAL)
                     val summary = ui.column()
                     ui.addSection(body, summary)
@@ -1039,7 +1066,10 @@ internal class OrganizeWorkbenchPanel(
     /** Explicit second-stage GET-only scrape and resource-group preview. */
     private fun showScrapeReview(preview: MediaAutoPreview, token: String?,
                                  mediaSnapshot: com.rexmee.app.core.ScannedArea,
-                                 companionSelections: Map<String, Set<String>>) {
+                                 companionSelections: Map<String, Set<String>>,
+                                 matches: Map<String,MatchEvidence?>,
+                                 excluded: Set<String> = emptySet(),
+                                 retainedChoices: Map<String,Set<String>> = emptyMap()) {
         if (!guardIdle() || preview.items.isEmpty()) return
         val returning = mediaSnapshot.name == "Media" && workDirection == WorkTransfer.Action.RETURN
         val publishing = mediaSnapshot.name == "Library"
@@ -1061,8 +1091,15 @@ internal class OrganizeWorkbenchPanel(
                     val chosen = companionSelections[item.source.fid].orEmpty()
                     val action = if (publishing) WorkTransfer.Action.PUBLISH else if (returning)
                         WorkTransfer.Action.RETURN else WorkTransfer.Action.ORGANIZE
-                    val associations = if (folderScope != null) emptyList() else
-                        mediaOrganizer.selectedCompanions(mediaSnapshot,item.copy(approvedNaming=naming),action,chosen)
+                    val retained = retainedChoices[item.source.fid]
+                    val associations = when {
+                        folderScope != null -> emptyList()
+                        publishing && retained != null -> mediaOrganizer.companionCandidates(mediaSnapshot,item.source,item.tmdbId)
+                            .filter { it.selectable && it.source.fid in retained }
+                            .map { MediaCompanionSelection(it.source,mediaOrganizer.companionTargetName(naming.filename,it),it.kind) }
+                            .also { require(it.size == retained.size) { "配套文件已变化，请重新审核" } }
+                        else -> mediaOrganizer.selectedCompanions(mediaSnapshot,item.copy(approvedNaming=naming),action,chosen)
+                    }
                     require(associations.all { used.add(it.source.fid) }) {
                         "同一配套文件不能分配给多部电影，请调整勾选"
                     }
@@ -1106,7 +1143,7 @@ internal class OrganizeWorkbenchPanel(
                     else onCheckConflicts(targets, requireNotNull(targetInventory))?.let { targets.zip(it).toMap() }
                 }
             }
-            val initialConflicts = checkConflicts(grouped)
+            val initialConflicts = checkConflicts(grouped.filterNot { it.source.fid in excluded })
             val detailsById = mutableMapOf<Int,com.rexmee.app.core.TmdbMovieMetadata>()
             val enriched = grouped.map { item ->
                 if (batchCancel || disposed || token.isNullOrBlank()) item
@@ -1136,7 +1173,7 @@ internal class OrganizeWorkbenchPanel(
             }
             val organizing = !publishing && !returning && (workDirection == null || workDirection == WorkTransfer.Action.ORGANIZE)
             val plannedReview = organizing || transferring
-            val initialPlans = if (plannedReview) planItems(enriched) else null
+            val initialPlans = if (plannedReview) planItems(enriched.filterNot { it.source.fid in excluded }) else null
             activity.runOnUiThread {
                 if (disposed) return@runOnUiThread
                 batchBusy = false
@@ -1155,16 +1192,18 @@ internal class OrganizeWorkbenchPanel(
                 val artworkPickers = mutableMapOf<String, TmdbArtworkPicker>()
                 val loadingArtworks = mutableSetOf<String>()
                 var reviewOpen = true
-                val skippedIds = mutableSetOf<String>()
+                lateinit var reviewDialog: AlertDialog
+                val skippedIds = excluded.toMutableSet()
                 fun includedItems() = enriched.filterNot { it.source.fid in skippedIds }
                 val publicationCompanions = enriched.associate { it.source.fid to it.companions.toMutableList() }
-                fun selectedItems() = includedItems().map { item ->
+                fun withChoices(item: MediaAutoItem): MediaAutoItem {
                     val picker = artworkPickers[item.source.fid]
-                    item.copy(selectedPosterUrl = picker?.selectedPosterUrl(),
-                        selectedBackdropUrl = picker?.selectedBackdropUrl(),
+                    return item.copy(selectedPosterUrl = if (picker == null) item.selectedPosterUrl else picker.selectedPosterUrl(),
+                        selectedBackdropUrl = if (picker == null) item.selectedBackdropUrl else picker.selectedBackdropUrl(),
                         gallery = picker?.candidateGallery ?: item.gallery,
                         companions = if (publishing) publicationCompanions.getValue(item.source.fid).toList() else item.companions)
                 }
+                fun selectedItems() = includedItems().map(::withChoices)
                 var plans = initialPlans
                 val planLabels = mutableMapOf<String,LinearLayout>()
 
@@ -1181,8 +1220,10 @@ internal class OrganizeWorkbenchPanel(
                 val titleText = if (returning) "下架审核" else if (publishing) "上架预览" else "整理与刮削审核"
                 val reviewHeading = FlowStatusCard(activity,RexMeeDialogs.palette(activity),titleText,tone)
                 var confirmButton: Button? = null
+                val titleErrors = mutableMapOf<String,String>()
                 fun refreshReview() {
                     val lines = mutableListOf<String>()
+                    lines.addAll(titleErrors.values)
                     blocked?.let {
                         reviewStatus.flowBlock(FlowTone.WARNING, colors)
                         lines.add(it)
@@ -1199,9 +1240,9 @@ internal class OrganizeWorkbenchPanel(
                         reviewStatus.flowBlock(FlowTone.WARNING, colors)
                     reviewStatus.text = lines.joinToString("\n")
                     reviewStatus.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-                    if (lines.isNotEmpty()) reviewStatus.flowBlock(if (publicationError != null || conflictResults.isFailure || plans?.isFailure == true) FlowTone.WARNING else FlowTone.PREVIEW, colors)
+                    if (lines.isNotEmpty()) reviewStatus.flowBlock(if (titleErrors.isNotEmpty() || publicationError != null || conflictResults.isFailure || plans?.isFailure == true) FlowTone.WARNING else FlowTone.PREVIEW, colors)
                     confirmButton?.apply {
-                        isEnabled = publicationError == null &&
+                        isEnabled = titleErrors.isEmpty() && publicationError == null &&
                             !checkingConflicts && (!transferring || loadingArtworks.isEmpty()) && skippedIds.size < enriched.size &&
                             (!plannedReview || plans?.getOrNull()?.let { current ->
                                 current.map { it.item } == selectedItems() && current.all { ap ->
@@ -1267,6 +1308,32 @@ internal class OrganizeWorkbenchPanel(
                     val folder = planned?.plan?.finalPath ?: targetsBySource[sourceId]?.firstOrNull()?.path
                         ?.let(MediaDirectoryRules::parentPath) ?: "未核实"
                     val firstRow = body.childCount
+                    val card = ui.column()
+                    ui.addSection(body,card)
+                    val score = matches[sourceId]?.label
+                    candidatePosterRows.confirmed(card,item,{ reviewOpen && !disposed },token,score) { choice ->
+                        if (!reviewOpen || !reviewDialog.isShowing) return@confirmed
+                        titleErrors.remove(sourceId)
+                        if (choice.key == item.selectedLocale && choice.title == item.title) {
+                            refreshReview()
+                            return@confirmed
+                        }
+                        val safe = runCatching { MediaScrapeNaming.safeTitle(choice.title) }.getOrElse {
+                            titleErrors[sourceId] = item.source.name + " · " + (it.message ?: "片名不可用，请重新选择")
+                            refreshReview()
+                            return@confirmed
+                        }
+                        val updated = enriched.map(::withChoices).map { old ->
+                            if (old.tmdbId != item.tmdbId) old else old.copy(title=safe,
+                                selectedLocale=choice.key,approvedNaming=null)
+                        }
+                        val retained = publicationCompanions.mapValues { (_,files) -> files.map { it.source.fid }.toSet() }
+                        reviewOpen = false
+                        confirmButton?.isEnabled = false
+                        reviewDialog.dismiss()
+                        showScrapeReview(preview.copy(items=updated),token,mediaSnapshot,
+                            companionSelections,matches,skippedIds.toSet(),retained)
+                    }
                     val information = ui.column().apply { colorScope("review:$sourceId") }
                     planLabels[sourceId] = information
                     ui.addSection(body, information)
@@ -1335,7 +1402,7 @@ internal class OrganizeWorkbenchPanel(
                             openChoices.text = "正在读取 TMDB 图片候选…"
                             Thread {
                                 val gallery = try {
-                                    token?.takeIf { it.isNotBlank() }?.let {
+                                    item.gallery ?: token?.takeIf { it.isNotBlank() }?.let {
                                         MetadataCapabilityHost.movieImages(item.tmdbId, it)
                                     }
                                 } catch (_: Exception) { null }
@@ -1349,6 +1416,7 @@ internal class OrganizeWorkbenchPanel(
                                         if (publishing) keptArtwork("poster") else hasPoster,
                                         if (publishing) keptArtwork("fanart") else hasFanart, missingOnly = transferring,
                                         onSelectionChanged = { refreshPlans() })
+                                    picker.restore(item.selectedPosterUrl,item.selectedBackdropUrl)
                                     artworkPickers[item.source.fid] = picker
                                     refreshPlans()
                                     openChoices.text = openChoicesLabel
@@ -1411,6 +1479,7 @@ internal class OrganizeWorkbenchPanel(
                     .setView(scroll).setNegativeButton("取消", null)
                     .setPositiveButton("确认执行") { _, _ ->
                         try {
+                            check(reviewOpen && confirmButton?.isEnabled == true)
                             preview.transferRecognitionHash?.let(mediaOrganizer::requireTransferRecognitionCurrent)
                             check(publicationError == null && !checkingConflicts && (!transferring || loadingArtworks.isEmpty()))
                             val items = selectedItems()
@@ -1433,6 +1502,7 @@ internal class OrganizeWorkbenchPanel(
                                 .show()
                         }
                     }.create().also { dialog ->
+                        reviewDialog = dialog
                         dialog.setOnDismissListener {
                             reviewOpen = false
                             artworkPickers.values.forEach { it.close() }
@@ -1681,6 +1751,10 @@ internal class OrganizeWorkbenchPanel(
                         val summary = LinearLayout(activity).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(16), dp(8), dp(16), dp(8))
+                            review.verifiedWork?.let { movie ->
+                                candidatePosterRows.addRow(this,movie,movie.year.toIntOrNull() ?: 0,
+                                    { !disposed },selectionChecked=true)
+                            }
                             val planRows = ui.column()
                             ui.showReviewedPlan(planRows, review)
                             ui.addSection(this,planRows)
@@ -1803,8 +1877,10 @@ internal class OrganizeWorkbenchPanel(
         }.start()
     }
 
-    private fun reviewHierarchy(review: HierarchyReview, token: String?, excluded: Set<String> = emptySet()) {
-        val sheet = HierarchyReviewSheet(activity,colors,candidatePosterRows)
+    private fun reviewHierarchy(review: HierarchyReview, token: String?, excluded: Set<String> = emptySet(),
+                                previous: HierarchyReviewSheet? = null) {
+        if (previous == null) candidatePosterRows.beginReview()
+        val sheet = previous ?: HierarchyReviewSheet(activity,colors,candidatePosterRows,token)
         sheet.identify(review) { identified,choices ->
             if (!guardIdle() || atHome || activeArea != review.before.name) return@identify
             val (cookie,agent) = DriveWebCredentials.capture(activity)
@@ -1823,7 +1899,7 @@ internal class OrganizeWorkbenchPanel(
                     hideBatchProgress()
                     if (batchCancel || atHome || activeArea != review.before.name) return@runOnUiThread
                     result.fold({ sheet.show(it,::executeHierarchy,excluded) { subset,unchecked ->
-                        reviewHierarchy(subset,token,unchecked)
+                        reviewHierarchy(subset,token,unchecked,sheet)
                     } }, {
                         RexMeeAlertBuilder(activity,FlowTone.ERROR).setTitle("审核失败")
                             .setMessage(it.message ?: "请重新核对目录和插件").show()

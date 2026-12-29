@@ -69,4 +69,81 @@ class VisualAlignmentTest {
         assertTrue(ink.left < row.width/4)
         assertTrue(row.isClickable)
     }
+
+    @Test fun nativeSingleLinesPathsHintsAndMixedScriptsKeepTheirViewport() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        activity.setContentView(root)
+        fun layout() {
+            root.fit(640)
+            root.viewTreeObserver.dispatchOnPreDraw()
+        }
+        for (dark in listOf(false,true)) {
+            val colors = RexMeeColors.forDark(dark)
+            val ui = HubWidgets(activity,colors)
+            val bar = RexMeePathBar(activity,colors)
+            root.addView(bar)
+            bar.showPath(listOf("Media","电影","مسار 2026")) {}
+            layout()
+            val segments = (bar.getChildAt(0) as android.widget.HorizontalScrollView).getChildAt(0) as LinearLayout
+            for (i in 0 until segments.childCount) (segments.getChildAt(i) as TextView).assertTextPixels()
+            root.removeAllViews()
+            for (scale in listOf(1f,1.6f)) {
+                val label = RexMeeTextView(activity).apply {
+                    gravity = Gravity.CENTER
+                    textSize = 14 * scale
+                    setPadding(16,8,12,8)
+                    setTextColor(colors.text)
+                    setHintTextColor(colors.secondaryText)
+                    isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                root.addView(label,LinearLayout.LayoutParams(320,128))
+                for (value in listOf("模型 Gy","本周热门","مرحبا 2026","ABC אבג","长标题".repeat(40))) {
+                    label.text = value
+                    layout()
+                    val visible = label.assertTextPixels()
+                    assertEquals(0f to 0f, VisualAlignment.correction(label))
+                    assertTrue(visible.top > 0 && visible.bottom < label.height)
+                    assertTrue(visible.left >= 0 && visible.right <= label.width)
+                }
+                label.text = ""
+                label.hint = "提示"
+                layout()
+                label.assertTextPixels()
+                label.hint = ""
+                layout()
+                assertEquals(0f to 0f, VisualAlignment.correction(label))
+                label.isSingleLine = false
+                label.text = android.text.SpannableString("重音 é").apply {
+                    setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),0,2,0)
+                }
+                layout()
+                label.assertTextPixels()
+                assertEquals(0f to 0f,VisualAlignment.correction(label))
+                label.text = "abc"
+                label.isAllCaps = true
+                layout()
+                label.assertTextPixels()
+                assertEquals(0f to 0f,VisualAlignment.correction(label))
+                label.isAllCaps = false
+                label.setTextIsSelectable(true)
+                layout()
+                label.assertTextPixels()
+                assertEquals(0f to 0f,VisualAlignment.correction(label))
+                root.removeAllViews()
+                val check = android.widget.CheckBox(activity).trailingChoice(colors).apply {
+                    text = "跳过此作品"
+                    textSize = 14 * scale
+                }
+                ui.group(root,listOf(check),GroupRole.CHOICE)
+                for (state in listOf(true,false)) {
+                    check.isChecked = state
+                    layout()
+                    check.assertTextPixels()
+                }
+                root.removeAllViews()
+            }
+        }
+    }
 }
