@@ -944,15 +944,24 @@ internal class OrganizeWorkbenchPanel(
                     var included = true
                     lateinit var dialog: AlertDialog
                     lateinit var controls: ReviewCardControls
-                    controls = ReviewCardControls(information,onSelect={
-                        included = !included; controls.refresh(if (included) ReviewChoice.ALL else ReviewChoice.NONE)
+                    val fileChoice = CheckBox(activity).trailingChoice(colors).apply {
+                        isChecked = true
+                        contentDescription = "选择正片 " + review.item.source.name
+                    }
+                    fun toggleSelection() {
+                        included = !included
+                        fileChoice.isChecked = included
+                        controls.refresh(if (included) ReviewChoice.ALL else ReviewChoice.NONE)
                         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = included
-                    },onPoster={ picker.showChoices() })
+                    }
+                    controls = ReviewCardControls(information,onSelect=::toggleSelection,
+                        onPoster={ picker.showChoices() })
+                    fileChoice.setOnClickListener { toggleSelection() }
                     candidatePosterRows.confirmed(body,review.item,{ !disposed && !activity.isDestroyed },
                         controls=controls)
                     ui.addSection(body,information)
                     ui.businessDirectory(information,review.folderPath,review.folderPath,"保留")
-                    ui.businessFile(information,review.item.source.name,review.item.source.name,"保留",fullPath = review.item.source.path)
+                    ui.businessFile(information,review.item.source.name,review.item.source.name,"保留",fullPath = review.item.source.path,selection=fileChoice)
                     review.item.approvedNaming?.let { ui.businessParameters(information,it.reviewParameters) }
                     ui.group(information,review.retained.map { ui.field("原位保留",it,GroupRole.ORIGINAL) },GroupRole.ORIGINAL)
                     val summary = ui.column()
@@ -1758,26 +1767,35 @@ internal class OrganizeWorkbenchPanel(
                         previewMovies(listOf(file), publishing = action == WorkTransfer.Action.PUBLISH, cloudId = cloudId)
                     }
                     else -> {
+                        var included = true
+                        lateinit var confirmation: AlertDialog
                         val summary = LinearLayout(activity).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(16), dp(8), dp(16), dp(8))
                             val planRows = ui.column()
                             review.verifiedWork?.let { movie ->
+                                lateinit var controls: ReviewCardControls
+                                controls = ReviewCardControls(planRows,onSelect={
+                                    included = !included
+                                    controls.refresh(if (included) ReviewChoice.ALL else ReviewChoice.NONE)
+                                    confirmation.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled =
+                                        included && review.plan.steps.isNotEmpty()
+                                })
                                 candidatePosterRows.addRow(this,movie,movie.year.toIntOrNull() ?: 0,
-                                    { !disposed },selectionChecked=null)
+                                    { !disposed },selectionChecked=true,controls=controls)
                             }
                             ui.showReviewedPlan(planRows, review)
                             ui.addSection(this,planRows)
-
                         }
-                        val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
+                        val builder = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
                             .setCustomTitle(flowHeading(activity,"作品目录审核",FlowTone.PREVIEW,
                                 verb + " · 共 " + review.plan.steps.size + " 步"))
                             .setView(summary).setNegativeButton("取消", null)
-                        if (review.plan.steps.isNotEmpty()) dialog.setPositiveButton("确认执行") { _, _ ->
-                            reviewFolder(file,action,item,review,recognitionHash)
+                        if (review.plan.steps.isNotEmpty()) builder.setPositiveButton("确认执行") { _, _ ->
+                            if (included) reviewFolder(file,action,item,review,recognitionHash)
                         }
-                        dialog.show()
+                        confirmation = builder.create()
+                        confirmation.show()
                     }
                 }
             }

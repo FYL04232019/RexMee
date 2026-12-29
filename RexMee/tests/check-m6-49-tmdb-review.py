@@ -44,8 +44,8 @@ for phrase in (
     "val selected: DiscoveryTitle? get() = selection.id?.let(byId::get)",
     "val namingChoice: MovieTitleChoice? get() = selection.id?.let(names::get)",
     "private var expanded = false",
-    "initiallyExpanded = expanded, role = GroupRole.CHOICE",
-    'ui.collapsible("候选作品 · " + alternatives.size + " 部"',
+    "initiallyExpanded=expanded,onExpandedChanged=",
+    'ReviewCardControls(details,onSelect={ choose(current) }',
     "fun close() { searchTicket++; rowGeneration++; namingPending = false }",
     "MetadataCapabilityHost.searchMovie(identity, apiToken)",
     "manualPolicy.query(input,hints)",
@@ -69,10 +69,10 @@ final_review = workbench.split("private fun showScrapeReview(", 1)[1].split(
 for phrase in (
     "val name = requireNotNull(item.approvedNaming)",
     "MediaScrapeNaming.requireCurrent(name)",
-    'ui.showReviewedPlan(label,plan)',
+    'ui.showReviewedPlan(label,plan,select=',
     'ui.showUnverifiedInformation(label,enriched.single { it.source.fid == id }',
     'val information = ui.column().apply { colorScope("review:$sourceId") }',
-    'ui.addSection(body, information)',
+    'ui.addSection(workDetail, information)',
     'val title = flowHeading(activity,reviewHeading)',
     'reviewHeading.updateSummary(',
     ".setCustomTitle(title)",
@@ -110,10 +110,10 @@ assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 # Multi-item review keeps full-width, wrap-content rows inside one scroll body.
 assert 'addView(body, FrameLayout.LayoutParams(-1, -2))' in final_review
-assert 'ui.addSection(body, information)' in final_review
-assert 'val reviewRows = (firstRow until body.childCount).map(body::getChildAt)' in final_review
+assert 'ui.addSection(workDetail, information)' in final_review
+assert 'for (versions in enriched.groupBy { it.tmdbId }.values)' in final_review
 assert 'body.addView(conflictNotice)' in final_review
-assert 'body.addView(skip, LinearLayout.LayoutParams(-2, -2).apply { skip.minimumHeight = dp(48) })' in final_review
+assert 'ReviewCardControls(workDetail,onSelect={ toggleSkipped(keys) }' in final_review
 flow = (ui / "FlowViews.kt").read_text()
 assert 'semanticAction(palette,primary,999f)' in flow
 assert 'val pad = px(16)' in flow and 'minWidth = px(48)' in flow

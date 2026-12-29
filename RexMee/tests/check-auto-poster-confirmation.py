@@ -29,7 +29,7 @@ for token in [
     'candidatePosterRows.addRow(body, movie, item.year,',
     'showAutoPosterConfirmation(preview, selectedTargets != null, token,',
     'flowHeading(activity,summary)',
-    'sourcePath = if (publishing) item.source.name else null', 'posterToken = token',
+    'controls = controls', 'posterToken = token',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")',
     'showScrapeReview(preview.copy(items = approvedItems), token,',
     'startAutoMovies(preview.copy(items = items), approved)',
