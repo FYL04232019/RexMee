@@ -161,8 +161,8 @@ internal object HierarchyExecution {
         }
         try {
             unchanged()
-            val owners = approval.items.withIndex().associate { it.value.key to
-                ObjectPosition(it.index + 1, approval.items.size) }
+            val owners = approval.items.map { it.key }.zip(
+                workPositions(approval.items.map { it.source.type to it.option.id })).toMap()
             for ((i,step) in approval.steps.withIndex()) {
                 val stage = when (step.kind) {
                     Kind.TRANSFER -> "整夹移动中…"
@@ -172,8 +172,8 @@ internal object HierarchyExecution {
                     Kind.SUPPLY -> "资料补全中…"
                     else -> "核验中…"
                 }
-                progress(ExecutionStage("$stage\n${i+1}/${approval.steps.size} · ${step.target}",
-                    owners[step.owner], done.size, approval.steps.size + 1))
+                progress(ExecutionStage(stage, owners[step.owner], done.size, approval.steps.size + 1,
+                    OperationStep(i+1,approval.steps.size,step.target)))
                 val asset = step.asset
                 val bytes = if (asset?.url != null) {
                     val result = images.getOrPut(asset.url) {

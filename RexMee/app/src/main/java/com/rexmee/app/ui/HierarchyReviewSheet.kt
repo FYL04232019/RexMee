@@ -98,7 +98,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             val original = rows.flatMap { it.options }.distinctBy { it.id }
             val options = if (verified == null) original else listOf(
                 original.firstOrNull { it.id == verified } ?: CatalogOption(verified,src.query,
-                    src.year?.toString().orEmpty(),src.query,emptyList(),null,false,emptyList()))
+                    src.year?.toString().orEmpty(),src.query,null,false,emptyList()))
             val keys = rows.mapTo(linkedSetOf()) { it.source.file.fid }
             val controller = WorkCandidateGroup(activity,ui,decision,options,src.query,CatalogOption::id,
                 { dialog.isShowing },{ input -> search(review,src,input) },

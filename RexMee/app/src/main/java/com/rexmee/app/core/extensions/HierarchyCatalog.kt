@@ -5,13 +5,12 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 internal data class CatalogOption(val id: Int, val title: String, val year: String,
-    val original: String, val aliases: List<String>, val poster: String?, val complete: Boolean,
+    val original: String, val poster: String?, val complete: Boolean,
     val choices: List<MovieTitleChoice>, val score: Int? = null, val exact: Boolean = false) {
     fun names(fields: List<String>) = fields.flatMap {
         when (it) {
             "title" -> listOf(title)
             "original" -> listOf(original)
-            "aliases" -> aliases
             else -> error("未知名称线索")
         }
     }.filter { it.isNotBlank() }
@@ -22,6 +21,7 @@ internal data class CatalogPath(val root: Map<String,String>, val branch: Map<St
 /** Bounded read-only projection. The transport never receives a plugin URL or headers. */
 internal class HierarchyCatalog(raw: String, language: String, private val read: (String) -> String) {
     private val rule = hierarchyData(raw)
+    init { require(rule.getString("root").endsWith("append_to_response=translations")) { "请更新 TMDB 至 1.7.0" } }
     private val lookup = CatalogLookup(rule)
     private val fields = rule.getJSONObject("fields")
     private val original = language == rule.getString("originalChoice")
@@ -65,10 +65,6 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
     }
 
     private fun option(detail: JSONObject, v: Map<String,String>, complete: Boolean): CatalogOption {
-        val aliases = detail.optJSONObject(rule.getString("alternate"))
-            ?.rows(rule.getString("alternateRows")).orEmpty().mapNotNull { obj ->
-                (obj.opt(rule.getString("alternateTitle")) as? String)?.trim()?.takeIf { it.isNotEmpty() }
-            }.distinct()
         val spec = requireNotNull(rule.optJSONObject("titles")) { "请更新 TMDB 的剧集片名规则" }
         val rows = detail.optJSONObject(spec.getString("container"))?.rows(spec.getString("rows")).orEmpty()
         val name = v["title"].orEmpty()
@@ -93,7 +89,7 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
             }
         }
         return CatalogOption(v.id(),name,v["premiere"].orEmpty().take(4),v["original"].orEmpty(),
-            aliases,v["poster"]?.takeIf { image(it) != null },complete,choices)
+            v["poster"]?.takeIf { image(it) != null },complete,choices)
     }
 
     fun resolve(id: Int, source: IndexedSource, confirmed: CatalogOption? = null,

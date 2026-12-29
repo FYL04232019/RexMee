@@ -280,25 +280,29 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
     }
 
     fun execute(ctx: Context, approval: WorkApproval,
-                progress: (MediaAutoObjectProgress) -> Unit = {},
+                progress: (ExecutionStage) -> Unit = {},
                 cancelled: () -> Boolean): WorkTransfer.Result {
         require(approval.hash == rules.packageHash && approval.epoch == epoch && approval.driverEpoch == driverEpoch)
         approval.versionNamings.values.forEach(MediaScrapeNaming::requireCurrent)
         require(review(approval.source,approval.action,approval.item,approval.folderScope) == approval) { "审核后网盘或授权已变化" }
+        val total = approval.plan.steps.size
+        var ordinal = 0
         var verified = 0
-        fun report(step: WorkTransfer.Step) {
-            progress(MediaAutoObjectProgress(1, 1, operation(step), verified, approval.plan.steps.size))
-        }
         return WorkTransfer.execute(approval.plan,drive(ctx,approval,cancelled),true,
-            beforeStep = ::report, verifiedStep = { verified++; report(it) }, cancelled=cancelled)
+            telemetry = { step,path,done ->
+                if (done) verified++ else ordinal++
+                progress(ExecutionStage(operation(step),ObjectPosition(1,1),verified,total+1,
+                    OperationStep(ordinal,total,path)))
+            }, cancelled=cancelled)
     }
 
     private fun operation(step: WorkTransfer.Step?) = when (step?.kind) {
-        Kind.CREATE -> if (step.id.isEmpty()) "mkdir_root" else "mkdir_work"
-        Kind.RENAME -> "rename"
-        Kind.MOVE,Kind.TRANSFER -> "move"
-        Kind.SUPPLY -> "supply"
-        null -> null
+        Kind.CREATE -> if (step.id.isEmpty()) "创建分类目录中…" else "创建对象目录中…"
+        Kind.RENAME -> "对象重命名中…"
+        Kind.MOVE -> "文件移动中…"
+        Kind.TRANSFER -> "整夹移动中…"
+        Kind.SUPPLY -> "资料补全中…"
+        null -> "核验中…"
     }
 
     private fun supplyStopped(cancelled: () -> Boolean): Boolean =
@@ -372,8 +376,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
      * the signed work recipe (which never overwrites/deletes a file).
      */
     fun executeBatch(ctx: Context, approvals: List<WorkApproval>, cancelled: () -> Boolean,
-                     progress: (MediaAutoObjectProgress) -> Unit,
-                     message: (String) -> Unit): MediaAutoOutcome {
+                     progress: (ExecutionStage) -> Unit): MediaAutoOutcome {
         require(approvals.isNotEmpty())
         for (approval in approvals) {
             require(approval.action == Action.ORGANIZE && approval.hash == rules.packageHash &&
@@ -381,7 +384,15 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
             MediaScrapeNaming.requireCurrent(requireNotNull(approval.item?.approvedNaming))
         }
         val batch = WorkBatchTransfer.preview(approvals.map { it.plan })
-        val counts = IntArray(approvals.size)
+        val positions = workPositions(approvals.map { it.identity })
+        val total = approvals.sumOf { it.plan.steps.size + it.artwork.size } +
+            if (batch.before.rows.any { it.id == WorkBatchTransfer.PENDING_MOVIES }) 1 else 0
+        var ordinal = 0
+        var verifiedCount = 0
+        fun report(index: Int, message: String, path: String?) {
+            progress(ExecutionStage(message,positions[index],verifiedCount,total.takeIf { it > 0 }?.plus(1),
+                path?.let { OperationStep(ordinal,total,it) }))
+        }
         val replaced = mutableMapOf<Int,MutableList<String>>()
         val execution = WorkBatchTransfer.execute(batch,
             { index -> drive(ctx,approvals[index],cancelled) },cancelled,
@@ -390,12 +401,9 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                     authorize("drive.sidecar.write")
                     authorize("drive.file.rename")
                 }
-            }, progress = { index, step, verified ->
-                if (verified) counts[index]++
-                val operation = operation(step)
-                progress(MediaAutoObjectProgress(index+1,approvals.size,operation,counts[index],
-                    approvals[index].plan.steps.size + approvals[index].artwork.size +
-                        if (index == 0 && batch.before.rows.any { it.id == WorkBatchTransfer.PENDING_MOVIES }) 1 else 0))
+            }, progress = { index, step, path, verified ->
+                if (step != null) { if (verified) verifiedCount++ else ordinal++ }
+                report(index,operation(step),path)
             }, after = { index, inventory ->
                 var expected = inventory
                 val approval = approvals[index]
@@ -412,7 +420,8 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                     rules.guardPath(original.path)
                     check(owner.path == approval.plan.finalPath + "/" +
                         approval.plan.review.names.getValue(owner.fid))
-                    message("替换已选图片：" + asset.name)
+                    ordinal++
+                    report(index,"资料替换中…",original.path)
                     val result = VerifiedDirectoryScope.run(business.directory) {
                         QuarkSidecarReplacement.replaceApproved(ctx,scan.media,owner,original,asset.url,cookie,agent) { supplyStopped(cancelled) }
                     }
@@ -427,6 +436,8 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                         "同名图片替换结果未核实：" + result.message
                     }
                     expected = actual
+                    verifiedCount++
+                    report(index,"资料替换中…",original.path)
                     replaced.getOrPut(index) { mutableListOf() }.add(asset.name)
                 }
                 expected

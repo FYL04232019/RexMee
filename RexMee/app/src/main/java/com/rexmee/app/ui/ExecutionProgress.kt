@@ -90,7 +90,7 @@ internal class ExecutionProgress(
         render = {
             val count = state.position?.let { " · ${it.current}/${it.total}" }.orEmpty()
             card.updateTitle(title + count)
-            card.updateSummary(if (stopping) "停止中，等待当前操作结束…\n" + state.message else state.message)
+            card.updateSummary(if (stopping) "停止中，等待当前操作结束…\n" + state.summary else state.summary)
             val value = state.permille
             bar.isIndeterminate = value == null
             if (value != null) bar.setProgress(value, false)

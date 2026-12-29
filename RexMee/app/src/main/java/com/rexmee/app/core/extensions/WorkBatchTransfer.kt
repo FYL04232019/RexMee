@@ -72,7 +72,7 @@ internal object WorkBatchTransfer {
     fun execute(approval: Approval, driveFor: (Int) -> WorkTransfer.Drive,
                 cancelled: () -> Boolean, confirmed: Boolean = true,
                 preflight: (Int) -> Unit = {},
-                progress: (Int, WorkTransfer.Step?, Boolean) -> Unit = { _, _, _ -> },
+                progress: (Int, WorkTransfer.Step?, String?, Boolean) -> Unit = { _, _, _, _ -> },
                 after: (Int, WorkTransfer.Inventory) -> WorkTransfer.Inventory = { _, inventory -> inventory }): Result {
         val results = mutableListOf<WorkTransfer.Result>()
         var completed = 0
@@ -105,7 +105,7 @@ internal object WorkBatchTransfer {
                 if (cancelled()) return stop("已取消")
                 rootDrive.authorize(rootStep)
                 if (cancelled()) return stop("已取消")
-                progress(0,rootStep,false)
+                progress(0,rootStep,expected.path(rootStep.parent) + "/" + rootStep.name,false)
                 val failure = runCatching { rootDrive.write(rootStep) }.exceptionOrNull()
                 val actual = runCatching { rootDrive.read() }.getOrElse { return stop("分类目录创建未核实",true) }
                 val added = (actual.rows-expected.rows).singleOrNull()
@@ -116,7 +116,7 @@ internal object WorkBatchTransfer {
                 actualRoot = added.id
                 expected = actual
                 categoryCreated = true
-                progress(0,rootStep,true)
+                progress(0,rootStep,expected.path(rootStep.parent) + "/" + rootStep.name,true)
                 if (failure != null) return stop("分类目录已核实，但接口报错，停止")
             }
             fun bind(id: String) = if (id == PENDING_MOVIES) checkNotNull(actualRoot) else id
@@ -127,14 +127,14 @@ internal object WorkBatchTransfer {
                     steps=original.steps.map { it.copy(id=bind(it.id),parent=bind(it.parent)) })
 
                 if (cancelled()) return stop("已取消")
-                progress(index,null,false)
+                progress(index,null,null,false)
                 val drive = driveFor(index)
                 var lastRead: WorkTransfer.Inventory? = null
                 val observed = object : WorkTransfer.Drive by drive {
                     override fun read(): WorkTransfer.Inventory = drive.read().also { lastRead = it }
                 }
                 val result = WorkTransfer.execute(plan.copy(before=expected), observed, true,
-                    { progress(index,it,false) }, { progress(index,it,true) }, cancelled)
+                    telemetry = { step,path,verified -> progress(index,step,path,verified) }, cancelled = cancelled)
                 results.add(result)
                 if (result.issue != null || result.uncertain)
                     return stop(result.issue ?: "网盘写入结果未核实",result.uncertain)

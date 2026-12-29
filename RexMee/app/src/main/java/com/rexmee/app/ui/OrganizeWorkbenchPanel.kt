@@ -1,6 +1,7 @@
 package com.rexmee.app.ui
 
 import com.rexmee.app.core.ExecutionStage
+import com.rexmee.app.core.workPositions
 import com.rexmee.app.core.ObjectPosition
 import com.rexmee.app.core.MetadataCapabilityHost
 import com.rexmee.app.core.extensions.HierarchyReview
@@ -32,7 +33,6 @@ import com.rexmee.app.core.extensions.WorkTransfer
 import com.rexmee.app.core.extensions.FolderPublicationScope
 import com.rexmee.app.core.extensions.WorkApproval
 import com.rexmee.app.core.MediaAutoItem
-import com.rexmee.app.core.MediaAutoObjectProgress
 import com.rexmee.app.core.MediaResultFormatter
 import com.rexmee.app.core.MediaAutoOrganize
 import com.rexmee.app.core.MediaAutoPreview
@@ -146,24 +146,6 @@ internal class OrganizeWorkbenchPanel(
         return ExecutionProgress(activity, title, initial) {
             if (batchBusy && !disposed) batchCancel = true
         }.also { execution = it }
-    }
-
-    private fun ExecutionProgress.updateObjectProgress(event: MediaAutoObjectProgress) {
-        if (event.current !in 1..event.total) return
-        val message = if (event.completed) "正片已核验，继续处理配套及刮削资料"
-        else when (event.operation) {
-            "mkdir_root" -> "创建分类目录中…"
-            "mkdir_work" -> "创建对象目录中…"
-            "move" -> "文件移动中…"
-            "rename" -> "对象重命名中…"
-            "supply" -> "资料补全中…"
-            else -> "核验中…"
-        }
-        // The final milestone stays reserved for verification. An object
-        // ordinal is never the numerator of this bar.
-        val planned = event.plannedWrites?.takeIf { !event.completed && it > 0 }
-        update(ExecutionStage(message, ObjectPosition(event.current, event.total),
-            event.verifiedWrites, planned?.plus(1)))
     }
 
     private fun hideBatchProgress() {
@@ -1583,7 +1565,7 @@ internal class OrganizeWorkbenchPanel(
         RexMeeDiagnostics.record("organize", "confirmed-execution",
             "approved-items=" + preview.items.size)
         val task = showBatchProgress("整理中",
-            ExecutionStage("核验中…", ObjectPosition(1, approved.size)))
+            ExecutionStage("核验中…", workPositions(approved.map { it.identity }).first()))
         invalidateAfterCloudAction()
         val ctx = activity.applicationContext
         val (cookie, agent) = DriveWebCredentials.capture(activity)
@@ -1593,8 +1575,7 @@ internal class OrganizeWorkbenchPanel(
                 mediaOrganizer.requirePreviewCurrent(requireNotNull(preview.organizePreviewHash))
                 mediaOrganizer.workItems(preview.items,cookie,agent,{ batchCancel || disposed },onCheckConflicts) {
                     it.executeBatch(ctx,approved,{ batchCancel || disposed },
-                        { event -> activity.runOnUiThread { task.updateObjectProgress(event) } },
-                        { message -> activity.runOnUiThread { task.stage(message) } })
+                        { event -> activity.runOnUiThread { task.update(event) } })
                 }
             } catch (e: Exception) {
                 MediaAutoOutcome(0,0,0,true,e.message ?: "审核已失效")
@@ -1716,7 +1697,7 @@ internal class OrganizeWorkbenchPanel(
                         else session.review(file,action,item,folderScope)).also { cloudId = session.recognizedId }
                     else {
                         outcome = session.execute(ctx,approved, { event ->
-                            activity.runOnUiThread { task.updateObjectProgress(event) }
+                            activity.runOnUiThread { task.update(event) }
                         }) { batchCancel || disposed }
                         approved
                     }
@@ -1983,7 +1964,7 @@ internal class OrganizeWorkbenchPanel(
         batchCancel = false
         batchBusy = true
         val task = showBatchProgress(approval.plan.review.action.label() + "中",
-            ExecutionStage("核验中…", if (approval.items.size == 1) ObjectPosition(1, 1) else null))
+            ExecutionStage("核验中…", workPositions(approval.items.map { it.source.type to it.option.id }).firstOrNull()))
         invalidateAfterCloudAction()
         Thread {
             val outcome = try {

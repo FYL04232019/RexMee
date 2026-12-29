@@ -121,7 +121,7 @@ internal object WorkTransfer {
     class MissingSupply(message: String) : IllegalStateException(message)
     data class Result(val verified: List<Step>, val issue: String?, val uncertain: Boolean,
                       val missing: List<String> = emptyList())
-    fun execute(plan: Plan, drive: Drive, confirmed: Boolean, beforeStep: (Step) -> Unit = {}, verifiedStep: (Step) -> Unit = {}, cancelled: () -> Boolean): Result {
+    fun execute(plan: Plan, drive: Drive, confirmed: Boolean, beforeStep: (Step) -> Unit = {}, verifiedStep: (Step) -> Unit = {}, telemetry: (Step, String, Boolean) -> Unit = { _, _, _ -> }, cancelled: () -> Boolean): Result {
         val verified = mutableListOf<Step>()
         if (!confirmed) return Result(verified, "已取消", false)
         val missing = mutableListOf<String>()
@@ -139,7 +139,9 @@ internal object WorkTransfer {
                 check(drive.read() == expected) { "目录已变化，请重新预览" }
                 drive.authorize(step)
                 check(!cancelled()) { "已取消" }
+                val target = expected.path(step.parent).trimEnd('/') + "/" + step.name
                 beforeStep(step)
+                telemetry(step,target,false)
                 pending = true
                 val failure = runCatching { drive.write(step) }.exceptionOrNull()
                 val actual = drive.read()
@@ -167,6 +169,7 @@ internal object WorkTransfer {
                 pending = false
                 verified.add(step)
                 verifiedStep(step)
+                telemetry(step,target,true)
                 if (failure != null) return Result(verified, "写入已回读，接口报错，已停止", false, missing)
             }
             return Result(verified, null, false, missing)
