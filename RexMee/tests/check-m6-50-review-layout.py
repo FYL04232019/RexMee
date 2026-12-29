@@ -22,20 +22,19 @@ assert "ui.divider()" not in poster
 assert 'candidatePosterRows.addRow(body, movie' in panel
 assert 'posterRows.addRow(selectedHost, current' in picker
 
-# Search remains available inside the compound work-card details (visible for unresolved identity).
+# Search remains available for unresolved identity without first-stage fold.
 assert 'ui.input("搜索 TMDB 作品")' in picker
 assert "view.addView(selectedHost" in picker
-assert "details.addView(searchRow)" in picker and "ui.addSection(details,alternativesHost)" in picker
+assert "details.addView(searchRow)" in picker and "selectedHost.addView(alternativesHost)" in picker
 assert "MetadataCapabilityHost.searchMovie(identity, apiToken)" in picker
 
-# Shared fold controls visibility, preserves original initial state and review callbacks.
-assert "private var expanded = false" in picker
-assert "expanded = byId.isNotEmpty() && selected == null" in picker
-assert "ReviewCardControls(details,onSelect=" in picker
-assert "initiallyExpanded=expanded,onExpandedChanged=" in picker
-assert "onExpandedChanged={ expanded=it }" in picker
+# First-stage card is selection-only; second-stage fold preserves real details.
+assert "ReviewCardControls(null,onSelect=" in picker
+assert "排除此作品" not in picker and "取消排除" not in picker
 assert "if (alternatives.isEmpty()) return" in picker
-assert "details.visibility = if (expanded) View.VISIBLE else View.GONE" in (ui / "ReviewCardControls.kt").read_text()
+controls = (ui / "ReviewCardControls.kt").read_text()
+assert "val content = details ?: return" in controls
+assert "content.visibility = if (expanded) View.VISIBLE else View.GONE" in controls
 assert "ms_chevron_right" not in picker and "toggleIcon" not in picker
 shared = (ui / "HubWidgets.kt").read_text()
 assert "body.visibility = if (expanded) View.VISIBLE else View.GONE" in shared

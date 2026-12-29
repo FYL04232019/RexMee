@@ -17,7 +17,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[34],application=android.app.Application::class)
+@Config(sdk=[34], qualifiers="w320dp-h568dp-mdpi",application=android.app.Application::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class ReviewCardControlsTest {
     private fun View.tree(): List<View> = listOf(this) + if (this is ViewGroup)
         (0 until childCount).flatMap { getChildAt(it).tree() } else emptyList()
@@ -49,12 +50,43 @@ class ReviewCardControlsTest {
             assertTrue(row.getChildAt(0) is CompoundButton)
             val fold = row.tree().single { it.contentDescription == "展开详情" }
             assertSame(fold,row.getChildAt(row.childCount - 1))
+            host.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+            host.layout(0,0,320,host.measuredHeight)
+            assertTrue(fold.width < 24 && fold.height < 24)
+            assertEquals(12,row.width-fold.right+1)
+            assertEquals(12,fold.left-row.getChildAt(row.childCount-2).right+1)
+            assertEquals(row.height/2f,(fold.top+fold.bottom)/2f,1f)
+            // Real visible ink lies in the compact slot; neither the original icon
+            // viewport nor the 48dp independent hit target adds visual whitespace.
+            val bitmap = android.graphics.Bitmap.createBitmap(fold.width,fold.height,android.graphics.Bitmap.Config.ARGB_8888)
+            fold.draw(android.graphics.Canvas(bitmap))
+            val pixels = (0 until bitmap.width).flatMap { x -> (0 until bitmap.height).map { y -> x to y } }
+                .filter { (x,y) -> android.graphics.Color.alpha(bitmap.getPixel(x,y)) > 16 }
+            assertTrue(pixels.isNotEmpty())
+            assertTrue(pixels.maxOf { it.first } >= bitmap.width-3)
+            assertTrue(pixels.minOf { it.first } <= 2)
+            assertNotNull(row.touchDelegate)
+            val clock=android.os.SystemClock.uptimeMillis()
+            val x=(row.width-3).toFloat()
+            val y=row.height/2f
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP)) {
+                val event=android.view.MotionEvent.obtain(clock,clock,action,x,y,0)
+                row.dispatchTouchEvent(event)
+                event.recycle()
+            }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(View.VISIBLE,details.visibility)
+            assertEquals(versions,selected)
+            fold.performClick()
+            assertEquals(View.GONE,details.visibility)
             val poster = row.tree().single { it.contentDescription == "选择海报与背景图：示例作品" }
             assertEquals(View.GONE,details.visibility)
             selected.remove("video1080")
             controls.refresh(workChoice(versions,selected))
             assertEquals(ReviewChoice.PARTIAL,workChoice(versions,selected))
-            assertTrue(row.tree().filterIsInstance<TextView>().single { it.text == "部分选择" }.visibility == View.VISIBLE)
+            assertEquals("部分选择",row.stateDescription)
+            assertFalse(row.tree().filterIsInstance<TextView>().any { it.text == "部分选择" })
             assertTrue(fold.performClick())
             assertEquals(View.VISIBLE,details.visibility)
             assertTrue(poster.performClick())
@@ -80,5 +112,30 @@ class ReviewCardControlsTest {
         } finally {
             posters.dispose()
         }
+    }
+
+    @Test fun identityCardOnlyUsesCircleAndNoFold() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ui = HubWidgets(activity,RexMeeColors.forDark(false))
+        val host = ui.column()
+        val rows = MovieCandidatePosterRows(activity,ui)
+        lateinit var controls: ReviewCardControls
+        var selected = true
+        controls = ReviewCardControls(null,onSelect={
+            selected = !selected
+            controls.refresh(if (selected) ReviewChoice.ALL else ReviewChoice.NONE)
+        })
+        try {
+            rows.addRow(host,DiscoveryTitle(1,"起风了","The Wind Rises","","2013",null,null,"movie"),
+                2013,{ true },selectionChecked=true,controls=controls)
+            val row=host.getChildAt(0)
+            val circle=row.tree().filterIsInstance<CompoundButton>().single()
+            assertTrue(circle.isChecked)
+            assertTrue(row.tree().none { it is OpticalFoldIndicator })
+            row.performClick()
+            assertFalse(circle.isChecked)
+            row.performClick()
+            assertTrue(circle.isChecked)
+        } finally { rows.dispose() }
     }
 }

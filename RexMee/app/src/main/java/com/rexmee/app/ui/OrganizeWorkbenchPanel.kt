@@ -722,7 +722,7 @@ internal class OrganizeWorkbenchPanel(
             // Already verified identities still need the original final review.
             // Only candidate-selection flows need an identity-status breakdown.
             val ready = pickers.size == preview.reviews.size && pendingTitles.isEmpty() &&
-                pickers.all { !it.second.namingPending && (it.second.selected != null || it.second.skipped) } &&
+                pickers.all { !it.second.namingPending } &&
                 (verifiedSelected.isNotEmpty() || pickers.any { it.second.selected != null })
             if (dialog.isShowing) dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = ready
             if (preview.reviews.isEmpty()) {
@@ -731,8 +731,8 @@ internal class OrganizeWorkbenchPanel(
             }
             val preselected = pickers.count { it.second.preselected }
             val confirmed = verifiedSelected.size + pickers.count { it.second.selected != null && !it.second.preselected }
-            val skipped = preview.skipped.size + preview.items.size - verifiedSelected.size + pickers.count { it.second.skipped }
-            val unresolved = pickers.count { it.second.selected == null && !it.second.skipped }
+            val skipped = preview.skipped.size + preview.items.size - verifiedSelected.size
+            val unresolved = pickers.count { it.second.selected == null }
             summary.updateSummary("待确认 $unresolved 项 · 已确认 $confirmed 项" +
                 (if (preselected > 0) " · 已预选 $preselected 项" else "") + " · 跳过 $skipped 项")
         }
@@ -751,12 +751,11 @@ internal class OrganizeWorkbenchPanel(
             val details = ui.column()
             val keys = versions.mapTo(linkedSetOf()) { it.source.fid }
             lateinit var controls: ReviewCardControls
-            controls = ReviewCardControls(details,onSelect={
+            controls = ReviewCardControls(null,onSelect={
                 toggleWork(keys,verifiedSelected)
                 controls.refresh(workChoice(keys,verifiedSelected))
                 refreshRecognition()
             })
-            if (versions.size > 1) details.addView(ui.caption(versions.joinToString("\n") { it.source.name }))
 
             val movie = item.candidate ?: DiscoveryTitle(
                 item.tmdbId, item.title, item.originalTitle, "",
@@ -779,7 +778,7 @@ internal class OrganizeWorkbenchPanel(
                     titleChoices[item.source.fid] = choice
                 })
             versions.forEach { addCompanionChoices(it.source,details) }
-            ui.addSection(body,details)
+            if (details.childCount > 0) ui.addSection(body,details)
         }
 
         // New IDs are only suggestions until this same dialog's Confirm action.
@@ -796,10 +795,9 @@ internal class OrganizeWorkbenchPanel(
             }
             val picker = TmdbCandidateReview(activity, ui, candidatePosterRows,
                 review.source.path, review.hints, review.candidates, token, valid,
-                showSelectedSource = publishing,
                 candidatePolicy = review.candidatePolicy,
                 requireCurrent = { requireRecognitionCurrent(preview) },
-                manualPolicy = review.manualPolicy, allowSkip = true,
+                manualPolicy = review.manualPolicy,
                 onSelectionChanged = ::refreshRecognition)
             if (recommended != null) shared[recommended] = picker
             pickers.add(review to picker)
@@ -843,9 +841,8 @@ internal class OrganizeWorkbenchPanel(
                             selectedLocale = selectedName.key)
                     }.toMutableList()
                     for ((review, picker) in pickers) {
-                        if (picker.skipped) continue
-                        val movie = picker.selected
-                        if (movie == null || movie.id <= 0 ||
+                        val movie = picker.selected ?: continue
+                        if (movie.id <= 0 ||
                             movie.mediaType != "movie") {
                             Toast.makeText(activity, "请选择 TMDB 作品",
                                 Toast.LENGTH_SHORT).show()
@@ -1495,7 +1492,6 @@ internal class OrganizeWorkbenchPanel(
                                     }
                                 }
                             }
-                            if (skipped) notices.add("已排除 · " + item.source.name)
                             conflictNotice.text = notices.joinToString("\n")
                             conflictNotice.visibility = if (notices.isEmpty()) View.GONE else View.VISIBLE
                         }

@@ -17,6 +17,11 @@ internal object CardGeometry {
     const val ACTION_DP = 8
     fun px(context: Context, dp: Int) = context.rexDp(dp.toFloat()).toInt()
 
+    // Both optical slots retain one physical pixel for native antialiasing.
+    // This pixel is part of, not additional to, the visual inset/gap.
+    private fun opticalSafety(view: View?): Int =
+        if (view is OpticalFoldIndicator || view?.embeddedChoice()?.isCompactVisualChoice() == true) 1 else 0
+
     fun apply(view: View) {
         val inset = px(view.context, INSET_DP)
         // The clickable row owns the minimum height. Embedded selection controls
@@ -28,7 +33,13 @@ internal object CardGeometry {
                 .filter { it.visibility != View.GONE && it.embeddedChoice() != null }
         }.orEmpty()
         val hasChoice = embedded.isNotEmpty()
-        view.setPadding(inset, if (hasChoice) 0 else inset, inset, if (hasChoice) 0 else inset)
+        val visible = horizontal?.let { row ->
+            (0 until row.childCount).map(row::getChildAt).filter { it.visibility != View.GONE }
+        }.orEmpty()
+        view.setPadding((inset-opticalSafety(visible.firstOrNull())).coerceAtLeast(0),
+            if (hasChoice) 0 else inset,
+            (inset-opticalSafety(visible.lastOrNull())).coerceAtLeast(0),
+            if (hasChoice) 0 else inset)
         if (view is LinearLayout) layoutChildren(view)
         if (hasChoice && horizontal != null) {
             horizontal.isBaselineAligned = false
@@ -60,7 +71,9 @@ internal object CardGeometry {
                 val lp = child.layoutParams as? LinearLayout.LayoutParams ?: return@forEachIndexed
                 val next = children.getOrNull(index + 1)
                 val actionPair = child is Button && next is Button
-                val gap = if (next == null) 0 else px(row.context, if (actionPair) ACTION_DP else COMPONENT_DP)
+                val gap = if (next == null) 0 else
+                    (px(row.context, if (actionPair) ACTION_DP else COMPONENT_DP) -
+                        opticalSafety(child) - opticalSafety(next)).coerceAtLeast(0)
                 if (lp.leftMargin != 0 || lp.rightMargin != gap) {
                     lp.leftMargin = 0
                     lp.rightMargin = gap

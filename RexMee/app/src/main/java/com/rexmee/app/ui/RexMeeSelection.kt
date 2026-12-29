@@ -23,6 +23,7 @@ private data class ChoiceInk(val width: Int, val height: Int, val left: Int, val
 }
 private val choiceInks = WeakHashMap<CompoundButton, ChoiceInk>()
 private val selectionOnly = WeakHashMap<CompoundButton, Boolean>()
+private val visualChoice = WeakHashMap<CompoundButton, Boolean>()
 
 /** Measure the union of the native checked/unchecked outline at its
  * intrinsic size, not a hard-coded icon or theme-dependent inner padding. */
@@ -148,18 +149,24 @@ internal fun selectionIndicator(context: Context, colors: RexMeeColors,
 
 /** In a capsule the entire parent is the touch target. Keep the original
  * drawable bounds and align only the measured ink, including both states. */
-internal fun CompoundButton.compactChoice(): CompoundButton = apply {
+internal fun CompoundButton.compactChoice(visualOnly: Boolean = false): CompoundButton = apply {
     require(selectionOnly[this] == true && !isClickable)
     val glyph = choiceInks.getValue(this)
     val native = requireNotNull((compoundDrawables[2] as InsetDrawable).drawable)
     val visible = glyph.right - glyph.left
-    val width = maxOf(context.rexDp(24f).toInt(), visible + 2)
+    val width = if (visualOnly) visible + 2 else maxOf(context.rexDp(24f).toInt(), visible + 2)
     val start = (width - visible) / 2
     val inset = InsetDrawable(native, start - glyph.left, 1 - glyph.top,
         width - start - visible - (glyph.width - glyph.right), 1 - (glyph.height - glyph.bottom))
     setCompoundDrawablesWithIntrinsicBounds(null,null,inset,null)
     minimumWidth = width
+    if (visualOnly) {
+        visualChoice[this] = true
+        minimumHeight = requireNotNull(compoundDrawables[2]).intrinsicHeight
+    }
 }
+
+internal fun CompoundButton.isCompactVisualChoice() = visualChoice[this] == true
 
 internal fun LinearLayout.spaceChoiceCapsule(label: android.widget.TextView, indicator: CompoundButton) {
     val glyph = choiceInks.getValue(indicator)
@@ -191,7 +198,7 @@ internal fun FrameLayout.addCenteredSelection(indicator: CompoundButton) {
 
 internal fun LinearLayout.addSelectionIndicator(colors: RexMeeColors, checked: Boolean,
                                                 multiple: Boolean = false): CompoundButton {
-    val indicator = selectionIndicator(context, colors, checked, multiple)
+    val indicator = selectionIndicator(context, colors, checked, multiple).compactChoice(visualOnly = true)
     // The caller owns the entire row click, so this is a visual slot only.
     // Its measured height is the full native draw area after removing known
     // transparent inset; the surrounding card supplies the visual margins.

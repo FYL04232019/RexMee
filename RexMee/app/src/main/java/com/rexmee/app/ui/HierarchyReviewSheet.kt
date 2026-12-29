@@ -52,7 +52,9 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
     }
 
     private fun notices(host: LinearLayout, skipped: List<String>) {
-        for ((reason,paths) in skipped.groupBy { it.substringAfter(" · ") }) {
+        for ((reason,paths) in skipped.groupBy { it.substringAfter(" · ") }.filterKeys {
+            it != "已选择跳过" && it != "未选择"
+        }) {
             host.addView(ui.auditSummary("$reason · ${paths.size} 项",FlowTone.WARNING))
             ui.addSection(host,ui.collapsible("查看文件",ui.caption(paths.joinToString("\n") {
                 it.substringBefore(" · ")
@@ -72,6 +74,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 it.options.singleOrNull()?.let { o -> o.id == id && o.complete && o.exact } == true
             } })
         }
+        val verifiedRows = review.rows.filter { it.id != null }
+        val verifiedSelected = verifiedRows.mapTo(mutableSetOf()) { it.source.file.fid }
         val host = body()
         val summary = FlowStatusCard(activity,colors,
             if (review.rows.isEmpty()) review.action.label() + "预览失败" else "预览审核",
@@ -81,19 +85,36 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             .apply { if (review.rows.isNotEmpty()) setPositiveButton("下一步",null) }.create()
         fun refresh() {
             val unresolved = decisions.values.count { it.id == null }
-            val confirmed = review.rows.count { it.id != null || (decisions[it.group]?.id ?: 0) > 0 }
+            val confirmed = review.rows.count { if (it.id != null) it.source.file.fid in verifiedSelected else (decisions[it.group]?.id ?: 0) > 0 }
             val preselected = review.rows.count { decisions[it.group]?.preselected == true }
             val suggested = if (preselected > 0) " · 已预选 $preselected 项" else ""
-            summary.updateSummary("待确认 $unresolved 部 · 已确认 ${confirmed-preselected} 项$suggested · 跳过 ${review.skipped.size + review.rows.count { decisions[it.group]?.skipped == true }} 项")
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = unresolved == 0 && confirmed > 0
+            summary.updateSummary("待确认 $unresolved 部 · 已确认 ${confirmed-preselected} 项$suggested · 跳过 ${review.skipped.size + verifiedRows.size - verifiedSelected.size} 项")
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = confirmed > 0
         }
         for (rows in review.rows.filter { it.id != null }.groupBy { it.source.type to it.id }.values) {
             val first = rows.first()
             val option = rows.flatMap { it.options }.firstOrNull { it.id == first.id }
+            val keys = rows.mapTo(linkedSetOf()) { it.source.file.fid }
+            lateinit var controls: ReviewCardControls
+            controls = ReviewCardControls(null,onSelect={
+                toggleWork(keys,verifiedSelected)
+                controls.refresh(workChoice(keys,verifiedSelected))
+                refresh()
+            })
             if (option == null) {
-                host.addView(ui.auditSummary("已核实身份 · " + first.source.query,FlowTone.PREVIEW))
+                // A verified ID may have no catalog projection at this stage.
+                // Render only the supplied source label, ID and available year;
+                // no fabricated poster, match score, or new metadata fetch.
+                val source = first.source
+                val id = requireNotNull(first.id)
+                val display = DiscoveryTitle(id,source.query,source.query,"",
+                    source.year?.toString().orEmpty(),null,null,source.type)
+                posters.addRow(host,display,source.year ?: 0,{ dialog.isShowing },
+                    selectionChecked=true,controls=controls)
             } else candidate(host,option,first.source,review.language,named.title(first.source,option.id),
-                true,{ dialog.isShowing }) { choice -> named = named.titled(first.source,option.id,choice) }
+                true,{ dialog.isShowing },controls=controls) { choice ->
+                named = named.titled(first.source,option.id,choice)
+            }
         }
         for ((group,rows) in pending) {
             val decision = decisions.getValue(group)
@@ -103,38 +124,27 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             val list = column()
 
             val options = rows.flatMap { it.options }.distinctBy { it.id }
-            val expanded = mutableMapOf<Int,Boolean>()
             fun display() {
                 list.removeAllViews()
                 val picked = decision.id
-                if (picked == null && options.size > 1) list.addView(ui.caption("待确认 · " + src.query))
+                if (picked == null && options.isNotEmpty() && (options.size > 1 || options.none { it.complete && it.exact })) {
+                    list.addView(ui.caption("待确认 · " + src.query))
+                    list.addView(ui.caption(rows.joinToString("\n") { it.source.file.path }))
+                }
                 for (option in options) {
-                    val details = ui.column()
-                    val controls = ReviewCardControls(details,onSelect={
+                    val controls = ReviewCardControls(null,onSelect={
                         decision.toggle(option.id); display(); refresh()
-                    },initiallyExpanded=expanded[option.id] ?: (picked == null && options.size > 1),
-                        onExpandedChanged={ expanded[option.id] = it })
+                    })
                     candidate(list,option,src,review.language,named.title(src,option.id),picked == option.id,
                         { dialog.isShowing },pick={ decision.toggle(option.id); display(); refresh() },controls=controls) {
                         named = named.titled(src,option.id,it)
-                        // A naming choice is not an identity-selection operation.
                         refresh()
                     }
-                    if (options.size > 1 || picked == null)
-                        details.addView(ui.caption(rows.joinToString("\n") { it.source.file.path }))
-                    details.addView(ui.action(if (picked == 0) "取消排除" else "排除此作品") {
-                        decision.skip(picked != 0); display(); refresh()
-                    })
-                    ui.addSection(list,details)
                 }
                 if (options.isEmpty()) {
                     list.addView(ui.auditSummary("无匹配候选 · " + src.query,FlowTone.WARNING))
                     list.addView(ui.caption(rows.joinToString("\n") { it.source.file.path }))
-                    list.addView(ui.action(if (picked == 0) "取消排除" else "排除此作品") {
-                        decision.skip(picked != 0); display(); refresh()
-                    })
                 }
-                if (picked == 0) list.addView(ui.caption("已排除 · " + src.query))
             }
             section.addView(list)
             display()
@@ -146,10 +156,14 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
             if (!it.isEnabled || !dialog.isShowing) return@setOnClickListener
             val choices = pending.values.flatten().associate { row ->
-                row.source.file.fid to requireNotNull(decisions.getValue(row.group).id)
+                row.source.file.fid to (decisions.getValue(row.group).id ?: 0)
             }
             dialog.dismiss()
-            next(named,choices)
+            val unchecked = verifiedRows.filter { it.source.file.fid !in verifiedSelected }.map { it.source.file.fid }.toSet()
+            val scoped = named.copy(rows=named.rows.map { row ->
+                if (row.source.file.fid in unchecked) row.copy(id=null) else row
+            })
+            next(scoped,choices + unchecked.associateWith { 0 })
         }
     }
 
