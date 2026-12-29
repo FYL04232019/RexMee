@@ -1225,6 +1225,12 @@ internal class OrganizeWorkbenchPanel(
                 var conflictResults = initialConflicts
                 var checkingConflicts = false
                 lateinit var changeVersion: (Set<String>) -> Unit
+                lateinit var chooseAll: (Boolean) -> Unit
+                val allChoice = if (enriched.size > 1) CheckBox(activity).trailingChoice(colors).apply {
+                    text = "全选"
+                    setOnClickListener { chooseAll(isChecked) }
+                } else null
+                allChoice?.let { ui.group(body,listOf(it),GroupRole.CHOICE) }
                 fun versionChoice(id: String): View = CheckBox(activity).trailingChoice(colors).apply {
                     isChecked = id !in skippedIds
                     isEnabled = !checkingConflicts
@@ -1243,6 +1249,10 @@ internal class OrganizeWorkbenchPanel(
                 var confirmButton: Button? = null
                 val titleErrors = mutableMapOf<String,String>()
                 fun refreshReview() {
+                    allChoice?.apply {
+                        isChecked = skippedIds.isEmpty()
+                        isEnabled = !checkingConflicts
+                    }
                     val lines = mutableListOf<String>()
                     lines.addAll(titleErrors.values)
                     blocked?.let {
@@ -1305,10 +1315,9 @@ internal class OrganizeWorkbenchPanel(
                         }
                     }.start()
                 }
-                fun toggleSkipped(ids: Set<String>) {
+                fun setIncluded(ids: Set<String>, include: Boolean) {
                     if (checkingConflicts || !reviewOpen) return
-                    if (ids.any { it !in skippedIds }) skippedIds.addAll(ids)
-                    else skippedIds.removeAll(ids)
+                    if (include) skippedIds.removeAll(ids) else skippedIds.addAll(ids)
                     if (organizing) refreshPlans()
                     else {
                         val remaining = includedItems()
@@ -1326,7 +1335,9 @@ internal class OrganizeWorkbenchPanel(
                     }
                 }
 
+                fun toggleSkipped(ids: Set<String>) = setIncluded(ids,ids.all { it in skippedIds })
                 changeVersion = ::toggleSkipped
+                chooseAll = { include -> setIncluded(enriched.mapTo(linkedSetOf()) { it.source.fid },include) }
                 for (versions in enriched.groupBy { it.tmdbId }.values) {
                     val card = ui.column()
                     val workDetail = ui.column()
