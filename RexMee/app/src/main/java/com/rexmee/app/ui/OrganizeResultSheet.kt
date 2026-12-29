@@ -2,13 +2,11 @@ package com.rexmee.app.ui
 
 import android.app.Activity
 import com.rexmee.app.core.DiscoveryTitle
-import android.view.View
 import android.widget.LinearLayout
-import android.widget.TextView
 import com.rexmee.app.core.MediaAutoOutcome
 import com.rexmee.app.core.extensions.OrganizeCompletion
 
-/** Verified movie organization results rendered through the shared information rows. */
+/** Verified work results rendered through the shared information rows. */
 internal object OrganizeResultSheet {
     fun show(activity: Activity, outcome: MediaAutoOutcome, requested: Int, verb: String = "整理", onDismiss: () -> Unit) {
         val colors = RexMeeDialogs.palette(activity)
@@ -72,12 +70,14 @@ internal object OrganizeResultSheet {
             information.render(ui,body,candidate={ _,_ -> },compound={ section,items,details ->
                 val first = items.first()
                 val option = first.option
-                val movie = DiscoveryTitle(option.id,first.name.work,option.original,"",option.year,
+                val movie = DiscoveryTitle(option.id,first.name.title + " (" + first.name.year + ")",option.original,"",option.year,
                     null,option.poster,first.source.type)
                 val paths = items.flatMap { it.assets }.flatMap { it.paths }.toSet()
                 val problems = report.failures.filterKeys { it in paths }.values.distinct()
                 val state = when {
                     problems.isNotEmpty() -> "失败 · " + problems.joinToString("\n")
+                    items.any { row -> row.assets.any { !it.available && it.replace == null } } &&
+                        items.all(report::complete) -> "已核实 · 部分资料缺少来源"
                     items.all(report::complete) -> "已核实"
                     !report.checked || report.uncertainStep != null -> "待核实"
                     else -> report.stopped ?: "未完成"
@@ -109,7 +109,7 @@ internal object OrganizeResultSheet {
             }
             fun status(detail: OrganizeCompletion.Row) = when (detail.status) {
                 OrganizeCompletion.Status.UPDATED -> "已${verb}并核验"
-                OrganizeCompletion.Status.UNCHANGED -> if (detail.label == "正片") "原本已就绪" else "原本已就绪"
+                OrganizeCompletion.Status.UNCHANGED -> "原本已就绪"
                 OrganizeCompletion.Status.SUPPLIED -> "已补全"
                 OrganizeCompletion.Status.REPLACED -> "已替换"
                 OrganizeCompletion.Status.MISSING -> "缺失（待补全）"
@@ -118,11 +118,11 @@ internal object OrganizeResultSheet {
             for (work in versions) {
                 val rows = group
                 if (work.completed) {
-                for (detail in work.rows.filter { it.label == "正片" })
-                    ui.businessFile(rows,detail.name,detail.originalName,status(detail),result = true,
-                        fullPath = work.finalPath?.let { path -> detail.name?.let { "$path/$it" } },
-                        originalFullPath = work.originalPath?.let { path -> detail.originalName?.let { "$path/$it" } })
-                ui.businessParameters(rows,work.parameters)
+                    for (detail in work.rows.filter { it.label == "正片" })
+                        ui.businessFile(rows,detail.name,detail.originalName,status(detail),result = true,
+                            fullPath = work.finalPath?.let { path -> detail.name?.let { "$path/$it" } },
+                            originalFullPath = work.originalPath?.let { path -> detail.originalName?.let { "$path/$it" } })
+                    ui.businessParameters(rows,work.parameters)
                 } else ui.group(rows,work.rows.map {
                     ui.businessActionRow(it.label,it.name,status(it),GroupRole.LIST)
                 })

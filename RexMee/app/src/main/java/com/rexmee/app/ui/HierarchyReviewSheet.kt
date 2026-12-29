@@ -104,7 +104,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 { dialog.isShowing },{ input -> search(review,src,input) },
                 bind={ parent,option,selected,controls,active ->
                     candidate(parent,option,src,review.language,named.title(src,option.id),selected,
-                        active,pick=controls.onSelect,controls=controls) { choice ->
+                        active,pick=controls.onSelect.takeIf { controls.enabled },controls=controls) { choice ->
                         named = named.titled(src,option.id,choice)
                         refresh()
                     }

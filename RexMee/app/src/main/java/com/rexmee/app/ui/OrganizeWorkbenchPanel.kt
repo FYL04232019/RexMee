@@ -1771,7 +1771,8 @@ internal class OrganizeWorkbenchPanel(
                                 addView(ui.text("未写入，请刷新后重新审核上架目标。"))
                             if (done.uncertain) addView(ui.text("最后一步未核实，请刷新后重新预览"))
                             val information = ui.column()
-                            val work = approved?.item?.cardTitle() ?: approved?.verifiedWork ?:
+                            val work = approved?.item?.let { it.cardTitle().copy(title=it.title + " (" + it.year + ")") }
+                                ?: approved?.verifiedWork ?:
                                 DiscoveryTitle(0,file.name,"","","",null,null,"")
                             val state = when {
                                 complete -> "已核实"

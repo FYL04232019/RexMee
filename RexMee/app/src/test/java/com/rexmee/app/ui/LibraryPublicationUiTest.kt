@@ -3704,7 +3704,11 @@ class LibraryPublicationUiTest {
             }
             await { "下一步" in labels() }
             assertTrue(labels().any { it.contains("已确认 1 项") })
-            assertTrue(labels().any { it.contains("Second.mkv") })
+            val pending = contents().filterIsInstance<EditText>().single()
+            assertTrue(pending.isShown)
+            assertEquals("Second",pending.text.toString())
+            assertFalse(labels().any { it.contains("Second.mkv") })
+            verify(exactly=1) { MetadataCapabilityHost.searchMovie(MovieIdentity("Second",0),"fixture") }
             assertFalse(labels().any { it.contains("Outside.mkv") || it.contains("Ignore.mkv") })
             assertTrue(reads.containsAll(listOf("movies", "work", "deep")))
             assertFalse(reads.contains("ignored"))

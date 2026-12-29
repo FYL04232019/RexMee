@@ -41,6 +41,7 @@ internal class WorkCandidateGroup<T : Any>(
     private var busy = false
     private val searchInput = ui.input("搜索 TMDB 作品").apply {
         setText(term)
+        textSize = 14f
         isSingleLine = true
         imeOptions = EditorInfo.IME_ACTION_SEARCH
         setOnEditorActionListener { _, action, _ ->
@@ -139,7 +140,7 @@ internal class WorkCandidateGroup<T : Any>(
             selectedHost.addView(row,ui.groupRow(row,0,1,current=false,role=GroupRole.CHOICE))
         }
         ui.addSection(view,selectedHost)
-        initialFailure?.let { ui.addSection(view,ui.auditSummary(it,FlowTone.WARNING)) }
+        initialFailure?.let { ui.addSection(view,ui.auditSummary("初次查询失败 · $it",FlowTone.WARNING)) }
         ui.addSection(view,alternativesHost)
         view.addView(companionDetails)
         displayPage()
