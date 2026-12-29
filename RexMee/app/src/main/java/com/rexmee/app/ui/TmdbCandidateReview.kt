@@ -131,12 +131,13 @@ internal class TmdbCandidateReview(
         (alternativesHost.parent as? android.view.ViewGroup)?.removeView(alternativesHost)
         (companionDetails.parent as? android.view.ViewGroup)?.removeView(companionDetails)
         val details = ui.column()
-        if (current == null) hints?.directoryEvidence?.let { details.addView(ui.caption("目录依据：" + it)) }
-        if (current == null) {
+        if (current == null || byId.size > 1) {
+            hints?.directoryEvidence?.let { details.addView(ui.caption("目录依据：" + it)) }
             if (sourcePath.isNotBlank()) details.addView(ui.caption("文件：" + sourcePath).apply {
-                maxLines = 3
                 setPadding(dp(4), dp(8), dp(4), dp(8))
             })
+        }
+        if (current == null) {
             details.addView(ui.caption(if (byId.isEmpty()) "无匹配候选" else "请选择 TMDB 作品"))
         } else {
             posterRows.addRow(selectedHost, current, hints?.year?.takeIf { it > 0 } ?: (current.year.toIntOrNull() ?: 0),

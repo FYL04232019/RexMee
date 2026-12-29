@@ -693,12 +693,7 @@ internal class OrganizeWorkbenchPanel(
             }
             if (manualSearch) body.addView(ui.caption("Media Intelligence 未识别出片名，请手动搜索"))
         }
-        val multiple = preview.items.size + preview.reviews.size > 1
         val verifiedSelected = preview.items.mapTo(mutableSetOf()) { it.source.fid }
-        var ordinal = 0
-        fun startSource() {
-            if (!publishing && multiple) ordinal++
-        }
         fun addCompanionChoices(owner: ScannedCloudItem, target: LinearLayout = body) {
             if (publishing) return
             val candidates = mediaOrganizer.companionCandidates(mediaSnapshot, owner)
@@ -751,7 +746,6 @@ internal class OrganizeWorkbenchPanel(
         // Use the identity just resolved from the cloud listing.
         val verifiedNames = mutableMapOf<Int,String>()
         for (versions in preview.items.groupBy { it.tmdbId }.values) {
-            startSource()
             val item = versions.first()
             verifiedNames[item.tmdbId] = item.source.fid
             val details = ui.column()
@@ -792,7 +786,6 @@ internal class OrganizeWorkbenchPanel(
         // An empty search result remains actionable using the inline TMDB search.
         val shared = mutableMapOf<Int,TmdbCandidateReview>()
         for (review in preview.reviews) {
-            startSource()
             val recommended = review.candidatePolicy.initial(review.candidates,review.hints)?.id
             val existing = shared[recommended]
             if (existing != null) {
@@ -802,7 +795,7 @@ internal class OrganizeWorkbenchPanel(
                 continue
             }
             val picker = TmdbCandidateReview(activity, ui, candidatePosterRows,
-                (if (publishing || !multiple) review.source.name else ""), review.hints, review.candidates, token, valid,
+                review.source.path, review.hints, review.candidates, token, valid,
                 showSelectedSource = publishing,
                 candidatePolicy = review.candidatePolicy,
                 requireCurrent = { requireRecognitionCurrent(preview) },
