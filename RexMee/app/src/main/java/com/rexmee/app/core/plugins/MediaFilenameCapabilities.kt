@@ -13,6 +13,19 @@ internal class MediaFilenameCapabilities(
     private val store: ExtensionPackageStore,
     private val dispatcher: HostCapabilityDispatcher
 ) {
+    fun identityProfile(): com.rexmee.app.core.extensions.FilenameIdentity {
+        val ticket = dispatcher.begin(HostCapabilityRequest(
+            UnifiedPluginCapability(ExtensionMediaEngine.PARSE),"extensions:$PROVIDER_ID",
+            setOf(HostPermission.LOCAL_FILENAME_RULES),true))
+        try {
+            val rules = store.operationData(PROVIDER_ID,ExtensionMediaEngine.PARSE,"parseFilename",
+                requireNotNull(ticket.packageEvidence),null)
+            val profile = requireNotNull(FilenameParameters.load(rules).identity) { FilenameParameters.UPDATE }
+            check(dispatcher.isCurrent(ticket)) { "识别插件已变化，请重新审核" }
+            return profile
+        } finally { dispatcher.cancel(ticket) }
+    }
+
     fun parse(filename: String, catalog: TrustedPluginCatalog): FilenameAnalysis {
         val official = requireNotNull(catalog.find(PluginFamily.EXTENSION, PROVIDER_ID))
         val fingerprint = requireNotNull(official.publisherFingerprint)

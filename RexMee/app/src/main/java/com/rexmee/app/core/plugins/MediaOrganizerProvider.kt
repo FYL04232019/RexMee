@@ -13,6 +13,8 @@ internal class MediaOrganizerProvider(
     private val store: ExtensionPackageStore,
     private val dispatcher: HostCapabilityDispatcher,
     private val readFolder: (String, Int, String?, String?) -> QuarkDrivePage,
+    private val profile: () -> FilenameIdentity = MediaFilenameCapabilities(store,dispatcher)::identityProfile,
+    private val credential: () -> String = { error("请先配置 TMDB 凭据") },
     private val categoryCreate: (String, String, String?, String?) -> Unit = QuarkMovieOrganizer::createOne
 ) {
     private val publication = HostCapabilityRequest(
@@ -138,7 +140,9 @@ internal class MediaOrganizerProvider(
                 setOf(MediaDirectoryRules.parentPath(file.path)),emptySet(),cookie,agent,
                 { cancelled() || !current() },readFolder)
             val subject = rules.identify(area,file)
+            val external = profile().externalIds(subject.movie.name)
             val details = MetadataCapabilityHost.movieDetail(subject.tmdbId,token)
+            require(external.isEmpty() || external == setOf(details.imdbId)) { "TMDB 与 IMDb 身份冲突" }
             require(details.id == subject.tmdbId) { "TMDB 返回的身份与审核目录不一致" }
             val gallery = try { MetadataCapabilityHost.movieImages(subject.tmdbId,token) }
                 catch (_: Exception) { null }
@@ -204,8 +208,8 @@ internal class MediaOrganizerProvider(
     }
 
     private fun currentBusiness(ticket: HostInvocationTicket): WorkBusinessPolicy {
-        require(com.rexmee.app.storage.PluginVersionPolicy.compare(ticket.version, "1.11.0") >= 0) {
-            "Media Organizer ${ticket.version} 不兼容，请从官方目录更新至 1.11.0"
+        require(com.rexmee.app.storage.PluginVersionPolicy.compare(ticket.version, "1.16.0") >= 0) {
+            "Media Organizer ${ticket.version} 不兼容，请从官方目录更新至 1.16.0"
         }
         return store.workBusinessRules(requireNotNull(ticket.packageEvidence))
     }
@@ -358,7 +362,14 @@ internal class MediaOrganizerProvider(
                     readMovieScopes(files,action,cookie,agent,readFolder,business,folderPublication) { false }
                 }
                 check(!cancelled())
-                run(WorkSession(rules,business,assetRules,previewRules,organizer.epoch,driver.epoch,cookie,agent,scan,conflicts,::authorize))
+                run(WorkSession(rules,business,assetRules,previewRules,organizer.epoch,driver.epoch,cookie,agent,scan,conflicts,::authorize) { names,id ->
+                    val parser = profile()
+                    val external = names.flatMap(parser::externalIds).toSet()
+                    business.ownership.recognition.resolve(setOf(id),external) {
+                        check(!cancelled() && dispatcher.isCurrent(organizer))
+                        MetadataCapabilityHost.findMovie(it,credential())
+                    }
+                })
             } finally { tickets.values.filterNot { it == driver }.forEach { dispatcher.cancel(it) } }
         }
 
@@ -373,6 +384,7 @@ internal class MediaOrganizerProvider(
             val hash = requireNotNull(ticket.packageEvidence)
             val business = currentBusiness(ticket)
             val recipe = store.organizePreviewRules(hash)
+            profile()
             val work = store.publicationRules(hash)
             require(work.workEnabled) { "Media Organizer 不支持整理" }
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
@@ -387,13 +399,17 @@ internal class MediaOrganizerProvider(
                 check(!QuarkMoveGate.active && QuarkMoveGate.epoch == epoch) { "扫描期间网盘已变化，请重新扫描" }
                 val hierarchy = HierarchySession(store,dispatcher,ctx,{ cancelled() || !current() },token,readFolder)
                     .use { it.discover(area,selected?.distinct(),business) }
+                val details = mutableMapOf<Int,TmdbMovieMetadata>()
                 val result = if (hierarchy != null)
                     MediaAutoPreview(emptyList(),emptyList(),0,false,organizePreviewHash=hash,hierarchy=hierarchy)
                 else recipe.preview(area,selected?.distinct(),work::guardPath,filenameAnalysis,
                     { file,id ->
                         require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
-                        identifiedPreview(ctx,area,file,id,token,business.ownership).items.single()
-                    },search,{ cancelled() || !current() },progress)
+                        identifiedPreview(ctx,area,file,id,token,business.ownership,details).items.single()
+                    },search,{ cancelled() || !current() },progress,requests=MovieRequests(search) {
+                        check(current() && !cancelled())
+                        MetadataCapabilityHost.findMovie(it,requireNotNull(token))
+                    })
                 check(current()) { "Media Organizer 或夸克授权已变化，请重新审核" }
                 return dispatcher.complete(ticket,result)
             } finally { dispatcher.cancel(list) }
@@ -487,6 +503,7 @@ internal class MediaOrganizerProvider(
             val hash = requireNotNull(ticket.packageEvidence)
             val business = currentBusiness(ticket)
             val recipe = store.transferRecognitionRules(hash)
+            profile()
             val work = store.publicationRules(hash)
             require(work.workEnabled) { "Media Organizer 不支持作品流转" }
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
@@ -498,7 +515,12 @@ internal class MediaOrganizerProvider(
                 check(current() && !cancelled()) { "预览已停止" }
                 val area = scan()
                 val result = recipe.preview(area,selected,action,{ work.effective(it); Unit },work::guardPath,
-                    filenameAnalysis,search,{ cancelled() || !current() },progress)
+                    filenameAnalysis,search,{ cancelled() || !current() },progress,MovieRequests(search) {
+                        check(current() && !cancelled())
+                        MetadataCapabilityHost.findMovie(it,requireNotNull(token))
+                    }) { file,id ->
+                        identifiedPreview(null,area,file,id,requireNotNull(token),business.ownership).items.single()
+                    }
                 check(current()) { "Media Organizer 或夸克授权已变化，请重新审核" }
                 return dispatcher.complete(ticket,result)
             } finally { dispatcher.cancel(list) }
@@ -527,9 +549,10 @@ internal class MediaOrganizerProvider(
 }
 
 
-internal fun identifiedPreview(ctx: Context, area: ScannedArea, source: ScannedCloudItem,
-                               id: Int, token: String, ownership: MovieOwnership): MediaAutoPreview {
-    val details = MetadataCapabilityHost.movieDetail(id,token)
+internal fun identifiedPreview(ctx: Context?, area: ScannedArea, source: ScannedCloudItem,
+                               id: Int, token: String, ownership: MovieOwnership,
+                               cache: MutableMap<Int,TmdbMovieMetadata> = mutableMapOf()): MediaAutoPreview {
+    val details = cache.getOrPut(id) { MetadataCapabilityHost.movieDetail(id,token) }
     require(details.id == id && details.year in 1900..2099)
     val original = details.originalTitle.ifBlank { details.title }
     val existing = ownership.existingTitle(area,source,id,details.year)

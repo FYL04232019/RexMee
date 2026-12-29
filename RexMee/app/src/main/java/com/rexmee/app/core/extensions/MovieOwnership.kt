@@ -1,12 +1,14 @@
 package com.rexmee.app.core.extensions
 
 import com.rexmee.app.core.MediaDirectoryRules
+import com.rexmee.app.core.AutoMovieSearchHints
 import com.rexmee.app.core.ScannedArea
 import com.rexmee.app.core.ScannedCloudItem
 
 /** Input is a complete parent listing, never the visible page of the browser. */
 internal class MovieOwnership(private val rules: WorkBusinessPolicy.Ownership,
                               private val categories: Set<String>, val directory: DirectoryPolicy) {
+    val recognition get() = rules.recognition
     val artwork get() = rules.artwork
     val canonicalReview get() = rules.reviewIdentity
     val fallbackSearchExtension get() = rules.fallbackSearchExtension
@@ -24,11 +26,12 @@ internal class MovieOwnership(private val rules: WorkBusinessPolicy.Ownership,
                     "exact" -> folder.equals(stem,true)
                     "bracket" -> stem.contains("[$folder]",true)
                     "yearPrefix" -> stem.startsWith("$folder (",true)
+                    "parsedTitle" -> false // Requires two parsed inputs, see related().
                     else -> error("不支持的作品目录证据")
                 }
             }
 
-    fun ids(name: String) = rules.identity.findAll(name).map { it.groupValues[1].toInt() }.toSet()
+    fun ids(name: String) = rules.identity.findAll(name).map { it.groupValues.drop(1).single(String::isNotEmpty).toInt() }.toSet()
 
     /** One authority for filename and unique non-root parent identity evidence. */
     fun resolveId(area: ScannedArea, file: ScannedCloudItem, folderName: String?, root: Boolean,
@@ -44,11 +47,11 @@ internal class MovieOwnership(private val rules: WorkBusinessPolicy.Ownership,
 
     private fun linkedId(folder: String, video: String): Int? {
         val tag = rules.identity.findAll(folder).singleOrNull() ?: return null
-        val id = tag.groupValues[1].toIntOrNull() ?: return null
+        val id = tag.groupValues.drop(1).single(String::isNotEmpty).toIntOrNull() ?: return null
         val label = folder.removeRange(tag.range).trim().substringBeforeLast(" (").trim()
         if (id <= 0 || label.isEmpty() || label.lowercase() in categories ||
             rules.excludedTitle.containsMatchIn(label) || '{' in label || '}' in label) return null
-        return id.takeIf { rules.identity.findAll(video).singleOrNull()?.groupValues?.get(1) == id.toString() }
+        return id.takeIf { ids(video) == setOf(id) }
     }
 
     private fun dedicated(video: ScannedCloudItem, folder: String, unique: Boolean): Boolean {
@@ -91,12 +94,24 @@ internal class MovieOwnership(private val rules: WorkBusinessPolicy.Ownership,
         return title
     }
 
-    fun workTitle(area: ScannedArea, video: ScannedCloudItem,
-                  videoName: (String) -> Boolean = this::video): String? {
-        val parent = area.entries.singleOrNull { it.folder && it.fid == video.parentFid } ?: return null
-        if (area.entries.count { it.parentFid == video.parentFid && !it.folder &&
-                videoName(it.name) } != 1) return null
-        return parent.name.takeIf { titleEvidence(it,video.name.substringBeforeLast('.')) }
+    fun searchParent(area: ScannedArea, file: ScannedCloudItem): ScannedCloudItem? {
+        if (!area.complete || file !in area.entries || file.parentFid == area.rootFid) return null
+        val parent = area.entries.singleOrNull {
+            it.folder && it.fid == file.parentFid && it.area == file.area && it.path + "/" + file.name == file.path
+        } ?: return null
+        if (parent.name.lowercase() in categories || rules.excludedTitle.containsMatchIn(parent.name) ||
+            !area.recursive && parent.path !in area.listedPaths) return null
+        return parent.takeIf {
+            area.entries.singleOrNull { row -> row.parentFid == parent.fid && !row.folder &&
+                video(row.name) && !recognition.excluded.containsMatchIn(row.name) } == file
+        }
+    }
+
+    fun related(parent: String, file: ScannedCloudItem, parsed: AutoMovieSearchHints?,
+                context: AutoMovieSearchHints): Boolean {
+        if (parsed != null && parsed.year != 0 && context.year != 0 && parsed.year != context.year) return false
+        return titleEvidence(parent,file.name.substringBeforeLast('.')) ||
+            "parsedTitle" in rules.titleEvidence && parsed != null && recognition.related(parsed,context)
     }
 
     fun ownedNfo(video: ScannedCloudItem, rows: List<ScannedCloudItem>,

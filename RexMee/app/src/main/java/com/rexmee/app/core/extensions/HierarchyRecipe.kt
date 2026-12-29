@@ -70,7 +70,9 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             destination(action)
         }
         require(data.getString("scope") == "verifiedDescendants" && data.getString("category") == "seriesRoot" &&
-            data.getString("match") == "uniqueExactOrReviewed" && data.getString("range") == "continuous" &&
+            data.getString("recognition") == "workBusiness" &&
+            data.getString("parentFallback") == "unmatchedWork" &&
+            data.getString("match") == "uniqueTitleAndYearOrReviewed" && data.getString("range") == "continuous" &&
             data.getString("duplicates") == "distinctParameters" && data.getBoolean("keepExisting") &&
             data.words("join") == listOf("id","branch","leaf") &&
             data.words("sort") == listOf("work","branch","leaf","path") &&
@@ -125,23 +127,28 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                     "work" to src.container)
                 val ids = data.words("identity").mapNotNull { evidence.getValue(it) }
                     .flatMap { ownership.ids(it.name) }.toSet()
-                require(ids.size <= 1 && ids.all { it > 0 }) { "作品 ID 冲突" }
-                val names = src.clues.map(index::key)
-                val options = if (ids.isNotEmpty()) emptyList() else try {
-                    catalog.search(src).map { index.scored(src,it) }
+                val explicit = ownership.recognition.resolve(ids,src.external,catalog::find)
+                fun matches(o: CatalogOption) = o.names(fields).map(index::key).contains(index.key(src.query))
+                fun trusted(options: List<CatalogOption>) = options.singleOrNull()?.takeIf {
+                    it.complete && it.exact && matches(it)
+                }
+                val options = if (explicit != null) emptyList() else try {
+                    val primary = catalog.search(src).map { index.scored(src,it) }
+                    if (trusted(primary) != null || src.alternate == null || !current()) primary
+                    else (primary + catalog.search(src.copy(query=src.alternate)).map { index.scored(src,it) })
+                        .distinctBy { it.id }
                 } catch (e: Exception) {
                     error("作品查询失败 · " + (e.message ?: "请检查 TMDB"))
                 }
-                require(ids.isNotEmpty() || options.isNotEmpty()) { "未找到可核实作品" }
-                fun match(o: CatalogOption) = o.names(fields).map(index::key).filter { it in names }
-                val hits = options.filter { match(it).isNotEmpty() }
-                // A container alone cannot authorize a file whose own clue disagrees.
-                val exact = hits.singleOrNull()?.takeIf { it.complete && index.key(src.query) in match(it) }
-                val ordered = options.sortedWith(compareByDescending<CatalogOption> { it in hits }
+                require(explicit != null || options.isNotEmpty()) { "未找到可核实作品" }
+                val ordered = options.sortedWith(compareByDescending<CatalogOption> { matches(it) }
                     .thenByDescending { src.year != null && it.year.toIntOrNull() == src.year })
                 val facts = mapOf("query" to index.key(src.query),"year" to src.year?.toString().orEmpty())
-                val id = ids.singleOrNull() ?: exact?.id
-                IndexReview(src,id,ordered,id?.let { listOf(it.toString()) } ?: group.map(facts::getValue))
+                val id = explicit ?: trusted(options)?.id
+                val grouping = if (id != null) listOf(src.type,"id",id.toString())
+                    else listOf(src.type,"review") + group.map(facts::getValue) +
+                        listOf(src.container?.fid.orEmpty(),options.map { it.id }.sorted().joinToString())
+                IndexReview(src,id,ordered,grouping)
             } catch (e: Exception) {
                 skipped.add(file.path + " · " + (e.message ?: "身份未核实"))
                 null

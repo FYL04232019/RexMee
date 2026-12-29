@@ -61,6 +61,8 @@ print("PASS M6-34: reviewed movie-only batch preview, explicit approval, per-ste
 root = r / "app/src/main/java/com/rexmee/app"
 provider = (root/"core/plugins/MediaOrganizerProvider.kt").read_text()
 recipe = (root/"core/extensions/OrganizePreviewRules.kt").read_text()
+assert "requests.review(" in recipe
+recipe += (root/"core/extensions/WorkRecognition.kt").read_text()
 store = (root/"storage/ExtensionPackageStore.kt").read_text()
 preview_ui = wb.split("private fun previewAutoMovies(",1)[1].split("private fun showAutoPosterConfirmation(",1)[0]
 assert 'if (organizing) {' in preview_ui and 'mediaOrganizer.previewOrganize(ctx, ::scan, selectedTargets, token,' in preview_ui
@@ -76,8 +78,8 @@ assert 'drive.folder.list' in preview_provider and 'DRIVE_FOLDER_READ' in previe
 assert 'drive.file.move' not in preview_provider and 'DRIVE_FILE_MOVE' not in preview_provider
 assert 'store.organizePreviewRules(hash)' in provider and 'pkg.packageSha256 == hash' in store
 assert 'separate = true' in store and 'OrganizePreviewRules.OPERATION' in store
-for token in ['selectedVideoFiles(media,selectedResources,::video)', 'val id = identity(media,file)',
-              'ranking.merge(byId,search', 'ranking.ordered(byId.values,hints)',
+for token in ['selectedVideoFiles(media,selectedResources,::video)', 'requests.identity(media,file,ownership,identity(media,file)',
+              'ranking.merge(byId,page)', 'ranking.ordered(byId.values,evidence)',
               'organizePreviewHash=packageHash', 'val extensions = r.strings("extensions")']:
     assert token in recipe,token
 assert '!ownership.directory.filenameEpisode(file.name)' in recipe
@@ -88,6 +90,8 @@ print("PASS 0.7.132: signed organizer preview, scoped read-only scan, no legacy 
 
 # 0.7.133: read-only unknown-ID flow recognition, including direct re-review callback.
 transfer = (root/"core/extensions/TransferMovieRecognitionRules.kt").read_text()
+assert "requests.review(" in transfer
+transfer += (root/"core/extensions/WorkRecognition.kt").read_text()
 transfer_provider = provider.split('fun previewTransferRecognition(',1)[1].split('fun requireTransferRecognitionCurrent(',1)[0]
 assert transfer_provider.index('store.transferRecognitionRules(hash)') < transfer_provider.index('val area = scan()')
 assert 'DRIVE_FOLDER_READ' in transfer_provider and 'DRIVE_FILE_MOVE' not in transfer_provider
@@ -96,7 +100,7 @@ assert 'previewMovies(listOf(review.source), publishing = true)' in wb
 assert 'legacyPolicy' not in preview_ui and 'legacyPolicy' not in transfer
 assert 'preview.transferRecognitionHash?.let(mediaOrganizer::requireTransferRecognitionCurrent)' in wb
 assert 'recognitionHash?.let(mediaOrganizer::requireTransferRecognitionCurrent)' in wb
-for token in ('ranking::fromPlugin', 'ranking.merge(byId,search', 'ranking.ordered(byId.values,hints)',
+for token in ('ranking::fromPlugin', 'ranking.merge(byId,page)', 'ranking.ordered(byId.values,evidence)',
               'transferRecognitionHash=packageHash','MovieManualSearchPolicy(min,max)'):
     assert token in transfer,token
 assert 'requestMethod = "POST"' not in transfer and '/file/move' not in transfer

@@ -36,6 +36,8 @@ internal class ScrapePlanRules private constructor(
         val year = match.groupValues[2].toInt()
         val id = match.groupValues[3].toInt()
         require(id > 0 && year in 1900..2099)
+        require(business.ownership.ids(movie.name) == setOf(id) &&
+            !business.ownership.recognition.excluded.containsMatchIn(movie.name)) { "正片与作品目录身份不一致" }
         val siblings = area.entries.filter { it.parentFid == folder.fid }
         val bundle = business.ownership.classify(movie, siblings, movie.name, id, folder.name, false)
         require(bundle.dedicated) { "当前目录有多部正片，不能确定共享资料归属" }

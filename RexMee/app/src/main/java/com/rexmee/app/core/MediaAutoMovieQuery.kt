@@ -9,7 +9,8 @@ data class AutoMovieSearchHints(
     val year: Int, // 0 is the existing TMDB search-only sentinel for absent year.
     val primaryTitle: String,
     val queries: List<String>,
-    val sourceFilename: String
+    val sourceFilename: String,
+    val directoryEvidence: String? = null
 )
 
 /** Host evaluator: the caller supplies the complete ranking policy. */
@@ -26,7 +27,9 @@ internal class MovieCandidatePolicy(
     fun ordered(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints?) =
         if (hints != null) rank(results,hints) else results.take(maxCandidates)
     fun initial(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints?) =
-        ordered(results,hints).singleOrNull()
+        results.filter(::accepts).distinctBy { it.id }.singleOrNull()?.takeIf {
+            hints != null && it.completePage && isExact(it,hints)
+        }
 
     private val punctuation = Regex("[^\\p{L}\\p{N}]")
     private val sequel = Regex("(?i)(?:[ ._\\-]+|(?<=[\\p{IsHan}]))(\\d{1,2}|IV|III|II|I)$")
@@ -109,7 +112,7 @@ internal class MovieCandidatePolicy(
     internal fun fromPlugin(analysis: FilenameAnalysis): AutoMovieSearchHints? {
         val year = analysis.year?.takeIf { it in minYear..maxYear } ?: 0
         val queries = analysis.searchTitles.asSequence()
-            .filter { it.length in 1..maxTermLength && it.any(Char::isLetter) && it.none(Char::isISOControl) }
+            .filter { it.length in 1..maxTermLength && it.any(Char::isLetterOrDigit) && it.none(Char::isISOControl) }
             .distinctBy { it.lowercase(Locale.ROOT) }
             .take(maxTerms)
             .toList()

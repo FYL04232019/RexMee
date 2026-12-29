@@ -45,7 +45,8 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
     private val assetRules: ScrapePlanRules, private val previewRules: OrganizePreviewRules, val epoch: Long,
     val driverEpoch: Long, val cookie: String?, val agent: String?,
     val read: () -> DualScanResult, val conflict: PublicationConflicts,
-    val authorize: (String) -> Unit) {
+    val authorize: (String) -> Unit,
+    private val checkKnown: (List<String>,Int) -> Unit = { _,_ -> }) {
 
 
     private val policy = business.work
@@ -177,6 +178,12 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         if (business.directory.episode(video.name) != null) return series(scan,video,action)
         val sourceId = if (folderScope != null) folderScope.identity
             else identity(area,video,parent.name,parent.id in inventory.protectedRoots)
+        if (item == null && sourceId != null) {
+            val names = (folderScope?.versions ?: listOf(video)).map { it.name }
+            val context = if (folderScope?.allVideos == true) folderScope.folder
+                else ownership.searchParent(area,video)
+            checkKnown(names + listOfNotNull(context?.name),sourceId)
+        }
         recognizedId = sourceId
         val match = canonicalFolder.matchEntire(parent.name)
         val ready = match != null && parent.id !in inventory.protectedRoots &&

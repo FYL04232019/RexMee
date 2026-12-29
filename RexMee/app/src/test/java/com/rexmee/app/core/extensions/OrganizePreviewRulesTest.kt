@@ -12,7 +12,7 @@ class OrganizePreviewRulesTest {
         val inspected = ExtensionPackageInspector.inspect(bytes.inputStream())
         assertTrue(inspected.publisherSignatureVerified)
         assertEquals(MediaOrganizerRules.OFFICIAL_PUBLISHER,inspected.publisherFingerprint)
-        assertEquals("1.15.0",inspected.manifest.version)
+        assertEquals("1.16.0",inspected.manifest.version)
         return ExtensionPackageInspector.capabilityRuleJson(bytes,inspected,
             MediaOrganizerRules.CAPABILITY,MediaOrganizerRules.ENTRY,OrganizePreviewRules.OPERATION) to
             inspected.packageSha256
@@ -44,7 +44,7 @@ class OrganizePreviewRulesTest {
         val queries = mutableListOf<MovieIdentity>()
         val identified = mutableListOf<Int>()
         val result = rules.preview(area,listOf(folder,tagged,nonVideo),{},
-            { name -> assertEquals(untagged.name,name); analyze(name) },
+            { name -> assertTrue(name in setOf(untagged.name,tagged.name)); analyze(name) },
             { file,id -> identified.add(id); MediaAutoItem(file,"Arrival",2016,id,null,"Arrival") },
             { query -> queries.add(query); listOf(older,exact,exact,title(5,"2021","tv"),title(-1,"2021")) },
             {false},{})

@@ -39,7 +39,8 @@ internal class BatchWorkRecipe(
     private val organize: OrganizePreviewRules, private val transfer: TransferMovieRecognitionRules,
     private val parse: (String) -> FilenameAnalysis?, private val search: (MovieIdentity) -> List<DiscoveryTitle>,
     private val detail: (Int) -> TmdbMovieMetadata, private val titles: (Int,String) -> List<MovieTitleChoice>,
-    private val name: (String,String,Int,Int) -> ScrapeReadyMovieName
+    private val name: (String,String,Int,Int) -> ScrapeReadyMovieName,
+    private val requests: MovieRequests = MovieRequests(search)
 ) {
     private val ownership = policy.ownership
     init {
@@ -53,15 +54,16 @@ internal class BatchWorkRecipe(
         val root = file.parentFid == area.rootFid || parent != null && parent.parentFid == area.rootFid &&
             parent.name.lowercase() in policy.work.protectedCategories
         require(root || parent != null)
-        val id = ownership.resolveId(area,file,parent?.name,root)
+        require(!ownership.recognition.excluded.containsMatchIn(file.name)) { "附属内容，保持原样" }
+        val id = requests.identity(area,file,ownership,ownership.resolveId(area,file,parent?.name,root),parse)
         val subject = if (operation == ScrapePlanRules.ENTRY) scrape.identify(area,file) else null
         if (subject != null) require(id == subject.tmdbId) { "源文件与作品夹身份不一致" }
         if (operation == OrganizePreviewRules.OPERATION) require(organize.eligible(file)) { "正片不符合整理规则" }
         val preview = if (id != null) null else when (operation) {
             OrganizePreviewRules.OPERATION -> organize.preview(area,listOf(file),guard,parse,
-                { _,_ -> error("身份已变化") },search,{ !current() },{})
+                { _,_ -> error("身份已变化") },search,{ !current() },{},requests=requests)
             TransferMovieRecognitionRules.OPERATION -> transfer.preview(area,file,action,guard,guard,
-                parse,search,{ !current() },{})
+                parse,search,{ !current() },{},requests=requests)
             else -> error("缺少可核实的作品身份")
         }
         val review = preview?.reviews?.singleOrNull()
@@ -72,21 +74,25 @@ internal class BatchWorkRecipe(
         require(id != null || options.isNotEmpty()) { preview?.skipped?.firstOrNull() ?: "未找到可核实作品" }
         val src = IndexedSource(file,0,IntRange.EMPTY,review?.hints?.primaryTitle ?: file.name,
             review?.hints?.year,false,parent,emptyList(),"movie")
-        return IndexReview(src,id,options,listOf(src.type,file.fid))
+        val matched = id ?: review?.candidatePolicy?.initial(review.candidates,review.hints)?.id
+        return IndexReview(src,matched,options,if (matched != null) listOf(src.type,"id",matched.toString())
+            else listOf(src.type,file.fid))
     }
 
+    private val details = mutableMapOf<Int,TmdbMovieMetadata>()
+    private val translations = mutableMapOf<Int,List<MovieTitleChoice>>()
     fun item(review: HierarchyReview, src: IndexedSource, id: Int, destination: String,
              supply: Boolean, carry: Boolean, guard: (String) -> Unit): HierarchyItem {
         val file = src.file
         val area = review.before
         val owner = src.container
         val subject = if (!policy.work.route(review.action).members) scrape.identify(area,file) else null
-        val metadata = detail(id)
+        val metadata = details.getOrPut(id) { detail(id) }
         require(metadata.id == id && metadata.year in 1900..2099) { "TMDB 身份或年份未核实" }
         val candidate = review.rows.single { it.source == src }.options.singleOrNull { it.id == id }
         if (candidate != null) require(candidate.year.toIntOrNull() == metadata.year) { "候选年份已变化" }
         val original = metadata.originalTitle.ifBlank { metadata.title }
-        val choices = titles(id,original)
+        val choices = translations.getOrPut(id) { titles(id,original) }
         val chosen = review.workNaming[id]?.also { require(it in choices) { "片名候选已变化" } }
         val title = subject?.title ?: MediaScrapeNaming.safeTitle(chosen?.title ?:
             ownership.existingTitle(area,file,id,metadata.year) ?:
@@ -111,7 +117,7 @@ internal class BatchWorkRecipe(
             // selected wrapper grants no ownership over a sibling's artwork.
             val folder = if (review.action == WorkTransfer.Action.PUBLISH && !root && owner != null &&
                 area.entries.any { it.fid in review.selectedFolders && file.path.startsWith(it.path + "/") })
-                transfer.folderCandidates(area,owner,parse).singleOrNull { file in it.versions } else null
+                transfer.folderCandidates(area,owner) { requests.analyze(it,parse) }.singleOrNull { file in it.versions } else null
             val dedicated = folder?.let { scope ->
                 scope.verify(area)
                 require(scope.identity == null || scope.identity == id) { "作品夹身份已变化" }

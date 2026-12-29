@@ -16,11 +16,12 @@ for token in [
     'ui.text(movie.title, 14f, true)', 'ui.caption("片名："',
     'movie.year', 'movie.id', 'movie.posterPath',
     'DiscoveryCatalog.posterUrl(movie.posterPath)',
-    'loadPoster(movie, poster, valid, posterToken)',
+    'loadPoster(movie, poster, valid)',
     'posterExecutor.shutdownNow()', 'requestMethod = "GET"',
-    'lookupPosterById(', 'json.optInt("id") != id',
 ]:
     assert token in rows, token
+assert "lookupPosterById" not in rows and "api.themoviedb.org/3/movie/" not in rows
+assert "item.scrape?.posterUrl" in auto
 # The category-only panel no longer owns movie/poster approval.
 assert 'MovieCandidatePosterRows' not in manual
 assert 'confirmMovie(' not in manual

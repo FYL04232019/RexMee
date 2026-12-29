@@ -28,7 +28,8 @@ data class FilenameAnalysis(
     val unknownTokens: List<FilenameUnknown>,
     val evidence: String = "filename",
     val searchTitles: List<String> = listOf(title),
-    val parameters: Map<String, String>? = null
+    val parameters: Map<String, String>? = null,
+    val work: WorkEvidence? = null
 ) {
     /** Best-effort filename inference, never a claim about the file's real streams. */
     fun fields(): Map<String, String> =
@@ -45,13 +46,14 @@ object ExtensionMediaEngine {
     private data class Rule(val field: String, val value: String, val aliases: List<String>)
     private data class Config(
         val rules: List<Rule>,
-        val parameters: FilenameParameters?,
-        val leadingLabelTokens: Set<String>,
-        val separateLeadingHanTitle: Boolean
+        val parameters: FilenameParameters?
     )
+
+    @Volatile private var compiled: Pair<String,Config>? = null
 
     private fun config(data: String): Config {
         require(data.length <= 256 * 1024) { "媒体解析规则过大" }
+        compiled?.takeIf { it.first == data }?.let { return it.second }
         val json = JSONObject(data)
         val rules = mutableListOf<Rule>()
         val parameters = if (json.has("movieNaming") || json.optInt("schemaVersion") == 2)
@@ -98,56 +100,7 @@ object ExtensionMediaEngine {
                 }
             }
         }
-        val search = json.optJSONObject("search")
-        val leadingTokens = search?.optJSONArray("leadingLabelTokens")
-        require((leadingTokens?.length() ?: 0) <= 48) { "片名前缀词条过多" }
-        val labelTokens = (0 until (leadingTokens?.length() ?: 0)).map { index ->
-            val token = requireNotNull(leadingTokens).getString(index)
-            require(token.length in 1..24 && token.none { it.isWhitespace() || it.isISOControl() }) {
-                "片名前缀词条无效"
-            }
-            token.lowercase(Locale.ROOT)
-        }.toSet()
-        return Config(rules, parameters, labelTokens,
-            search?.optBoolean("separateLeadingHanTitle", false) ?: false)
-    }
-
-    private val leadingLabel = Regex("""^\[([^\[\]]{1,96})\][ ._\-]*""")
-    private val leadingHanTitle = Regex("""^([\p{IsHan}·]+(?: *\d{1,2})?) +(.+)$""")
-
-    private fun searchTitles(rawHead: String, cfg: Config): List<String> {
-        var head = rawHead.trimStart(' ', '.', '_', '-')
-        // The signed bilingual search option also applies to adjacent release fields.
-        // Recognize the pair only before a known technical tag. Keep [REC] intact.
-        if (cfg.separateLeadingHanTitle) {
-            val fields = Regex("""\[([^\[\]]{1,96})\]""").findAll(head).take(16).toList()
-            val boundary = fields.indexOfFirst { field ->
-                cfg.parameters?.recognizes(field.groupValues[1]) ?: cfg.rules.any { rule -> rule.aliases.any { it.equals(field.groupValues[1], true) } }
-            }
-            if (boundary >= 2 && fields.first().range.first == 0 &&
-                fields.take(boundary + 1).zipWithNext().all { (a,b) -> a.range.last + 1 == b.range.first }) {
-                val pair = fields.take(boundary).map { it.groupValues[1].trim() }.windowed(2)
-                    .singleOrNull { (cn,en) ->
-                        cn.matches(Regex("""[\p{IsHan}·0-9 ]+""")) && !cn.endsWith("字幕组") &&
-                            en.matches(Regex("""[A-Za-z][A-Za-z0-9 ._'-]+""")) &&
-                            cfg.parameters?.recognizes(en) != true
-                    }
-                if (pair != null) return pair.map { it.replace(Regex("[._ ]+"), " ") }
-            }
-        }
-        while (cfg.leadingLabelTokens.isNotEmpty()) {
-            val match = leadingLabel.find(head) ?: break
-            val tokens = match.groupValues[1].trim().lowercase(Locale.ROOT).split(Regex("\\s+"))
-            if (tokens.any { it !in cfg.leadingLabelTokens }) break
-            head = head.substring(match.range.last + 1)
-        }
-        val title = head.trim(' ', '.', '_', '-', '(').replace(Regex("[._ ]+"), " ")
-        if (!cfg.separateLeadingHanTitle) return listOf(title)
-        val bilingual = leadingHanTitle.find(title)
-        if (bilingual != null && bilingual.groupValues[2].any { it in 'A'..'Z' || it in 'a'..'z' }) {
-            return listOf(bilingual.groupValues[1], bilingual.groupValues[2])
-        }
-        return listOf(title)
+        return Config(rules, parameters).also { compiled = data to it }
     }
 
     fun run(
@@ -167,17 +120,16 @@ object ExtensionMediaEngine {
             filename.substring(dot + 1).matches(Regex("(?i)[a-z0-9]{2,8}")))
             filename.substring(dot + 1) else ""
         val stem = if (extension.isNotEmpty()) filename.substring(0, dot) else filename
-        val yearMatch = yearPattern.find(stem)
-        val year = yearMatch?.value?.toIntOrNull()
-        val head = if (yearMatch != null) stem.substring(0, yearMatch.range.first) else stem
-        val title = head.trim(' ', '.', '_', '-').replace(Regex("[._ ]+"), " ")
-        val queries = if (cfg.leadingLabelTokens.isEmpty() && !cfg.separateLeadingHanTitle)
-            listOf(title) else searchTitles(head, cfg)
-        val suffixStart = yearMatch?.range?.last?.plus(1) ?: stem.length
-        val suffix = stem.substring(suffixStart)
-
-        // Evidence retains original offsets, including aliases before a year marker.
         val result = cfg.parameters?.extract(stem)
+        val work = cfg.parameters?.identity?.parse(stem,requireNotNull(result).evidence)
+        val marker = if (work != null) work.yearSpan else yearPattern.find(stem)?.range
+        val year = marker?.let { stem.substring(it).toInt() }
+        val queries = work?.titles ?: run {
+            val head = stem.take(marker?.first ?: stem.length)
+            listOf(head.trim(' ', '.', '_', '-').replace(Regex("[._ ]+"), " "))
+        }
+        val suffixStart = marker?.last?.plus(1) ?: stem.length
+        val suffix = stem.substring(suffixStart)
         val matches = mutableListOf<FilenameTag>()
         val occupied = BooleanArray(stem.length)
         result?.evidence?.forEach { tag ->
@@ -252,8 +204,8 @@ object ExtensionMediaEngine {
             } else combinedUnknown += token
         }
         return FilenameAnalysis(pluginId, pluginVersion, capability, filename,
-            queries.first(), year, extension, suffix, sorted, combinedUnknown,
-            searchTitles = queries, parameters = result?.groups?.mapValues {
+            queries.firstOrNull().orEmpty(), year, extension, suffix, sorted, combinedUnknown,
+            searchTitles = queries, work = work, parameters = result?.groups?.mapValues {
                 it.value.joinToString(requireNotNull(cfg.parameters).reviewSeparator)
             })
     }

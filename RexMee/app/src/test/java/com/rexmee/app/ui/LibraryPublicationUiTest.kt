@@ -1626,9 +1626,60 @@ class LibraryPublicationUiTest {
                 it.manifest.version,mode != "disabled",
                 capabilities=listOf(UnifiedPluginCapability(MediaOrganizerRules.CAPABILITY))) }))
         val dispatcher = HostCapabilityDispatcher({registry},{ if (it.family == PluginFamily.EXTENSION) installed?.packageHash else hash })
-        return MediaOrganizerProvider(store,dispatcher,folderReader)
+        return MediaOrganizerProvider(store,dispatcher,folderReader,::signedProfile)
     }
 
+
+    private fun signedProfile() = java.util.zip.ZipFile("../../plugins/metadata/MediaIntelligence.rxp").use { zip ->
+        val raw = zip.getInputStream(zip.getEntry("rules/filename.json")).bufferedReader().readText()
+        requireNotNull(com.rexmee.app.core.extensions.FilenameParameters.load(raw).identity)
+    }
+
+    @Test fun signedSelectedMovieRequestsUseOneWorkQueryAndCancelCleanly() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = activity.applicationContext
+        val provider = signedOrganizer(ctx,"hierarchy")
+        val first = "[x264 标清]菊次郎的夏天.1999.BluRay.1080P.H264.国日双语.中日特效字幕.mkv"
+        val second = "[x265 高码]鲁邦三世： 卡里奥斯特罗城.1979.BluRay.1080P.H265.10bit.mp4"
+        val selected = listOf(first,first.replace("1080P","2160p"),second)
+        selected.forEachIndexed { i,name -> files.add(QuarkDriveEntry("selected$i",name,false,99L,null,"media")) }
+        val before = files.toList()
+        mockkConstructor(DiscoverySettingsStore::class)
+        every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+        mockkObject(MetadataCapabilityHost)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<MovieIdentity>()
+        every { MetadataCapabilityHost.searchMovie(any(),any()) } answers {
+            val work = firstArg<MovieIdentity>()
+            calls.add(work)
+            listOf(DiscoveryTitle(if (work.year == 1979) 15371 else 10001,
+                work.title,work.title,"",work.year.toString(),null,null,"movie"))
+        }
+        every { MetadataCapabilityHost.movieTitles(any(),any(),any()) } returns emptyList()
+        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+            onParseFilename={ requireNotNull(LibraryResourcePolicy.store).runMediaCapability(
+                "org.rexmee.media-intelligence",ExtensionMediaEngine.PARSE,it) },
+            onCheckConflicts=conflicts,mediaOrganizer=provider)
+        activity.setContentView(panel.view)
+        panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+        for (name in selected) {
+            fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
+            await { row()!=null && !panel.isRunning() }
+            row()!!.performClick()
+        }
+        panel.selectedActions().single { it.label=="整理" }.run()
+        await { "下一步" in labels() && !panel.isRunning() }
+        assertEquals(listOf(MovieIdentity("鲁邦三世：卡里奥斯特罗城",1979),MovieIdentity("菊次郎的夏天",1999)),
+            calls.sortedBy { it.year })
+        assertEquals(2,labels().count { it=="TMDB ID：10001" })
+        assertEquals(1,labels().count { it=="TMDB ID：15371" })
+        assertTrue(button().isEnabled)
+        verify(exactly=0) { MetadataCapabilityHost.movieDetail(any(),any()) }
+        dialog().cancel()
+        assertEquals(before,files.toList())
+        assertTrue(writes.isEmpty())
+        assertEquals(0,contentAttempts.get())
+        panel.dispose()
+    }
 
     @Test fun hierarchySelectionShowsPostersAndRequiresOneDecisionForAllEight() = seasonReview("Media")
     @Test fun hierarchyLibrarySelectionShowsOneDecisionForEightBeforePublishing() = seasonReview("Library")
@@ -1974,6 +2025,13 @@ class LibraryPublicationUiTest {
                 if (folder == folders.last()) row()!!.performClick() else (row()!!.parent as View).performClick()
             }
             panel.selectedActions().single { it.label == verb }.run()
+            if (verb != "刮削") {
+                await { "下一步" in labels() && !panel.isRunning() }
+                assertFalse(button().isEnabled)
+                val id = contents().filterIsInstance<TextView>().single { "TMDB ID：66732" in it.text }
+                ((id.parent as View).parent as View).performClick()
+                button().performClick()
+            }
             await { "确认$verb" in labels() && !panel.isRunning() }
             assertEquals(1,labels().count { "TMDB ID：66732" in it })
             assertEquals(2,labels().count { it == "目录信息" })
@@ -2060,7 +2118,10 @@ class LibraryPublicationUiTest {
                 val review = if (action == WorkTransfer.Action.ORGANIZE)
                     provider.previewOrganize(ctx,{listing},selection,"fixture",{false},{},{ error("movie fallback") }).hierarchy
                 else provider.previewHierarchy(ctx,selection,action,"fixture",null,null) { false }
-                return provider.hierarchyPlan(ctx,requireNotNull(review),emptyMap(),"fixture",null,null) { false }
+                val decisions = requireNotNull(review).rows.filter { it.id == null }.associate {
+                    it.source.file.fid to it.options.single().id
+                }
+                return provider.hierarchyPlan(ctx,review,decisions,"fixture",null,null) { false }
             }
             fun freeze(p: HierarchyPlan) = HierarchyApproval.freeze(p,p.items.map { it.key }.toSet(),
                 p.items.flatMap { it.assets }.filter { it.replace == null }.flatMap { it.paths }.toSet())
@@ -2159,7 +2220,7 @@ class LibraryPublicationUiTest {
                         provider.previewOrganize(ctx,{scan},selected,"fixture",{false},{},{ movie = true; null }).hierarchy
                     else provider.previewHierarchy(ctx,selected,action,"fixture",null,null) { false }
                 }
-                if (mode.startsWith("hierarchy")) {
+                if (mode.startsWith("hierarchy") && mode !in setOf("hierarchyPriorBatch","hierarchyPriorMO")) {
                     val review = requireNotNull(result.getOrThrow())
                     assertTrue(review.rows.isEmpty() && review.skipped.single().contains("官方目录"))
                 } else assertTrue(result.exceptionOrNull()?.message?.contains("Media Organizer") == true)
@@ -2251,7 +2312,7 @@ class LibraryPublicationUiTest {
         await { "预览失败" in labels() }
         assertTrue(labels().any { "Media Organizer" in it })
         if (mode in setOf("old","workOld","businessOld","directoryOld"))
-            assertTrue(labels().any { "1.11.0" in it })
+            assertTrue(labels().any { "1.16.0" in it })
         assertFalse("下一步" in labels())
         assertEquals(beforeReads,reads.toList())
         assertEquals(before,files.toList())
@@ -2485,7 +2546,7 @@ class LibraryPublicationUiTest {
         if (mode in setOf("folderEmpty","folderEpisodes","folderIncomplete","folderNestedIncomplete","folderNestedOld")) {
             if (mode == "folderNestedOld") {
                 await { "暂时无法上架" in labels() }
-                assertTrue(labels().any { it.contains("1.7.0") && it.contains("1.11.0") })
+                assertTrue(labels().any { it.contains("1.7.0") && it.contains("1.16.0") })
                 assertEquals(beforeActionReads,reads.toList())
             } else await { "上架预览失败" in labels() }
             assertFalse("确认执行" in labels())
@@ -3350,7 +3411,7 @@ class LibraryPublicationUiTest {
             if (mode == "scrapeNoImages") every { MetadataCapabilityHost.movieDetail(any(),any()) } returns
                 TmdbMovieMetadata(movie.id,"Arrival","Arrival","plot",2016,"2016-11-11",8.0,116,"",
                     emptyList(),emptyList(),emptyList(),null,null,null)
-            MediaOrganizerProvider(store,dispatcher,reader)
+            MediaOrganizerProvider(store,dispatcher,reader,::signedProfile)
         } else organizer
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(berlin),
             readFolder = { id, page, cookie, agent ->
@@ -3789,6 +3850,7 @@ class LibraryPublicationUiTest {
             if (mode in setOf("mixed","mixedExecute")) {
                 assertTrue(labels().any { "源文件与作品夹身份不一致" in it })
                 assertTrue("无匹配候选" in labels() && "请选择 TMDB 作品" in labels())
+                ((option("TMDB ID：157336").parent as View).parent as View).performClick()
                 button().performClick()
                 await { "确认执行" in labels() }
                 verify(exactly = 1) { MediaScrapeNaming.propose("Interstellar.mkv","Interstellar",2014,157336) }
@@ -3894,6 +3956,8 @@ class LibraryPublicationUiTest {
             contents().filterIsInstance<EditText>().first().setText("Arrival")
             contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
             await { "TMDB ID：${movie.id}" in labels() }
+            assertTrue("请选择 TMDB 作品" in labels())
+            ((option("TMDB ID：${movie.id}").parent as View).parent as View).performClick()
         } else verify(exactly = 0) { MetadataCapabilityHost.searchMovie(any(), any()) }
         if (mode == "titlePublish") {
             await { "降临" in labels() }
@@ -4168,7 +4232,7 @@ class LibraryPublicationUiTest {
         val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
         val signedRules = java.util.zip.ZipFile(pkg).use { zip ->
             val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
-            assertEquals("1.15.0",manifest.getString("version"))
+            assertEquals("1.16.0",manifest.getString("version"))
             val recipe = zip.getInputStream(zip.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
             val work = JSONObject(recipe).getJSONObject("work")
             assertFalse(work.getBoolean("overwrite"))
@@ -4634,7 +4698,7 @@ class LibraryPublicationUiTest {
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
             .single { it.text == "Media Organizer" }.currentTextColor)
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
-            .single { it.text == "v1.15.0" }.currentTextColor)
+            .single { it.text == "v1.16.0" }.currentTextColor)
         val scroll = field("homeScroll").get(host) as android.widget.ScrollView
         val decor = host.window.decorView
         decor.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
@@ -4643,7 +4707,7 @@ class LibraryPublicationUiTest {
         scroll.scrollTo(0, 200)
         val before = scroll.scrollY
         row.performClick()
-        await { "发现新版本" in labels() && "v1.15.0" in labels() }
+        await { "发现新版本" in labels() && "v1.16.0" in labels() }
         assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
         assertTrue(labels().any { it.contains("新增能力") })
         (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
@@ -4667,11 +4731,11 @@ class LibraryPublicationUiTest {
         assertNotEquals("已更新", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         dialog().dismiss()
         row.performClick()
-        await { dialog().isShowing && "发现新版本" in labels() && "v1.15.0" in labels() }
+        await { dialog().isShowing && "发现新版本" in labels() && "v1.16.0" in labels() }
         button().performClick()
-        await { store.find(old.manifest.id)?.manifest?.version == "1.15.0" && !dialog().isShowing }
+        await { store.find(old.manifest.id)?.manifest?.version == "1.16.0" && !dialog().isShowing }
         val installed = requireNotNull(store.find(old.manifest.id))
-        assertEquals("1.15.0", installed.manifest.version)
+        assertEquals("1.16.0", installed.manifest.version)
         assertEquals(old.publisherFingerprint, installed.publisherFingerprint)
         assertTrue(installed.enabled)
         assertEquals("Media Organizer · 已安装", row.contentDescription)

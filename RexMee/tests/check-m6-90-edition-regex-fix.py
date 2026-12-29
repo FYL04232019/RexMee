@@ -15,7 +15,12 @@ with ZipFile(r.parent / "plugins/metadata/MediaIntelligence.rxp") as archive:
     assert current["orderedFields"][-1]["whenValue"] == "BluRay"
 with ZipFile(r / "tests/fixtures/plugins/MediaIntelligence/1.10.0/MediaIntelligence.rxp") as archive:
     previous = json.loads(archive.read("rules/filename.json"))["movieNaming"]
-    assert all(previous[k] == naming[k] for k in ("folderTemplate","suffixPrefix","idPattern"))
+    assert all(previous[k] == naming[k] for k in ("folderTemplate","suffixPrefix"))
+    with ZipFile(r.parent / "plugins/metadata/MediaOrganizer.rxp") as organizer:
+        work = json.loads(organizer.read("rules/publishLibraryFile/workBusiness.json"))
+        assert naming["idPattern"] == work["ownership"]["identity"]
+        assert r"\{tmdb(?:id)?[-= :]+(\d+)\}" in naming["idPattern"]
+        assert r"\[tmdb(?:id)?[-= :]+(\d+)\]" in naming["idPattern"]
     aliases = {a.lower() for spec in current["orderedFields"] for row in spec["values"] for a in row}
     for spec in previous["orderedFields"]:
         for row in spec["values"]:

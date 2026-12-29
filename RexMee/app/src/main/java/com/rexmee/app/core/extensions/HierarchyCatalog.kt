@@ -22,6 +22,7 @@ internal data class CatalogPath(val root: Map<String,String>, val branch: Map<St
 /** Bounded read-only projection. The transport never receives a plugin URL or headers. */
 internal class HierarchyCatalog(raw: String, language: String, private val read: (String) -> String) {
     private val rule = hierarchyData(raw)
+    private val lookup = CatalogLookup(rule)
     private val fields = rule.getJSONObject("fields")
     private val original = language == rule.getString("originalChoice")
     private val locale = if (original) rule.getString("originalLocale") else language
@@ -29,6 +30,9 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
     private fun call(key: String, vararg pairs: Pair<String,String>): JSONObject {
         val args = mapOf("locale" to locale, *pairs).mapValues { URLEncoder.encode(it.value,"UTF-8") }
         val route = rule.getString(key).expand(args)
+        return response(route)
+    }
+    private fun response(route: String): JSONObject {
         return responses.getOrPut(route) {
             require(responses.size < 256) { "本批查询过多，请缩小范围" }
             JSONObject(read(route))
@@ -44,20 +48,18 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
         getValue(key).toIntOrNull() ?: error("目录对象缺少有效编号")
     private fun Map<String,String>.id() = number("id").also { require(it > 0) }
     private fun title(v: Map<String,String>) = v[if (original) "original" else "title"].orEmpty()
-    private val candidates = mutableMapOf<String,List<CatalogOption>>()
+    fun find(external: String) = lookup.resolve("tv",external,locale) { response(it).toString() }
+    private val candidates = mutableMapOf<Pair<String,Int?>,List<CatalogOption>>()
     fun search(source: IndexedSource): List<CatalogOption> {
         require(source.query.length in 1..180) { "缺少作品名，请核对原文件或目录" }
-        return candidates.getOrPut(source.query) {
-            val page = call("search","query" to source.query)
+        return candidates.getOrPut(source.query.lowercase() to source.year) {
+            val args = mapOf("query" to source.query,"locale" to locale).mapValues { URLEncoder.encode(it.value,"UTF-8") }
+            val page = response(rule.getString("search").expand(args) + lookup.year("tv",source.year))
             val hits = page.rows(rule.getString("results"))
             val limit = rule.getInt("maxResults").also { require(it in 1..50) }
             val complete = hits.size <= limit && page.optInt(rule.getString("pages"),1) <= 1
-            hits.take(limit).map(::values).distinctBy { it.id() }.map { hit ->
-                val id = hit.id()
-                val detail = call("root","id" to id.toString())
-                val v = values(detail)
-                require(v.id() == id) { "作品身份不符" }
-                option(detail,v,complete)
+            hits.take(limit).distinctBy { values(it).id() }.map { hit ->
+                option(hit,values(hit),complete)
             }
         }
     }
@@ -104,7 +106,7 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
         val year = work["premiere"].orEmpty().take(4)
         require(year.toIntOrNull() != null) { "缺少权威首播年" }
         if (confirmed != null) require(confirmed.id == id && confirmed.year == year &&
-            confirmed.title == work["title"] && confirmed.original == work["original"].orEmpty()) {
+            confirmed.title == work["title"] && (confirmed.original.isBlank() || confirmed.original == work["original"].orEmpty())) {
             "候选身份已变化，请重新审核"
         }
         val option = option(detail,work,confirmed?.complete ?: true)

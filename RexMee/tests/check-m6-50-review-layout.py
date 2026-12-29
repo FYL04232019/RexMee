@@ -30,7 +30,7 @@ assert "MetadataCapabilityHost.searchMovie(identity, apiToken)" in picker
 
 # Shared fold controls visibility, preserves original initial state and review callbacks.
 assert "private var expanded = false" in picker
-assert "expanded = byId.size > 1" in picker
+assert "expanded = byId.isNotEmpty() && selected == null" in picker
 assert "ui.collapsible(" in picker
 assert "initiallyExpanded = expanded, role = GroupRole.CHOICE" in picker
 assert "onExpandedChanged = { if (valid()) { expanded = it; render() } }" in picker
