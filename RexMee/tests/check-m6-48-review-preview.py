@@ -21,7 +21,7 @@ for token in (
     "if (onNamingSelected != null && canChoose) {",
     'nameRow.addView(ui.caption("片名："))',
     "currentTitle.setOnClickListener",
-    "loadPoster(movie, poster, valid, posterToken)",
+    "loadPoster(movie, poster, valid)",
 ):
     assert token in poster, token
 

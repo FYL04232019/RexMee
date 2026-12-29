@@ -7,14 +7,20 @@ import javax.net.ssl.HttpsURLConnection
 
 /** Explicit TMDB read-only movie search. Never writes to Quark. */
 object TmdbMovieLookup {
-    fun search(identity: MovieIdentity, token: String): List<DiscoveryTitle> {
+    internal fun endpoint(identity: MovieIdentity, yearFilter: String): URL {
         require(identity.title.isNotBlank() && identity.title.length <= 180)
-        require(token.isNotBlank() && token.length <= 4096 &&
-            token.none { it == '\r' || it == '\n' })
+        require(yearFilter.isEmpty() || yearFilter.matches(Regex("&[a-z_]{1,48}=" + identity.year)))
         val query = URLEncoder.encode(identity.title, "UTF-8")
         val url = URL("https://api.themoviedb.org/3/search/movie?query=" + query +
-            "&language=zh-CN&page=1&include_adult=false")
+            "&language=zh-CN&page=1&include_adult=false" + yearFilter)
         check(url.protocol == "https" && url.host == "api.themoviedb.org" && url.port == -1)
+        return url
+    }
+
+    fun search(identity: MovieIdentity, token: String, yearFilter: String = ""): List<DiscoveryTitle> {
+        require(token.isNotBlank() && token.length <= 4096 &&
+            token.none { it == '\r' || it == '\n' })
+        val url = endpoint(identity,yearFilter)
         var conn: HttpsURLConnection? = null
         try {
             conn = (url.openConnection() as HttpsURLConnection).apply {
@@ -44,7 +50,8 @@ object TmdbMovieLookup {
                 }
                 out.toString("UTF-8")
             }
-            return DiscoveryCatalog.parse(body, DiscoveryCategory.MOVIES).titles
+            val result = DiscoveryCatalog.parse(body, DiscoveryCategory.MOVIES)
+            return result.titles.map { it.copy(completePage = result.totalPages == 1 && result.titles.size <= 12) }
                 .filter { it.mediaType == "movie" &&
                     Regex("^(19|20)\\d{2}$").matches(it.year) }
                 .sortedWith(compareByDescending<DiscoveryTitle> {

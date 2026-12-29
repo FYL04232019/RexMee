@@ -11,14 +11,14 @@ class MediaAutoMovieQueryTest {
         "碟中谍2.Mission.Impossible.2.2000.1080p.BluRay.x265.10bit.2Audio.mkv"
 
     private val rules: String by lazy {
-        val archive = File("../publisher-inputs/MediaIntelligence/1.2.0/unsigned.zip")
+        val archive = File("../../plugins/metadata/MediaIntelligence.rxp")
         ZipFile(archive).use { zip ->
             zip.getInputStream(zip.getEntry("rules/filename.json")).bufferedReader().use { it.readText() }
         }
     }
 
     private fun analyze(name: String) = ExtensionMediaEngine.run(
-        name, rules, "org.rexmee.media-intelligence", "1.2.0", ExtensionMediaEngine.PARSE
+        name, rules, "org.rexmee.media-intelligence", "1.12.0", ExtensionMediaEngine.PARSE
     )
 
     @Test fun mixedScriptKeepsSequelWithCorrectTitle() {

@@ -59,7 +59,9 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             { id,title -> MetadataCapabilityHost.movieTitles(id,title,credential()) },
             { file,title,year,id -> store.runMovieNaming(provider,file,title,year,id).also {
                 check(current() && it.packageHash == parse.packageEvidence)
-            } })
+            } }, MovieRequests({ MetadataCapabilityHost.searchMovie(it,credential()) }) {
+                MetadataCapabilityHost.findMovie(it,credential())
+            })
     }
     private val recipe by lazy {
         val names = index

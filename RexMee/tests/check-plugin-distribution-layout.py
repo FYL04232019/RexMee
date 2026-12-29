@@ -13,10 +13,10 @@ expected = {
     "sites/FilmyHub.rxp": ("filmy-hub", None),
     "sites/HMXZ.rxp": ("hmxz", None),
     "drives/Quark.rxp": (None, None),
-    "metadata/TMDB.rxp": ("org.rexmee.tmdb", "1.5.0"),
-    "metadata/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.11.0"),
+    "metadata/TMDB.rxp": ("org.rexmee.tmdb", "1.6.0"),
+    "metadata/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.12.0"),
     "metadata/MediaCleanup.rxp": ("org.rexmee.media-cleanup", "1.0.0"),
-    "metadata/MediaOrganizer.rxp": ("org.rexmee.media-organizer", "1.15.0"),
+    "metadata/MediaOrganizer.rxp": ("org.rexmee.media-organizer", "1.16.0"),
     "metadata/OrganizeConflictCheck.rxp": ("org.rexmee.organize-conflict-check", "1.0.0"),
 }
 actual = {str(f.relative_to(plugins)) for f in plugins.rglob("*.rxp")}

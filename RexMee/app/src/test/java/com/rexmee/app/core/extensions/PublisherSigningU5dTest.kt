@@ -54,7 +54,7 @@ class PublisherSigningU5dTest {
         val candidate = File(repo, "plugins/metadata/TMDB.rxp").readBytes()
         val recovered = ExtensionPackageInspector.inspect(ByteArrayInputStream(candidate))
         assertTrue(recovered.publisherSignatureVerified)
-        assertEquals("1.5.0", recovered.manifest.version)
+        assertEquals("1.6.0", recovered.manifest.version)
         val tmdbId = "org.rexmee.tmdb"
         for (version in listOf("1.0.0", "1.1.0")) {
             val store = ExtensionPackageStore(File(root, version))

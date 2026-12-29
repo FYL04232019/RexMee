@@ -21,7 +21,8 @@ internal class WorkBusinessPolicy private constructor(
         val allowParentIdAreas: Set<String>, val exclusiveWithoutId: Boolean,
         val originalTitleRequired: Regex, val originalTitleExcluded: Regex,
         val videoExtensions: Set<String>, val videoFolderSeparators: List<String>,
-        val nfoName: String, val artworkKeys: List<String>, val fallbackSearchExtension: String
+        val nfoName: String, val artworkKeys: List<String>, val fallbackSearchExtension: String,
+        val recognition: WorkRecognition
     )
     data class Companions(
         val candidateAreas: Set<String>, val libraryRequiresIdentity: Boolean,
@@ -84,18 +85,20 @@ internal class WorkBusinessPolicy private constructor(
             keys(r,setOf("schemaVersion","ownership","companions","assets"))
             require(r.get("schemaVersion")==1)
             val o=r.getJSONObject("ownership")
-            keys(o,setOf("identity","canonical","reviewIdentity","artwork","subtitle","excludedTitle",
+            require(o.has("recognition")) { "请从官方目录更新 Media Organizer 至 1.16.0" }
+            keys(o,setOf("recognition","identity","canonical","reviewIdentity","artwork","subtitle","excludedTitle",
                 "titleEvidence","linkedIdArea","allowParentIdAreas","exclusiveWithoutId","originalTitleRequired",
                 "originalTitleExcluded","videoExtensions","videoFolderSeparators","nfoName","artworkKeys","fallbackSearchExtension"))
             val evidence=strings(o,"titleEvidence").toSet()
-            require(evidence.all { it in setOf("exact","bracket","yearPrefix") })
+            require(evidence.all { it in setOf("exact","bracket","yearPrefix","parsedTitle") })
             val artworkKeys=strings(o,"artworkKeys").map(::fixedName)
             val ownership=Ownership(rx(o,"identity",true),rx(o,"canonical"),rx(o,"reviewIdentity"),
                 rx(o,"artwork",true),rx(o,"subtitle",true),rx(o,"excludedTitle"),evidence,
                 string(o,"linkedIdArea"),strings(o,"allowParentIdAreas").toSet(),bool(o,"exclusiveWithoutId"),
                 rx(o,"originalTitleRequired"),rx(o,"originalTitleExcluded"),
                 strings(o,"videoExtensions").map(::fixedName).toSet(),strings(o,"videoFolderSeparators"),
-                fixedName(string(o,"nfoName")),artworkKeys,fixedName(string(o,"fallbackSearchExtension")))
+                fixedName(string(o,"nfoName")),artworkKeys,fixedName(string(o,"fallbackSearchExtension")),
+                WorkRecognition(o.getJSONObject("recognition")))
             require(ownership.linkedIdArea in setOf("Library","Media") &&
                 ownership.allowParentIdAreas.all { it in setOf("Library","Media") })
             val c=r.getJSONObject("companions")

@@ -4366,7 +4366,8 @@ class MainActivity : Activity() {
             cleanup = com.rexmee.app.core.plugins.MediaCleanupProvider(
                 extensionPackageStore, capabilityDispatcher, currentDrive.readFolder),
             mediaOrganizer = com.rexmee.app.core.plugins.MediaOrganizerProvider(
-                extensionPackageStore, capabilityDispatcher, currentDrive.readFolder),
+                extensionPackageStore, capabilityDispatcher, currentDrive.readFolder,
+                credential = discoverySettings::token),
             readFolder = currentDrive.readFolder,
             onParseFilename = { name ->
                 filenameCapabilities.parse(name, catalog.getOrThrow())

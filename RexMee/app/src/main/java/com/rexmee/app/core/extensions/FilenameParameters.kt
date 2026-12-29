@@ -25,6 +25,9 @@ internal class FilenameParameters private constructor(profile: JSONObject) {
         require(it.length in 1..512)
     }, RegexOption.IGNORE_CASE)
 
+    val identity = profile.optJSONObject("search")?.takeIf { it.has("revision") }
+        ?.let { FilenameIdentity(it,ids) }
+
     init {
         require(policy.getInt("revision") == 1 && boundaries.length in 1..64)
         require(joins.length in 1..16 && joins.all { it in boundaries })
@@ -64,8 +67,6 @@ internal class FilenameParameters private constructor(profile: JSONObject) {
             }
         }
     }
-
-    fun recognizes(text: String) = text.lowercase(Locale.ROOT) in aliases
 
     fun extract(stem: String, title: String? = null): Result {
         require(stem.length <= 1024)

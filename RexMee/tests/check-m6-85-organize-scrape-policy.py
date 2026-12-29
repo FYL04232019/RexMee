@@ -6,6 +6,8 @@ p=r/"app/src/main/java/com/rexmee/app"
 read=lambda x:(p/x).read_text()
 auto=read("core/MediaAutoOrganize.kt")
 recipe=read("core/extensions/TransferMovieRecognitionRules.kt")
+assert "requests.review(" in recipe
+recipe += read("core/extensions/WorkRecognition.kt")
 name=read("core/extensions/MovieNamingRuleEngine.kt")
 q=read("core/MediaAutoMovieQuery.kt")
 work=read("core/QuarkMediaMaintainer.kt")
@@ -14,9 +16,9 @@ sidecars=read("core/MediaSidecarPlanner.kt")
 scrape=read("core/TmdbMovieScraper.kt")
 runner=read("core/MediaScrapeExecution.kt")
 upload=read("core/QuarkScrapeAssetUploader.kt")
-assert "ranking.ordered(byId.values,hints)" in recipe
-assert "reviews=listOf(MediaAutoReview(file,hints," in recipe
-assert "filenameAnalysis(file.name)?.let(ranking::fromPlugin)" in recipe
+assert "ranking.ordered(byId.values,evidence)" in recipe
+assert "reviews=listOf(review)" in recipe
+assert "analyze(file.name,analysis)?.let(ranking::fromPlugin)" in recipe
 assert "MediaOrganizeFallback" not in auto
 assert "private const val MAX_MOVIES" not in auto
 assert "if (!companions.safeForSingleVideoWrite)" not in auto
@@ -95,7 +97,7 @@ assert "directoryPackage.packageSha256 == hash" in store and "directoryJson" in 
 assert "organizer.directoryPresentation(snapshot)" in scan_ui and "presentation.states[item.fid]" in scan_ui
 assert "mediaOrganizer.videoNames(" in ui and "MediaDirectoryRules.video(" not in ui
 assert "MediaInventoryAuditor" not in scanner and "MediaInventoryAuditor(directory).audit" in provider
-assert "currentBusiness(ticket)" in provider and "1.11.0" in provider
+assert "currentBusiness(ticket)" in provider and "1.16.0" in provider
 assert "VerifiedDirectoryScope.run(business.directory)" in session and "VerifiedDirectoryScope.run(rules.directory)" in provider
 assert "directory.canWriteName(name)" in upload and "VerifiedDirectoryScope.current().replacementName" in swap
 assert "TmdbMovieScraper.downloadImage(" not in swap

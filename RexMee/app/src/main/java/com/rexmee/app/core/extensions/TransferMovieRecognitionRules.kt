@@ -22,7 +22,9 @@ internal class TransferMovieRecognitionRules private constructor(
                 inspect: (String) -> Unit, guard: (String) -> Unit,
                 filenameAnalysis: (String) -> FilenameAnalysis?,
                 search: ((MovieIdentity) -> List<DiscoveryTitle>)?,
-                cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit): MediaAutoPreview {
+                cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit,
+                requests: MovieRequests = MovieRequests(search),
+                identified: ((ScannedCloudItem,Int) -> MediaAutoItem)? = null): MediaAutoPreview {
         val rule = requireNotNull(actions[action]) { "不支持此影片识别操作" }
         // Scope and object identity are host preconditions, not candidate rules.
         require(area.name == rule.area && area.complete && area.rootFid != null &&
@@ -37,7 +39,7 @@ internal class TransferMovieRecognitionRules private constructor(
             "选中范围内没有可整理的电影视频"),inspected=0)
         if (cancelled()) return result()
         progress(ExecutionStage("准备整理计划：" + file.name, ObjectPosition(1, 1)))
-        val eligible = file.size != null && file.size >= 0 &&
+        val eligible = !ownership.recognition.excluded.containsMatchIn(file.name) && file.size != null && file.size >= 0 &&
             file.path.startsWith("/${rule.area}/") &&
             file.path.split('/').none { it.startsWith(excludedPrefix) } &&
             (rule.episode != "filenameEpisodeIdentity" || !ownership.directory.filenameEpisode(file.name))
@@ -51,24 +53,15 @@ internal class TransferMovieRecognitionRules private constructor(
             inspect(file.path)
         }
         return try {
-            val parsed = filenameAnalysis(file.name)?.let(ranking::fromPlugin)
-            val hints = if (parsed == null || parsed.primaryTitle.contains("][")) {
-                ownership.workTitle(area,file,::video)?.let { filenameAnalysis(it + "." + ownership.fallbackSearchExtension) }
-                    ?.let(ranking::fromPlugin) ?: parsed
-            } else parsed
-            val byId = linkedMapOf<Int,DiscoveryTitle>()
-            if (hints != null && search != null) {
-                for (query in hints.queries) {
-                    if (cancelled()) break
-                    try { ranking.merge(byId,search(MovieIdentity(query,hints.year))) }
-                    catch (_: Exception) { /* Retain successful terms for explicit retry. */ }
-                }
-            }
+            val id = requests.identity(area,file,ownership,null,filenameAnalysis)
             if (cancelled()) result()
-            else result(reviews=listOf(MediaAutoReview(file,hints,
-                ranking.ordered(byId.values,hints),ranking,manual)))
-        } catch (_: Exception) {
-            result(listOf(file.path + "：无法识别作品"))
+            else if (id != null) result().copy(items=listOf(requireNotNull(identified) { "请核对作品 ID" }(file,id)))
+            else {
+                val review = requests.review(area,file,ownership,ranking,filenameAnalysis,cancelled,manual)
+                if (cancelled()) result() else result(reviews=listOf(review))
+            }
+        } catch (e: Exception) {
+            result(listOf(file.path + "：" + (e.message ?: "无法识别作品")))
         }
     }
 
@@ -88,30 +81,34 @@ internal class TransferMovieRecognitionRules private constructor(
         val rows = FolderPublicationScope.checkedRows(area, folder)
         val videos = rows.filter { !it.folder && video(it.name) }
         require(videos.isNotEmpty()) { "选中目录没有同层正片" }
-        val movies = videos.filter { !ownership.directory.filenameEpisode(it.name) }
+        val movies = videos.filter { !ownership.recognition.excluded.containsMatchIn(it.name) && !ownership.directory.filenameEpisode(it.name) }
         require(movies.isNotEmpty()) { "选中目录为剧集，请沿现有剧集入口上架；未扩大扫描范围" }
         require(movies.all { it.size != null && it.size >= 0 &&
             it.path.split('/').none { segment -> segment.startsWith(excludedPrefix) } }) {
             "选中目录包含未核实的正片"
         }
-        data class Identity(val source: ScannedCloudItem, val id: Int?, val hint: String?)
+        data class Identity(val source: ScannedCloudItem, val id: Int?, val hint: String?, val external: String?)
         val identities = movies.map { file ->
             val ids = ownership.ids(file.name)
             require(ids.size <= 1 && ids.all { it > 0 }) { "正片作品 ID 冲突：" + file.name }
-            val hint = if (movies.size == 1) null else filenameAnalysis(file.name)?.let(ranking::fromPlugin)
+            val parsed = if (movies.size == 1) null else filenameAnalysis(file.name)
+            val external = parsed?.work?.imdb.orEmpty()
+            require(external.size <= 1) { "IMDb 身份冲突" }
+            val hint = parsed?.let(ranking::fromPlugin)
                 ?.takeIf { it.year != 0 }?.let {
                     it.primaryTitle.trim().lowercase(Locale.ROOT) + "|" + it.year
                 }
-            Identity(file, ids.singleOrNull(), hint)
+            Identity(file, ids.singleOrNull(), hint,external.singleOrNull())
         }
         val parentIds = ownership.ids(folder.name)
         require(parentIds.size <= 1 && parentIds.all { it > 0 }) { "作品夹 ID 冲突" }
         val groups = identities.groupBy { identity ->
             val matching = identity.hint?.let { hint ->
-                identities.filter { it.hint == hint }.mapNotNull { it.id }.distinct()
+                identities.filter { it.hint == hint && it.external == identity.external }.mapNotNull { it.id }.distinct()
             }.orEmpty()
             val id = identity.id ?: matching.singleOrNull()
             when {
+                identity.external != null -> "imdb:${identity.external}:$id"
                 id != null -> "id:$id"
                 matching.size > 1 -> "file:" + identity.source.fid
                 identity.hint != null -> "hint:" + identity.hint

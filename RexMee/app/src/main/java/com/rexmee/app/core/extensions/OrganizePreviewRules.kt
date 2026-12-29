@@ -15,7 +15,7 @@ internal class OrganizePreviewRules private constructor(
     internal fun eligible(file: ScannedCloudItem) = file.area == area && !file.folder &&
         file.size != null && file.size >= 0 && file.path.startsWith("/$area/") &&
         file.path.split('/').none { it.startsWith(excludedPrefix) } &&
-        video(file.name) && !ownership.directory.filenameEpisode(file.name)
+        video(file.name) && !ownership.recognition.excluded.containsMatchIn(file.name) && !ownership.directory.filenameEpisode(file.name)
 
     private fun identity(media: ScannedArea, file: ScannedCloudItem): Int? {
         val parent = media.entries.singleOrNull { it.folder && it.fid == file.parentFid }
@@ -29,7 +29,7 @@ internal class OrganizePreviewRules private constructor(
                 identified: (ScannedCloudItem,Int) -> MediaAutoItem,
                 search: ((MovieIdentity) -> List<DiscoveryTitle>)?,
                 cancelled: () -> Boolean, progress: (ExecutionStage) -> Unit,
-                claimed: Set<String> = emptySet()): MediaAutoPreview {
+                claimed: Set<String> = emptySet(), requests: MovieRequests = MovieRequests(search)): MediaAutoPreview {
         require(media.name == area && media.complete && media.rootFid != null &&
             (selectedResources != null || media.recursive)) { "必须完整读取本次整理范围" }
         val directFile = selectedResources?.singleOrNull()?.folder == false
@@ -49,7 +49,7 @@ internal class OrganizePreviewRules private constructor(
                 continue
             }
             try {
-                val id = identity(media,file)
+                val id = requests.identity(media,file,ownership,identity(media,file),filenameAnalysis)
                 if (id != null) {
                     choices.add(identified(file,id))
                     continue
@@ -59,21 +59,9 @@ internal class OrganizePreviewRules private constructor(
                 continue
             }
             try {
-                val parsed = filenameAnalysis(file.name)?.let(ranking::fromPlugin)
-                val hints = if (parsed == null || parsed.primaryTitle.contains("][")) {
-                    ownership.workTitle(media,file)?.let { filenameAnalysis(it + "." + ownership.fallbackSearchExtension) }
-                        ?.let(ranking::fromPlugin) ?: parsed
-                } else parsed
-                val byId = linkedMapOf<Int,DiscoveryTitle>()
-                if (hints != null && search != null) {
-                    for (query in hints.queries) {
-                        if (cancelled()) break
-                        try { ranking.merge(byId,search(MovieIdentity(query,hints.year))) }
-                        catch (_: Exception) { /* Retain valid results for explicit dialog retry. */ }
-                    }
-                }
+                val review = requests.review(media,file,ownership,ranking,filenameAnalysis,cancelled)
                 if (cancelled()) break
-                reviews.add(MediaAutoReview(file,hints,ranking.ordered(byId.values,hints),ranking))
+                reviews.add(review)
             } catch (_: Exception) { skipped.add(file.path + "：无法识别作品") }
         }
         if (selectedResources != null) {
@@ -121,9 +109,9 @@ internal fun parseMovieCandidatePolicy(search: JSONObject, expectedType: String 
     require(search.keys().asSequence().toSet() == setOf("minYear","maxYear","maxTerms","maxTermLength",
         "parentFallback","queryYear","candidateType","maxCandidates","titleWeight","yearExact","yearAdjacent",
         "sequelMatch","sequelMismatch","sequelMissing","selection","retry","unconfirmed") &&
-        search.getString("parentFallback") == "missingOrBracketed" && search.getString("queryYear") == "hintOnly" &&
+        search.getString("parentFallback") == "unmatchedOwnedParent" && search.getString("queryYear") == "whenKnown" &&
         search.getString("candidateType") == expectedType &&
-        search.getString("selection") == "singleOrExplicit" && search.getString("retry") == "retainValid" &&
+        search.getString("selection") == "uniqueExactOrExplicit" && search.getString("retry") == "retainValid" &&
         search.getString("unconfirmed") == "skip")
     val min = search.number("minYear",1900..2099)
     val max = search.number("maxYear",min..2099)

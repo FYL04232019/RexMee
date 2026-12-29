@@ -129,9 +129,17 @@ internal object MetadataCapabilityHost {
             BuiltinTmdbMetadataProvider.searchTitles(keyword, page, token)
         }
 
+    private fun lookup(snapshot: com.rexmee.app.storage.MetadataPluginSnapshot) =
+        com.rexmee.app.core.extensions.CatalogLookup(org.json.JSONObject(requireNotNull(installed)
+            .operationData(snapshot.pluginId,MetadataCapabilityIds.CATALOG.id,"discover",snapshot.packageHash,"hierarchy")))
+
+    fun findMovie(external: String, token: String): Int = run(MetadataCapabilityIds.CATALOG) { snapshot ->
+        lookup(snapshot).resolve("movie",external,snapshot.rules.locale) { DiscoveryCatalog.readRelative(it,token) }
+    }
+
     fun searchMovie(identity: MovieIdentity, token: String): List<DiscoveryTitle> =
-        run(MetadataCapabilityIds.SEARCH) {
-            BuiltinTmdbMetadataProvider.searchMovie(identity, token)
+        run(MetadataCapabilityIds.SEARCH) { snapshot ->
+            TmdbMovieLookup.search(identity,token,lookup(snapshot).year("movie",identity.year))
         }
 
     fun movieDetail(movieId: Int, token: String): TmdbMovieMetadata =

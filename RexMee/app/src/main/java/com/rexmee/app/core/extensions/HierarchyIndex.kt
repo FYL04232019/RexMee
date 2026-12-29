@@ -28,7 +28,8 @@ internal fun String.component() = also { name ->
 
 internal data class IndexedSource(val file: ScannedCloudItem, val branch: Int, val numbers: IntRange,
     val query: String, val year: Int?, val nested: Boolean, val container: ScannedCloudItem?,
-    val clues: List<String>, val type: String = "tv")
+    val clues: List<String>, val type: String = "tv",
+    val external: Set<String> = emptySet(), val alternate: String? = null)
 
 internal data class IndexedName(val work: String, val branch: String, val number: String,
     val index: String, val filename: String, val shared: ScrapeReadyMovieName, val title: String, val year: Int)
@@ -48,8 +49,12 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
     private val suspect = pattern("suspect")
     private val excluded = pattern("excluded")
     private val ambiguous = pattern("ambiguous")
-    private val strip = pattern("strip")
-    private val year = pattern("year")
+    private val parameters = FilenameParameters.load(profile)
+    private val parser = requireNotNull(parameters.identity) { FilenameParameters.UPDATE }
+    private val parsed = mutableMapOf<String,WorkEvidence>()
+    private fun evidence(text: String) = parsed.getOrPut(text) {
+        parser.parse(text,parameters.extract(text).evidence)
+    }
     private val width = data.getInt("width").also { require(it in 1..6) }
     private val limit = data.getInt("maxSpan").also { require(it in 1..1000) }
 
@@ -99,22 +104,34 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
             for (m in context.findAll(text)) keys.add(m.groupValues.drop(1).single { it.isNotEmpty() }.toInt())
         }
         val branch = keys.singleOrNull() ?: error("上级编号缺失或与目录冲突")
-        fun clean(text: String) = strip.replace(context.replace(identity.replace(text," "), " "), " ").trim(' ','-','.')
-        val evidence = mapOf("file" to before, "branch" to parent?.name?.takeIf { nested },
+        require(identity.pattern == parameters.ids.pattern) { "请同步更新作品识别插件" }
+        val raw = mapOf("file" to before, "branch" to parent?.name?.takeIf { nested },
             "work" to source?.name)
         val dates = mutableMapOf<String,Int>()
-        val hints = data.words("clues").mapNotNull { kind ->
-            val raw = evidence.getValue(kind) ?: return@mapNotNull null
-            if (kind == "branch" && branchOnly.matches(raw)) return@mapNotNull null
-            val hint = clean(raw)
-            val date = year.find(hint)?.takeIf { it.range.first > 0 }
-            val name = normalized(hint.take(date?.range?.first ?: hint.length).trimEnd(' ','-','.','('))
-            if (name.isEmpty()) return@mapNotNull null
-            if (date != null && kind in data.words("yearHints")) dates[key(name)] = date.groupValues[1].toInt()
-            name
-        }.distinctBy(::key)
+        val hints = data.words("clues").flatMap { kind ->
+            val clue = raw.getValue(kind) ?: return@flatMap emptyList()
+            if (kind == "branch" && branchOnly.matches(clue)) return@flatMap emptyList()
+            val text = context.replace(clue," ")
+            val result = evidence(text)
+            if (kind in data.words("yearHints")) result.yearSpan?.let { span ->
+                val date = text.substring(span).toInt()
+                for (name in result.titles) {
+                    val prior = dates.put(key(name),date)
+                    require(prior == null || prior == date) { "首播年份冲突" }
+                }
+            }
+            result.titles.map(::normalized)
+        }.filter { it.isNotBlank() }.distinctBy(::key)
         val query = hints.firstOrNull().orEmpty()
-        return IndexedSource(file,branch,first..(last ?: first),query,dates[key(query)],nested,source,hints)
+        val ids = (parents.map { it.name } + stem).flatMap { parser.externalIds(it) }.toSet()
+        // A generic container is not an alternate series name. Require a season
+        // context or a work clue corroborated by the selected member.
+        val alternate = hints.drop(1).firstOrNull { clue ->
+            nested && source != null && key(clue) == key(source.name) ||
+                key(clue) in key(query).split(" ") || key(query).startsWith(key(clue) + " ")
+        }
+        return IndexedSource(file,branch,first..(last ?: first),query,dates[key(query)],nested,source,hints,
+            external=ids,alternate=alternate)
     }
 
     fun overlaps(row: HierarchyItem, other: ScannedCloudItem, parents: List<ScannedCloudItem>,

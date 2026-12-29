@@ -23,10 +23,10 @@ class HierarchyTest {
                 actual.decodeToString()
             }
         }
-    private val names = rule("MediaIntelligence","1.11.0","planMovieName/hierarchy")
-    private val organizer = rule("MediaOrganizer","1.15.0","publishLibraryFile/hierarchy")
-    private val metadata = rule("TMDB","1.5.0","discover/hierarchy")
-    private val profile = rule("MediaIntelligence","1.11.0","filename")
+    private val names = rule("MediaIntelligence","1.12.0","planMovieName/hierarchy")
+    private val organizer = rule("MediaOrganizer","1.16.0","publishLibraryFile/hierarchy")
+    private val metadata = rule("TMDB","1.6.0","discover/hierarchy")
+    private val profile = rule("MediaIntelligence","1.12.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->
         z.getInputStream(z.entries().asSequence().single { it.name.startsWith("rules/") }).bufferedReader().readText()
     }
@@ -53,7 +53,10 @@ class HierarchyTest {
     private fun area() = ScannedArea("Media","m",entries.toList(),true,"")
     private fun plan(vararg selected: ScannedCloudItem, recipe: HierarchyRecipe = recipe()): HierarchyPlan {
         val review = recipe.discover(area(),selected.toList(),"zh-CN",emptyList(),0L) { true }
-        return recipe.freeze(review,emptyMap(),{ true },{ area() }) { targets,a ->
+        val decisions = review.rows.filter { it.id == null }.associate {
+            it.source.file.fid to it.options.single().id
+        }
+        return recipe.freeze(review,decisions,{ true },{ area() }) { targets,a ->
             OrganizeConflictRules.evaluate(conflict,targets,a)
         }
     }
@@ -349,7 +352,7 @@ class HierarchyTest {
     internal fun stranger(route: String, ambiguous: Boolean = false): String {
         requests.add(route)
         val id = route.substringBefore('?').split('/').getOrNull(3)?.toIntOrNull() ?: 66732
-        val other = if (ambiguous) """,{"id":17}""" else ""
+        val other = if (ambiguous) """,{"id":17,"name":"怪奇物语","original_name":"Stranger Things","first_air_date":"2016-07-15"}""" else ""
         if ("search" in route) return """{"results":[{"id":66732,"name":"怪奇物语","original_name":"Stranger Things","first_air_date":"2016-07-15"}$other]}"""
         if ("/season/" !in route) return """{"id":$id,"name":"怪奇物语","original_name":"Stranger Things","first_air_date":"2016-07-15","alternative_titles":{"results":[{"title":"怪奇物語"},{"title":"Montauk"}]},"seasons":[{"id":1001,"season_number":1},{"id":1002,"season_number":2}]}"""
         val season = route.substringBefore('?').substringAfterLast('/').toInt()
@@ -403,7 +406,10 @@ class HierarchyTest {
         row("montauk.S02E02.mkv",parent=folder)
         fun review(recipe: HierarchyRecipe) = recipe.discover(area(),listOf(folder),"zh-CN",emptyList(),0) { true }
         val good = review(recipe(response={ stranger(it) }))
-        assertTrue(good.rows.all { it.id == 66732 && it.source.year == null })
+        assertEquals(2,good.rows.size)
+        assertTrue(good.rows.all { it.id == null && it.source.year == null && it.options.single().id == 66732 })
+        assertEquals(1,requests.size)
+        assertTrue(requests.single().contains("search/tv"))
         val ambiguous = recipe(response={ stranger(it,true) })
         val pick = review(ambiguous)
         assertEquals(2,pick.rows.size)
@@ -455,7 +461,7 @@ class HierarchyTest {
         val file = row("Test.S01E01.mkv")
         val r = recipe()
         val review = r.discover(area(),listOf(file),"zh-CN",emptyList(),0,WorkTransfer.Action.SCRAPE) { true }
-        val p = r.freeze(review,emptyMap(),{true},{area()}) { _,_ -> error("no targets") }
+        val p = r.freeze(review,mapOf(file.fid to review.rows.single().options.single().id),{true},{area()}) { _,_ -> error("no targets") }
         assertTrue(p.items.isEmpty() && p.skipped.single().contains("请先整理"))
         assertTrue(runCatching { approve(p) }.isFailure)
         val category = row("TV Shows")
@@ -509,9 +515,13 @@ class HierarchyTest {
         val option = review.rows.first().options.single()
         assertEquals(76,option.score)
         assertFalse(option.choices.any { it.title == "Montauk" })
+        val decisions = review.rows.associate { it.source.file.fid to 66732 }
         fun select(choice: MovieTitleChoice) = provider.freeze(review.copy(naming=mapOf(66732 to choice)),
-            emptyMap(),{true},{area()}) { targets,a -> OrganizeConflictRules.evaluate(conflict,targets,a) }
-        val title = option.choices.single { it.key == "zh-TW" }
+            decisions,{true},{area()}) { targets,a -> OrganizeConflictRules.evaluate(conflict,targets,a) }
+        assertTrue(requests.all { "search" in it })
+        val matched = provider.freeze(review,decisions,{true},{area()}) { targets,a ->
+            OrganizeConflictRules.evaluate(conflict,targets,a) }
+        val title = matched.items.first().option.choices.single { it.key == "zh-TW" }
         val p = select(title)
         assertEquals(2,p.items.size)
         assertEquals(2,p.items.map { it.source.container?.path }.distinct().size)

@@ -25,20 +25,21 @@ caps = {
     "metadata.movie.images": "movieImages",
     "metadata.image.download": "downloadImage",
 }
-current = ("1.5.0", distributed, "a78a4206f8b67fcdd03e27ca9f14ca49a841a4b36c7840691283108dad760f36")
+current = ("1.6.0", distributed, "5b1fc987eb22386cb1ce5779ee65d4fdb4bbf35c65a38328361c5db0c4617164")
+prior_release = ("1.5.0", root/"RexMee/tests/fixtures/plugins/TMDB/1.5.0/TMDB.rxp", "a78a4206f8b67fcdd03e27ca9f14ca49a841a4b36c7840691283108dad760f36")
 last = ("1.4.0", root/"RexMee/tests/fixtures/plugins/TMDB/1.4.0/TMDB.rxp", "876adb6abb98992cd9eb29eb98a59ef57218c6fb7baf1a0cfc6f3cf6db77adb8")
 prior = ("1.3.0", root/"RexMee/tests/fixtures/plugins/TMDB/1.3.0/TMDB.rxp", "5f04d0a028d66c7b5e8d5e1952102e4989a8558e7caa816675eca5fc9593bffb")
 previous = ("1.2.0", root/"RexMee/tests/fixtures/plugins/TMDB/1.2.0/TMDB.rxp", "3a5224c53c1837ab21471efd47b0d7057058949e8f80523fda2c75a8bafc55fa")
-for version, path, digest in [*expected, previous, prior, last, current]:
-    publisher = (original_publisher if version not in (current[0],last[0],prior[0],previous[0]) else
+for version, path, digest in [*expected, previous, prior, last, prior_release, current]:
+    publisher = (original_publisher if version not in (current[0],last[0],prior_release[0],prior[0],previous[0]) else
                  "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61")
     data = path.read_bytes()
     assert hashlib.sha256(data).hexdigest() == digest, path
-    if version not in (current[0],last[0],prior[0],previous[0]):
+    if version not in (current[0],last[0],prior_release[0],prior[0],previous[0]):
         assert (fixtures / ("TMDB-" + version + ".rxp")).read_bytes() == data
     with ZipFile(path) as z:
         names = set(z.namelist())
-        extra = {"rules/discover/hierarchy.json"} if version in (prior[0],last[0],current[0]) else set()
+        extra = {"rules/discover/hierarchy.json"} if version in (prior[0],last[0],prior_release[0],current[0]) else set()
         assert names == extra | {"manifest.json", "rules/tmdb.json", "checksums.json",
                          "signatures/publisher.spki", "signatures/package.ecdsa"}
         assert z.testzip() is None

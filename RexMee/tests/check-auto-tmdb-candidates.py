@@ -18,11 +18,13 @@ for phrase in ['data class AutoMovieSearchHints(', 'fun fromPlugin(analysis: Fil
     assert phrase in parser,phrase
 assert 'fun infer(' not in parser and 'yearToken' not in parser
 auto=read('core/extensions/TransferMovieRecognitionRules.kt')
+assert "requests.review(" in auto
+auto += read("core/extensions/WorkRecognition.kt")
 provider=read('core/plugins/MediaOrganizerProvider.kt')
 picker=read('ui/TmdbCandidateReview.kt')
 wb=read('ui/OrganizeWorkbenchPanel.kt')
-for phrase in ['ranking::fromPlugin', 'ranking.ordered(byId.values,hints)',
-               'ranking.merge(byId,search', 'reviews=listOf(MediaAutoReview(']:
+for phrase in ['ranking::fromPlugin', 'ranking.ordered(byId.values,evidence)',
+               'ranking.merge(byId,page)', 'reviews=listOf(review)']:
     assert phrase in auto,phrase
 for phrase in ['MetadataCapabilityHost.searchMovie(', 'var selected: DiscoveryTitle?',
                'MovieCandidatePosterRows', 'fun close()']:
@@ -32,7 +34,7 @@ assert 'TmdbCandidateReview(activity, ui, candidatePosterRows,' in wb
 assert 'showScrapeReview(preview.copy(items = approvedItems), token,' in wb
 for phrase in ['BitmapFactory.decodeByteArray', 'movie.posterPath',
     'DiscoveryCatalog.posterUrl(', 'posterExecutor.shutdownNow()',
-    'loadPoster(movie, poster, valid, posterToken)']:
+    'loadPoster(movie, poster, valid)']:
     assert phrase in posters, phrase
 assert 'requestMethod = "GET"' in search and 'requestMethod = "POST"' not in search
 assert 'reviewed = file to MediaMovieMatch(' not in panel

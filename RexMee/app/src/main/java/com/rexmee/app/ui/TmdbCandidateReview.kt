@@ -75,7 +75,7 @@ internal class TmdbCandidateReview(
     init {
         initialCandidates.forEach { byId[it.id] = it }
         selected = candidatePolicy.initial(byId.values,hints)
-        expanded = byId.size > 1
+        expanded = byId.isNotEmpty() && selected == null
         val searchRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -119,6 +119,7 @@ internal class TmdbCandidateReview(
         namingPending = false
         selectedHost.removeAllViews()
         val current = selected
+        hints?.directoryEvidence?.let { selectedHost.addView(ui.caption("目录依据：" + it)) }
         if (current == null) {
             if (sourcePath.isNotBlank()) selectedHost.addView(ui.caption("文件：" + sourcePath).apply {
                 maxLines = 3

@@ -7,6 +7,8 @@ ui = r / "app/src/main/java/com/rexmee/app/ui"
 query = (core / "MediaAutoMovieQuery.kt").read_text()
 auto = (core / "MediaAutoOrganize.kt").read_text()
 recipe = (core / "extensions/TransferMovieRecognitionRules.kt").read_text()
+assert "requests.review(" in recipe
+recipe += (core / "extensions/WorkRecognition.kt").read_text()
 picker = (ui / "TmdbCandidateReview.kt").read_text()
 workbench = (ui / "OrganizeWorkbenchPanel.kt").read_text()
 gradle = (r / "app/build.gradle.kts").read_text()
@@ -24,10 +26,10 @@ for phrase in (
 for phrase in (
     "internal data class MediaAutoReview(",
     "val reviews: List<MediaAutoReview> = emptyList()",
-    "for (query in hints.queries)",
-    "ranking.merge(byId,search",
-    "reviews=listOf(MediaAutoReview(file,hints,",
-    "ranking.ordered(byId.values,hints)",
+    "for (title in hints.queries)",
+    "ranking.merge(byId,page)",
+    "reviews=listOf(review)",
+    "ranking.ordered(byId.values,evidence)",
     "transferRecognitionHash=packageHash",
     "if (cancelled())",
 ):
@@ -119,7 +121,7 @@ assert 'minHeight = px(48)' in flow
 assert 'textSize = 21f' in flow and 'flowBlock(tone, palette)' in flow
 assert 'class FlowStatusCard' in flow and 'fun updateSummary' in flow
 assert "python3 tests/check-m6-49-tmdb-review.py" in workflow
-print("PASS M6-49: reviewable scored TMDB candidates, no search short-circuit, in-dialog search, guarded confirm")
+print("PASS M6-49: reviewable scored TMDB candidates, stop on unique exact evidence, in-dialog search, guarded confirm")
 
 # 0.7.135: single publication uses the same displayed frozen plan, not a second confirmation.
 assert 'if (transferring)' in final_review

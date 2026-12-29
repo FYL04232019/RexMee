@@ -215,7 +215,7 @@ class HostCapabilityAcceptanceU3dTest {
             requiresUpdate()
             val update = store.preview(ByteArrayInputStream(current))
             val now = store.install(update, approvePublisher = false)
-            assertEquals("1.11.0", now.manifest.version)
+            assertEquals("1.12.0", now.manifest.version)
             assertEquals(old.publisherFingerprint, now.publisherFingerprint)
             assertTrue(now.enabled)
             assertEquals(setOf("media.filename.parse", "media.naming.plan"),

@@ -12,7 +12,7 @@ class TransferMovieRecognitionRulesTest {
         val pkg = ExtensionPackageInspector.inspect(bytes.inputStream())
         assertTrue(pkg.publisherSignatureVerified)
         assertEquals(MediaOrganizerRules.OFFICIAL_PUBLISHER,pkg.publisherFingerprint)
-        assertEquals("1.15.0",pkg.manifest.version)
+        assertEquals("1.16.0",pkg.manifest.version)
         return ExtensionPackageInspector.capabilityRuleJson(bytes,pkg,MediaOrganizerRules.CAPABILITY,
             MediaOrganizerRules.ENTRY,TransferMovieRecognitionRules.OPERATION) to pkg.packageSha256
     }
@@ -65,7 +65,7 @@ class TransferMovieRecognitionRulesTest {
                 if (name == file.name) analyzed(name,"[Arrival][encode]",null) else analyzed(name,"Arrival")
             },{ identity -> queries.add(identity); emptyList() },{false},{})
         assertEquals(listOf(file.name,"Arrival.mkv"),analyzedNames)
-        assertEquals(listOf(MovieIdentity("Arrival",2016)),queries)
+        assertEquals(listOf(MovieIdentity("[Arrival][encode]",0),MovieIdentity("Arrival",2016)),queries)
         assertTrue(result.reviews.single().candidates.isEmpty())
         assertNull(result.reviews.single().candidatePolicy.initial(emptyList(),result.reviews.single().hints))
         assertTrue(result.items.isEmpty())
@@ -113,7 +113,7 @@ class TransferMovieRecognitionRulesTest {
                 approvePublisher=false)
             assertEquals(old.manifest.id,installed.manifest.id)
             assertEquals(old.publisherFingerprint,installed.publisherFingerprint)
-            assertEquals("1.15.0",installed.manifest.version)
+            assertEquals("1.16.0",installed.manifest.version)
             assertTrue(installed.enabled)
             assertEquals(installed.packageHash,store.transferRecognitionRules(installed.packageHash).packageHash)
             assertThrows(IllegalArgumentException::class.java) {

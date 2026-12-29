@@ -9,7 +9,7 @@ import javax.net.ssl.HttpsURLConnection
 
 data class DiscoveryTitle(val id: Int, val title: String, val originalTitle: String,
     val overview: String, val year: String, val rating: Double?,
-    val posterPath: String?, val mediaType: String)
+    val posterPath: String?, val mediaType: String, val completePage: Boolean = true)
 data class DiscoveryResult(val titles: List<DiscoveryTitle>, val totalPages: Int)
 enum class DiscoveryCategory(val label: String, val path: String) {
     TRENDING("本周热门", "trending/all/week"),

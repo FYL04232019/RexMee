@@ -667,6 +667,7 @@ internal class OrganizeWorkbenchPanel(
                                            mediaSnapshot: com.rexmee.app.core.ScannedArea,
                                            filenameAnalyses: Map<String, Result<FilenameAnalysis>>) {
         if (disposed || atHome || activeArea != mediaSnapshot.name) return
+        candidatePosterRows.beginReview()
         val publishing = mediaSnapshot.name == "Library"
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -742,7 +743,7 @@ internal class OrganizeWorkbenchPanel(
         for (item in preview.items) {
             val movie = item.candidate ?: DiscoveryTitle(
                 item.tmdbId, item.title, item.originalTitle, "",
-                item.year.toString(), null, null, "movie")
+                item.year.toString(), null, item.scrape?.posterUrl?.let { "/" + it.substringAfterLast('/') }, "movie")
             startSource(item.source)
             candidatePosterRows.addRow(body, movie, item.year,
                 valid = valid,
@@ -1090,10 +1091,13 @@ internal class OrganizeWorkbenchPanel(
                 }
             }
             val initialConflicts = checkConflicts(grouped)
+            val detailsById = mutableMapOf<Int,com.rexmee.app.core.TmdbMovieMetadata>()
             val enriched = grouped.map { item ->
                 if (batchCancel || disposed || token.isNullOrBlank()) item
                 else {
-                    val details = try { MetadataCapabilityHost.movieDetail(item.tmdbId, token) }
+                    val details = item.scrape ?: try {
+                        detailsById.getOrPut(item.tmdbId) { MetadataCapabilityHost.movieDetail(item.tmdbId, token) }
+                    }
                         catch (_: Exception) { null }
                     item.copy(scrape = details)
                 }
