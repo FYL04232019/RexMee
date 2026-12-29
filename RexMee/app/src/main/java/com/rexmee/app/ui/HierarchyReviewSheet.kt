@@ -50,7 +50,18 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val pending = review.rows.filter { it.id == null }.groupBy { it.group }
         if (pending.isEmpty() && review.rows.isNotEmpty()) return next(review,emptyMap())
         var named = review
+        // A recommendation initializes the editable selection only. Never assign
+        // IndexReview.id: that is an independently verified identity.
         val choices = mutableMapOf<String,Int>()
+        val recommendations = mutableSetOf<String>()
+        for (rows in pending.values) {
+            val recommended = rows.map { it.recommendedId }.distinct().singleOrNull()
+            if (recommended != null && rows.all { row -> row.options.singleOrNull()?.id == recommended })
+                rows.forEach {
+                    choices[it.source.file.fid] = recommended
+                    recommendations.add(it.source.file.fid)
+                }
+        }
         val host = body()
         val summary = FlowStatusCard(activity,colors,
             if (review.rows.isEmpty()) review.action.label() + "预览失败" else "预览审核",
@@ -61,7 +72,9 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         fun refresh() {
             val unresolved = pending.values.count { it.first().source.file.fid !in choices }
             val confirmed = review.rows.count { it.id != null || (choices[it.source.file.fid] ?: 0) > 0 }
-            summary.updateSummary("待确认 $unresolved 部 · 已确认 $confirmed 项 · 跳过 ${review.skipped.size + choices.count { it.value == 0 }} 项")
+            val preselected = recommendations.size
+            val suggested = if (preselected > 0) " · 已预选 $preselected 项" else ""
+            summary.updateSummary("待确认 $unresolved 部 · 已确认 ${confirmed-preselected} 项$suggested · 跳过 ${review.skipped.size + choices.count { it.value == 0 }} 项")
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = unresolved == 0 && confirmed > 0
         }
         for (rows in pending.values) {
@@ -75,7 +88,10 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 val picked = choices[src.file.fid]
                 for (option in options) {
                     fun select() {
-                        rows.forEach { choices[it.source.file.fid] = option.id }
+                        rows.forEach {
+                            choices[it.source.file.fid] = option.id
+                            recommendations.remove(it.source.file.fid)
+                        }
                         display()
                         refresh()
                     }
@@ -89,8 +105,11 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                     text = "跳过此作品"
                     isChecked = picked == 0
                     setOnClickListener {
-                        for (row in rows) if (isChecked) choices[row.source.file.fid] = 0
+                        for (row in rows) {
+                            recommendations.remove(row.source.file.fid)
+                            if (isChecked) choices[row.source.file.fid] = 0
                             else choices.remove(row.source.file.fid)
+                        }
                         display()
                         refresh()
                     }

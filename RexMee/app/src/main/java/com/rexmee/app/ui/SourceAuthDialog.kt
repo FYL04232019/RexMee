@@ -94,7 +94,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
             setPadding(dp(10), dp(9), dp(10), dp(6))
         }
 
-        val title = TextView(activity).apply {
+        val title = RexMeeTextView(activity).apply {
             text = "$name · 官方网页"
             textSize = 18f
             setTextColor(colors.text)
@@ -118,7 +118,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         val back = navButton(com.rexmee.app.R.drawable.ms_arrow_back, "返回上一网页")
         val forward = navButton(com.rexmee.app.R.drawable.ms_arrow_forward, "前往下一网页")
         val reload = navButton(com.rexmee.app.R.drawable.ms_refresh, "刷新官方网站")
-        val address = TextView(activity).apply {
+        val address = RexMeeTextView(activity).apply {
             text = host
             textSize = 12f
             maxLines = 1
@@ -140,7 +140,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         }
         content.addView(progress, LinearLayout.LayoutParams(-1, dp(4)))
 
-        val problem = TextView(activity).apply {
+        val problem = RexMeeTextView(activity).apply {
             textSize = 12f
             visibility = View.GONE
             setPadding(dp(6), dp(4), dp(6), dp(4))

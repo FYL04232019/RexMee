@@ -1673,6 +1673,14 @@ class LibraryPublicationUiTest {
         assertEquals(2,labels().count { it=="TMDB ID：10001" })
         assertEquals(1,labels().count { it=="TMDB ID：15371" })
         assertTrue(button().isEnabled)
+        assertTrue(labels().any { it.contains("已预选 3 项") })
+        val skip = contents().filterIsInstance<android.widget.CheckBox>().first { it.text == "跳过此作品" }
+        skip.performClick()
+        assertTrue(labels().any { it.contains("已预选 2 项") && it.contains("跳过 1 项") })
+        val id = contents().filterIsInstance<TextView>().first { it.text == "TMDB ID：10001" }
+        ((id.parent as View).parent as View).performClick()
+        assertTrue(button().isEnabled)
+        assertTrue(labels().any { it.contains("已确认 1 项") && it.contains("已预选 2 项") })
         verify(exactly=0) { MetadataCapabilityHost.movieDetail(any(),any()) }
         dialog().cancel()
         assertEquals(before,files.toList())

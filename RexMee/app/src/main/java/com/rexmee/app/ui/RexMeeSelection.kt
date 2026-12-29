@@ -171,9 +171,10 @@ internal fun LinearLayout.spaceChoiceCapsule(label: android.widget.TextView, ind
     label.paint.getTextBounds(text,0,text.length,ink)
     val trailing = if (ink.isEmpty) 0 else kotlin.math.ceil(label.paint.measureText(text)).toInt() - ink.right
     isBaselineAligned = false
-    minimumHeight = indicator.selectionSlotHeight()
-    minimumWidth = minimumHeight
+    minimumHeight = maxOf(ChromeMetrics(context).bar, indicator.selectionSlotHeight())
+    minimumWidth = ChromeMetrics(context).touch
     setPadding((pad - ink.left).coerceAtLeast(0),0,(pad - (spare - spare/2)).coerceAtLeast(0),0)
+    label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
     label.setPadding(0,0,(gap - spare/2 - trailing).coerceAtLeast(0),0)
 }
 

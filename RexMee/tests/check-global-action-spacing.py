@@ -26,8 +26,8 @@ assert 'val footer = flowActions(colors, retry)' in auth
 assert 'row.addView(check, LinearLayout.LayoutParams(check.selectionSlotWidth(), check.selectionSlotHeight()))' in main
 assert 'val reorder = column()' in main
 # These are the screenshot-proven sites; each inherits the shared policy.
-assert 'val header = RexMeeShadowHost(this).apply' in main
-assert 'toolbarActions = LinearLayout(this).apply' in main
+assert 'val header = RexMeeShadowHost(this, equalChromeHeight = true).apply' in main
+assert 'toolbarActions = ChromeActionStrip(this).apply' in main
 assert 'header.addView(toolbarActions' in main
 # Quark's redundant in-page toolbar was retired; native file rows still use
 # the shared RexMeeActionRow spacing policy.

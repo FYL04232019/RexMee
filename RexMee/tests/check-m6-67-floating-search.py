@@ -20,7 +20,7 @@ assert 'LinearLayout.LayoutParams(chrome.bar, chrome.bar)' in floating
 assert 'com.rexmee.app.R.drawable.ms_search' in floating
 assert floating.count('cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)') == 4
 assert 'group.addView(row, ui.groupRow(' in floating
-assert 'SurfaceInk.ordinary(this,"search",colors,ChromeMetrics.RADIUS_DP)' in floating and '(background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(25f)' in floating
+assert 'SurfaceInk.ordinary(this,"search",colors,ChromeMetrics.RADIUS_DP)' in floating and '(background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(ChromeMetrics.RADIUS_DP)' in floating
 assert 'private val stack = RexMeeShadowHost(activity)' in floating
 assert 'setBackgroundColor(Color.TRANSPARENT)' in floating
 assert 'if (expanded) {' in floating

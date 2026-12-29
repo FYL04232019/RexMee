@@ -485,7 +485,7 @@ class MainActivity : Activity() {
     }
 
     private fun label(value: String, size: Float = 15f, bold: Boolean = false): TextView =
-        TextView(this).apply {
+        RexMeeTextView(this).apply {
             text = value
             textSize = size
             setTextColor(palette.text)
@@ -519,7 +519,7 @@ class MainActivity : Activity() {
             }
         }.apply { orientation = LinearLayout.VERTICAL }
         // Floating chrome is layered over the scroll surface, never a full-width bar.
-        val header = RexMeeShadowHost(this).apply {
+        val header = RexMeeShadowHost(this, equalChromeHeight = true).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
@@ -544,7 +544,7 @@ class MainActivity : Activity() {
             setPadding(chrome.gap, chrome.inset, chrome.gap, chrome.inset)
         }
         header.addView(toolbarTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        toolbarActions = LinearLayout(this).apply {
+        toolbarActions = ChromeActionStrip(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
@@ -648,7 +648,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2))
         organizeSelectionDock.addView(selectionCard, LinearLayout.LayoutParams(-1, -2))
         home.addView(organizeSelectionDock, LinearLayout.LayoutParams(-1, -2))
-        tabs = RexMeeShadowHost(this).apply {
+        tabs = RexMeeShadowHost(this, equalChromeHeight = true, squareChromePeers = true).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(chrome.side, 0, chrome.side, chrome.gap)
@@ -856,7 +856,7 @@ class MainActivity : Activity() {
         toolbarActions.removeAllViews()
         toolbarActions.visibility = View.VISIBLE
         val selectAll = LinearLayout(this).apply {
-            background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, 24f)
+            background = palette.panel(this@MainActivity, Diffusion.Panel.ACTION, ChromeMetrics.RADIUS_DP)
             cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1178,7 +1178,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(8), dp(14), dp(10))
         }
-        val clearAction = TextView(this).apply {
+        val clearAction = RexMeeTextView(this).apply {
             text = "清空诊断记录"
             textSize = 14f
             setTextColor(palette.accent)
@@ -1190,7 +1190,7 @@ class MainActivity : Activity() {
             contentDescription = "选择并清空运行日志或崩溃报告"
         }
         body.addView(clearAction)
-        body.addView(TextView(this).apply {
+        body.addView(RexMeeTextView(this).apply {
             text = RexMeeDiagnostics.status() +
                 "\n\n运行日志（最近事件）：\n" + RexMeeDiagnostics.recent()
             textSize = 12f
@@ -3106,7 +3106,7 @@ class MainActivity : Activity() {
             JSONObject(JSONTokener(encoded ?: "").nextValue() as String).getString("state")
         }.getOrDefault("ERROR")
 
-        val guidance = TextView(this)
+        val guidance = RexMeeTextView(this)
         fun presentForm(id: String, choice: Int, read: SiteReadRules, reply: SiteReplyRules) {
             view.evaluateJavascript(reply.inspectFormJs(threadBase, read, id)) inspect@{ raw ->
                 if (webView !== view || request != siteRequest || currentThreadId(view.url) != id) return@inspect

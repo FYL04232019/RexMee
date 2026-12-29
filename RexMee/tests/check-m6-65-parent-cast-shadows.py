@@ -19,14 +19,14 @@ for text in ['override fun onDraw(', 'setShadowLayer(', 'drawShadowsOf(', 'rexme
 assert 'background =' not in helper and 'clipToOutline = false' in helper
 assert 'SurfaceInk.ordinary(this,"panel",colors,16f)' in hub and 'SurfaceInk.ordinary(this,"panel",colors,16f)' in search
 assert 'RexMeeLayeredShadowDrawable' not in ui
-assert main.count('RexMeeShadowHost(this).apply') == 4
+assert main.count('RexMeeShadowHost(this).apply') == 2 and main.count('RexMeeShadowHost(this, equalChromeHeight = true).apply') == 1 and main.count('RexMeeShadowHost(this, equalChromeHeight = true, squareChromePeers = true).apply') == 1
 assert 'chatDock = RexMeeShadowHost(this).apply' in main
 assert 'if (parent !is RexMeeChromeLayer) ExteriorDepth.children(canvas,this)' in host
 assert 'ExteriorDepth.bind(this,role,colors,capsule = capsule)' in helper
 assert 'ExteriorDepth.bind(row, SurfaceDepth.CARD, palette, index)' in (r/'app/src/main/java/com/rexmee/app/ui/FlowViews.kt').read_text()
-assert 'val header = RexMeeShadowHost(this).apply' in main
+assert 'val header = RexMeeShadowHost(this, equalChromeHeight = true).apply' in main
 assert 'content = RexMeeShadowHost(this).apply' in main
-assert 'tabs = RexMeeShadowHost(this).apply' in main
+assert 'tabs = RexMeeShadowHost(this, equalChromeHeight = true, squareChromePeers = true).apply' in main
 assert 'cleanSurfaceShadow(palette, SurfaceDepth.CARD)' in main
 assert 'cleanSurfaceShadow(colors, SurfaceDepth.CARD)' in hub
 assert 'cleanSurfaceShadow(colors, SurfaceDepth.CARD)' in search

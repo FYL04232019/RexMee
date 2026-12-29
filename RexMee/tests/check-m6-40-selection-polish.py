@@ -8,7 +8,7 @@ scan=(ui/"LibraryMediaScanPanel.kt").read_text()
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 wf=(r.parent/".github/workflows/build.yml").read_text()
-dock=main.split('organizeSelectionDock = LinearLayout(this).apply {',1)[1].split('tabs = RexMeeShadowHost(this).apply {',1)[0]
+dock=main.split('organizeSelectionDock = LinearLayout(this).apply {',1)[1].split('tabs = RexMeeShadowHost(this, equalChromeHeight = true, squareChromePeers = true).apply {',1)[0]
 assert 'setPadding(chrome.side, chrome.gap, chrome.side, dp(20))' in dock
 assert 'setBackgroundColor(Color.TRANSPARENT)' in dock
 assert 'setBackgroundColor(palette.background)' not in dock

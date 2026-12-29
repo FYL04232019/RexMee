@@ -9,8 +9,8 @@ workflow = (root.parent / ".github/workflows/build.yml").read_text()
 shell = main.split("private fun buildShell() {",1)[1].split("/** One shared top bar",1)[0]
 top = main.split("private fun setToolbar(",1)[1].split("/**",1)[0]
 nav = main.split("private fun drawNavigation() {",1)[1].split("private fun showSettings()",1)[0]
-header = shell.split("val header = RexMeeShadowHost(this).apply",1)[1].split("content = RexMeeShadowHost(this).apply",1)[0]
-bottom = shell.split("tabs = RexMeeShadowHost(this).apply",1)[1].split("root.addView(home",1)[0]
+header = shell.split("val header = RexMeeShadowHost(this, equalChromeHeight = true).apply",1)[1].split("content = RexMeeShadowHost(this).apply",1)[0]
+bottom = shell.split("tabs = RexMeeShadowHost(this, equalChromeHeight = true, squareChromePeers = true).apply",1)[1].split("root.addView(home",1)[0]
 
 # The title, menu/back and action are visually independent 64dp containers.
 assert 'header.addView(toolbarLeading, LinearLayout.LayoutParams(chrome.bar, chrome.bar).apply' in header

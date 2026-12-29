@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 326
-        versionName = "0.7.177-m6-228-work-recognition"
+        versionCode = 327
+        versionName = "0.7.178-m6-229-alignment-review"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -15,7 +15,7 @@ import android.widget.TextView
 internal class SearchWidgets(private val context: Context, private val colors: RexMeeColors) {
     private fun px(dp: Int) = context.rexDp(dp.toFloat()).toInt()
     fun text(value: String, size: Float = 14f, bold: Boolean = false, secondary: Boolean = false): TextView =
-        TextView(context).apply {
+        RexMeeTextView(context).apply {
             text = value
             textSize = size
             setTextColor(if (secondary) colors.secondaryText else colors.text)

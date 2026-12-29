@@ -56,7 +56,17 @@ class PathControlsTest {
                 title.textSize = 21f
                 header.fit(host.rexDp(320f).toInt())
                 assertTrue(exit.right < title.left && title.right < (pill.parent as View).left)
-                assertTrue(pill.height >= host.rexDp(48f) && pill.width >= host.rexDp(48f))
+                assertTrue(pill.width >= host.rexDp(48f))
+                assertTrue(pill.height >= host.rexDp(64f))
+                assertEquals(exit.height,title.height)
+                assertEquals(title.height,pill.height)
+                // The narrow header can require two full title lines even at
+                // default font scale. Grow only for actual text/drawable content.
+                val required = maxOf(host.rexDp(64f).toInt(),
+                    title.layout.height + title.compoundPaddingTop + title.compoundPaddingBottom,
+                    caption.layout.height + caption.compoundPaddingTop + caption.compoundPaddingBottom,
+                    mark.height)
+                assertEquals(required,pill.height)
                 assertTrue(mark.width >= host.rexDp(24f) && mark.isChecked == checked)
                 assertTrue(abs(exit.top + exit.bottom - title.top - title.bottom) <= 2)
                 for (v in listOf(title,caption)) {

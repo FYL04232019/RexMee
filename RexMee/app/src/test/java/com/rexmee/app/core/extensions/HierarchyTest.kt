@@ -400,6 +400,19 @@ class HierarchyTest {
         for (item in p.items) assertEquals(item.target,entries.single { it.fid == item.key }.path)
     }
 
+    @Test fun exactYearAndTitleRemainEditableBeforeFreeze() {
+        val one = row("Stranger.Things.2016.S01E01.mkv")
+        val two = row("Stranger.Things.2016.S01E02.mkv")
+        val r = recipe(response={ stranger(it) })
+        val pending = r.discover(area(),listOf(one,two),"zh-CN",emptyList(),0L) { true }
+        assertEquals(2,pending.rows.size)
+        assertTrue(pending.rows.all { it.id == null && it.recommendedId == 66732 })
+        assertEquals(1,pending.rows.map { it.group }.distinct().size)
+        assertEquals(1,requests.size)
+        val ambiguous = recipe(response={ stranger(it,true) }).discover(area(),listOf(one,two),"zh-CN",emptyList(),0L) { true }
+        assertTrue(ambiguous.rows.all { it.recommendedId == null && it.id == null })
+    }
+
     @Test fun aliasesAmbiguityFailureAndChangedSignedInstructions() {
         val folder = row("Montauk.Season.02.2017",true)
         val one = row("Montauk.S02E01.mkv",parent=folder)

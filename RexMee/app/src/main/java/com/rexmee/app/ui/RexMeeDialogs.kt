@@ -138,7 +138,7 @@ internal object RexMeeDialogs {
                     onSelected(i)
                 }
             }
-            val label = TextView(activity).apply {
+            val label = RexMeeTextView(activity).apply {
                 text = titleText
                 textSize = 15f
                 setTextColor(colors.text)
@@ -147,7 +147,7 @@ internal object RexMeeDialogs {
             val body = if (hint == null) label else LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(label)
-                addView(TextView(activity).apply {
+                addView(RexMeeTextView(activity).apply {
                     text = hint
                     textSize = 12f
                     setTextColor(colors.secondaryText)
@@ -199,14 +199,14 @@ internal object RexMeeDialogs {
             }
 
             val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            texts.addView(TextView(activity).apply {
+            texts.addView(RexMeeTextView(activity).apply {
                 text = choice.title
                 textSize = 16f
                 setTextColor(colors.text)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 maxLines = 3
             })
-            texts.addView(TextView(activity).apply {
+            texts.addView(RexMeeTextView(activity).apply {
                 text = choice.label
                 textSize = 13f
                 setTextColor(colors.secondaryText)
@@ -242,7 +242,7 @@ internal object RexMeeDialogs {
         val sheet = bottomSheet(activity, dialog, colors, contentPadding = 8, scroll = scroll)
         if (!title.isNullOrBlank()) {
             dialog.setTitle(title)
-            sheet.addView(TextView(activity).apply {
+            sheet.addView(RexMeeTextView(activity).apply {
                 text = title
                 textSize = 16f
                 setTextColor(colors.text)
@@ -261,7 +261,7 @@ internal object RexMeeDialogs {
         val colors = palette(activity)
         val dialog = bottomDialog(activity)
         val sheet = bottomSheet(activity, dialog, colors, contentPadding = 16)
-        sheet.addView(TextView(activity).apply {
+        sheet.addView(RexMeeTextView(activity).apply {
             text = message
             textSize = 16f
             typeface = android.graphics.Typeface.DEFAULT_BOLD

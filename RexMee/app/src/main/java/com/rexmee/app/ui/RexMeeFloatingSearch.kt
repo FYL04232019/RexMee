@@ -239,14 +239,14 @@ internal class RexMeeFloatingSearch(
     private fun pill(
         text: String, onTap: (() -> Unit)?, selected: Boolean = false
     ): TextView =
-        TextView(activity).apply {
+        RexMeeTextView(activity).apply {
             this.text = if (selected) "✓  $text" else text
             textSize = 13f
             setTextColor(if (selected) colors.accent else colors.text)
             gravity = Gravity.CENTER
-            minimumHeight = chrome.touch
+            minimumHeight = chrome.bar
             setPadding(chrome.side, chrome.inset, chrome.side, chrome.inset)
-            SurfaceInk.ordinary(this,"filter:$text",colors,24f)
+            SurfaceInk.ordinary(this,"filter:$text",colors,ChromeMetrics.RADIUS_DP)
             isSelected = selected
             cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
             isClickable = onTap != null
@@ -263,7 +263,7 @@ internal class RexMeeFloatingSearch(
 
     private fun addIconPill(iconRes: Int, description: String, onTap: () -> Unit) {
         val button = FrameLayout(activity).apply {
-            SurfaceInk.ordinary(this,"filter:$iconRes",colors,24f)
+            SurfaceInk.ordinary(this,"filter:$iconRes",colors,ChromeMetrics.RADIUS_DP)
             cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
             contentDescription = description
             isClickable = true
@@ -272,7 +272,7 @@ internal class RexMeeFloatingSearch(
                 FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             setOnClickListener { onTap() }
         }
-        stack.addView(button, LinearLayout.LayoutParams(chrome.touch, chrome.touch).apply {
+        stack.addView(button, LinearLayout.LayoutParams(chrome.bar, chrome.bar).apply {
             bottomMargin = chrome.gap
         })
     }
@@ -369,7 +369,10 @@ internal class RexMeeFloatingSearch(
                 textSize = 14f
                 setTextColor(colors.text)
                 setHintTextColor(colors.secondaryText)
-                (background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(25f)
+                (background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(ChromeMetrics.RADIUS_DP)
+                minHeight = chrome.bar
+                minimumHeight = chrome.bar
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 cleanSurfaceShadow(colors, SurfaceDepth.FLOATING)
                 setPadding(chrome.side, chrome.inset, chrome.side, chrome.inset)
                 setText(typed)
