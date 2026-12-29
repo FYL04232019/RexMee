@@ -46,3 +46,7 @@
 - 与现有视频同名且归属明确的字幕、外挂音轨等伴随项复用既有配套规则，保留合法语言后缀及其对应集；未知文件、无法确认的资料和额外内容保持原状。不得读取既有正片、NFO、图片、字幕、音轨内容来消除歧义。
 
 参考：[Jellyfin 剧集目录及命名](https://jellyfin.org/docs/general/server/media/shows/) · [Kodi 剧集编号](https://kodi.wiki/view/Naming_video_files/Episodes) · [Kodi 作品标识](https://kodi.wiki/view/Naming_video_files/TV_shows) · [TMDB 季详情](https://developer.themoviedb.org/reference/tv-season-details)。规范中花括号 ID、参数顺序与分隔符为 RexMee 既有约定。
+
+## 作品名证据（0.7.183）
+
+正式命名只使用已确认的 TMDB 作品类型、ID、正式片名（按既定语言选择）及原名、权威年份。禁止将影视地区别名、季集别名或海报文字作为正式片名或本地识别、评分的依据；TMDB 自身搜索可返回候选，不因别名命中自动确认。技术参数的同义词标准化与季集索引语法不受影响。参考 [Kodi 作品标识](https://kodi.wiki/view/Naming_video_files/TV_shows) 和 [Jellyfin 元数据 ID](https://jellyfin.org/docs/general/server/metadata/identifiers/)；禁用影视别名是 RexMee 本身的防误判规则，不宣称是行业强制标准。
