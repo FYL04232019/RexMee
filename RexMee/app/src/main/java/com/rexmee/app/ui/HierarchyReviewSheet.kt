@@ -85,7 +85,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             .apply { if (review.rows.isNotEmpty()) setPositiveButton("下一步",null) }.create()
         fun refresh() {
             val unresolved = decisions.values.count { it.id == null }
-            val confirmed = review.rows.count { it.source.file.fid in verifiedSelected || (decisions[it.group]?.id ?: 0) > 0 }
+            val confirmed = review.rows.count { if (it.id != null) it.source.file.fid in verifiedSelected else (decisions[it.group]?.id ?: 0) > 0 }
             val preselected = review.rows.count { decisions[it.group]?.preselected == true }
             val suggested = if (preselected > 0) " · 已预选 $preselected 项" else ""
             summary.updateSummary("待确认 $unresolved 部 · 已确认 ${confirmed-preselected} 项$suggested · 跳过 ${review.skipped.size + verifiedRows.size - verifiedSelected.size} 项")
@@ -94,20 +94,26 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         for (rows in review.rows.filter { it.id != null }.groupBy { it.source.type to it.id }.values) {
             val first = rows.first()
             val option = rows.flatMap { it.options }.firstOrNull { it.id == first.id }
+            val keys = rows.mapTo(linkedSetOf()) { it.source.file.fid }
+            lateinit var controls: ReviewCardControls
+            controls = ReviewCardControls(null,onSelect={
+                toggleWork(keys,verifiedSelected)
+                controls.refresh(workChoice(keys,verifiedSelected))
+                refresh()
+            })
             if (option == null) {
-                host.addView(ui.auditSummary("已核实身份 · " + first.source.query,FlowTone.PREVIEW))
-            } else {
-                val keys = rows.mapTo(linkedSetOf()) { it.source.file.fid }
-                lateinit var controls: ReviewCardControls
-                controls = ReviewCardControls(null,onSelect={
-                    toggleWork(keys,verifiedSelected)
-                    controls.refresh(workChoice(keys,verifiedSelected))
-                    refresh()
-                })
-                candidate(host,option,first.source,review.language,named.title(first.source,option.id),
-                    true,{ dialog.isShowing },controls=controls) { choice ->
-                    named = named.titled(first.source,option.id,choice)
-                }
+                // A verified ID may have no catalog projection at this stage.
+                // Render only the supplied source label, ID and available year;
+                // no fabricated poster, match score, or new metadata fetch.
+                val source = first.source
+                val id = requireNotNull(first.id)
+                val display = DiscoveryTitle(id,source.query,source.query,"",
+                    source.year?.toString().orEmpty(),null,null,source.type)
+                posters.addRow(host,display,source.year ?: 0,{ dialog.isShowing },
+                    selectionChecked=true,controls=controls)
+            } else candidate(host,option,first.source,review.language,named.title(first.source,option.id),
+                true,{ dialog.isShowing },controls=controls) { choice ->
+                named = named.titled(first.source,option.id,choice)
             }
         }
         for ((group,rows) in pending) {
