@@ -25,9 +25,13 @@ internal object VisualAlignment {
         val vertical = view.gravity and Gravity.VERTICAL_GRAVITY_MASK
         val horizontal = Gravity.getAbsoluteGravity(view.gravity,view.layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK
         if (vertical != Gravity.CENTER_VERTICAL && horizontal != Gravity.CENTER_HORIZONTAL) return 0f to 0f
-        val value = line.text.toString().trimEnd('\n')
-        if (value.isBlank() || value != view.text.toString() || line.getParagraphDirection(0) != 1 ||
-            java.text.Bidi.requiresBidi(value.toCharArray(),0,value.length)) return 0f to 0f
+        val value = view.text.toString()
+        val transformed = view.transformationMethod?.getTransformation(view.text,view)?.toString() ?: value
+        // Layout's Ellipsizer may replace characters with ellipsis/fillers in
+        // toString(). Use unchanged source text and the actual ellipsis range.
+        if (value.isBlank() || transformed != value || line.getParagraphDirection(0) != 1 ||
+            java.text.Bidi.requiresBidi(value.toCharArray(),0,value.length) ||
+            (line.getEllipsisCount(0) == 0 && line.text.toString().trimEnd('\n') != value)) return 0f to 0f
         val visible = if (line.getEllipsisCount(0) > 0) {
             val start = line.getEllipsisStart(0)
             val end = (start + line.getEllipsisCount(0)).coerceAtMost(value.length)

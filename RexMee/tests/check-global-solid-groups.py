@@ -106,7 +106,7 @@ check('MainActivity.kt','internal fun showCatalogSummary','private fun showTrust
 check('MainActivity.kt','private fun showAbout()', 'private fun showPreviousCrash',
       ['ui.collapsible("版本详情"', '检查更新'], ['ms_chevron_right','ui.divider()'])
 check('ReviewedPlanRows.kt','val assets = mutableListOf<BusinessAssetRow>()','businessAssets(host,assets)',
-    ['plan.review.names.filterKeys', 'entries[id]?.name', 'assets.add(BusinessAssetRow', 'plan.steps.filter { it.kind == Kind.SUPPLY }'])
+    ['plan.review.names.filterKeys', 'entries[id]?.name', 'addAsset(', 'plan.steps.filter { it.kind == Kind.SUPPLY }'])
 assert 'businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true,bindAction=asset.bindAction)' in all_ui['BusinessInformationRows.kt']
 assert 'assets.sortedBy { businessAssetDisplayRank(it.label) }' in all_ui['BusinessInformationRows.kt']
 assert all_ui['OrganizeWorkbenchPanel.kt'].count('candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }') == 2

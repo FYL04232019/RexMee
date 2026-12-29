@@ -1218,6 +1218,7 @@ internal class OrganizeWorkbenchPanel(
                 fun selectedItems() = includedItems().map(::withChoices)
                 var plans = initialPlans
                 val planLabels = mutableMapOf<String,LinearLayout>()
+                val workSections = mutableMapOf<String,WorkReviewInformation>()
                 val reviewStatus = ui.auditSummary("").apply { visibility = View.GONE }
                 body.addView(reviewStatus)
                 val itemUpdates = mutableListOf<() -> Unit>()
@@ -1273,12 +1274,16 @@ internal class OrganizeWorkbenchPanel(
                                 }
                             } == true)
                     }
+                    val groups = workSections.values.distinct()
+                    groups.forEach { it.reset() }
                     for ((id,label) in planLabels) {
+                        val shared = workSections[id]
                         val plan = plans?.getOrNull()?.singleOrNull { it.source.fid == id }
-                        if (plan != null && !checkingConflicts) ui.showReviewedPlan(label,plan,select={ key -> if (key == id) versionChoice(id) else null })
+                        if (plan != null && !checkingConflicts) ui.showReviewedPlan(label,plan,select={ key -> if (key == id) versionChoice(id) else null },shared=shared)
                         else ui.showUnverifiedInformation(label,enriched.single { it.source.fid == id },
-                            targetsBySource[id]?.singleOrNull { it.sourceId == id }?.path,versionChoice(id))
+                            targetsBySource[id]?.singleOrNull { it.sourceId == id }?.path,versionChoice(id),shared)
                     }
+                    groups.forEach { ui.businessAssets(it.materials,it.assets) }
                     itemUpdates.forEach { it() }
                 }
                 var revision = 0
@@ -1367,6 +1372,10 @@ internal class OrganizeWorkbenchPanel(
                             companionSelections,matches,skippedIds.toSet(),retained)
                     }
                     ui.addSection(card,workDetail)
+                    val shared = WorkReviewInformation(ui.column(),ui.column(),ui.column())
+                    ui.addSection(workDetail,shared.directories)
+                    ui.addSection(workDetail,shared.files)
+                    ui.addSection(workDetail,shared.materials)
                     itemUpdates.add { workControl.refresh(workChoice(keys,keys - skippedIds)) }
                     for (item in versions) {
                     val sourceId = item.source.fid
@@ -1377,7 +1386,8 @@ internal class OrganizeWorkbenchPanel(
                         ?.let(MediaDirectoryRules::parentPath) ?: "未核实"
                     val information = ui.column().apply { colorScope("review:$sourceId") }
                     planLabels[sourceId] = information
-                    ui.addSection(workDetail, information)
+                    workSections[sourceId] = shared
+                    ui.addSection(shared.files, information)
                     val conflictNotice = ui.caption("").apply { flowBlock(FlowTone.WARNING, colors) }
                     body.addView(conflictNotice)
                     val known = if (transferring) planned?.plan?.review?.names?.values.orEmpty().toList()
@@ -1418,8 +1428,8 @@ internal class OrganizeWorkbenchPanel(
                         ui.group(workDetail, candidateRows, GroupRole.CHOICE)
                     }
                     if (!publishing && item.scrape == null)
-                        workDetail.addView(ui.caption(if (returning) "TMDB 详情读取失败或未配置；必要资料缺失时不能下架。"
-                            else "TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。"))
+                        card.addView(ui.auditSummary(if (returning) "TMDB 详情读取失败或未配置；必要资料缺失时不能下架。"
+                            else "TMDB 详情读取失败或未配置；仅已确认资源继续整理，缺失资料明确报告。",FlowTone.WARNING))
                     // Load image candidates only when this movie's picker is opened.
                     // A collapsed picker has no effect on the verified M6-95 flow.
                     val openChoices: () -> Unit = {

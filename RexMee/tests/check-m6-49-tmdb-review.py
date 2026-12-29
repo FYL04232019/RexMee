@@ -72,7 +72,7 @@ for phrase in (
     'ui.showReviewedPlan(label,plan,select=',
     'ui.showUnverifiedInformation(label,enriched.single { it.source.fid == id }',
     'val information = ui.column().apply { colorScope("review:$sourceId") }',
-    'ui.addSection(workDetail, information)',
+    'ui.addSection(shared.files, information)',
     'val title = flowHeading(activity,reviewHeading)',
     'reviewHeading.updateSummary(',
     ".setCustomTitle(title)",
@@ -83,7 +83,7 @@ for phrase in (
     assert phrase in final_review, phrase
 rows = (ui / "ReviewedPlanRows.kt").read_text()
 components = (ui / "BusinessInformationRows.kt").read_text()
-for phrase in ("businessDirectory(host", "businessFile(host", "businessParameters(host", "businessAssets(host"):
+for phrase in ("businessDirectory(shared?.directories ?: host", "businessFile(host", "businessParameters(host", "businessAssets(host"):
     assert phrase in rows, phrase
 for title in ("目录信息", "正片文件", "命名参数", "刮削资料"):
     assert title in components, title
@@ -110,7 +110,7 @@ assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 # Multi-item review keeps full-width, wrap-content rows inside one scroll body.
 assert 'addView(body, FrameLayout.LayoutParams(-1, -2))' in final_review
-assert 'ui.addSection(workDetail, information)' in final_review
+assert 'ui.addSection(shared.files, information)' in final_review
 assert 'for (versions in enriched.groupBy { it.tmdbId }.values)' in final_review
 assert 'body.addView(conflictNotice)' in final_review
 assert 'ReviewCardControls(workDetail,onSelect={ toggleSkipped(keys) }' in final_review

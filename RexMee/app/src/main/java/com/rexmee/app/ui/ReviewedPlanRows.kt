@@ -8,10 +8,30 @@ import com.rexmee.app.core.extensions.WorkTransfer.Kind
 import com.rexmee.app.core.extensions.WorkTransfer
 import com.rexmee.app.core.MediaAutoItem
 
+/** Presentation grouping for several actual versions of one work. Duplicate
+ * directory and material identities may share a row, not a plan or permission. */
+internal class WorkReviewInformation(val directories: LinearLayout, val files: LinearLayout,
+                                     val materials: LinearLayout) {
+    val directoryKeys = mutableSetOf<List<String?>>()
+    val materialKeys = mutableSetOf<String>()
+    val assets = mutableListOf<BusinessAssetRow>()
+    fun reset() {
+        directories.removeAllViews()
+        materials.removeAllViews()
+        directoryKeys.clear()
+        materialKeys.clear()
+        assets.clear()
+    }
+    fun asset(key: String, value: BusinessAssetRow) {
+        if (materialKeys.add(key)) assets.add(value)
+    }
+}
+
 /** Read-only presentation of the frozen plan, not a plan builder. Group by
  * actual objects; never change order, permission, or canonical inputs to execution. */
 internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkApproval?,
-    verifiedResult: WorkTransfer.Result? = null, select: ((String) -> View?)? = null) {
+    verifiedResult: WorkTransfer.Result? = null, select: ((String) -> View?)? = null,
+    shared: WorkReviewInformation? = null) {
     host.removeAllViews()
     if (approval == null) {
         addSection(host,auditSummary("执行计划未核实",FlowTone.WARNING))
@@ -48,9 +68,12 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
         if (created != null && created != plan.finalPath)
             extra.add(field("创建位置",created,GroupRole.TARGET))
     }
-    businessDirectory(host,plan.finalPath,originalDirectory,
-        dirActions.joinToString(" · ").ifEmpty { "保留" }.let { if (result) "已核实 · $it" else it },
-        result = result, extra = extra)
+    val directoryKey = listOf(plan.finalPath,originalDirectory) +
+        directorySteps.map { "${it.kind}:${it.id}:${it.parent}:${it.name}" }
+    if (shared == null || shared.directoryKeys.add(directoryKey))
+        businessDirectory(shared?.directories ?: host,plan.finalPath,originalDirectory,
+            dirActions.joinToString(" · ").ifEmpty { "保留" }.let { if (result) "已核实 · $it" else it },
+            result = result, extra = extra)
 
     // A reviewed representative and explicitly supplied version names are
     // videos; series approvals contain only episode names in review.names.
@@ -81,13 +104,16 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
         }
     }
     val assets = mutableListOf<BusinessAssetRow>()
+    fun addAsset(key: String, row: BusinessAssetRow) {
+        if (shared == null) assets.add(row) else shared.asset(key,row)
+    }
     for ((id,name) in plan.review.names.filterKeys { it !in primaryIds }) {
         val picked = approval.artwork.any { it.fid == id }
         val label = approval.item?.companions?.firstOrNull { it.source.fid == id }?.kind?.label
             ?.let { if (it == "封面") "海报" else it } ?: businessAssetLabel(name)
         val action = (actions(id) + if (picked) listOf("替换") else emptyList())
             .distinct().joinToString(" · ").ifEmpty { "保留" }
-        assets.add(BusinessAssetRow(label,name,if (result) "已核实 · $action" else action,if (picked) "TMDB" else null,entries[id]?.name))
+        addAsset("$id:${plan.finalPath}/$name:$action",BusinessAssetRow(label,name,if (result) "已核实 · $action" else action,if (picked) "TMDB" else null,entries[id]?.name))
     }
     for (step in plan.steps.filter { it.kind == Kind.SUPPLY }) {
         val nfo = step.name.endsWith(".nfo",true)
@@ -96,12 +122,12 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
                 if (nfo) "已生成" else "已补齐"
             else "未核实"
         } else if (nfo) "生成" else "补齐"
-        assets.add(BusinessAssetRow(businessAssetLabel(step.name),step.name,action,
+        addAsset("supply:${plan.finalPath}/${step.name}:$action",BusinessAssetRow(businessAssetLabel(step.name),step.name,action,
             if (nfo) null else "TMDB"))
     }
     for (slot in approval.missingAssets)
-        assets.add(BusinessAssetRow(businessAssetLabel(slot),slot,"待补全"))
-    businessAssets(host,assets)
+        addAsset("missing:${plan.finalPath}/$slot",BusinessAssetRow(businessAssetLabel(slot),slot,"待补全"))
+    if (shared == null) businessAssets(host,assets)
     if (plan.steps.isEmpty() && approval.artwork.isEmpty())
         addSection(host,auditSummary("已到位，无需写入"))
     // Unselected files/outer wrapper content is never moved. Preserve these
@@ -123,21 +149,26 @@ internal fun reviewedStepAction(kind: Kind): String = when (kind) {
  * when an execution plan is not available. No executable plan/fallback is
  * synthesized; no action is claimed. A transfer without a target stays unknown. */
 internal fun HubWidgets.showUnverifiedInformation(host: LinearLayout, item: MediaAutoItem,
-    requestedTarget: String?, selection: View? = null) {
+    requestedTarget: String?, selection: View? = null, shared: WorkReviewInformation? = null) {
     host.removeAllViews()
     host.colorScope("review:" + item.source.fid)
     addSection(host,auditSummary("执行计划未核实",FlowTone.WARNING))
     val naming = item.approvedNaming
-    businessDirectory(host,requestedTarget?.substringBeforeLast('/'),
-        item.source.path.substringBeforeLast('/'),"待核实")
+    val targetDirectory = requestedTarget?.substringBeforeLast('/')
+    val sourceDirectory = item.source.path.substringBeforeLast('/')
+    if (shared == null || shared.directoryKeys.add(listOf(targetDirectory,sourceDirectory,"待核实")))
+        businessDirectory(shared?.directories ?: host,targetDirectory,sourceDirectory,"待核实")
     businessFile(host,naming?.filename,item.source.name,"待核实",fullPath = requestedTarget,selection=selection)
     if (naming != null) {
         businessParameters(host,naming.reviewParameters)
         if (naming.reviewNotes.isNotEmpty()) group(host,listOf(field("命名审核提示",
             naming.reviewNotes.joinToString("\n"),GroupRole.PARAMETER)),GroupRole.PARAMETER)
     }
-    businessAssets(host,item.companions.map {
-        BusinessAssetRow(if (it.kind.label == "封面") "海报" else it.kind.label,
+    val materials = item.companions.map {
+        val row = BusinessAssetRow(if (it.kind.label == "封面") "海报" else it.kind.label,
             it.targetName,"待核实",original = it.source.name)
-    })
+        shared?.asset("unverified:${it.source.fid}:$targetDirectory/${it.targetName}",row)
+        row
+    }
+    if (shared == null) businessAssets(host,materials)
 }
