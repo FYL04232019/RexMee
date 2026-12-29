@@ -74,9 +74,10 @@ internal class BatchWorkRecipe(
         require(id != null || options.isNotEmpty()) { preview?.skipped?.firstOrNull() ?: "未找到可核实作品" }
         val src = IndexedSource(file,0,IntRange.EMPTY,review?.hints?.primaryTitle ?: file.name,
             review?.hints?.year,false,parent,emptyList(),"movie")
-        val matched = id ?: review?.candidatePolicy?.initial(review.candidates,review.hints)?.id
-        return IndexReview(src,matched,options,if (matched != null) listOf(src.type,"id",matched.toString())
-            else listOf(src.type,file.fid))
+        // Search evidence can recommend a candidate, but must not silently
+        // bypass the existing per-file selection sheet for folder/batch reviews.
+        // The shared MovieRequests cache still queries each identity only once.
+        return IndexReview(src,id,options,listOf(src.type,file.fid))
     }
 
     private val details = mutableMapOf<Int,TmdbMovieMetadata>()

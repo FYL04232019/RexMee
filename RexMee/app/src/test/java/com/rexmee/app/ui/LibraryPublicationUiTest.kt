@@ -2565,6 +2565,10 @@ class LibraryPublicationUiTest {
             }
             val ids = contents().filterIsInstance<TextView>().filter { "TMDB ID：329865" in it.text }
             assertEquals(if (mode == "folderVersions" || mode == "folderMixed") 2 else 1,ids.size)
+            if (mode == "folderVersions") {
+                // Both FIDs remain explicitly selectable, but share the same work query.
+                assertEquals(listOf(MovieIdentity("Arrival",2016)),queries.toList())
+            }
             for (id in ids.take(if (mode == "folderVersions") 2 else 1))
                 ((id.parent as View).parent as View).performClick()
             assertTrue(button().isEnabled)
@@ -4658,8 +4662,15 @@ class LibraryPublicationUiTest {
             MovieTitleChoice("en", "Arrival", "英文"), MovieTitleChoice("zh-CN", "降临", "简体中文"))
         every { MetadataCapabilityHost.movieTitles(movie.id, any(), any()) } returns choices
         val rows = MovieCandidatePosterRows(activity, HubWidgets(activity, RexMeeColors.forDark(false)))
-        fun picker() = TmdbCandidateReview(activity, HubWidgets(activity, RexMeeColors.forDark(false)),
-            rows, "", null, listOf(movie), "fixture", { true })
+        val exact = AutoMovieSearchHints(2016, "Arrival", listOf("Arrival"), "Arrival.2016.mkv")
+        fun picker(hints: AutoMovieSearchHints? = exact) = TmdbCandidateReview(activity, HubWidgets(activity, RexMeeColors.forDark(false)),
+            rows, "", hints, listOf(movie), "fixture", { true })
+        // A single unproven candidate no longer authorizes an automatic choice.
+        // Title-language preference is tested with independently matching name/year.
+        val unproven = picker(null)
+        assertNull(unproven.selected)
+        assertNull(unproven.namingChoice)
+        unproven.close()
         val first = picker()
         await { !first.namingPending }
         assertEquals("降临", first.namingChoice?.title)

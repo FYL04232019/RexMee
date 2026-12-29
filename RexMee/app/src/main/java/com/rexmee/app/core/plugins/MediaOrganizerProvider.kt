@@ -384,7 +384,6 @@ internal class MediaOrganizerProvider(
             val hash = requireNotNull(ticket.packageEvidence)
             val business = currentBusiness(ticket)
             val recipe = store.organizePreviewRules(hash)
-            profile()
             val work = store.publicationRules(hash)
             require(work.workEnabled) { "Media Organizer 不支持整理" }
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
@@ -402,14 +401,20 @@ internal class MediaOrganizerProvider(
                 val details = mutableMapOf<Int,TmdbMovieMetadata>()
                 val result = if (hierarchy != null)
                     MediaAutoPreview(emptyList(),emptyList(),0,false,organizePreviewHash=hash,hierarchy=hierarchy)
-                else recipe.preview(area,selected?.distinct(),work::guardPath,filenameAnalysis,
-                    { file,id ->
-                        require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
-                        identifiedPreview(ctx,area,file,id,token,business.ownership,details).items.single()
-                    },search,{ cancelled() || !current() },progress,requests=MovieRequests(search) {
-                        check(current() && !cancelled())
-                        MetadataCapabilityHost.findMovie(it,requireNotNull(token))
-                    })
+                else {
+                    // Indexed selections are classified by HierarchySession first.
+                    // If its signed providers are unavailable, it returns its
+                    // explicit upgrade notice; never dispatch a movie fallback.
+                    profile()
+                    recipe.preview(area,selected?.distinct(),work::guardPath,filenameAnalysis,
+                        { file,id ->
+                            require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
+                            identifiedPreview(ctx,area,file,id,token,business.ownership,details).items.single()
+                        },search,{ cancelled() || !current() },progress,requests=MovieRequests(search) {
+                            check(current() && !cancelled())
+                            MetadataCapabilityHost.findMovie(it,requireNotNull(token))
+                        })
+                }
                 check(current()) { "Media Organizer 或夸克授权已变化，请重新审核" }
                 return dispatcher.complete(ticket,result)
             } finally { dispatcher.cancel(list) }
