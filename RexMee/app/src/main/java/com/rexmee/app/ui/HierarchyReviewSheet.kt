@@ -117,8 +117,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                     candidate(list,option,src,review.language,named.title(src,option.id),picked == option.id,
                         { dialog.isShowing },pick={ decision.toggle(option.id); display(); refresh() },controls=controls) {
                         named = named.titled(src,option.id,it)
-                        decision.set(option.id)
-                        display()
+                        // A naming choice is not an identity-selection operation.
                         refresh()
                     }
                     if (options.size > 1 || picked == null)

@@ -185,10 +185,10 @@ internal class TmdbCandidateReview(
                 initialNamingLocale = names[movie.id]?.key ?: "original",
                 onNamingSelected = { choice ->
                     if (valid() && rowGeneration == generation) {
-                        selection.set(movie.id)
                         names[movie.id] = choice
-                        expanded = false
-                        render()
+                        // Do not change the current identity when only naming
+                        // a different candidate; selection remains independent.
+                        onSelectionChanged()
                     }
                 },
                 matchingSummary = match(movie)?.label)
