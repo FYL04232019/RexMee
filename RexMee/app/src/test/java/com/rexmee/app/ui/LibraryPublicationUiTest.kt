@@ -1076,6 +1076,17 @@ class LibraryPublicationUiTest {
     private fun expandWorkCards() {
         contents().filter { it.contentDescription == "展开详情" }.forEach { it.performClick() }
     }
+    private fun episodeChoice(episode: String): android.widget.CheckBox {
+        expandWorkCards()
+        contents().firstOrNull {
+            it.contentDescription?.toString()?.let { desc ->
+                episode in desc && desc.endsWith("点击展开")
+            } == true
+        }?.performClick()
+        return contents().filterIsInstance<android.widget.CheckBox>().single {
+            it.contentDescription?.toString()?.let { desc -> desc.startsWith("选择 ") && episode in desc } == true
+        }.also { assertTrue("Episode checkbox must be reachable",it.isShown) }
+    }
     private fun openArtwork() {
         contents().first { it.contentDescription?.toString()?.startsWith("选择海报与背景图：") == true }.performClick()
     }
@@ -1771,12 +1782,20 @@ class LibraryPublicationUiTest {
                 assertFalse(button().isEnabled)
                 assertTrue(labels().any { "请先整理" in it })
             } else {
-                assertEquals(8,labels().count { it.matches(Regex("S01E0[1-8]")) })
+                val episodeChoices = contents().filterIsInstance<android.widget.CheckBox>().filter {
+                    it.contentDescription?.toString()?.let { desc ->
+                        desc.startsWith("选择 ") && Regex("S01E0[1-8]").containsMatchIn(desc)
+                    } == true
+                }
+                assertEquals(8,episodeChoices.size)
+                assertTrue(episodeChoices.all { it.isChecked })
+                assertTrue(episodeChoices.all { box ->
+                    (box.parent as View).tree().filterIsInstance<TextView>().any { it.tag == "business_target_name" }
+                })
                 assertTrue(button().isEnabled)
                 assertEquals(1,labels().count { "TMDB ID：66732" in it })
                 if (action == "整理") {
-                    fun lastEpisode() = contents().filterIsInstance<android.widget.CheckBox>()
-                        .single { it.text.toString() == "S01E08" }
+                    fun lastEpisode() = episodeChoice("S01E08")
                     fun unselected() = contents().filterIsInstance<TextView>()
                         .count { it.tag == "business_action" && it.text.toString() == "未选择" }
                     val initialCount = unselected()
@@ -1979,7 +1998,7 @@ class LibraryPublicationUiTest {
             all.performClick()
             assertTrue(labels().toString(),button().isEnabled)
             if (partial) {
-                contents().filterIsInstance<android.widget.CheckBox>().single { it.text=="S01E08" }.performClick()
+                episodeChoice("S01E08").performClick()
                 assertTrue(button().isEnabled)
             }
             assertEquals(before,files)
