@@ -1711,21 +1711,17 @@ class LibraryPublicationUiTest {
         repeat(2) {
             assertTrue(card(10001).tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
             card(10001).performClick()
-            assertFalse(button().isEnabled)
+            assertTrue(button().isEnabled)
             assertFalse(card(10001).tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
             assertTrue(labels().any { "待确认 2 项" in it })
             card(10001).performClick()
             await { button().isEnabled }
             assertTrue(labels().any { "已确认 2 项" in it && "已预选 1 项" in it })
         }
-        fun skip() {
-            card(10001).tree().firstOrNull { it.contentDescription == "展开详情" }?.performClick()
-            section.tree().filterIsInstance<TextView>()
-                .single { it.text == "排除此作品" || it.text == "取消排除" }.performClick()
-        }
-        skip()
-        assertTrue(labels().any { "跳过 2 项" in it })
-        skip()
+        assertTrue(contents().none { it.contentDescription == "展开详情" })
+        assertTrue(labels().none { it == "排除此作品" || it == "取消排除" })
+        card(10001).performClick()
+        card(15371).performClick()
         assertFalse(button().isEnabled)
         card(10001).performClick()
         await { button().isEnabled }
@@ -2658,7 +2654,8 @@ class LibraryPublicationUiTest {
             if (mode == "folderMixed") {
                 assertTrue("nested" in reads)
                 assertTrue(labels().any { "NotSelected.mkv" in it })
-                expandWorkCards(); contents().filterIsInstance<TextView>().last { it.text == "排除此作品" }.performClick()
+                assertTrue(contents().none { it.contentDescription == "展开详情" })
+                assertTrue(labels().none { it == "排除此作品" })
             }
             val ids = contents().filterIsInstance<TextView>().filter { "TMDB ID：329865" in it.text }
             assertEquals(if (mode == "folderMixed") 2 else 1,ids.size)
@@ -4044,12 +4041,8 @@ class LibraryPublicationUiTest {
                 assertTrue(labels().any { "源文件与作品夹身份不一致" in it })
                 assertTrue("无匹配候选" in labels() && "请选择 TMDB 作品" in labels())
                 ((option("TMDB ID：157336").parent as View).parent as View).performClick()
-                assertFalse(button().isEnabled)
-                expandWorkCards()
-                contents().filterIsInstance<TextView>().filter { it.text == "排除此作品" }
-                    .filter { box -> (box.parent.parent.parent as View).tree().filterIsInstance<TextView>().none {
-                        it.text == "TMDB ID：157336"
-                    } }.forEach { it.performClick() }
+                assertTrue(labels().none { it == "排除此作品" || it == "取消排除" })
+                assertTrue(contents().none { it.contentDescription == "展开详情" })
                 await { button().isEnabled }
                 button().performClick()
                 await { "确认执行" in labels() }
@@ -4880,7 +4873,7 @@ class LibraryPublicationUiTest {
         repeat(2) {
             toggle()
             assertNull(first.selected)
-            assertFalse(first.preselected || first.skipped)
+            assertFalse(first.preselected)
             toggle()
             assertEquals(movie,first.selected)
             assertEquals("en",first.namingChoice?.key)

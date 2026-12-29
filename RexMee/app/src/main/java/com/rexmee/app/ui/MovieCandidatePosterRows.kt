@@ -105,11 +105,6 @@ internal class MovieCandidatePosterRows(
             poster.contentDescription = "选择海报与背景图：" + movie.title
             poster.setOnClickListener { if (!closed && valid()) action() }
         }
-        // An unavailable artwork picker must not act like the selection target.
-        // Keep the non-actionable artwork accessible as an image, not a button.
-        if (controls != null && controls.onPoster == null) {
-            poster.setOnTouchListener { _,_ -> true }
-        }
         val posterParams = LinearLayout.LayoutParams(dp(84), dp(126))
         line.addView(poster, posterParams)
         val labels = LinearLayout(activity).apply {
@@ -212,9 +207,6 @@ internal class MovieCandidatePosterRows(
         }
         line.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
         if (controls != null) {
-            val status = ui.caption("部分选择")
-            labels.addView(status)
-            controls.bindStatus(status)
             controls.bindTrailing(line,ui.rowPalette().text)
             controls.refresh(if (selectionChecked == true) ReviewChoice.ALL else ReviewChoice.NONE)
             if (controls.enabled) line.setOnClickListener {

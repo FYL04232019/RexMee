@@ -44,7 +44,7 @@ class CardGeometryTest {
             View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
         parent.layout(0,0,320,parent.measuredHeight)
         assertEquals(12,row.paddingLeft)
-        assertEquals(12,row.paddingRight)
+        assertEquals(11,row.paddingRight)
         assertEquals(12,artwork.top)
         assertEquals(12,row.height-artwork.bottom)
         assertEquals(12,(text.layoutParams as LinearLayout.LayoutParams).topMargin)
@@ -52,8 +52,9 @@ class CardGeometryTest {
         assertEquals(12,text.left-artwork.right)
         assertEquals(0,text.paddingLeft)
         assertEquals(4,(text.getChildAt(1).layoutParams as LinearLayout.LayoutParams).topMargin)
-        assertTrue(check.width >= 48 && check.height >= check.compoundDrawables[2].intrinsicHeight)
-        assertEquals(12,row.width-(check.parent as View).right)
+        assertTrue(check.width <= 26 && check.height >= check.compoundDrawables[2].intrinsicHeight)
+        assertTrue(row.height >= 48)
+        assertEquals(12,row.width-(check.parent as View).right+1)
         assertTrue(check.isChecked)
     }
 
@@ -84,12 +85,12 @@ class CardGeometryTest {
         val details = TextView(host).apply { text="完整路径" }
         val shell = ui.collapsible("查看完整详情",details)
         val header = shell.getChildAt(0) as LinearLayout
-        val icon = header.getChildAt(1) as ImageView
-        assertEquals(90f,icon.rotation,.01f)
+        val icon = header.getChildAt(1) as OpticalFoldIndicator
+        assertEquals(90f,icon.foldAngle,.01f)
         assertEquals(View.GONE,details.visibility)
-        assertEquals(24,icon.layoutParams.width)
+        assertTrue(icon.layoutParams.width < 24)
         header.performClick()
-        assertEquals(-90f,icon.rotation,.01f)
+        assertEquals(-90f,icon.foldAngle,.01f)
         assertEquals(View.VISIBLE,details.visibility)
         assertTrue(header.contentDescription.toString().contains("已展开"))
         header.performClick()

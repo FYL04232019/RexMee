@@ -1,15 +1,13 @@
 package com.rexmee.app.ui
 
-/** Editable identity decision. Zero is only the explicit skip sent to the
- * existing hierarchy planner. Null is pending and cannot leave this sheet. */
+/** Editable identity decision. Null is an unconfirmed/unchecked card.
+ * Only the explicit Next action converts unchecked works to planner skip scope. */
 internal class WorkSelection(recommended: Int?) {
     var id: Int? = recommended
         private set
     var preselected = recommended != null
         private set
-    val skipped get() = id == 0
     fun toggle(candidate: Int) = set(if (id == candidate) null else candidate)
-    fun skip(checked: Boolean) = set(if (checked) 0 else null)
     fun set(value: Int?) {
         id = value
         preselected = false

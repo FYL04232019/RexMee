@@ -20,7 +20,7 @@ import com.rexmee.app.core.MovieTitleChoice
 
 /**
  * One safe read-only TMDB selector per Media file. First recommendation stays
- * visible, alternatives are collapsed, and search remains inside the dialog.
+ * visible without a fold control; genuine ambiguity and search remain actionable.
  * A candidate isn't bound to a FID until the outer explicit confirmation.
  */
 internal class TmdbCandidateReview(
@@ -32,11 +32,9 @@ internal class TmdbCandidateReview(
     initialCandidates: List<DiscoveryTitle>,
     private val token: String?,
     private val valid: () -> Boolean,
-    private val showSelectedSource: Boolean = true,
     private val candidatePolicy: MovieCandidatePolicy = MediaAutoMovieQuery.legacyPolicy,
     private val requireCurrent: () -> Unit = {},
     private val manualPolicy: MovieManualSearchPolicy? = null,
-    private val allowSkip: Boolean = false,
     private val onSelectionChanged: () -> Unit = {}
 ) {
     private fun dp(x: Int) = activity.rexDp(x.toFloat()).toInt()
@@ -63,7 +61,6 @@ internal class TmdbCandidateReview(
     val view = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
     }
-    private var expanded = false
     private var searchTicket = 0
     private var searching = false
     private var rowGeneration = 0
@@ -79,14 +76,12 @@ internal class TmdbCandidateReview(
     private val selection: WorkSelection
     private val names = mutableMapOf<Int, MovieTitleChoice>()
     val preselected get() = selection.preselected
-    val skipped get() = selection.skipped
     val selected: DiscoveryTitle? get() = selection.id?.let(byId::get)
     val namingChoice: MovieTitleChoice? get() = selection.id?.let(names::get)
 
     init {
         initialCandidates.forEach { byId[it.id] = it }
         selection = WorkSelection(candidatePolicy.initial(byId.values,hints)?.id)
-        expanded = byId.isNotEmpty() && selected == null
         searchRow.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -117,7 +112,6 @@ internal class TmdbCandidateReview(
     private fun choose(movie: DiscoveryTitle) {
         if (!valid() || !candidatePolicy.accepts(movie)) return
         selection.toggle(movie.id)
-        expanded = selected == null
         render()
     }
 
@@ -131,7 +125,7 @@ internal class TmdbCandidateReview(
         (alternativesHost.parent as? android.view.ViewGroup)?.removeView(alternativesHost)
         (companionDetails.parent as? android.view.ViewGroup)?.removeView(companionDetails)
         val details = ui.column()
-        if (current == null || byId.size > 1) {
+        if (current == null && (byId.isEmpty() || byId.size > 1 || byId.values.none { match(it)?.exact == true })) {
             hints?.directoryEvidence?.let { details.addView(ui.caption("目录依据：" + it)) }
             if (sourcePath.isNotBlank()) details.addView(ui.caption("文件：" + sourcePath).apply {
                 setPadding(dp(4), dp(8), dp(4), dp(8))
@@ -144,7 +138,7 @@ internal class TmdbCandidateReview(
                 valid = { valid() && rowGeneration == generation && selected?.id == current.id },
                 sourcePath = null,
                 posterToken = token,
-                controls = ReviewCardControls(details,onSelect={ choose(current) },initiallyExpanded=expanded,onExpandedChanged={ expanded=it }),
+                controls = ReviewCardControls(null,onSelect={ choose(current) }),
                 selectionChecked = true,
                 initialNamingTitle = namingChoice?.title
                     ?: current.originalTitle.ifBlank { current.title },
@@ -162,13 +156,12 @@ internal class TmdbCandidateReview(
                 },
                 matchingSummary = match(current)?.label)
         }
-        if (allowSkip) details.addView(ui.action(if (skipped) "取消排除" else "排除此作品") {
-            selection.skip(!skipped); expanded = true; render()
-        })
-        details.addView(searchRow)
-        ui.addSection(details,alternativesHost)
-        details.addView(companionDetails)
-        ui.addSection(selectedHost,details)
+        // No arrow or exclusion control in identity review. When the
+        // selected work is cleared, the existing search remains available.
+        if (current == null || byId.size > 1) details.addView(searchRow)
+        if (details.childCount > 0) ui.addSection(selectedHost,details)
+        selectedHost.addView(alternativesHost)
+        selectedHost.addView(companionDetails)
         onSelectionChanged()
         val ordered = ordered()
         val alternatives = ordered.filter { it.id != current?.id }
@@ -180,7 +173,7 @@ internal class TmdbCandidateReview(
         for (movie in alternatives.take(candidatePolicy.maxCandidates)) {
             posterRows.addRow(listHost, movie, hints?.year ?: 0,
                 valid = { valid() && rowGeneration == generation },
-                onClick = { choose(movie) }, posterToken = token, selectionChecked = false,
+                controls = ReviewCardControls(null,onSelect={ choose(movie) }), posterToken = token, selectionChecked = false,
                 initialNamingTitle = names[movie.id]?.title,
                 initialNamingLocale = names[movie.id]?.key ?: "original",
                 onNamingSelected = { choice ->
@@ -236,7 +229,6 @@ internal class TmdbCandidateReview(
                 // A manual search must not silently restore a cleared choice.
                 if (preselected && candidatePolicy.initial(byId.values,hints)?.id != selection.id)
                     selection.set(null)
-                expanded = true
                 render()
                 if (results.isEmpty())
                     Toast.makeText(activity, "未找到候选或 TMDB 搜索失败",
