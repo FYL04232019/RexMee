@@ -35,7 +35,9 @@ internal class TmdbCandidateReview(
     private val showSelectedSource: Boolean = true,
     private val candidatePolicy: MovieCandidatePolicy = MediaAutoMovieQuery.legacyPolicy,
     private val requireCurrent: () -> Unit = {},
-    private val manualPolicy: MovieManualSearchPolicy? = null
+    private val manualPolicy: MovieManualSearchPolicy? = null,
+    private val allowSkip: Boolean = false,
+    private val onSelectionChanged: () -> Unit = {}
 ) {
     private fun dp(x: Int) = activity.rexDp(x.toFloat()).toInt()
     private val byId = LinkedHashMap<Int, DiscoveryTitle>()
@@ -67,6 +69,10 @@ internal class TmdbCandidateReview(
     var namingPending = false
         private set
 
+    var preselected = false
+        private set
+    var skipped = false
+        private set
     var selected: DiscoveryTitle? = null
         private set
     var namingChoice: MovieTitleChoice? = null
@@ -75,6 +81,7 @@ internal class TmdbCandidateReview(
     init {
         initialCandidates.forEach { byId[it.id] = it }
         selected = candidatePolicy.initial(byId.values,hints)
+        preselected = selected != null
         expanded = byId.isNotEmpty() && selected == null
         val searchRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -108,6 +115,8 @@ internal class TmdbCandidateReview(
     private fun choose(movie: DiscoveryTitle) {
         if (!valid() || !candidatePolicy.accepts(movie)) return
         selected = movie
+        preselected = false
+        skipped = false
         namingChoice = null
         expanded = false
         render()
@@ -131,6 +140,12 @@ internal class TmdbCandidateReview(
                 valid = { valid() && rowGeneration == generation && selected?.id == current.id },
                 sourcePath = sourcePath.takeIf { showSelectedSource },
                 posterToken = token,
+                onClick = {
+                    if (preselected) {
+                        preselected = false
+                        onSelectionChanged()
+                    }
+                },
                 selectionChecked = true,
                 initialNamingTitle = namingChoice?.title
                     ?: current.originalTitle.ifBlank { current.title },
@@ -148,6 +163,22 @@ internal class TmdbCandidateReview(
                         (if (candidatePolicy.isExact(current, it)) " · 精确匹配" else "")
                 })
         }
+        if (allowSkip) {
+            val skip = android.widget.CheckBox(activity).trailingChoice(ui.rowPalette()).apply {
+                text = "跳过此作品"
+                isChecked = skipped
+                setOnClickListener {
+                    skipped = isChecked
+                    preselected = false
+                    selected = null
+                    namingChoice = null
+                    expanded = true
+                    render()
+                }
+            }
+            ui.group(selectedHost,listOf(skip),GroupRole.CHOICE)
+        }
+        onSelectionChanged()
         val ordered = ordered()
         val alternatives = ordered.filter { it.id != current?.id }
         alternativesHost.removeAllViews()
@@ -167,6 +198,8 @@ internal class TmdbCandidateReview(
                 onNamingSelected = { choice ->
                     if (valid() && rowGeneration == generation) {
                         selected = movie
+                        preselected = false
+                        skipped = false
                         namingChoice = choice
                         expanded = false
                         render()
@@ -217,7 +250,10 @@ internal class TmdbCandidateReview(
                     return@runOnUiThread
                 }
                 candidatePolicy.merge(byId,results)
-                if (selected == null) selected = candidatePolicy.initial(byId.values,hints)
+                if (selected == null && !skipped) {
+                    selected = candidatePolicy.initial(byId.values,hints)
+                    preselected = selected != null
+                }
                 expanded = true
                 render()
                 if (results.isEmpty())

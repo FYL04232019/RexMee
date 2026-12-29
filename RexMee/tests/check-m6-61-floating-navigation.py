@@ -23,7 +23,7 @@ assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
 assert 'home.addView(header' not in shell
 assert 'home.addView(tabs' not in shell
 assert 'home.addView(edge' not in shell
-assert 'setBackgroundColor(palette.surface)' not in shell.split("tabs = RexMeeShadowHost(this, equalChromeHeight = true).apply", 1)[1].split("searchBackdropLayer.addView(tabs", 1)[0]
+assert 'setBackgroundColor(palette.surface)' not in shell.split("tabs = RexMeeShadowHost(this, equalChromeHeight = true, squareChromePeers = true).apply", 1)[1].split("searchBackdropLayer.addView(tabs", 1)[0]
 
 # Title has no enclosing card; original leading/menu/back and action icons survive.
 assert 'toolbarTitle = label("", 21f, true)' in shell

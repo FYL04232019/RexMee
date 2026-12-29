@@ -648,7 +648,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2))
         organizeSelectionDock.addView(selectionCard, LinearLayout.LayoutParams(-1, -2))
         home.addView(organizeSelectionDock, LinearLayout.LayoutParams(-1, -2))
-        tabs = RexMeeShadowHost(this, equalChromeHeight = true).apply {
+        tabs = RexMeeShadowHost(this, equalChromeHeight = true, squareChromePeers = true).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(chrome.side, 0, chrome.side, chrome.gap)

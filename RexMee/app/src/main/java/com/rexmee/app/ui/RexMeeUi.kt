@@ -71,11 +71,40 @@ internal fun roundedFill(context: Context, fill: Int, radius: Float = 14f): Grad
 
 /** Chrome is projected by the full-window parent immediately before its child.
  * Scrolling content projects in its own coordinates, moving with the list. */
-internal class RexMeeShadowHost(context: Context, private val equalChromeHeight: Boolean = false) :
+internal class RexMeeShadowHost(context: Context, private val equalChromeHeight: Boolean = false,
+    private val squareChromePeers: Boolean = false) :
     android.widget.LinearLayout(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec,heightMeasureSpec)
         if (equalChromeHeight && orientation == HORIZONTAL) {
+            // Detached circular navigation controls retain a true circle when
+            // the adjacent segmented pill requires more room for scaled text.
+            if (squareChromePeers) {
+                val bar = ChromeMetrics(context).bar
+                val squares = (0 until childCount).map(::getChildAt).filter {
+                    val params = it.layoutParams
+                    it.visibility != GONE && params.width == bar && params.height == bar
+                }
+                try {
+                    var target = bar
+                    for (attempt in 0 until 4) {
+                        val required = (0 until childCount).map(::getChildAt)
+                            .filter { it.visibility != GONE }.maxOfOrNull { it.measuredHeight } ?: bar
+                        if (required <= target || squares.isEmpty()) break
+                        target = required
+                        for (child in squares) {
+                            child.layoutParams.width = target
+                            child.layoutParams.height = target
+                        }
+                        super.onMeasure(widthMeasureSpec,heightMeasureSpec)
+                    }
+                } finally {
+                    for (child in squares) {
+                        child.layoutParams.width = bar
+                        child.layoutParams.height = bar
+                    }
+                }
+            }
             val h = equalizeChromeChildren(heightMeasureSpec)
             setMeasuredDimension(measuredWidth, resolveSize(h,heightMeasureSpec))
         }

@@ -32,7 +32,7 @@ assert 'posters.addRow(host,option.card(src.type)' in (ui / "HierarchyReviewShee
 
 artwork = (ui / "RexMeeArtwork.kt").read_text()
 assert "RADIUS_DP = 8f" in artwork and "clip.addRoundRect(bounds, radius, radius" in artwork
-assert 'flowHeading(activity,"预览审核",FlowTone.PREVIEW,summary)' in organize
+assert 'flowHeading(activity,summary)' in organize
 assert 'setTitle("确认整理")' not in organize
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")' in organize
 assert 'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "确认整理")' not in organize

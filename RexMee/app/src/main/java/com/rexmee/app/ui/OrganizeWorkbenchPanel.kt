@@ -673,11 +673,10 @@ internal class OrganizeWorkbenchPanel(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(8))
         }
-        val summary = "待审核 " + (preview.items.size + preview.reviews.size) +
-            " 项 · 跳过 " + preview.skipped.size + " 项"
+        val summary = FlowStatusCard(activity,colors,"预览审核",FlowTone.PREVIEW)
         val scroll = ScrollView(activity).apply { addView(body) }
         val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
-            .setCustomTitle(flowHeading(activity,"预览审核",FlowTone.PREVIEW,summary))
+            .setCustomTitle(flowHeading(activity,summary))
             .setView(scroll)
             .setNegativeButton("取消", null)
             .create()
@@ -732,6 +731,14 @@ internal class OrganizeWorkbenchPanel(
             ui.group(body, choices, GroupRole.CHOICE)
         }
         val pickers = mutableListOf<Pair<com.rexmee.app.core.MediaAutoReview, TmdbCandidateReview>>()
+        fun refreshRecognition() {
+            val preselected = pickers.count { it.second.preselected }
+            val confirmed = preview.items.size + pickers.count { it.second.selected != null && !it.second.preselected }
+            val skipped = preview.skipped.size + pickers.count { it.second.skipped }
+            val unresolved = pickers.count { it.second.selected == null && !it.second.skipped }
+            summary.updateSummary("待确认 $unresolved 项 · 已确认 $confirmed 项" +
+                (if (preselected > 0) " · 已预选 $preselected 项" else "") + " · 跳过 $skipped 项")
+        }
         dialog.setOnDismissListener {
             dialogActive = false
             pickers.forEach { it.second.close() }
@@ -771,8 +778,10 @@ internal class OrganizeWorkbenchPanel(
                 showSelectedSource = publishing,
                 candidatePolicy = review.candidatePolicy,
                 requireCurrent = { requireRecognitionCurrent(preview) },
-                manualPolicy = review.manualPolicy)
+                manualPolicy = review.manualPolicy, allowSkip = multiple && !publishing,
+                onSelectionChanged = ::refreshRecognition)
             pickers.add(review to picker)
+            refreshRecognition()
             ui.addSection(body, picker.view)
             addRecognitionWarning(review.source, manualSearch = review.hints == null)
             addCompanionChoices(review.source)
@@ -853,6 +862,7 @@ internal class OrganizeWorkbenchPanel(
                 }
             }
         }
+        refreshRecognition()
         dialog.show()
     }
 
