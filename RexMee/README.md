@@ -1,3 +1,15 @@
+# RexMee Android
+
+## 当前架构与业务契约
+
+整理、独立刮削、上架和下架共用作品队列。单项按一部执行，批量一次确认全部计划，依次完成每部的操作和核验。修改入口、插件调用或进度时，请一并核对以下现行规范。
+
+- [职责与授权](../docs/architecture/REXMEE_ARCHITECTURE_SPEC.md)
+- [作品计划与整夹归属](../docs/MEDIA-ORGANIZER-DESIGN.md)
+- [全局进度与结果](../docs/UI-DESIGN-SPEC.md)
+
+以下保留早期阶段记录。当前版本以 app/build.gradle.kts 为准。
+
 # RexMee — M2 website shell + AI-01 DeepSeek client
 
 - App label: RexMee; application ID `com.rexmee.app`; Release signing identity retained.
