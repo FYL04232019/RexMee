@@ -144,6 +144,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
+          python3 tests/check-release-retention.py
           python3 tests/check-drive-website-entry.py
           python3 tests/check-quark-desktop-only.py
           python3 tests/check-quark-authorization-gate.py
@@ -435,3 +436,5 @@ jobs:
             echo "- 证书 SHA-256 \`$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist/*-SIGNATURE.txt | head -n 1)\`"
           } > "$RUNNER_TEMP/public-notes.md"
           gh release edit "$tag" --notes-file "$RUNNER_TEMP/public-notes.md"
+          # Only after the verified public Release, retain the five latest formal App releases.
+          python3 RexMee/tools/release-retention.py --repo "$GITHUB_REPOSITORY" --verified-tag "$tag"
