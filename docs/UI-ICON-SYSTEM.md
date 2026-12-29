@@ -1,7 +1,7 @@
 # RexMee — App 内图标系统规范
 
 - **文档 ID**：UI-ICON-01
-- **版本**：v1.5（遵循现行《RexMee UI 设计规范》v2.9 的统一弥散强度）
+- **版本**：v1.6（遵循《RexMee UI 设计规范》v2.25）
 - **建立日期**：2026-11-11
 - **适用范围**：RexMee Android App 内所有导航、操作、状态、文件类型和插件管理图标
 - **规范地位**：图标的统一设计与验收依据；纳入 `main` 后对新增/修改界面生效
@@ -19,9 +19,11 @@
 
 ## 2. 资源来源与技术实现
 
+按 Google Fonts 官方 SVG 固定版本。清单逐件记录源 URL、原件 SHA256 和几何校验值，离线校验本地路径及坐标变换。保留资源 ID，ms_error_outline 对应 error，ms_highlight_off 对应 cancel，ms_check_circle 对应 check_circle。更新须重新核对官方原件，仅替换几何有差异的资源，不自动跟随上游漂移。原生选择控件、品牌与插件图不参与替换。
+
 | 项目 | 统一规则 |
 |---|---|
-| 官方图标库 | [Google Material Symbols](https://github.com/google/material-design-icons/tree/master/symbols/web) 的 **Outlined** 系列 |
+| 官方图标库 | [Google Fonts Material Symbols](https://fonts.google.com/icons) 的 **Outlined** 系列，24px、wght 400、GRAD 0、opsz 24、FILL 0，只有 ms_check_circle_filled 用 FILL 1 |
 | 许可 | Apache-2.0；仓库许可证：`RexMee/licenses/MATERIAL-SYMBOLS-APACHE-2.0.txt` |
 | 本地资源目录 | `RexMee/app/src/main/res/drawable/ms_*.xml` |
 | 资源命名 | `ms_<material_symbol_name>.xml`，全小写下划线，语义固定 |
