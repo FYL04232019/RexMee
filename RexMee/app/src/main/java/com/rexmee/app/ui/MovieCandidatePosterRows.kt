@@ -49,13 +49,14 @@ internal class MovieCandidatePosterRows(
 
     fun confirmed(host: LinearLayout, item: MediaAutoItem, valid: () -> Boolean,
                   token: String? = null, summary: String? = null,
+                  controls: ReviewCardControls? = null,
                   change: ((MovieTitleChoice) -> Unit)? = null) {
         val movie = item.candidate ?: DiscoveryTitle(item.tmdbId,item.scrape?.title ?: item.title,
             item.originalTitle,"",item.year.toString(),null,
             item.scrape?.posterUrl?.substringAfterLast('/')?.let { "/$it" },"movie")
         addRow(host,movie,item.year,valid,posterToken=token,initialNamingTitle=item.title,
             initialNamingLocale=item.selectedLocale,onNamingSelected=change,matchingSummary=summary,
-            selectionChecked=true)
+            selectionChecked=true,controls=controls)
     }
 
     fun addRow(host: LinearLayout, movie: DiscoveryTitle, yearHint: Int,
@@ -69,31 +70,39 @@ internal class MovieCandidatePosterRows(
                autoSelectNamingLocale: String? = null,
                onNamingLoading: (Boolean) -> Unit = {},
                selectionChecked: Boolean? = null,
-               titles: List<MovieTitleChoice>? = null) {
+               titles: List<MovieTitleChoice>? = null,
+               controls: ReviewCardControls? = null) {
         val card = CandidateCard(movie, yearHint, initialNamingTitle ?: movie.originalTitle.ifBlank { movie.title },
             initialNamingLocale, titles, matchingSummary, selectionChecked)
         render(host,card,valid,onClick,sourcePath,posterToken.takeIf { movie.mediaType == "movie" },
-            onNamingSelected,autoSelectNamingLocale,onNamingLoading)
+            onNamingSelected,autoSelectNamingLocale,onNamingLoading,controls)
     }
 
     private fun render(host: LinearLayout, card: CandidateCard, valid: () -> Boolean,
                        onClick: (() -> Unit)?, sourcePath: String?, posterToken: String?,
                        onNamingSelected: ((MovieTitleChoice) -> Unit)?, autoSelectNamingLocale: String?,
-                       onNamingLoading: (Boolean) -> Unit) {
+                       onNamingLoading: (Boolean) -> Unit, controls: ReviewCardControls?) {
         val (movie, yearHint, namingTitle, namingLocale, titles, matchingSummary, selectionChecked) = card
         if (closed) return
         val line = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             applyCardGeometry()
-            isClickable = onClick != null
-            isFocusable = onClick != null
+            isClickable = onClick != null || controls?.enabled == true
+            isFocusable = isClickable
         }
+        controls?.bindLeading(line,ui.rowPalette())
         val poster = RexMeeArtworkView(activity).apply {
             setImageResource(com.rexmee.app.R.drawable.ms_image)
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "TMDB 海报：" + movie.title
 
+        }
+        controls?.onPoster?.let { action ->
+            poster.isClickable = true
+            poster.isFocusable = true
+            poster.contentDescription = "选择海报与背景图：" + movie.title
+            poster.setOnClickListener { if (!closed && valid()) action() }
         }
         val posterParams = LinearLayout.LayoutParams(dp(84), dp(126))
         line.addView(poster, posterParams)
@@ -196,8 +205,17 @@ internal class MovieCandidatePosterRows(
             labels.addView(ui.caption("文件：" + sourcePath).apply { maxLines = 4 })
         }
         line.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-        if (selectionChecked != null) line.addSelectionIndicator(ui.rowPalette(), selectionChecked)
-        if (onClick != null) line.setOnClickListener {
+        if (controls != null) {
+            val status = ui.caption("部分选择")
+            labels.addView(status)
+            controls.bindStatus(status)
+            controls.bindTrailing(line,ui.rowPalette().text)
+            controls.refresh(if (selectionChecked == true) ReviewChoice.ALL else ReviewChoice.NONE)
+            if (controls.enabled) line.setOnClickListener {
+                if (!closed && valid() && line.parent === host) controls.onSelect()
+            }
+        } else if (selectionChecked != null) line.addSelectionIndicator(ui.rowPalette(), selectionChecked)
+        if (onClick != null && controls == null) line.setOnClickListener {
             if (!closed && valid() && line.parent === host) onClick()
         }
         line.colorKey("tmdb:" + movie.mediaType + ":" + movie.id)

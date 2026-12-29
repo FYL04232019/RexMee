@@ -1073,6 +1073,13 @@ class LibraryPublicationUiTest {
         assertFalse(dialog().isShowing)
     }
     private fun labels() = contents().filterIsInstance<TextView>().map { it.text.toString() }
+    private fun expandWorkCards() {
+        contents().filter { it.contentDescription == "展开详情" }.forEach { it.performClick() }
+    }
+    private fun openArtwork() {
+        contents().first { it.contentDescription?.toString()?.startsWith("选择海报与背景图：") == true }.performClick()
+    }
+
     // Inspect the entire inflated tree, including GONE views, not just the visible screen.
     private fun assertLegacyOrganizerAbsent(root: View) {
         val texts = root.tree().filterIsInstance<TextView>().flatMap {
@@ -1700,8 +1707,11 @@ class LibraryPublicationUiTest {
             await { button().isEnabled }
             assertTrue(labels().any { "已确认 2 项" in it && "已预选 1 项" in it })
         }
-        fun skip() = section.tree().filterIsInstance<android.widget.CheckBox>()
-            .single { it.text == "跳过此作品" }.performClick()
+        fun skip() {
+            card(10001).tree().firstOrNull { it.contentDescription == "展开详情" }?.performClick()
+            section.tree().filterIsInstance<TextView>()
+                .single { it.text == "排除此作品" || it.text == "取消排除" }.performClick()
+        }
         skip()
         assertTrue(labels().any { "跳过 2 项" in it })
         skip()
@@ -2629,7 +2639,7 @@ class LibraryPublicationUiTest {
             if (mode == "folderMixed") {
                 assertTrue("nested" in reads)
                 assertTrue(labels().any { "NotSelected.mkv" in it })
-                contents().filterIsInstance<android.widget.CheckBox>().last { it.text == "跳过此作品" }.performClick()
+                expandWorkCards(); contents().filterIsInstance<TextView>().last { it.text == "排除此作品" }.performClick()
             }
             val ids = contents().filterIsInstance<TextView>().filter { "TMDB ID：329865" in it.text }
             assertEquals(if (mode == "folderMixed") 2 else 1,ids.size)
@@ -2657,6 +2667,23 @@ class LibraryPublicationUiTest {
             if (mode == "folderVersions") {
                 assertTrue(evidence in labels())
                 assertEquals(2,labels().count { it=="正片文件" })
+                val workCard = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：329865" }.parent.parent as View
+                val fold = workCard.tree().single { it.contentDescription == "展开详情" }
+                assertTrue(fold.performClick())
+                val versions = contents().filterIsInstance<android.widget.CheckBox>().filter {
+                    it.contentDescription?.toString()?.startsWith("选择 ") == true && it.isShown
+                }
+                assertEquals(2,versions.size)
+                assertTrue(versions[0].isChecked && versions[1].isChecked)
+                versions[0].performClick()
+                assertFalse(versions[0].isChecked); assertTrue(versions[1].isChecked)
+                fold.performClick(); fold.performClick()
+                assertFalse(versions[0].isChecked); assertTrue(versions[1].isChecked)
+                workCard.performClick()
+                assertTrue(versions.none { it.isChecked }); assertFalse(button().isEnabled)
+                workCard.performClick()
+                assertTrue(versions.all { it.isChecked })
+                assertTrue(button().isEnabled)
                 assertTrue(labels().toString(),"/Media/Movies/$translated" in labels())
                 assertTrue(writes.isEmpty())
                 changeTitle("Arrival，原名")
@@ -2665,7 +2692,10 @@ class LibraryPublicationUiTest {
                 assertFalse("/Media/Movies/$translated" in labels())
             }
             if (mode == "folderMulti" || mode == "folderNestedMulti") {
-                contents().filterIsInstance<android.widget.CheckBox>().single { it.text.startsWith("Other (") }.performClick()
+                expandWorkCards()
+                contents().filterIsInstance<android.widget.CheckBox>().single {
+                    it.contentDescription?.toString()?.startsWith("选择 Other") == true
+                }.performClick()
             }
             assertTrue(labels().toString(),button().isEnabled)
             assertTrue(writes.isEmpty())
@@ -2822,8 +2852,7 @@ class LibraryPublicationUiTest {
                     val reviewedText = if (foldReview) assertPublicationGroups(directoryName, name) else null
                     if (foldReview) {
                         // Refresh must preserve the same frozen object groups.
-                        contents().filterIsInstance<TextView>().single {
-                            it.text.toString().startsWith("选择海报与背景图") }.performClick()
+                        openArtwork()
                         await { "完成" in labels() }
                         contents().filterIsInstance<TextView>().single { it.text == "完成" }.performClick()
                         await { button().isEnabled }
@@ -2832,6 +2861,7 @@ class LibraryPublicationUiTest {
                         assertEquals(before,files.toList())
                     }
                     if (mode == "folderMissing") {
+                        expandWorkCards()
                         val nfo = contents().filterIsInstance<TextView>().single {
                             it.isShown && it.tag == "business_asset_value" && it.text.toString() == "movie.nfo" }
                         val row = nfo.parent as InformationColumns
@@ -2866,8 +2896,7 @@ class LibraryPublicationUiTest {
                             assertTrue(subtitle.isChecked)
                             subtitle.isChecked = false
                             await { button().isEnabled }
-                            contents().filterIsInstance<TextView>().first {
-                                it.text.toString().startsWith("选择海报与背景图") }.performClick()
+                            openArtwork()
                             await { labels().contains("点图片看大图，点此行选择") }
                             val choice = contents().filterIsInstance<TextView>().first {
                                 it.text.toString() == "点图片看大图，点此行选择" }
@@ -2993,6 +3022,7 @@ class LibraryPublicationUiTest {
     /** Inspect the real, rendered shared object groups, compare their data/actions
      * with the eventual fake-drive writes, and ensure all duplicate blocks are gone. */
     private fun assertPublicationGroups(originalFolder: String, originalName: String): String {
+        expandWorkCards()
         val shown = contents().filterIsInstance<TextView>().filter { it.isShown }
         fun value(tag: String) = shown.single { it.tag == tag }
         val target = value("business_target_path")
@@ -3932,7 +3962,7 @@ class LibraryPublicationUiTest {
                 }
                 if (mode == "scrapeChanged") files.add(QuarkDriveEntry("late","poster.jpg",false,42L,null,"work"))
                 if (mode == "scrapeReplace") {
-                    contents().filterIsInstance<TextView>().single { it.text == "选择海报与背景图" }.performClick()
+                    openArtwork()
                     fun posterHeaderAction(): String {
                         val group = contents().filter { it.tag == "artwork_heading" }.first {
                             it.tree().filterIsInstance<TextView>().any { title -> title.text == "海报候选" }
@@ -3996,7 +4026,8 @@ class LibraryPublicationUiTest {
                 assertTrue("无匹配候选" in labels() && "请选择 TMDB 作品" in labels())
                 ((option("TMDB ID：157336").parent as View).parent as View).performClick()
                 assertFalse(button().isEnabled)
-                contents().filterIsInstance<android.widget.CheckBox>().filter { it.text == "跳过此作品" }
+                expandWorkCards()
+                contents().filterIsInstance<TextView>().filter { it.text == "排除此作品" }
                     .filter { box -> (box.parent.parent.parent as View).tree().filterIsInstance<TextView>().none {
                         it.text == "TMDB ID：157336"
                     } }.forEach { it.performClick() }
@@ -4617,9 +4648,9 @@ class LibraryPublicationUiTest {
                 assertEquals(2,labels().count { "本批次目标重名：$target" in it })
                 assertTrue(labels().any { "$asura - 2160p.H265.mkv" in it })
                 for (name in listOf(asuraName,alternate)) {
-                    contents().single { it.contentDescription == "跳过此项 · /Media/Raw/$name" }.performClick()
-                    await { labels().none { "正在重新检查目标" in it } &&
-                        "已跳过 · /Media/Raw/$name" in labels() }
+                    expandWorkCards()
+                    contents().single { it.contentDescription == "选择正片 $name" }.performClick()
+                    await { labels().none { "正在重新检查目标" in it } }
                 }
                 await { button().isEnabled }
                 assertTrue(writes.isEmpty())
@@ -4647,7 +4678,7 @@ class LibraryPublicationUiTest {
             assertEquals(before,files.toList())
         } else {
             if (mode == "artwork") {
-                contents().filterIsInstance<TextView>().first { it.text.toString().startsWith("选择海报与背景图") }.performClick()
+                openArtwork()
                 await { labels().contains("点图片看大图，点此行选择") }
                 val choice = contents().filterIsInstance<TextView>().first { it.text.toString() == "点图片看大图，点此行选择" }
                 ((choice.parent as View).parent as View).performClick()

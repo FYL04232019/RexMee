@@ -11,7 +11,7 @@ import com.rexmee.app.core.MediaAutoItem
 /** Read-only presentation of the frozen plan, not a plan builder. Group by
  * actual objects; never change order, permission, or canonical inputs to execution. */
 internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkApproval?,
-    verifiedResult: WorkTransfer.Result? = null) {
+    verifiedResult: WorkTransfer.Result? = null, select: ((String) -> View?)? = null) {
     host.removeAllViews()
     if (approval == null) {
         addSection(host,auditSummary("执行计划未核实",FlowTone.WARNING))
@@ -72,7 +72,7 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
         val fullPath = plan.finalPath.trimEnd('/') + "/" + (parentInWork?.let { "$it/" } ?: "") + name
         businessFile(host,name,entries[id]?.name,actions(id).joinToString(" · ").ifEmpty { "保留" }
             .let { if (result) "已核实 · $it" else it },result = result,fullPath = fullPath,relativeDir = parentInWork,
-            originalFullPath = entries[id]?.let { before.path(it.parent) + "/" + it.name })
+            originalFullPath = entries[id]?.let { before.path(it.parent) + "/" + it.name },selection=select?.invoke(id))
         val naming = approval.versionNamings[id] ?: approval.item?.approvedNaming?.takeIf { id == primary }
         if (naming != null) {
             businessParameters(host,naming.reviewParameters)
@@ -123,14 +123,14 @@ internal fun reviewedStepAction(kind: Kind): String = when (kind) {
  * when an execution plan is not available. No executable plan/fallback is
  * synthesized; no action is claimed. A transfer without a target stays unknown. */
 internal fun HubWidgets.showUnverifiedInformation(host: LinearLayout, item: MediaAutoItem,
-    requestedTarget: String?) {
+    requestedTarget: String?, selection: View? = null) {
     host.removeAllViews()
     host.colorScope("review:" + item.source.fid)
     addSection(host,auditSummary("执行计划未核实",FlowTone.WARNING))
     val naming = item.approvedNaming
     businessDirectory(host,requestedTarget?.substringBeforeLast('/'),
         item.source.path.substringBeforeLast('/'),"待核实")
-    businessFile(host,naming?.filename,item.source.name,"待核实",fullPath = requestedTarget)
+    businessFile(host,naming?.filename,item.source.name,"待核实",fullPath = requestedTarget,selection=selection)
     if (naming != null) {
         businessParameters(host,naming.reviewParameters)
         if (naming.reviewNotes.isNotEmpty()) group(host,listOf(field("命名审核提示",
