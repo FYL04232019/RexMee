@@ -19,46 +19,60 @@ internal object ObjectIconPool {
         return Pairing(PerceptualTone.ordinaryBase(circle,dark),PerceptualTone.symbol(symbol,dark))
     }
     private fun clear(a: Int, b: Int) = GroupColorPool.distance(a,b) >= GroupColorPool.MIN_DISTANCE
-    private val actualPairSamples by lazy { listOf(false,true).associateWith { dark ->
-        (0 until size).map { i -> PerceptualTone.sampled(PerceptualTone.ordinaryStops(pair(i,dark).circle,i)) }
-    } }
-    private val actualCardSamples by lazy { listOf(false,true).associateWith { dark ->
-        GroupColorPool.colors(dark).mapIndexed { i,c -> PerceptualTone.variants(c,i) }
-    } }
-    private val valid by lazy {
-        Array(GroupColorPool.size) { card -> BooleanArray(size) { icon ->
-            listOf(false,true).all { dark ->
-                val fill = GroupColorPool.colors(dark)[card]
-                val p = pair(icon,dark)
-                listOf(fill, GroupColorPool.variant(fill,.14), GroupColorPool.variant(fill,.27)).all { state ->
-                    clear(state,p.circle) && clear(p.circle,p.symbol) &&
-                        GroupColorPool.contrast(p.circle,p.symbol) >= 3.0
-                } && actualCardSamples.getValue(dark)[card].all {
-                    PerceptualTone.separated(it,actualPairSamples.getValue(dark)[icon],GroupColorPool.MIN_DISTANCE)
+    private class Constraints(darkAllocation: Boolean) {
+        private val actualPairSamples by lazy { listOf(false,true).associateWith { dark ->
+            (0 until size).map { i -> PerceptualTone.sampled(PerceptualTone.allocationStops(pair(i,dark).circle,i,darkAllocation)) }
+        } }
+        private val actualCardSamples by lazy { listOf(false,true).associateWith { dark ->
+            GroupColorPool.colors(dark).mapIndexed { i,c -> PerceptualTone.variants(c,i,darkAllocation) }
+        } }
+        val valid by lazy {
+            Array(GroupColorPool.size) { card -> BooleanArray(size) { icon ->
+                listOf(false,true).all { dark ->
+                    val fill = GroupColorPool.colors(dark)[card]
+                    val p = pair(icon,dark)
+                    listOf(fill, GroupColorPool.variant(fill,.14), GroupColorPool.variant(fill,.27)).all { state ->
+                        clear(state,p.circle) && clear(p.circle,p.symbol) &&
+                            GroupColorPool.contrast(p.circle,p.symbol) >= 3.0
+                    } && actualCardSamples.getValue(dark)[card].all {
+                        PerceptualTone.separated(it,actualPairSamples.getValue(dark)[icon],GroupColorPool.MIN_DISTANCE)
+                    }
                 }
-            }
-        } }
+            } }
+        }
+        val adjacent by lazy {
+            Array(size) { a -> BooleanArray(size) { b ->
+                a != b && listOf(false,true).all { dark ->
+                    val x = pair(a,dark); val y = pair(b,dark)
+                    clear(x.circle,y.circle) && clear(x.symbol,y.symbol) &&
+                        PerceptualTone.separated(actualPairSamples.getValue(dark)[a],
+                            actualPairSamples.getValue(dark)[b],GroupColorPool.MIN_DISTANCE)
+                }
+            } }
+        }
+        // Use less flexible circles first when assigning a new identity. This
+        // leaves more compatible choices for the tail of a paginated block.
+        val flexibility by lazy {
+            IntArray(size) { icon -> valid.count { it[icon] } + adjacent[icon].count { it } }
+        }
     }
-    private val adjacent by lazy {
-        Array(size) { a -> BooleanArray(size) { b ->
-            a != b && listOf(false,true).all { dark ->
-                val x = pair(a,dark); val y = pair(b,dark)
-                clear(x.circle,y.circle) && clear(x.symbol,y.symbol) &&
-                    PerceptualTone.separated(actualPairSamples.getValue(dark)[a],
-                        actualPairSamples.getValue(dark)[b],GroupColorPool.MIN_DISTANCE)
-            }
-        } }
-    }
-    fun compatibleWithCard(card: Int, icon: Int) = valid[card][icon]
-    fun compatibleNeighbors(a: Int, b: Int) = adjacent[a][b]
-    fun initial(card: Int, identity: Long): Int =
-        (0 until size).filter { valid[card][it] }.minBy { GroupColorPool.hash("object:$identity:$it") }
+    private val lightConstraints by lazy { Constraints(false) }
+    private val darkConstraints by lazy { Constraints(true) }
+    private fun constraints(dark: Boolean) = if (dark) darkConstraints else lightConstraints
+    fun compatibleWithCard(card: Int, icon: Int, dark: Boolean = false) = constraints(dark).valid[card][icon]
+    fun compatibleNeighbors(a: Int, b: Int, dark: Boolean = false) = constraints(dark).adjacent[a][b]
+    fun initial(card: Int, identity: Long, dark: Boolean) =
+        (0 until size).filter { compatibleWithCard(card,it,dark) }.minBy { GroupColorPool.hash("object:$identity:$it") }
 
     data class Item(val key: GroupColorPool.Key, val card: Int)
     /** Same stable preference/reservation model as grouped rows: do not shuffle
      * surviving icons for pagination; repair only color constraints. The icon
      * assignment never feeds back into the existing card color allocator. */
-    fun assign(items: List<Item>, previous: Map<GroupColorPool.Key, Int>): List<Int> {
+    fun assign(items: List<Item>, previous: Map<GroupColorPool.Key, Int>, dark: Boolean = false): List<Int> {
+        if (items.isEmpty()) return emptyList()
+        val graph = constraints(dark)
+        val valid = graph.valid
+        val adjacent = graph.adjacent
         val result = IntArray(items.size) { -1 }
         val last = IntArray(size) { -size }
         for (start in items.indices step size) {
@@ -81,11 +95,18 @@ internal object ObjectIconPool {
                     { if (next == null || adjacent[it][next]) 0 else 1 },
                     { if (it in reserved && it != prior) 1 else 0 },
                     { if (start > 0) last[it] else 0 },
+                    { if (dark) 0 else graph.flexibility[it] },
                     { GroupColorPool.hash("object:${item.key.identity}:$it") }
                 ))
                 for (c in options) {
                     result[i] = c; used[c] = true
-                    if (solve(i+1)) return true
+                    // A complete block must place every remaining circle.
+                    // Prune impossible tails before spending the search budget
+                    // on permutations of the same unplaceable colors.
+                    val stranded = end-start == size && end-i <= 8 && used.indices.any { icon ->
+                        !used[icon] && (i+1 until end).none { row -> valid[items[row].card][icon] }
+                    }
+                    if (!stranded && solve(i+1)) return true
                     used[c] = false
                 }
                 return false

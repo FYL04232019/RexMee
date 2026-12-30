@@ -31,7 +31,7 @@ for role, rgb in status.items():
     assert 1.05 / (luminance(rgb) + .05) >= 4.5, role
 assert 'GroupedRowColors.bind(row, palette, role' in flow
 assert all(x in coordinator for x in ('palette.groupFill(index)', 'palette.groupSelectedFill(index)', 'palette.groupDisabledFill(index)', 'paintGroupForeground', 'GroupColorPool.assign', 'onPreDraw', 'collect(root)'))
-assert 'MIN_DISTANCE = 22.0' in pool and 'compatible(before, c)' in pool and '!used[c]' in pool
+assert 'MIN_DISTANCE = 22.0' in pool and 'compatible(before, c,darkTheme)' in pool and '!used[c]' in pool
 assert 'row.colorKey("cloud:" + entry.fid)' in all_ui['QuarkNativeBrowserPanel.kt']
 assert 'panel.colorKey(item.pluginId' in all_ui['MainActivity.kt']
 assert 'card.colorKey("plugin:extension:" + manifest.id)' in all_ui['ExtensionPluginManagementPanel.kt']

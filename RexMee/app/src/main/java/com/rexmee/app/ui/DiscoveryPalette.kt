@@ -27,6 +27,7 @@ internal object DiscoveryPalette {
 
     fun field(category: DiscoveryCategory, dark: Boolean): Diffusion.Field {
         val base = hue(category)
+        if (!dark) return Diffusion.discovery(base,100 + category.ordinal)
         val shifts = floatArrayOf(-18f, 11f, -26f, 20f, 2f)
         val saturation = floatArrayOf(.29f, .23f, .34f, .25f, .27f)
         val values = floatArrayOf(.90f, .92f, .87f, .94f, .91f)

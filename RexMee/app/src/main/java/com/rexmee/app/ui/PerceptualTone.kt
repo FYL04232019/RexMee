@@ -12,7 +12,7 @@ internal object PerceptualTone {
             l in (b.lowL-tolerance)..(b.highL+tolerance) &&
                 c in (b.lowC-tolerance)..(b.highC+tolerance)
     }
-    fun band(dark: Boolean) = if (dark) Band(28.0,43.0,22.0,55.0) else Band(69.0,83.0,32.0,70.0)
+    val darkBand = Band(28.0,43.0,22.0,55.0)
 
     fun tone(rgb: Int): Tone {
         val lab = GroupColorPool.lab(rgb)
@@ -90,6 +90,15 @@ internal object PerceptualTone {
     }
     fun ordinaryStops(base: Int, seed: Int): List<Int> {
         val dark = tone(base).l < 52
+        if (!dark) return LightDecoration.ordinary(base)
+        return originalStops(base,seed,dark)
+    }
+    // The dark allocator previously constrained each pair against both
+    // original themes. Keep those reference samples for its graph only.
+    fun allocationStops(base: Int, seed: Int, darkAllocation: Boolean): List<Int> =
+        if (darkAllocation) originalStops(base,seed,tone(base).l < 52) else ordinaryStops(base,seed)
+
+    private fun originalStops(base: Int, seed: Int, dark: Boolean): List<Int> {
         val sign = if (seed and 1 == 0) 1 else -1
         val lightness = doubleArrayOf(10.0,-6.0,6.0,-10.0,0.0)
         // Preserve sufficient lightness difference even when the dark
@@ -129,11 +138,19 @@ internal object PerceptualTone {
     /** Compare corresponding real inner mesh positions, not source RGB.
      * Evaluate the ordinary allocator's enabled, selected, pressed and
      * disabled states; actual key-region distinctions survive interaction. */
-    fun variants(base: Int, seed: Int): List<List<DoubleArray>> {
+    fun variants(base: Int, seed: Int, darkAllocation: Boolean = false): List<List<DoubleArray>> {
         val dark = tone(base).l < 52
         return listOf(0.0,.14,.27).flatMap { amount ->
-            val stops = ordinaryStops(variant(base,amount),seed)
-            (0..3).map { mode -> ColorMesh.inner(if (mode==0) stops else state(stops,mode,dark,strengthControlled=true)).map(GroupColorPool::lab) }
+            val fill = variant(base,amount)
+            val stops = allocationStops(fill,seed,darkAllocation)
+            (0..3).map { mode ->
+                val actual = when {
+                    mode == 0 -> stops
+                    !dark && !darkAllocation -> LightDecoration.ordinary(fill,mode)
+                    else -> state(stops,mode,dark,strengthControlled=true)
+                }
+                sampled(actual)
+            }
         }
     }
     fun sampled(stops: List<Int>): List<DoubleArray> = ColorMesh.inner(stops).map(GroupColorPool::lab)
@@ -142,15 +159,15 @@ internal object PerceptualTone {
 
     /** Public panels keep the original five hue identities and all compliant
      * pixels. Only out-of-band normal fields receive a small perceptual shift. */
-    fun panel(stops: List<Int>,dark: Boolean): List<Int> {
-        val b = band(dark)
+    fun darkPanel(stops: List<Int>): List<Int> {
+        val b = darkBand
         var result = stops
         repeat(12) {
             val m = mean(ColorMesh.inner(result))
             if (m.within(b)) return result
             val dl = (m.l.coerceIn(b.lowL+.35,b.highL-.35)-m.l).coerceIn(-7.0,7.0)
             val dc = (m.c.coerceIn(b.lowC+.6,b.highC-.6)/m.c.coerceAtLeast(1.0)).coerceIn(.85,1.15)
-            result = result.map { adjust(it,dl,dc,dark=dark) }
+            result = result.map { adjust(it,dl,dc,dark=true) }
         }
         return result
     }

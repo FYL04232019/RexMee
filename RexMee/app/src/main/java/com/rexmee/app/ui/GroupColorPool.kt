@@ -56,10 +56,12 @@ internal object GroupColorPool {
         val x = lab(a); val y = lab(b)
         return sqrt(x.indices.sumOf { (x[it]-y[it]).pow(2) })
     }
-    private val allowed by lazy {
+    private val lightPairs by lazy { pairs(false) }
+    private val darkPairs by lazy { pairs(true) }
+    private fun pairs(darkAllocation: Boolean): Array<BooleanArray> {
         val themes = listOf(lightTone,darkTone)
-        val samples = themes.map { pool -> pool.mapIndexed { i, c -> PerceptualTone.variants(c,i) } }
-        Array(size) { a -> BooleanArray(size) { b ->
+        val samples = themes.map { pool -> pool.mapIndexed { i, c -> PerceptualTone.variants(c,i,darkAllocation) } }
+        return Array(size) { a -> BooleanArray(size) { b ->
             a != b && themes.indices.all { theme ->
                 val pool = themes[theme]
                 // Retain base and state identity constraints, and also check
@@ -73,7 +75,8 @@ internal object GroupColorPool {
             }
         } }
     }
-    fun compatible(a: Int, b: Int) = allowed[a][b]
+    fun compatible(a: Int, b: Int, darkTheme: Boolean = false) =
+        (if (darkTheme) darkPairs else lightPairs)[a][b]
 
     // FNV-1a, stable across render/lifecycle and independent of position.
     fun hash(value: String): Long {
@@ -86,13 +89,13 @@ internal object GroupColorPool {
 
     /** Reserve compatible identities for upcoming actions. A run longer than
      * the eligible subset cycles least recently used colors, never adjacent ones. */
-    fun assignConstrained(keys: List<Key>, prior: Map<Key,Int>, blue: List<Boolean>,
+    fun assignConstrained(keys: List<Key>, prior: Map<Key,Int>, blue: List<Boolean>, darkTheme: Boolean = false,
                           fits: (Int,Int) -> Boolean): List<Int> {
         val last = IntArray(size) { -size }
         var before = -1
         return keys.mapIndexed { i,key ->
             val eligible = (0 until size).filter { slot ->
-                (!blue[i] || fits(i,slot)) && (before < 0 || compatible(before,slot))
+                (!blue[i] || fits(i,slot)) && (before < 0 || compatible(before,slot,darkTheme))
             }
             val next = (i+1 until min(keys.size,i+size)).firstOrNull { blue[it] }
             val preferred = prior[key] ?: preferred(key.identity)
@@ -114,7 +117,7 @@ internal object GroupColorPool {
      * only when the final unused colors cannot satisfy adjacent constraints.
      * Across blocks use least-recently used colors first (unless a safe prior
      * identity is available); never reset the adjacency constraint. */
-    fun assign(keys: List<Key>, previous: Map<Key, Int> = emptyMap()): List<Int> {
+    fun assign(keys: List<Key>, previous: Map<Key, Int> = emptyMap(), darkTheme: Boolean = false): List<Int> {
         val result = IntArray(keys.size) { -1 }
         val last = IntArray(size) { -size }
         for (start in keys.indices step size) {
@@ -129,11 +132,11 @@ internal object GroupColorPool {
                 val nextPrior = keys.getOrNull(i+1)?.let { previous[it] }
                 val before = if (i == 0) -1 else result[i-1]
                 val candidates = (0 until size).filter { c ->
-                    !used[c] && (before < 0 || compatible(before, c))
+                    !used[c] && (before < 0 || compatible(before, c,darkTheme))
                 }.sortedWith(compareBy<Int>(
                     { if (start > 0 && i-last[it] < size/2) 1 else 0 },
                     { if (it == prior) 0 else 1 },
-                    { if (nextPrior == null || compatible(it, nextPrior)) 0 else 1 },
+                    { if (nextPrior == null || compatible(it, nextPrior,darkTheme)) 0 else 1 },
                     { if (it in reserved && it != prior) 1 else 0 },
                     { if (start > 0) last[it] else 0 },
                     { if (it == preferred) 0 else 1 },

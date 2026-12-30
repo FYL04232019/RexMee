@@ -130,7 +130,7 @@ class PageColorPoolTest {
                     SurfaceInk.limits(it).contrast(SurfaceInk.blueActionInk(palette,it)) >= 4.5
                 })
                 fields.addAll(variants(assigned))
-                assertTrue(allowed.any { GroupColorPool.compatible(slot,it) })
+                assertTrue(allowed.any { GroupColorPool.compatible(slot,it,dark) })
             }
             for (route in PageRoute.entries) fields.add(Diffusion.page(route,dark))
             for (role in Diffusion.Panel.entries) fields.add(Diffusion.panel(role,dark))
@@ -182,7 +182,7 @@ class PageColorPoolTest {
             fun slots() = names.indices.map { requireNotNull(GroupedRowColors.identityIndex(root.getChildAt(it))) }
             val initial = slots()
             assertEquals(names.size,initial.distinct().size)
-            initial.zipWithNext().forEach { (a,b) -> assertTrue(GroupColorPool.compatible(a,b)) }
+            initial.zipWithNext().forEach { (a,b) -> assertTrue(GroupColorPool.compatible(a,b,dark)) }
             for (i in names.indices) {
                 val row = root.getChildAt(i) as LinearLayout
                 val labels = row.getChildAt(1) as LinearLayout

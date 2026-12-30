@@ -19,13 +19,16 @@ internal object Diffusion {
     /** Visible nine points in the actual interpolated field, inside rounded
      * rectangular, circular and pill surfaces, not the unclipped corners. */
     data class Field(val stops: List<Int>, val ink: Int, val seed: Int, val multi: Boolean = false,
-                     val strengthControlled: Boolean = false, val perceptual: Boolean = false) {
+                     val strengthControlled: Boolean = false, val perceptual: Boolean = false,
+                     val lightBase: Int? = null, val lightHarmony: Harmony? = null) {
         fun pixels(): IntArray = ColorMesh.pixels(stops)
         fun strength(): Strength = measureStrength(ColorMesh.inner(stops))
         fun toneMean(): PerceptualTone.Mean = PerceptualTone.mean(ColorMesh.inner(stops))
         // Selection, press and disabled states stay in the same hue family.
         fun state(mode: Int): Field {
             if (mode == 0) return this
+            lightBase?.let { return copy(stops = LightDecoration.ordinary(it,mode)) }
+            lightHarmony?.let { return copy(stops = it.stops(mode)) }
             val scale = when (mode) { 1 -> 1.09f; 2 -> .54f; else -> .87f }
             val dv = when (mode) { 1 -> .075f; 2 -> -.04f; else -> -.115f }
             val transformed = copy(stops = if (perceptual)
@@ -89,11 +92,12 @@ internal object Diffusion {
             shift(base,6f*sign,.91f,.055f,ink),shift(base,-3f*sign,1.13f,-.129f,ink),
             shift(base,0f,1f,0f,ink)),ink,seed,strengthControlled = true))
     }
-    /** Ordinary decorative surfaces use the v2.32 perceptual tone policy;
+    /** Ordinary decorative surfaces use the v2.33 perceptual tone policy;
      * fixed semantic badges/status/primary actions keep single() unchanged. */
     fun ordinary(base: Int, seed: Int = base): Field =
         Field(PerceptualTone.ordinaryStops(base,seed),
-            GroupColorPool.ink(base),seed,strengthControlled=true,perceptual=true)
+            GroupColorPool.ink(base),seed,strengthControlled=true,perceptual=true,
+            lightBase=base.takeIf { PerceptualTone.tone(it).l >= 52 })
 
     /** The approved orange-gold score uses its existing two-tone anchors.
      * It shares the exact mesh and contrast constraint, not the single-hue
@@ -102,10 +106,18 @@ internal object Diffusion {
         require(anchors.size == 5)
         return Field(anchors.map { shift(it,0f,1f,0f,Color.WHITE) }, Color.WHITE, seed)
     }
+    data class Harmony(val angles: List<Double>, val saturation: List<Double>, val source: List<Int>) {
+        fun stops(mode: Int) = LightDecoration.harmony(angles,saturation,source,mode)
+    }
+    private val lightFields = LruCache<Pair<Int,Boolean>,Field>(48)
+    fun discovery(hue: Float, seed: Int) = harmony(hue,false,seed,false)
+
     private fun harmony(hue: Float, dark: Boolean, seed: Int, panel: Boolean): Field {
+        val key = seed to panel
+        if (!dark) lightFields.get(key)?.let { return it }
         val ink = if (dark) Color.WHITE else Color.BLACK
         val turns = if (!panel || seed and 1 == 0) 1f else -1f
-        val offsets = floatArrayOf(-38f,19f,50f,-16f,2f)
+        val offsets = if (dark) listOf(-38f,19f,50f,-16f,2f) else LightDecoration.hsvOffsets.map { it.toFloat() }
         val chroma = floatArrayOf(.47f,.38f,.54f,.43f,.33f)
         val colors = offsets.indices.map { i ->
             val h = (hue + turns*offsets[i] + 360f)%360f
@@ -122,7 +134,11 @@ internal object Diffusion {
             }
             c
         }
-        return Field(if (panel) PerceptualTone.panel(colors,dark) else colors,ink,seed,true,perceptual=panel)
+        if (dark) return Field(if (panel) PerceptualTone.darkPanel(colors) else colors,ink,seed,true,perceptual=panel)
+        val harmony = Harmony(LightDecoration.hsvOffsets.map { hue+turns*it },
+            chroma.map { it.toDouble() + if (panel) .14 else 0.0 },colors)
+        return Field(harmony.stops(0),ink,seed,true,perceptual=true,lightHarmony=harmony)
+            .also { lightFields.put(key,it) }
     }
     // A permutation of the twelve hue sectors, constrained by the paired
     // route graph. Keep mesh direction aligned between related pages so

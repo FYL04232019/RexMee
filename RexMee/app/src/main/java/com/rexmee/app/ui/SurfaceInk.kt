@@ -238,6 +238,7 @@ internal object SurfaceInk {
     fun forgetTint(view: ImageView) { lastTint.remove(view) }
     private val previous = WeakHashMap<View,Int>()
     fun reconcile(root: View, colors: RexMeeColors) {
+        val dark = colors.darkTheme
         val used = mutableSetOf<Int>()
         val iconSlots = mutableSetOf<Int>()
         var last = -1
@@ -248,12 +249,12 @@ internal object SurfaceInk {
             val start = prior ?: GroupColorPool.preferred(id)
             for (i in 0 until GroupColorPool.size) {
                 val slot = (start + i*7)%GroupColorPool.size
-                if (allowed(slot) && slot !in seen && (before < 0 || GroupColorPool.compatible(before,slot))) return slot
+                if (allowed(slot) && slot !in seen && (before < 0 || GroupColorPool.compatible(before,slot,dark))) return slot
             }
             // A stricter rendered-region constraint can exhaust the eligible
             // unused subset. Reuse only a compatible slot, not a near collision.
             return (0 until GroupColorPool.size).filter { allowed(it) &&
-                (before < 0 || GroupColorPool.compatible(before,it)) }
+                (before < 0 || GroupColorPool.compatible(before,it,dark)) }
                 .minBy { (it-start+GroupColorPool.size)%GroupColorPool.size }
         }
         fun walk(v: View, parent: Diffusion.Field?, parentSemantic: Boolean, key: Long, selectedTab: View? = null) {
