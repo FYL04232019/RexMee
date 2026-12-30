@@ -149,22 +149,23 @@ internal class MovieCandidatePosterRows(
                 locale = choice.key
                 onNamingSelected(choice)
             }
+            fun finishAutomatic() {
+                currentTitle.contentDescription = null
+                currentTitle.isEnabled = true
+                onNamingLoading(false)
+            }
             fun requestTitles(automatic: Boolean) {
                 if (fetching || closed || !valid() || movie.mediaType != "movie") {
-                    if (automatic) onNamingLoading(false)
+                    if (automatic) finishAutomatic()
                     return
                 }
                 val token = posterToken
                 if (token.isNullOrBlank()) {
                     if (!automatic) Toast.makeText(activity, "TMDB 未配置", Toast.LENGTH_SHORT).show()
-                    else onNamingLoading(false)
+                    else finishAutomatic()
                     return
                 }
                 fetching = true
-                if (automatic) {
-                    currentTitle.contentDescription = "正在读取片名"
-                    currentTitle.isEnabled = false
-                }
                 try {
                     titlesExecutor.execute {
                         val list = try {
@@ -184,25 +185,17 @@ internal class MovieCandidatePosterRows(
                                     } else RexMeeDialogs.titleOptions(activity, list, locale, ::select)
                                 } else if (!automatic) Toast.makeText(activity,
                                     "片名读取失败", Toast.LENGTH_SHORT).show()
-                                if (automatic) {
-                                    currentTitle.contentDescription = null
-                                    currentTitle.isEnabled = true
-                                }
                             }
-                            if (automatic) onNamingLoading(false)
+                            if (automatic) finishAutomatic()
                         }
                     }
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
                     fetching = false
-                    if (automatic) {
-                        currentTitle.contentDescription = null
-                        currentTitle.isEnabled = true
-                        onNamingLoading(false)
-                    }
+                    if (automatic) finishAutomatic()
                 }
             }
             currentTitle.setOnClickListener {
-                if (!rowValid() || fetching) return@setOnClickListener
+                if (!rowValid() || fetching || !currentTitle.isEnabled) return@setOnClickListener
                 val available = cached
                 if (available != null)
                     RexMeeDialogs.titleOptions(activity, available, locale, ::select)
@@ -212,6 +205,8 @@ internal class MovieCandidatePosterRows(
                 // Mark pending before the review can confirm. The main-loop
                 // dispatch runs after the dialog/row is assembled, even for an
                 // unattached review controller.
+                currentTitle.contentDescription = "正在读取片名"
+                currentTitle.isEnabled = false
                 onNamingLoading(true)
                 android.os.Handler(android.os.Looper.getMainLooper()).post { requestTitles(automatic = true) }
             }
