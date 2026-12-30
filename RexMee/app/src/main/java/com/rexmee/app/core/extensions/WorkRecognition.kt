@@ -70,7 +70,7 @@ internal class MovieRequests(
                 val page = try { results.getOrPut(key) { search.invoke(key) } }
                     catch (e: DiscoveryException) { failure = e.searchReason(); break }
                 ranking.merge(byId,page)
-                if (ranking.initial(byId.values,hints) != null) return true
+                if (ranking.uniqueExact(byId.values,hints) != null) return true
             }
             return false
         }

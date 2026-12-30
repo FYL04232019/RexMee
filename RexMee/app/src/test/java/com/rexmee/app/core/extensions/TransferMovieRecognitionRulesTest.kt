@@ -43,7 +43,7 @@ class TransferMovieRecognitionRulesTest {
             assertEquals(listOf(MovieIdentity("Arrival",2016)),calls)
             assertEquals(file,review.source)
             assertEquals(listOf(exact,other),review.candidates)
-            assertNull(review.candidatePolicy.initial(review.candidates,review.hints))
+            assertEquals(exact,review.candidatePolicy.initial(review.candidates,review.hints))
             val manual = requireNotNull(review.manualPolicy)
             assertEquals(MovieIdentity("New title",0),manual.query(" New title "))
             assertEquals(MovieIdentity("碟中谍",0),manual.query("碟中谍"))

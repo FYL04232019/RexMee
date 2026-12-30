@@ -114,6 +114,41 @@ class ReviewCardControlsTest {
         }
     }
 
+    @Test fun resultKeepsAdoptedTitleAndNaturalActionWidth() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ui = HubWidgets(activity,RexMeeColors.forDark(false))
+        val posters = MovieCandidatePosterRows(activity,ui)
+        val host = ui.column()
+        activity.setContentView(host)
+        val details = ui.column()
+        val problem = "整夹移动 · 待核实，目标位置与原始目录不一致，请刷新后核对".repeat(4)
+        try {
+            posters.result(host,DiscoveryTitle(4689,"我要复仇","복수는 나의 것","","2002",null,null,"movie"),
+                details,"已核实","我要复仇")
+            val labels = host.tree().filterIsInstance<TextView>().map { it.text.toString() }
+            assertEquals(2,labels.count { it == "我要复仇" })
+            assertTrue(labels.containsAll(listOf("片名：","年份：2002","TMDB ID：4689","已核实")))
+            assertTrue(host.tree().none { it is CompoundButton })
+            assertEquals(View.GONE,details.visibility)
+            val action = "重命名 · 整夹移动"
+            ui.businessDirectory(details,"/Media/Movies/我要复仇 (2002)",null,action,true)
+            ui.businessFile(details,"电影.mkv","旧名.mkv","重命名",issue=problem)
+            host.tree().single { it.tag == "organize_result_toggle" }.performClick()
+            host.measure(View.MeasureSpec.makeMeasureSpec(288,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+            host.layout(0,0,host.measuredWidth,host.measuredHeight)
+            val fields = host.tree().filterIsInstance<TextView>()
+            val left = fields.single { it.text.toString() == "目录信息" }
+            val right = fields.single { it.text.toString() == action }
+            assertEquals(1,right.lineCount)
+            assertEquals((left.top+left.bottom)/2f,(right.top+right.bottom)/2f,1f)
+            val issue = fields.single { it.tag == "business_issue" }
+            assertTrue(issue.lineCount > 1)
+            assertEquals(problem.length,issue.layout.getLineEnd(issue.lineCount-1))
+            assertNull(issue.ellipsize)
+        } finally { posters.dispose() }
+    }
+
     @Test fun identityCardOnlyUsesCircleAndNoFold() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ui = HubWidgets(activity,RexMeeColors.forDark(false))

@@ -71,14 +71,9 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         if (pending.isEmpty() && review.rows.isNotEmpty()) return next(review,emptyMap())
         var named = review
         var titleLoading = 0
-        // A recommendation initializes the editable selection only. Never assign
-        // IndexReview.id: that is an independently verified identity.
-        val decisions = pending.mapValues { (_,rows) ->
-            val recommended = rows.map { it.recommendedId }.distinct().singleOrNull()
-            WorkSelection(recommended?.takeIf { id -> rows.all {
-                it.options.singleOrNull()?.let { o -> o.id == id && o.complete && o.exact } == true
-            } })
-        }
+        val ranked = pending.mapValues { (_,rows) -> rows.rankedOptions() }
+        // Initialize once, independently of verified IDs and later search pages.
+        val decisions = ranked.mapValues { (_,options) -> WorkSelection(options.firstOrNull()?.id) }
         val verifiedRows = review.rows.filter { it.id != null }
         val verifiedSelected = verifiedRows.mapTo(mutableSetOf()) { it.source.file.fid }
         val host = body()
@@ -99,7 +94,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val groups = mutableListOf<WorkCandidateGroup<CatalogOption>>()
         fun attach(rows: List<IndexReview>, decision: WorkSelection, verified: Int? = null) {
             val src = rows.first().source
-            val original = rows.flatMap { it.options }.distinctBy { it.id }
+            val original = if (verified == null) ranked.getValue(rows.first().group) else rows.rankedOptions()
             val options = if (verified == null) original else listOf(
                 original.firstOrNull { it.id == verified } ?: CatalogOption(verified,src.query,
                     src.year?.toString().orEmpty(),src.query,null,false,emptyList()))

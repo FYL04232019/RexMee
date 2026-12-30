@@ -5,6 +5,11 @@ import org.json.JSONObject
 
 internal data class IndexReview(val source: IndexedSource, val id: Int?, val options: List<CatalogOption>,
     val group: List<String>, val recommendedId: Int? = null, val searchFailure: String? = null)
+// Input order already contains the provider's tie-breaks. Keep them when
+// combining a work's rows, without inferring identity or scoring again.
+internal fun List<IndexReview>.rankedOptions() = flatMap { it.options }
+    .sortedByDescending { it.score }.distinctBy { it.id }
+
 internal data class HierarchyReview(val before: ScannedArea, val rows: List<IndexReview>, val skipped: List<String>,
     val claimed: Set<String>, val batch: Boolean, val language: String,
     val identities: List<ScrapeProviderIdentity>, val epoch: Long,

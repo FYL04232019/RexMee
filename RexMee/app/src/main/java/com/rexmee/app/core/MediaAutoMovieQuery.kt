@@ -27,6 +27,10 @@ internal class MovieCandidatePolicy(
     fun ordered(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints?) =
         if (hints != null) rank(results,hints) else results.take(maxCandidates)
     fun initial(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints?) =
+        ordered(results.filter(::accepts).distinctBy { it.id }, hints).firstOrNull()
+
+    // Only this stricter evidence can terminate a search or group versions.
+    fun uniqueExact(results: Collection<DiscoveryTitle>, hints: AutoMovieSearchHints?) =
         results.filter(::accepts).distinctBy { it.id }.singleOrNull()?.takeIf {
             hints != null && it.completePage && isExact(it,hints)
         }

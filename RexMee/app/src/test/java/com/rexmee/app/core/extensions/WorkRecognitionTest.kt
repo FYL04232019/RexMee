@@ -109,7 +109,12 @@ class WorkRecognitionTest {
             assertEquals(2,result.reviews.size)
             for (review in result.reviews) {
                 val initial = review.candidatePolicy.initial(review.candidates,review.hints)
-                assertEquals(mode,if (mode == "exact") 398818 else null,initial?.id)
+                assertEquals(mode,when (mode) {
+                    "miss" -> null
+                    "multiple" -> 2
+                    else -> 398818
+                },initial?.id)
+                assertEquals(mode,mode == "exact",review.candidatePolicy.uniqueExact(review.candidates,review.hints) != null)
             }
         }
     }
@@ -171,7 +176,7 @@ class WorkRecognitionTest {
                     assertEquals(listOf(0,2016),calls.map { it.year })
                     if (scenario in listOf("miss","suffix")) assertEquals(dir.path,review.hints?.directoryEvidence)
                 } else assertEquals(1,calls.size)
-                if (scenario !in listOf("miss","suffix")) assertNull(review.candidatePolicy.initial(review.candidates,review.hints))
+                assertEquals(review.candidates.firstOrNull(),review.candidatePolicy.initial(review.candidates,review.hints))
                 assertTrue(result.items.isEmpty())
             }
         }
@@ -203,7 +208,7 @@ class WorkRecognitionTest {
         assertNull(result.rows.single { it.source.year==2005 }.id)
         assertEquals(7,result.rows.single { it.source.file==files[3] }.id)
     }
-    @Test fun aliasOnlyHitNeverBecomesExactOrPreselected() {
+    @Test fun aliasOnlyHitNeverBecomesExactOrVerified() {
         val names = read("MediaIntelligence","1.14.0","planMovieName/hierarchy")
         val service = HierarchyCatalog(catalog,"zh-CN") {
             """{"results":[{"id":7,"name":"Actual Show","original_name":"Original Show","first_air_date":"2002-01-01","alternative_titles":{"results":[{"title":"Alias Only"}]}}]}"""
@@ -214,6 +219,7 @@ class WorkRecognitionTest {
         val row = review.rows.single()
         assertNull(row.id)
         assertNull(row.recommendedId)
+        assertEquals(7,review.rows.rankedOptions().first().id)
         val candidate = row.options.single()
         assertFalse(candidate.exact)
         assertFalse(candidate.names(listOf("title","original")).contains("Alias Only"))

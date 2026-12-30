@@ -38,49 +38,66 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
     private val byPath = steps.associateBy { it.reviewedTarget }
     private val bySource = steps.filter { it.sourceId != null }.groupBy { it.sourceId }
     private val done = report?.verifiedSteps.orEmpty()
-    private fun status(step: HierarchyStep): String {
-        val action = when (step.kind) {
-            Kind.CREATE -> "创建"
-            Kind.TRANSFER -> "整夹移动"
-            Kind.MOVE -> "移入"
-            Kind.RENAME -> "重命名"
-            Kind.SUPPLY -> when {
-                step.asset?.replace != null -> "同名替换"
-                step.asset?.xml != null -> "生成"
-                else -> "补齐"
+    private data class Evidence(val action: String = "", val issue: String? = null)
+
+    private fun evidence(queue: List<HierarchyStep>): Evidence {
+        val actions = linkedSetOf<String>()
+        val issues = linkedSetOf<String>()
+        for (step in queue) {
+            val action = when (step.kind) {
+                Kind.SUPPLY -> when {
+                    step.asset?.replace != null -> "同名替换"
+                    step.asset?.xml != null -> "生成"
+                    else -> "补齐"
+                }
+                Kind.MOVE -> "移入"
+                else -> reviewedStepAction(step.kind)
             }
-            else -> step.kind.name
+            when {
+                report == null -> actions.add(action)
+                step in done -> {
+                    actions.add(action)
+                    if (step.finalTarget != null && report.state.entries.none {
+                            it.path == step.reviewedTarget && it.folder == (step.kind == Kind.CREATE)
+                        }) issues.add("$action · 来源已核实 · 未流转")
+                }
+                step.reviewedTarget in report.failures ->
+                    issues.add("$action · " + report.failures.getValue(step.reviewedTarget))
+                step == report.uncertainStep -> issues.add("$action · 待核实")
+                else -> issues.add("$action · 未执行")
+            }
         }
-        if (report == null) return action
-        return when {
-            step in done -> if (step.finalTarget != null && report.state.entries.none { it.path == step.reviewedTarget && it.folder == (step.kind == Kind.CREATE) })
-                "来源已核实 · 未流转" else "已核实 · $action"
-            step.reviewedTarget in report.failures -> report.failures.getValue(step.reviewedTarget)
-            step == report.uncertainStep -> "$action · 待核实"
-            else -> "$action · 未执行"
-        }
+        return Evidence(actions.joinToString(" · "),issues.takeIf { it.isNotEmpty() }?.joinToString("\n"))
     }
 
     fun category() = steps.filter { step ->
         step.kind == Kind.CREATE && items.none { step.reviewedTarget == it.directory || step.reviewedTarget == it.workPath }
-    }.joinToString("\n") { "分类目录 · " + status(it) + " · " + it.target }
-
-    private fun directory(path: String): String = byPath[path]?.let { step ->
-        bySource[step.sourceId]?.joinToString(" · ") { status(it) } ?: status(step)
+    }.joinToString("\n") {
+        val result = evidence(listOf(it))
+        listOfNotNull("分类目录",result.action.takeIf(String::isNotEmpty),result.issue,it.target).joinToString(" · ")
     }
-        ?: when {
-            report != null -> if (report.directoryVerified(path)) "已核实" else "待核实"
-            steps.any { it.kind == Kind.TRANSFER && path.startsWith(it.target + "/") } -> "随目录移动"
-            else -> "保留"
-        }
 
-    fun memberStatus(member: HierarchyMember): String {
-        if (member.file.fid in excludedCompanions) return "未选择 · 保留原位"
-        val actions = bySource[member.file.fid].orEmpty()
-        if (actions.isNotEmpty()) return actions.joinToString(" · ") { status(it) }
-        if (report != null && !report.memberVerified(member)) return "待核实"
-        val action = if (member.file.path == member.target) "保留" else "随目录移动"
-        return if (report == null) action else "已核实 · $action"
+    private fun directory(path: String): Evidence {
+        val direct = steps.filter { it.reviewedTarget == path }
+        if (direct.isNotEmpty()) {
+            val ids = direct.mapNotNull { it.sourceId }.toSet()
+            return evidence(steps.filter { it in direct || it.sourceId in ids })
+        }
+        if (report != null && !report.directoryVerified(path)) return Evidence(issue="目录待核实")
+        return Evidence(if (steps.any { it.kind == Kind.TRANSFER && path.startsWith(it.target + "/") })
+            "随目录移动" else "保留")
+    }
+
+    private fun memberStatus(member: HierarchyMember): Evidence {
+        if (member.file.fid in excludedCompanions) return Evidence("未选择 · 保留原位")
+        val queue = bySource[member.file.fid].orEmpty()
+        val verified = report == null || report.memberVerified(member)
+        if (queue.isNotEmpty()) {
+            val result = evidence(queue)
+            return if (!verified && result.issue == null) result.copy(issue="最终位置待核实") else result
+        }
+        if (!verified) return Evidence(issue="待核实")
+        return Evidence(if (member.file.path == member.target) "保留" else "随目录移动")
     }
 
     fun materials(rows: List<HierarchyItem>, level: String): List<ScopedMaterial> {
@@ -119,28 +136,37 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             else -> businessAssetLabel(m.paths.first().substringAfterLast('/'))
         }
         val a = m.asset
-        fun action(path: String): String = when {
+        fun action(path: String): Evidence = when {
             m.member != null -> memberStatus(m.member)
-            a == null -> if (report == null) "保留" else if (report.checked && report.state.entries.any { !it.folder && it.path == path }) "已核实 · 保留" else "待核实"
-            !a.available -> "缺少来源"
-            report == null -> if (control == null) "不可执行" else if (a.replace != null) "同名替换" else if (a.xml != null) "生成" else "补齐"
-            else -> byPath[path]?.let(::status) ?: if (a.replace == null) "未选择" else "保留"
+            a == null -> if (report == null || report.checked && report.state.entries.any { !it.folder && it.path == path })
+                Evidence("保留") else Evidence(issue="待核实")
+            !a.available -> Evidence(issue="缺少来源")
+            report == null -> Evidence(if (control == null) "不可执行" else if (a.replace != null) "同名替换" else if (a.xml != null) "生成" else "补齐")
+            else -> byPath[path]?.let { evidence(listOf(it)) } ?: when {
+                a.replace == null -> Evidence(issue="未选择")
+                report.checked && report.state.entries.any { !it.folder && it.path == path } -> Evidence("保留")
+                else -> Evidence(issue="待核实")
+            }
         }
-        val evidence = m.paths.map(::action)
-        val mixed = evidence.distinct().size > 1
-        val names = m.paths.joinToString("\n") { path ->
-            path.substringAfterLast('/') + if (mixed) " · " + action(path) else ""
+        val results = m.paths.associateWith(::action)
+        val mixed = results.values.distinct().size > 1
+        val names = results.entries.joinToString("\n") { (path,result) ->
+            path.substringAfterLast('/') + if (mixed && result.action.isNotEmpty()) " · " + result.action else ""
         }
-        return BusinessAssetRow(label,names,if (mixed) "" else evidence.first(),
+        val issues = results.mapNotNull { (path,result) ->
+            result.issue?.let { if (mixed) path.substringAfterLast('/') + " · " + it else it }
+        }.distinct()
+        return BusinessAssetRow(label,names,if (mixed) "" else results.values.first().action,
+            issue=issues.takeIf { it.isNotEmpty() }?.joinToString("\n"),
             original=m.original?.substringAfterLast('/'),control=control,paths=m.paths,
             bindAction=when {
                 m.member != null -> bind(rows.filter { m.member in it.members || m.member in it.sharedMembers }) {
-                    it.memberStatus(m.member)
+                    it.memberStatus(m.member).action
                 }
                 a != null && control != null -> bind(rows.filter { a in it.assets }) { current ->
                     if (m.paths.none { it in current.byPath }) {
                         if (a.replace != null) "保留" else "未选择"
-                    } else m.paths.mapNotNull { current.byPath[it] }.map(current::status).distinct().joinToString(" · ")
+                    } else current.evidence(current.steps.filter { it.reviewedTarget in m.paths }).action
                 }
                 else -> null
             })
@@ -160,8 +186,9 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
         }
         fun folder(parent: LinearLayout, path: String, originals: List<String>, owners: List<HierarchyItem>) {
             val verified = report?.directoryVerified(path) == true
-            ui.businessDirectory(parent,path,null,directory(path),result=verified,
-                originals=originals,locationTag=verified,bindAction=bind(owners) { it.directory(path) })
+            val result = directory(path)
+            ui.businessDirectory(parent,path,null,result.action,result=verified,issue=result.issue,
+                originals=originals,locationTag=verified,bindAction=bind(owners) { it.directory(path).action })
         }
         for (rows in items.groupBy { it.source.type to it.workPath }.values) {
             val workPath = rows.first().workPath
@@ -187,14 +214,15 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                     if (compound == null) row.reason?.let { branch.addView(ui.auditSummary(it,FlowTone.WARNING)) }
                     val member = ui.column().apply { colorScope("cloud:" + file.fid) }
                     val verified = report?.memberVerified(primary) == true
-                    ui.businessFile(member,primary.target.substringAfterLast('/'),file.name,memberStatus(primary),
+                    val result = memberStatus(primary)
+                    ui.businessFile(member,primary.target.substringAfterLast('/'),file.name,result.action,issue=result.issue,
                         result=verified,fullPath=primary.target,originalFullPath=file.path,
-                        bindAction=bind(listOf(row)) { it.memberStatus(primary) },selection=select?.invoke(row))
+                        bindAction=bind(listOf(row)) { it.memberStatus(primary).action },selection=select?.invoke(row))
                     ui.businessParameters(member,row.name.shared.reviewParameters)
                     if (branch !== work) assets(member,listOf(row),"leaf")
                     val incomplete = report != null && !report.complete(row)
                     val heading = if (report == null) row.name.filename else row.name.index +
-                        if (incomplete) " · 未完成" else " · 已核实"
+                        if (incomplete) " · 未完成" else ""
                     if (branch === work) ui.addSection(branch,member)
                     else ui.addSection(branch,ui.collapsible(heading,member,season.size == 1 || incomplete,compact=true))
                 }

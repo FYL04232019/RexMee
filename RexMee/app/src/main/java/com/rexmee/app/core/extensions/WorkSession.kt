@@ -120,7 +120,8 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         val plan = WorkTransfer.Plan(state,review,listOf(
             WorkTransfer.Step(Kind.TRANSFER,show.id,target,show.name)),emptySet(),final)
         return WorkApproval(plan,video,action,null,rules.packageHash,epoch,driverEpoch,id,
-            verifiedWork=DiscoveryTitle(id,title,title,"","",null,null,"tv"))
+            verifiedWork=DiscoveryTitle(id,title,title,"",
+                ownership.canonicalReview.matchEntire(show.name)?.groupValues?.get(2).orEmpty(),null,null,"tv"))
     }
 
     private val canonicalFolder get() = ownership.canonicalReview

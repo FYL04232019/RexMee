@@ -17,7 +17,8 @@ internal data class OrganizeCompletion(
     }
 
     data class Row(val label: String, val status: Status,
-        val name: String? = null, val originalName: String? = null)
+        val name: String? = null, val originalName: String? = null,
+        val actions: List<Kind> = emptyList())
     data class Episode(val work: String, val season: String, val index: String)
     data class Work(
         val title: String,
@@ -28,7 +29,8 @@ internal data class OrganizeCompletion(
         val originalPath: String? = null,
         val parameters: List<MovieNamingReviewParameter> = emptyList(),
         val episode: Episode? = null,
-        val identity: com.rexmee.app.core.DiscoveryTitle? = null
+        val identity: com.rexmee.app.core.DiscoveryTitle? = null,
+        val directoryActions: List<Kind> = emptyList()
     ) {
         val needsAttention: Boolean
             get() = !completed || notices.isNotEmpty() || rows.any { it.status == Status.MISSING }
@@ -49,8 +51,8 @@ internal data class OrganizeCompletion(
                  replaced: Map<Int, List<String>>): OrganizeCompletion {
             val works = approvals.mapIndexed { index, approval ->
                 val item = requireNotNull(approval.item)
-                val title = item.title + " (" + item.year + ")"
-                val identity = com.rexmee.app.core.DiscoveryTitle(item.tmdbId,title,item.originalTitle,"",
+                val title = item.title
+                val identity = com.rexmee.app.core.DiscoveryTitle(item.tmdbId,item.candidate?.title ?: title,item.originalTitle,"",
                     item.year.toString(),null,(item.selectedPosterUrl ?: item.scrape?.posterUrl)
                         ?.substringAfterLast('/')?.let { "/$it" } ?: item.candidate?.posterPath,"movie")
                 val result = execution.items.getOrNull(index)
@@ -90,7 +92,7 @@ internal data class OrganizeCompletion(
                                 else -> Status.UNCHANGED
                             }
                             add(Row(if (fid == approval.source.fid) "正片" else assetLabel(name), status,
-                                name,plan.before.one(fid).name))
+                                name,plan.before.one(fid).name,result.verified.filter { it.id == fid }.map { it.kind }))
                         }
                         val supplied = result.verified.filter { it.kind == Kind.SUPPLY }.map { it.name }.toSet()
                         for (step in plan.steps.filter { it.kind == Kind.SUPPLY }) {
@@ -111,7 +113,11 @@ internal data class OrganizeCompletion(
                     }
                     Work(title, plan.finalPath, ordered, result.missing, true,
                         plan.before.path(plan.before.one(approval.source.fid).parent),
-                        item.approvedNaming?.reviewParameters.orEmpty(),identity=identity)
+                        item.approvedNaming?.reviewParameters.orEmpty(),identity=identity,
+                        directoryActions=result.verified.filter { step ->
+                            step.kind == Kind.CREATE || step.kind == Kind.TRANSFER ||
+                                step.kind == Kind.RENAME && plan.before.one(step.id).directory
+                        }.map { it.kind })
                 }
             }
             return OrganizeCompletion(works, execution.categoryCreated,
