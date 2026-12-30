@@ -16,6 +16,13 @@ This document defines the rules for **all subsequent RexMee versions**. It is no
 - The independent U4d public plugin feed publisher retains `cancel-in-progress: false`, release-only signing, monotonic feed sequencing, and the repository-scoped `REXMEE_FEED_PUBLISH_TOKEN`. Token values must never be logged or committed.
 - PR checks run with `contents: read` and `actions: read` only. No publishing or signing secrets are consumed in PR jobs.
 
+## 0.8.2 变更分流
+
+- 纯文档（docs、RexMee/docs、根目录和 RexMee 顶层 Markdown）免 Android。打包进 assets 或 plugins 的文件即使同名也按实现处理。
+- 保留统一 PR 检查名称与只读权限。用完整 Git 差异识别签名输入，删除、移动和混合修改不能误判。仅 publisher-inputs 与 publisher-requests（可伴文档）在原 PR 作业校验请求、目录摘要与序列、归属、版本、发布者及归档内容，不安装 Android。合入 main 免重复构建。签名仍由受保护的独立流程审核和执行。
+- 代码、插件、工具或工作流与上述路径混合时保留完整 PR 校验。正式版本升级仍运行全量 main 验证、原证书签名、公开回读和保留策略。独立目录任务按实际目录及验证器影响触发。变更分支规则时先核对必需检查，路径过滤不得跳过必需检查。
+- 离线矩阵覆盖文档、签名输入、实现、混合变更、目录和正式版。按提交分别记录实际运行与跳过，避免人为触发验证。
+
 ## Practical controls
 
 1. First step of the **existing** PR runner executes `RexMee/tests/ci-policy-selftest.py`, `RexMee/tests/ci-policy.py`, and `RexMee/tests/check-ci-single-pr-runner.py`, before installing Java/Android SDK/Gradle.
