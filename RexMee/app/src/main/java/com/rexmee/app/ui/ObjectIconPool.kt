@@ -49,6 +49,11 @@ internal object ObjectIconPool {
             }
         } }
     }
+    // Use less flexible circles first when assigning a new identity. This
+    // leaves more compatible choices for the tail of a paginated block.
+    private val flexibility by lazy {
+        IntArray(size) { icon -> valid.count { it[icon] } + adjacent[icon].count { it } }
+    }
     fun compatibleWithCard(card: Int, icon: Int) = valid[card][icon]
     fun compatibleNeighbors(a: Int, b: Int) = adjacent[a][b]
     fun initial(card: Int, identity: Long): Int =
@@ -81,6 +86,7 @@ internal object ObjectIconPool {
                     { if (next == null || adjacent[it][next]) 0 else 1 },
                     { if (it in reserved && it != prior) 1 else 0 },
                     { if (start > 0) last[it] else 0 },
+                    { flexibility[it] },
                     { GroupColorPool.hash("object:${item.key.identity}:$it") }
                 ))
                 for (c in options) {

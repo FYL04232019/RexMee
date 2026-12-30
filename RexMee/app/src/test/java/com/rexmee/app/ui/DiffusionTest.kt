@@ -24,6 +24,83 @@ import java.io.File
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w320dp-h568dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DiffusionTest {
+    private fun verifyStrength(field: Diffusion.Field, mode: Int = 0) {
+        if (field.lightBase == null) {
+            if (mode != 2) assertTrue("strength ${field.strength()} mode=$mode $field",field.strength().meets())
+            return
+        }
+        val levels = field.pixels().map { GroupColorPool.lab(it)[0] }
+        assertEquals(5184,levels.size)
+        assertTrue("mesh spread ${levels.max()-levels.min()} $field",levels.max()-levels.min() <= 5.0)
+        assertTrue("chroma spread ${field.strength()} $field",field.strength().distance >= 8.0)
+    }
+
+    @Test fun lightPoliciesCoverEveryIdentityAndInteraction() {
+        assertEquals(listOf(-15.0,7.5,15.0,-7.5,0.0),LightDecoration.labOffsets)
+        assertEquals(listOf(-38,19,50,-16,2).map { it*60.0/88 },LightDecoration.hsvOffsets)
+        assertEquals(22.0,GroupColorPool.MIN_DISTANCE,0.0)
+        val colors = RexMeeColors.forDark(false)
+        val ordinary = colors.groupColors().flatMapIndexed { i,c ->
+            assertTrue(SurfaceInk.supportsBlue(colors,i))
+            listOf(c,colors.groupSelectedFill(i),colors.groupDisabledFill(i)).map { Diffusion.ordinary(it,i) }
+        } + (0 until ObjectIconPool.size).map { i -> Diffusion.ordinary(ObjectIconPool.pair(i,false).circle,i) }
+        val five = PageRoute.entries.map { Diffusion.page(it,false) } +
+            Diffusion.Panel.entries.map { Diffusion.panel(it,false) } +
+            DiscoveryCategory.entries.map { DiscoveryPalette.field(it,false) }
+        for ((fields,policy) in listOf(ordinary to LightDecoration.single,five to LightDecoration.multi)) {
+            var maxSpread = 0.0
+            val means = fields.flatMap { base ->
+                assertEquals(policy == LightDecoration.multi,base.multi)
+                assertEquals(!base.multi,base.lightBase != null)
+                assertEquals(base.multi,base.lightHarmony != null)
+                (0..3).map { mode ->
+                    val f = base.state(mode)
+                    val mean = f.toneMean()
+                    assertTrue("mode=$mode $mean $f",mean.within(policy.band))
+                    val levels = f.pixels().map { GroupColorPool.lab(it)[0] }
+                    val spread = levels.max()-levels.min()
+                    maxSpread = maxOf(maxSpread,spread)
+                    if (!base.multi) verifyStrength(f,mode)
+                    assertTrue(SurfaceInk.limits(f).contrast(f.ink)>=4.5)
+                    mean
+                }
+            }
+            if (policy == LightDecoration.multi) assertTrue(maxSpread>5.0)
+            println("DiscoveryLayout v2.33 ${policy.hueSpan} fields=${means.size} " +
+                "L=${means.minOf { it.l }}..${means.maxOf { it.l }} C=${means.minOf { it.c }}..${means.maxOf { it.c }} peak=$maxSpread")
+        }
+    }
+    @Test fun unchangedDarkAndFixedPixels() {
+        fun digest(fields: List<Diffusion.Field>): String {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            for (base in fields) for (mode in 0..3) {
+                val field = base.state(mode)
+                val buffer = java.nio.ByteBuffer.allocate(4*(6+Diffusion.N*Diffusion.N))
+                buffer.putInt(field.ink)
+                field.stops.forEach { buffer.putInt(it) }
+                field.pixels().forEach { buffer.putInt(it) }
+                md.update(buffer.array())
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
+        val colors = RexMeeColors.forDark(true)
+        val dark = PageRoute.entries.map { Diffusion.page(it,true) } +
+            Diffusion.Panel.entries.map { Diffusion.panel(it,true) } +
+            DiscoveryCategory.entries.map { DiscoveryPalette.field(it,true) } +
+            colors.groupColors().flatMapIndexed { i,fill ->
+                listOf(fill,colors.groupSelectedFill(i),colors.groupDisabledFill(i)).map { Diffusion.ordinary(it,i) }
+            } + (0 until ObjectIconPool.size).map { Diffusion.ordinary(ObjectIconPool.pair(it,true).circle,it) }
+        val fixed = DiscoveryCategory.entries.map { DiscoveryPalette.categoryBadge(it) } +
+            DiscoveryPalette.ratingBadge() + listOf(false,true).flatMap { theme ->
+                val c = RexMeeColors.forDark(theme)
+                FlowTone.entries.map { Diffusion.single(it.fill(c),ink=c.flowInk()) } +
+                    listOf(Diffusion.single(c.accent), Diffusion.single(c.secondaryActionFill()))
+            }
+        // v0.8.3 (4f615bc), native API 34. Includes ink, anchors and all
+        // 5184 pixels for each identity/state, in the order above.
+        assertEquals("aa31fcf27b8cfc01aa11ba3682c07c19c5b6e7a5de1af9d9ba7e7d24308c1e3b",digest(dark))
+        assertEquals("c373a980fb2dcb3c222c946a0b151ce8267bdb0dde8cd5e5130d564854923675",digest(fixed))
+    }
     @Test fun fullInterpolationAndStateBounds() {
         for (dark in listOf(false,true)) {
             val colors = RexMeeColors.forDark(dark)
@@ -37,7 +114,7 @@ class DiffusionTest {
             for (base in fields) for (mode in 0..3) {
                 val f = base.state(mode)
                 val limits = SurfaceInk.limits(f)
-                if (f.strengthControlled && mode != 2) assertTrue("strength ${f.strength()} mode=$mode $f", f.strength().meets())
+                if (f.strengthControlled) verifyStrength(f,mode)
                 val ratio = limits.contrast(f.ink)
                 assertTrue("text $ratio $f",ratio >= 4.5)
                 text = minOf(text,ratio)
@@ -56,7 +133,7 @@ class DiffusionTest {
                 val icon = ObjectCardIcon(RuntimeEnvironment.getApplication(),com.rexmee.app.R.drawable.ms_folder,colors)
                 icon.applyIdentity(i)
                 val f = (icon.background as DiffuseDrawable).field
-                assertTrue("object strength $i ${f.strength()}",f.strength().meets())
+                verifyStrength(f)
                 val ratio = SurfaceInk.limits(f).contrast(icon.pairing.symbol)
                 assertTrue("object $ratio $i",ratio>=3)
                 symbol = minOf(symbol,ratio)
@@ -65,16 +142,19 @@ class DiffusionTest {
         }
     }
 
-    @Test fun v232AllDecorativeFacesUseOnePerceptualBandAndOpaqueMesh() {
+    @Test fun decorativeFacesUseTheirRoleBandAndOpaqueMesh() {
         for (dark in listOf(false,true)) {
             val colors = RexMeeColors.forDark(dark)
-            val band = PerceptualTone.band(dark)
             val ordinary = colors.groupColors().mapIndexed { i,c -> Diffusion.ordinary(c,i) }
             val circles = (0 until ObjectIconPool.size).map { i ->
                 Diffusion.ordinary(ObjectIconPool.pair(i,dark).circle,i)
             }
             val panels = Diffusion.Panel.entries.map { Diffusion.panel(it,dark) }
-            for (fields in listOf(ordinary,circles,panels)) {
+            val pages = if (dark) emptyList() else PageRoute.entries.map { Diffusion.page(it,false) } +
+                DiscoveryCategory.entries.map { DiscoveryPalette.field(it,false) }
+            for (fields in listOf(ordinary,circles,panels+pages)) {
+                val band = if (dark) PerceptualTone.darkBand else if (fields.first().multi)
+                    LightDecoration.multi.band else LightDecoration.single.band
                 for (f in fields) {
                     assertTrue(f.perceptual)
                     assertTrue("normal tone dark=$dark ${f.toneMean()}",f.toneMean().within(band,.5))
@@ -95,9 +175,9 @@ class DiffusionTest {
                         assertTrue("state lightness drift $mean -> $next",kotlin.math.abs(next.l-f.toneMean().l)<=6.0)
                     }
                 }
-                println("v2.32 dark=$dark normal tone L=${fields.minOf { it.toneMean().l }}..${fields.maxOf { it.toneMean().l }} C=${fields.minOf { it.toneMean().c }}..${fields.maxOf { it.toneMean().c }}")
+                println("v2.33 dark=$dark normal tone L=${fields.minOf { it.toneMean().l }}..${fields.maxOf { it.toneMean().l }} C=${fields.minOf { it.toneMean().c }}..${fields.maxOf { it.toneMean().c }}")
             }
-            assertTrue(PageRoute.entries.none { Diffusion.page(it,dark).perceptual })
+            assertTrue(PageRoute.entries.all { Diffusion.page(it,dark).perceptual == !dark })
             assertTrue(FlowTone.entries.none { Diffusion.single(it.fill(colors),ink=colors.flowInk()).perceptual })
             assertFalse(DiscoveryPalette.ratingBadge().perceptual)
             assertTrue(DiscoveryCategory.entries.none { DiscoveryPalette.categoryBadge(it).perceptual })
@@ -119,7 +199,7 @@ class DiffusionTest {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()
         fun checkRendered(field: Diffusion.Field, width: Int, height: Int, radius: Float) {
             assertTrue(field.strengthControlled)
-            assertTrue("field ${field.strength()}", field.strength().meets())
+            verifyStrength(field)
             val drawable = DiffuseDrawable(field).apply {
                 cornerRadius = radius
                 setBounds(0,0,width,height)
@@ -132,7 +212,9 @@ class DiffusionTest {
             assertTrue(samples.all { Color.alpha(it)==255 })
             val actual = Diffusion.measureStrength(samples)
             // Allow half a Lab unit for filtered 8-bit destination sampling.
-            assertTrue("raster $actual $width x $height", actual.meets(-.5))
+            if (field.lightBase != null) {
+                assertTrue("raster $actual",actual.distance>=7.5 && actual.lightness<=5.0)
+            } else assertTrue("raster $actual $width x $height", actual.meets(-.5))
             assertTrue(samples.all { GroupColorPool.contrast(it,field.ink) >= 4.5 })
         }
         for (dark in listOf(false,true)) {
