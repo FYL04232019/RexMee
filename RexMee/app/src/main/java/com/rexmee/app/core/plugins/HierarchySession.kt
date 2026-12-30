@@ -30,7 +30,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             requireNotNull(ticket.packageEvidence),operation)
     private val index by lazy {
         val ticket = extension("org.rexmee.media-intelligence",MovieNamingRuleEngine.PLAN,HostPermission.LOCAL_FILENAME_RULES)
-        require(com.rexmee.app.storage.PluginVersionPolicy.compare(ticket.version,"1.13.0") >= 0) { "请更新 Media Intelligence 至 1.13.0" }
+        require(com.rexmee.app.storage.PluginVersionPolicy.compare(ticket.version,"1.14.0") >= 0) { "请更新 Media Intelligence 至 1.14.0" }
         HierarchyIndex(rules(ticket,"planMovieName"),rules(ticket,"planMovieName",null))
     }
     private val organizer by lazy { extension(MediaOrganizerRules.PLUGIN_ID,MediaOrganizerRules.CAPABILITY,

@@ -186,13 +186,44 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && inputs.mode != 'prepare-plugin'
     needs: validate-public-files
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      - name: Wait for the matching official APK on joint App and catalog updates
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_SHA: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=RexMee/app/build.gradle.kts
+          [[ "$PREVIOUS_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$PREVIOUS_SHA"
+          version() { sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"/\1/p'; }
+          current="$(version < "$file")"
+          previous="$(git show "$PREVIOUS_SHA:$file" | version)"
+          test -n "$current" && test -n "$previous"
+          if [[ "$current" == "$previous" ]]; then exit 0; fi
+          tag="v${current%%-*}"
+          apk="RexMee-$current.apk"
+          for attempt in {1..160}; do
+            if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" 2>/dev/null |
+              jq -e --arg apk "$apk" '.draft == false and .prerelease == false and
+                any(.assets[]; .name == $apk and .state == "uploaded" and .size > 0)' >/dev/null; then
+              test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+              test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+              echo "Verified $apk on $tag before publishing the catalog"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Matching official App release unavailable. Catalog not published."
+          exit 1
       - name: Verify managed TMDB publisher credential before feed publication
         env:
           REXMEE_PLUGIN_PUBLISHER_KEY_BASE64: ${{ secrets.REXMEE_PLUGIN_PUBLISHER_KEY_BASE64 }}

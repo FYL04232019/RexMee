@@ -23,10 +23,10 @@ class HierarchyTest {
                 actual.decodeToString()
             }
         }
-    private val names = rule("MediaIntelligence","1.13.0","planMovieName/hierarchy")
+    private val names = rule("MediaIntelligence","1.14.0","planMovieName/hierarchy")
     private val organizer = rule("MediaOrganizer","1.18.0","publishLibraryFile/hierarchy")
     private val metadata = rule("TMDB","1.7.0","discover/hierarchy")
-    private val profile = rule("MediaIntelligence","1.13.0","filename")
+    private val profile = rule("MediaIntelligence","1.14.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->
         z.getInputStream(z.entries().asSequence().single { it.name.startsWith("rules/") }).bufferedReader().readText()
     }
