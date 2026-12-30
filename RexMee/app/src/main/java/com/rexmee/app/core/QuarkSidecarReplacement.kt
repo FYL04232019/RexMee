@@ -130,14 +130,18 @@ internal object QuarkSidecarReplacement {
     fun replacePlanned(ctx: Context, area: ScannedArea, approval: HierarchyApproval, step: HierarchyStep,
                        bytes: ByteArray, cookie: String?, agent: String?, cancelled: () -> Boolean): ScrapeUploadResult {
         val asset = requireNotNull(step.asset)
-        val old = requireNotNull(asset.replace)
+        val reviewed = requireNotNull(asset.replace)
         val row = approval.items.single { it.key == step.owner }
-        require(approval.plan.review.action == WorkTransfer.Action.SCRAPE && approval.steps.any { it === step } &&
-            step.kind == WorkTransfer.Kind.SUPPLY && asset in row.assets && asset.kind != null &&
+        val moved = approval.plan.reviewedMovieReplacement && row.source.type == "movie" && asset.chosen &&
+            (row.members.drop(1) + row.sharedMembers).any { it.file == reviewed && it.target == step.target }
+        val old = area.entries.single { it.fid == reviewed.fid && it.path == step.target && it.size == reviewed.size && !it.folder }
+        val owner = area.entries.single { it.fid == row.key && it.path == row.target && it.size == row.source.file.size && !it.folder }
+        require((approval.plan.review.action == WorkTransfer.Action.SCRAPE && reviewed == old || moved) &&
+            approval.steps.any { it === step } && step.kind == WorkTransfer.Kind.SUPPLY && asset in row.assets && asset.kind != null &&
             step.target == old.path && old.path in asset.paths && asset.xml == null &&
             VerifiedDirectoryScope.current().replacementExtensions.contains(old.name.substringAfterLast('.').lowercase()) &&
             area.name == "Media" && area.rootFid == approval.plan.snapshot.rootFid)
-        return replace(ctx,area,row.source.file,old,requireNotNull(asset.url),cookie,agent,cancelled,step,bytes)
+        return replace(ctx,area,owner,old,requireNotNull(asset.url),cookie,agent,cancelled,step,bytes)
     }
 
     private fun replace(ctx: Context, area: ScannedArea, owner: ScannedCloudItem,

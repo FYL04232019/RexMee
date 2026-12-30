@@ -108,18 +108,20 @@ internal class BatchWorkRecipe(
         val area = review.before
         val owner = src.container
         val subject = if (!policy.work.route(review.action).members) scrape.identify(area,file) else null
-        val metadata = details.getOrPut(id) { detail(id) }
-        require(metadata.id == id && metadata.year in 1900..2099) { "TMDB 身份或年份未核实" }
+        val canonical = if (!supply && !policy.assetRules.mode(review.action).requireDetails &&
+            review.workNaming[id] == null) ownership.canonicalIdentity(file,owner,id) else null
+        val metadata = if (canonical == null) details.getOrPut(id) { detail(id) } else null
+        require(metadata == null || metadata.id == id && metadata.year in 1900..2099) { "TMDB 身份或年份未核实" }
         val candidate = review.rows.single { it.source == src }.options.singleOrNull { it.id == id }
-        if (candidate != null) require(candidate.year.toIntOrNull() == metadata.year) { "候选年份已变化" }
-        val original = metadata.originalTitle.ifBlank { metadata.title }
-        val choices = translations.getOrPut(id) { titles(id,original) }
+        val year = subject?.year ?: metadata?.year ?: requireNotNull(canonical).second
+        if (candidate != null) require(candidate.year.toIntOrNull() == year) { "候选年份已变化" }
+        val original = metadata?.let { it.originalTitle.ifBlank { it.title } } ?: requireNotNull(canonical).first
+        val choices = if (metadata != null) translations.getOrPut(id) { titles(id,original) } else emptyList()
         val chosen = review.workNaming[id]?.also { require(it in choices) { "片名候选已变化" } }
-        val title = subject?.title ?: MediaScrapeNaming.safeTitle(chosen?.title ?:
-            ownership.existingTitle(area,file,id,metadata.year) ?:
+        val title = subject?.title ?: MediaScrapeNaming.safeTitle(chosen?.title ?: canonical?.first ?:
+            ownership.existingTitle(area,file,id,year) ?:
             choices.firstOrNull { it.key == review.language }?.title ?:
-            if (review.language == "original") original else metadata.title.ifBlank { original })
-        val year = subject?.year ?: metadata.year
+            if (review.language == "original") original else metadata?.title?.ifBlank { original } ?: original)
         val naming = name(file.name,title,year,id)
         val folder = subject?.folder?.name ?: naming.folder
         val filename = subject?.movie?.name ?: naming.filename
@@ -177,11 +179,20 @@ internal class BatchWorkRecipe(
         (members + shared).forEach { guard(it.file.path); guard(it.target) }
         val slots = if (!supply) emptyList() else scrape.keys()
         val supplies = slots.mapNotNull { key ->
-            if ((members.drop(1) + shared).any { scrape.matches(key,it.target.substringAfterLast('/'),filename) }) return@mapNotNull null
+            val carried = (members.drop(1) + shared).filter { scrape.matches(key,it.target.substringAfterLast('/'),filename) }
+            require(carried.size <= 1) { "资料归属冲突" }
+            val explicit = when (key) {
+                "poster" -> artwork?.first
+                "fanart" -> artwork?.second
+                else -> null
+            }
+            val replacement = carried.singleOrNull()?.takeIf { explicit != null &&
+                policy.assetRules.mode(review.action).existingSelected == "REPLACE" }
+            if (carried.isNotEmpty() && replacement == null) return@mapNotNull null
             val existing = subject?.inventory.orEmpty().filter { scrape.matches(key,it.name,filename) }
             require(existing.size <= 1 && existing.none { it.folder }) { "资料归属冲突" }
             val step = scrape.missingWorkStep(key,item,review.action)
-            val target = existing.singleOrNull()?.path ?: "$work/" + (step.name ?: scrape.placeholderName(key)).component()
+            val target = replacement?.target ?: existing.singleOrNull()?.path ?: "$work/" + (step.name ?: scrape.placeholderName(key)).component()
             guard(target)
             val image = key != policy.ownershipRules.nfoName
             val kind = if (!image) null else if (key == "fanart") "background" else key
@@ -192,8 +203,8 @@ internal class BatchWorkRecipe(
                 else -> null
             }
             val xml = if (step.action == ScrapeAction.GENERATE)
-                TmdbMovieScraper.movieNfo(metadata,title,year,null,null) else null
-            HierarchyAsset(listOf(target),xml,step.url,mime,"work",kind,chosen=when (kind) {
+                TmdbMovieScraper.movieNfo(requireNotNull(metadata),title,year,null,null) else null
+            HierarchyAsset(listOf(target),xml,step.url,mime,"work",kind,replace=replacement?.file,chosen=when (kind) {
                 "poster" -> artwork?.first != null
                 "background" -> artwork?.second != null
                 else -> false
@@ -201,9 +212,9 @@ internal class BatchWorkRecipe(
         }
         val label = IndexedName(folder,"","",filename,filename,naming,title,year)
         val option = CatalogOption(id,title,year.toString(),original,
-            metadata.posterUrl?.substringAfterLast('/')?.let { "/$it" },true,
+            metadata?.posterUrl?.substringAfterLast('/')?.let { "/$it" },true,
             if (subject == null) choices else emptyList(),candidate?.score,exact=candidate?.exact == true)
         return HierarchyItem(src,label,work,members,supplies,workPath=work,
-            sharedMembers=shared,option=option,inventory=supplies,gallery=gallery,originalLanguage=metadata.originalLanguage)
+            sharedMembers=shared,option=option,inventory=supplies,gallery=gallery,originalLanguage=metadata?.originalLanguage.orEmpty())
     }
 }

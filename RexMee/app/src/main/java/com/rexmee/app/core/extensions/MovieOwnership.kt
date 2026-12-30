@@ -94,6 +94,24 @@ internal class MovieOwnership(private val rules: WorkBusinessPolicy.Ownership,
         return title
     }
 
+    /** Exact current canonical identity is sufficient for a move-only action.
+     * No alternate names, fuzzy guesses, or file-content reads are involved. */
+    fun canonicalIdentity(file: ScannedCloudItem, parent: ScannedCloudItem?, id: Int): Pair<String,Int>? {
+        fun parse(value: String): Pair<String,Int>? {
+            val (title,date,number) = rules.canonical.matchEntire(value)?.destructured ?: return null
+            val year = date.toIntOrNull()?.takeIf { it in 1900..2099 } ?: return null
+            if (number.toIntOrNull() != id || com.rexmee.app.core.MediaScrapeNaming.safeTitle(title) != title) return null
+            return title to year
+        }
+        if (parent != null && parent.fid == file.parentFid && movieVideoMatchesFolder(file.name,parent.name)) {
+            parse(parent.name)?.let { return it }
+        }
+        val stem = file.name.substringBeforeLast('.')
+        return (listOf(stem) + rules.videoFolderSeparators.flatMap { separator ->
+            Regex(Regex.escape(separator)).findAll(stem).map { stem.substring(0,it.range.first) }.toList()
+        }).mapNotNull(::parse).distinct().singleOrNull()
+    }
+
     fun searchParent(area: ScannedArea, file: ScannedCloudItem): ScannedCloudItem? {
         if (!area.complete || file !in area.entries || file.parentFid == area.rootFid) return null
         val parent = area.entries.singleOrNull {

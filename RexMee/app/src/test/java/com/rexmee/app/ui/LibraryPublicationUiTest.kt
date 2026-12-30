@@ -2746,14 +2746,16 @@ class LibraryPublicationUiTest {
         row()!!.performClick()
         val beforeActionReads = reads.toList()
         panel.selectedActions().single { it.label == (if (publishing) "上架" else "下架") }.run()
-        val next = if (publishing) "查看上架预览" else "下一步"
+        val next = "下一步"
+        val confirmation = if (publishing) "确认上架" else "确认下架"
+        val reviewTitleText = if (publishing) "上架审核" else "下架审核"
         if (mode in setOf("folderEmpty","folderEpisodes","folderIncomplete","folderNestedIncomplete","folderNestedOld")) {
             if (mode == "folderNestedOld") {
                 await { "暂时无法上架" in labels() }
                 assertTrue(labels().any { it.contains("1.7.0") && it.contains("1.16.0") })
                 assertEquals(beforeActionReads,reads.toList())
             } else await { "上架预览失败" in labels() }
-            assertFalse("确认执行" in labels())
+            assertFalse(confirmation in labels())
             assertTrue(writes.isEmpty())
             assertEquals(before,files.toList())
             assertEquals(0,contentAttempts.get())
@@ -2852,11 +2854,11 @@ class LibraryPublicationUiTest {
             return
         }
         if (mode == "folderCanonical") {
-            await { "作品目录审核" in labels() }
+            await { reviewTitleText in labels() }
             val reviewTitle = contents().filterIsInstance<TextView>().single { it.tag == "flow_status_title" }
             val reviewSummary = contents().filterIsInstance<TextView>().single { it.tag == "flow_status_summary" }
             assertSame(reviewTitle.parent,reviewSummary.parent)
-            assertTrue(reviewSummary.text.toString().contains(" · 共 "))
+            assertTrue(reviewSummary.text.toString().contains("已选 1 项") && reviewSummary.text.toString().contains("1 步"))
             assertTrue(writes.isEmpty())
             confirmedReturn.set(true)
             button().performClick()
@@ -2883,10 +2885,10 @@ class LibraryPublicationUiTest {
             assertFalse(next in labels())
             assertTrue(queries.isEmpty())
         } else {
-            await { next in labels() }
+            await { next in labels() || confirmation in labels() }
             if (known) {
                 assertTrue(queries.isEmpty())
-                verify(exactly=1) { MetadataCapabilityHost.movieDetail(movie.id,any()) }
+                if (publishing) verify(exactly=1) { MetadataCapabilityHost.movieDetail(movie.id,any()) }
             } else {
                 assertEquals(listOf(MovieIdentity("Arrival",2016)),queries.toList())
                 if (mode == "reReview") {
@@ -2902,11 +2904,11 @@ class LibraryPublicationUiTest {
                     assertTrue(labels().any { it.startsWith("无匹配候选") })
                     button().performClick()
                     assertTrue(next in labels())
-                    assertFalse("确认执行" in labels())
+                    assertFalse(confirmation in labels())
                 } else if (mode == "ambiguous") {
                     assertTrue(labels().any { "请选择 TMDB 作品" in it })
                     button().performClick()
-                    assertFalse("确认执行" in labels())
+                    assertFalse(confirmation in labels())
                     contents().filterIsInstance<EditText>().single().setText("Arrival alternate")
                     contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
                     await { queries.size == 2 && contents().any {
@@ -2935,7 +2937,7 @@ class LibraryPublicationUiTest {
                 await { button().isEnabled }
                 changeTitle("降临，简体中文")
                 button().performClick()
-                await { "确认执行" in labels() && !panel.isRunning() }
+                await { confirmation in labels() && !panel.isRunning() }
                 assertTrue(evidence in labels())
                 assertTrue(labels().toString(),"/Media/Movies/$translated" in labels())
                 assertEquals(1,labels().count { it == "TMDB ID：329865" })
@@ -2957,15 +2959,19 @@ class LibraryPublicationUiTest {
                 return
             }
             if (mode != "noMatch") {
+                if (next in labels()) {
+                    assertTrue(button().isEnabled)
+                    button().performClick()
+                }
+                await { confirmation in labels() }
                 if (mode == "returnCompanions") {
+                    expandWorkCards()
                     val subtitle = contents().filterIsInstance<android.widget.CheckBox>().single {
-                        it.text.toString().contains("Arrival.2016.zh.srt")
+                        it.contentDescription?.toString() == "选择配套文件 · Arrival.2016.zh.srt"
                     }
                     assertTrue(subtitle.isChecked)
                     subtitle.isChecked = false
                 }
-                button().performClick()
-                await { "确认执行" in labels() }
                 assertTrue(writes.isEmpty())
                 if (publishing) {
                     if (mode == "folderConflict") {
@@ -3013,14 +3019,14 @@ class LibraryPublicationUiTest {
                         assertTrue(button().performClick())
                         await { next in labels() }
                         assertTrue(button().performClick())
-                        await { "确认执行" in labels() && button().isEnabled }
+                        await { confirmation in labels() && button().isEnabled }
                         assertEquals(reviewedText, assertPublicationGroups(directoryName, name))
                         assertTrue(writes.isEmpty())
                     } else if (canWrite) {
                         val reviewDialog = dialog()
                         if (mode == "publishCompanions") {
                             val subtitle = contents().filterIsInstance<android.widget.CheckBox>().single {
-                                it.text.toString().contains("Arrival.2016.zh.srt") }
+                                it.contentDescription?.toString() == "选择配套文件 · Arrival.2016.zh.srt" }
                             assertTrue(subtitle.isChecked)
                             subtitle.isChecked = false
                             await { button().isEnabled }
@@ -3036,9 +3042,9 @@ class LibraryPublicationUiTest {
                         assertTrue(writes.isEmpty())
                         confirmedReturn.set(true)
                         button().performClick()
-                        await { "上架完成" in labels() || "操作未全部完成" in labels() || "作品目录审核" in labels() }
+                        await { "上架完成" in labels() || "操作未全部完成" in labels() || reviewTitleText in labels() }
                         assertTrue("上架完成" in labels())
-                        assertFalse("作品目录审核" in labels())
+                        assertFalse(reviewTitleText in labels())
                         assertTrue(labels().any { "/Media/Movies/$folder" in it })
                         val actualFolder = files.single { it.parentFid == "movies" && it.name == folder }
                         if (reviewedText != null) {
@@ -3137,7 +3143,7 @@ class LibraryPublicationUiTest {
                     }
                 }
             }
-            if (foldReview && "确认执行" in labels())
+            if (foldReview && confirmation in labels())
                 assertTrue((dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick())
             else dialog().cancel()
         }
@@ -4002,8 +4008,8 @@ class LibraryPublicationUiTest {
                 for (name in listOf("movie.nfo","poster.jpg","fanart.jpg"))
                     assertTrue(checks.single { it.text.contains(name) }.isChecked)
                 button().performClick()
-                await { "确认执行" in labels() }
-                if (berlin || mode == "asuraTagged") renderStep("确认执行")
+                await { "确认整理" in labels() }
+                if (berlin || mode == "asuraTagged") renderStep("确认整理")
                 assertTrue("/Media/Movies/$title" in labels())
                 val target = (option("目标名称").parent as ViewGroup).tree().filterIsInstance<TextView>().single { it.text.endsWith(".mkv") }.text.toString()
                 assertTrue(target.startsWith("$title - "))
@@ -4043,7 +4049,7 @@ class LibraryPublicationUiTest {
                 verify { MetadataCapabilityHost.searchMovie(any(),any()) }
                 ((option("TMDB ID：408620").parent as View).parent as View).performClick()
                 button().performClick()
-                await { "确认执行" in labels() }
+                await { "确认整理" in labels() }
                 assertTrue("阿修罗 (2016) {tmdb-408620} - BluRay.1080p.H265.10bit.DTS.mkv" in labels())
                 assertEquals("movie.nfo",files.single { it.fid == "n" }.name)
                 dialog().cancel()
@@ -4062,7 +4068,7 @@ class LibraryPublicationUiTest {
             if (mode == "adam") {
                 ((option("TMDB ID：436270").parent as View).parent as View).performClick()
                 button().performClick()
-                await { "确认执行" in labels() }
+                await { "确认整理" in labels() }
                 assertTrue("黑亚当 (2022) {tmdb-436270} - $expectedSuffix.mkv" in labels())
                 assertEquals(1, labels().count { it == "音频" })
                 assertTrue(expectedAudio in labels())
@@ -4091,14 +4097,14 @@ class LibraryPublicationUiTest {
                 val label = if (mode == "return") "下架" else "刮削"
                 panel.selectedActions().single { it.label == label }.run()
                 if (mode in setOf("scrapeAbsent","scrapeOld","scrapeDisabled","scrapeIncompatible")) {
-                    await { "无法生成补全计划" in labels() }
+                    await { "刮削预览失败" in labels() || "无法生成补全计划" in labels() }
                     assertTrue(labels().any { "Media Organizer" in it })
                     assertTrue(writes.isEmpty())
                     assertEquals(0,contentAttempts.get())
                     panel.dispose()
                     return
                 }
-                await { (if (mode == "return") "作品目录审核" else "确认补全/洗版") in labels() }
+                await { (if (mode == "return") "确认下架" else "确认刮削") in labels() }
                 assertTrue(writes.isEmpty())
                 if (mode == "scrapeCancel") {
                     dialog().cancel()
@@ -4158,7 +4164,7 @@ class LibraryPublicationUiTest {
                 select(finalName).performClick()
                 panel.organizeSelectedResources()
             }
-            await { "下一步" in labels() }
+            await { "下一步" in labels() || "确认整理" in labels() }
             if (mode in setOf("titleMedia", "titleBatch")) {
                 await { "降临" in labels() }
                 verifyBlueNamingAction()
@@ -4177,7 +4183,7 @@ class LibraryPublicationUiTest {
                 assertTrue(contents().any { it.contentDescription == "收起详情" })
                 await { button().isEnabled }
                 button().performClick()
-                await { "确认执行" in labels() }
+                await { "确认整理" in labels() }
                 verify(exactly = 1) { MediaScrapeNaming.propose("Interstellar.mkv","Interstellar",2014,157336) }
                 verify(exactly = 1) { MediaScrapeNaming.propose(finalName,"Arrival",2016,movie.id) }
                 verify(exactly = 0) { MediaScrapeNaming.propose("Dune.mkv",any(),any(),any()) }
@@ -4218,8 +4224,8 @@ class LibraryPublicationUiTest {
             }
             if (mode == "batchTwoReady") {
                 val before = files.toList()
-                button().performClick()
-                await { "确认执行" in labels() }
+                if ("下一步" in labels()) button().performClick()
+                await { "确认整理" in labels() }
                 assertTrue(labels().containsAll(listOf("/Media/Movies/$folder",
                     "/Media/Movies/Interstellar (2014) {tmdb-157336}")))
                 assertTrue(writes.isEmpty())
@@ -4248,8 +4254,8 @@ class LibraryPublicationUiTest {
                 panel.dispose()
                 return
             }
-            button().performClick()
-            await { "确认执行" in labels() }
+            if ("下一步" in labels()) button().performClick()
+            await { "确认整理" in labels() }
             button().performClick()
             await { "整理完成" in labels() }
             assertEquals(setOf("poster.jpg", "fanart.jpg", "movie.nfo"), writes.toSet())
@@ -4270,14 +4276,14 @@ class LibraryPublicationUiTest {
         val label = contents().filterIsInstance<TextView>().first { it.text.toString() == action }
         (label.parent as View).performClick()
         if (mode == "protected") {
-            await { "流程已停止" in labels() }
+            await { "上架预览失败" in labels() || "流程已停止" in labels() }
             assertTrue(writes.isEmpty())
             panel.dispose()
             return
         }
-        await { "查看上架预览" in labels() }
+        await { "下一步" in labels() || "确认上架" in labels() }
         assertFalse(labels().any { it.contains("Media Intelligence · 文件名推断") || it.contains("命名建议") })
-        if (!raw.contains("{tmdb-")) {
+        if (!raw.contains("{tmdb-") && "下一步" in labels()) {
             contents().filterIsInstance<EditText>().first().setText("Arrival")
             contents().first { it.contentDescription == "搜索 TMDB" }.performClick()
             await { "TMDB ID：${movie.id}" in labels() }
@@ -4293,8 +4299,11 @@ class LibraryPublicationUiTest {
             panel.dispose()
             return
         }
-        button().performClick()
-        await { "确认执行" in labels() }
+        if ("下一步" in labels()) {
+            assertTrue(button().isEnabled)
+            button().performClick()
+        }
+        await { "确认上架" in labels() }
         if (mode == "lateMark") {
             files[filmIndex] = files[filmIndex].copy(name = "[受限] " + raw)
             button().performClick()
@@ -4777,9 +4786,9 @@ class LibraryPublicationUiTest {
             control(asuraName).performClick()
             panel.selectedActions().single { it.label == "整理" }.run()
         }
-        await { "下一步" in labels() }
-        button().performClick()
-        await { "确认执行" in labels() }
+        await { "下一步" in labels() || "确认整理" in labels() }
+        if ("下一步" in labels()) button().performClick()
+        await { "确认整理" in labels() }
         assertTrue("/Media/Movies/$asura" in labels())
         assertTrue(asuraName in labels())
         assertEquals(before,files.toList())

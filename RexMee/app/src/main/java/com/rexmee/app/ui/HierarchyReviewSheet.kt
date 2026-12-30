@@ -180,7 +180,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             workControls.forEach { (control,keys) -> control.refresh(workChoice(keys,selected)) }
             for ((choice,owners) in available) choice.isEnabled = owners.any { it in selected }
             val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies,excludedCompanions) }
-            approval = result.getOrNull()?.takeIf { it.steps.isNotEmpty() }
+            approval = result.getOrNull()
             val steps = approval?.steps.orEmpty()
             summary.updateSummary("已选 ${selected.size} 项 · ${steps.size} 步 · 跳过 ${plan.skipped.size + plan.items.size - selected.size} 项")
             val current = HierarchyInformation(plan.items,steps,excludedCompanions=excludedCompanions)
@@ -230,7 +230,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                     TmdbArtworkPicker(activity,ui,gallery,plan.review.title(first.source,option.id)?.key ?: plan.review.language,
                         first.originalLanguage,existing.any { it.substringAfterLast('/').startsWith("poster.",true) },
                         existing.any { it.substringAfterLast('/').startsWith("fanart.",true) },
-                        missingOnly=plan.review.action != WorkTransfer.Action.SCRAPE).also { picker ->
+                        missingOnly=!plan.reviewedMovieReplacement).also { picker ->
                         val prior = plan.review.movieArtwork[option.id]
                         picker.restore(prior?.first,prior?.second)
                         artworkPickers.add(picker)

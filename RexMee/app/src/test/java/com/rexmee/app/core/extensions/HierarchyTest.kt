@@ -83,7 +83,10 @@ class HierarchyTest {
             writes.add(step.target)
             val result = row(step.name,false,folder).copy(size=bytes.size.toLong())
             entries[entries.lastIndex] = result
-            step.asset?.replace?.let { check(entries.remove(it)) }
+            step.asset?.replace?.let { reviewed ->
+                val old = entries.single { it.fid == reviewed.fid && it.path == step.target && it.size == reviewed.size }
+                check(entries.remove(old))
+            }
             return result.fid
         }
     }
@@ -129,6 +132,10 @@ class HierarchyTest {
         assertEquals(1,one.steps.count { it.kind == WorkTransfer.Kind.TRANSFER && it.sourceId == first.fid })
         assertTrue(one.steps.any { it.kind == WorkTransfer.Kind.RENAME && it.sourceId == first.fid })
         assertFalse(one.steps.any { it.kind == WorkTransfer.Kind.MOVE })
+        val transfer = one.steps.indexOfFirst { it.kind == WorkTransfer.Kind.TRANSFER }
+        assertTrue(setOf(a.fid,b.fid,sidecar.fid).all { id ->
+            one.steps.indexOfFirst { it.sourceId == id && it.kind == WorkTransfer.Kind.RENAME } in 0 until transfer
+        })
         assertTrue(batch.steps.drop(one.steps.size).all { it.owner == c.fid })
         assertTrue(batch.steps.any { it.kind == WorkTransfer.Kind.MOVE && it.sourceId == c.fid })
         assertFalse(batch.steps.any { it.sourceId == second.fid })
@@ -140,6 +147,71 @@ class HierarchyTest {
         assertEquals(first.fid,entries.single { it.fid == b.fid }.parentFid)
         assertTrue(retained in entries)
         assertEquals(second.path,entries.single { it.fid == second.fid }.path)
+    }
+
+    @Test fun sameIdSourceDirectoryCanRenameInPlaceOnlyWithCompleteApprovedCoverage() {
+        val category = row("Movies",true)
+        val original = row("Old (2008) {tmdb-1}",true,category)
+        val video = row("Old (2008) {tmdb-1}.mkv",parent=original)
+        val subtitle = row("Old (2008) {tmdb-1}.srt",parent=original)
+        val title = "New (2008) {tmdb-1}"
+        val dest = "/Media/Movies/$title"
+        val filename = "$title.mkv"
+        val source = IndexedSource(video,0,IntRange.EMPTY,"Old",2008,false,original,emptyList(),"movie")
+        val naming = ScrapeReadyMovieName(title,filename,null,1,video.name)
+        val item = HierarchyItem(source,IndexedName(title,"","",filename,filename,naming,"New",2008),dest,
+            listOf(HierarchyMember(video,"$dest/$filename"),
+                HierarchyMember(subtitle,"$dest/$title.srt",reviewable=true)),emptyList(),workPath=dest,
+            sharedMembers=emptyList(),option=CatalogOption(1,"New","2008","Old",null,true,emptyList()))
+        val review = HierarchyReview(area(),emptyList(),emptyList(),setOf(video.fid),false,"zh-CN",emptyList(),0L)
+        val plan = HierarchyPlan(review,area(),setOf(category.path,original.path,dest),listOf(item),emptyList(),
+            listOf("directories","members","companions","missing"),false,true,
+            requiredReuses=mapOf(dest to original.fid))
+        assertNotNull(verifiedFolderMap(area(),emptySet(),original,dest,listOf(item)))
+        assertThrows(IllegalArgumentException::class.java) {
+            HierarchyApproval.freeze(plan,setOf(video.fid),emptySet(),setOf(subtitle.fid))
+        }
+        val approval = approve(plan)
+        assertEquals(1,approval.steps.count { it.kind == WorkTransfer.Kind.RENAME && it.sourceId == original.fid })
+        assertTrue(approval.steps.none { it.kind == WorkTransfer.Kind.CREATE || it.kind == WorkTransfer.Kind.TRANSFER })
+        val drive = Drive()
+        val result = HierarchyExecution.execute(approval,true,drive,{true}) {}
+        assertFalse(result.message,result.stopped)
+        assertEquals(dest,entries.single { it.fid == original.fid }.path)
+        assertEquals(original.fid,entries.single { it.fid == subtitle.fid }.parentFid)
+    }
+
+    @Test fun explicitReviewedMovieArtworkReplacementUsesCurrentMovedIdentity() {
+        val sourceFolder = row("Raw",true)
+        val video = row("Raw.mkv",parent=sourceFolder)
+        val oldPoster = row("poster.jpg",parent=sourceFolder)
+        val title = "New (2008) {tmdb-1}"
+        val dest = "/Media/Movies/$title"
+        val name = "$title.mkv"
+        val src = IndexedSource(video,0,IntRange.EMPTY,"Raw",2008,false,sourceFolder,emptyList(),"movie")
+        val naming = ScrapeReadyMovieName(title,name,null,1,video.name)
+        val material = HierarchyMember(oldPoster,"$dest/poster.jpg",reviewable=true)
+        val asset = HierarchyAsset(listOf(material.target),url="https://image.tmdb.org/t/p/original/choice.jpg",
+            mime="image/jpeg",level="work",kind="poster",replace=oldPoster,chosen=true)
+        val item = HierarchyItem(src,IndexedName(title,"","",name,name,naming,"New",2008),dest,
+            listOf(HierarchyMember(video,"$dest/$name"),material),listOf(asset),workPath=dest,
+            sharedMembers=emptyList(),option=CatalogOption(1,"New","2008","Raw",null,true,emptyList()))
+        val review = HierarchyReview(area(),emptyList(),emptyList(),setOf(video.fid),false,"zh-CN",emptyList(),0L)
+        val plan = HierarchyPlan(review,area(),setOf("/Media",sourceFolder.path,dest),listOf(item),emptyList(),
+            listOf("directories","members","companions","missing"),false,true,reviewedMovieReplacement=true)
+        assertThrows(IllegalArgumentException::class.java) {
+            HierarchyApproval.freeze(plan,setOf(video.fid),setOf(material.target),setOf(oldPoster.fid))
+        }
+        val approval = approve(plan)
+        assertEquals(WorkTransfer.Kind.SUPPLY,approval.steps.last().kind)
+        val drive = Drive()
+        val result = HierarchyExecution.execute(approval,true,drive,{true}) {}
+        assertFalse(result.message,result.stopped)
+        assertEquals(1,result.finished)
+        assertEquals(sourceFolder.fid,entries.single { it.fid == video.fid }.parentFid)
+        assertTrue(entries.none { it.fid == oldPoster.fid })
+        assertEquals(material.target,entries.single { it.name == "poster.jpg" }.path)
+        assertEquals(listOf(asset.url),drive.downloads)
     }
 
     @Test fun strictWorkAssetFailurePrecedesAllWritesForThatWork() {

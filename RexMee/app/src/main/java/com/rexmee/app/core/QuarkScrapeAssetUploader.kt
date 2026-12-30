@@ -111,7 +111,10 @@ internal object QuarkScrapeAssetUploader {
     internal fun uploadStage(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
         name: String, data: ByteArray, mime: String, cookie: String?, agent: String?,
         stopped: () -> Boolean, planned: HierarchyStep?): ScrapeUploadResult {
-        require(planned == null || planned.asset?.replace?.parentFid == folder.fid)
+        require(planned == null || planned.asset?.replace?.let { reviewed ->
+            area.entries.singleOrNull { it.fid == reviewed.fid && it.path == planned.target &&
+                it.size == reviewed.size && !it.folder }?.parentFid == folder.fid
+        } == true)
         return uploadInternal(ctx,area,folder,name,data,mime,cookie,agent,true,stopped,planned)
     }
 

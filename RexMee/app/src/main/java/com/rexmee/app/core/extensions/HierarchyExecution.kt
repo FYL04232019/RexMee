@@ -46,9 +46,15 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
             fun add(step: HierarchyStep) {
                 step.name.component()
                 val old = step.asset?.replace
-                if (old != null) require(old in entries && !old.folder && old.path == step.target &&
-                    step.asset.url != null && step.asset.xml == null && step.asset.kind != null &&
-                    plan.review.action == WorkTransfer.Action.SCRAPE && !step.name.endsWith(".nfo",true))
+                if (old != null) {
+                    val row = items.single { it.key == step.owner }
+                    val moved = plan.reviewedMovieReplacement && row.source.type == "movie" && step.asset.chosen &&
+                        (row.members.drop(1) + row.sharedMembers).any { it.file == old && it.target == step.target }
+                    require(old in entries && !old.folder && paths[old.fid] == step.target &&
+                        step.asset.url != null && step.asset.xml == null && step.asset.kind != null &&
+                        (plan.review.action == WorkTransfer.Action.SCRAPE && old.path == step.target || moved) &&
+                        !step.name.endsWith(".nfo",true)) { "所选替换图片不属于本次审核范围" }
+                }
                 require(step.parent in dirs && (old != null || occupied.add(step.target.lowercase()))) { "中间路径冲突：${step.target}" }
                 steps.add(step)
             }
@@ -83,38 +89,12 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
             }
             // Exact listed coverage, independent of media type or initial folder
             // spelling. A selected ancestor never authorizes unknown descendants.
-            fun folderMap(dir: ScannedCloudItem, target: String, group: List<HierarchyItem>): Map<ScannedCloudItem,String>? {
-                if (dir.fid in plan.protectedFolders || target.startsWith(dir.path + "/")) return null
-                if (target != dir.path && entries.any { it.path.equals(target,true) && it.fid != dir.fid }) return null
-                val children = entries.filter { it.path.startsWith(dir.path + "/") }
-                val subdirs = children.filter { it.folder }
-                if ((listOf(dir) + subdirs).any { !plan.snapshot.recursive && it.path !in plan.snapshot.listedPaths }) return null
-                val owned = group.flatMap { it.members + it.sharedMembers }.distinct()
-                    .filter { it.file.path.startsWith(dir.path + "/") }
-                if (owned.isEmpty() || children.filterNot { it.folder }.map { it.fid }.toSet() !=
-                    owned.map { it.file.fid }.toSet()) return null
-                val result = linkedMapOf(dir to target)
-                for (child in subdirs.sortedBy { it.path.count { c -> c == '/' } }) {
-                    val parent = result.entries.singleOrNull { it.key.fid == child.parentFid }?.value ?: return null
-                    val targets = owned.filter { it.file.path.startsWith(child.path + "/") }
-                        .map { member ->
-                            val depth = member.file.path.removePrefix(child.path + "/").count { it == '/' }
-                            var dest = member.target.substringBeforeLast('/')
-                            repeat(depth) { dest = dest.substringBeforeLast('/') }
-                            dest
-                        }.distinct()
-                    val next = targets.singleOrNull()?.takeIf { it.substringBeforeLast('/') == parent } ?: return null
-                    result[child] = next
-                }
-                if (result.values.distinctBy { it.lowercase() }.size != result.size ||
-                    owned.any { member -> result.entries.singleOrNull { it.key.fid == member.file.parentFid }?.value !=
-                        member.target.substringBeforeLast('/') }) return null
-                return result
-            }
+            fun folderMap(dir: ScannedCloudItem, target: String, group: List<HierarchyItem>) =
+                verifiedFolderMap(plan.snapshot,plan.protectedFolders,dir,target,group)
             fun selected(dir: ScannedCloudItem) = plan.review.selectedFolders.any { fid ->
                 entries.singleOrNull { it.fid == fid }?.let { dir.path == it.path || dir.path.startsWith(it.path + "/") } == true
             }
-            fun transfer(owner: String, mapping: Map<ScannedCloudItem,String>) {
+            fun transfer(owner: String, mapping: Map<ScannedCloudItem,String>, group: List<HierarchyItem>) {
                 val root = mapping.keys.first()
                 val target = mapping.getValue(root)
                 // Rename original children where required, then the original root;
@@ -123,6 +103,21 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                     val old = paths.getValue(dir.fid)
                     val renamed = old.substringBeforeLast('/') + "/" + destination.substringAfterLast('/')
                     rebase(owner,Kind.RENAME,dir,renamed)
+                }
+                // Normalize approved member names in the original FID tree
+                // before it crosses the library/category boundary. Remaining
+                // scheduled member operations then become exact no-ops.
+                val sourceRoot = paths.getValue(root.fid)
+                val members = group.flatMap { row -> (row.members + row.sharedMembers).map { row.key to it } }
+                    .distinctBy { it.second.file.fid }
+                for ((key,member) in members) {
+                    val old = paths.getValue(member.file.fid)
+                    if (!old.startsWith("$sourceRoot/")) continue
+                    val renamed = old.substringBeforeLast('/') + "/" + member.target.substringAfterLast('/')
+                    if (renamed == old) continue
+                    occupied.remove(old.lowercase())
+                    add(HierarchyStep(key,Kind.RENAME,renamed,member.file.fid))
+                    paths[member.file.fid] = renamed
                 }
                 ensure(owner,target.substringBeforeLast('/'))
                 rebase(owner,Kind.TRANSFER,root,target)
@@ -162,17 +157,20 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                     val full = whole?.takeIf { map -> group.flatMap { it.members + it.sharedMembers }.all {
                         it.file.path.startsWith(map.keys.first().path + "/")
                     } }
-                    if (full != null) transfer(group.first().key,full)
+                    if (full != null) transfer(group.first().key,full,group)
                     else if (group.first().source.type == "tv") {
                         for (season in group.groupBy { it.directory }.values) {
                             val original = season.map { it.source.file.parentFid }.distinct().singleOrNull()
                                 ?.let { fid -> entries.singleOrNull { it.fid == fid && it.folder } }
                             if (original != null && selected(original) && season.all { it.source.nested }) {
                                 val map = folderMap(original,season.first().directory,season)
-                                if (map != null) transfer(season.first().key,map)
+                                if (map != null) transfer(season.first().key,map,season)
                             }
                         }
                     }
+                }
+                for ((target,fid) in plan.requiredReuses) if (target == work || group.any { it.directory == target }) {
+                    require(paths[fid] == target) { "已有同一作品目录；必须完整选择该目录才能改名" }
                 }
                 for (phase in plan.phases) for (row in group) when (phase) {
                     "directories" -> ensure(row.key,row.directory)
@@ -193,6 +191,37 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
             return HierarchyApproval(plan,items,steps.toList(),skipped,scope.toSet())
         }
     }
+}
+
+/** Both preflight and final approval use the same exact ownership proof. */
+internal fun verifiedFolderMap(snapshot: ScannedArea, protectedFolders: Set<String>, dir: ScannedCloudItem, target: String, group: List<HierarchyItem>): Map<ScannedCloudItem,String>? {
+    val entries = snapshot.entries
+    if (dir !in entries || !dir.folder || dir.fid in protectedFolders || target.startsWith(dir.path + "/")) return null
+    if (target != dir.path && entries.any { it.path.equals(target,true) && it.fid != dir.fid }) return null
+    val children = entries.filter { it.path.startsWith(dir.path + "/") }
+    val subdirs = children.filter { it.folder }
+    if ((listOf(dir) + subdirs).any { !snapshot.recursive && it.path !in snapshot.listedPaths }) return null
+    val owned = group.flatMap { it.members + it.sharedMembers }.distinct()
+        .filter { it.file.path.startsWith(dir.path + "/") }
+    if (owned.isEmpty() || children.filterNot { it.folder }.map { it.fid }.toSet() !=
+        owned.map { it.file.fid }.toSet()) return null
+    val result = linkedMapOf(dir to target)
+    for (child in subdirs.sortedBy { it.path.count { c -> c == '/' } }) {
+        val parent = result.entries.singleOrNull { it.key.fid == child.parentFid }?.value ?: return null
+        val targets = owned.filter { it.file.path.startsWith(child.path + "/") }
+            .map { member ->
+                val depth = member.file.path.removePrefix(child.path + "/").count { it == '/' }
+                var dest = member.target.substringBeforeLast('/')
+                repeat(depth) { dest = dest.substringBeforeLast('/') }
+                dest
+            }.distinct()
+        val next = targets.singleOrNull()?.takeIf { it.substringBeforeLast('/') == parent } ?: return null
+        result[child] = next
+    }
+    if (result.values.distinctBy { it.lowercase() }.size != result.size ||
+        owned.any { member -> result.entries.singleOrNull { it.key.fid == member.file.parentFid }?.value !=
+            member.target.substringBeforeLast('/') }) return null
+    return result
 }
 
 /** The scanner lists root children, while the root itself has a separately verified FID. */
@@ -296,7 +325,9 @@ internal object HierarchyExecution {
                 }
                 val parent = requireNotNull(folder).fid
                 val old = step.sourceId?.let { id -> state.entries.single { it.fid == id } }
-                val replace = asset?.replace
+                val replace = asset?.replace?.let { original ->
+                    state.entries.single { it.fid == original.fid && it.path == step.target && it.size == original.size && !it.folder }
+                }
                 require(state.entries.filter { it.path.equals(step.target,true) } ==
                     listOfNotNull(replace ?: old?.takeIf { it.path.equals(step.target,true) }))
                 when (step.kind) {

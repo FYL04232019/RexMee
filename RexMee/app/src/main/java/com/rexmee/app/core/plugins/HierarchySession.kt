@@ -149,7 +149,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         val before = read(source,local,cookie,agent)
         require(before.rootFid == review.before.rootFid) { "来源根目录已变化" }
         if (target == source) {
-            require(local.size == paths.size)
+            require(local.size == paths.size) { "当前队列含非来源根目录的路径" }
             return before
         }
         val after = read(target,paths - local,cookie,agent)
@@ -168,7 +168,6 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
     fun execute(approval: HierarchyApproval, cookie: String?, agent: String?, progress: (ExecutionStage) -> Unit): MediaAutoOutcome {
         val review = approval.plan.review
         requireReview(review)
-        require(approval.steps.isNotEmpty()) { "没有可执行步骤" }
         val mutation by lazy { DriveMutationHost.session(::current) }
         val spec = if (approval.steps.any { it.asset != null }) DriveUploadHost.requireSpec() else null
         var expected = epoch

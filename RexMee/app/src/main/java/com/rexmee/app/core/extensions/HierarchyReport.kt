@@ -16,9 +16,12 @@ internal class HierarchyReport private constructor(
     private val folders = state.entries.filter { it.folder }.mapTo(hashSetOf()) { it.path }
 
     fun directoryVerified(path: String) = checked && path in folders
-    fun memberVerified(member: HierarchyMember) = checked && byId[member.file.fid]?.let {
+    fun memberVerified(member: HierarchyMember) = checked && (byId[member.file.fid]?.let {
         it.path == member.target && it.size == member.file.size
-    } == true
+    } == true || verifiedSteps.any { step ->
+        step.kind == Kind.SUPPLY && step.target == member.target && step.asset?.replace?.fid == member.file.fid &&
+            state.entries.singleOrNull { it.path == member.target && !it.folder && it.fid != member.file.fid } != null
+    })
     fun complete(row: HierarchyItem): Boolean {
         val members = row.members + row.sharedMembers
         val required = row.assets.flatMap { it.paths }.toSet()

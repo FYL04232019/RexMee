@@ -29,10 +29,20 @@ internal object OrganizeResultSheet {
             unresolved -> "${verb}完成 · 部分待补全"
             else -> "${verb}完成"
         }
-        val unit = completion?.unitLabel ?: "部电影"
+        val grouped = completion?.hierarchy?.let { report ->
+            report.items.groupBy { it.source.type to it.option.id }
+        }
+        val unit = if (grouped == null) completion?.unitLabel ?: "部电影" else when (grouped.keys.map { it.first }.distinct().singleOrNull()) {
+            "movie" -> "部电影"
+            "tv" -> "部剧集"
+            else -> "部作品"
+        }
+        val total = grouped?.size ?: requested
+        val finished = grouped?.values?.count { rows -> rows.all(requireNotNull(completion?.hierarchy)::complete) } ?: outcome.finished
+        val updates = completion?.hierarchy?.verifiedSteps?.size ?: completion?.updates ?: 0
         val count = if (outcome.stopped || outcome.uncertain || works.isEmpty() || outcome.finished != requested)
-            "${outcome.finished}/$requested $unit · ${outcome.writes} 步已核实"
-        else "$requested $unit · ${completion?.updates ?: 0} 项更新"
+            "$finished/$total $unit · ${outcome.writes} 步已核实"
+        else "$total $unit · $updates 项更新"
 
         fun px(n: Int) = activity.rexDp(n.toFloat()).toInt()
         fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
