@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 internal fun assertGroupColorSequence(rows: List<View>, palette: RexMeeColors) {
     val identities = rows.map { requireNotNull(GroupedRowColors.identityIndex(it)) }
     identities.chunked(GroupColorPool.size).forEach { assertEquals(it.size, it.distinct().size) }
-    identities.zipWithNext().forEach { (a,b) -> assertTrue("adjacent $a/$b", GroupColorPool.compatible(a,b)) }
+    identities.zipWithNext().forEach { (a,b) -> assertTrue("adjacent $a/$b", GroupColorPool.compatible(a,b,palette.darkTheme)) }
     rows.forEachIndexed { i, row ->
         val drawable = row.background as DiffuseDrawable
         assertTrue(drawable.field.perceptual)

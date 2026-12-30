@@ -20,30 +20,30 @@ class ObjectIconPoolTest {
                 assertTrue(GroupColorPool.distance(circle,symbol) >= GroupColorPool.MIN_DISTANCE)
             }
             for (card in 0 until GroupColorPool.size)
-                assertTrue((0 until ObjectIconPool.size).count { ObjectIconPool.compatibleWithCard(card,it) } >= 16)
+                assertTrue((0 until ObjectIconPool.size).count { ObjectIconPool.compatibleWithCard(card,it,dark) } >= 16)
         }
     }
 
     @Test fun paginationAndReorderKeepUniqueAdjacentPairsWithoutChangingCards() {
         val random = Random(141)
-        repeat(200) {
+        for (dark in listOf(false,true)) repeat(200) {
             val ids = (0 until 72).map { GroupColorPool.Key(141,GroupColorPool.hash("fixture:$it")) }
-            val cards = GroupColorPool.assign(ids)
+            val cards = GroupColorPool.assign(ids,darkTheme=dark)
             val items = ids.mapIndexed { i,key -> ObjectIconPool.Item(key,cards[i]) }
-            val first = ObjectIconPool.assign(items.take(18),emptyMap())
+            val first = ObjectIconPool.assign(items.take(18),emptyMap(),dark)
             val prior = items.take(18).map { it.key }.zip(first).toMap()
-            val all = ObjectIconPool.assign(items,prior)
+            val all = ObjectIconPool.assign(items,prior,dark)
             assertEquals(first,all.take(18))
             fun verify(input: List<ObjectIconPool.Item>, output: List<Int>) {
                 output.chunked(ObjectIconPool.size).forEach { assertEquals(it.size,it.distinct().size) }
-                output.zipWithNext().forEach { (a,b) -> assertTrue(ObjectIconPool.compatibleNeighbors(a,b)) }
-                input.zip(output).forEach { (item,icon) -> assertTrue(ObjectIconPool.compatibleWithCard(item.card,icon)) }
+                output.zipWithNext().forEach { (a,b) -> assertTrue(ObjectIconPool.compatibleNeighbors(a,b,dark)) }
+                input.zip(output).forEach { (item,icon) -> assertTrue(ObjectIconPool.compatibleWithCard(item.card,icon,dark)) }
             }
             verify(items,all)
             val saved = ids.zip(all).toMap()
-            assertEquals(all,ObjectIconPool.assign(items,saved))
+            assertEquals(all,ObjectIconPool.assign(items,saved,dark))
             val moved = items.take(24).shuffled(random)
-            verify(moved,ObjectIconPool.assign(moved,saved))
+            verify(moved,ObjectIconPool.assign(moved,saved,dark))
         }
     }
 }

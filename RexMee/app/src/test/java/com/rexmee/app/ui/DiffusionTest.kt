@@ -184,7 +184,7 @@ class DiffusionTest {
             // Actual ordinary row adjacency remains valid across all enabled/
             // selected/disabled and interaction states, not just base hex colors.
             for (a in ordinary.indices) for (b in ordinary.indices) {
-                if (GroupColorPool.compatible(a,b)) {
+                if (GroupColorPool.compatible(a,b,dark)) {
                     val first = PerceptualTone.variants(colors.groupFill(a),a)
                     val second = PerceptualTone.variants(colors.groupFill(b),b)
                     assertTrue(first.all { x -> second.all { y ->

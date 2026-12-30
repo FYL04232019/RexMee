@@ -132,14 +132,16 @@ internal object GroupedRowColors {
     }
     internal fun reconcile(root: View) = applyRows(collect(root))
     private fun applyRows(rows: List<Pair<GroupColorPool.Key, View>>) {
+        if (rows.isEmpty()) return
+        val dark = bindings.getValue(rows.first().second).palette.darkTheme
         val keyList = rows.map { it.first }
         val repeated = keyList.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
         val prior = rows.filterNot { it.first in repeated }.mapNotNull { (key, view) ->
             (preferences[key] ?: if (keys.containsKey(view)) related[key.identity] else null)?.let { key to it }
         }.toMap()
         val blue = rows.map { (_,view) -> SurfaceInk.requiresBlue(view) }
-        val assignments = if (blue.none { it }) GroupColorPool.assign(keyList, prior)
-            else GroupColorPool.assignConstrained(keyList,prior,blue) { i,slot ->
+        val assignments = if (blue.none { it }) GroupColorPool.assign(keyList, prior,dark)
+            else GroupColorPool.assignConstrained(keyList,prior,blue,dark) { i,slot ->
                 SurfaceInk.supportsBlue(bindings.getValue(rows[i].second).palette,slot)
             }
         rows.forEachIndexed { i, (key, view) ->
@@ -164,7 +166,7 @@ internal object GroupedRowColors {
             (iconPreferences[item.key] ?: if (keys.containsKey(view)) relatedIcons[item.key.identity] else null)
                 ?.let { item.key to it }
         }.toMap()
-        val iconAssignments = ObjectIconPool.assign(iconRows.map { it.first }, iconPrior)
+        val iconAssignments = ObjectIconPool.assign(iconRows.map { it.first }, iconPrior,dark)
         iconRows.forEachIndexed { i, (item, view, icon) ->
             val index = iconAssignments[i]
             icon.applyIdentity(index)
@@ -190,8 +192,8 @@ internal object GroupedRowColors {
         view.background = shape
         view.paintGroupForeground(ink, ink, actionColors = palette, actionField = shape.active)
         objectIcon(view)?.let { icon ->
-            if (icon.identityIndex < 0 || !ObjectIconPool.compatibleWithCard(index, icon.identityIndex))
-                icon.applyIdentity(ObjectIconPool.initial(index, row.identity))
+            if (icon.identityIndex < 0 || !ObjectIconPool.compatibleWithCard(index, icon.identityIndex,palette.darkTheme))
+                icon.applyIdentity(ObjectIconPool.initial(index, row.identity,palette.darkTheme))
         }
     }
 }

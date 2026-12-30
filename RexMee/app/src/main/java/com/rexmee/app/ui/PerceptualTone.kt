@@ -91,6 +91,14 @@ internal object PerceptualTone {
     fun ordinaryStops(base: Int, seed: Int): List<Int> {
         val dark = tone(base).l < 52
         if (!dark) return LightDecoration.ordinary(base)
+        return originalStops(base,seed,dark)
+    }
+    // The dark allocator previously constrained each pair against both
+    // original themes. Keep those reference samples for its graph only.
+    fun allocationStops(base: Int, seed: Int, darkAllocation: Boolean): List<Int> =
+        if (darkAllocation) originalStops(base,seed,tone(base).l < 52) else ordinaryStops(base,seed)
+
+    private fun originalStops(base: Int, seed: Int, dark: Boolean): List<Int> {
         val sign = if (seed and 1 == 0) 1 else -1
         val lightness = doubleArrayOf(10.0,-6.0,6.0,-10.0,0.0)
         // Preserve sufficient lightness difference even when the dark
@@ -130,16 +138,16 @@ internal object PerceptualTone {
     /** Compare corresponding real inner mesh positions, not source RGB.
      * Evaluate the ordinary allocator's enabled, selected, pressed and
      * disabled states; actual key-region distinctions survive interaction. */
-    fun variants(base: Int, seed: Int): List<List<DoubleArray>> {
+    fun variants(base: Int, seed: Int, darkAllocation: Boolean = false): List<List<DoubleArray>> {
         val dark = tone(base).l < 52
         return listOf(0.0,.14,.27).flatMap { amount ->
             val fill = variant(base,amount)
-            val stops = ordinaryStops(fill,seed)
+            val stops = allocationStops(fill,seed,darkAllocation)
             (0..3).map { mode ->
                 val actual = when {
                     mode == 0 -> stops
-                    !dark -> LightDecoration.ordinary(fill,mode)
-                    else -> state(stops,mode,true,strengthControlled=true)
+                    !dark && !darkAllocation -> LightDecoration.ordinary(fill,mode)
+                    else -> state(stops,mode,dark,strengthControlled=true)
                 }
                 sampled(actual)
             }
