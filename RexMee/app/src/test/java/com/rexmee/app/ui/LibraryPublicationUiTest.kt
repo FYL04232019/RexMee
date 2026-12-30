@@ -1594,9 +1594,55 @@ class LibraryPublicationUiTest {
     @Test fun officialPackagesRoundTripThroughSelectedActions() = roundTrip(false)
     @Test fun officialSeriesSeasonRoundTrip() = roundTrip(true)
 
+    // Keep the old scenario-specific fake drive outcomes, but bind them at the
+    // common queue's mutation interface. No network request can escape this fixture.
+    private fun bindQueueMutationFixture(defaults: Boolean) {
+        mockkObject(DriveMutationHost,QuarkScrapeAssetUploader,QuarkSidecarReplacement)
+        if (defaults) {
+            mockkObject(QuarkMovieOrganizer,QuarkFileMove)
+            every { QuarkMovieOrganizer.createOne(any(),any(),any(),any()) } throws AssertionError("Unexpected directory create")
+            every { QuarkMovieOrganizer.renameOne(any(),any(),any(),any()) } throws AssertionError("Unexpected rename")
+            every { QuarkFileMove.moveAndWait(any(),any(),any(),any()) } throws AssertionError("Unexpected move")
+        }
+        val mutation = mockk<DriveMutationSession>()
+        every { DriveMutationHost.session(any()) } returns mutation
+        every { mutation.observe(any(),any(),any(),any()) } just Runs
+        every { mutation.create(any(),any(),any(),any()) } answers {
+            QuarkMovieOrganizer.createOne(firstArg(),secondArg(),thirdArg(),arg(3))
+            null
+        }
+        every { mutation.rename(any(),any(),any(),any(),any()) } answers {
+            QuarkMovieOrganizer.renameOne(firstArg(),secondArg(),thirdArg(),arg(3))
+            null
+        }
+        every { mutation.move(any(),any(),any(),any()) } answers {
+            val result = QuarkFileMove.moveAndWait(firstArg(),secondArg(),thirdArg(),arg(3))
+            check(result.isEmpty()) { result }
+            null
+        }
+        every { QuarkScrapeAssetUploader.uploadPlanned(any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+            val step = arg<HierarchyStep>(4)
+            val result = QuarkScrapeAssetUploader.uploadApproved(firstArg(),secondArg(),thirdArg(),
+                step.name,arg(5),requireNotNull(step.asset?.mime),arg(6),arg(7),arg(8),false)
+            if (result.verified) { QuarkMoveGate.active = true; QuarkMoveGate.active = false }
+            result
+        }
+        every { QuarkSidecarReplacement.replacePlanned(any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+            val approval = arg<HierarchyApproval>(2)
+            val step = arg<HierarchyStep>(3)
+            val asset = requireNotNull(step.asset)
+            val result = QuarkSidecarReplacement.replaceApproved(firstArg(),secondArg(),
+                approval.items.single { it.key == step.owner }.source.file,requireNotNull(asset.replace),
+                requireNotNull(asset.url),arg(5),arg(6),arg(7))
+            if (result.verified) { QuarkMoveGate.active = true; QuarkMoveGate.active = false }
+            result
+        }
+    }
+
     private lateinit var hierarchyDispatcher: HostCapabilityDispatcher
     private fun signedOrganizer(ctx: android.content.Context, mode: String = "current",
-                                folderReader: (String,Int,String?,String?) -> QuarkDrivePage = reader): MediaOrganizerProvider {
+                                folderReader: (String,Int,String?,String?) -> QuarkDrivePage = reader,
+                                mutationDefaults: Boolean = true): MediaOrganizerProvider {
         val store = com.rexmee.app.storage.ExtensionPackageStore(java.nio.file.Files.createTempDirectory("work").toFile())
         val path = when (mode) {
             "old" -> "../tests/fixtures/plugins/MediaOrganizer/1.5.0/MediaOrganizer.rxp"
@@ -1620,7 +1666,8 @@ class LibraryPublicationUiTest {
         drive.install(spec,bytes,hash)
         QuarkDriveBrowser.initialize(ctx)
         assertEquals("1.14.0",drive.find("quark")?.version)
-        if (mode.startsWith("hierarchy")) {
+        if (mode == "current" || mode.startsWith("hierarchy")) {
+            if (mode == "current") bindQueueMutationFixture(mutationDefaults)
             LibraryResourcePolicy.store = store
             for (name in listOf("MediaIntelligence","TMDB","OrganizeConflictCheck")) {
                 if (mode == "hierarchyMissing" && name == "MediaIntelligence") continue
@@ -1715,7 +1762,7 @@ class LibraryPublicationUiTest {
             card(10001).performClick()
             assertTrue(button().isEnabled)
             assertFalse(card(10001).tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
-            assertTrue(labels().any { "待确认 2 项" in it })
+            assertTrue(labels().any { "待确认 1 部" in it })
             card(10001).performClick()
             await { button().isEnabled }
             assertTrue(labels().any { "已确认 2 项" in it && "已预选 1 项" in it })
@@ -2184,7 +2231,13 @@ class LibraryPublicationUiTest {
             assertEquals(8,labels().count { it == "正片文件" })
             assertFalse(labels().contains("资料"))
             assertTrue(writes.isNotEmpty())
-            assertTrue(files.containsAll(before.filterNot { it.fid.startsWith("ep") }))
+            assertTrue(files.containsAll(before.filterNot { it.fid.startsWith("ep") || (verb != "刮削" && it.fid == parent) }))
+            if (verb != "刮削") {
+                val season = files.single { it.fid == parent }
+                assertEquals("Season 01",season.name)
+                assertTrue(files.filter { it.fid.startsWith("ep") }.all { it.parentFid == parent })
+                assertTrue(writes.contains(parent))
+            }
             assertEquals(1,files.count { it.name == "TV Shows" && it.parentFid == "media" })
             assertEquals(0,contentAttempts.get())
             fun path(id: String): String {
@@ -3441,7 +3494,21 @@ class LibraryPublicationUiTest {
         every { organizer.videoNames(any()) } answers {
             firstArg<Collection<String>>().filter(directory::video).toSet()
         }
-        val signedPreviewProvider = signedOrganizer(ctx)
+        val signedPreviewProvider = signedOrganizer(ctx,mutationDefaults=false,folderReader={ id,page,cookie,agent ->
+            if (mode == "selectedTreeIncomplete" && id == "deep") {
+                reads.add(id)
+                QuarkDrivePage(QuarkWebReadStatus.NETWORK_FAILURE)
+            } else reader(id,page,cookie,agent)
+        })
+        every { organizer.hierarchyCandidates(any(),any(),any(),any(),any(),any()) } answers {
+            signedPreviewProvider.hierarchyCandidates(firstArg(),secondArg(),thirdArg(),arg(3),arg(4),arg(5))
+        }
+        every { organizer.hierarchyPlan(any(),any(),any(),any(),any(),any(),any()) } answers {
+            signedPreviewProvider.hierarchyPlan(firstArg(),secondArg(),thirdArg(),arg(3),arg(4),arg(5),arg(6))
+        }
+        every { organizer.executeHierarchy(any(),any(),any(),any(),any(),any(),any()) } answers {
+            signedPreviewProvider.executeHierarchy(firstArg(),secondArg(),thirdArg(),arg(3),arg(4),arg(5),arg(6))
+        }
         every { organizer.previewHierarchy(any(),any(),any(),any(),any(),any(),any()) } answers {
             signedPreviewProvider.previewHierarchy(firstArg(),secondArg(),thirdArg(),arg(3),arg(4),arg(5),arg(6))
         }
@@ -3646,7 +3713,8 @@ class LibraryPublicationUiTest {
             if (mode == "scrapeNoImages") every { MetadataCapabilityHost.movieDetail(any(),any()) } returns
                 TmdbMovieMetadata(movie.id,"Arrival","Arrival","plot",2016,"2016-11-11",8.0,116,"",
                     emptyList(),emptyList(),emptyList(),null,null,null)
-            MediaOrganizerProvider(store,dispatcher,reader,::signedProfile)
+            if (mode in setOf("scrapeOld","scrapeAbsent","scrapeDisabled","scrapeIncompatible"))
+                MediaOrganizerProvider(store,dispatcher,reader,::signedProfile) else signedPreviewProvider
         } else organizer
         val panel = OrganizeWorkbenchPanel(activity, RexMeeColors.forDark(berlin),
             readFolder = { id, page, cookie, agent ->

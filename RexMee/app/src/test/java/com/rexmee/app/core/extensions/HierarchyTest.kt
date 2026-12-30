@@ -64,8 +64,9 @@ class HierarchyTest {
         val writes = mutableListOf<String>()
         val downloads = mutableListOf<String>()
         var lost = false
+        var imageFailure = false
         override fun read(paths: Set<String>) = area()
-        override fun image(url: String): ByteArray { downloads.add(url); return byteArrayOf(1,2,3) }
+        override fun image(url: String): ByteArray { downloads.add(url); if (imageFailure) error("offline"); return byteArrayOf(1,2,3) }
         override fun mutate(step: HierarchyStep, parent: String) {
             writes.add(step.target)
             if (lost) error("unknown response")
@@ -139,6 +140,20 @@ class HierarchyTest {
         assertEquals(first.fid,entries.single { it.fid == b.fid }.parentFid)
         assertTrue(retained in entries)
         assertEquals(second.path,entries.single { it.fid == second.fid }.path)
+    }
+
+    @Test fun strictWorkAssetFailurePrecedesAllWritesForThatWork() {
+        val folder = row("incoming",true)
+        val file = row("Test.S01E01.mkv",parent=folder)
+        val approval = approve(plan(file).copy(stopOnDownloadFailure=true))
+        val before = entries.toList()
+        val drive = Drive().apply { imageFailure = true }
+        val result = HierarchyExecution.execute(approval,true,drive,{true}) {}
+        assertTrue(result.stopped)
+        assertTrue(drive.downloads.isNotEmpty())
+        assertTrue(drive.writes.isEmpty())
+        assertEquals(before,entries)
+        assertFalse(result.uncertain)
     }
 
     @Test fun oneMemberCancelExecuteAndRepeatWithExactFids() {
@@ -383,7 +398,8 @@ class HierarchyTest {
         val two = row("Test.S02E02.mkv",parent=second)
         val p = plan(root)
         val direct = HierarchyApproval.freeze(p,setOf(one.fid),emptySet())
-        assertTrue(direct.steps.none { it.sourceId in setOf(root.fid,first.fid,second.fid,two.fid) })
+        assertTrue(direct.steps.none { it.sourceId in setOf(root.fid,second.fid,two.fid) })
+        assertEquals(1,direct.steps.count { it.sourceId == first.fid && it.kind == WorkTransfer.Kind.TRANSFER })
         assertEquals("/Media/TV Shows/$work/Season 01/$work S01E01.mkv",direct.items.single().target)
         val reduced = recipe().freeze(p.restrictTo(setOf(one.fid)),emptyMap(),{true},{area()}) { targets,a ->
             OrganizeConflictRules.evaluate(conflict,targets,a)
@@ -392,7 +408,8 @@ class HierarchyTest {
         assertEquals(1,partial.items.size)
         assertTrue(partial.steps.none { it.sourceId == root.fid || it.sourceId == two.fid })
         val approved = approve(p)
-        assertEquals(0,approved.steps.count { it.sourceId == root.fid })
+        assertEquals(1,approved.steps.count { it.sourceId == root.fid && it.kind == WorkTransfer.Kind.TRANSFER })
+        assertEquals(1,approved.steps.count { it.sourceId == root.fid && it.kind == WorkTransfer.Kind.RENAME })
         assertEquals(1,approved.steps.count { it.target == "/Media/TV Shows/$work" })
         val done = HierarchyExecution.execute(approved,true,Drive(),{ true }) {}
         assertFalse(done.message,done.stopped)
@@ -445,7 +462,10 @@ class HierarchyTest {
         val result = HierarchyExecution.execute(a,true,drive,{true}) {}
         assertFalse(result.message,result.stopped)
         assertEquals(8,result.finished)
-        assertTrue(entries.containsAll(preserved))
+        assertTrue(entries.containsAll(preserved.filterNot { it.fid == node.fid }))
+        assertEquals("/Media/TV Shows/怪奇物语 (2016) {tmdb-66732}/Season 01",
+            entries.single { it.fid == node.fid }.path)
+        assertEquals(1,a.steps.count { it.kind == WorkTransfer.Kind.TRANSFER && it.sourceId == node.fid })
         assertEquals(1,a.steps.count { it.target == "/Media/TV Shows" })
         assertEquals(a.steps.map { it.target },drive.writes)
         for (item in p.items) assertEquals(item.target,entries.single { it.fid == item.key }.path)

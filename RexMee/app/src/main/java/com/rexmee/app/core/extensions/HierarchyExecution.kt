@@ -241,7 +241,31 @@ internal object HierarchyExecution {
             unchanged()
             val owners = approval.items.map { it.key }.zip(
                 workPositions(approval.items.map { it.source.type to it.option.id })).toMap()
+            val workKeys = approval.items.associate { it.key to (it.source.type to it.option.id) }
+            var activeWork: Pair<String,Int>? = null
             for ((i,step) in approval.steps.withIndex()) {
+                val key = workKeys.getValue(step.owner)
+                if (key != activeWork) {
+                    activeWork = key
+                    // Strict publication/supply policy must not move this work and
+                    // THEN discover that an approved source image is unavailable.
+                    // Only new TMDB assets are downloaded, never existing cloud bytes.
+                    if (plan.stopOnDownloadFailure) {
+                        val needed = approval.steps.filter { workKeys.getValue(it.owner) == key }
+                            .mapNotNull { it.asset?.url }.distinct()
+                        for (url in needed) {
+                            active()
+                            progress(ExecutionStage("资料核验中…", owners[step.owner], done.size, approval.steps.size + 1))
+                            val result = images.getOrPut(url) { runCatching { drive.image(url) } }
+                            if (result.isFailure) {
+                                val target = approval.steps.first { workKeys.getValue(it.owner) == key && it.asset?.url == url }.target
+                                failed[target] = "图片下载失败"
+                                error("图片下载失败，当前作品未开始写入")
+                            }
+                        }
+                        unchanged()
+                    }
+                }
                 val stage = when (step.kind) {
                     Kind.TRANSFER -> "整夹移动中…"
                     Kind.MOVE -> "文件移动中…"
