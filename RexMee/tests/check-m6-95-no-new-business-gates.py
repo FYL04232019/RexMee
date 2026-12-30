@@ -24,5 +24,5 @@ assert "禁止静默跳过" in policy and "安全校验与业务流程分离" in
 for needed in ["data.isEmpty()", "mime !in setOf(", "QuarkMoveGate.active", "it.name.equals(name, ignoreCase = true)", "fresh.rootFid != area.rootFid", "verify(ctx, record, cookie, agent)"]:
     assert needed in up, needed
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 print("PASS M6-95: unauthorized business gates removed; cloud write safety preserved")

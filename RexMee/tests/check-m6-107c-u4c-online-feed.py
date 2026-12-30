@@ -89,7 +89,7 @@ for term in (
 sequence = json.loads(channel)["sequence"]
 assert type(sequence) is int and 1 <= sequence <= 2147483647
 assert int(next(line.split('=', 1)[1].strip() for line in build.splitlines() if line.strip().startswith('versionCode ='))) >= 186
-assert 'versionName = "0.7.' in build
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', build)
 assert "python3 tests/check-m6-107c-u4c-online-feed.py" in workflow
 assert "python3 tests/check-m6-107a-u4a-catalog.py" in workflow
 assert "python3 tests/check-m6-107b-u4b-trusted-update.py" in workflow

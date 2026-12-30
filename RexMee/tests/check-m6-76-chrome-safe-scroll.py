@@ -28,6 +28,6 @@ metrics = (r/'app/src/main/java/com/rexmee/app/ui/FloatingChrome.kt').read_text(
 assert 'val rest = bar + gap * 2' in metrics and 'val tail = rest + bar + gap' in metrics
 assert 'floatingSearch.onNavigationHeight(resting)' in shell and 'maxOf(tabs.height,chrome.bar + chrome.gap)' in shell
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'REXMEE_CERT_SHA256' in wf
 print('PASS M6-76 corrective: content paints behind chrome, scroll tail remains reachable')

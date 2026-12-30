@@ -8,7 +8,8 @@ import com.rexmee.app.core.extensions.OrganizeCompletion
 
 /** Verified work results rendered through the shared information rows. */
 internal object OrganizeResultSheet {
-    fun show(activity: Activity, outcome: MediaAutoOutcome, requested: Int, verb: String = "整理", onDismiss: () -> Unit) {
+    fun show(activity: Activity, outcome: MediaAutoOutcome, requested: Int, verb: String = "整理",
+             onRecheck: (() -> Unit)? = null, onDismiss: () -> Unit) {
         val colors = RexMeeDialogs.palette(activity)
         val ui = HubWidgets(activity, colors)
         val posters = MovieCandidatePosterRows(activity,ui)
@@ -29,10 +30,20 @@ internal object OrganizeResultSheet {
             unresolved -> "${verb}完成 · 部分待补全"
             else -> "${verb}完成"
         }
-        val unit = completion?.unitLabel ?: "部电影"
+        val grouped = completion?.hierarchy?.let { report ->
+            report.items.groupBy { it.source.type to it.option.id }
+        }
+        val unit = if (grouped == null) completion?.unitLabel ?: "部电影" else when (grouped.keys.map { it.first }.distinct().singleOrNull()) {
+            "movie" -> "部电影"
+            "tv" -> "部剧集"
+            else -> "部作品"
+        }
+        val total = grouped?.size ?: requested
+        val finished = grouped?.values?.count { rows -> rows.all(requireNotNull(completion?.hierarchy)::complete) } ?: outcome.finished
+        val updates = completion?.hierarchy?.updatedObjects ?: completion?.updates ?: 0
         val count = if (outcome.stopped || outcome.uncertain || works.isEmpty() || outcome.finished != requested)
-            "${outcome.finished}/$requested $unit · ${outcome.writes} 步已核实"
-        else "$requested $unit · ${completion?.updates ?: 0} 项更新"
+            "$finished/$total $unit · ${outcome.writes} 步已核实"
+        else "$total $unit · $updates 项更新"
 
         fun px(n: Int) = activity.rexDp(n.toFloat()).toInt()
         fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -56,7 +67,7 @@ internal object OrganizeResultSheet {
                 val reason = if (outcome.stopped || outcome.uncertain) outcome.message else "暂无完整核实结果"
                 addView(fullText("原因：$reason", 15f, true), params(10))
                 if (outcome.uncertain)
-                    addView(fullText("请刷新并核对网盘现状，不要重复${verb}。", 14f), params(4))
+                    addView(fullText("最后一步未核实，请刷新后核对。不要重复${verb}。", 14f), params(4))
             }
             completion?.categoryPath?.let { path ->
                 addView(fullText("分类目录：已创建并核实 $path", 13f, secondary = true), params(8))
@@ -74,15 +85,23 @@ internal object OrganizeResultSheet {
                     null,option.poster,first.source.type)
                 val paths = items.flatMap { it.assets }.flatMap { it.paths }.toSet()
                 val problems = report.failures.filterKeys { it in paths }.values.distinct()
+                val keys = items.mapTo(hashSetOf()) { it.key }
+                val workSteps = report.steps.filter { it.owner in keys }
+                val notStarted = report.stopped != null && workSteps.isNotEmpty() &&
+                    workSteps.none { it in report.verifiedSteps || it == report.uncertainStep ||
+                        it.reviewedTarget in report.failures }
                 val state = when {
                     problems.isNotEmpty() -> "失败 · " + problems.joinToString("\n")
                     items.any { row -> row.assets.any { !it.available && it.replace == null } } &&
                         items.all(report::complete) -> "已核实 · 部分资料缺少来源"
                     items.all(report::complete) -> "已核实"
+                    notStarted -> "未执行"
                     !report.checked || report.uncertainStep != null -> "待核实"
                     else -> report.stopped ?: "未完成"
                 }
                 posters.result(section,movie,details,state)
+                val missing = items.flatMap { it.assets }.filter { !it.available && it.replace == null }
+                if (missing.isNotEmpty()) section.addView(fullText("缺失（待补全）",14f,true),params(12))
             })
             for (notice in report.skipped) body.addView(ui.auditSummary("已跳过 · $notice",FlowTone.WARNING))
         } else for (versions in works.groupBy { it.identity?.id ?: it.finalPath ?: it.title }.values) {
@@ -136,7 +155,15 @@ internal object OrganizeResultSheet {
             ui.addSection(body,section)
         }
         val dialog = RexMeeDialogs.bottomDialog(activity)
-        dialog.setOnDismissListener { posters.dispose(); onDismiss() }
+        var rechecking = false
+        if (onRecheck != null && outcome.stopped && !outcome.uncertain && outcome.writes == 0) {
+            ui.addSection(body,ui.action("重新审核",primary=true) {
+                rechecking = true
+                dialog.dismiss()
+                onRecheck()
+            })
+        }
+        dialog.setOnDismissListener { posters.dispose(); if (!rechecking) onDismiss() }
         RexMeeDialogs.showBottomResult(activity, dialog, body)
     }
 }

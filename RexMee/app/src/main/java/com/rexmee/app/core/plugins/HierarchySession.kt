@@ -15,7 +15,8 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
     private val tickets = mutableListOf<HostInvocationTicket>()
     private val language = DefaultMovieTitle(ctx).key()
     private val epoch = QuarkMoveGate.epoch
-    private fun current() = !cancelled() && dispatcher.areCurrent(tickets)
+    private fun authorized() = dispatcher.areCurrent(tickets)
+    private fun current() = !cancelled() && authorized()
     private fun identities() = tickets.map { ScrapeProviderIdentity(it.providerKey,it.capability.id,
         it.version,it.publisherFingerprint,it.packageEvidence,it.epoch) }
     private fun begin(provider: String, capability: String, permission: HostPermission) =
@@ -46,7 +47,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         require(parse.packageEvidence == tickets.first { it.capability.id == MovieNamingRuleEngine.PLAN }.packageEvidence)
         require(extension(MediaOrganizerRules.PLUGIN_ID,ScrapePlanRules.CAPABILITY,
             HostPermission.LOCAL_ORGANIZE_RULES).packageEvidence == hash)
-        for (id in listOf(MetadataCapabilityIds.SEARCH,MetadataCapabilityIds.DETAIL,MetadataCapabilityIds.TITLES))
+        for (id in listOf(MetadataCapabilityIds.SEARCH,MetadataCapabilityIds.DETAIL,MetadataCapabilityIds.TITLES,MetadataCapabilityIds.IMAGES))
             extension(MetadataPluginPolicy.PLUGIN_ID,id.id,HostPermission.METADATA_HOST_READ)
         fun credential(): String {
             check(current())
@@ -60,13 +61,13 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             { id,title -> MetadataCapabilityHost.movieTitles(id,title,credential()) },
             { file,title,year,id -> store.runMovieNaming(provider,file,title,year,id).also {
                 check(current() && it.packageHash == parse.packageEvidence)
-            } }, MovieRequests({ MetadataCapabilityHost.searchMovie(it,credential()) }) {
+            } }, { id -> MetadataCapabilityHost.movieImages(id,credential()) }, MovieRequests({ MetadataCapabilityHost.searchMovie(it,credential()) }) {
                 MetadataCapabilityHost.findMovie(it,credential())
             })
     }
     private val recipe by lazy {
         val names = index
-        require(com.rexmee.app.storage.PluginVersionPolicy.compare(organizer.version,"1.17.0") >= 0) { "请更新 Media Organizer 至 1.17.0" }
+        require(com.rexmee.app.storage.PluginVersionPolicy.compare(organizer.version,"1.18.0") >= 0) { "请更新 Media Organizer 至 1.18.0" }
         val body = rules(organizer,MediaOrganizerRules.ENTRY)
         val work = store.publicationRules(requireNotNull(organizer.packageEvidence))
         require(work.workEnabled && work.driveProvider == "quark")
@@ -83,8 +84,10 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         conflicts
         drive("drive.folder.list",HostPermission.DRIVE_FOLDER_READ)
         if (business.work.route(action).members) {
-            if (business.work.route(action).transfer == "always" && business.work.route(action).folder == "reviewed")
+            if (business.work.route(action).transfer != "never" && business.work.route(action).folder == "reviewed") {
                 drive("drive.folder.move",HostPermission.DRIVE_FOLDER_MOVE)
+                drive("drive.folder.rename",HostPermission.DRIVE_FOLDER_RENAME)
+            }
             drive("drive.folder.create",HostPermission.DRIVE_FOLDER_CREATE)
             drive("drive.file.move",HostPermission.DRIVE_FILE_MOVE)
             drive("drive.file.rename",HostPermission.DRIVE_FILE_RENAME)
@@ -105,17 +108,6 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         action = requested
         val files = MediaAutoOrganize.selectedVideoFiles(area,selected,existing.ownership::video)
         val indexed = files.filter { claims(it,existing) }
-        if (indexed.isEmpty()) {
-            // Keep the existing, already unified all-movie organize and single-work reviews.
-            if (selected?.singleOrNull()?.folder == false) return null
-            // The signed organize recipe already freezes one movie queue for a
-            // flat file selection, including alias conflicts and optional subtitles.
-            if (action == WorkTransfer.Action.ORGANIZE && (selected == null ||
-                selected.all { !it.folder } && selected.size == files.size ||
-                files.size <= 1 && selected.size == 1)) return null
-            if (action == WorkTransfer.Action.PUBLISH && selected?.singleOrNull()?.folder == true && files.size <= 1)
-                return null
-        }
         withWorks = files.size > indexed.size
         return try {
             val active = recipe
@@ -145,23 +137,23 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         return recipe.candidates(source,query).also { requireReview(review) }
     }
 
-    private fun read(area: String, paths: Set<String>, cookie: String?, agent: String?) =
-        QuarkDualLibraryScanner.scanPaths(area,emptySet(),paths,cookie,agent,{ !current() },reader,strictParents=true)
+    private fun read(area: String, paths: Set<String>, cookie: String?, agent: String?, settling: Boolean = false) =
+        QuarkDualLibraryScanner.scanPaths(area,emptySet(),paths,cookie,agent,{ if (settling) !authorized() else !current() },reader,strictParents=true)
             .also { require(it.complete) { it.message } }
 
     // The target area supplies the root for directory creation and uploads. Entries keep
     // their actual area and parent FIDs. The other root is pinned by the source review.
-    private fun inventory(review: HierarchyReview, paths: Set<String>, cookie: String?, agent: String?): ScannedArea {
+    private fun inventory(review: HierarchyReview, paths: Set<String>, cookie: String?, agent: String?, settling: Boolean = false): ScannedArea {
         val source = review.before.name
         val target = review.destination?.removePrefix("/")?.substringBefore('/') ?: source
         val local = paths.filter { it == "/$source" || it.startsWith("/$source/") }.toSet()
-        val before = read(source,local,cookie,agent)
+        val before = read(source,local,cookie,agent,settling)
         require(before.rootFid == review.before.rootFid) { "来源根目录已变化" }
         if (target == source) {
-            require(local.size == paths.size)
+            require(local.size == paths.size) { "当前队列含非来源根目录的路径" }
             return before
         }
-        val after = read(target,paths - local,cookie,agent)
+        val after = read(target,paths - local,cookie,agent,settling)
         require(after.rootFid != before.rootFid && (before.entries + after.entries).none {
             it.fid == before.rootFid || it.fid == after.rootFid
         }) { "跨库目录身份冲突" }
@@ -177,12 +169,17 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
     fun execute(approval: HierarchyApproval, cookie: String?, agent: String?, progress: (ExecutionStage) -> Unit): MediaAutoOutcome {
         val review = approval.plan.review
         requireReview(review)
-        require(approval.steps.isNotEmpty()) { "没有可执行步骤" }
-        val mutation by lazy { DriveMutationHost.session(::current) }
+        val mutation by lazy { DriveMutationHost.session(::authorized) }
         val spec = if (approval.steps.any { it.asset != null }) DriveUploadHost.requireSpec() else null
         var expected = epoch
         val adapter = object : HierarchyDrive {
             override fun read(paths: Set<String>) = inventory(review,paths,cookie,agent)
+            override fun settle(paths: Set<String>): ScannedArea {
+                check(authorized() && expected == QuarkMoveGate.epoch) { "插件授权或网盘已变化" }
+                return inventory(review,paths,cookie,agent,settling=true).also {
+                    check(authorized() && expected == QuarkMoveGate.epoch)
+                }
+            }
             override fun image(url: String): ByteArray {
                 check(spec != null && DriveUploadHost.currentSpec() == spec && current())
                 return MetadataCapabilityHost.downloadImage(url)
@@ -191,6 +188,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
                 val issue = QuarkLibraryPublisher.reserveMove(expected,::current) { LibraryResourcePolicy.guard(ctx,step.target) }
                 check(issue == null) { issue?.message.orEmpty() }
                 try {
+                    check(current()) { "已取消" }
                     val task = when (step.kind) {
                         WorkTransfer.Kind.CREATE -> mutation.create(parent,step.name,cookie,agent)
                         WorkTransfer.Kind.RENAME -> mutation.rename(requireNotNull(step.sourceId),step.name,cookie,agent)
@@ -206,7 +204,15 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
                 val stopped = { !current() || expected != QuarkMoveGate.epoch || spec != DriveUploadHost.currentSpec() }
                 val result = if (step.asset?.replace != null)
                     QuarkSidecarReplacement.replacePlanned(ctx,area,approval,step,bytes,cookie,agent,stopped)
-                else QuarkScrapeAssetUploader.uploadPlanned(ctx,area,folder,approval,step,bytes,cookie,agent,stopped)
+                else {
+                    val uploadArea = if (step.finalTarget != null && area.name != folder.area) {
+                        require(folder.area == review.before.name)
+                        area.copy(name=folder.area,rootFid=review.before.rootFid,
+                            entries=area.entries.filter { it.area == folder.area },
+                            listedPaths=area.listedPaths.filter { it == "/${folder.area}" || it.startsWith("/${folder.area}/") }.toSet())
+                    } else area
+                    QuarkScrapeAssetUploader.uploadPlanned(ctx,uploadArea,folder,approval,step,bytes,cookie,agent,stopped)
+                }
                 check(result.verified) { result.message }
                 expected++
                 return requireNotNull(result.verifiedFid)
@@ -214,6 +220,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         }
         return VerifiedDirectoryScope.run(business.directory) {
             HierarchyExecution.execute(approval,true,adapter,{ current() && expected == QuarkMoveGate.epoch },progress)
+                .let { if (cancelled() && it.stopped && !it.uncertain) it.copy(message="已取消") else it }
         }
     }
     override fun close() = tickets.forEach(dispatcher::cancel)

@@ -52,7 +52,7 @@ preview = wb.split('private fun previewAutoMovies(', 1)[1].split(
 execution = wb.split('private fun startAutoMovies(', 1)[1].split(
     'private fun showResourceInfo(', 1)[0]
 assert preview.count('hideBatchProgress()') == 2  # failure and normal/cancel exit
-assert preview.index('hideBatchProgress()') < preview.index('showAutoPosterConfirmation(preview,')
+assert preview.index('hideBatchProgress()') < preview.index('reviewHierarchy(hierarchy,token)')
 assert 'if (batchCancel) {' in preview
 assert '.setTitle("预览已取消")' in preview
 assert '.setTitle("预览失败")' in preview
@@ -68,7 +68,7 @@ assert 'if (reReview) setNegativeButton("取消",null)' in wb
 assert 'mediaOrganizer.previewOrganize(ctx, ::scan, selectedTargets, token,' in preview
 assert 'requestMethod = "POST"' not in wb
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow

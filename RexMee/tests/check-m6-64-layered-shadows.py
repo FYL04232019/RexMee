@@ -49,7 +49,7 @@ assert 'cleanSurfaceShadow(colors, SurfaceDepth.CARD)' in search
 assert 'clipChildren = false' in shell and 'clipToPadding = false' in shell
 assert 'setBackgroundColor(Color.TRANSPARENT)' in shell
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow
 print('PASS M6-64: opaque mesh without double shadows, unchanged palette and geometry')

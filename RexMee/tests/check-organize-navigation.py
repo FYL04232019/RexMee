@@ -29,8 +29,8 @@ for item in [
     'private fun selectFile(file: ScannedCloudItem)',
     'private fun openOperation(next: Operation)',
     'option("批量整理") { previewAutoMovies() }',
-    'reviewFolder(file, WorkTransfer.Action.PUBLISH)', 'care.selectSource(it)',
-    'previewMovies(selectedTargets, publishing = false)', 'reviewFolder(file, WorkTransfer.Action.RETURN)',
+    'dispatchSelection(listOf(file),WorkTransfer.Action.PUBLISH)', 'care.selectSource(it)',
+    'previewMovies(selectedTargets, publishing = false)', 'dispatchSelection(listOf(file),WorkTransfer.Action.RETURN)',
     'maintenance.acceptScan(newResult.media)', 'mediaOrganizer.work(file,action',
     'care.acceptScan(newResult)', 'session.review(file,action,item)',
     'scanner.scanActiveArea()', 'scanner.invalidateSnapshot()',
@@ -38,7 +38,7 @@ for item in [
     'onCloudMutation = { invalidateAfterCloudAction() }',
     'fun selectedActions(): List<SelectionAction>',
     'picked.any { file -> !area.readable(file) }',
-    'if (classified == null || item.name in classified)', 'reviewFolder(file, WorkTransfer.Action.RETURN)',
+    'if (classified == null || item.name in classified)', 'dispatchSelection(listOf(file),WorkTransfer.Action.RETURN)',
     'fun organizeSelectedResources()',
     'onAutoSelected = { picked -> previewAutoMovies(picked) }',
     'row.addView(ui.pill(if (area == "Library") "资源库" else "媒体库"))',
@@ -79,8 +79,8 @@ open_operation = wb.split('private fun openOperation(', 1)[1].split('private fun
 assert open_operation.index('mediaOrganizer.unavailableReason()') < open_operation.index('operation = next')
 assert 'setTitle("暂时无法上架")' in open_operation and 'setMessage(blocker)' in open_operation
 assert 'val publicationProblem = s?.let' in pub
-assert "reviewFolder(file, WorkTransfer.Action.PUBLISH)" in open_operation
-assert "reviewFolder(file, WorkTransfer.Action.RETURN)" in open_operation
+assert "dispatchSelection(listOf(file),WorkTransfer.Action.PUBLISH)" in open_operation
+assert "dispatchSelection(listOf(file),WorkTransfer.Action.RETURN)" in open_operation
 assert 'operation != Operation.ROOTS && !publishing' in wb
 assert 'val inDetail = publishing || selected != null' in wb
 assert 'toolbarTitle.text = if (publishing) "上架至 Media" else areaTitle("Library")' in main
@@ -91,7 +91,7 @@ assert 'recoveryButton.visibility = if (publicationPending) View.VISIBLE else Vi
 assert 'QuarkMediaReturner.execute(' in ret
 assert 'organizer.mark(' in care
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-organize-navigation.py' in wf
 print("PASS M6-39: nested library browser, true selection actions, unchanged guarded writers")

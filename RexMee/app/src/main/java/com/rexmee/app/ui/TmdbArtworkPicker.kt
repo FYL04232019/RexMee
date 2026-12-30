@@ -74,13 +74,13 @@ internal class TmdbArtworkPicker(
     private var choicesDialog: android.app.Dialog? = null
 
     /** Separate bottom sheet; existing selection callbacks still refresh the original approval. */
-    fun showChoices() {
+    fun showChoices(onDone: () -> Unit = {}) {
         if (closed || choicesDialog?.isShowing == true || activity.isFinishing || activity.isDestroyed) return
         val dialog = RexMeeDialogs.bottomDialog(activity)
         choicesDialog = dialog
         (view.parent as? android.view.ViewGroup)?.removeView(view)
         val scroll = ScrollView(activity).apply { addView(view) }
-        val done = ui.action("完成", primary = true) { dialog.dismiss() }
+        val done = ui.action("完成", primary = true) { dialog.dismiss(); onDone() }
         dialog.setOnDismissListener {
             scroll.removeView(view)
             if (choicesDialog === dialog) choicesDialog = null

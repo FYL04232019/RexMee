@@ -93,7 +93,7 @@ assert 'contains("TMDB 插件")' in (source / "ui/DiscoveryPanel.kt").read_text(
 assert 'contains("TMDB 插件")' in (source / "ui/TmdbSettingsDialog.kt").read_text()
 assert "TMDB_SIGNING_PASSPHRASE" in (root / "tools/build_tmdb_plugin.py").read_text()
 assert int(__import__('re').search(r'versionCode = (\d+)', (app / "build.gradle.kts").read_text()).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', (app / "build.gradle.kts").read_text())
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', (app / "build.gradle.kts").read_text())
 print("PASS M6-103B: historical and current signed TMDB plugins, lifecycle, host dispatch and historical metadata routes")
 
 assert "hostDispatcher" in host and "HostPermission.METADATA_HOST_READ" in host

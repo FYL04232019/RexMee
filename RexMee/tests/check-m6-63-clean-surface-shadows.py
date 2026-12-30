@@ -44,6 +44,6 @@ assert 'cleanSurfaceShadow(palette, SurfaceDepth.CARD)' in main
 assert 'cleanSurfaceShadow(colors, SurfaceDepth.CARD)' in hub
 assert 'cleanSurfaceShadow(colors, SurfaceDepth.CARD)' in search
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", build).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', build)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', build)
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 print('PASS M6-63: unchanged rounded fills, geometry and global navigation')

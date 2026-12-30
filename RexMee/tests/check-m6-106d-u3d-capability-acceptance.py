@@ -53,7 +53,7 @@ for token in (
     assert token in matrix, token
 assert int(next(line.split("=", 1)[1].strip() for line in gradle.splitlines()
                 if line.strip().startswith("versionCode ="))) >= 183
-assert 'versionName = "0.7.' in gradle
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert "python3 tests/check-m6-106d-u3d-capability-acceptance.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow
 assert "apksigner" in workflow

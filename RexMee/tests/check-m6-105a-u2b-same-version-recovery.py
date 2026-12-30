@@ -42,5 +42,5 @@ assert "val migratedSameVersion" in test
 assert "sameVersionRestart.find(pluginId)!!" in test
 assert int(next(line.split("=", 1)[1].strip() for line in gradle.splitlines()
                 if line.strip().startswith("versionCode ="))) >= 179
-assert 'versionName = "0.7.' in gradle
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 print("PASS U2b: signed retired Wasm fixture hashes, explicit same-version signer recovery, previous signer rollback guards")

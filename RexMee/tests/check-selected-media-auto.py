@@ -21,7 +21,7 @@ for token in [
 for token in [
     'onAutoSelected = { picked -> previewAutoMovies(picked) }',
     'private fun previewAutoMovies(selectedTargets: List<ScannedCloudItem>? = null)',
-    'showAutoPosterConfirmation(preview, selectedTargets != null, token,',
+    'reviewHierarchy(hierarchy,token)',
     'option("批量整理") { previewAutoMovies() }',
     'scanner.autoOrganizeSelected()',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")',
@@ -43,6 +43,6 @@ assert 'require(approved.map { it.item } == preview.items)' in wb
 assert 'option("标准目录管理")' not in wb
 assert 'requestMethod = "POST"' not in auto+wb+scanner
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'python3 tests/check-selected-media-auto.py' in wf
 print("PASS M6-39: selected-only preview, auto poster approval and full-library option retained")

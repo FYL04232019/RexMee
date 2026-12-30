@@ -30,6 +30,10 @@ latest = release(104)
 keep, prune = m.plan(rows+extra, "v0.7.104", latest)
 assert [x[1] for x in keep] == [104,103,102,101,100]
 assert [x[1] for x in prune] == [99,98]
+transition = release(333, tag_name="v0.8.0", assets=[dict(name="RexMee-0.8.0"+suffix) for suffix in (".apk","-SHA256SUMS.txt","-SIGNATURE.txt")])
+new_keep,new_prune = m.plan(rows+[transition]+extra,"v0.8.0",transition)
+assert [x[1] for x in new_keep] == [333,104,103,102,101]
+assert [x[1] for x in new_prune] == [100,99,98]
 assert m.plan(rows[2:]+extra, "v0.7.104", latest)[1] == []
 rejects(lambda: m.plan(rows+extra, "v0.7.103", latest))
 rejects(lambda: m.plan(rows+extra, "v0.7.104", release(103)))

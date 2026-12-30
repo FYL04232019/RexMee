@@ -626,10 +626,8 @@ internal class OrganizeWorkbenchPanel(
                         .show()
                     return@runOnUiThread
                 }
-                val hierarchy = preview.hierarchy
-                if (hierarchy != null) reviewHierarchy(hierarchy,token)
-                else showAutoPosterConfirmation(preview, selectedTargets != null, token,
-                    reviewedArea ?: return@runOnUiThread, filenameAnalyses)
+                val hierarchy = requireNotNull(preview.hierarchy) { "统一作品审核计划缺失" }
+                reviewHierarchy(hierarchy,token)
             }
         }.start()
     }
@@ -884,7 +882,7 @@ internal class OrganizeWorkbenchPanel(
      * Fresh Media GET + exact file/FID before exposing the manual write approval.
      */
     private fun previewMissingScrape(file: ScannedCloudItem) =
-        dispatchSelection(listOf(file),WorkTransfer.Action.SCRAPE) { previewMovieScrape(file) }
+        dispatchSelection(listOf(file),WorkTransfer.Action.SCRAPE)
 
     private fun previewMovieScrape(file: ScannedCloudItem) {
         if (!guardIdle() || atHome || activeArea != "Media" || file.folder) return
@@ -1825,7 +1823,7 @@ internal class OrganizeWorkbenchPanel(
         if (next != Operation.NONE && next != Operation.ROOTS &&
             file == null) return
         if (next == Operation.RETURN && file != null) {
-            dispatchSelection(listOf(file),WorkTransfer.Action.RETURN) { reviewFolder(file, WorkTransfer.Action.RETURN) }
+            dispatchSelection(listOf(file),WorkTransfer.Action.RETURN)
             return
         }
         if (next == Operation.PUBLISH) {
@@ -1837,10 +1835,7 @@ internal class OrganizeWorkbenchPanel(
                 return
             }
             if (file != null) {
-                dispatchSelection(listOf(file),WorkTransfer.Action.PUBLISH) {
-                    if (file.folder) openFolderPublication(file)
-                    else reviewFolder(file, WorkTransfer.Action.PUBLISH)
-                }
+                dispatchSelection(listOf(file),WorkTransfer.Action.PUBLISH)
                 return
             }
         }
@@ -1887,8 +1882,7 @@ internal class OrganizeWorkbenchPanel(
         // and GET-only recovery button remain reachable after the worker completes.
         showActivePanel()
     }
-    private fun dispatchSelection(picked: List<ScannedCloudItem>, action: WorkTransfer.Action,
-                                  movie: (() -> Unit)? = null) {
+    private fun dispatchSelection(picked: List<ScannedCloudItem>, action: WorkTransfer.Action) {
         if (!guardIdle() || atHome || picked.any { it.area != activeArea }) return
         val selection = picked.toList()
         val ctx = activity.applicationContext
@@ -1909,7 +1903,6 @@ internal class OrganizeWorkbenchPanel(
                 val review = result.getOrNull()
                 when {
                     review != null -> reviewHierarchy(review,token)
-                    result.isSuccess && movie != null -> movie()
                     else -> RexMeeAlertBuilder(activity,FlowTone.WARNING).setTitle(
                         when (action) {
                             WorkTransfer.Action.PUBLISH -> "上架预览失败"
@@ -1979,7 +1972,18 @@ internal class OrganizeWorkbenchPanel(
                 if (disposed) return@runOnUiThread
                 batchBusy = false
                 hideBatchProgress()
-                OrganizeResultSheet.show(activity,outcome,approval.items.size,approval.plan.review.action.label()) {
+                val review = approval.plan.review
+                val retry: (() -> Unit)? = if (!batchCancel && outcome.stopped && !outcome.uncertain && outcome.writes == 0) {
+                    val approvedIds = approval.items.mapTo(hashSetOf()) { it.key }
+                    val folders = review.before.entries.filter { it.folder && it.fid in review.selectedFolders }
+                        .takeIf { approvedIds == review.claimed }.orEmpty()
+                    val sources = folders + approval.items.map { it.source.file }.filter { file ->
+                        folders.none { file.path.startsWith(it.path + "/") }
+                    }
+                    val rerun: () -> Unit = { dispatchSelection(sources.distinct(),review.action) }
+                    rerun
+                } else null
+                OrganizeResultSheet.show(activity,outcome,approval.items.size,review.action.label(),onRecheck=retry) {
                     if (!disposed && !atHome && operation == Operation.NONE) scanner.openCurrentFolder()
                 }
             }

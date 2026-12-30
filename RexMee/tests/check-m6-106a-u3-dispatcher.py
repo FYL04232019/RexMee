@@ -50,7 +50,7 @@ assert "class HostCapabilityDispatcherU3Test" in (
 assert "class HostCapabilityIntegrationU3Test" in (
     root / "app/src/test/java/com/rexmee/app/core/plugins/HostCapabilityIntegrationU3Test.kt").read_text()
 assert int(next(line.split("=",1)[1].strip() for line in build.splitlines() if line.strip().startswith("versionCode ="))) >= 180
-assert 'versionName = "0.7.' in build
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', build)
 assert "python3 tests/check-m6-106a-u3-dispatcher.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS U3a: route table, explicit provider, permissions, tickets, real adapters, release identity")

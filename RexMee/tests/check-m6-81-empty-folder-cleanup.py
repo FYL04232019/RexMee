@@ -24,7 +24,7 @@ assert 'node in nodes.asReversed()' in ruleset and 'it !== base' in ruleset
 assert 'it.parent === base || it.parent?.safe == false' in ruleset
 assert 'HostMediaFormats.video' in ruleset and 'copy.snapshot() != target.snapshot()' in ruleset
 assert 'drive.trash(target.row)' in ruleset and 'drive.absent(target.row)' in ruleset
-assert 'row.parentFid == fid' in scanner and 'response.reliableForCleanup' in scanner
+assert 'row.parentFid != fid' in scanner and 'response.reliableForCleanup' in scanner and '目录成员或父FID未核实' in scanner
 from zipfile import ZipFile
 import json
 with ZipFile(root.parent/'plugins/drives/Quark.rxp') as z:
@@ -61,7 +61,7 @@ assert 'versionLine.setOnClickListener' in about and 'versionTapCount >= 5' in a
 assert 'Resources × Media' not in about
 # Release only, same app ID / signing identity; scope documented.
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in workflow and 'apksigner' in workflow

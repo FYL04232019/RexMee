@@ -20,7 +20,7 @@ class WorkRecognitionTest {
     }
     private val profile = read("MediaIntelligence","1.13.0","filename")
     private val catalog = read("TMDB","1.7.0","discover/hierarchy")
-    private fun rule(key: String) = read("MediaOrganizer","1.17.0","publishLibraryFile/$key")
+    private fun rule(key: String) = read("MediaOrganizer","1.18.0","publishLibraryFile/$key")
     private val key = "a".repeat(64)
     private val policy = WorkBusinessPolicy.parse(rule("workBusiness"),key,
         WorkPlanPolicy.parse(rule("workPlan"),key),rule("directoryPolicy"))

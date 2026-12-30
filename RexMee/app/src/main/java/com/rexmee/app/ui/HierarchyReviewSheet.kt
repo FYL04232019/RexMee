@@ -6,6 +6,7 @@ import android.widget.CheckBox
 import android.widget.LinearLayout
 import com.rexmee.app.core.DiscoveryTitle
 import com.rexmee.app.core.MovieTitleChoice
+import com.rexmee.app.core.MediaScrapeNaming
 import com.rexmee.app.core.extensions.*
 
 internal fun WorkTransfer.Action.label() = when (this) {
@@ -25,6 +26,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
     private data class Slot(val type: String, val id: Int, val level: String,
         val season: Int?, val file: String?, val kind: String?, val replacement: String?, val url: String?)
     private val remembered = mutableMapOf<Slot,Boolean>()
+    private val rememberedCompanions = mutableMapOf<Triple<String,Int,String>,Boolean>()
     private fun slot(row: HierarchyItem, asset: HierarchyAsset) =
         Slot(row.source.type,row.option.id,asset.level,row.source.branch.takeIf { asset.level == "branch" },
             row.key.takeIf { asset.level == "leaf" },asset.kind,asset.replace?.fid,asset.url)
@@ -40,6 +42,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                           language: String, chosen: MovieTitleChoice?, selected: Boolean,
                           valid: () -> Boolean, pick: (() -> Unit)? = null,
                           controls: ReviewCardControls? = null,
+                          loading: (Boolean) -> Unit = {},
                           change: (MovieTitleChoice) -> Unit) {
         val title = chosen?.title ?: if (pick != null && language == "original")
             option.original.ifBlank { option.title } else option.title
@@ -47,8 +50,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val lookup = token.takeIf { pick != null && src.type == "movie" && option.choices.isEmpty() }
         posters.addRow(host,option.card(src.type),src.year ?: 0,valid,onClick=pick,
             initialNamingTitle=title,initialNamingLocale=key.orEmpty(),titles=option.choices.takeUnless { lookup != null },
-            posterToken=lookup,
-            onNamingSelected=change,selectionChecked=selected.takeIf { pick != null || controls != null },controls=controls,
+            posterToken=lookup,autoSelectNamingLocale=language.takeIf { lookup != null && chosen == null && selected },
+            onNamingLoading=loading,onNamingSelected=change,selectionChecked=selected.takeIf { pick != null || controls != null },controls=controls,
             matchingSummary=option.score?.let { MatchEvidence(it,option.exact).label })
     }
 
@@ -67,6 +70,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val pending = review.rows.filter { it.id == null }.groupBy { it.group }
         if (pending.isEmpty() && review.rows.isNotEmpty()) return next(review,emptyMap())
         var named = review
+        var titleLoading = 0
         // A recommendation initializes the editable selection only. Never assign
         // IndexReview.id: that is an independently verified identity.
         val decisions = pending.mapValues { (_,rows) ->
@@ -90,7 +94,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             val preselected = review.rows.count { decisions[it.group]?.preselected == true }
             val suggested = if (preselected > 0) " · 已预选 $preselected 项" else ""
             summary.updateSummary("待确认 $unresolved 部 · 已确认 ${confirmed-preselected} 项$suggested · 跳过 ${review.skipped.size + verifiedRows.size - verifiedSelected.size} 项")
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = confirmed > 0
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = confirmed > 0 && titleLoading == 0
         }
         val groups = mutableListOf<WorkCandidateGroup<CatalogOption>>()
         fun attach(rows: List<IndexReview>, decision: WorkSelection, verified: Int? = null) {
@@ -104,7 +108,11 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 { dialog.isShowing },{ input -> search(review,src,input) },
                 bind={ parent,option,selected,controls,active ->
                     candidate(parent,option,src,review.language,named.title(src,option.id),selected,
-                        active,pick=controls.onSelect.takeIf { controls.enabled },controls=controls) { choice ->
+                        active,pick=controls.onSelect.takeIf { controls.enabled },controls=controls,
+                        loading={ busy ->
+                            titleLoading += if (busy) 1 else -1
+                            refresh()
+                        }) { choice ->
                         named = named.titled(src,option.id,choice)
                         refresh()
                     }
@@ -154,6 +162,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val verb = plan.review.action.label()
         val selected = plan.items.filter { it.reason == null && it.key !in excluded }.mapTo(mutableSetOf()) { it.key }
         val supplies = mutableSetOf<String>()
+        val excludedCompanions = mutableSetOf<String>()
         val category = ui.caption("")
         host.addView(category)
         val summary = FlowStatusCard(activity,colors,verb + "审核",FlowTone.PREVIEW)
@@ -164,10 +173,12 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             .setNegativeButton("取消",null).setPositiveButton("确认$verb",null).create()
         var approval: HierarchyApproval? = null
         var replan = false
+        val invalidTitles = mutableMapOf<Pair<String,Int>,String>()
         val information = HierarchyInformation(plan.items,emptyList())
         val available = mutableListOf<Pair<CheckBox,Set<String>>>()
         val boxes = mutableMapOf<String,CheckBox>()
         val workControls = mutableListOf<Pair<ReviewCardControls,Set<String>>>()
+        val artworkPickers = mutableListOf<TmdbArtworkPicker>()
         val all = CheckBox(activity).trailingChoice(colors).apply { text = "全选" }
         val selectable = plan.items.count { it.reason == null }
         var updating = false
@@ -176,15 +187,15 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             all.isChecked = selected.size == selectable && selectable > 0
             workControls.forEach { (control,keys) -> control.refresh(workChoice(keys,selected)) }
             for ((choice,owners) in available) choice.isEnabled = owners.any { it in selected }
-            val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies) }
-            approval = result.getOrNull()?.takeIf { it.steps.isNotEmpty() }
+            val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies,excludedCompanions) }
+            approval = result.getOrNull().takeIf { invalidTitles.isEmpty() }
             val steps = approval?.steps.orEmpty()
             summary.updateSummary("已选 ${selected.size} 项 · ${steps.size} 步 · 跳过 ${plan.skipped.size + plan.items.size - selected.size} 项")
-            val current = HierarchyInformation(plan.items,steps)
+            val current = HierarchyInformation(plan.items,steps,excludedCompanions=excludedCompanions)
             information.refresh(current,selected,result.isSuccess)
             category.text = current.category()
             category.visibility = if (category.text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
-            val problem = result.exceptionOrNull()
+            val problem = result.exceptionOrNull() ?: invalidTitles.values.firstOrNull()?.let(::IllegalArgumentException)
             failure.text = if (problem == null) "" else problem.message?.takeIf { it.isNotBlank() }
                 ?: "执行计划无法核实，请重新审核"
             failure.visibility = if (problem == null) android.view.View.GONE else android.view.View.VISIBLE
@@ -192,7 +203,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 failure.text = "已到位，无需写入"
                 failure.visibility = android.view.View.VISIBLE
             }
-            replan = result.exceptionOrNull() is SelectionReviewNeeded
+            replan = invalidTitles.isEmpty() && result.exceptionOrNull() is SelectionReviewNeeded
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
                 text = if (replan) "按所选重新审核" else "确认$verb"
                 isEnabled = selected.isNotEmpty() && (approval != null || replan)
@@ -222,17 +233,51 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 val first = rows.first()
                 val option = first.option
                 val keys = rows.filter { it.reason == null }.mapTo(linkedSetOf()) { it.key }
+                val picker = first.gallery?.takeIf { it.posters.isNotEmpty() || it.backdrops.isNotEmpty() }?.let { gallery ->
+                    val existing = rows.flatMap { it.existing } + rows.flatMap { it.members.drop(1) + it.sharedMembers }.map { it.target }
+                    TmdbArtworkPicker(activity,ui,gallery,plan.review.title(first.source,option.id)?.key ?: plan.review.language,
+                        first.originalLanguage,existing.any { it.substringAfterLast('/').startsWith("poster.",true) },
+                        existing.any { it.substringAfterLast('/').startsWith("fanart.",true) },
+                        missingOnly=!plan.reviewedMovieReplacement).also { picker ->
+                        val prior = plan.review.movieArtwork[option.id]
+                        picker.restore(prior?.first,prior?.second)
+                        artworkPickers.add(picker)
+                    }
+                }
                 val controls = ReviewCardControls(details,onSelect={
                     updating = true
                     toggleWork(keys,selected)
                     keys.forEach { key -> boxes[key]?.isChecked = key in selected }
                     updating = false
                     refresh()
-                },enabled=keys.isNotEmpty())
+                },onPoster=picker?.let { art -> {
+                    art.showChoices {
+                        val choice = art.selectedPosterUrl() to art.selectedBackdropUrl()
+                        val previous = plan.review.movieArtwork[option.id] ?: (null to null)
+                        if (choice != previous && dialog.isShowing) {
+                            approval = null
+                            val unchecked = plan.items.filter { it.reason == null && it.key !in selected }
+                                .mapTo(mutableSetOf()) { it.key }
+                            val updated = plan.review.copy(movieArtwork=plan.review.movieArtwork + (option.id to choice))
+                            dialog.dismiss()
+                            recheck(updated,unchecked)
+                        }
+                    }
+                } },enabled=keys.isNotEmpty())
                 workControls.add(controls to keys)
                 candidate(work,option,first.source,plan.review.language,plan.review.title(first.source,option.id),
                     keys.any { it in selected },{ dialog.isShowing },controls=controls) { title ->
-                    if (title != plan.review.title(first.source,option.id)) {
+                    val key = first.source.type to option.id
+                    val invalid = runCatching { MediaScrapeNaming.safeTitle(title.title) }.exceptionOrNull()
+                    if (invalid != null) {
+                        invalidTitles[key] = invalid.message.orEmpty()
+                        refresh()
+                    } else {
+                        val corrected = invalidTitles.remove(key) != null
+                        if (title == plan.review.title(first.source,option.id)) {
+                            if (corrected) refresh()
+                            return@candidate
+                        }
                         approval = null
                         dialog.dismiss()
                         val unchecked = plan.items.filter { it.reason == null && it.key !in selected }
@@ -252,11 +297,25 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                     isEnabled = row.reason == null; if (isEnabled) boxes[row.key] = this
                 }
             },
+            memberToggle = { member ->
+                val rows = plan.items.filter { member in it.members.drop(1) || member in it.sharedMembers }
+                val owner = rows.first()
+                val key = Triple(owner.source.type,owner.option.id,member.file.fid)
+                val checked = rememberedCompanions[key] ?: true
+                if (!checked) excludedCompanions.add(member.file.fid)
+                choice("",checked) {
+                    rememberedCompanions[key] = it
+                    if (it) excludedCompanions.remove(member.file.fid) else excludedCompanions.add(member.file.fid)
+                }.apply {
+                    contentDescription = "选择配套文件 · " + member.file.name
+                    available.add(this to rows.filter { it.reason == null }.mapTo(hashSetOf()) { it.key })
+                }
+            },
             toggle = { asset ->
                 owners[asset.paths]?.let { keys ->
                     val replace = asset.replace != null
                     val slot = slot(plan.items.first { it.key == keys.first() },asset)
-                    val checked = remembered[slot] ?: !replace
+                    val checked = remembered[slot] ?: (!replace || asset.chosen)
                     if (checked) supplies.addAll(asset.paths)
                     choice("",checked) {
                         remembered[slot] = it
@@ -268,6 +327,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 }
             })
         notices(host,plan.skipped)
+        dialog.setOnDismissListener { artworkPickers.forEach { it.close() } }
         dialog.show()
         refresh()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

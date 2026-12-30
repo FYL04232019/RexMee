@@ -21,6 +21,6 @@ assert 'if (fresh.rootFid != area.rootFid || fresh.listedFolder(folder.path) != 
 assert '"补全完成 · 部分待补全"' in panel
 assert "MediaResultFormatter.compact(" in panel
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'variant.enable = false' in gradle
 print("PASS: M6-94 metadata protections preserved, unapproved business gates rolled back")

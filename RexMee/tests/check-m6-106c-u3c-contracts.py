@@ -59,7 +59,7 @@ for name in (
     assert name in tests, name
 assert int(next(line.split("=", 1)[1].strip() for line in gradle.splitlines()
                 if line.strip().startswith("versionCode ="))) >= 182
-assert 'versionName = "0.7.' in gradle
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert "python3 tests/check-m6-106c-u3c-contracts.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS U3c: host ABI envelopes, immutable tickets, permission matrix and real adapter gates")

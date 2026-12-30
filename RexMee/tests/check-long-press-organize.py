@@ -45,6 +45,6 @@ assert 'fun selectedVideoFiles(' in auto
 assert 'selectedVideoFiles(media,selectedResources,::video)' in (r/'app/src/main/java/com/rexmee/app/core/extensions/OrganizePreviewRules.kt').read_text()
 assert 'MediaDirectoryRules.parentPath(child.path) == item.path' in auto
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", build).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', build)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', build)
 assert 'python3 tests/check-long-press-organize.py' in workflow
 print("PASS M6-39: always-visible selection circles, folder tap intact, selected-only auto guarded")

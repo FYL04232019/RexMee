@@ -38,7 +38,7 @@ assert "Work(title, plan.finalPath, ordered, result.missing, true," in completio
 assert "result.verified.filter { it.kind == Kind.SUPPLY }" in completion
 assert 'verb: String = "整理"' in sheet
 assert '"${verb}完成"' in sheet and '"${verb}未完成"' in sheet
-assert 'approval.items.size,approval.plan.review.action.label()' in panel
+assert 'val review = approval.plan.review' in panel and 'approval.items.size,review.action.label(),onRecheck=retry' in panel
 assert "outcome.reportLines" not in sheet and "MediaResultFormatter" not in sheet
 assert "versions.any { it.needsAttention }" in sheet and "FlowTone.WARNING" in sheet
 assert "result.assetResults)" in panel
@@ -50,7 +50,7 @@ assert "QuarkScrapeAssetUploader.upload(" in scrape
 assert "QuarkMediaMaintainer.executeMovie(" not in auto
 assert "WorkBatchTransfer.execute(batch," in session
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert "python3 tests/check-m6-98-readable-results.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS M6-98: truthful per-film/per-asset results, no changed cloud write policy")

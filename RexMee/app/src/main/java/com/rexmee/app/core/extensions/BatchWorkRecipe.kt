@@ -9,7 +9,13 @@ internal class BatchContract(raw: JSONObject) {
     private val channels = rules.rows("classify")
     private val work = rules.getJSONObject("work")
     private val actions = work.getJSONObject("actions")
+    private val queue = rules.getJSONObject("queue")
     init {
+        require(queue.words("unit") == listOf("type","id") &&
+            queue.getString("order") == "serialVerifiedWorks" && queue.getString("preflight") == "allSelected" &&
+            queue.getString("folder") == "reuse" && queue.getString("coverage") == "exactListedMembers" &&
+            queue.words("priority") == listOf("work","branch","leaf") &&
+            queue.words("operations") == listOf("rename","transfer") && queue.getString("verify") == "parentFidAndTree")
         require(rules.get("schemaVersion") == 1 && rules.getString("selection") == "verifiedDescendants" &&
             rules.getString("deduplicate") == "fid" && rules.words("identity") == listOf("type","id") &&
             rules.getString("review") == "oneSnapshot" && rules.getString("conflicts") == "allMembersAndAssets" &&
@@ -40,6 +46,7 @@ internal class BatchWorkRecipe(
     private val parse: (String) -> FilenameAnalysis?, private val search: (MovieIdentity) -> List<DiscoveryTitle>,
     private val detail: (Int) -> TmdbMovieMetadata, private val titles: (Int,String) -> List<MovieTitleChoice>,
     private val name: (String,String,Int,Int) -> ScrapeReadyMovieName,
+    private val images: (Int) -> TmdbArtworkGallery,
     private val requests: MovieRequests = MovieRequests(search)
 ) {
     private val ownership = policy.ownership
@@ -94,31 +101,42 @@ internal class BatchWorkRecipe(
 
     private val details = mutableMapOf<Int,TmdbMovieMetadata>()
     private val translations = mutableMapOf<Int,List<MovieTitleChoice>>()
+    private val galleries = mutableMapOf<Int,TmdbArtworkGallery?>()
     fun item(review: HierarchyReview, src: IndexedSource, id: Int, destination: String,
              supply: Boolean, carry: Boolean, guard: (String) -> Unit): HierarchyItem {
         val file = src.file
         val area = review.before
         val owner = src.container
         val subject = if (!policy.work.route(review.action).members) scrape.identify(area,file) else null
-        val metadata = details.getOrPut(id) { detail(id) }
-        require(metadata.id == id && metadata.year in 1900..2099) { "TMDB 身份或年份未核实" }
+        val canonical = if (!supply && !policy.assetRules.mode(review.action).requireDetails &&
+            review.workNaming[id] == null) ownership.canonicalIdentity(file,owner,id) else null
+        val metadata = if (canonical == null) details.getOrPut(id) { detail(id) } else null
+        require(metadata == null || metadata.id == id && metadata.year in 1900..2099) { "TMDB 身份或年份未核实" }
         val candidate = review.rows.single { it.source == src }.options.singleOrNull { it.id == id }
-        if (candidate != null) require(candidate.year.toIntOrNull() == metadata.year) { "候选年份已变化" }
-        val original = metadata.originalTitle.ifBlank { metadata.title }
-        val choices = translations.getOrPut(id) { titles(id,original) }
+        val year = subject?.year ?: metadata?.year ?: requireNotNull(canonical).second
+        if (candidate != null) require(candidate.year.toIntOrNull() == year) { "候选年份已变化" }
+        val original = metadata?.let { it.originalTitle.ifBlank { it.title } } ?: requireNotNull(canonical).first
+        val choices = if (metadata != null) translations.getOrPut(id) { titles(id,original) } else emptyList()
         val chosen = review.workNaming[id]?.also { require(it in choices) { "片名候选已变化" } }
-        val title = subject?.title ?: MediaScrapeNaming.safeTitle(chosen?.title ?:
-            ownership.existingTitle(area,file,id,metadata.year) ?:
+        val title = subject?.title ?: MediaScrapeNaming.safeTitle(chosen?.title ?: canonical?.first ?:
+            ownership.existingTitle(area,file,id,year) ?:
             choices.firstOrNull { it.key == review.language }?.title ?:
-            if (review.language == "original") original else metadata.title.ifBlank { original })
-        val year = subject?.year ?: metadata.year
+            if (review.language == "original") original else metadata?.title?.ifBlank { original } ?: original)
         val naming = name(file.name,title,year,id)
         val folder = subject?.folder?.name ?: naming.folder
         val filename = subject?.movie?.name ?: naming.filename
         val work = "$destination/${folder.component()}"
         require(subject == null || subject.folder.path == work && subject.tmdbId == id)
         guard(work)
-        val item = MediaAutoItem(file,title,year,id,null,original,scrape=metadata,approvedNaming=naming)
+        val gallery = if (supply) {
+            if (!galleries.containsKey(id)) galleries[id] = runCatching { images(id) }.getOrNull()
+            galleries[id]
+        } else null
+        val artwork = review.movieArtwork[id]
+        require(artwork?.first == null || gallery?.posters?.any { it.originalUrl == artwork.first } == true)
+        require(artwork?.second == null || gallery?.backdrops?.any { it.originalUrl == artwork.second } == true)
+        val item = MediaAutoItem(file,title,year,id,null,original,scrape=metadata,approvedNaming=naming,
+            gallery=gallery,selectedPosterUrl=artwork?.first,selectedBackdropUrl=artwork?.second)
         scrape.requireMetadata(review.action,item)
         val members = mutableListOf(HierarchyMember(file,"$work/${filename.component()}"))
         val shared = mutableListOf<HierarchyMember>()
@@ -131,35 +149,50 @@ internal class BatchWorkRecipe(
             val folder = if (review.action == WorkTransfer.Action.PUBLISH && !root && owner != null &&
                 area.entries.any { it.fid in review.selectedFolders && file.path.startsWith(it.path + "/") })
                 transfer.folderCandidates(area,owner) { requests.analyze(it,parse) }.singleOrNull { file in it.versions } else null
-            val dedicated = folder?.let { scope ->
-                scope.verify(area)
-                require(scope.identity == null || scope.identity == id) { "作品夹身份已变化" }
-                scope.allVideos && scope.versions.all { version ->
+            val selectedVideos = siblings.filter { !it.folder && ownership.video(it.name) }
+            // Use the one reviewed identity for every actual video in a
+            // complete source listing, regardless of the entry's cardinality.
+            val dedicated = !root && owner != null &&
+                (area.recursive || owner.path in area.listedPaths) &&
+                selectedVideos.isNotEmpty() && selectedVideos.all { version ->
                     review.rows.singleOrNull { it.source.file == version && it.source.type == src.type }?.id == id
                 }
+            folder?.let { scope ->
+                scope.verify(area)
+                require(scope.identity == null || scope.identity == id) { "作品夹身份已变化" }
             }
             val bundle = ownership.classify(file,siblings,filename,id,owner?.name.orEmpty(),root,
-                selectedDedicated=dedicated)
+                selectedDedicated=dedicated.takeIf { it })
             val related = policy.companions.candidates(area,file,id).filter { it.selectable && it.suggested }
             for (source in siblings.filter { it != file && it.fid in bundle.names }) {
-                val target = if (folder != null) bundle.names.getValue(source.fid) else {
+                val target = if (dedicated || folder != null) bundle.names.getValue(source.fid) else {
                     val entry = related.singleOrNull { it.source == source } ?: continue
                     policy.companions.targetName(filename,entry)
                 }
-                val group = if (folder != null && folder.versions.size > 1 &&
+                val group = if (dedicated && selectedVideos.size > 1 &&
                     (ownership.artwork.matches(source.name) || source.name.equals(policy.ownershipRules.nfoName,true)))
                     shared else members
-                group.add(HierarchyMember(source,"$work/${target.component()}"))
+                group.add(HierarchyMember(source,"$work/${target.component()}",
+                    reviewable=policy.reviewedCompanions(review.action)))
             }
         }
         (members + shared).forEach { guard(it.file.path); guard(it.target) }
         val slots = if (!supply) emptyList() else scrape.keys()
         val supplies = slots.mapNotNull { key ->
-            if ((members.drop(1) + shared).any { scrape.matches(key,it.target.substringAfterLast('/'),filename) }) return@mapNotNull null
+            val carried = (members.drop(1) + shared).filter { scrape.matches(key,it.target.substringAfterLast('/'),filename) }
+            require(carried.size <= 1) { "资料归属冲突" }
+            val explicit = when (key) {
+                "poster" -> artwork?.first
+                "fanart" -> artwork?.second
+                else -> null
+            }
+            val replacement = carried.singleOrNull()?.takeIf { explicit != null &&
+                policy.assetRules.mode(review.action).existingSelected == "REPLACE" }
+            if (carried.isNotEmpty() && replacement == null) return@mapNotNull null
             val existing = subject?.inventory.orEmpty().filter { scrape.matches(key,it.name,filename) }
             require(existing.size <= 1 && existing.none { it.folder }) { "资料归属冲突" }
             val step = scrape.missingWorkStep(key,item,review.action)
-            val target = existing.singleOrNull()?.path ?: "$work/" + (step.name ?: scrape.placeholderName(key)).component()
+            val target = replacement?.target ?: existing.singleOrNull()?.path ?: "$work/" + (step.name ?: scrape.placeholderName(key)).component()
             guard(target)
             val image = key != policy.ownershipRules.nfoName
             val kind = if (!image) null else if (key == "fanart") "background" else key
@@ -170,14 +203,18 @@ internal class BatchWorkRecipe(
                 else -> null
             }
             val xml = if (step.action == ScrapeAction.GENERATE)
-                TmdbMovieScraper.movieNfo(metadata,title,year,null,null) else null
-            HierarchyAsset(listOf(target),xml,step.url,mime,"work",kind)
+                TmdbMovieScraper.movieNfo(requireNotNull(metadata),title,year,null,null) else null
+            HierarchyAsset(listOf(target),xml,step.url,mime,"work",kind,replace=replacement?.file,chosen=when (kind) {
+                "poster" -> artwork?.first != null
+                "background" -> artwork?.second != null
+                else -> false
+            })
         }
         val label = IndexedName(folder,"","",filename,filename,naming,title,year)
         val option = CatalogOption(id,title,year.toString(),original,
-            metadata.posterUrl?.substringAfterLast('/')?.let { "/$it" },true,
+            metadata?.posterUrl?.substringAfterLast('/')?.let { "/$it" },true,
             if (subject == null) choices else emptyList(),candidate?.score,exact=candidate?.exact == true)
         return HierarchyItem(src,label,work,members,supplies,workPath=work,
-            sharedMembers=shared,option=option,inventory=supplies)
+            sharedMembers=shared,option=option,inventory=supplies,gallery=gallery,originalLanguage=metadata?.originalLanguage.orEmpty())
     }
 }

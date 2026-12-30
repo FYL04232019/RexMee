@@ -111,7 +111,10 @@ internal object QuarkScrapeAssetUploader {
     internal fun uploadStage(ctx: Context, area: ScannedArea, folder: ScannedCloudItem,
         name: String, data: ByteArray, mime: String, cookie: String?, agent: String?,
         stopped: () -> Boolean, planned: HierarchyStep?): ScrapeUploadResult {
-        require(planned == null || planned.asset?.replace?.parentFid == folder.fid)
+        require(planned == null || planned.asset?.replace?.let { reviewed ->
+            area.entries.singleOrNull { it.fid == reviewed.fid && it.path == planned.target &&
+                it.size == reviewed.size && !it.folder }?.parentFid == folder.fid
+        } == true)
         return uploadInternal(ctx,area,folder,name,data,mime,cookie,agent,true,stopped,planned)
     }
 
@@ -120,10 +123,19 @@ internal object QuarkScrapeAssetUploader {
         stopped: () -> Boolean): ScrapeUploadResult {
         val source = requireNotNull(step.asset)
         val mime = requireNotNull(source.mime)
-        require(step.kind == WorkTransfer.Kind.SUPPLY && approval.steps.any { it === step } &&
-            folder.area == "Media" && folder.path == step.parent && step.target in source.paths &&
+        val staged = step.finalTarget != null && approval.plan.reviewedFolder &&
+            approval.plan.review.action in setOf(WorkTransfer.Action.ORGANIZE,WorkTransfer.Action.PUBLISH,WorkTransfer.Action.RETURN) &&
+            source.replace == null && folder.area == approval.plan.review.before.name && area.rootFid == approval.plan.review.before.rootFid &&
+            (step.stagedFolderId == folder.fid &&
+                approval.plan.snapshot.entries.any { it.fid == folder.fid && it.folder && it.area == folder.area } ||
+             step.createdSource == folder.path && approval.steps.takeWhile { it !== step }.any {
+                 it.kind == WorkTransfer.Kind.CREATE && it.target == folder.path
+             })
+        val ordinary = step.stagedFolderId == null && step.finalTarget == null && folder.area == "Media" &&
             area.rootFid == approval.plan.snapshot.rootFid && (folder.path.startsWith("/Media/") ||
-                folder.path == "/Media" && source.level == "leaf" && folder.fid == area.rootFid))
+                folder.path == "/Media" && source.level == "leaf" && folder.fid == area.rootFid)
+        require(step.kind == WorkTransfer.Kind.SUPPLY && approval.steps.any { it === step } &&
+            folder.path == step.parent && step.reviewedTarget in source.paths && (ordinary || staged))
         require(when (mime) {
             "application/xml" -> step.name.endsWith(".nfo") && data.contentEquals(source.xml?.toByteArray())
             "image/jpeg" -> source.url != null && step.name.endsWith(".jpg")

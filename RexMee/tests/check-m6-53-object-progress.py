@@ -42,7 +42,7 @@ assert 'OperationStep(i+1,approval.steps.size,step.target)' in (r / "app/src/mai
 assert 'updateBatchProgress(BatchPhase.EXECUTE, message)' not in ui
 assert 'batchCard' not in ui and 'batchStatus' not in ui
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-53-object-progress.py' in wf

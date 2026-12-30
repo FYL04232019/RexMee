@@ -24,7 +24,7 @@ class HierarchyTest {
             }
         }
     private val names = rule("MediaIntelligence","1.13.0","planMovieName/hierarchy")
-    private val organizer = rule("MediaOrganizer","1.17.0","publishLibraryFile/hierarchy")
+    private val organizer = rule("MediaOrganizer","1.18.0","publishLibraryFile/hierarchy")
     private val metadata = rule("TMDB","1.7.0","discover/hierarchy")
     private val profile = rule("MediaIntelligence","1.13.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->
@@ -64,8 +64,10 @@ class HierarchyTest {
         val writes = mutableListOf<String>()
         val downloads = mutableListOf<String>()
         var lost = false
+        var imageFailure = false
+        var uploadFailure = false
         override fun read(paths: Set<String>) = area()
-        override fun image(url: String): ByteArray { downloads.add(url); return byteArrayOf(1,2,3) }
+        override fun image(url: String): ByteArray { downloads.add(url); if (imageFailure) error("offline"); return byteArrayOf(1,2,3) }
         override fun mutate(step: HierarchyStep, parent: String) {
             writes.add(step.target)
             if (lost) error("unknown response")
@@ -80,15 +82,219 @@ class HierarchyTest {
         }
         override fun upload(area: ScannedArea, folder: ScannedCloudItem, step: HierarchyStep, bytes: ByteArray): String {
             writes.add(step.target)
+            if (uploadFailure) error("upload response uncertain")
             val result = row(step.name,false,folder).copy(size=bytes.size.toLong())
             entries[entries.lastIndex] = result
-            step.asset?.replace?.let { check(entries.remove(it)) }
+            step.asset?.replace?.let { reviewed ->
+                val old = entries.single { it.fid == reviewed.fid && it.path == step.target && it.size == reviewed.size }
+                check(entries.remove(old))
+            }
             return result.fid
         }
     }
     private fun approve(p: HierarchyPlan) = HierarchyApproval.freeze(p,
         p.items.filter { it.reason == null }.map { it.key }.toSet(),
         p.items.flatMap { it.assets }.flatMap { it.paths }.toSet())
+
+    @Test fun sameMovieFolderFidForSingleAndBatchAndWholeWorkBeforeNext() {
+        val first = row("raw first",true)
+        val a = row("raw 1080p.mkv",parent=first)
+        val b = row("raw 2160p.mkv",parent=first)
+        val sidecar = row("raw 1080p.srt",parent=first)
+        val second = row("raw second",true)
+        val c = row("other.mkv",parent=second)
+        val retained = row("unselected.txt",parent=second)
+        fun item(file: ScannedCloudItem, folder: ScannedCloudItem, id: Int, title: String, name: String): HierarchyItem {
+            val canonical = "$title (2008) {tmdb-$id}"
+            val target = "/Media/Movies/$canonical"
+            val source = IndexedSource(file,0,IntRange.EMPTY,title,2008,false,folder,emptyList(),"movie")
+            val named = ScrapeReadyMovieName(canonical,name,name,id,file.name)
+            return HierarchyItem(source,IndexedName(canonical,"","",name,name,named,title,2008),target,
+                listOf(HierarchyMember(file,"$target/$name")),emptyList(),workPath=target,
+                sharedMembers=emptyList(),option=CatalogOption(id,title,"2008",title,null,true,emptyList()))
+        }
+        val primary = item(a,first,1,"First","First.1080p.mkv")
+        val firstRows = listOf(primary.copy(members=primary.members +
+            HierarchyMember(sidecar,"${primary.workPath}/First.1080p.srt",reviewable=true)),
+            item(b,first,1,"First","First.2160p.mkv"))
+        val secondRow = item(c,second,2,"Second","Second.mkv")
+        fun frozen(rows: List<HierarchyItem>): HierarchyApproval {
+            val review = HierarchyReview(area(),emptyList(),emptyList(),rows.map { it.key }.toSet(),
+                rows.size > 1,"zh-CN",emptyList(),0L,selectedFolders=setOf(first.fid,second.fid))
+            val plan = HierarchyPlan(review,area(),setOf("/Media","/Media/Movies"),rows,emptyList(),
+                listOf("directories","members","companions","missing"),false,true,
+                movieStageParents=mapOf(secondRow.workPath to "/Media"))
+            return HierarchyApproval.freeze(plan,rows.map { it.key }.toSet(),emptySet())
+        }
+        val one = frozen(firstRows)
+        val batch = frozen(firstRows + secondRow)
+        val partial = HierarchyApproval.freeze(one.plan,firstRows.map { it.key }.toSet(),emptySet(),setOf(sidecar.fid))
+        assertFalse(partial.steps.any { it.sourceId == first.fid || it.sourceId == sidecar.fid })
+        assertTrue(partial.steps.any { it.kind == WorkTransfer.Kind.MOVE && it.sourceId == a.fid })
+        assertEquals(one.steps,batch.steps.take(one.steps.size))
+        assertEquals(1,one.steps.count { it.kind == WorkTransfer.Kind.TRANSFER && it.sourceId == first.fid })
+        assertTrue(one.steps.any { it.kind == WorkTransfer.Kind.RENAME && it.sourceId == first.fid })
+        assertFalse(one.steps.any { it.kind == WorkTransfer.Kind.MOVE })
+        val transfer = one.steps.indexOfFirst { it.kind == WorkTransfer.Kind.TRANSFER }
+        assertTrue(setOf(a.fid,b.fid,sidecar.fid).all { id ->
+            one.steps.indexOfFirst { it.sourceId == id && it.kind == WorkTransfer.Kind.RENAME } in 0 until transfer
+        })
+        assertTrue(batch.steps.drop(one.steps.size).all { it.owner == c.fid })
+        assertTrue(batch.steps.any { it.kind == WorkTransfer.Kind.MOVE && it.sourceId == c.fid })
+        assertFalse(batch.steps.any { it.sourceId == second.fid })
+        assertTrue(batch.steps.any { it.kind == WorkTransfer.Kind.TRANSFER &&
+            it.createdSource == "/Media/Second (2008) {tmdb-2}" && it.target == secondRow.workPath })
+        val drive = Drive()
+        val outcome = HierarchyExecution.execute(batch,true,drive,{true}) {}
+        assertFalse(outcome.message,outcome.stopped)
+        assertEquals(firstRows.first().workPath,entries.single { it.fid == first.fid }.path)
+        assertEquals(first.fid,entries.single { it.fid == a.fid }.parentFid)
+        assertEquals(first.fid,entries.single { it.fid == b.fid }.parentFid)
+        assertTrue(retained in entries)
+        assertEquals(second.path,entries.single { it.fid == second.fid }.path)
+        val finalSecond = entries.single { it.path == secondRow.workPath && it.folder }
+        assertNotEquals(second.fid,finalSecond.fid)
+        assertEquals(finalSecond.fid,entries.single { it.fid == c.fid }.parentFid)
+    }
+
+    @Test fun cancellationAfterSubmittedMutationPreservesReadbackWithoutStartingNextStep() {
+        val source = row("Test {tmdb-1396} S01E01.mkv")
+        val approved = approve(plan(source))
+        assertTrue(approved.steps.size > 1)
+        val delegate = Drive()
+        var cancelled = false
+        val drive = object : HierarchyDrive by delegate {
+            override fun mutate(step: HierarchyStep, parent: String) {
+                delegate.mutate(step,parent)
+                cancelled = true
+            }
+        }
+        val result = HierarchyExecution.execute(approved,true,drive,{ !cancelled }) {}
+        assertTrue(result.stopped)
+        assertFalse(result.uncertain)
+        assertEquals(1,result.writes)
+        assertEquals(1,delegate.writes.size)
+        assertEquals(setOf(approved.steps.first()),requireNotNull(result.organizeCompletion?.hierarchy).verifiedSteps)
+    }
+
+    @Test fun sameIdSourceDirectoryCanRenameInPlaceOnlyWithCompleteApprovedCoverage() {
+        val category = row("Movies",true)
+        val original = row("Old (2008) {tmdb-1}",true,category)
+        val video = row("Old (2008) {tmdb-1}.mkv",parent=original)
+        val subtitle = row("Old (2008) {tmdb-1}.srt",parent=original)
+        val title = "New (2008) {tmdb-1}"
+        val dest = "/Media/Movies/$title"
+        val filename = "$title.mkv"
+        val source = IndexedSource(video,0,IntRange.EMPTY,"Old",2008,false,original,emptyList(),"movie")
+        val naming = ScrapeReadyMovieName(title,filename,null,1,video.name)
+        val item = HierarchyItem(source,IndexedName(title,"","",filename,filename,naming,"New",2008),dest,
+            listOf(HierarchyMember(video,"$dest/$filename"),
+                HierarchyMember(subtitle,"$dest/$title.srt",reviewable=true)),emptyList(),workPath=dest,
+            sharedMembers=emptyList(),option=CatalogOption(1,"New","2008","Old",null,true,emptyList()))
+        val review = HierarchyReview(area(),emptyList(),emptyList(),setOf(video.fid),false,"zh-CN",emptyList(),0L)
+        val plan = HierarchyPlan(review,area(),setOf(category.path,original.path,dest),listOf(item),emptyList(),
+            listOf("directories","members","companions","missing"),false,true,
+            requiredReuses=mapOf(dest to original.fid))
+        assertNotNull(verifiedFolderMap(area(),emptySet(),original,dest,listOf(item)))
+        assertThrows(IllegalArgumentException::class.java) {
+            HierarchyApproval.freeze(plan,setOf(video.fid),emptySet(),setOf(subtitle.fid))
+        }
+        val approval = approve(plan)
+        assertEquals(1,approval.steps.count { it.kind == WorkTransfer.Kind.RENAME && it.sourceId == original.fid })
+        assertTrue(approval.steps.none { it.kind == WorkTransfer.Kind.CREATE || it.kind == WorkTransfer.Kind.TRANSFER })
+        val drive = Drive()
+        val result = HierarchyExecution.execute(approval,true,drive,{true}) {}
+        assertFalse(result.message,result.stopped)
+        assertEquals(dest,entries.single { it.fid == original.fid }.path)
+        assertEquals(original.fid,entries.single { it.fid == subtitle.fid }.parentFid)
+    }
+
+    @Test fun explicitReviewedMovieArtworkReplacementUsesCurrentMovedIdentity() {
+        val sourceFolder = row("Raw",true)
+        val video = row("Raw.mkv",parent=sourceFolder)
+        val oldPoster = row("poster.jpg",parent=sourceFolder)
+        val title = "New (2008) {tmdb-1}"
+        val dest = "/Media/Movies/$title"
+        val name = "$title.mkv"
+        val src = IndexedSource(video,0,IntRange.EMPTY,"Raw",2008,false,sourceFolder,emptyList(),"movie")
+        val naming = ScrapeReadyMovieName(title,name,null,1,video.name)
+        val material = HierarchyMember(oldPoster,"$dest/poster.jpg",reviewable=true)
+        val asset = HierarchyAsset(listOf(material.target),url="https://image.tmdb.org/t/p/original/choice.jpg",
+            mime="image/jpeg",level="work",kind="poster",replace=oldPoster,chosen=true)
+        val item = HierarchyItem(src,IndexedName(title,"","",name,name,naming,"New",2008),dest,
+            listOf(HierarchyMember(video,"$dest/$name"),material),listOf(asset),workPath=dest,
+            sharedMembers=emptyList(),option=CatalogOption(1,"New","2008","Raw",null,true,emptyList()))
+        val review = HierarchyReview(area(),emptyList(),emptyList(),setOf(video.fid),false,"zh-CN",emptyList(),0L)
+        val plan = HierarchyPlan(review,area(),setOf("/Media",sourceFolder.path,dest),listOf(item),emptyList(),
+            listOf("directories","members","companions","missing"),false,true,reviewedMovieReplacement=true)
+        assertThrows(IllegalArgumentException::class.java) {
+            HierarchyApproval.freeze(plan,setOf(video.fid),setOf(material.target),setOf(oldPoster.fid))
+        }
+        val approval = approve(plan)
+        assertEquals(WorkTransfer.Kind.SUPPLY,approval.steps.last().kind)
+        val drive = Drive()
+        val result = HierarchyExecution.execute(approval,true,drive,{true}) {}
+        assertFalse(result.message,result.stopped)
+        assertEquals(1,result.finished)
+        assertEquals(sourceFolder.fid,entries.single { it.fid == video.fid }.parentFid)
+        assertTrue(entries.none { it.fid == oldPoster.fid })
+        assertEquals(material.target,entries.single { it.name == "poster.jpg" }.path)
+        assertEquals(listOf(asset.url),drive.downloads)
+    }
+
+    @Test fun strictPublicationSuppliesInOriginalFolderBeforeItsTransfer() {
+        val original = row("Raw",true)
+        val video = row("Raw.mkv",parent=original)
+        val title = "New (2008) {tmdb-1}"
+        val dest = "/Media/Movies/$title"
+        val filename = "$title.mkv"
+        val src = IndexedSource(video,0,IntRange.EMPTY,"Raw",2008,false,original,emptyList(),"movie")
+        val name = ScrapeReadyMovieName(title,filename,null,1,video.name)
+        val asset = HierarchyAsset(listOf("$dest/poster.jpg"),url="https://image.tmdb.org/t/p/original/new.jpg",
+            mime="image/jpeg",level="work",kind="poster")
+        val item = HierarchyItem(src,IndexedName(title,"","",filename,filename,name,"New",2008),dest,
+            listOf(HierarchyMember(video,"$dest/$filename")),listOf(asset),workPath=dest,
+            sharedMembers=emptyList(),option=CatalogOption(1,"New","2008","Raw",null,true,emptyList()))
+        val review = HierarchyReview(area(),emptyList(),emptyList(),setOf(video.fid),false,"zh-CN",emptyList(),0L,
+            action=WorkTransfer.Action.PUBLISH)
+        val plan = HierarchyPlan(review,area(),setOf("/Media",original.path,dest),listOf(item),emptyList(),
+            listOf("directories","members","companions","missing"),true,true)
+        val approval = approve(plan)
+        val supply = approval.steps.single { it.kind == WorkTransfer.Kind.SUPPLY }
+        assertEquals(original.fid,supply.stagedFolderId)
+        assertEquals("$dest/poster.jpg",supply.reviewedTarget)
+        assertEquals("/Media/$title/poster.jpg",supply.target)
+        assertTrue(approval.steps.indexOf(supply) < approval.steps.indexOfFirst { it.kind == WorkTransfer.Kind.TRANSFER })
+        val before = entries.toList()
+        val bad = Drive().apply { uploadFailure = true }
+        val failed = HierarchyExecution.execute(approval,true,bad,{true}) {}
+        assertTrue(failed.stopped && failed.uncertain)
+        assertTrue(entries.single { it.fid == original.fid }.parentFid == "m")
+        assertFalse(entries.any { it.path == dest })
+        // A new independent approval is required; simulation resets the fixture
+        // only to test the successful run from the same initial listing.
+        entries.clear(); entries.addAll(before)
+        val fresh = approve(plan)
+        val success = HierarchyExecution.execute(fresh,true,Drive(),{true}) {}
+        assertFalse(success.message,success.stopped)
+        assertEquals(1,success.finished)
+        assertEquals(dest,entries.single { it.fid == original.fid }.path)
+        assertEquals(original.fid,entries.single { it.path == "$dest/poster.jpg" }.parentFid)
+    }
+
+    @Test fun strictWorkAssetFailurePrecedesAllWritesForThatWork() {
+        val folder = row("incoming",true)
+        val file = row("Test.S01E01.mkv",parent=folder)
+        val approval = approve(plan(file).copy(stopOnDownloadFailure=true))
+        val before = entries.toList()
+        val drive = Drive().apply { imageFailure = true }
+        val result = HierarchyExecution.execute(approval,true,drive,{true}) {}
+        assertTrue(result.stopped)
+        assertTrue(drive.downloads.isNotEmpty())
+        assertTrue(drive.writes.isEmpty())
+        assertEquals(before,entries)
+        assertFalse(result.uncertain)
+    }
 
     @Test fun oneMemberCancelExecuteAndRepeatWithExactFids() {
         val folder = row("incoming",true)
@@ -332,7 +538,8 @@ class HierarchyTest {
         val two = row("Test.S02E02.mkv",parent=second)
         val p = plan(root)
         val direct = HierarchyApproval.freeze(p,setOf(one.fid),emptySet())
-        assertTrue(direct.steps.none { it.sourceId in setOf(root.fid,first.fid,second.fid,two.fid) })
+        assertTrue(direct.steps.none { it.sourceId in setOf(root.fid,second.fid,two.fid) })
+        assertEquals(1,direct.steps.count { it.sourceId == first.fid && it.kind == WorkTransfer.Kind.TRANSFER })
         assertEquals("/Media/TV Shows/$work/Season 01/$work S01E01.mkv",direct.items.single().target)
         val reduced = recipe().freeze(p.restrictTo(setOf(one.fid)),emptyMap(),{true},{area()}) { targets,a ->
             OrganizeConflictRules.evaluate(conflict,targets,a)
@@ -341,7 +548,8 @@ class HierarchyTest {
         assertEquals(1,partial.items.size)
         assertTrue(partial.steps.none { it.sourceId == root.fid || it.sourceId == two.fid })
         val approved = approve(p)
-        assertEquals(0,approved.steps.count { it.sourceId == root.fid })
+        assertEquals(1,approved.steps.count { it.sourceId == root.fid && it.kind == WorkTransfer.Kind.TRANSFER })
+        assertEquals(1,approved.steps.count { it.sourceId == root.fid && it.kind == WorkTransfer.Kind.RENAME })
         assertEquals(1,approved.steps.count { it.target == "/Media/TV Shows/$work" })
         val done = HierarchyExecution.execute(approved,true,Drive(),{ true }) {}
         assertFalse(done.message,done.stopped)
@@ -394,7 +602,10 @@ class HierarchyTest {
         val result = HierarchyExecution.execute(a,true,drive,{true}) {}
         assertFalse(result.message,result.stopped)
         assertEquals(8,result.finished)
-        assertTrue(entries.containsAll(preserved))
+        assertTrue(entries.containsAll(preserved.filterNot { it.fid == node.fid }))
+        assertEquals("/Media/TV Shows/怪奇物语 (2016) {tmdb-66732}/Season 01",
+            entries.single { it.fid == node.fid }.path)
+        assertEquals(1,a.steps.count { it.kind == WorkTransfer.Kind.TRANSFER && it.sourceId == node.fid })
         assertEquals(1,a.steps.count { it.target == "/Media/TV Shows" })
         assertEquals(a.steps.map { it.target },drive.writes)
         for (item in p.items) assertEquals(item.target,entries.single { it.fid == item.key }.path)

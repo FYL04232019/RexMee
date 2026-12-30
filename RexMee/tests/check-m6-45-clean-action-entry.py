@@ -66,7 +66,8 @@ for source in ui.glob("*.kt"):
 assert '.setOnDismissListener { RexMeeDiagnostics.markCrashSeen() }' in main
 result_sheet = (ui / "OrganizeResultSheet.kt").read_text()
 assert "OrganizeResultSheet.show(activity, outcome, preview.items.size)" in wb
-assert "dialog.setOnDismissListener { posters.dispose(); onDismiss() }" in result_sheet
+assert "dialog.setOnDismissListener { posters.dispose(); if (!rechecking) onDismiss() }" in result_sheet
+assert "outcome.stopped && !outcome.uncertain && outcome.writes == 0" in result_sheet
 assert "scanner.openCurrentFolder()" in wb.split("OrganizeResultSheet.show(activity",1)[1].split("private fun showResourceInfo(",1)[0]
 assert "RexMeeDialogs.showBottomResult(activity, dialog, body)" in result_sheet
 assert "setPositiveButton(" not in result_sheet and "setNegativeButton(" not in result_sheet
@@ -74,7 +75,7 @@ assert 'setPositiveButton("再次只读核实")' not in wb
 assert 'RexMeeDialogs.options(this,' in main
 assert 'fun toggleSelectAllCurrent()' in scanner
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert "REXMEE_CERT_SHA256" in wf and "apksigner" in wf
 assert 'python3 tests/check-m6-45-clean-action-entry.py' in wf

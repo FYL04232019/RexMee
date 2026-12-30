@@ -75,7 +75,7 @@ class WorkBusinessPolicyTest {
             val current=File("../../plugins/metadata/MediaOrganizer.rxp").inputStream().use {
                 store.install(store.preview(it),approvePublisher=true)
             }
-            assertEquals("1.17.0",current.manifest.version)
+            assertEquals("1.18.0",current.manifest.version)
             assertEquals(current.packageHash,store.workBusinessRules(current.packageHash).packageHash)
             assertThrows(IllegalArgumentException::class.java) { store.workBusinessRules(old.packageHash) }
             store.setEnabled(current.manifest.id,false)
