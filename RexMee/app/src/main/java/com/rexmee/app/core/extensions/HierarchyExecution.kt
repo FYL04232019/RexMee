@@ -114,7 +114,31 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 // every intermediate path is included in the metadata-only read scope.
                 for ((dir,destination) in mapping.entries.sortedByDescending { it.key.path.count { c -> c == '/' } }) {
                     val old = paths.getValue(dir.fid)
-                    val scheduled = mutableSetOf<String>()
+                    val renamed = old.substringBeforeLast('/') + "/" + destination.substringAfterLast('/')
+                    rebase(owner,Kind.RENAME,dir,renamed)
+                }
+                ensure(owner,target.substringBeforeLast('/'))
+                rebase(owner,Kind.TRANSFER,root,target)
+            }
+            fun schedule(row: HierarchyItem, member: HierarchyMember) {
+                val file = member.file
+                val target = member.target
+                var path = paths.getValue(file.fid)
+                val destination = target.substringBeforeLast('/')
+                if (path.substringBeforeLast('/') != destination) {
+                    val intermediate = destination + "/" + path.substringAfterLast('/')
+                    occupied.remove(path.lowercase())
+                    add(HierarchyStep(row.key,Kind.MOVE,intermediate,file.fid))
+                    path = intermediate
+                }
+                if (path != target) {
+                    occupied.remove(path.lowercase())
+                    add(HierarchyStep(row.key,Kind.RENAME,target,file.fid))
+                }
+                paths[file.fid] = target
+            }
+            val generated = mutableMapOf<String,HierarchyAsset>()
+            val scheduled = mutableSetOf<String>()
             // Each work is completely planned and verified before the next work
             // begins. A single selection is the same queue with one work.
             for (group in items.groupBy { it.source.type to it.option.id }.values) {
