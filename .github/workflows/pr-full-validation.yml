@@ -7,10 +7,11 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
-      - 'RexMee/**'
-      - 'plugins/**'
-      - 'tools/**'
-      - '.github/**'
+      - '**'
+      - '!docs/**'
+      - '!*.md'
+      - '!RexMee/*.md'
+      - '!RexMee/docs/**'
 
 permissions:
   contents: read
@@ -30,6 +31,9 @@ jobs:
       PROJECT_DIR: RexMee
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
 
       - name: Guard one full PR runner and permanent release trust boundary
         shell: bash
@@ -53,11 +57,19 @@ jobs:
           set -euo pipefail
           python3 RexMee/tests/ci-run-monitor.py
 
+      - name: Validate changed publisher contracts and classify the merge tree
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 -B RexMee/tests/ci-changes.py
+
       - uses: actions/setup-java@v4
+        if: steps.changes.outputs.mode == 'full'
         with:
           distribution: temurin
           java-version: '17'
       - name: Check offline official feed bytes and compile original signer verifier
+        if: steps.changes.outputs.mode == 'full'
         shell: bash
         run: |
           set -euo pipefail
@@ -67,6 +79,7 @@ jobs:
           javac -d "$RUNNER_TEMP" RexMee/tools/RexMeePluginFeedSigner.java
 
       - name: Run canonical Python regressions before Gradle and Android setup
+        if: steps.changes.outputs.mode == 'full'
         shell: bash
         run: |
           set -euo pipefail
@@ -95,10 +108,13 @@ jobs:
           bash "$early"
 
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.changes.outputs.mode == 'full'
         with:
           gradle-version: '8.14'
       - uses: android-actions/setup-android@v4
+        if: steps.changes.outputs.mode == 'full'
       - name: Install Android SDK 35 once
+        if: steps.changes.outputs.mode == 'full'
         shell: bash
         run: |
           set -euo pipefail
@@ -107,12 +123,14 @@ jobs:
       # Reuse the protected main SDK cache read-only. It contains exactly the
       # same two pinned jars checked by the existing release verifier.
       - name: Restore the verified Robolectric SDK cache read-only
+        if: steps.changes.outputs.mode == 'full'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/rexmee-robolectric-sdk
           key: rexmee-robolectric-sdk-v1-${{ hashFiles('RexMee/gradle/robolectric-sdk-cache.py') }}
 
       - name: Verify restored Robolectric SDK before tests
+        if: steps.changes.outputs.mode == 'full'
         shell: bash
         run: |
           set -euo pipefail
@@ -123,6 +141,7 @@ jobs:
           fi
 
       - name: JVM, lint, unsigned Release and APK assets once
+        if: steps.changes.outputs.mode == 'full'
         shell: bash
         run: |
           set -euo pipefail
@@ -130,11 +149,11 @@ jobs:
           bash -euo pipefail "$RUNNER_TEMP/rexmee-pr-android-body.sh"
 
       - name: Verify the Robolectric SDK seed
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.changes.outputs.mode == 'full' && github.event.pull_request.head.repo.full_name == github.repository
         run: python3 RexMee/gradle/robolectric-sdk-cache.py verify RexMee/app/build/robolectric-sdk
 
       - name: Save verified Robolectric SDK seed
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.changes.outputs.mode == 'full' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
           name: rexmee-robolectric-sdk-seed

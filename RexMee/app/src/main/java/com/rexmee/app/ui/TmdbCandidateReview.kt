@@ -29,7 +29,7 @@ internal class WorkCandidateGroup<T : Any>(
     private val evidence = original.associateByTo(linkedMapOf(),id)
     private var anchor = decision.id?.let(evidence::get) ?: original.firstOrNull()
     private var page: List<T>? = null
-    private var expanded = decision.id == null && original.size > 1
+    private var expanded = false
     private var expandedOnce = false
     private var message: String? = null
     private var submitted: String? = null

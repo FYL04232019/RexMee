@@ -61,7 +61,7 @@ internal object MediaScrapeRecovery {
                     ScrapeAction.RETAIN -> {
                         references[step.key] = requireNotNull(step.name)
                         results.add(step.label + "：原有文件已保留（" + step.name + "）")
-                        records.add(MediaScrapeAssetRecord(step.label,step.name,"已保留"))
+                        records.add(MediaScrapeAssetRecord(step.label,step.name,"保留"))
                         verifiedSteps++
                         continue
                     }
@@ -69,7 +69,7 @@ internal object MediaScrapeRecovery {
                         val reason = step.reason ?: "插件未提供该动作"
                         missing.add(reason)
                         results.add(step.label + "：未补全（" + reason + "）")
-                        records.add(MediaScrapeAssetRecord(step.label,step.name,"未补全",reason))
+                        records.add(MediaScrapeAssetRecord(step.label,step.name,"","未补全 · $reason"))
                         continue
                     }
                     else -> Unit
@@ -81,7 +81,7 @@ internal object MediaScrapeRecovery {
                         catch (e: Exception) {
                             missing.add(step.label + " 下载失败")
                             results.add(step.label + "：下载失败，未上传（" + (e.message ?: "网络错误") + "）")
-                            records.add(MediaScrapeAssetRecord(step.label,step.name,"下载失败，未上传",e.message ?: "网络错误"))
+                            records.add(MediaScrapeAssetRecord(step.label,step.name,"","下载失败，未上传 · " + (e.message ?: "网络错误")))
                             if (!plan.continueAfterDownloadFailure) return stopped(step.label + "下载失败，后续步骤未执行")
                             continue
                         }
@@ -110,7 +110,11 @@ internal object MediaScrapeRecovery {
                 results.add(step.label + "：已" +
                     (if (step.action == ScrapeAction.REPLACE) "替换" else "补全") + "并核验（" + target + "）")
                 records.add(MediaScrapeAssetRecord(step.label,target,
-                    if (step.action == ScrapeAction.REPLACE) "已替换并核验" else "已补全并核验"))
+                    when (step.action) {
+                        ScrapeAction.REPLACE -> "同名替换"
+                        ScrapeAction.GENERATE -> "生成"
+                        else -> "补齐"
+                    }))
                 references[step.key] = target
                 // Reconcile only the exact planned delta, never adopt an arbitrary new inventory.
                 val after = read()

@@ -6,7 +6,7 @@ import com.rexmee.app.core.extensions.ScrapePlanRules
 import com.rexmee.app.core.extensions.ScrapeStep
 
 internal data class MediaScrapeAssetRecord(val label: String, val name: String?,
-    val status: String, val detail: String? = null)
+    val action: String, val issue: String? = null)
 
 internal data class MediaScrapeOutcome(
     val verifiedWrites: Int = 0,

@@ -74,7 +74,7 @@ internal class BatchWorkRecipe(
             else -> error("缺少可核实的作品身份")
         }
         val review = preview?.reviews?.singleOrNull()
-        val recommendation = review?.let { it.candidatePolicy.initial(it.candidates,it.hints)?.id }
+        val recommendation = review?.let { it.candidatePolicy.uniqueExact(it.candidates,it.hints)?.id }
         val options = review?.candidates.orEmpty().map { candidate ->
             CatalogOption(candidate.id,candidate.title,candidate.year,candidate.originalTitle,
                 candidate.posterPath,candidate.completePage,emptyList(),review?.hints?.let { review.candidatePolicy.score(candidate,it) },

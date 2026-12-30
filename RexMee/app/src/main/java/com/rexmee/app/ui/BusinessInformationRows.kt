@@ -14,7 +14,7 @@ import com.rexmee.app.core.MovieNamingReviewParameter
 internal data class BusinessAssetRow(val label: String, val name: String,
     val action: String, val source: String? = null, val original: String? = null,
     val control: View? = null, val paths: List<String> = emptyList(),
-    val bindAction: ((TextView) -> Unit)? = null)
+    val bindAction: ((TextView) -> Unit)? = null, val issue: String? = null)
 
 internal fun HubWidgets.auditSummary(value: String, tone: FlowTone = FlowTone.PREVIEW): TextView =
     caption(value).apply {
@@ -29,10 +29,9 @@ internal fun HubWidgets.businessActionRow(title: String, value: String?,
     val ctx = label.context
     val actionText = action.takeIf { it.isNotBlank() }?.let {
         groupText(it, role, 13f).apply {
-            gravity = Gravity.END
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
             tag = "business_action"
             bindAction?.invoke(this)
-            maxWidth = (ctx.resources.displayMetrics.widthPixels * .45f).toInt()
         }
     }
     val row = if (inlineValue && !value.isNullOrBlank()) InformationColumns(ctx,label,
@@ -41,12 +40,18 @@ internal fun HubWidgets.businessActionRow(title: String, value: String?,
     else LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        isBaselineAligned = false
         val left: View = if (value.isNullOrBlank()) label else column().apply {
             addView(label)
             addView(groupText(value, role).apply { setTextIsSelectable(true) })
         }
-        addView(left, LinearLayout.LayoutParams(0,-2,1f))
-        actionText?.let { addView(it, LinearLayout.LayoutParams(-2,-2)) }
+        if (heading && actionText != null) {
+            addView(left, LinearLayout.LayoutParams(-2,-2))
+            addView(actionText, LinearLayout.LayoutParams(0,-2,1f))
+        } else {
+            addView(left, LinearLayout.LayoutParams(0,-2,1f))
+            actionText?.let { addView(it, LinearLayout.LayoutParams(-2,-2)) }
+        }
     }
     return row.apply {
         applyCardGeometry()
@@ -66,9 +71,10 @@ private fun HubWidgets.businessValue(label: String, value: String, role: GroupRo
 internal fun HubWidgets.businessDirectory(host: LinearLayout, target: String?,
     original: String?, actions: String, result: Boolean = false,
     extra: List<View> = emptyList(), locationTag: Boolean = false,
-    originals: List<String> = emptyList(), bindAction: ((TextView) -> Unit)? = null) {
+    originals: List<String> = emptyList(), bindAction: ((TextView) -> Unit)? = null, issue: String? = null) {
     val role = GroupRole.TARGET
     val rows = mutableListOf<View>(businessActionRow("目录信息",null,actions,role,true,bindAction=bindAction))
+    issue?.let { rows.add(groupText(it,role,14f,true).apply { tag = "business_issue" }) }
     if (!target.isNullOrBlank()) rows.add(businessValue(if (result) "最终路径" else "目标路径",
         target,role,"directory:target",true,if (locationTag) "organize_result_path" else "business_target_path").apply {
             if (locationTag) tag = "organize_result_location"
@@ -82,9 +88,10 @@ internal fun HubWidgets.businessDirectory(host: LinearLayout, target: String?,
 internal fun HubWidgets.businessFile(host: LinearLayout, target: String?,
     original: String?, actions: String, result: Boolean = false, fullPath: String? = null, relativeDir: String? = null,
     originalFullPath: String? = null, bindAction: ((TextView) -> Unit)? = null,
-    selection: View? = null) {
+    selection: View? = null, issue: String? = null) {
     val role = GroupRole.PLAN
     val rows = mutableListOf<View>(businessActionRow("正片文件",null,actions,role,true,bindAction=bindAction))
+    issue?.let { rows.add(groupText(it,role,14f,true).apply { tag = "business_issue" }) }
     if (!target.isNullOrBlank()) {
         val targetRow = businessValue(if (result) "最终名称" else "目标名称",
             target,role,"file:target",true,"business_target_name")
@@ -153,11 +160,11 @@ internal fun businessAssetDisplayRank(label: String): Int = when (businessAssetD
 internal fun HubWidgets.businessAssets(host: LinearLayout, assets: List<BusinessAssetRow>) {
     if (assets.isEmpty()) return
     val role = GroupRole.ASSET
-    val rows = listOf(businessActionRow("刮削资料",null,"",role,true)) + assets.sortedBy { businessAssetDisplayRank(it.label) }.map { asset ->
+    val rows = listOf(businessActionRow("刮削资料",null,"",role,true)) + assets.sortedBy { businessAssetDisplayRank(it.label) }.flatMap { asset ->
         val value = listOfNotNull(asset.name.takeIf { it.isNotBlank() },asset.source)
             .joinToString(" · ") + (asset.original?.takeIf { it != asset.name }
                 ?.let { "\n原始名称：$it" } ?: "")
-        businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true,bindAction=asset.bindAction).apply {
+        val line = businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true,bindAction=asset.bindAction).apply {
             asset.control?.let { addView(it) }
             if (asset.paths.isNotEmpty()) findViewWithTag<TextView>("business_asset_value")?.apply {
                 contentDescription = asset.paths.joinToString("\n")
@@ -165,6 +172,9 @@ internal fun HubWidgets.businessAssets(host: LinearLayout, assets: List<Business
             }
             colorKey("asset:${asset.label}:${asset.name}")
         }
+        listOfNotNull(line,asset.issue?.let {
+            groupText(asset.label + " · " + it,role,14f,true).apply { tag = "business_issue" }
+        })
     }
     group(host,rows,role)
 }

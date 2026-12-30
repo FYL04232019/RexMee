@@ -622,6 +622,13 @@ class HierarchyTest {
         assertEquals(1,requests.size)
         val ambiguous = recipe(response={ stranger(it,true) }).discover(area(),listOf(one,two),"zh-CN",emptyList(),0L) { true }
         assertTrue(ambiguous.rows.all { it.recommendedId == null && it.id == null })
+        val tied = ambiguous.rows.rankedOptions()
+        assertEquals(listOf(66732,17),tied.map { it.id })
+        assertEquals(tied.first().score,tied.last().score)
+        val scored = ambiguous.rows.first().copy(options=listOf(tied.first().copy(score=60),
+            tied.last().copy(score=100,complete=false,exact=false)))
+        assertEquals(17,listOf(scored).rankedOptions().first().id)
+        assertNull(scored.id)
     }
 
     @Test fun aliasesAmbiguityFailureAndChangedSignedInstructions() {

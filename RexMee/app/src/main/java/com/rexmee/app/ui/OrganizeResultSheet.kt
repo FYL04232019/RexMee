@@ -81,7 +81,7 @@ internal object OrganizeResultSheet {
             information.render(ui,body,candidate={ _,_ -> },compound={ section,items,details ->
                 val first = items.first()
                 val option = first.option
-                val movie = DiscoveryTitle(option.id,first.name.title + " (" + first.name.year + ")",option.original,"",option.year,
+                val movie = DiscoveryTitle(option.id,option.title,option.original,"",first.name.year.toString(),
                     null,option.poster,first.source.type)
                 val paths = items.flatMap { it.assets }.flatMap { it.paths }.toSet()
                 val problems = report.failures.filterKeys { it in paths }.values.distinct()
@@ -99,7 +99,7 @@ internal object OrganizeResultSheet {
                     !report.checked || report.uncertainStep != null -> "待核实"
                     else -> report.stopped ?: "未完成"
                 }
-                posters.result(section,movie,details,state)
+                posters.result(section,movie,details,state,first.name.title)
                 val missing = items.flatMap { it.assets }.filter { !it.available && it.replace == null }
                 if (missing.isNotEmpty()) section.addView(fullText("缺失（待补全）",14f,true),params(12))
             })
@@ -114,7 +114,7 @@ internal object OrganizeResultSheet {
                 versions.any { it.needsAttention } -> "已核实 · 部分待补全"
                 else -> "已核实"
             }
-            posters.result(section,movie,group,state)
+            posters.result(section,movie,group,state,first.title)
             for (notice in versions.flatMap { it.notices }.distinct()) {
                 section.addView(fullText(notice,14f,true),params(12))
             }
@@ -123,16 +123,20 @@ internal object OrganizeResultSheet {
                 .joinToString("、") + " · 缺失（待补全）",14f,true),params(12))
             for (work in versions.distinctBy { it.finalPath }) {
                 if (work.finalPath != null) ui.businessDirectory(group,work.finalPath,work.originalPath,
-                    "已核实",result=true,locationTag=true,originals=versions.filter { it.finalPath == work.finalPath }
+                    work.directoryActions.map(::reviewedStepAction).distinct().joinToString(" · ").ifEmpty { "保留" },
+                    result=true,locationTag=true,originals=versions.filter { it.finalPath == work.finalPath }
                         .mapNotNull { it.originalPath }.distinct())
             }
-            fun status(detail: OrganizeCompletion.Row) = when (detail.status) {
-                OrganizeCompletion.Status.UPDATED -> "已${verb}并核验"
-                OrganizeCompletion.Status.UNCHANGED -> "原本已就绪"
-                OrganizeCompletion.Status.SUPPLIED -> "已补全"
-                OrganizeCompletion.Status.REPLACED -> "已替换"
-                OrganizeCompletion.Status.MISSING -> "缺失（待补全）"
-                OrganizeCompletion.Status.VERIFIED_STEP -> "已核实"
+            fun status(detail: OrganizeCompletion.Row): String {
+                val actions = detail.actions.map(::reviewedStepAction).toMutableList()
+                when (detail.status) {
+                    OrganizeCompletion.Status.UPDATED -> if (actions.isEmpty()) actions.add("随目录移动")
+                    OrganizeCompletion.Status.UNCHANGED -> actions.add("保留")
+                    OrganizeCompletion.Status.SUPPLIED -> actions.add(if (detail.label == "NFO") "生成" else "补齐")
+                    OrganizeCompletion.Status.REPLACED -> actions.add("同名替换")
+                    OrganizeCompletion.Status.MISSING, OrganizeCompletion.Status.VERIFIED_STEP -> Unit
+                }
+                return actions.distinct().joinToString(" · ")
             }
             for (work in versions) {
                 val rows = group
@@ -149,7 +153,7 @@ internal object OrganizeResultSheet {
             val assets = versions.filter { it.completed }.flatMap { it.rows }.filter { it.label != "正片" }.distinct()
             ui.businessAssets(group,assets.map {
                 BusinessAssetRow(if (it.label == "封面") "海报" else it.label,it.name.orEmpty(),
-                    status(it),original = it.originalName)
+                    status(it),original = it.originalName,issue=if (it.status == OrganizeCompletion.Status.MISSING) "缺失（待补全）" else null)
             })
             if (group.childCount == 0) group.addView(ui.caption("暂无已核实步骤"))
             ui.addSection(body,section)

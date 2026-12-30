@@ -54,7 +54,7 @@ class OrganizePreviewRulesTest {
         assertEquals(untagged,result.reviews.single().source)
         val review = result.reviews.single()
         assertEquals(listOf(exact,older),review.candidates)
-        assertNull(requireNotNull(review.candidatePolicy).initial(review.candidates,review.hints))
+        assertEquals(exact,review.candidatePolicy.initial(review.candidates,review.hints))
         assertEquals(4,result.inspected)
         assertEquals(3,result.skipped.size)
         assertTrue(result.skipped.any { "源文件与作品夹身份不一致" in it })

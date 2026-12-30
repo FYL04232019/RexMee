@@ -72,7 +72,7 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
         directorySteps.map { "${it.kind}:${it.id}:${it.parent}:${it.name}" }
     if (shared == null || shared.directoryKeys.add(directoryKey))
         businessDirectory(shared?.directories ?: host,plan.finalPath,originalDirectory,
-            dirActions.joinToString(" · ").ifEmpty { "保留" }.let { if (result) "已核实 · $it" else it },
+            dirActions.joinToString(" · ").ifEmpty { "保留" },
             result = result, extra = extra)
 
     // A reviewed representative and explicitly supplied version names are
@@ -93,8 +93,7 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
             entries[id]?.parent?.let { before.path(it) }?.takeIf { it.startsWith(originalDirectory + "/") }
                 ?.removePrefix(originalDirectory + "/") else null
         val fullPath = plan.finalPath.trimEnd('/') + "/" + (parentInWork?.let { "$it/" } ?: "") + name
-        businessFile(host,name,entries[id]?.name,actions(id).joinToString(" · ").ifEmpty { "保留" }
-            .let { if (result) "已核实 · $it" else it },result = result,fullPath = fullPath,relativeDir = parentInWork,
+        businessFile(host,name,entries[id]?.name,actions(id).joinToString(" · ").ifEmpty { "保留" },result = result,fullPath = fullPath,relativeDir = parentInWork,
             originalFullPath = entries[id]?.let { before.path(it.parent) + "/" + it.name },selection=select?.invoke(id))
         val naming = approval.versionNamings[id] ?: approval.item?.approvedNaming?.takeIf { id == primary }
         if (naming != null) {
@@ -113,13 +112,13 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
             ?.let { if (it == "封面") "海报" else it } ?: businessAssetLabel(name)
         val action = (actions(id) + if (picked) listOf("替换") else emptyList())
             .distinct().joinToString(" · ").ifEmpty { "保留" }
-        addAsset("$id:${plan.finalPath}/$name:$action",BusinessAssetRow(label,name,if (result) "已核实 · $action" else action,if (picked) "TMDB" else null,entries[id]?.name))
+        addAsset("$id:${plan.finalPath}/$name:$action",BusinessAssetRow(label,name,action,if (picked) "TMDB" else null,entries[id]?.name))
     }
     for (step in plan.steps.filter { it.kind == Kind.SUPPLY }) {
         val nfo = step.name.endsWith(".nfo",true)
         val action = if (result) {
             if (verifiedResult!!.verified.any { it.kind == Kind.SUPPLY && it.name == step.name })
-                if (nfo) "已生成" else "已补齐"
+                if (nfo) "生成" else "补齐"
             else "未核实"
         } else if (nfo) "生成" else "补齐"
         addAsset("supply:${plan.finalPath}/${step.name}:$action",BusinessAssetRow(businessAssetLabel(step.name),step.name,action,

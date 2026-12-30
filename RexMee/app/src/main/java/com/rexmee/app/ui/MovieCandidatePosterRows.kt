@@ -50,12 +50,12 @@ internal class MovieCandidatePosterRows(
         titlesExecutor.shutdownNow()
     }
 
-    fun result(host: LinearLayout, movie: DiscoveryTitle, details: LinearLayout, status: String) {
+    fun result(host: LinearLayout, movie: DiscoveryTitle, details: LinearLayout, status: String, namingTitle: String = movie.title) {
         host.tag = "organize_result_work"
         details.tag = "organize_result_details"
         val controls = ReviewCardControls(details,onSelect={},enabled=false,result=true)
         addRow(host,movie,0,{ !activity.isFinishing && !activity.isDestroyed && host.isAttachedToWindow },
-            matchingSummary=status,controls=controls)
+            initialNamingTitle=namingTitle,matchingSummary=status,controls=controls)
         ui.addSection(host,details)
     }
 
@@ -212,8 +212,8 @@ internal class MovieCandidatePosterRows(
             }
         }
         nameRow.addView(currentTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        if (controls?.result != true) labels.addView(nameRow)
-        if (controls?.result != true && movie.year.isNotBlank()) labels.addView(ui.caption("年份：" + movie.year +
+        labels.addView(nameRow)
+        if (movie.year.isNotBlank()) labels.addView(ui.caption("年份：" + movie.year +
             if (yearHint > 0 && movie.year != yearHint.toString()) " · 年份不同，需核实" else ""))
         if (movie.id > 0) labels.addView(ui.caption("TMDB ID：" + movie.id))
         if (!matchingSummary.isNullOrBlank()) labels.addView(ui.caption(matchingSummary))

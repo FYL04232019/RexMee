@@ -31,8 +31,8 @@ hierarchy = (core.parent / "ui/HierarchyInformation.kt").read_text()
 assert "information.render(ui,body" in sheet and "seasons.getOrPut(" not in sheet
 assert "rows.groupBy { it.directory }" in hierarchy and "folder(branch,path,season.map" in hierarchy
 assert "folder(work,workPath,rows.map" in hierarchy and "ui.businessDirectory(parent,path" in hierarchy
-assert '"查看详情"' not in sheet and 'posters.result(section,movie,group,state)' in sheet
-assert 'posters.result(section,movie,details,state)' in sheet
+assert '"查看详情"' not in sheet and 'posters.result(section,movie,group,state,first.title)' in sheet
+assert 'posters.result(section,movie,details,state,first.name.title)' in sheet
 assert ui.count('candidatePosterRows.result(') == 2
 assert 'ReviewCardControls(details,onSelect={},enabled=false,result=true)' in (core.parent/'ui/MovieCandidatePosterRows.kt').read_text()
 assert "versions.any { it.needsAttention }" in sheet

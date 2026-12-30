@@ -12,6 +12,11 @@ on:
     # Only proven non-APK inputs are excluded. Unknown files still build.
     paths-ignore:
       - 'docs/**'
+      - '*.md'
+      - 'RexMee/*.md'
+      - 'RexMee/docs/**'
+      - 'RexMee/publisher-inputs/**'
+      - 'RexMee/publisher-requests/**'
       - '.github/workflows/pr-full-validation.yml'
       - '.github/workflows/*-validate.yml'
       - '.github/workflows/m6-107d-u4d-publish-public-feed.yml'

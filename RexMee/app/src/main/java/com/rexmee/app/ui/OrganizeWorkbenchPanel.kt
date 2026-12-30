@@ -1048,16 +1048,17 @@ internal class OrganizeWorkbenchPanel(
                             result.records.isEmpty() -> "待核实"
                             else -> "已核实"
                         }
-                        candidatePosterRows.result(this,review.item.cardTitle().copy(
-                            title=review.item.title + " (" + review.item.year + ")"),info,state)
+                        candidatePosterRows.result(this,review.item.cardTitle(),info,state,review.item.title)
                         val source = review.item.source
                         val verified = result.stoppedReason == null && result.records.isNotEmpty()
-                        ui.businessDirectory(info,review.plan.subject.folder.path,null,state,result=verified)
-                        ui.businessFile(info,source.name,null,state,result=verified,fullPath=source.path)
+                        val retained = if (verified) "保留" else ""
+                        val issue = state.takeUnless { verified }
+                        ui.businessDirectory(info,review.plan.subject.folder.path,null,retained,result=verified,issue=issue)
+                        ui.businessFile(info,source.name,null,retained,result=verified,fullPath=source.path,issue=issue)
                         ui.businessParameters(info,review.item.approvedNaming?.reviewParameters.orEmpty())
                         ui.businessAssets(info,result.records.map {
                             BusinessAssetRow(if (it.label == "封面") "海报" else it.label,it.name.orEmpty(),
-                                it.status,it.detail)
+                                it.action,issue=it.issue)
                         })
                         if (result.records.isEmpty() && result.assetResults.isNotEmpty())
                             info.addView(ui.text(result.assetResults.joinToString("\n")))
@@ -1750,7 +1751,7 @@ internal class OrganizeWorkbenchPanel(
                                 addView(ui.text("未写入，请刷新后重新审核上架目标。"))
                             if (done.uncertain) addView(ui.text("最后一步未核实，请刷新后重新预览"))
                             val information = ui.column()
-                            val work = approved?.item?.let { it.cardTitle().copy(title=it.title + " (" + it.year + ")") }
+                            val work = approved?.item?.cardTitle()
                                 ?: approved?.verifiedWork ?:
                                 DiscoveryTitle(0,file.name,"","","",null,null,"")
                             val state = when {
@@ -1759,7 +1760,7 @@ internal class OrganizeWorkbenchPanel(
                                 done.issue != null -> "失败"
                                 else -> "部分待补全"
                             }
-                            candidatePosterRows.result(this,work,information,state)
+                            candidatePosterRows.result(this,work,information,state,approved?.item?.title ?: work.title)
                             if (approved != null && done.issue == null && !done.uncertain) {
                                 ui.showReviewedPlan(information,approved,done)
                             } else if (done.verified.isNotEmpty()) ui.group(information,done.verified.map {
