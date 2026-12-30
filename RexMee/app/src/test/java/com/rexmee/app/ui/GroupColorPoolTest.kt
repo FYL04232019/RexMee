@@ -18,7 +18,9 @@ internal fun assertGroupColorSequence(rows: List<View>, palette: RexMeeColors) {
     identities.chunked(GroupColorPool.size).forEach { assertEquals(it.size, it.distinct().size) }
     identities.zipWithNext().forEach { (a,b) -> assertTrue("adjacent $a/$b", GroupColorPool.compatible(a,b)) }
     rows.forEachIndexed { i, row ->
-        val fill = (row.background as DiffuseDrawable).color!!.defaultColor
+        val drawable = row.background as DiffuseDrawable
+        assertTrue(drawable.field.perceptual)
+        val fill = drawable.color!!.defaultColor
         val id = identities[i]
         assertTrue(fill in listOf(palette.groupFill(id),palette.groupSelectedFill(id),palette.groupDisabledFill(id)))
         assertEquals(255, android.graphics.Color.alpha(fill))
@@ -32,8 +34,9 @@ class GroupColorPoolTest {
         for (dark in listOf(false,true)) {
             val pool = GroupColorPool.colors(dark)
             assertTrue(pool.distinct().size >= 24)
-            assertTrue(pool.any { GroupColorPool.ink(it) == -1 })
-            assertTrue(pool.any { GroupColorPool.ink(it) != -1 })
+            // v2.32 harmonizes ordinary surfaces per theme instead of mixing
+            // high/low contrast poles inside the same list.
+            assertTrue(pool.all { GroupColorPool.ink(it) == if (dark) -1 else 0xff000000.toInt() })
             for (fill in pool) for (amount in listOf(0.0,.14,.27,.40)) {
                 val variant = GroupColorPool.variant(fill,amount)
                 assertEquals(255, variant ushr 24)

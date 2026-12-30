@@ -27,8 +27,12 @@ for token in ('Color.argb(23,148,163,184)', 'Color.argb(97,255,255,255)', 'const
     assert token in chrome
 assert 'inset(-' not in depth and 'face?.draw(canvas)' in mesh
 assert 'GradientDrawable' not in depth and 'setShadowLayer(' not in depth
-for expected in ('BitmapShader(', 'Path.Direction.CW','canvas.drawPath(path,paint)','Shader.TileMode.CLAMP','val weights by lazy'):
+for expected in ('BitmapShader(', 'Path.Direction.CW','canvas.drawPath(path,paint)','Shader.TileMode.CLAMP'):
     assert expected in mesh
+# v2.32 moves the unchanged opaque interpolation to a pure shared mesh so
+# allocation checks and Android rendering sample the same implementation.
+tone = (ui_dir/'PerceptualTone.kt').read_text()
+assert 'val weights by lazy' in tone and 'ColorMesh.pixels(stops)' in mesh
 for expected in ('elevation = 0f','translationZ = 0f','clipToOutline = false','stateListAnimator = null'):
     assert expected in host
 helper = host.split("internal fun View.removeSurfaceShadow()",1)[1] if "internal fun View.removeSurfaceShadow()" in host else host

@@ -156,14 +156,14 @@ internal fun flatTextInput(context: Context, colors: RexMeeColors,
     textSize = 15f
     backgroundTintList = null
     val fill = colors.groupFill(GroupColorPool.preferred(GroupColorPool.hash("input")))
-    val field = Diffusion.single(fill)
+    val field = Diffusion.ordinary(fill)
     // Keep the existing preferred ink; SurfaceInk reconciles embedded text
     // and hints against the actual parent surface, including focus changes.
     setTextColor(field.ink)
     setHintTextColor(field.ink)
-    background = if (role == InputRole.STANDALONE)
-        DiffuseDrawable(field, fill, interactive = true).apply { cornerRadius = context.rexDp(12f) }
-        else null
+    if (role == InputRole.STANDALONE)
+        SurfaceInk.ordinary(this,"input",colors,12f)
+    else background = null
     val minimum = if (role == InputRole.CARD_FIELD) 0 else context.rexDp(48f).toInt()
     minHeight = minimum
     minimumHeight = minimum
@@ -308,7 +308,7 @@ internal class ObjectCardIcon(context: Context, resource: Int, private val color
         if (identityIndex == index) return
         identityIndex = index
         pairing = ObjectIconPool.pair(index, Color.luminance(colors.surface) < .5f)
-        val field = Diffusion.single(pairing.circle,index)
+        val field = Diffusion.ordinary(pairing.circle,index)
         val hsv = FloatArray(3)
         Color.colorToHSV(pairing.symbol,hsv)
         if (SurfaceInk.limits(field).contrast(pairing.symbol) < 3)
