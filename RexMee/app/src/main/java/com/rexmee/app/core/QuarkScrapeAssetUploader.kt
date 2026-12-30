@@ -123,11 +123,14 @@ internal object QuarkScrapeAssetUploader {
         stopped: () -> Boolean): ScrapeUploadResult {
         val source = requireNotNull(step.asset)
         val mime = requireNotNull(source.mime)
-        val staged = step.stagedFolderId != null && step.finalTarget != null &&
-            approval.plan.review.action == WorkTransfer.Action.PUBLISH && approval.plan.stopOnDownloadFailure &&
-            step.stagedFolderId == folder.fid && source.replace == null &&
-            approval.plan.snapshot.entries.any { it.fid == folder.fid && it.folder && it.area == folder.area } &&
-            folder.area == approval.plan.review.before.name && area.rootFid == approval.plan.review.before.rootFid
+        val staged = step.finalTarget != null && approval.plan.reviewedFolder &&
+            approval.plan.review.action in setOf(WorkTransfer.Action.ORGANIZE,WorkTransfer.Action.PUBLISH,WorkTransfer.Action.RETURN) &&
+            source.replace == null && folder.area == approval.plan.review.before.name && area.rootFid == approval.plan.review.before.rootFid &&
+            (step.stagedFolderId == folder.fid &&
+                approval.plan.snapshot.entries.any { it.fid == folder.fid && it.folder && it.area == folder.area } ||
+             step.createdSource == folder.path && approval.steps.takeWhile { it !== step }.any {
+                 it.kind == WorkTransfer.Kind.CREATE && it.target == folder.path
+             })
         val ordinary = step.stagedFolderId == null && step.finalTarget == null && folder.area == "Media" &&
             area.rootFid == approval.plan.snapshot.rootFid && (folder.path.startsWith("/Media/") ||
                 folder.path == "/Media" && source.level == "leaf" && folder.fid == area.rootFid)

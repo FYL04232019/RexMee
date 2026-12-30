@@ -122,7 +122,8 @@ class HierarchyTest {
             val review = HierarchyReview(area(),emptyList(),emptyList(),rows.map { it.key }.toSet(),
                 rows.size > 1,"zh-CN",emptyList(),0L,selectedFolders=setOf(first.fid,second.fid))
             val plan = HierarchyPlan(review,area(),setOf("/Media","/Media/Movies"),rows,emptyList(),
-                listOf("directories","members","companions","missing"),false,true)
+                listOf("directories","members","companions","missing"),false,true,
+                movieStageParents=mapOf(secondRow.workPath to "/Media"))
             return HierarchyApproval.freeze(plan,rows.map { it.key }.toSet(),emptySet())
         }
         val one = frozen(firstRows)
@@ -141,6 +142,8 @@ class HierarchyTest {
         assertTrue(batch.steps.drop(one.steps.size).all { it.owner == c.fid })
         assertTrue(batch.steps.any { it.kind == WorkTransfer.Kind.MOVE && it.sourceId == c.fid })
         assertFalse(batch.steps.any { it.sourceId == second.fid })
+        assertTrue(batch.steps.any { it.kind == WorkTransfer.Kind.TRANSFER &&
+            it.createdSource == "/Media/Second (2008) {tmdb-2}" && it.target == secondRow.workPath })
         val drive = Drive()
         val outcome = HierarchyExecution.execute(batch,true,drive,{true}) {}
         assertFalse(outcome.message,outcome.stopped)
@@ -149,6 +152,9 @@ class HierarchyTest {
         assertEquals(first.fid,entries.single { it.fid == b.fid }.parentFid)
         assertTrue(retained in entries)
         assertEquals(second.path,entries.single { it.fid == second.fid }.path)
+        val finalSecond = entries.single { it.path == secondRow.workPath && it.folder }
+        assertNotEquals(second.fid,finalSecond.fid)
+        assertEquals(finalSecond.fid,entries.single { it.fid == c.fid }.parentFid)
     }
 
     @Test fun sameIdSourceDirectoryCanRenameInPlaceOnlyWithCompleteApprovedCoverage() {

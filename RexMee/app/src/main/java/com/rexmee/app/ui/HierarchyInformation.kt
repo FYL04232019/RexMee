@@ -53,7 +53,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
         }
         if (report == null) return action
         return when {
-            step in done -> if (step.finalTarget != null && report.state.entries.none { it.path == step.reviewedTarget && !it.folder })
+            step in done -> if (step.finalTarget != null && report.state.entries.none { it.path == step.reviewedTarget && it.folder == (step.kind == Kind.CREATE) })
                 "来源已核实 · 未流转" else "已核实 · $action"
             step.reviewedTarget in report.failures -> report.failures.getValue(step.reviewedTarget)
             step == report.uncertainStep -> "$action · 待核实"
@@ -62,7 +62,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
     }
 
     fun category() = steps.filter { step ->
-        step.kind == Kind.CREATE && items.none { step.target == it.directory || step.target == it.workPath }
+        step.kind == Kind.CREATE && items.none { step.reviewedTarget == it.directory || step.reviewedTarget == it.workPath }
     }.joinToString("\n") { "分类目录 · " + status(it) + " · " + it.target }
 
     private fun directory(path: String): String = byPath[path]?.let { step ->

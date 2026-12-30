@@ -6,7 +6,8 @@ import com.rexmee.app.core.extensions.WorkTransfer.Kind
 
 internal data class HierarchyStep(val owner: String, val kind: Kind, val target: String,
     val sourceId: String? = null, val asset: HierarchyAsset? = null,
-    val finalTarget: String? = null, val stagedFolderId: String? = null) {
+    val finalTarget: String? = null, val stagedFolderId: String? = null,
+    val createdSource: String? = null) {
     val reviewedTarget get() = finalTarget ?: target
     val parent get() = target.substringBeforeLast('/')
     val name get() = target.substringAfterLast('/')
@@ -132,7 +133,7 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 // Strict publication retains the original complete source FID
                 // until all approved missing supplies belonging to its tree
                 // are verified. No staged source is guessed or reopened by name.
-                if (plan.review.action == WorkTransfer.Action.PUBLISH && plan.stopOnDownloadFailure && sourceRoot != target) {
+                if (plan.review.action in setOf(WorkTransfer.Action.ORGANIZE,WorkTransfer.Action.PUBLISH) && sourceRoot != target) {
                     for (row in group) for (asset in row.assets) if (asset.available && asset.replace == null) {
                         for (path in asset.paths) {
                             if (path !in supplies) continue
@@ -148,9 +149,9 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 ensure(owner,target.substringBeforeLast('/'))
                 rebase(owner,Kind.TRANSFER,root,target)
             }
-            fun schedule(row: HierarchyItem, member: HierarchyMember) {
+            fun schedule(row: HierarchyItem, member: HierarchyMember, physicalTarget: String = member.target) {
                 val file = member.file
-                val target = member.target
+                val target = physicalTarget
                 var path = paths.getValue(file.fid)
                 val destination = target.substringBeforeLast('/')
                 if (path.substringBeforeLast('/') != destination) {
@@ -164,6 +165,48 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                     add(HierarchyStep(row.key,Kind.RENAME,target,file.fid))
                 }
                 paths[file.fid] = target
+            }
+            // Fresh staging directory identity is resolved from the verified
+            // CREATE, never from a pre-existing path or a fabricated FID.
+            fun stageMovie(group: List<HierarchyItem>, stage: String, work: String) {
+                val owner = group.first().key
+                require(stage.substringBeforeLast('/') in dirs && !occupied.contains(stage.lowercase())) { "作品夹同名冲突：$stage" }
+                add(HierarchyStep(owner,Kind.CREATE,stage,finalTarget=work))
+                dirs.add(stage)
+                scope.add(stage)
+                val members = group.flatMap { row -> (row.members + row.sharedMembers).map { row to it } }
+                    .distinctBy { it.second.file.fid }.sortedBy { it.second.file.fid }
+                for ((row,member) in members) {
+                    require(member.target.substringBeforeLast('/') == work)
+                    schedule(row,member,"$stage/" + member.target.substringAfterLast('/'))
+                }
+                for (row in group) for (asset in row.assets) if (asset.available && asset.replace == null) {
+                    for (path in asset.paths) {
+                        if (path !in supplies) continue
+                        require(path.substringBeforeLast('/') == work)
+                        val previous = generated.putIfAbsent(path,asset)
+                        if (previous != null) { require(previous == asset); continue }
+                        val physical = stage + "/" + path.substringAfterLast('/')
+                        add(HierarchyStep(row.key,Kind.SUPPLY,physical,asset=asset,finalTarget=path,createdSource=stage))
+                        stagedPaths.add(physical)
+                    }
+                }
+                ensure(owner,work.substringBeforeLast('/'))
+                val tree = paths.filterValues { it.startsWith("$stage/") }
+                val next = tree.mapValues { (_,path) -> work + path.removePrefix(stage) }
+                val staged = stagedPaths.filter { it.startsWith("$stage/") }
+                val rebased = staged.map { work + it.removePrefix(stage) }
+                val leaving = (tree.values + staged + stage).map { it.lowercase() }.toSet()
+                val arriving = (next.values + rebased + work).map { it.lowercase() }
+                require(arriving.distinct().size == arriving.size && arriving.none { it in occupied - leaving }) { "目标作品目录冲突" }
+                occupied.removeAll(leaving)
+                add(HierarchyStep(owner,Kind.TRANSFER,work,createdSource=stage))
+                occupied.addAll(arriving)
+                paths.putAll(next)
+                dirs.remove(stage)
+                dirs.add(work)
+                stagedPaths.removeAll(staged.toSet())
+                stagedPaths.addAll(rebased)
             }
             val scheduled = mutableSetOf<String>()
             // Each work is completely planned and verified before the next work
@@ -183,7 +226,9 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                         it.file.path.startsWith(map.keys.first().path + "/")
                     } }
                     if (full != null) transfer(group.first().key,full,group)
-                    else if (group.first().source.type == "tv") {
+                    else if (group.first().source.type == "movie" && work !in dirs && work !in plan.requiredReuses) {
+                        plan.movieStageParents[work]?.let { stageMovie(group,it + "/" + work.substringAfterLast('/'),work) }
+                    } else if (group.first().source.type == "tv") {
                         for (season in group.groupBy { it.directory }.values) {
                             val original = season.map { it.source.file.parentFid }.distinct().singleOrNull()
                                 ?.let { fid -> entries.singleOrNull { it.fid == fid && it.folder } }
@@ -350,6 +395,10 @@ internal object HierarchyExecution {
                 }
                 val parent = requireNotNull(folder).fid
                 val old = step.sourceId?.let { id -> state.entries.single { it.fid == id } }
+                    ?: step.createdSource?.takeIf { step.kind == Kind.TRANSFER }?.let { source ->
+                        require(done.any { it.kind == Kind.CREATE && it.target == source && it.reviewedTarget == step.target })
+                        state.entries.single { it.folder && it.path == source }
+                    }
                 val replace = asset?.replace?.let { original ->
                     state.entries.single { it.fid == original.fid && it.path == step.target && it.size == original.size && !it.folder }
                 }
@@ -362,9 +411,11 @@ internal object HierarchyExecution {
                     Kind.MOVE -> require(old != null && !old.folder && old.name == step.name)
                     Kind.CREATE -> require(old == null)
                     Kind.SUPPLY -> require(folder != null && bytes != null && asset != null && step.reviewedTarget in asset.paths &&
-                        (step.stagedFolderId == null && step.finalTarget == null ||
-                         step.stagedFolderId == folder.fid && step.finalTarget != null && asset.replace == null &&
-                            plan.review.action == WorkTransfer.Action.PUBLISH && plan.stopOnDownloadFailure))
+                        (step.stagedFolderId == null && step.createdSource == null && step.finalTarget == null ||
+                         step.finalTarget != null && asset.replace == null && plan.reviewedFolder &&
+                         plan.review.action in setOf(WorkTransfer.Action.PUBLISH,WorkTransfer.Action.ORGANIZE,WorkTransfer.Action.RETURN) &&
+                         (step.stagedFolderId == folder.fid || step.createdSource == folder.path &&
+                            done.any { it.kind == Kind.CREATE && it.target == folder.path })))
                     else -> error("未经审核的操作")
                 }
                 active()

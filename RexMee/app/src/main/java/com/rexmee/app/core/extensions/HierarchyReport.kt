@@ -30,7 +30,7 @@ internal class HierarchyReport private constructor(
         return members.all(::memberVerified) && steps.all { step ->
             step in verifiedSteps || when (step.kind) {
                 Kind.SUPPLY -> step.reviewedTarget !in required
-                Kind.CREATE, Kind.TRANSFER -> !row.directory.startsWith(step.target + "/") && row.directory != step.target
+                Kind.CREATE, Kind.TRANSFER -> !row.directory.startsWith(step.reviewedTarget + "/") && row.directory != step.reviewedTarget
                 else -> members.none { it.file.fid == step.sourceId }
             }
         }

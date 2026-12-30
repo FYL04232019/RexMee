@@ -40,7 +40,8 @@ internal data class HierarchyPlan(val review: HierarchyReview, val snapshot: Sca
     val phases: List<String>, val stopOnDownloadFailure: Boolean, val reviewedFolder: Boolean,
     val protectedFolders: Set<String> = emptySet(),
     val requiredReuses: Map<String,String> = emptyMap(),
-    val reviewedMovieReplacement: Boolean = false) {
+    val reviewedMovieReplacement: Boolean = false,
+    val movieStageParents: Map<String,String> = emptyMap()) {
     fun restrictTo(selected: Set<String>): HierarchyReview {
         val keep = items.filter { it.key in selected && it.reason == null }
         require(keep.isNotEmpty() && keep.size == selected.size && keep.size < items.size)
@@ -366,10 +367,35 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         }
         val targetsInUse = draft.map { it.workPath.substringBeforeLast('/') }.toSet()
         targetsInUse.forEach(guard)
+        // Project the existing signed movie staging decision once. Only the
+        // exact approved queue can use it; no unrelated source is guessed.
+        val movieStageParents = linkedMapOf<String,String>()
+        if (route.members && route.folder == "reviewed" && route.transfer != "never") {
+            for ((work,group) in draft.filter { it.source.type == "movie" }.groupBy { it.workPath }) {
+                val sourcePath = group.map { it.source.file.path.substringBeforeLast('/') }.distinct().singleOrNull() ?: continue
+                val source = review.before.listedFolder(sourcePath) ?: continue
+                val root = source.fid == review.before.rootFid || source.parentFid == review.before.rootFid &&
+                    source.name.lowercase() in policy.work.protectedCategories
+                val inside = route.stageMixedInside || review.selectedFolders.any { fid ->
+                    review.before.entries.singleOrNull { it.fid == fid }?.let {
+                        source.path == it.path || source.path.startsWith(it.path + "/")
+                    } == true
+                }
+                val stageParent = if (policy.work.stageInside(root,false,source.name.equals(work.substringAfterLast('/'),true),
+                        work.substringBeforeLast('/') != source.path.substringBeforeLast('/'),inside))
+                    source.path else source.path.substringBeforeLast('/')
+                val path = stageParent + "/" + work.substringAfterLast('/')
+                if (path != work && (stageParent == "/${review.before.name}" || stageParent.startsWith("/${review.before.name}/"))) {
+                    guard(path)
+                    movieStageParents[work] = stageParent
+                }
+            }
+        }
+        val stageScope = movieStageParents.flatMap { (work,parent) -> listOf(parent,parent + "/" + work.substringAfterLast('/')) }
         val scope = draft.flatMap { row ->
             val source = row.source.file.path.substringBeforeLast('/')
             listOfNotNull(source,row.directory,row.workPath,row.source.container?.path)
-        }.toSet() + targetsInUse + review.before.listedPaths
+        }.toSet() + targetsInUse + review.before.listedPaths + stageScope
         val fresh = scan(scope)
         require(fresh.complete && !fresh.rootFid.isNullOrBlank() &&
             fresh.entries.distinctBy { it.fid }.size == fresh.entries.size) { "目录清单不完整、根目录未核实或FID重复" }
@@ -542,6 +568,6 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         return HierarchyPlan(resolved,fresh,scope,safeItems,skipped,phases,
             policy.assetRules.mode(review.action).downloadFailure == "stop",
             reviewedFolder,protectedFolders,requiredReuses.toMap(),
-            policy.assetRules.mode(review.action).existingSelected == "REPLACE")
+            policy.assetRules.mode(review.action).existingSelected == "REPLACE",movieStageParents.toMap())
     }
 }

@@ -197,7 +197,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
                 val result = if (step.asset?.replace != null)
                     QuarkSidecarReplacement.replacePlanned(ctx,area,approval,step,bytes,cookie,agent,stopped)
                 else {
-                    val uploadArea = if (step.stagedFolderId != null && area.name != folder.area) {
+                    val uploadArea = if (step.finalTarget != null && area.name != folder.area) {
                         require(folder.area == review.before.name)
                         area.copy(name=folder.area,rootFid=review.before.rootFid,
                             entries=area.entries.filter { it.area == folder.area },

@@ -1635,9 +1635,12 @@ class LibraryPublicationUiTest {
             val approval = arg<HierarchyApproval>(2)
             val step = arg<HierarchyStep>(3)
             val asset = requireNotNull(step.asset)
-            val result = QuarkSidecarReplacement.replaceApproved(firstArg(),secondArg(),
-                approval.items.single { it.key == step.owner }.source.file,requireNotNull(asset.replace),
-                requireNotNull(asset.url),arg(5),arg(6),arg(7))
+            val area = secondArg<ScannedArea>()
+            val expectedOwner = approval.items.single { it.key == step.owner }.source.file
+            val owner = area.entries.single { it.fid == expectedOwner.fid }
+            val old = area.entries.single { it.fid == requireNotNull(asset.replace).fid }
+            val result = QuarkSidecarReplacement.replaceApproved(firstArg(),area,
+                owner,old,requireNotNull(asset.url),arg(5),arg(6),arg(7))
             if (result.verified) { QuarkMoveGate.active = true; QuarkMoveGate.active = false }
             result
         }
@@ -4794,6 +4797,23 @@ class LibraryPublicationUiTest {
             ScrapeUploadResult(true,"verified",files.last().fid,files.last().sizeBytes)
         }
         bindQueueMutationFixture(false)
+        every { QuarkScrapeAssetUploader.uploadPlanned(any(),any(),any(),any(),any(),any(),any(),any(),any()) } answers {
+            val target = arg<ScannedCloudItem>(2)
+            val approval = arg<HierarchyApproval>(3)
+            val step = arg<HierarchyStep>(4)
+            val data = arg<ByteArray>(5)
+            assertTrue(approval.steps.any { it === step })
+            assertEquals(target.path,step.parent)
+            assertTrue(step.reviewedTarget in requireNotNull(step.asset).paths)
+            assertTrue(target.path.startsWith("/Media/") && !target.path.startsWith("/Media/Movies/"))
+            assertTrue(step.stagedFolderId == target.fid || step.createdSource == target.path)
+            writes.add("supply:${target.fid}:${step.name}")
+            val id = "asset-${writes.size}"
+            files.add(QuarkDriveEntry(id,step.name,false,data.size.toLong(),null,target.fid))
+            QuarkMoveGate.active = true
+            QuarkMoveGate.active = false
+            ScrapeUploadResult(true,"verified",id,data.size.toLong())
+        }
         val before = files.toList()
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(dark),readFolder=reader,
             onParseFilename={ error("Tagged fixture: no fallback filename search") },
