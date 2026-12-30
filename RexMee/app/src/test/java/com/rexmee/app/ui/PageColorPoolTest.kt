@@ -123,7 +123,7 @@ class PageColorPoolTest {
                 // A rejected identity must have an actual incompatible state.
                 fun variants(i: Int) = listOf(palette.groupFill(i),palette.groupSelectedFill(i),
                     palette.groupDisabledFill(i)).flatMap { fill ->
-                    val base = Diffusion.single(fill,i)
+                    val base = Diffusion.ordinary(fill,i)
                     (0..3).map { base.state(it) }
                 }
                 assertEquals(slot in allowed,variants(slot).all {

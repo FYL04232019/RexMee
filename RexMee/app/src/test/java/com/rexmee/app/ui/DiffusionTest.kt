@@ -30,7 +30,7 @@ class DiffusionTest {
             val fields = PageRoute.entries.map { Diffusion.page(it,dark) } +
                 Diffusion.Panel.entries.map { Diffusion.panel(it,dark) } +
                 colors.groupColors().flatMapIndexed { i,c ->
-                    listOf(c,colors.groupSelectedFill(i),colors.groupDisabledFill(i)).map { Diffusion.single(it,i) }
+                    listOf(c,colors.groupSelectedFill(i),colors.groupDisabledFill(i)).map { Diffusion.ordinary(it,i) }
                 } + listOf(colors.accent,colors.secondaryActionFill(),colors.posterScore()).map { Diffusion.single(it) }
             var text = 21.0
             var symbol = 21.0
@@ -62,6 +62,56 @@ class DiffusionTest {
                 symbol = minOf(symbol,ratio)
             }
             println("DiscoveryLayout Diffusion dark=$dark fields=${fields.size} states=4 cells=${(Diffusion.N-1)*(Diffusion.N-1)} text=$text symbol=$symbol")
+        }
+    }
+
+    @Test fun v232AllDecorativeFacesUseOnePerceptualBandAndOpaqueMesh() {
+        for (dark in listOf(false,true)) {
+            val colors = RexMeeColors.forDark(dark)
+            val band = PerceptualTone.band(dark)
+            val ordinary = colors.groupColors().mapIndexed { i,c -> Diffusion.ordinary(c,i) }
+            val circles = (0 until ObjectIconPool.size).map { i ->
+                Diffusion.ordinary(ObjectIconPool.pair(i,dark).circle,i)
+            }
+            val panels = Diffusion.Panel.entries.map { Diffusion.panel(it,dark) }
+            for (fields in listOf(ordinary,circles,panels)) {
+                for (f in fields) {
+                    assertTrue(f.perceptual)
+                    assertTrue("normal tone dark=$dark ${f.toneMean()}",f.toneMean().within(band,.5))
+                    assertTrue(f.pixels().all { Color.alpha(it)==255 })
+                    val actual = Bitmap.createBitmap(124,88,Bitmap.Config.ARGB_8888)
+                    val surface = DiffuseDrawable(f).apply { cornerRadius=20f; setBounds(0,0,124,88) }
+                    surface.draw(Canvas(actual))
+                    val samples = listOf(.25,.50,.75).flatMap { y -> listOf(.25,.50,.75).map { x ->
+                        actual.getPixel((x*124).toInt(),(y*88).toInt())
+                    } }
+                    val mean = PerceptualTone.mean(samples)
+                    assertTrue("raster tone dark=$dark $mean",mean.within(band,1.5))
+                    assertTrue(SurfaceInk.limits(f).contrast(f.ink)>=4.5)
+                    for (mode in 1..3) {
+                        val state = f.state(mode)
+                        assertTrue(SurfaceInk.limits(state).contrast(state.ink)>=4.5)
+                        val next = state.toneMean()
+                        assertTrue("state lightness drift $mean -> $next",kotlin.math.abs(next.l-f.toneMean().l)<=6.0)
+                    }
+                }
+                println("v2.32 dark=$dark normal tone L=${fields.minOf { it.toneMean().l }}..${fields.maxOf { it.toneMean().l }} C=${fields.minOf { it.toneMean().c }}..${fields.maxOf { it.toneMean().c }}")
+            }
+            assertTrue(PageRoute.entries.none { Diffusion.page(it,dark).perceptual })
+            assertTrue(FlowTone.entries.none { Diffusion.single(it.fill(colors),ink=colors.flowInk()).perceptual })
+            assertFalse(DiscoveryPalette.ratingBadge().perceptual)
+            assertTrue(DiscoveryCategory.entries.none { DiscoveryPalette.categoryBadge(it).perceptual })
+            // Actual ordinary row adjacency remains valid across all enabled/
+            // selected/disabled and interaction states, not just base hex colors.
+            for (a in ordinary.indices) for (b in ordinary.indices) {
+                if (GroupColorPool.compatible(a,b)) {
+                    val first = PerceptualTone.variants(colors.groupFill(a),a)
+                    val second = PerceptualTone.variants(colors.groupFill(b),b)
+                    assertTrue(first.all { x -> second.all { y ->
+                        PerceptualTone.separated(x,y,GroupColorPool.MIN_DISTANCE)
+                    } })
+                }
+            }
         }
     }
 
@@ -104,7 +154,7 @@ class DiffusionTest {
                 checkRendered(field,74,32,7f)
             }
             for (i in 0 until ObjectIconPool.size) {
-                val field = Diffusion.single(ObjectIconPool.pair(i,dark).circle,i)
+                val field = Diffusion.ordinary(ObjectIconPool.pair(i,dark).circle,i)
                 checkRendered(field,48,48,24f)
             }
         }

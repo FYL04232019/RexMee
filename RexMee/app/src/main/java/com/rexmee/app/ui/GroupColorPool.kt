@@ -28,7 +28,9 @@ internal object GroupColorPool {
     )
     const val MIN_DISTANCE = 22.0
     val size: Int get() = light.size
-    fun colors(darkTheme: Boolean) = (if (darkTheme) dark else light).copyOf()
+    private val lightTone by lazy { light.map { PerceptualTone.ordinaryBase(it,false) }.toIntArray() }
+    private val darkTone by lazy { dark.map { PerceptualTone.ordinaryBase(it,true) }.toIntArray() }
+    fun colors(darkTheme: Boolean) = (if (darkTheme) darkTone else lightTone).copyOf()
     private fun channel(c: Int, shift: Int) = (c ushr shift) and 255
     private fun linear(c: Int, shift: Int): Double {
         val x = channel(c, shift) / 255.0
@@ -40,13 +42,8 @@ internal object GroupColorPool {
         return (max(x,y) + .05) / (min(x,y) + .05)
     }
     fun ink(fill: Int): Int = if (contrast(fill, -1) >= contrast(fill, 0xff000000.toInt())) -1 else 0xff000000.toInt()
-    /** Move away from the contrasting ink, not toward it. No alpha blending
-     * with any underlying surface. Press ripple uses the same direction. */
-    fun variant(fill: Int, amount: Double): Int {
-        val endpoint = if (ink(fill) == -1) 0 else 255
-        fun mix(shift: Int) = (channel(fill, shift) * (1 - amount) + endpoint * amount).roundToInt()
-        return 0xff000000.toInt() or (mix(16) shl 16) or (mix(8) shl 8) or mix(0)
-    }
+    /** Stable same-hue perceptual state variation, without endpoint mixing. */
+    fun variant(fill: Int, amount: Double): Int = PerceptualTone.variant(fill,amount)
     internal fun lab(c: Int): DoubleArray {
         val r = linear(c,16); val g = linear(c,8); val b = linear(c,0)
         fun f(v: Double) = if (v > .008856) v.pow(1.0/3) else 7.787 * v + 16.0/116
@@ -60,12 +57,19 @@ internal object GroupColorPool {
         return sqrt(x.indices.sumOf { (x[it]-y[it]).pow(2) })
     }
     private val allowed by lazy {
+        val themes = listOf(lightTone,darkTone)
+        val samples = themes.map { pool -> pool.mapIndexed { i, c -> PerceptualTone.variants(c,i) } }
         Array(size) { a -> BooleanArray(size) { b ->
-            a != b && listOf(light, dark).all { pool ->
-                // Ordinary identities must differ even if one item is selected.
+            a != b && themes.indices.all { theme ->
+                val pool = themes[theme]
+                // Retain base and state identity constraints, and also check
+                // corresponding visible regions of the actual interpolated field.
                 val av = listOf(pool[a], variant(pool[a], .14), variant(pool[a], .27))
                 val bv = listOf(pool[b], variant(pool[b], .14), variant(pool[b], .27))
-                av.all { x -> bv.all { y -> distance(x,y) >= MIN_DISTANCE } }
+                av.all { x -> bv.all { y -> distance(x,y) >= MIN_DISTANCE } } &&
+                    samples[theme][a].all { x -> samples[theme][b].all { y ->
+                        PerceptualTone.separated(x,y,MIN_DISTANCE)
+                    } }
             }
         } }
     }

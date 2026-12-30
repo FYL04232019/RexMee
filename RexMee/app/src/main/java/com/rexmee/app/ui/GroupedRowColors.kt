@@ -183,7 +183,7 @@ internal object GroupedRowColors {
             else -> palette.groupFill(index)
         }
         val ink = palette.groupInk(fill)
-        val shape = DiffuseDrawable(Diffusion.single(fill,index), fill, true).apply {
+        val shape = DiffuseDrawable(Diffusion.ordinary(fill,index), fill, true).apply {
             cornerRadii = floatArrayOf(row.top,row.top,row.top,row.top,row.bottom,row.bottom,row.bottom,row.bottom)
         }
         view.backgroundTintList = null

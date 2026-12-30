@@ -76,6 +76,29 @@ class InputLayoutTest {
         assertTrue(fields[1].text.toString().endsWith("/v1"))
     }
 
+    @Test fun standaloneInputsShareStableDecorativeToneWithoutReadingValues() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val colors = RexMeeColors.forDark(false)
+        val ui = HubWidgets(host,colors)
+        val root = ui.column()
+        val first = ui.input("名称")
+        val second = ui.input("接口地址")
+        root.addView(first); root.addView(second)
+        host.setContentView(root)
+        SurfaceInk.reconcile(root,colors)
+        fun fill(field: EditText) = (field.background as DiffuseDrawable).field
+        val a = fill(first); val b = fill(second)
+        assertTrue(a.perceptual && b.perceptual)
+        assertNotEquals(a.stops,b.stops)
+        assertTrue(PerceptualTone.separated(PerceptualTone.sampled(a.stops),
+            PerceptualTone.sampled(b.stops),GroupColorPool.MIN_DISTANCE))
+        first.setText("Changed contents")
+        SurfaceInk.reconcile(root,colors)
+        assertEquals(a,fill(first))
+        assertTrue(SurfaceInk.limits(fill(first)).contrast(first.currentHintTextColor)>=4.5)
+        assertEquals(48,first.minimumHeight)
+    }
+
     @Test fun largeFontAndCompoundInputsRetainTheirOwnTouchAndGrowNaturally() {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()
         val old = Configuration(host.resources.configuration)

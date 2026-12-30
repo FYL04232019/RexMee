@@ -9,55 +9,29 @@ import kotlin.math.*
 /** One opaque sRGB mesh. Android only scales the finished field; shapes are
  * clipped analytically at destination resolution, including asymmetric rows. */
 internal object Diffusion {
-    const val N = 72
-    private val points = listOf(.09 to .16, .76 to .02, .97 to .76, .29 to .96, .47 to .41)
-    private val weights by lazy {
-        Array(N*N) { i ->
-            val x = (i % N).toDouble()/(N-1)
-            val y = (i / N).toDouble()/(N-1)
-            val w = DoubleArray(points.size) { j ->
-                val (u,v) = points[j]
-                val d = .105 + (x-u)*(x-u) + (y-v)*(y-v)
-                1.0/(d*d)
-            }
-            val total = w.sum()
-            IntArray(w.size) { (w[it]*65536/total).roundToInt() }
-        }
-    }
-    const val MIN_LIGHTNESS_SPREAD = 6.0
-    const val MIN_COLOR_SPREAD = 8.0
+    const val N = ColorMesh.N
+    const val MIN_LIGHTNESS_SPREAD = ColorMesh.MIN_LIGHTNESS_SPREAD
+    const val MIN_COLOR_SPREAD = ColorMesh.MIN_COLOR_SPREAD
     data class Strength(val lightness: Double, val distance: Double) {
         fun meets(margin: Double = 0.0) =
             lightness >= MIN_LIGHTNESS_SPREAD + margin && distance >= MIN_COLOR_SPREAD + margin
     }
     /** Visible nine points in the actual interpolated field, inside rounded
      * rectangular, circular and pill surfaces, not the unclipped corners. */
-    private val innerPositions = listOf(.25, .50, .75).map { (it*(N-1)).roundToInt() }
     data class Field(val stops: List<Int>, val ink: Int, val seed: Int, val multi: Boolean = false,
-                     val strengthControlled: Boolean = false) {
-        private fun pixelAt(i: Int): Int {
-            val w = weights[i]
-            var r = 32768; var g = 32768; var b = 32768
-            for (j in w.indices) {
-                val c = stops[j]
-                r += w[j] * (c shr 16 and 255)
-                g += w[j] * (c shr 8 and 255)
-                b += w[j] * (c and 255)
-            }
-            return rgb(r shr 16,g shr 16,b shr 16)
-        }
-        fun pixels(): IntArray = IntArray(N*N) { pixelAt(it) }
-        fun strength(): Strength {
-            val samples = innerPositions.flatMap { y -> innerPositions.map { x -> pixelAt(y*N+x) } }
-            return measureStrength(samples)
-        }
+                     val strengthControlled: Boolean = false, val perceptual: Boolean = false) {
+        fun pixels(): IntArray = ColorMesh.pixels(stops)
+        fun strength(): Strength = measureStrength(ColorMesh.inner(stops))
+        fun toneMean(): PerceptualTone.Mean = PerceptualTone.mean(ColorMesh.inner(stops))
         // Selection, press and disabled states stay in the same hue family.
         fun state(mode: Int): Field {
             if (mode == 0) return this
             val scale = when (mode) { 1 -> 1.09f; 2 -> .54f; else -> .87f }
             val dv = when (mode) { 1 -> .075f; 2 -> -.04f; else -> -.115f }
-            val transformed = copy(stops = stops.map { shift(it,0f,scale,dv,ink) })
-            return if (strengthControlled && mode != 2) ensureStrength(transformed) else transformed
+            val transformed = copy(stops = if (perceptual)
+                PerceptualTone.state(stops,mode,ink == Color.WHITE,strengthControlled)
+                else stops.map { shift(it,0f,scale,dv,ink) })
+            return if (!perceptual && strengthControlled && mode != 2) ensureStrength(transformed) else transformed
         }
     }
     internal fun measureStrength(samples: List<Int>): Strength {
@@ -115,11 +89,17 @@ internal object Diffusion {
             shift(base,6f*sign,.91f,.055f,ink),shift(base,-3f*sign,1.13f,-.129f,ink),
             shift(base,0f,1f,0f,ink)),ink,seed,strengthControlled = true))
     }
+    /** Ordinary decorative surfaces use the v2.32 perceptual tone policy;
+     * fixed semantic badges/status/primary actions keep single() unchanged. */
+    fun ordinary(base: Int, seed: Int = base): Field =
+        Field(PerceptualTone.ordinaryStops(base,seed),
+            GroupColorPool.ink(base),seed,strengthControlled=true,perceptual=true)
+
     /** The approved orange-gold score uses its existing two-tone anchors.
      * It shares the exact mesh and contrast constraint, not the single-hue
      * lightness floor; its chromatic spread is independently verified. */
     fun fixedBadge(anchors: List<Int>, seed: Int): Field {
-        require(anchors.size == points.size)
+        require(anchors.size == 5)
         return Field(anchors.map { shift(it,0f,1f,0f,Color.WHITE) }, Color.WHITE, seed)
     }
     private fun harmony(hue: Float, dark: Boolean, seed: Int, panel: Boolean): Field {
@@ -142,7 +122,7 @@ internal object Diffusion {
             }
             c
         }
-        return Field(colors,ink,seed,true)
+        return Field(if (panel) PerceptualTone.panel(colors,dark) else colors,ink,seed,true,perceptual=panel)
     }
     // A permutation of the twelve hue sectors, constrained by the paired
     // route graph. Keep mesh direction aligned between related pages so

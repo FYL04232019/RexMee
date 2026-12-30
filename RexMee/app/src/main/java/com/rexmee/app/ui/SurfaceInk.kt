@@ -96,7 +96,7 @@ internal object SurfaceInk {
     fun supportsBlue(colors: RexMeeColors, index: Int): Boolean =
         slots.getOrPut(colors.darkTheme to index) {
             listOf(colors.groupFill(index),colors.groupSelectedFill(index),colors.groupDisabledFill(index)).all { fill ->
-                val field = Diffusion.single(fill,index)
+                val field = Diffusion.ordinary(fill,index)
                 (0..3).all { state ->
                     val actual = field.state(state)
                     limits(actual).contrast(blueActionInk(colors,actual)) >= 4.5
@@ -178,11 +178,12 @@ internal object SurfaceInk {
         assigned[view] = slot
         val fill = colors.groupFill(slot)
         val floating = (view.background as? DiffuseDrawable)?.face
-        view.background = DiffuseDrawable(Diffusion.single(fill,slot), fill,true).apply {
+        view.background = DiffuseDrawable(Diffusion.ordinary(fill,slot), fill,true).apply {
             cornerRadius = radius
             face = floating
         }
         if (view is TextView) view.setTextColor(colors.groupInk(fill))
+        if (view is EditText) view.setHintTextColor(colors.groupInk(fill))
     }
 
     fun symbol(hue: Float, field: Diffusion.Field, muted: Boolean = false): Int {
@@ -249,18 +250,21 @@ internal object SurfaceInk {
                 val slot = (start + i*7)%GroupColorPool.size
                 if (allowed(slot) && slot !in seen && (before < 0 || GroupColorPool.compatible(before,slot))) return slot
             }
-            if (blue) return (0 until GroupColorPool.size).filter { allowed(it) &&
-                (before < 0 || GroupColorPool.compatible(before,it)) }.minBy { (it-start+GroupColorPool.size)%GroupColorPool.size }
-            return (0 until GroupColorPool.size).filterNot { it in seen }.maxBy {
-                GroupColorPool.distance(colors.groupFill(it),colors.groupFill(before))
-            }
+            // A stricter rendered-region constraint can exhaust the eligible
+            // unused subset. Reuse only a compatible slot, not a near collision.
+            return (0 until GroupColorPool.size).filter { allowed(it) &&
+                (before < 0 || GroupColorPool.compatible(before,it)) }
+                .minBy { (it-start+GroupColorPool.size)%GroupColorPool.size }
         }
         fun walk(v: View, parent: Diffusion.Field?, parentSemantic: Boolean, key: Long, selectedTab: View? = null) {
             if (v.visibility != View.VISIBLE || v is android.webkit.WebView || v is ObjectCardIcon) return
             val identity = GroupedRowColors.stableKey(v) ?: key
             val bg = v.background
             if (bg is DiffuseDrawable && ordinary.containsKey(v) && GroupedRowColors.identityIndex(v) == null) {
-                val id = GroupColorPool.hash(ordinary.getValue(v)) xor identity
+                // Hint is static display metadata, never use the user's input
+                // content (including a password) as a surface identity.
+                val label = if (v is EditText) v.hint?.toString().orEmpty() else ""
+                val id = GroupColorPool.hash(ordinary.getValue(v)+(if (v is EditText) ":"+label else "")) xor identity
                 val slot = choose(id,previous[v],used,last,requiresBlue(v))
                 used.add(slot); last = slot; previous[v] = slot
                 if (assigned[v] != slot) decorate(v,colors,slot,bg.cornerRadius)
