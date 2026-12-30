@@ -160,7 +160,8 @@ internal class BatchWorkRecipe(
                 val group = if (dedicated && selectedVideos.size > 1 &&
                     (ownership.artwork.matches(source.name) || source.name.equals(policy.ownershipRules.nfoName,true)))
                     shared else members
-                group.add(HierarchyMember(source,"$work/${target.component()}"))
+                group.add(HierarchyMember(source,"$work/${target.component()}",
+                    reviewable=policy.reviewedCompanions(review.action)))
             }
         }
         (members + shared).forEach { guard(it.file.path); guard(it.target) }

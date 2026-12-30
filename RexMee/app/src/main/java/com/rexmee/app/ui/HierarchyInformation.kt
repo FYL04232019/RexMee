@@ -12,7 +12,8 @@ internal data class ScopedMaterial(val level: String, val type: String, val path
     val original: String?, val asset: HierarchyAsset?, val member: HierarchyMember? = null)
 
 internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: List<HierarchyStep>,
-                                   val report: HierarchyReport? = null) {
+                                   val report: HierarchyReport? = null,
+                                   val excludedCompanions: Set<String> = emptySet()) {
     // A selection can turn a whole-folder transfer into individual moves.
     // Keep the views and their focus, and rebind from the new immutable queue.
     private val actions = mutableListOf<(HierarchyInformation,Set<String>,Boolean) -> Unit>()
@@ -67,6 +68,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
         }
 
     fun memberStatus(member: HierarchyMember): String {
+        if (member.file.fid in excludedCompanions) return "未选择 · 保留原位"
         val actions = bySource[member.file.fid].orEmpty()
         if (actions.isNotEmpty()) return actions.joinToString(" · ") { status(it) }
         if (report != null && !report.memberVerified(member)) return "待核实"
@@ -141,10 +143,12 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                candidate: (LinearLayout,HierarchyItem) -> Unit,
                select: ((HierarchyItem) -> View)? = null,
                toggle: ((HierarchyAsset) -> View?)? = null,
+               memberToggle: ((HierarchyMember) -> View?)? = null,
                compound: ((LinearLayout,List<HierarchyItem>,LinearLayout) -> Unit)? = null) {
         fun assets(parent: LinearLayout, rows: List<HierarchyItem>, level: String) {
             ui.businessAssets(parent,materials(rows,level).map { material ->
-                assetRow(material,material.asset?.takeIf { it.available }?.let { toggle?.invoke(it) },rows)
+                assetRow(material,material.asset?.takeIf { it.available }?.let { toggle?.invoke(it) }
+                    ?: material.member?.takeIf { it.reviewable }?.let { memberToggle?.invoke(it) },rows)
             })
         }
         fun folder(parent: LinearLayout, path: String, originals: List<String>, owners: List<HierarchyItem>) {
@@ -197,7 +201,8 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             if (rows.first().source.type == "movie") {
                 val materials = materials(rows,"work") + materials(rows,"leaf")
                 ui.businessAssets(work,materials.map { m ->
-                    assetRow(m,m.asset?.takeIf { it.available }?.let { toggle?.invoke(it) },rows)
+                    assetRow(m,m.asset?.takeIf { it.available }?.let { toggle?.invoke(it) }
+                        ?: m.member?.takeIf { it.reviewable }?.let { memberToggle?.invoke(it) },rows)
                 })
             } else assets(work,rows,"work")
             ui.addSection(host,section)

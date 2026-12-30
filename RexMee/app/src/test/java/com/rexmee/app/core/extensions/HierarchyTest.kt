@@ -94,6 +94,7 @@ class HierarchyTest {
         val first = row("raw first",true)
         val a = row("raw 1080p.mkv",parent=first)
         val b = row("raw 2160p.mkv",parent=first)
+        val sidecar = row("raw 1080p.srt",parent=first)
         val second = row("raw second",true)
         val c = row("other.mkv",parent=second)
         val retained = row("unselected.txt",parent=second)
@@ -106,7 +107,10 @@ class HierarchyTest {
                 listOf(HierarchyMember(file,"$target/$name")),emptyList(),workPath=target,
                 sharedMembers=emptyList(),option=CatalogOption(id,title,"2008",title,null,true,emptyList()))
         }
-        val firstRows = listOf(item(a,first,1,"First","First.1080p.mkv"),item(b,first,1,"First","First.2160p.mkv"))
+        val primary = item(a,first,1,"First","First.1080p.mkv")
+        val firstRows = listOf(primary.copy(members=primary.members +
+            HierarchyMember(sidecar,"${primary.workPath}/First.1080p.srt",reviewable=true)),
+            item(b,first,1,"First","First.2160p.mkv"))
         val secondRow = item(c,second,2,"Second","Second.mkv")
         fun frozen(rows: List<HierarchyItem>): HierarchyApproval {
             val review = HierarchyReview(area(),emptyList(),emptyList(),rows.map { it.key }.toSet(),
@@ -117,6 +121,9 @@ class HierarchyTest {
         }
         val one = frozen(firstRows)
         val batch = frozen(firstRows + secondRow)
+        val partial = HierarchyApproval.freeze(one.plan,firstRows.map { it.key }.toSet(),emptySet(),setOf(sidecar.fid))
+        assertFalse(partial.steps.any { it.sourceId == first.fid || it.sourceId == sidecar.fid })
+        assertTrue(partial.steps.any { it.kind == WorkTransfer.Kind.MOVE && it.sourceId == a.fid })
         assertEquals(one.steps,batch.steps.take(one.steps.size))
         assertEquals(1,one.steps.count { it.kind == WorkTransfer.Kind.TRANSFER && it.sourceId == first.fid })
         assertTrue(one.steps.any { it.kind == WorkTransfer.Kind.RENAME && it.sourceId == first.fid })

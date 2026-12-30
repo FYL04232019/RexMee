@@ -20,12 +20,19 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
     fun beginWrites() = check(submitted.compareAndSet(false,true)) { "本次审核已经提交，请重新扫描" }
 
     companion object {
-        fun freeze(plan: HierarchyPlan, selected: Set<String>, supplies: Set<String>): HierarchyApproval {
-            val items = plan.items.filter { it.key in selected && it.reason == null }
+        fun freeze(plan: HierarchyPlan, selected: Set<String>, supplies: Set<String>,
+                   excludedCompanions: Set<String> = emptySet()): HierarchyApproval {
+            val optional = plan.items.flatMap { it.members.drop(1) + it.sharedMembers }
+                .filter { it.reviewable }.mapTo(hashSetOf()) { it.file.fid }
+            require(excludedCompanions.all { it in optional }) { "未授权的配套选择" }
+            val items = plan.items.filter { it.key in selected && it.reason == null }.map { row ->
+                row.copy(members=row.members.filter { it.file.fid !in excludedCompanions },
+                    sharedMembers=row.sharedMembers.filter { it.file.fid !in excludedCompanions })
+            }
             require(items.isNotEmpty() && items.size == selected.size) { "请选择无冲突的文件" }
             val steps = mutableListOf<HierarchyStep>()
             val carried = items.flatMap { it.sharedMembers }.distinct()
-            if (plan.items.any { row -> row !in items && row.sharedMembers.any { it in carried } })
+            if (plan.items.any { row -> row.key !in selected && row.sharedMembers.any { it in carried } })
                 throw SelectionReviewNeeded()
             val entries = plan.snapshot.entries
             // Simulate only the frozen, approved metadata entries. A folder move
@@ -180,7 +187,7 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                     }
                 }
             }
-            val skipped = plan.skipped + plan.items.filterNot { it in items }.map {
+            val skipped = plan.skipped + plan.items.filterNot { it.key in selected }.map {
                 it.source.file.path + " · " + (it.reason ?: "未选择")
             }
             return HierarchyApproval(plan,items,steps.toList(),skipped,scope.toSet())

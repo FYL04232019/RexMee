@@ -25,6 +25,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
     private data class Slot(val type: String, val id: Int, val level: String,
         val season: Int?, val file: String?, val kind: String?, val replacement: String?, val url: String?)
     private val remembered = mutableMapOf<Slot,Boolean>()
+    private val rememberedCompanions = mutableMapOf<Triple<String,Int,String>,Boolean>()
     private fun slot(row: HierarchyItem, asset: HierarchyAsset) =
         Slot(row.source.type,row.option.id,asset.level,row.source.branch.takeIf { asset.level == "branch" },
             row.key.takeIf { asset.level == "leaf" },asset.kind,asset.replace?.fid,asset.url)
@@ -154,6 +155,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val verb = plan.review.action.label()
         val selected = plan.items.filter { it.reason == null && it.key !in excluded }.mapTo(mutableSetOf()) { it.key }
         val supplies = mutableSetOf<String>()
+        val excludedCompanions = mutableSetOf<String>()
         val category = ui.caption("")
         host.addView(category)
         val summary = FlowStatusCard(activity,colors,verb + "审核",FlowTone.PREVIEW)
@@ -176,11 +178,11 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             all.isChecked = selected.size == selectable && selectable > 0
             workControls.forEach { (control,keys) -> control.refresh(workChoice(keys,selected)) }
             for ((choice,owners) in available) choice.isEnabled = owners.any { it in selected }
-            val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies) }
+            val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies,excludedCompanions) }
             approval = result.getOrNull()?.takeIf { it.steps.isNotEmpty() }
             val steps = approval?.steps.orEmpty()
             summary.updateSummary("已选 ${selected.size} 项 · ${steps.size} 步 · 跳过 ${plan.skipped.size + plan.items.size - selected.size} 项")
-            val current = HierarchyInformation(plan.items,steps)
+            val current = HierarchyInformation(plan.items,steps,excludedCompanions=excludedCompanions)
             information.refresh(current,selected,result.isSuccess)
             category.text = current.category()
             category.visibility = if (category.text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
@@ -250,6 +252,20 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 }.apply {
                     contentDescription = "选择 " + row.name.filename
                     isEnabled = row.reason == null; if (isEnabled) boxes[row.key] = this
+                }
+            },
+            memberToggle = { member ->
+                val rows = plan.items.filter { member in it.members.drop(1) || member in it.sharedMembers }
+                val owner = rows.first()
+                val key = Triple(owner.source.type,owner.option.id,member.file.fid)
+                val checked = rememberedCompanions[key] ?: true
+                if (!checked) excludedCompanions.add(member.file.fid)
+                choice("",checked) {
+                    rememberedCompanions[key] = it
+                    if (it) excludedCompanions.remove(member.file.fid) else excludedCompanions.add(member.file.fid)
+                }.apply {
+                    contentDescription = "选择配套文件 · " + member.file.name
+                    available.add(this to rows.filter { it.reason == null }.mapTo(hashSetOf()) { it.key })
                 }
             },
             toggle = { asset ->

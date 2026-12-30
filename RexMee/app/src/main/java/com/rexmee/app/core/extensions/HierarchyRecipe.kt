@@ -18,7 +18,7 @@ internal data class HierarchyReview(val before: ScannedArea, val rows: List<Inde
         if (source.type == "movie") copy(workNaming=workNaming + (id to title))
         else copy(naming=naming + (id to title))
 }
-internal data class HierarchyMember(val file: ScannedCloudItem, val target: String)
+internal data class HierarchyMember(val file: ScannedCloudItem, val target: String, val reviewable: Boolean = false)
 internal data class HierarchyAsset(val paths: List<String>, val xml: String? = null,
     val url: String? = null, val mime: String? = null, val level: String, val kind: String?,
     val replace: ScannedCloudItem? = null) {
