@@ -100,7 +100,7 @@ def main() -> None:
 
         validator = flows / policy.PR_WORKFLOW
         original = validator.read_text()
-        validator.write_text(original.replace(".github/**", "docs/**", 1))
+        validator.write_text(original.replace("      - '**'", "      - 'docs/**'", 1))
         should_fail(repo, "CI path-change blind spot")
         validator.write_text(original)
         validator.write_text(original.replace("    if: github.event.pull_request.draft == false\n", "", 1))
@@ -127,6 +127,8 @@ def main() -> None:
         return any(not ignored(path) for path in paths)
 
     non_apk = [
+        "RexMee/README.md", "README.md", "RexMee/docs/example.md",
+        "RexMee/publisher-inputs/TMDB/1.8.0/unsigned.zip", "RexMee/publisher-requests/TMDBV180.json",
         "docs/CI-LONG-TERM-GOVERNANCE.md", "docs/subdir/notes.md",
         ".github/workflows/pr-full-validation.yml",
         ".github/workflows/m6-106a-u3-validate.yml",
@@ -152,6 +154,81 @@ def main() -> None:
         assert automatic_release([path]), path
         assert automatic_release(non_apk + [path]), path
     print("PASS: Release path exclusions, mixed changes, unknown inputs and embedded plugin coverage")
+
+    changes = load_module("ci-changes.py", "ci_changes")
+    signing = ["RexMee/publisher-inputs/TMDB/1.8.0/unsigned.zip", "RexMee/publisher-requests/TMDBV180.json"]
+    docs = ["README.md", "RexMee/README.md", "docs/notes.md", "RexMee/docs/design.md"]
+    feed = (source_root / ".github/workflows" / policy.PUBLISH_WORKFLOW).read_text()
+    _, block = policy.events_and_body(feed, policy.PUBLISH_WORKFLOW, [])
+    def triggers_feed(paths, event):
+        patterns = re.findall(r"^      - '([^']+)'$", policy.event_body(block, event), re.M)
+        return any(re.fullmatch(re.escape(pattern).replace(r"\*\*", ".*"), path)
+                   for path in paths for pattern in patterns)
+
+    for paths, mode, release, catalog in [
+        (docs, "docs", False, False),
+        (signing, "publisher", False, False),
+        (docs + signing, "publisher", False, False),
+        (["RexMee/app/src/main/java/App.kt"], "full", True, False),
+        (["plugins/metadata/TMDB.rxp"], "full", True, True),
+        (["tools/code.py"], "full", True, False),
+        ([".github/workflows/pr-full-validation.yml"], "full", False, False),
+        (signing + [".github/workflows/build.yml"], "full", True, False),
+        (docs + signing + ["RexMee/app/build.gradle.kts"], "full", True, False),
+        (signing + ["RexMee/app/src/main/assets/README.md"], "full", True, False),
+        (docs + ["plugins/catalog-v1.json","RexMee/app/build.gradle.kts"], "full", True, True),
+    ]:
+        assert changes.route(paths) == mode and automatic_release(paths) == release, paths
+        for event in ["push", "pull_request"]:
+            assert triggers_feed(paths, event) == catalog, paths
+    assert changes.route([]) == "full"
+    for path in apk_or_unknown:
+        assert changes.route(signing + [path]) == "full"
+    print("PASS: docs, signing, App, plugins, tools, workflow, mixed and official release matrix")
+
+    # Construct a future unsigned request in scratch using the current real signed baseline.
+    import hashlib
+    import json
+    import zipfile
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        shutil.copytree(source_root / "plugins", root / "plugins")
+        catalog = (root / "plugins/catalog-v1.json").read_bytes()
+        channel = json.loads((root / "plugins/feed-channel.json").read_bytes())
+        entry = next(e for e in json.loads(catalog)["entries"] if e["path"] == "plugins/metadata/TMDB.rxp")
+        version = str(int(entry["version"].split(".")[0]) + 1) + ".0.0"
+        path = f"RexMee/publisher-inputs/TMDB/{version}/unsigned.zip"
+        candidate = root / path
+        request = root / signing[1]
+        request.parent.mkdir(parents=True)
+        candidate.parent.mkdir(parents=True)
+        with zipfile.ZipFile(root / entry["path"]) as previous, zipfile.ZipFile(candidate, "w") as archive:
+            manifest = json.loads(previous.read("manifest.json"))
+            manifest["version"] = version
+            archive.writestr("manifest.json", json.dumps(manifest))
+            for name in previous.namelist():
+                if name.startswith("rules/"):
+                    archive.writestr(name, previous.read(name))
+        data = dict(schemaVersion=1, pluginId=entry["id"], sourcePath=path,
+                    sourceSha256=hashlib.sha256(candidate.read_bytes()).hexdigest(),
+                    catalogSha256=hashlib.sha256(catalog).hexdigest(), sequence=channel["sequence"])
+        request.write_text(json.dumps(data))
+        changes.validate(root, [path, signing[1]])
+        def reject(paths):
+            try:
+                changes.validate(root, paths)
+            except ValueError:
+                return
+            raise AssertionError("Invalid signing request accepted")
+        reject([path])
+        for key, bad in [("sequence", channel["sequence"]+1), ("sourceSha256", "a"*64),
+                         ("catalogSha256", "a"*64), ("pluginId", "org.rexmee.invalid")]:
+            request.write_text(json.dumps({**data, key:bad}))
+            reject([path, signing[1]])
+        request.write_text(json.dumps(data))
+        candidate.write_bytes(b"changed")
+        reject([path, signing[1]])
+        print("PASS: verified request, orphan input and tampered binding checks")
 
     valid = [
         {"event": "pull_request", "name": monitor.CANONICAL},

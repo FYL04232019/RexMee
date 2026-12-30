@@ -80,8 +80,11 @@ PUBLISH_WORKFLOW = "m6-107d-u4d-publish-public-feed.yml"
 PLUGIN_SIGNING_GATE = "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'prepare-plugin'"
 RELEASE_WORKFLOW = "build.yml"
 # Explicitly reviewed non-APK paths; never exclude plugins/** or build.yml.
+DOCS = ("docs/**", "*.md", "RexMee/*.md", "RexMee/docs/**")
 RELEASE_IGNORE = (
-    "docs/**",
+    *DOCS,
+    "RexMee/publisher-inputs/**",
+    "RexMee/publisher-requests/**",
     ".github/workflows/pr-full-validation.yml",
     ".github/workflows/*-validate.yml",
     ".github/workflows/m6-107d-u4d-publish-public-feed.yml",
@@ -163,9 +166,17 @@ def validate(root: Path) -> list[str]:
             if branches(block, "pull_request", name, errors) != ["main"]:
                 errors.append("Canonical PR validator must target main only")
             pr_text = event_body(block, "pull_request")
-            for path in ("RexMee/**", "plugins/**", "tools/**", ".github/**"):
-                if path not in pr_text:
-                    errors.append(f"Canonical PR validator missing path coverage: {path}")
+            expected = ["      - '**'"] + [f"      - '!{path}'" for path in DOCS]
+            if pr_text.split("    paths:\n")[-1].strip("\n").splitlines() != expected:
+                errors.append("Canonical PR validator must include all non-documentation paths")
+            marker = "        run: python3 -B RexMee/tests/ci-changes.py"
+            if (text.count(marker) != 1 or "fetch-depth: 2" not in text or
+                    "BASE_SHA: ${{ github.event.pull_request.base.sha }}" not in text):
+                errors.append("Missing merge-tree publisher validation")
+            tail = text.partition(marker)[2]
+            for step in re.split(r"(?m)^      - ", tail)[1:]:
+                if "        if: steps.changes.outputs.mode == 'full'" not in step:
+                    errors.append("Unconditional Android step after PR classification")
         else:
             allowed_branches = branches(block, "push", name, errors)
             if not allowed_branches or any(
