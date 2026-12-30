@@ -29,12 +29,21 @@ internal class HierarchyReport private constructor(
         val required = row.assets.flatMap { it.paths }.toSet()
         return members.all(::memberVerified) && steps.all { step ->
             step in verifiedSteps || when (step.kind) {
-                Kind.SUPPLY -> step.reviewedTarget !in required
+                Kind.SUPPLY -> step.reviewedTarget !in required ||
+                    (stopped == null && uncertainStep == null && step.reviewedTarget in failures)
                 Kind.CREATE, Kind.TRANSFER -> !row.directory.startsWith(step.reviewedTarget + "/") && row.directory != step.reviewedTarget
                 else -> members.none { it.file.fid == step.sourceId }
             }
         }
     }
+    // An update counts a verified affected file, not a transport step. A
+    // whole-folder move changes every selected member's path; rename+move of
+    // one file remains one update, and a new/explicitly replaced asset is one.
+    val updatedObjects: Int get() = (items.flatMap { it.members + it.sharedMembers }
+        .filter { it.file.path != it.target && memberVerified(it) }.map { it.target } +
+        verifiedSteps.filter { it.kind == Kind.SUPPLY && state.entries.any { row ->
+            !row.folder && row.path == it.reviewedTarget
+        } }.map { it.reviewedTarget }).distinct().size
     val attention get() = failures.isNotEmpty() || items.any { row ->
         row.assets.any { asset -> asset.paths.any { it !in completedTargets && asset.replace == null } }
     }

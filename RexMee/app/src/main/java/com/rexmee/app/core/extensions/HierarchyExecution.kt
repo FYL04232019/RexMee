@@ -422,7 +422,15 @@ internal object HierarchyExecution {
                 if (done.isEmpty()) approval.beginWrites()
                 uncertain = true
                 val returned = if (bytes != null) drive.upload(state,requireNotNull(folder),step,bytes)
-                    else { drive.mutate(step,parent); null }
+                    else {
+                        // Resolve only the exact newly-created directory already
+                        // verified above. The frozen original step is retained
+                        // for reporting and may never be replayed.
+                        val concrete = if (step.kind == Kind.TRANSFER && step.createdSource != null)
+                            step.copy(sourceId=requireNotNull(old).fid) else step
+                        drive.mutate(concrete,parent)
+                        null
+                    }
                 val fresh = read()
                 val actual = fresh.entries.single { it.path == step.target }
                 require(actual.area == folder.area && actual.parentFid == parent && actual.name == step.name &&

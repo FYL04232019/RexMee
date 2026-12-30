@@ -481,8 +481,17 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                     } || ownership.ids(other.name).singleOrNull()?.let { it != row.option.id } == true)) &&
                     index.overlaps(row,other,fresh.entries.filter { it.path == row.directory },policy.ownershipRules.identity)
             }
+            val destinationFolder = fresh.entries.singleOrNull { it.folder && it.path == work }
+            val targetUnowned = flat && destinationFolder != null &&
+                draft.none { it.source.type == row.source.type && it.option.id == row.option.id &&
+                    it.source.container?.fid == destinationFolder.fid } &&
+                byPath[work].orEmpty().none { child ->
+                    !child.folder && ownership.video(child.name) && ownership.ids(child.name) == setOf(row.option.id) &&
+                        ownership.movieVideoMatchesFolder(child.name,row.name.work)
+                }
             val conflictReason = when {
                 draft.any { it.workPath.equals(work,true) && it.source.type != row.source.type } -> "作品类型目标冲突"
+                targetUnowned -> "目标目录已存在，作品归属未核实"
                 existingOverlap -> "已有文件编号重叠或版本不明确"
                 byPath[work.substringBeforeLast('/')].orEmpty().any { other ->
                     other.folder && other.path != work &&

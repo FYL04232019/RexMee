@@ -40,7 +40,7 @@ internal object OrganizeResultSheet {
         }
         val total = grouped?.size ?: requested
         val finished = grouped?.values?.count { rows -> rows.all(requireNotNull(completion?.hierarchy)::complete) } ?: outcome.finished
-        val updates = completion?.hierarchy?.verifiedSteps?.size ?: completion?.updates ?: 0
+        val updates = completion?.hierarchy?.updatedObjects ?: completion?.updates ?: 0
         val count = if (outcome.stopped || outcome.uncertain || works.isEmpty() || outcome.finished != requested)
             "$finished/$total $unit · ${outcome.writes} 步已核实"
         else "$total $unit · $updates 项更新"
@@ -67,7 +67,7 @@ internal object OrganizeResultSheet {
                 val reason = if (outcome.stopped || outcome.uncertain) outcome.message else "暂无完整核实结果"
                 addView(fullText("原因：$reason", 15f, true), params(10))
                 if (outcome.uncertain)
-                    addView(fullText("请刷新并核对网盘现状，不要重复${verb}。", 14f), params(4))
+                    addView(fullText("最后一步未核实，请刷新后核对。不要重复${verb}。", 14f), params(4))
             }
             completion?.categoryPath?.let { path ->
                 addView(fullText("分类目录：已创建并核实 $path", 13f, secondary = true), params(8))
