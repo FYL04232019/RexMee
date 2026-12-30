@@ -2264,9 +2264,24 @@ class LibraryPublicationUiTest {
             panel.selectedActions().single { it.label == verb }.run()
             if (verb != "刮削") {
                 await { "下一步" in labels() && !panel.isRunning() }
+                // The first-ranked real candidate is preselected, not verified or executed.
+                fun candidateCard(): View = contents().filterIsInstance<TextView>()
+                    .single { "TMDB ID：66732" in it.text }.parent.parent as View
+                assertTrue(button().isEnabled)
+                assertTrue(labels().any { "已预选 8 项" in it && "已确认 0 项" in it })
+                assertTrue(candidateCard().tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
+                assertTrue(candidateCard().tree().any { it.contentDescription == "展开详情" })
+                assertTrue(writes.isEmpty())
+                assertEquals(before,files)
+                // The entire work toggles off/on; confirmation remains explicit.
+                assertTrue(candidateCard().performClick())
                 assertFalse(button().isEnabled)
-                val id = contents().filterIsInstance<TextView>().single { "TMDB ID：66732" in it.text }
-                ((id.parent as View).parent as View).performClick()
+                assertFalse(candidateCard().tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
+                assertTrue(candidateCard().performClick())
+                assertTrue(button().isEnabled)
+                assertTrue(candidateCard().tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
+                assertTrue(writes.isEmpty())
+                assertEquals(before,files)
                 button().performClick()
             }
             await { "确认$verb" in labels() && !panel.isRunning() }
