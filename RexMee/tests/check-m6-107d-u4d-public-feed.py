@@ -42,6 +42,14 @@ for required in (
     'and .private == false and .default_branch == "main"',
 ):
     assert required in flow, required
+# A joint release must wait before accessing the publication credentials.
+publication = flow.split("\n  publish-dedicated-public-repository:\n", 1)[1]
+gate, signer = publication.split("      - name: Verify managed TMDB publisher credential", 1)
+for required in ("github.event_name == 'push'", 'github.event.before', 'releases/tags/$tag',
+                 '.draft == false and .prerelease == false', '.name == $apk', '.state == "uploaded"',
+                 'git/ref/tags/$tag', '/commits/main', 'Catalog not published.', 'exit 1'):
+    assert required in gate, required
+assert 'secrets.' not in gate and 'REXMEE_PLUGIN_PUBLISHER_KEY_BASE64' in signer
 mint = flow.split("      - name: Mint a token restricted to the public plugin repository\n", 1)[1].split("      - name:", 1)[0]
 assert "if: vars.REXMEE_FEED_PUBLISH_APP_CLIENT_ID != ''" in mint
 assert "uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc" in mint

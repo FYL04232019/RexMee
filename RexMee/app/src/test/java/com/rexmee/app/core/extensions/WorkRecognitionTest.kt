@@ -18,7 +18,7 @@ class WorkRecognitionTest {
                 .also { assertEquals(input,it) }
         }
     }
-    private val profile = read("MediaIntelligence","1.13.0","filename")
+    private val profile = read("MediaIntelligence","1.14.0","filename")
     private val catalog = read("TMDB","1.7.0","discover/hierarchy")
     private fun rule(key: String) = read("MediaOrganizer","1.18.0","publishLibraryFile/$key")
     private val key = "a".repeat(64)
@@ -27,7 +27,7 @@ class WorkRecognitionTest {
     private val organize = OrganizePreviewRules.parse(rule("organizePreview"),key,policy.ownership)
     private val transfer = TransferMovieRecognitionRules.parse(rule("transferMovieRecognition"),key,policy.ownership)
     private fun parse(name: String) = ExtensionMediaEngine.run(name,profile,"org.rexmee.media-intelligence",
-        "1.13.0",ExtensionMediaEngine.PARSE)
+        "1.14.0",ExtensionMediaEngine.PARSE)
     private val summer = "[x264 标清]菊次郎的夏天.1999.BluRay.1080P.H264.国日双语.中日特效字幕.mkv"
     private val lupin = "[x265 高码]鲁邦三世： 卡里奥斯特罗城.1979.BluRay.1080P.H265.10bit.mp4"
     private val rows = mutableListOf<ScannedCloudItem>()
@@ -83,6 +83,37 @@ class WorkRecognitionTest {
         assertTrue(result.reviews.all { it.candidatePolicy.initial(it.candidates,it.hints)!=null })
     }
 
+    @Test fun structuredMovieVersionsShareOnePageAndDoNotBindUncertainHits() {
+        val movie = "请以你的名字呼唤我"
+        val original = "Call Me By Your Name"
+        val inputs = listOf("[V1][x265 高码]","[Rev2][x264 标清]").map {
+            file("$it$movie.$original.2017.BluRay.1080P.中英特效字幕.mp4")
+        }
+        for (mode in listOf("exact","multiple","weak","incomplete","miss")) {
+            val calls = mutableListOf<MovieIdentity>()
+            val result = organize.preview(listing(),inputs,{},::parse,
+                { _,_ -> error("no confirmed ID") },{ q ->
+                    calls.add(q)
+                    val hit = title(MovieIdentity(movie,2017),398818).copy(originalTitle=original)
+                    when (mode) {
+                        "exact" -> listOf(hit)
+                        "multiple" -> listOf(hit,hit.copy(id=2))
+                        "weak" -> listOf(hit.copy(title="V.1.",originalTitle="V.1."))
+                        "incomplete" -> listOf(hit.copy(completePage=false))
+                        else -> emptyList()
+                    }
+                },{false},{})
+            val terms = if (mode == "exact") listOf(movie) else listOf(movie,original)
+            assertEquals(mode,terms.map { MovieIdentity(it,2017) },calls)
+            assertTrue(result.items.isEmpty())
+            assertEquals(2,result.reviews.size)
+            for (review in result.reviews) {
+                val initial = review.candidatePolicy.initial(review.candidates,review.hints)
+                assertEquals(mode,if (mode == "exact") 398818 else null,initial?.id)
+            }
+        }
+    }
+
     @Test fun idLookupRejectsConflictAndNeverFallsThroughToText() {
         val calls = mutableListOf<String>()
         val lookup = CatalogLookup(JSONObject(catalog))
@@ -109,19 +140,24 @@ class WorkRecognitionTest {
     @Test fun directoryRequiresSingleMemberAndEvidenceAfterMissOrWeakHit() {
         for (action in listOf(WorkTransfer.Action.PUBLISH,WorkTransfer.Action.RETURN)) {
             val area = if (action == WorkTransfer.Action.PUBLISH) "Library" else "Media"
-            for (scenario in listOf("miss","weak","multiple","foreign","shared","collection")) {
+            for (scenario in listOf("miss","weak","multiple","foreign","shared","collection","conflict","suffix")) {
                 rows.clear()
                 val dir = file(when(scenario) {
                     "foreign" -> "Other (2016)"
+                    "suffix" -> "Arrival.2016.中英特效字幕"
+                    "conflict" -> "Arrival.2015.中英特效字幕"
                     "collection" -> "Arrival Collection"
                     else -> "Arrival (2016)"
                 },directory=true,area=area)
-                val source = file("[x264 标清]Arrival.BluRay.mkv",dir,area=area)
+                val hasYear = scenario == "conflict"
+                val source = file(if (hasYear) "[V2][x264 标清]Arrival.2016.BluRay.mkv"
+                    else "[V2][x264 标清]Arrival.BluRay.mkv",dir,area=area)
                 if (scenario=="shared") file("Other.mp4",dir,area=area)
                 val calls = mutableListOf<MovieIdentity>()
                 val result = transfer.preview(listing(area),source,action,{},{},::parse,{ q ->
                     calls.add(q)
                     when {
+                        hasYear -> emptyList()
                         q.year == 2016 && scenario=="multiple" -> listOf(title(q,12),title(q,13))
                         q.year == 2016 -> listOf(title(q,12))
                         scenario == "weak" -> listOf(title(MovieIdentity("Unrelated",1999),7))
@@ -130,19 +166,19 @@ class WorkRecognitionTest {
                 },{false},{})
                 val review = result.reviews.single()
                 assertEquals(source,review.source)
-                assertEquals(MovieIdentity("Arrival",0),calls.first())
-                if (scenario in listOf("miss","weak","multiple")) {
+                assertEquals(MovieIdentity("Arrival",if (hasYear) 2016 else 0),calls.first())
+                if (scenario in listOf("miss","weak","multiple","suffix")) {
                     assertEquals(listOf(0,2016),calls.map { it.year })
-                    if (scenario=="miss") assertEquals(dir.path,review.hints?.directoryEvidence)
+                    if (scenario in listOf("miss","suffix")) assertEquals(dir.path,review.hints?.directoryEvidence)
                 } else assertEquals(1,calls.size)
-                if (scenario!="miss") assertNull(review.candidatePolicy.initial(review.candidates,review.hints))
+                if (scenario !in listOf("miss","suffix")) assertNull(review.candidatePolicy.initial(review.candidates,review.hints))
                 assertTrue(result.items.isEmpty())
             }
         }
     }
 
     @Test fun tvQueriesUsePremiereYearAndDeferAllDetailsUntilConfirmed() {
-        val names = read("MediaIntelligence","1.13.0","planMovieName/hierarchy")
+        val names = read("MediaIntelligence","1.14.0","planMovieName/hierarchy")
         val calls = mutableListOf<String>()
         val service = HierarchyCatalog(catalog,"zh-CN") {
             calls.add(it)
@@ -153,7 +189,7 @@ class WorkRecognitionTest {
             }
         }
         val recipe = HierarchyRecipe(rule("hierarchy"),policy,HierarchyIndex(names,profile),service) {}
-        val files = listOf("[x265 测试]Show.2002.S01E01-E02.mkv","Show.2002.S02E03.mp4",
+        val files = listOf("[V12][x265 测试]Show.2002.S01E01-E02.mkv","Show.2002.S02E03.mp4",
             "Show.2005.S01E01.mp4","Show.tt1234567.S01E04.mp4","Show.2002.{tmdb-9}.tt1234567.S01E05.mp4")
             .map { file(it) }
         val result = recipe.discover(listing(),files,"zh-CN",emptyList(),0) { true }
@@ -168,7 +204,7 @@ class WorkRecognitionTest {
         assertEquals(7,result.rows.single { it.source.file==files[3] }.id)
     }
     @Test fun aliasOnlyHitNeverBecomesExactOrPreselected() {
-        val names = read("MediaIntelligence","1.13.0","planMovieName/hierarchy")
+        val names = read("MediaIntelligence","1.14.0","planMovieName/hierarchy")
         val service = HierarchyCatalog(catalog,"zh-CN") {
             """{"results":[{"id":7,"name":"Actual Show","original_name":"Original Show","first_air_date":"2002-01-01","alternative_titles":{"results":[{"title":"Alias Only"}]}}]}"""
         }

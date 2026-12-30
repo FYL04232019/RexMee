@@ -165,6 +165,13 @@ internal object OfficialPluginPublisherRecovery {
             "8314209e9ac060d95c420f9f77dac4e79814a275a8ab907639acbc61ab7d734b",
             previousPublisherFingerprint =
                 "c763243a7925b86813ec997362e730504c2f1281516c623d2a14b999e366718b"
+        ),
+        TrustedPublisherRecoveryAnchor(
+            "org.rexmee.media-intelligence", "1.14.0",
+            "7216fd3ed26791933dd9a94436c53739544b4deb0b0cc654e7829510a2487c61",
+            "08c151eea8f196fa130cf4a04cbff5d6e5ddd057008d247d5838aec0fce459db",
+            previousPublisherFingerprint =
+                "c763243a7925b86813ec997362e730504c2f1281516c623d2a14b999e366718b"
         )
     )
 

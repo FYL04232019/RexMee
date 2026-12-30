@@ -1712,6 +1712,48 @@ class LibraryPublicationUiTest {
         requireNotNull(com.rexmee.app.core.extensions.FilenameParameters.load(raw).identity)
     }
 
+    @Test fun signedFolderWithConsecutivePrefixesSearchesOnlyTheRealMovie() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = activity.applicationContext
+        val provider = signedOrganizer(ctx,"hierarchy")
+        val title = "请以你的名字呼唤我"
+        val folderName = "$title.2017.中英特效字幕"
+        val video = "[V1][x265 高码]$title.Call Me By Your Name.2017.BluRay.1080P.H265.10bit.原音.中英特效字幕『韩×影特效字幕公众号：Movie、徒』.mp4"
+        files.add(QuarkDriveEntry("rawFolder",folderName,true,null,null,"media"))
+        files.add(QuarkDriveEntry("sourceMovie",video,false,99L,null,"rawFolder"))
+        val before = files.toList()
+        mockkConstructor(DiscoverySettingsStore::class)
+        every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+        mockkObject(MetadataCapabilityHost)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<MovieIdentity>()
+        every { MetadataCapabilityHost.searchMovie(any(),any()) } answers {
+            calls.add(firstArg<MovieIdentity>())
+            listOf(DiscoveryTitle(398818,title,"Call Me by Your Name","","2017",null,null,"movie"))
+        }
+        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+            onParseFilename={ requireNotNull(LibraryResourcePolicy.store).runMediaCapability(
+                "org.rexmee.media-intelligence",ExtensionMediaEngine.PARSE,it) },
+            onCheckConflicts=conflicts,mediaOrganizer=provider)
+        activity.setContentView(panel.view)
+        panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+        run {
+            fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$folderName" }
+            await { row()!=null && !panel.isRunning() }
+            row()!!.performClick()
+        }
+        panel.selectedActions().single { it.label=="整理" }.run()
+        await { "下一步" in labels() && !panel.isRunning() }
+        assertEquals(listOf(MovieIdentity(title,2017)),calls.toList())
+        assertTrue(labels().contains("TMDB ID：398818"))
+        assertTrue(button().isEnabled)
+        dialog().cancel()
+        verify(exactly=0) { MetadataCapabilityHost.movieDetail(any(),any()) }
+        assertEquals(before,files.toList())
+        assertEquals(0,contentAttempts.get())
+        assertTrue(writes.isEmpty())
+        panel.dispose()
+    }
+
     @Test fun signedSelectedMovieRequestsUseOneWorkQueryAndCancelCleanly() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
@@ -1833,7 +1875,8 @@ class LibraryPublicationUiTest {
         files.add(QuarkDriveEntry("tv","TV Shows",true,null,null,"media"))
         files.add(QuarkDriveEntry("season",season,true,null,null,if (area=="Media") "media" else "lib"))
         for (i in 1..8) files.add(QuarkDriveEntry("e$i",
-            "Stranger.Things.S01E0$i.HD2160P.BluRay.AAC5.1.H264.CHS-ENG.星球放映室4K小组@一番.mp4",
+             (if (i == 1) "[V3][x264 标清]" else "") +
+                "Stranger.Things.S01E0$i.HD2160P.BluRay.AAC5.1.H264.CHS-ENG.星球放映室4K小组@一番.mp4",
             false,700L,null,"season"))
         val before = files.toList()
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,

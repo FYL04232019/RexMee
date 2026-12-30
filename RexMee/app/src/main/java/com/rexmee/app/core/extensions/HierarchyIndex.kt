@@ -71,7 +71,7 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
         val queries = source.clues.map(::normalized).filter { it.isNotBlank() }
         if (queries.isEmpty()) return option
         val fields = data.words("scoreNames")
-        require(fields == listOf("title","original")) { "请更新 Media Intelligence 至 1.13.0" }
+        require(fields == listOf("title","original")) { "请更新 Media Intelligence 至 1.14.0" }
         val names = option.names(fields).map(::normalized)
         if (names.isEmpty()) return option
         val title = DiscoveryTitle(option.id,option.title,option.original,"",option.year,null,option.poster,"tv")
