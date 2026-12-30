@@ -85,11 +85,17 @@ internal object OrganizeResultSheet {
                     null,option.poster,first.source.type)
                 val paths = items.flatMap { it.assets }.flatMap { it.paths }.toSet()
                 val problems = report.failures.filterKeys { it in paths }.values.distinct()
+                val keys = items.mapTo(hashSetOf()) { it.key }
+                val workSteps = report.steps.filter { it.owner in keys }
+                val notStarted = report.stopped != null && workSteps.isNotEmpty() &&
+                    workSteps.none { it in report.verifiedSteps || it == report.uncertainStep ||
+                        it.reviewedTarget in report.failures }
                 val state = when {
                     problems.isNotEmpty() -> "失败 · " + problems.joinToString("\n")
                     items.any { row -> row.assets.any { !it.available && it.replace == null } } &&
                         items.all(report::complete) -> "已核实 · 部分资料缺少来源"
                     items.all(report::complete) -> "已核实"
+                    notStarted -> "未执行"
                     !report.checked || report.uncertainStep != null -> "待核实"
                     else -> report.stopped ?: "未完成"
                 }

@@ -150,18 +150,20 @@ internal class MovieCandidatePosterRows(
                 onNamingSelected(choice)
             }
             fun requestTitles(automatic: Boolean) {
-                if (fetching || closed || !valid()) return
-                if (movie.mediaType != "movie") return
+                if (fetching || closed || !valid() || movie.mediaType != "movie") {
+                    if (automatic) onNamingLoading(false)
+                    return
+                }
                 val token = posterToken
                 if (token.isNullOrBlank()) {
                     if (!automatic) Toast.makeText(activity, "TMDB 未配置", Toast.LENGTH_SHORT).show()
+                    else onNamingLoading(false)
                     return
                 }
                 fetching = true
                 if (automatic) {
                     currentTitle.contentDescription = "正在读取片名"
                     currentTitle.isEnabled = false
-                    onNamingLoading(true)
                 }
                 try {
                     titlesExecutor.execute {
@@ -206,7 +208,13 @@ internal class MovieCandidatePosterRows(
                     RexMeeDialogs.titleOptions(activity, available, locale, ::select)
                 else requestTitles(automatic = false)
             }
-            if (titles == null && autoSelectNamingLocale != null) currentTitle.post { requestTitles(automatic = true) }
+            if (titles == null && autoSelectNamingLocale != null) {
+                // Mark pending before the review can confirm. The main-loop
+                // dispatch runs after the dialog/row is assembled, even for an
+                // unattached review controller.
+                onNamingLoading(true)
+                android.os.Handler(android.os.Looper.getMainLooper()).post { requestTitles(automatic = true) }
+            }
         }
         nameRow.addView(currentTitle, LinearLayout.LayoutParams(0, -2, 1f))
         if (controls?.result != true) labels.addView(nameRow)
