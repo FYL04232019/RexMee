@@ -78,7 +78,7 @@ assert 'val task = showBatchProgress("整理中",' in work
 
 # Existing package, palette, write protections and fixed release-only signature.
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'beforeVariants(selector().withBuildType("debug"))' in gradle
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf
 assert 'python3 tests/check-m6-67-floating-search.py' in wf

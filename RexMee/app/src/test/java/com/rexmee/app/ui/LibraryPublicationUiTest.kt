@@ -2270,11 +2270,12 @@ class LibraryPublicationUiTest {
                     val i = files.indexOfFirst { it.fid == id }
                     files[i] = files[i].copy(name=label)
                 }
-                for (id in listOf("season","e1")) {
-                    val single = freeze(plan(id))
-                    assertTrue(single.steps.none { it.sourceId in setOf("show","season") })
-                    assertTrue(single.steps.any { it.sourceId == "e1" })
-                }
+                val completeSeason = freeze(plan("season"))
+                assertTrue(completeSeason.steps.any { it.sourceId == "season" && it.kind == WorkTransfer.Kind.TRANSFER })
+                assertTrue(completeSeason.steps.none { it.sourceId == "show" })
+                val episode = freeze(plan("e1"))
+                assertTrue(episode.steps.none { it.sourceId in setOf("show","season") })
+                assertTrue(episode.steps.any { it.sourceId == "e1" })
                 assertTrue(freeze(plan("show")).steps.any { it.sourceId == "show" })
                 assertTrue(writes.isEmpty())
             }
@@ -4488,7 +4489,7 @@ class LibraryPublicationUiTest {
         val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
         val signedRules = java.util.zip.ZipFile(pkg).use { zip ->
             val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
-            assertEquals("1.17.0",manifest.getString("version"))
+            assertEquals("1.18.0",manifest.getString("version"))
             val recipe = zip.getInputStream(zip.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
             val work = JSONObject(recipe).getJSONObject("work")
             assertFalse(work.getBoolean("overwrite"))
@@ -4978,7 +4979,7 @@ class LibraryPublicationUiTest {
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
             .single { it.text == "Media Organizer" }.currentTextColor)
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
-            .single { it.text == "v1.17.0" }.currentTextColor)
+            .single { it.text == "v1.18.0" }.currentTextColor)
         val scroll = field("homeScroll").get(host) as android.widget.ScrollView
         val decor = host.window.decorView
         decor.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
@@ -4987,7 +4988,7 @@ class LibraryPublicationUiTest {
         scroll.scrollTo(0, 200)
         val before = scroll.scrollY
         row.performClick()
-        await { "发现新版本" in labels() && "v1.17.0" in labels() }
+        await { "发现新版本" in labels() && "v1.18.0" in labels() }
         assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
         assertTrue(labels().any { it.contains("新增能力") })
         (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
@@ -5011,11 +5012,11 @@ class LibraryPublicationUiTest {
         assertNotEquals("已更新", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         dialog().dismiss()
         row.performClick()
-        await { dialog().isShowing && "发现新版本" in labels() && "v1.17.0" in labels() }
+        await { dialog().isShowing && "发现新版本" in labels() && "v1.18.0" in labels() }
         button().performClick()
-        await { store.find(old.manifest.id)?.manifest?.version == "1.17.0" && !dialog().isShowing }
+        await { store.find(old.manifest.id)?.manifest?.version == "1.18.0" && !dialog().isShowing }
         val installed = requireNotNull(store.find(old.manifest.id))
-        assertEquals("1.17.0", installed.manifest.version)
+        assertEquals("1.18.0", installed.manifest.version)
         assertEquals(old.publisherFingerprint, installed.publisherFingerprint)
         assertTrue(installed.enabled)
         assertEquals("Media Organizer · 已安装", row.contentDescription)

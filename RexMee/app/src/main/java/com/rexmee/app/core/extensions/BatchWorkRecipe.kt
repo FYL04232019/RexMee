@@ -9,7 +9,13 @@ internal class BatchContract(raw: JSONObject) {
     private val channels = rules.rows("classify")
     private val work = rules.getJSONObject("work")
     private val actions = work.getJSONObject("actions")
+    private val queue = rules.getJSONObject("queue")
     init {
+        require(queue.words("unit") == listOf("type","id") &&
+            queue.getString("order") == "serialVerifiedWorks" && queue.getString("preflight") == "allSelected" &&
+            queue.getString("folder") == "reuse" && queue.getString("coverage") == "exactListedMembers" &&
+            queue.words("priority") == listOf("work","branch","leaf") &&
+            queue.words("operations") == listOf("rename","transfer") && queue.getString("verify") == "parentFidAndTree")
         require(rules.get("schemaVersion") == 1 && rules.getString("selection") == "verifiedDescendants" &&
             rules.getString("deduplicate") == "fid" && rules.words("identity") == listOf("type","id") &&
             rules.getString("review") == "oneSnapshot" && rules.getString("conflicts") == "allMembersAndAssets" &&
@@ -131,22 +137,27 @@ internal class BatchWorkRecipe(
             val folder = if (review.action == WorkTransfer.Action.PUBLISH && !root && owner != null &&
                 area.entries.any { it.fid in review.selectedFolders && file.path.startsWith(it.path + "/") })
                 transfer.folderCandidates(area,owner) { requests.analyze(it,parse) }.singleOrNull { file in it.versions } else null
-            val dedicated = folder?.let { scope ->
-                scope.verify(area)
-                require(scope.identity == null || scope.identity == id) { "作品夹身份已变化" }
-                scope.allVideos && scope.versions.all { version ->
+            val selectedVideos = siblings.filter { !it.folder && ownership.video(it.name) }
+            // Use the one reviewed identity for every actual video in a
+            // complete source listing, regardless of the entry's cardinality.
+            val dedicated = !root && owner != null &&
+                (area.recursive || owner.path in area.listedPaths) &&
+                selectedVideos.isNotEmpty() && selectedVideos.all { version ->
                     review.rows.singleOrNull { it.source.file == version && it.source.type == src.type }?.id == id
                 }
+            folder?.let { scope ->
+                scope.verify(area)
+                require(scope.identity == null || scope.identity == id) { "作品夹身份已变化" }
             }
             val bundle = ownership.classify(file,siblings,filename,id,owner?.name.orEmpty(),root,
-                selectedDedicated=dedicated)
+                selectedDedicated=dedicated.takeIf { it })
             val related = policy.companions.candidates(area,file,id).filter { it.selectable && it.suggested }
             for (source in siblings.filter { it != file && it.fid in bundle.names }) {
-                val target = if (folder != null) bundle.names.getValue(source.fid) else {
+                val target = if (dedicated || folder != null) bundle.names.getValue(source.fid) else {
                     val entry = related.singleOrNull { it.source == source } ?: continue
                     policy.companions.targetName(filename,entry)
                 }
-                val group = if (folder != null && folder.versions.size > 1 &&
+                val group = if (dedicated && selectedVideos.size > 1 &&
                     (ownership.artwork.matches(source.name) || source.name.equals(policy.ownershipRules.nfoName,true)))
                     shared else members
                 group.add(HierarchyMember(source,"$work/${target.component()}"))

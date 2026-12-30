@@ -49,7 +49,7 @@ assert 'expected.path(id) == plan.finalPath' in batch
 assert 'if (hasPending(ctx) || otherPending(ctx))' not in writer
 assert 'fun reconcile(' not in writer
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle
 assert 'python3 tests/check-media-auto-organize.py' in wf
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf

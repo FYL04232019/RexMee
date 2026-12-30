@@ -24,7 +24,7 @@ class HierarchyTest {
             }
         }
     private val names = rule("MediaIntelligence","1.13.0","planMovieName/hierarchy")
-    private val organizer = rule("MediaOrganizer","1.17.0","publishLibraryFile/hierarchy")
+    private val organizer = rule("MediaOrganizer","1.18.0","publishLibraryFile/hierarchy")
     private val metadata = rule("TMDB","1.7.0","discover/hierarchy")
     private val profile = rule("MediaIntelligence","1.13.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->
@@ -89,6 +89,50 @@ class HierarchyTest {
     private fun approve(p: HierarchyPlan) = HierarchyApproval.freeze(p,
         p.items.filter { it.reason == null }.map { it.key }.toSet(),
         p.items.flatMap { it.assets }.flatMap { it.paths }.toSet())
+
+    @Test fun sameMovieFolderFidForSingleAndBatchAndWholeWorkBeforeNext() {
+        val first = row("raw first",true)
+        val a = row("raw 1080p.mkv",parent=first)
+        val b = row("raw 2160p.mkv",parent=first)
+        val second = row("raw second",true)
+        val c = row("other.mkv",parent=second)
+        val retained = row("unselected.txt",parent=second)
+        fun item(file: ScannedCloudItem, folder: ScannedCloudItem, id: Int, title: String, name: String): HierarchyItem {
+            val canonical = "$title (2008) {tmdb-$id}"
+            val target = "/Media/Movies/$canonical"
+            val source = IndexedSource(file,0,IntRange.EMPTY,title,2008,false,folder,emptyList(),"movie")
+            val named = ScrapeReadyMovieName(canonical,name,name,id,file.name)
+            return HierarchyItem(source,IndexedName(canonical,"","",name,name,named,title,2008),target,
+                listOf(HierarchyMember(file,"$target/$name")),emptyList(),workPath=target,
+                sharedMembers=emptyList(),option=CatalogOption(id,title,"2008",title,null,true,emptyList()))
+        }
+        val firstRows = listOf(item(a,first,1,"First","First.1080p.mkv"),item(b,first,1,"First","First.2160p.mkv"))
+        val secondRow = item(c,second,2,"Second","Second.mkv")
+        fun frozen(rows: List<HierarchyItem>): HierarchyApproval {
+            val review = HierarchyReview(area(),emptyList(),emptyList(),rows.map { it.key }.toSet(),
+                rows.size > 1,"zh-CN",emptyList(),0L,selectedFolders=setOf(first.fid,second.fid))
+            val plan = HierarchyPlan(review,area(),setOf("/Media","/Media/Movies"),rows,emptyList(),
+                listOf("directories","members","companions","missing"),false,true)
+            return HierarchyApproval.freeze(plan,rows.map { it.key }.toSet(),emptySet())
+        }
+        val one = frozen(firstRows)
+        val batch = frozen(firstRows + secondRow)
+        assertEquals(one.steps,batch.steps.take(one.steps.size))
+        assertEquals(1,one.steps.count { it.kind == WorkTransfer.Kind.TRANSFER && it.sourceId == first.fid })
+        assertTrue(one.steps.any { it.kind == WorkTransfer.Kind.RENAME && it.sourceId == first.fid })
+        assertFalse(one.steps.any { it.kind == WorkTransfer.Kind.MOVE })
+        assertTrue(batch.steps.drop(one.steps.size).all { it.owner == c.fid })
+        assertTrue(batch.steps.any { it.kind == WorkTransfer.Kind.MOVE && it.sourceId == c.fid })
+        assertFalse(batch.steps.any { it.sourceId == second.fid })
+        val drive = Drive()
+        val outcome = HierarchyExecution.execute(batch,true,drive,{true}) {}
+        assertFalse(outcome.message,outcome.stopped)
+        assertEquals(firstRows.first().workPath,entries.single { it.fid == first.fid }.path)
+        assertEquals(first.fid,entries.single { it.fid == a.fid }.parentFid)
+        assertEquals(first.fid,entries.single { it.fid == b.fid }.parentFid)
+        assertTrue(retained in entries)
+        assertEquals(second.path,entries.single { it.fid == second.fid }.path)
+    }
 
     @Test fun oneMemberCancelExecuteAndRepeatWithExactFids() {
         val folder = row("incoming",true)

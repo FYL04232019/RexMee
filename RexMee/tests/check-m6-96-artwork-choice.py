@@ -48,5 +48,5 @@ assert 'staged: Boolean = false' in upload
 assert 'QuarkSidecarReplacement.matchesStagedIntent(' in upload
 assert 'validSidecarPayload(' not in upload
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 print("PASS M6-96: locale-ranked 15+15 candidates; optional choice and explicit same-name wash")

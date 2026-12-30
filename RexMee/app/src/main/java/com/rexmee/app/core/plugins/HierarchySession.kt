@@ -66,7 +66,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
     }
     private val recipe by lazy {
         val names = index
-        require(com.rexmee.app.storage.PluginVersionPolicy.compare(organizer.version,"1.17.0") >= 0) { "请更新 Media Organizer 至 1.17.0" }
+        require(com.rexmee.app.storage.PluginVersionPolicy.compare(organizer.version,"1.18.0") >= 0) { "请更新 Media Organizer 至 1.18.0" }
         val body = rules(organizer,MediaOrganizerRules.ENTRY)
         val work = store.publicationRules(requireNotNull(organizer.packageEvidence))
         require(work.workEnabled && work.driveProvider == "quark")
@@ -83,8 +83,10 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         conflicts
         drive("drive.folder.list",HostPermission.DRIVE_FOLDER_READ)
         if (business.work.route(action).members) {
-            if (business.work.route(action).transfer == "always" && business.work.route(action).folder == "reviewed")
+            if (business.work.route(action).transfer != "never" && business.work.route(action).folder == "reviewed") {
                 drive("drive.folder.move",HostPermission.DRIVE_FOLDER_MOVE)
+                drive("drive.folder.rename",HostPermission.DRIVE_FOLDER_RENAME)
+            }
             drive("drive.folder.create",HostPermission.DRIVE_FOLDER_CREATE)
             drive("drive.file.move",HostPermission.DRIVE_FILE_MOVE)
             drive("drive.file.rename",HostPermission.DRIVE_FILE_RENAME)
@@ -105,17 +107,6 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         action = requested
         val files = MediaAutoOrganize.selectedVideoFiles(area,selected,existing.ownership::video)
         val indexed = files.filter { claims(it,existing) }
-        if (indexed.isEmpty()) {
-            // Keep the existing, already unified all-movie organize and single-work reviews.
-            if (selected?.singleOrNull()?.folder == false) return null
-            // The signed organize recipe already freezes one movie queue for a
-            // flat file selection, including alias conflicts and optional subtitles.
-            if (action == WorkTransfer.Action.ORGANIZE && (selected == null ||
-                selected.all { !it.folder } && selected.size == files.size ||
-                files.size <= 1 && selected.size == 1)) return null
-            if (action == WorkTransfer.Action.PUBLISH && selected?.singleOrNull()?.folder == true && files.size <= 1)
-                return null
-        }
         withWorks = files.size > indexed.size
         return try {
             val active = recipe

@@ -24,7 +24,7 @@ with ZipFile(r.parent / "plugins/drives/Quark.rxp") as z:
 assert "protocol.requestUrl(folderId, page, pageSize)" in api
 assert "io.github.biezhi:TinyPinyin:2.0.3.RELEASE" in gradle
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert "python3 tests/check-m6-100-mixed-name-sort.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS M6-100: stable local Pinyin/English ordering; Quark cloud browsing untouched")

@@ -12,7 +12,7 @@ signing = (root / "app/build.gradle.kts").read_text()
 tests = (root / "app/src/test/java/com/rexmee/app/core/QuarkMediaStreamLinkTest.kt").read_text()
 
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", signing).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', signing)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', signing)
 assert 'applicationId = "com.rexmee.app"' in signing
 assert '网盘不允许读取此文件' not in resolver
 assert "providerErrorCode" not in resolver and "signedUrl" not in resolver

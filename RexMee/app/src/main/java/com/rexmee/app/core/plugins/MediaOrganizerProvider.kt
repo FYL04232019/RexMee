@@ -383,42 +383,21 @@ internal class MediaOrganizerProvider(
         try {
             val hash = requireNotNull(ticket.packageEvidence)
             val business = currentBusiness(ticket)
-            val recipe = store.organizePreviewRules(hash)
+            store.organizePreviewRules(hash)
             val work = store.publicationRules(hash)
             require(work.workEnabled) { "Media Organizer 不支持整理" }
             val list = dispatcher.begin(move.copy(capability=UnifiedPluginCapability("drive.folder.list"),
                 hostPermissions=setOf(HostPermission.DRIVE_FOLDER_READ)))
             try {
                 fun current() = dispatcher.isCurrent(ticket) && dispatcher.isCurrent(list)
-                val search: ((MovieIdentity) -> List<DiscoveryTitle>)? =
-                    if (token.isNullOrBlank()) null else { identity -> MetadataCapabilityHost.searchMovie(identity,token) }
                 check(current() && !cancelled()) { "预览已停止" }
                 val epoch = QuarkMoveGate.epoch
                 val area = scan()
                 check(!QuarkMoveGate.active && QuarkMoveGate.epoch == epoch) { "扫描期间网盘已变化，请重新扫描" }
                 val hierarchy = HierarchySession(store,dispatcher,ctx,{ cancelled() || !current() },token,readFolder)
                     .use { it.discover(area,selected?.distinct(),business) }
-                val details = mutableMapOf<Int,TmdbMovieMetadata>()
-                val result = if (hierarchy != null)
-                    MediaAutoPreview(emptyList(),emptyList(),0,false,organizePreviewHash=hash,hierarchy=hierarchy)
-                else {
-                    // Indexed selections are classified by HierarchySession first.
-                    // If its signed providers are unavailable, it returns its
-                    // explicit upgrade notice; never dispatch a movie fallback.
-                    profile()
-                    val preview = recipe.preview(area,selected?.distinct(),work::guardPath,filenameAnalysis,
-                        { file,id ->
-                            require(!token.isNullOrBlank()) { "补齐缺项需要 TMDB 凭据" }
-                            identifiedPreview(ctx,area,file,id,token,business.ownership,details).items.single()
-                        },search,{ cancelled() || !current() },progress,requests=MovieRequests(search) {
-                            check(current() && !cancelled())
-                            MetadataCapabilityHost.findMovie(it,requireNotNull(token))
-                        })
-                    if (preview.reviews.isEmpty()) preview else {
-                        val manual = store.transferRecognitionRules(hash).manual
-                        preview.copy(reviews=preview.reviews.map { it.copy(manualPolicy=manual) })
-                    }
-                }
+                val result = MediaAutoPreview(emptyList(),emptyList(),0,false,organizePreviewHash=hash,
+                    hierarchy=requireNotNull(hierarchy))
                 check(current()) { "Media Organizer 或夸克授权已变化，请重新审核" }
                 return dispatcher.complete(ticket,result)
             } finally { dispatcher.cancel(list) }

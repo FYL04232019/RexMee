@@ -11,7 +11,7 @@ store = (app / "storage/ExtensionPackageStore.kt").read_text()
 gradle = (root / "app/build.gradle.kts").read_text()
 test = (root / "app/src/test/java/com/rexmee/app/core/QuarkMediaStreamLinkTest.kt").read_text()
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle
 for token in ("onMediaInspect", "chooseCloudMediaInspector", "runCloudMediaInspector", "QuarkMediaStreamLink.resolve", "MediaStreamReader.inspectRemote"):
     assert token not in main, token

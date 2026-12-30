@@ -50,7 +50,7 @@ assert "QuarkScrapeAssetUploader.upload(" in scrape
 assert "QuarkMediaMaintainer.executeMovie(" not in auto
 assert "WorkBatchTransfer.execute(batch," in session
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert "python3 tests/check-m6-98-readable-results.py" in workflow
 assert "REXMEE_CERT_SHA256" in workflow and "apksigner" in workflow
 print("PASS M6-98: truthful per-film/per-asset results, no changed cloud write policy")

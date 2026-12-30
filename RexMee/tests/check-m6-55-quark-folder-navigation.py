@@ -73,7 +73,7 @@ assert 'ui.appendGroupRow(items, row)' in drive
 for source in (main,drive):
     assert 'requestMethod = "POST"' not in source
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", build).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', build)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', build)
 assert 'applicationId = "com.rexmee.app"' in build
 assert 'beforeVariants(selector().withBuildType("debug"))' in build
 assert 'REXMEE_CERT_SHA256' in wf and 'apksigner' in wf

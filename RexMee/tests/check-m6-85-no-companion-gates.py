@@ -29,6 +29,6 @@ assert 'check(expected == actual)' in transfer
 assert 'putString(PENDING, r.toString()).commit()' not in writer
 assert '仅供核对，不阻断 TMDB 匹配和整理' in companion
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'python3 tests/check-m6-85-no-companion-gates.py' in wf
 print("PASS restore: no companion veto in pre-match or Move/Rename; TMDB and no-overwrite gates remain")

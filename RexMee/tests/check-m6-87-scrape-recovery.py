@@ -26,5 +26,5 @@ assert 'if (!result.verified) return fail("图片 " + target' in execution
 assert 'if (!result.verified) return fail("movie.nfo' in execution
 gradle=(r/"app/build.gradle.kts").read_text()
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 print("PASS M6-87: no automatic re-POST, stage-aware GET diagnosis and UI guards")

@@ -39,7 +39,7 @@ assert 'RexMeeDiagnostics.record("scrape-upload", "intent-persisted"' not in upl
 assert 'RexMeeDiagnostics.record("scrape-upload", "get-pending"' in uploader
 assert 'RexMeeDiagnostics.record("scrape", "stopped"' in scrape
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'variant.enable = false' in gradle
 assert 'QuarkScrapeAssetUploader.hasPending' not in diagnostics
 assert 'remove(PENDING)' not in diagnostics

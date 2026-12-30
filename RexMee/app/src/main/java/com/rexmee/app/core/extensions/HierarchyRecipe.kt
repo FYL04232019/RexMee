@@ -35,7 +35,8 @@ internal data class HierarchyItem(val source: IndexedSource, val name: IndexedNa
 }
 internal data class HierarchyPlan(val review: HierarchyReview, val snapshot: ScannedArea,
     val scope: Set<String>, val items: List<HierarchyItem>, val skipped: List<String>,
-    val phases: List<String>, val stopOnDownloadFailure: Boolean, val reviewedFolder: Boolean) {
+    val phases: List<String>, val stopOnDownloadFailure: Boolean, val reviewedFolder: Boolean,
+    val protectedFolders: Set<String> = emptySet()) {
     fun restrictTo(selected: Set<String>): HierarchyReview {
         val keep = items.filter { it.key in selected && it.reason == null }
         require(keep.isNotEmpty() && keep.size == selected.size && keep.size < items.size)
@@ -348,7 +349,9 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 skipped.add(row.source.file.path + " · " + (e.message ?: "资料未核实"))
                 null
             }
-        }.sortedWith(compareBy({ it.name.work },{ it.source.branch },{ it.source.numbers.first },{ it.source.file.path }))
+        }.groupBy { it.source.type to it.option.id }.values.flatMap { rows ->
+            rows.sortedWith(compareBy({ it.source.branch },{ it.source.numbers.first },{ it.source.file.path }))
+        }
         // Never carry shared files on behalf of an unverified member.
         val accepted = candidates.map { it.key }.toSet()
         val draft = candidates.map { row ->
@@ -496,7 +499,9 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         }
         return HierarchyPlan(resolved,fresh,scope,safeItems,skipped,phases,
             policy.assetRules.mode(review.action).downloadFailure == "stop",
-            route.transfer == "always" && route.folder == "reviewed" && mode(review.action).getBoolean("folderTransfer") &&
-                mode(review.action).getBoolean("carry"))
+            route.transfer != "never" && route.folder == "reviewed" && mode(review.action).getBoolean("folderTransfer") &&
+                mode(review.action).getBoolean("carry"),
+            fresh.entries.filter { it.folder && it.parentFid == review.before.rootFid &&
+                it.name.lowercase() in policy.work.protectedCategories }.mapTo(mutableSetOf()) { it.fid })
     }
 }

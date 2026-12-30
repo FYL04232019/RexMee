@@ -13,7 +13,7 @@ internal data class HierarchyStep(val owner: String, val kind: Kind, val target:
 internal class SelectionReviewNeeded : IllegalArgumentException("目录含未选项目，请按所选范围重新审核")
 
 internal class HierarchyApproval private constructor(val plan: HierarchyPlan, val items: List<HierarchyItem>,
-    val steps: List<HierarchyStep>, val skipped: List<String>) {
+    val steps: List<HierarchyStep>, val skipped: List<String>, val scope: Set<String>) {
     // Once any write is issued this approval cannot be replayed, even if the
     // transport failed before returning an ID or the directory looks unchanged.
     private val submitted = java.util.concurrent.atomic.AtomicBoolean()
@@ -28,9 +28,14 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
             if (plan.items.any { row -> row !in items && row.sharedMembers.any { it in carried } })
                 throw SelectionReviewNeeded()
             val entries = plan.snapshot.entries
+            // Simulate only the frozen, approved metadata entries. A folder move
+            // rebases every descendant path but never changes its FID.
+            val paths = entries.associate { it.fid to it.path }.toMutableMap()
             val dirs = entries.filter { it.folder }.mapTo(mutableSetOf()) { it.path }
             dirs.add("/" + plan.snapshot.name)
+            dirs.add("/" + plan.review.before.name)
             val occupied = entries.mapTo(hashSetOf()) { it.path.lowercase() }
+            val scope = plan.scope.toMutableSet()
             fun add(step: HierarchyStep) {
                 step.name.component()
                 val old = step.asset?.replace
@@ -47,72 +52,114 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 add(HierarchyStep(owner,Kind.CREATE,path))
                 dirs.add(path)
             }
-            // Whole-work transfer is allowed only for an exact, fully enumerated
-            // hierarchy. A loose file, unknown child, unlisted season, unselected
-            // episode or second source for this work precludes moving the ancestor.
-            val transfers = if (!plan.reviewedFolder) emptyMap() else items.groupBy { it.workPath }
-                .mapNotNull { (work,group) ->
-                    val dir = group.map { it.source.container }.distinct().singleOrNull() ?: return@mapNotNull null
-                    if (dir.fid !in plan.review.selectedFolders || work in dirs ||
-                        dir.name != work.substringAfterLast('/') || group.any { !it.source.nested })
-                        return@mapNotNull null
-                    val children = entries.filter { it.path.startsWith(dir.path + "/") }
-                    val seasons = group.associate { it.source.file.parentFid to it.directory }
-                    val owned = group.flatMap { it.members + it.sharedMembers }.distinct()
-                    if (children.filter { it.folder }.map { it.fid }.toSet() != seasons.keys ||
-                        children.filterNot { it.folder }.toSet() != owned.map { it.file }.toSet() ||
-                        children.filter { it.folder }.any { it.parentFid != dir.fid ||
-                            seasons[it.fid] != work + "/" + it.name } ||
-                        owned.any { it.target.substringBeforeLast('/') !=
-                            work + it.file.path.removePrefix(dir.path).substringBeforeLast('/') })
-                        return@mapNotNull null
-                    work to dir
-                }.toMap()
-            fun schedule(row: HierarchyItem, member: HierarchyMember) {
-                val file = member.file
-                val target = member.target
-                var path = file.path
-                transfers[row.workPath]?.let { path = row.workPath + file.path.removePrefix(it.path) }
-                val destination = target.substringBeforeLast('/')
-                if (path.substringBeforeLast('/') != destination) {
-                    val intermediate = destination + "/" + file.name
-                    add(HierarchyStep(row.key,Kind.MOVE,intermediate,file.fid))
-                    path = intermediate
+            fun rebase(owner: String, kind: Kind, dir: ScannedCloudItem, target: String) {
+                val prior = paths.getValue(dir.fid)
+                if (prior == target) return
+                require(!target.startsWith("$prior/"))
+                val tree = paths.filterValues { it == prior || it.startsWith("$prior/") }
+                val directories = dirs.filter { it == prior || it.startsWith("$prior/") }
+                val next = tree.mapValues { (_, path) -> target + path.removePrefix(prior) }
+                require(next.values.distinctBy { it.lowercase() }.size == next.size)
+                val without = occupied - tree.values.map { it.lowercase() }.toSet()
+                require(next.values.none { it.lowercase() in without }) { "整夹流转路径冲突" }
+                occupied.removeAll(tree.values.map { it.lowercase() }.toSet())
+                add(HierarchyStep(owner,kind,target,dir.fid))
+                occupied.addAll(next.values.map { it.lowercase() })
+                dirs.removeAll(directories.toSet())
+                for (old in directories) {
+                    val new = target + old.removePrefix(prior)
+                    dirs.add(new)
+                    scope.add(old)
+                    scope.add(new)
                 }
-                if (path != target) add(HierarchyStep(row.key,Kind.RENAME,target,file.fid))
+                paths.putAll(next)
             }
-            val generated = mutableMapOf<String,HierarchyAsset>()
-            val renamed = mutableSetOf<String>()
-            val scheduled = mutableSetOf<String>()
-            for (phase in plan.phases) for (row in items) when (phase) {
-                "directories" -> {
-                    transfers[row.workPath]?.takeIf { renamed.add(it.fid) }?.let { original ->
-                        add(HierarchyStep(row.key,Kind.TRANSFER,row.workPath,original.fid))
-                        dirs.add(row.workPath)
-                        for (child in entries.filter { it.path.startsWith(original.path + "/") }) {
-                            val path = row.workPath + child.path.removePrefix(original.path)
-                            if (child.folder) dirs.add(path)
-                            require(occupied.add(path.lowercase())) { "整夹流转路径冲突" }
+            // Exact listed coverage, independent of media type or initial folder
+            // spelling. A selected ancestor never authorizes unknown descendants.
+            fun folderMap(dir: ScannedCloudItem, target: String, group: List<HierarchyItem>): Map<ScannedCloudItem,String>? {
+                if (dir.fid in plan.protectedFolders || target.startsWith(dir.path + "/")) return null
+                if (target != dir.path && entries.any { it.path.equals(target,true) && it.fid != dir.fid }) return null
+                val children = entries.filter { it.path.startsWith(dir.path + "/") }
+                val subdirs = children.filter { it.folder }
+                if ((listOf(dir) + subdirs).any { !plan.snapshot.recursive && it.path !in plan.snapshot.listedPaths }) return null
+                val owned = group.flatMap { it.members + it.sharedMembers }.distinct()
+                    .filter { it.file.path.startsWith(dir.path + "/") }
+                if (owned.isEmpty() || children.filterNot { it.folder }.map { it.fid }.toSet() !=
+                    owned.map { it.file.fid }.toSet()) return null
+                val result = linkedMapOf(dir to target)
+                for (child in subdirs.sortedBy { it.path.count { c -> c == '/' } }) {
+                    val parent = result.entries.singleOrNull { it.key.fid == child.parentFid }?.value ?: return null
+                    val targets = owned.filter { it.file.path.startsWith(child.path + "/") }
+                        .map { member ->
+                            val depth = member.file.path.removePrefix(child.path + "/").count { it == '/' }
+                            var dest = member.target.substringBeforeLast('/')
+                            repeat(depth) { dest = dest.substringBeforeLast('/') }
+                            dest
+                        }.distinct()
+                    val next = targets.singleOrNull()?.takeIf { it.substringBeforeLast('/') == parent } ?: return null
+                    result[child] = next
+                }
+                if (result.values.distinctBy { it.lowercase() }.size != result.size ||
+                    owned.any { member -> result.entries.singleOrNull { it.key.fid == member.file.parentFid }?.value !=
+                        member.target.substringBeforeLast('/') }) return null
+                return result
+            }
+            fun selected(dir: ScannedCloudItem) = plan.review.selectedFolders.any { fid ->
+                entries.singleOrNull { it.fid == fid }?.let { dir.path == it.path || dir.path.startsWith(it.path + "/") } == true
+            }
+            fun transfer(owner: String, mapping: Map<ScannedCloudItem,String>) {
+                val root = mapping.keys.first()
+                val target = mapping.getValue(root)
+                // Rename original children where required, then the original root;
+                // every intermediate path is included in the metadata-only read scope.
+                for ((dir,destination) in mapping.entries.sortedByDescending { it.key.path.count { c -> c == '/' } }) {
+                    val old = paths.getValue(dir.fid)
+                    val scheduled = mutableSetOf<String>()
+            // Each work is completely planned and verified before the next work
+            // begins. A single selection is the same queue with one work.
+            for (group in items.groupBy { it.source.type to it.option.id }.values) {
+                val work = group.first().workPath
+                require(group.all { it.workPath == work }) { "同一作品目标不一致" }
+                if (plan.reviewedFolder) {
+                    val dir = group.map { it.source.container }.distinct().singleOrNull()
+                    val whole = dir?.takeIf { d ->
+                        group.all { it.source.file.path.startsWith(d.path + "/") } &&
+                            (group.first().source.type == "movie" || selected(d) || plan.review.before.recursive)
+                    }?.let { folderMap(it,work,group) }
+                    // The whole tree must cover ALL the group's owned members,
+                    // not merely the members found inside one possible root.
+                    val full = whole?.takeIf { map -> group.flatMap { it.members + it.sharedMembers }.all {
+                        it.file.path.startsWith(map.keys.first().path + "/")
+                    } }
+                    if (full != null) transfer(group.first().key,full)
+                    else if (group.first().source.type == "tv") {
+                        for (season in group.groupBy { it.directory }.values) {
+                            val original = season.map { it.source.file.parentFid }.distinct().singleOrNull()
+                                ?.let { fid -> entries.singleOrNull { it.fid == fid && it.folder } }
+                            if (original != null && selected(original) && season.all { it.source.nested }) {
+                                val map = folderMap(original,season.first().directory,season)
+                                if (map != null) transfer(season.first().key,map)
+                            }
                         }
                     }
-                    ensure(row.key,row.directory)
                 }
-                "members" -> schedule(row,row.members.first())
-                "companions" -> {
-                    row.members.drop(1).forEach { schedule(row,it) }
-                    row.sharedMembers.filter { scheduled.add(it.file.fid) }.forEach { schedule(row,it) }
-                }
-                "missing" -> for (a in row.assets) if (a.available) for (path in a.paths) {
-                    if (path !in supplies) continue
-                    val previous = generated.putIfAbsent(path,a)
-                    if (previous == null) add(HierarchyStep(row.key,Kind.SUPPLY,path,asset=a))
-                    else require(previous == a) { "同一目标资料不一致" }
+                for (phase in plan.phases) for (row in group) when (phase) {
+                    "directories" -> ensure(row.key,row.directory)
+                    "members" -> row.members.take(1).filter { scheduled.add(it.file.fid) }.forEach { schedule(row,it) }
+                    "companions" -> (row.members.drop(1) + row.sharedMembers).filter { scheduled.add(it.file.fid) }
+                        .forEach { schedule(row,it) }
+                    "missing" -> for (a in row.assets) if (a.available) for (path in a.paths) {
+                        if (path !in supplies) continue
+                        val previous = generated.putIfAbsent(path,a)
+                        if (previous == null) add(HierarchyStep(row.key,Kind.SUPPLY,path,asset=a))
+                        else require(previous == a) { "同一目标资料不一致" }
+                    }
                 }
             }
             val skipped = plan.skipped + plan.items.filterNot { it in items }.map {
                 it.source.file.path + " · " + (it.reason ?: "未选择")
             }
-            return HierarchyApproval(plan,items,steps.toList(),skipped)
+            return HierarchyApproval(plan,items,steps.toList(),skipped,scope.toSet())
         }
     }
 }
@@ -148,7 +195,7 @@ internal object HierarchyExecution {
         fun active() = check(current()) { "已取消或插件授权已变化" }
         fun read(): ScannedArea {
             active()
-            val now = drive.read(plan.scope)
+            val now = drive.read(approval.scope)
             require(now.complete && now.rootFid == state.rootFid && now.name == state.name &&
                 now.entries.distinctBy { it.fid }.size == now.entries.size) { "目录身份或清单未核实" }
             active()
@@ -189,15 +236,18 @@ internal object HierarchyExecution {
                     result.getOrThrow()
                 } else asset?.xml?.toByteArray()
                 if (i > 0 || bytes != null) unchanged()
-                val folder = state.listedFolder(step.parent)
+                val folder = state.listedFolder(step.parent) ?: plan.review.before.let { original ->
+                    if (step.parent == "/${original.name}") original.listedFolder(step.parent) else null
+                }
                 val parent = requireNotNull(folder).fid
                 val old = step.sourceId?.let { id -> state.entries.single { it.fid == id } }
                 val replace = asset?.replace
-                require(state.entries.filter { it.path.equals(step.target,true) } == listOfNotNull(replace))
+                require(state.entries.filter { it.path.equals(step.target,true) } ==
+                    listOfNotNull(replace ?: old?.takeIf { it.path.equals(step.target,true) }))
                 when (step.kind) {
-                    Kind.RENAME -> require(old != null && !old.folder && old.parentFid == parent)
+                    Kind.RENAME -> require(old != null && old.parentFid == parent && (!old.folder || plan.reviewedFolder))
                     Kind.TRANSFER -> require(old != null && old.folder && old.name == step.name &&
-                        plan.reviewedFolder && old.fid in plan.review.selectedFolders && old.area != folder.area)
+                        plan.reviewedFolder && old.fid !in plan.protectedFolders && old.parentFid != parent)
                     Kind.MOVE -> require(old != null && !old.folder && old.name == step.name)
                     Kind.CREATE -> require(old == null)
                     Kind.SUPPLY -> require(folder != null && bytes != null && asset != null && step.target in asset.paths)

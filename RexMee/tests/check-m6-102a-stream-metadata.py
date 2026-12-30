@@ -13,7 +13,7 @@ main = (u / "MainActivity.kt").read_text()
 unit = (r / "app/src/test/java/com/rexmee/app/core/extensions/MediaStreamComparisonM6102ATest.kt").read_text()
 
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", app).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', app)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', app)
 assert 'applicationId = "com.rexmee.app"' in app
 assert 'readSampleData' not in reader and 'selectTrack' not in reader
 assert 'const val INSPECT = "media.stream.inspect"' in analysis

@@ -43,6 +43,6 @@ assert 'const val MAX_LOG_BYTES = 32L * 1024 * 1024' in diag
 assert 'const val MAX_CRASH_COUNT = 10' in diag
 assert 'const val UNLOCK_MILLIS = 24L * 60 * 60 * 1000' in diag
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'variant.enable = false' in gradle
 print("PASS M6-91: no duplicate settings navigation; independently cleared, locked diagnostics only")

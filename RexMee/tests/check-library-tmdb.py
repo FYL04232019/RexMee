@@ -31,7 +31,7 @@ for source in (lookup, store, panel):
 print("M6-20 manual Library TMDB matching source checks PASS")
 
 work = (app / "ui/OrganizeWorkbenchPanel.kt").read_text()
-assert 'reviewFolder(file, WorkTransfer.Action.PUBLISH)' in work
+assert 'dispatchSelection(listOf(file),WorkTransfer.Action.PUBLISH)' in work
 assert 'reviewFilenameDetails' not in work and 'reviewFilenameDetails' not in panel
 assert '命名建议' not in work and '命名建议' not in panel
 assert 'filenameAnalysisFailure(error)' in work and 'filenameAnalysisFailure(error)' in panel

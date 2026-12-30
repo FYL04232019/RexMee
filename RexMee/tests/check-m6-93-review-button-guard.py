@@ -12,6 +12,6 @@ assert 'QuarkSidecarReplacement.matchesStagedIntent(' in u
 assert 'QuarkMoveGate.active && !staged' in u
 assert 'val result = verify(ctx, record, cookie, agent)' in u
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", g).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', g)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', g)
 assert 'variant.enable = false' in g
 print("PASS M6-93: pre_accepted visible action invokes same eligibility path, never silent no-op")

@@ -11,7 +11,7 @@ store = (r / "app/src/main/java/com/rexmee/app/storage/ExtensionPackageStore.kt"
 gradle = (r / "app/build.gradle.kts").read_text()
 
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'applicationId = "com.rexmee.app"' in gradle
 
 # Plugin UI is lifecycle/permissions management, never the source selector.

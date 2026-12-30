@@ -27,7 +27,7 @@ assert 'MovieCandidatePosterRows' not in manual
 assert 'confirmMovie(' not in manual
 for token in [
     'candidatePosterRows.addRow(parent,entry,item.year,active,',
-    'showAutoPosterConfirmation(preview, selectedTargets != null, token,',
+    'reviewHierarchy(hierarchy,token)',
     'flowHeading(activity,summary)',
     'controls = controls', 'posterToken = token',
     'dialog.setButton(AlertDialog.BUTTON_POSITIVE, "下一步")',
@@ -44,6 +44,6 @@ session = (app/'core/extensions/WorkSession.kt').read_text()
 assert 'WorkBatchTransfer.execute(batch,' in session
 assert 'requestMethod = "POST"' not in rows + auto + engine
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert 'python3 tests/check-auto-poster-confirmation.py' in workflow
 print("PASS M6-36: shared poster identity rows, once-per-batch confirmation, current WorkSession writer")

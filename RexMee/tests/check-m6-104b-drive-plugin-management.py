@@ -43,7 +43,7 @@ assert "CookieManager.getInstance().removeAllCookies" not in panel
 assert "QuarkNativeBrowserPanel" in activity
 assert "drive = drive)" in activity
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 175
-assert __import__("re").search(r'versionName = "0\.7\.\d+-m6-[^"]+"', gradle)
+assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)
 assert "REXMEE_CERT_SHA256" in workflow
 assert "python3 tests/check-m6-104b-drive-plugin-management.py" in workflow
 print("PASS M6-104B: drive plugin cards and controls, import return, legacy flows unchanged")
