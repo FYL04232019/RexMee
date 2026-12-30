@@ -46,7 +46,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
         require(parse.packageEvidence == tickets.first { it.capability.id == MovieNamingRuleEngine.PLAN }.packageEvidence)
         require(extension(MediaOrganizerRules.PLUGIN_ID,ScrapePlanRules.CAPABILITY,
             HostPermission.LOCAL_ORGANIZE_RULES).packageEvidence == hash)
-        for (id in listOf(MetadataCapabilityIds.SEARCH,MetadataCapabilityIds.DETAIL,MetadataCapabilityIds.TITLES))
+        for (id in listOf(MetadataCapabilityIds.SEARCH,MetadataCapabilityIds.DETAIL,MetadataCapabilityIds.TITLES,MetadataCapabilityIds.IMAGES))
             extension(MetadataPluginPolicy.PLUGIN_ID,id.id,HostPermission.METADATA_HOST_READ)
         fun credential(): String {
             check(current())
@@ -60,7 +60,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             { id,title -> MetadataCapabilityHost.movieTitles(id,title,credential()) },
             { file,title,year,id -> store.runMovieNaming(provider,file,title,year,id).also {
                 check(current() && it.packageHash == parse.packageEvidence)
-            } }, MovieRequests({ MetadataCapabilityHost.searchMovie(it,credential()) }) {
+            } }, { id -> MetadataCapabilityHost.movieImages(id,credential()) }, MovieRequests({ MetadataCapabilityHost.searchMovie(it,credential()) }) {
                 MetadataCapabilityHost.findMovie(it,credential())
             })
     }

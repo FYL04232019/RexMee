@@ -12,7 +12,8 @@ internal data class HierarchyReview(val before: ScannedArea, val rows: List<Inde
     val selectedFolders: Set<String> = emptySet(),
     val naming: Map<Int,MovieTitleChoice> = emptyMap(),
     val workNaming: Map<Int,MovieTitleChoice> = emptyMap(),
-    val workDestination: String? = null) {
+    val workDestination: String? = null,
+    val movieArtwork: Map<Int,Pair<String?,String?>> = emptyMap()) {
     fun title(source: IndexedSource, id: Int) = if (source.type == "movie") workNaming[id] else naming[id]
     fun titled(source: IndexedSource, id: Int, title: MovieTitleChoice) =
         if (source.type == "movie") copy(workNaming=workNaming + (id to title))
@@ -21,7 +22,7 @@ internal data class HierarchyReview(val before: ScannedArea, val rows: List<Inde
 internal data class HierarchyMember(val file: ScannedCloudItem, val target: String, val reviewable: Boolean = false)
 internal data class HierarchyAsset(val paths: List<String>, val xml: String? = null,
     val url: String? = null, val mime: String? = null, val level: String, val kind: String?,
-    val replace: ScannedCloudItem? = null) {
+    val replace: ScannedCloudItem? = null, val chosen: Boolean = false) {
     val available get() = xml != null || url != null
 }
 internal data class HierarchyItem(val source: IndexedSource, val name: IndexedName,
@@ -29,7 +30,8 @@ internal data class HierarchyItem(val source: IndexedSource, val name: IndexedNa
     val assets: List<HierarchyAsset>, val existing: List<String> = emptyList(),
     val reason: String? = null, val workPath: String,
     val sharedMembers: List<HierarchyMember>, val option: CatalogOption,
-    val inventory: List<HierarchyAsset> = emptyList()) {
+    val inventory: List<HierarchyAsset> = emptyList(),
+    val gallery: TmdbArtworkGallery? = null, val originalLanguage: String = "") {
     val key get() = source.file.fid
     val target get() = members.first().target
 }

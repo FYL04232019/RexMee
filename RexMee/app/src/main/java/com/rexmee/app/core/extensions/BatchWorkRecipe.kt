@@ -46,6 +46,7 @@ internal class BatchWorkRecipe(
     private val parse: (String) -> FilenameAnalysis?, private val search: (MovieIdentity) -> List<DiscoveryTitle>,
     private val detail: (Int) -> TmdbMovieMetadata, private val titles: (Int,String) -> List<MovieTitleChoice>,
     private val name: (String,String,Int,Int) -> ScrapeReadyMovieName,
+    private val images: (Int) -> TmdbArtworkGallery,
     private val requests: MovieRequests = MovieRequests(search)
 ) {
     private val ownership = policy.ownership
@@ -100,6 +101,7 @@ internal class BatchWorkRecipe(
 
     private val details = mutableMapOf<Int,TmdbMovieMetadata>()
     private val translations = mutableMapOf<Int,List<MovieTitleChoice>>()
+    private val galleries = mutableMapOf<Int,TmdbArtworkGallery?>()
     fun item(review: HierarchyReview, src: IndexedSource, id: Int, destination: String,
              supply: Boolean, carry: Boolean, guard: (String) -> Unit): HierarchyItem {
         val file = src.file
@@ -124,7 +126,15 @@ internal class BatchWorkRecipe(
         val work = "$destination/${folder.component()}"
         require(subject == null || subject.folder.path == work && subject.tmdbId == id)
         guard(work)
-        val item = MediaAutoItem(file,title,year,id,null,original,scrape=metadata,approvedNaming=naming)
+        val gallery = if (supply) {
+            if (!galleries.containsKey(id)) galleries[id] = runCatching { images(id) }.getOrNull()
+            galleries[id]
+        } else null
+        val artwork = review.movieArtwork[id]
+        require(artwork?.first == null || gallery?.posters?.any { it.originalUrl == artwork.first } == true)
+        require(artwork?.second == null || gallery?.backdrops?.any { it.originalUrl == artwork.second } == true)
+        val item = MediaAutoItem(file,title,year,id,null,original,scrape=metadata,approvedNaming=naming,
+            gallery=gallery,selectedPosterUrl=artwork?.first,selectedBackdropUrl=artwork?.second)
         scrape.requireMetadata(review.action,item)
         val members = mutableListOf(HierarchyMember(file,"$work/${filename.component()}"))
         val shared = mutableListOf<HierarchyMember>()
@@ -183,13 +193,17 @@ internal class BatchWorkRecipe(
             }
             val xml = if (step.action == ScrapeAction.GENERATE)
                 TmdbMovieScraper.movieNfo(metadata,title,year,null,null) else null
-            HierarchyAsset(listOf(target),xml,step.url,mime,"work",kind)
+            HierarchyAsset(listOf(target),xml,step.url,mime,"work",kind,chosen=when (kind) {
+                "poster" -> artwork?.first != null
+                "background" -> artwork?.second != null
+                else -> false
+            })
         }
         val label = IndexedName(folder,"","",filename,filename,naming,title,year)
         val option = CatalogOption(id,title,year.toString(),original,
             metadata.posterUrl?.substringAfterLast('/')?.let { "/$it" },true,
             if (subject == null) choices else emptyList(),candidate?.score,exact=candidate?.exact == true)
         return HierarchyItem(src,label,work,members,supplies,workPath=work,
-            sharedMembers=shared,option=option,inventory=supplies)
+            sharedMembers=shared,option=option,inventory=supplies,gallery=gallery,originalLanguage=metadata.originalLanguage)
     }
 }

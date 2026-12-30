@@ -170,6 +170,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val available = mutableListOf<Pair<CheckBox,Set<String>>>()
         val boxes = mutableMapOf<String,CheckBox>()
         val workControls = mutableListOf<Pair<ReviewCardControls,Set<String>>>()
+        val artworkPickers = mutableListOf<TmdbArtworkPicker>()
         val all = CheckBox(activity).trailingChoice(colors).apply { text = "全选" }
         val selectable = plan.items.count { it.reason == null }
         var updating = false
@@ -224,13 +225,37 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 val first = rows.first()
                 val option = first.option
                 val keys = rows.filter { it.reason == null }.mapTo(linkedSetOf()) { it.key }
+                val picker = first.gallery?.takeIf { it.posters.isNotEmpty() || it.backdrops.isNotEmpty() }?.let { gallery ->
+                    val existing = rows.flatMap { it.existing } + rows.flatMap { it.members.drop(1) + it.sharedMembers }.map { it.target }
+                    TmdbArtworkPicker(activity,ui,gallery,plan.review.title(first.source,option.id)?.key ?: plan.review.language,
+                        first.originalLanguage,existing.any { it.substringAfterLast('/').startsWith("poster.",true) },
+                        existing.any { it.substringAfterLast('/').startsWith("fanart.",true) },
+                        missingOnly=plan.review.action != WorkTransfer.Action.SCRAPE).also { picker ->
+                        val prior = plan.review.movieArtwork[option.id]
+                        picker.restore(prior?.first,prior?.second)
+                        artworkPickers.add(picker)
+                    }
+                }
                 val controls = ReviewCardControls(details,onSelect={
                     updating = true
                     toggleWork(keys,selected)
                     keys.forEach { key -> boxes[key]?.isChecked = key in selected }
                     updating = false
                     refresh()
-                },enabled=keys.isNotEmpty())
+                },onPoster=picker?.let { art -> {
+                    art.showChoices {
+                        val choice = art.selectedPosterUrl() to art.selectedBackdropUrl()
+                        val previous = plan.review.movieArtwork[option.id] ?: (null to null)
+                        if (choice != previous && dialog.isShowing) {
+                            approval = null
+                            val unchecked = plan.items.filter { it.reason == null && it.key !in selected }
+                                .mapTo(mutableSetOf()) { it.key }
+                            val updated = plan.review.copy(movieArtwork=plan.review.movieArtwork + (option.id to choice))
+                            dialog.dismiss()
+                            recheck(updated,unchecked)
+                        }
+                    }
+                } },enabled=keys.isNotEmpty())
                 workControls.add(controls to keys)
                 candidate(work,option,first.source,plan.review.language,plan.review.title(first.source,option.id),
                     keys.any { it in selected },{ dialog.isShowing },controls=controls) { title ->
@@ -272,7 +297,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 owners[asset.paths]?.let { keys ->
                     val replace = asset.replace != null
                     val slot = slot(plan.items.first { it.key == keys.first() },asset)
-                    val checked = remembered[slot] ?: !replace
+                    val checked = remembered[slot] ?: (!replace || asset.chosen)
                     if (checked) supplies.addAll(asset.paths)
                     choice("",checked) {
                         remembered[slot] = it
@@ -284,6 +309,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 }
             })
         notices(host,plan.skipped)
+        dialog.setOnDismissListener { artworkPickers.forEach { it.close() } }
         dialog.show()
         refresh()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
