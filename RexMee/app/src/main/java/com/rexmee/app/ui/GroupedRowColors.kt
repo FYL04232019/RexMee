@@ -21,20 +21,19 @@ internal object GroupedRowColors {
     private val keys = WeakHashMap<View, Long>()
     private val scopes = WeakHashMap<View, Long>()
     private val roots = WeakHashMap<View, Unit>()
-    private val preferences = object : LinkedHashMap<GroupColorPool.Key, Int>(128, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<GroupColorPool.Key, Int>?) = size > 8192
+    // A theme change must not import a preference from the other
+    // compatibility graph, even when the same row keys survive recreation.
+    private class History {
+        private fun <K> bounded() = object : LinkedHashMap<K,Int>(128,.75f,true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K,Int>?) = size > 8192
+        }
+        val preferences = bounded<GroupColorPool.Key>()
+        val related = bounded<Long>()
+        val iconPreferences = bounded<GroupColorPool.Key>()
+        val relatedIcons = bounded<Long>()
     }
-    // Related screens prefer an already assigned object identity when there
-    // is no existing preference specific to the new list context.
-    private val related = object : LinkedHashMap<Long, Int>(128, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Int>?) = size > 8192
-    }
-    private val iconPreferences = object : LinkedHashMap<GroupColorPool.Key, Int>(128, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<GroupColorPool.Key, Int>?) = size > 8192
-    }
-    private val relatedIcons = object : LinkedHashMap<Long, Int>(128, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Int>?) = size > 8192
-    }
+    private val lightHistory = History()
+    private val darkHistory = History()
     private fun objectIcon(view: View): ObjectCardIcon? {
         if (view is ObjectCardIcon) return view
         if (view is ViewGroup) for (i in 0 until view.childCount) {
@@ -134,10 +133,11 @@ internal object GroupedRowColors {
     private fun applyRows(rows: List<Pair<GroupColorPool.Key, View>>) {
         if (rows.isEmpty()) return
         val dark = bindings.getValue(rows.first().second).palette.darkTheme
+        val history = if (dark) darkHistory else lightHistory
         val keyList = rows.map { it.first }
         val repeated = keyList.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
         val prior = rows.filterNot { it.first in repeated }.mapNotNull { (key, view) ->
-            (preferences[key] ?: if (keys.containsKey(view)) related[key.identity] else null)?.let { key to it }
+            (history.preferences[key] ?: if (keys.containsKey(view)) history.related[key.identity] else null)?.let { key to it }
         }.toMap()
         val blue = rows.map { (_,view) -> SurfaceInk.requiresBlue(view) }
         val assignments = if (blue.none { it }) GroupColorPool.assign(keyList, prior,dark)
@@ -151,8 +151,8 @@ internal object GroupedRowColors {
             row.reconciled = true
             row.identity = key.identity
             if (key !in repeated) {
-                preferences[key] = index
-                if (keys.containsKey(view)) related[key.identity] = index
+                history.preferences[key] = index
+                if (keys.containsKey(view)) history.related[key.identity] = index
             }
         }
         // All existing object icons share the same cross-group/page allocation.
@@ -163,7 +163,7 @@ internal object GroupedRowColors {
             Triple(ObjectIconPool.Item(key, card), view, icon)
         }
         val iconPrior = iconRows.filterNot { it.first.key in repeated }.mapNotNull { (item, view, _) ->
-            (iconPreferences[item.key] ?: if (keys.containsKey(view)) relatedIcons[item.key.identity] else null)
+            (history.iconPreferences[item.key] ?: if (keys.containsKey(view)) history.relatedIcons[item.key.identity] else null)
                 ?.let { item.key to it }
         }.toMap()
         val iconAssignments = ObjectIconPool.assign(iconRows.map { it.first }, iconPrior,dark)
@@ -171,8 +171,8 @@ internal object GroupedRowColors {
             val index = iconAssignments[i]
             icon.applyIdentity(index)
             if (item.key !in repeated) {
-                iconPreferences[item.key] = index
-                if (keys.containsKey(view)) relatedIcons[item.key.identity] = index
+                history.iconPreferences[item.key] = index
+                if (keys.containsKey(view)) history.relatedIcons[item.key.identity] = index
             }
         }
     }

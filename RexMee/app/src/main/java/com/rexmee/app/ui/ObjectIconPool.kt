@@ -100,7 +100,13 @@ internal object ObjectIconPool {
                 ))
                 for (c in options) {
                     result[i] = c; used[c] = true
-                    if (solve(i+1)) return true
+                    // A complete block must place every remaining circle.
+                    // Prune impossible tails before spending the search budget
+                    // on permutations of the same unplaceable colors.
+                    val stranded = end-start == size && end-i <= 8 && used.indices.any { icon ->
+                        !used[icon] && (i+1 until end).none { row -> valid[items[row].card][icon] }
+                    }
+                    if (!stranded && solve(i+1)) return true
                     used[c] = false
                 }
                 return false
