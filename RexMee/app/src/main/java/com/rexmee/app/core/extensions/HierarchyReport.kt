@@ -11,7 +11,9 @@ internal class HierarchyReport private constructor(
     val checked: Boolean, val state: ScannedArea, val uncertainStep: HierarchyStep?,
     val stopped: String?
 ) {
-    private val completedTargets = verifiedSteps.mapTo(hashSetOf()) { it.target }
+    private val completedTargets = verifiedSteps.filter { it.finalTarget == null ||
+        state.entries.any { entry -> entry.path == it.reviewedTarget && !entry.folder } }
+        .mapTo(hashSetOf()) { it.reviewedTarget }
     private val byId = state.entries.associateBy { it.fid }
     private val folders = state.entries.filter { it.folder }.mapTo(hashSetOf()) { it.path }
 
@@ -27,7 +29,7 @@ internal class HierarchyReport private constructor(
         val required = row.assets.flatMap { it.paths }.toSet()
         return members.all(::memberVerified) && steps.all { step ->
             step in verifiedSteps || when (step.kind) {
-                Kind.SUPPLY -> step.target !in required
+                Kind.SUPPLY -> step.reviewedTarget !in required
                 Kind.CREATE, Kind.TRANSFER -> !row.directory.startsWith(step.target + "/") && row.directory != step.target
                 else -> members.none { it.file.fid == step.sourceId }
             }
@@ -41,6 +43,6 @@ internal class HierarchyReport private constructor(
         fun from(approval: HierarchyApproval, done: List<HierarchyStep>, failed: Map<String,String>,
                  checked: Boolean, state: ScannedArea, uncertain: Boolean, stopped: String?) =
             HierarchyReport(approval.items,approval.skipped,approval.steps,done.toSet(),failed.toMap(),
-                checked,state,if (uncertain) approval.steps.firstOrNull { it !in done && it.target !in failed } else null,stopped)
+                checked,state,if (uncertain) approval.steps.firstOrNull { it !in done && it.reviewedTarget !in failed } else null,stopped)
     }
 }

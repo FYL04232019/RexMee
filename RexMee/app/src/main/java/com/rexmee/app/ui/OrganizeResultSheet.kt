@@ -8,7 +8,8 @@ import com.rexmee.app.core.extensions.OrganizeCompletion
 
 /** Verified work results rendered through the shared information rows. */
 internal object OrganizeResultSheet {
-    fun show(activity: Activity, outcome: MediaAutoOutcome, requested: Int, verb: String = "整理", onDismiss: () -> Unit) {
+    fun show(activity: Activity, outcome: MediaAutoOutcome, requested: Int, verb: String = "整理",
+             onRecheck: (() -> Unit)? = null, onDismiss: () -> Unit) {
         val colors = RexMeeDialogs.palette(activity)
         val ui = HubWidgets(activity, colors)
         val posters = MovieCandidatePosterRows(activity,ui)
@@ -146,7 +147,15 @@ internal object OrganizeResultSheet {
             ui.addSection(body,section)
         }
         val dialog = RexMeeDialogs.bottomDialog(activity)
-        dialog.setOnDismissListener { posters.dispose(); onDismiss() }
+        var rechecking = false
+        if (onRecheck != null && outcome.stopped && !outcome.uncertain && outcome.writes == 0) {
+            ui.addSection(body,ui.action("重新审核",primary=true) {
+                rechecking = true
+                dialog.dismiss()
+                onRecheck()
+            })
+        }
+        dialog.setOnDismissListener { posters.dispose(); if (!rechecking) onDismiss() }
         RexMeeDialogs.showBottomResult(activity, dialog, body)
     }
 }

@@ -65,6 +65,7 @@ class HierarchyTest {
         val downloads = mutableListOf<String>()
         var lost = false
         var imageFailure = false
+        var uploadFailure = false
         override fun read(paths: Set<String>) = area()
         override fun image(url: String): ByteArray { downloads.add(url); if (imageFailure) error("offline"); return byteArrayOf(1,2,3) }
         override fun mutate(step: HierarchyStep, parent: String) {
@@ -81,6 +82,7 @@ class HierarchyTest {
         }
         override fun upload(area: ScannedArea, folder: ScannedCloudItem, step: HierarchyStep, bytes: ByteArray): String {
             writes.add(step.target)
+            if (uploadFailure) error("upload response uncertain")
             val result = row(step.name,false,folder).copy(size=bytes.size.toLong())
             entries[entries.lastIndex] = result
             step.asset?.replace?.let { reviewed ->
@@ -212,6 +214,46 @@ class HierarchyTest {
         assertTrue(entries.none { it.fid == oldPoster.fid })
         assertEquals(material.target,entries.single { it.name == "poster.jpg" }.path)
         assertEquals(listOf(asset.url),drive.downloads)
+    }
+
+    @Test fun strictPublicationSuppliesInOriginalFolderBeforeItsTransfer() {
+        val original = row("Raw",true)
+        val video = row("Raw.mkv",parent=original)
+        val title = "New (2008) {tmdb-1}"
+        val dest = "/Media/Movies/$title"
+        val filename = "$title.mkv"
+        val src = IndexedSource(video,0,IntRange.EMPTY,"Raw",2008,false,original,emptyList(),"movie")
+        val name = ScrapeReadyMovieName(title,filename,null,1,video.name)
+        val asset = HierarchyAsset(listOf("$dest/poster.jpg"),url="https://image.tmdb.org/t/p/original/new.jpg",
+            mime="image/jpeg",level="work",kind="poster")
+        val item = HierarchyItem(src,IndexedName(title,"","",filename,filename,name,"New",2008),dest,
+            listOf(HierarchyMember(video,"$dest/$filename")),listOf(asset),workPath=dest,
+            sharedMembers=emptyList(),option=CatalogOption(1,"New","2008","Raw",null,true,emptyList()))
+        val review = HierarchyReview(area(),emptyList(),emptyList(),setOf(video.fid),false,"zh-CN",emptyList(),0L,
+            action=WorkTransfer.Action.PUBLISH)
+        val plan = HierarchyPlan(review,area(),setOf("/Media",original.path,dest),listOf(item),emptyList(),
+            listOf("directories","members","companions","missing"),true,true)
+        val approval = approve(plan)
+        val supply = approval.steps.single { it.kind == WorkTransfer.Kind.SUPPLY }
+        assertEquals(original.fid,supply.stagedFolderId)
+        assertEquals("$dest/poster.jpg",supply.reviewedTarget)
+        assertEquals("/Media/$title/poster.jpg",supply.target)
+        assertTrue(approval.steps.indexOf(supply) < approval.steps.indexOfFirst { it.kind == WorkTransfer.Kind.TRANSFER })
+        val before = entries.toList()
+        val bad = Drive().apply { uploadFailure = true }
+        val failed = HierarchyExecution.execute(approval,true,bad,{true}) {}
+        assertTrue(failed.stopped && failed.uncertain)
+        assertTrue(entries.single { it.fid == original.fid }.parentFid == "m")
+        assertFalse(entries.any { it.path == dest })
+        // A new independent approval is required; simulation resets the fixture
+        // only to test the successful run from the same initial listing.
+        entries.clear(); entries.addAll(before)
+        val fresh = approve(plan)
+        val success = HierarchyExecution.execute(fresh,true,Drive(),{true}) {}
+        assertFalse(success.message,success.stopped)
+        assertEquals(1,success.finished)
+        assertEquals(dest,entries.single { it.fid == original.fid }.path)
+        assertEquals(original.fid,entries.single { it.path == "$dest/poster.jpg" }.parentFid)
     }
 
     @Test fun strictWorkAssetFailurePrecedesAllWritesForThatWork() {

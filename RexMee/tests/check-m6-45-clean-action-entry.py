@@ -66,7 +66,8 @@ for source in ui.glob("*.kt"):
 assert '.setOnDismissListener { RexMeeDiagnostics.markCrashSeen() }' in main
 result_sheet = (ui / "OrganizeResultSheet.kt").read_text()
 assert "OrganizeResultSheet.show(activity, outcome, preview.items.size)" in wb
-assert "dialog.setOnDismissListener { posters.dispose(); onDismiss() }" in result_sheet
+assert "dialog.setOnDismissListener { posters.dispose(); if (!rechecking) onDismiss() }" in result_sheet
+assert "outcome.stopped && !outcome.uncertain && outcome.writes == 0" in result_sheet
 assert "scanner.openCurrentFolder()" in wb.split("OrganizeResultSheet.show(activity",1)[1].split("private fun showResourceInfo(",1)[0]
 assert "RexMeeDialogs.showBottomResult(activity, dialog, body)" in result_sheet
 assert "setPositiveButton(" not in result_sheet and "setNegativeButton(" not in result_sheet

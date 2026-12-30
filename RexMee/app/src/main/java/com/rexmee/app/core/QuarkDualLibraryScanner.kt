@@ -117,18 +117,19 @@ object QuarkDualLibraryScanner {
             if (response.status != QuarkWebReadStatus.VERIFIED_READ)
                 throw Halt(error(response.status) + " · " + path + " · 第 " + page + " 页")
             if (strict) {
-                val count = requireNotNull(response.total)
-                require(response.reliableForCleanup && count >= 0 && (expected == null || expected == count))
+                val count = response.total ?: throw Halt("目录分页总量缺失 · $path")
+                if (!response.reliableForCleanup || count < 0 || (expected != null && expected != count))
+                    throw Halt("目录分页总量变化或未核实 · $path")
                 expected = count
                 val loaded = entries.size + response.entries.size
-                require(loaded <= count && response.hasMore == (loaded < count))
-                require(!response.hasMore || response.entries.isNotEmpty())
-                require(response.entries.all { row ->
-                    row.parentFid == fid && row.fid != "0" && row.fid != fid &&
-                        QuarkDriveBrowser.validFolderId(row.fid) && row.name.isNotBlank() &&
-                        row.name !in setOf(".", "..") && '/' !in row.name &&
-                        row.name.none { it.isISOControl() }
-                })
+                if (loaded > count || response.hasMore != (loaded < count) || response.hasMore && response.entries.isEmpty())
+                    throw Halt("目录分页不完整 · $path")
+                if (response.entries.any { row ->
+                    row.parentFid != fid || row.fid == "0" || row.fid == fid ||
+                        !QuarkDriveBrowser.validFolderId(row.fid) || row.name.isBlank() ||
+                        row.name in setOf(".", "..") || '/' in row.name ||
+                        row.name.any { it.isISOControl() }
+                }) throw Halt("目录成员或父FID未核实 · $path")
             }
             for (item in response.entries) {
                 if (!seen.add(item.fid)) throw Halt("分页出现重复文件 ID，结果不可靠")

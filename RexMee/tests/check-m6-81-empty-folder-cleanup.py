@@ -24,7 +24,7 @@ assert 'node in nodes.asReversed()' in ruleset and 'it !== base' in ruleset
 assert 'it.parent === base || it.parent?.safe == false' in ruleset
 assert 'HostMediaFormats.video' in ruleset and 'copy.snapshot() != target.snapshot()' in ruleset
 assert 'drive.trash(target.row)' in ruleset and 'drive.absent(target.row)' in ruleset
-assert 'row.parentFid == fid' in scanner and 'response.reliableForCleanup' in scanner
+assert 'row.parentFid != fid' in scanner and 'response.reliableForCleanup' in scanner and '目录成员或父FID未核实' in scanner
 from zipfile import ZipFile
 import json
 with ZipFile(root.parent/'plugins/drives/Quark.rxp') as z:

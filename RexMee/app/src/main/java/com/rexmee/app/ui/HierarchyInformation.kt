@@ -35,7 +35,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
         actions.forEach { it(current,selected,ready) }
     }
 
-    private val byPath = steps.associateBy { it.target }
+    private val byPath = steps.associateBy { it.reviewedTarget }
     private val bySource = steps.filter { it.sourceId != null }.groupBy { it.sourceId }
     private val done = report?.verifiedSteps.orEmpty()
     private fun status(step: HierarchyStep): String {
@@ -43,14 +43,19 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             Kind.CREATE -> "创建"
             Kind.TRANSFER -> "整夹移动"
             Kind.MOVE -> "移入"
-            Kind.RENAME -> "改名"
-            Kind.SUPPLY -> if (step.asset?.replace != null) "替换" else "补齐"
+            Kind.RENAME -> "重命名"
+            Kind.SUPPLY -> when {
+                step.asset?.replace != null -> "同名替换"
+                step.asset?.xml != null -> "生成"
+                else -> "补齐"
+            }
             else -> step.kind.name
         }
         if (report == null) return action
         return when {
-            step in done -> "已核实 · $action"
-            step.target in report.failures -> report.failures.getValue(step.target)
+            step in done -> if (step.finalTarget != null && report.state.entries.none { it.path == step.reviewedTarget && !it.folder })
+                "来源已核实 · 未流转" else "已核实 · $action"
+            step.reviewedTarget in report.failures -> report.failures.getValue(step.reviewedTarget)
             step == report.uncertainStep -> "$action · 待核实"
             else -> "$action · 未执行"
         }
@@ -60,7 +65,9 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
         step.kind == Kind.CREATE && items.none { step.target == it.directory || step.target == it.workPath }
     }.joinToString("\n") { "分类目录 · " + status(it) + " · " + it.target }
 
-    private fun directory(path: String): String = byPath[path]?.let(::status)
+    private fun directory(path: String): String = byPath[path]?.let { step ->
+        bySource[step.sourceId]?.joinToString(" · ") { status(it) } ?: status(step)
+    }
         ?: when {
             report != null -> if (report.directoryVerified(path)) "已核实" else "待核实"
             steps.any { it.kind == Kind.TRANSFER && path.startsWith(it.target + "/") } -> "随目录移动"
@@ -116,7 +123,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             m.member != null -> memberStatus(m.member)
             a == null -> if (report == null) "保留" else if (report.checked && report.state.entries.any { !it.folder && it.path == path }) "已核实 · 保留" else "待核实"
             !a.available -> "缺少来源"
-            report == null -> if (control == null) "不可执行" else if (a.replace != null) "同名替换" else "补齐"
+            report == null -> if (control == null) "不可执行" else if (a.replace != null) "同名替换" else if (a.xml != null) "生成" else "补齐"
             else -> byPath[path]?.let(::status) ?: if (a.replace == null) "未选择" else "保留"
         }
         val evidence = m.paths.map(::action)
@@ -133,7 +140,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                 a != null && control != null -> bind(rows.filter { a in it.assets }) { current ->
                     if (m.paths.none { it in current.byPath }) {
                         if (a.replace != null) "保留" else "未选择"
-                    } else evidence.first()
+                    } else m.paths.mapNotNull { current.byPath[it] }.map(current::status).distinct().joinToString(" · ")
                 }
                 else -> null
             })

@@ -196,7 +196,15 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
                 val stopped = { !current() || expected != QuarkMoveGate.epoch || spec != DriveUploadHost.currentSpec() }
                 val result = if (step.asset?.replace != null)
                     QuarkSidecarReplacement.replacePlanned(ctx,area,approval,step,bytes,cookie,agent,stopped)
-                else QuarkScrapeAssetUploader.uploadPlanned(ctx,area,folder,approval,step,bytes,cookie,agent,stopped)
+                else {
+                    val uploadArea = if (step.stagedFolderId != null && area.name != folder.area) {
+                        require(folder.area == review.before.name)
+                        area.copy(name=folder.area,rootFid=review.before.rootFid,
+                            entries=area.entries.filter { it.area == folder.area },
+                            listedPaths=area.listedPaths.filter { it == "/${folder.area}" || it.startsWith("/${folder.area}/") }.toSet())
+                    } else area
+                    QuarkScrapeAssetUploader.uploadPlanned(ctx,uploadArea,folder,approval,step,bytes,cookie,agent,stopped)
+                }
                 check(result.verified) { result.message }
                 expected++
                 return requireNotNull(result.verifiedFid)

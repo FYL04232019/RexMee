@@ -5,7 +5,9 @@ import com.rexmee.app.core.extensions.OrganizeCompletion.*
 import com.rexmee.app.core.extensions.WorkTransfer.Kind
 
 internal data class HierarchyStep(val owner: String, val kind: Kind, val target: String,
-    val sourceId: String? = null, val asset: HierarchyAsset? = null) {
+    val sourceId: String? = null, val asset: HierarchyAsset? = null,
+    val finalTarget: String? = null, val stagedFolderId: String? = null) {
+    val reviewedTarget get() = finalTarget ?: target
     val parent get() = target.substringBeforeLast('/')
     val name get() = target.substringAfterLast('/')
 }
@@ -43,6 +45,8 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
             dirs.add("/" + plan.review.before.name)
             val occupied = entries.mapTo(hashSetOf()) { it.path.lowercase() }
             val scope = plan.scope.toMutableSet()
+            val generated = mutableMapOf<String,HierarchyAsset>()
+            val stagedPaths = mutableSetOf<String>()
             fun add(step: HierarchyStep) {
                 step.name.component()
                 val old = step.asset?.replace
@@ -73,11 +77,17 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 val directories = dirs.filter { it == prior || it.startsWith("$prior/") }
                 val next = tree.mapValues { (_, path) -> target + path.removePrefix(prior) }
                 require(next.values.distinctBy { it.lowercase() }.size == next.size)
-                val without = occupied - tree.values.map { it.lowercase() }.toSet()
-                require(next.values.none { it.lowercase() in without }) { "整夹流转路径冲突" }
-                occupied.removeAll(tree.values.map { it.lowercase() }.toSet())
+                val staged = stagedPaths.filter { it.startsWith("$prior/") }
+                val rebased = staged.map { target + it.removePrefix(prior) }
+                val leaving = (tree.values + staged).map { it.lowercase() }.toSet()
+                val arriving = (next.values + rebased).map { it.lowercase() }
+                val without = occupied - leaving
+                require(arriving.distinct().size == arriving.size && arriving.none { it in without }) { "整夹流转路径冲突" }
+                occupied.removeAll(leaving)
                 add(HierarchyStep(owner,kind,target,dir.fid))
-                occupied.addAll(next.values.map { it.lowercase() })
+                occupied.addAll(arriving)
+                stagedPaths.removeAll(staged.toSet())
+                stagedPaths.addAll(rebased)
                 dirs.removeAll(directories.toSet())
                 for (old in directories) {
                     val new = target + old.removePrefix(prior)
@@ -119,6 +129,22 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                     add(HierarchyStep(key,Kind.RENAME,renamed,member.file.fid))
                     paths[member.file.fid] = renamed
                 }
+                // Strict publication retains the original complete source FID
+                // until all approved missing supplies belonging to its tree
+                // are verified. No staged source is guessed or reopened by name.
+                if (plan.review.action == WorkTransfer.Action.PUBLISH && plan.stopOnDownloadFailure && sourceRoot != target) {
+                    for (row in group) for (asset in row.assets) if (asset.available && asset.replace == null) {
+                        for (path in asset.paths) {
+                            if (path !in supplies) continue
+                            val folder = mapping.entries.singleOrNull { it.value == path.substringBeforeLast('/') }?.key ?: continue
+                            val physical = paths.getValue(folder.fid) + "/" + path.substringAfterLast('/')
+                            val previous = generated.putIfAbsent(path,asset)
+                            if (previous != null) { require(previous == asset); continue }
+                            add(HierarchyStep(row.key,Kind.SUPPLY,physical,asset=asset,finalTarget=path,stagedFolderId=folder.fid))
+                            stagedPaths.add(physical)
+                        }
+                    }
+                }
                 ensure(owner,target.substringBeforeLast('/'))
                 rebase(owner,Kind.TRANSFER,root,target)
             }
@@ -139,7 +165,6 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 }
                 paths[file.fid] = target
             }
-            val generated = mutableMapOf<String,HierarchyAsset>()
             val scheduled = mutableSetOf<String>()
             // Each work is completely planned and verified before the next work
             // begins. A single selection is the same queue with one work.
@@ -287,7 +312,7 @@ internal object HierarchyExecution {
                             progress(ExecutionStage("资料核验中…", owners[step.owner], done.size, approval.steps.size + 1))
                             val result = images.getOrPut(url) { runCatching { drive.image(url) } }
                             if (result.isFailure) {
-                                val target = approval.steps.first { workKeys.getValue(it.owner) == key && it.asset?.url == url }.target
+                                val target = approval.steps.first { workKeys.getValue(it.owner) == key && it.asset?.url == url }.reviewedTarget
                                 failed[target] = "图片下载失败"
                                 error("图片下载失败，当前作品未开始写入")
                             }
@@ -313,7 +338,7 @@ internal object HierarchyExecution {
                     remaining[asset.url] = remaining.getValue(asset.url) - 1
                     if (remaining[asset.url] == 0) images.remove(asset.url)
                     if (result.isFailure) {
-                        failed[step.target] = "图片下载失败"
+                        failed[step.reviewedTarget] = "图片下载失败"
                         check(!plan.stopOnDownloadFailure) { "图片下载失败，已停止" }
                         continue
                     }
@@ -336,7 +361,10 @@ internal object HierarchyExecution {
                         plan.reviewedFolder && old.fid !in plan.protectedFolders && old.parentFid != parent)
                     Kind.MOVE -> require(old != null && !old.folder && old.name == step.name)
                     Kind.CREATE -> require(old == null)
-                    Kind.SUPPLY -> require(folder != null && bytes != null && asset != null && step.target in asset.paths)
+                    Kind.SUPPLY -> require(folder != null && bytes != null && asset != null && step.reviewedTarget in asset.paths &&
+                        (step.stagedFolderId == null && step.finalTarget == null ||
+                         step.stagedFolderId == folder.fid && step.finalTarget != null && asset.replace == null &&
+                            plan.review.action == WorkTransfer.Action.PUBLISH && plan.stopOnDownloadFailure))
                     else -> error("未经审核的操作")
                 }
                 active()

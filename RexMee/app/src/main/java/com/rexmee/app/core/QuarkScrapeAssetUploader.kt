@@ -123,10 +123,16 @@ internal object QuarkScrapeAssetUploader {
         stopped: () -> Boolean): ScrapeUploadResult {
         val source = requireNotNull(step.asset)
         val mime = requireNotNull(source.mime)
-        require(step.kind == WorkTransfer.Kind.SUPPLY && approval.steps.any { it === step } &&
-            folder.area == "Media" && folder.path == step.parent && step.target in source.paths &&
+        val staged = step.stagedFolderId != null && step.finalTarget != null &&
+            approval.plan.review.action == WorkTransfer.Action.PUBLISH && approval.plan.stopOnDownloadFailure &&
+            step.stagedFolderId == folder.fid && source.replace == null &&
+            approval.plan.snapshot.entries.any { it.fid == folder.fid && it.folder && it.area == folder.area } &&
+            folder.area == approval.plan.review.before.name && area.rootFid == approval.plan.review.before.rootFid
+        val ordinary = step.stagedFolderId == null && step.finalTarget == null && folder.area == "Media" &&
             area.rootFid == approval.plan.snapshot.rootFid && (folder.path.startsWith("/Media/") ||
-                folder.path == "/Media" && source.level == "leaf" && folder.fid == area.rootFid))
+                folder.path == "/Media" && source.level == "leaf" && folder.fid == area.rootFid)
+        require(step.kind == WorkTransfer.Kind.SUPPLY && approval.steps.any { it === step } &&
+            folder.path == step.parent && step.reviewedTarget in source.paths && (ordinary || staged))
         require(when (mime) {
             "application/xml" -> step.name.endsWith(".nfo") && data.contentEquals(source.xml?.toByteArray())
             "image/jpeg" -> source.url != null && step.name.endsWith(".jpg")

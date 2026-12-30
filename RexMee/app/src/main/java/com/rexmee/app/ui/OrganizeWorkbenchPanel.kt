@@ -1972,7 +1972,18 @@ internal class OrganizeWorkbenchPanel(
                 if (disposed) return@runOnUiThread
                 batchBusy = false
                 hideBatchProgress()
-                OrganizeResultSheet.show(activity,outcome,approval.items.size,approval.plan.review.action.label()) {
+                val review = approval.plan.review
+                val retry: (() -> Unit)? = if (!batchCancel && outcome.stopped && !outcome.uncertain && outcome.writes == 0) {
+                    val approvedIds = approval.items.mapTo(hashSetOf()) { it.key }
+                    val folders = review.before.entries.filter { it.folder && it.fid in review.selectedFolders }
+                        .takeIf { approvedIds == review.claimed }.orEmpty()
+                    val sources = folders + approval.items.map { it.source.file }.filter { file ->
+                        folders.none { file.path.startsWith(it.path + "/") }
+                    }
+                    val rerun: () -> Unit = { dispatchSelection(sources.distinct(),review.action) }
+                    rerun
+                } else null
+                OrganizeResultSheet.show(activity,outcome,approval.items.size,review.action.label(),onRecheck=retry) {
                     if (!disposed && !atHome && operation == Operation.NONE) scanner.openCurrentFolder()
                 }
             }

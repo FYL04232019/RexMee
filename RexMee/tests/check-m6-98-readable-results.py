@@ -38,7 +38,7 @@ assert "Work(title, plan.finalPath, ordered, result.missing, true," in completio
 assert "result.verified.filter { it.kind == Kind.SUPPLY }" in completion
 assert 'verb: String = "整理"' in sheet
 assert '"${verb}完成"' in sheet and '"${verb}未完成"' in sheet
-assert 'approval.items.size,approval.plan.review.action.label()' in panel
+assert 'val review = approval.plan.review' in panel and 'approval.items.size,review.action.label(),onRecheck=retry' in panel
 assert "outcome.reportLines" not in sheet and "MediaResultFormatter" not in sheet
 assert "versions.any { it.needsAttention }" in sheet and "FlowTone.WARNING" in sheet
 assert "result.assetResults)" in panel
