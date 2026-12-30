@@ -105,6 +105,10 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
             fun selected(dir: ScannedCloudItem) = plan.review.selectedFolders.any { fid ->
                 entries.singleOrNull { it.fid == fid }?.let { dir.path == it.path || dir.path.startsWith(it.path + "/") } == true
             }
+            fun orderedAssets(group: List<HierarchyItem>) = group.flatMap { row -> row.assets.map { row to it } }
+                .let { pairs -> if (group.first().source.type != "movie") pairs else pairs.sortedBy { (_,asset) ->
+                    plan.movieSupplyOrder.indexOf(asset.paths.first().substringAfterLast('/')).let { if (it < 0) Int.MAX_VALUE else it }
+                } }
             fun transfer(owner: String, mapping: Map<ScannedCloudItem,String>, group: List<HierarchyItem>) {
                 val root = mapping.keys.first()
                 val target = mapping.getValue(root)
@@ -134,7 +138,7 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 // until all approved missing supplies belonging to its tree
                 // are verified. No staged source is guessed or reopened by name.
                 if (plan.review.action in setOf(WorkTransfer.Action.ORGANIZE,WorkTransfer.Action.PUBLISH) && sourceRoot != target) {
-                    for (row in group) for (asset in row.assets) if (asset.available && asset.replace == null) {
+                    for ((row,asset) in orderedAssets(group)) if (asset.available && asset.replace == null) {
                         for (path in asset.paths) {
                             if (path !in supplies) continue
                             val folder = mapping.entries.singleOrNull { it.value == path.substringBeforeLast('/') }?.key ?: continue
@@ -180,7 +184,7 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                     require(member.target.substringBeforeLast('/') == work)
                     schedule(row,member,"$stage/" + member.target.substringAfterLast('/'))
                 }
-                for (row in group) for (asset in row.assets) if (asset.available && asset.replace == null) {
+                for ((row,asset) in orderedAssets(group)) if (asset.available && asset.replace == null) {
                     for (path in asset.paths) {
                         if (path !in supplies) continue
                         require(path.substringBeforeLast('/') == work)
@@ -242,16 +246,23 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
                 for ((target,fid) in plan.requiredReuses) if (target == work || group.any { it.directory == target }) {
                     require(paths[fid] == target) { "已有同一作品目录；必须完整选择该目录才能改名" }
                 }
-                for (phase in plan.phases) for (row in group) when (phase) {
-                    "directories" -> ensure(row.key,row.directory)
-                    "members" -> row.members.take(1).filter { scheduled.add(it.file.fid) }.forEach { schedule(row,it) }
-                    "companions" -> (row.members.drop(1) + row.sharedMembers).filter { scheduled.add(it.file.fid) }
-                        .forEach { schedule(row,it) }
-                    "missing" -> for (a in row.assets) if (a.available) for (path in a.paths) {
-                        if (path !in supplies) continue
-                        val previous = generated.putIfAbsent(path,a)
-                        if (previous == null) add(HierarchyStep(row.key,Kind.SUPPLY,path,asset=a))
-                        else require(previous == a) { "同一目标资料不一致" }
+                for (phase in plan.phases) {
+                    if (phase == "missing") {
+                        val pairs = if (plan.review.action == WorkTransfer.Action.SCRAPE)
+                            group.flatMap { row -> row.assets.map { row to it } } else orderedAssets(group)
+                        for ((row,a) in pairs) if (a.available) for (path in a.paths) {
+                            if (path !in supplies) continue
+                            val previous = generated.putIfAbsent(path,a)
+                            if (previous == null) add(HierarchyStep(row.key,Kind.SUPPLY,path,asset=a))
+                            else require(previous == a) { "同一目标资料不一致" }
+                        }
+                        continue
+                    }
+                    for (row in group) when (phase) {
+                        "directories" -> ensure(row.key,row.directory)
+                        "members" -> row.members.take(1).filter { scheduled.add(it.file.fid) }.forEach { schedule(row,it) }
+                        "companions" -> (row.members.drop(1) + row.sharedMembers).filter { scheduled.add(it.file.fid) }
+                            .forEach { schedule(row,it) }
                     }
                 }
             }
@@ -302,6 +313,8 @@ internal fun ScannedArea.listedFolder(path: String): ScannedCloudItem? =
 
 internal interface HierarchyDrive {
     fun read(paths: Set<String>): ScannedArea
+    // Only the already submitted operation may settle after user cancellation.
+    fun settle(paths: Set<String>): ScannedArea = read(paths)
     fun mutate(step: HierarchyStep, parent: String)
     fun image(url: String): ByteArray
     fun upload(area: ScannedArea, folder: ScannedCloudItem, step: HierarchyStep, bytes: ByteArray): String
@@ -323,12 +336,12 @@ internal object HierarchyExecution {
         var stopped: String? = null
         var verified = false
         fun active() = check(current()) { "已取消或插件授权已变化" }
-        fun read(): ScannedArea {
-            active()
-            val now = drive.read(approval.scope)
+        fun read(settling: Boolean = false): ScannedArea {
+            if (!settling) active()
+            val now = if (settling) drive.settle(approval.scope) else drive.read(approval.scope)
             require(now.complete && now.rootFid == state.rootFid && now.name == state.name &&
                 now.entries.distinctBy { it.fid }.size == now.entries.size) { "目录身份或清单未核实" }
-            active()
+            if (!settling) active()
             return now
         }
         fun unchanged() {
@@ -431,8 +444,8 @@ internal object HierarchyExecution {
                         drive.mutate(concrete,parent)
                         null
                     }
-                val fresh = read()
-                val actual = fresh.entries.single { it.path == step.target }
+                val fresh = read(settling = true)
+                val actual = requireNotNull(fresh.entries.singleOrNull { it.path == step.target }) { "目标路径未核实：${step.target}" }
                 require(actual.area == folder.area && actual.parentFid == parent && actual.name == step.name &&
                     actual.folder == (old?.folder ?: (step.kind == Kind.CREATE)) &&
                     actual.fid.isNotBlank() && actual.fid != "0" && actual.fid != state.rootFid)
@@ -456,6 +469,7 @@ internal object HierarchyExecution {
                 state = fresh
                 done.add(step)
                 uncertain = false
+                active()
             }
             progress(ExecutionStage("核验中…", approval.steps.lastOrNull()?.let { owners[it.owner] }
                 ?: owners.values.singleOrNull(), completed = done.size,

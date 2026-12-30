@@ -157,6 +157,26 @@ class HierarchyTest {
         assertEquals(finalSecond.fid,entries.single { it.fid == c.fid }.parentFid)
     }
 
+    @Test fun cancellationAfterSubmittedMutationPreservesReadbackWithoutStartingNextStep() {
+        val source = row("Test {tmdb-1396} S01E01.mkv")
+        val approved = approve(plan(source))
+        assertTrue(approved.steps.size > 1)
+        val delegate = Drive()
+        var cancelled = false
+        val drive = object : HierarchyDrive by delegate {
+            override fun mutate(step: HierarchyStep, parent: String) {
+                delegate.mutate(step,parent)
+                cancelled = true
+            }
+        }
+        val result = HierarchyExecution.execute(approved,true,drive,{ !cancelled }) {}
+        assertTrue(result.stopped)
+        assertFalse(result.uncertain)
+        assertEquals(1,result.writes)
+        assertEquals(1,delegate.writes.size)
+        assertEquals(setOf(approved.steps.first()),requireNotNull(result.organizeCompletion?.hierarchy).verifiedSteps)
+    }
+
     @Test fun sameIdSourceDirectoryCanRenameInPlaceOnlyWithCompleteApprovedCoverage() {
         val category = row("Movies",true)
         val original = row("Old (2008) {tmdb-1}",true,category)

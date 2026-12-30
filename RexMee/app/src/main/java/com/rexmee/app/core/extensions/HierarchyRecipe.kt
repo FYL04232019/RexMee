@@ -41,7 +41,8 @@ internal data class HierarchyPlan(val review: HierarchyReview, val snapshot: Sca
     val protectedFolders: Set<String> = emptySet(),
     val requiredReuses: Map<String,String> = emptyMap(),
     val reviewedMovieReplacement: Boolean = false,
-    val movieStageParents: Map<String,String> = emptyMap()) {
+    val movieStageParents: Map<String,String> = emptyMap(),
+    val movieSupplyOrder: List<String> = emptyList()) {
     fun restrictTo(selected: Set<String>): HierarchyReview {
         val keep = items.filter { it.key in selected && it.reason == null }
         require(keep.isNotEmpty() && keep.size == selected.size && keep.size < items.size)
@@ -577,6 +578,8 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         return HierarchyPlan(resolved,fresh,scope,safeItems,skipped,phases,
             policy.assetRules.mode(review.action).downloadFailure == "stop",
             reviewedFolder,protectedFolders,requiredReuses.toMap(),
-            policy.assetRules.mode(review.action).existingSelected == "REPLACE",movieStageParents.toMap())
+            policy.assetRules.mode(review.action).existingSelected == "REPLACE",movieStageParents.toMap(),
+            policy.work.supplyOrder(safeItems.filter { it.source.type == "movie" }.flatMap { it.assets }
+                .flatMap { it.paths }.map { it.substringAfterLast('/') }.toSet()))
     }
 }

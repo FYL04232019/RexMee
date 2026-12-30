@@ -2987,7 +2987,7 @@ class LibraryPublicationUiTest {
                 assertTrue(labels().any { "不适合用作文件夹名称" in it })
                 assertTrue(writes.isEmpty())
                 changeTitle("降临，简体中文")
-                assertTrue(button().isEnabled)
+                await { confirmation in labels() && button().isEnabled && !panel.isRunning() }
                 changeTitle("Arrival，原名")
                 await { "/Media/Movies/$folder" in labels() && !panel.isRunning() }
                 assertTrue(evidence in labels())
@@ -3701,6 +3701,12 @@ class LibraryPublicationUiTest {
             if (asura) {
                 files.add(QuarkDriveEntry("n","movie.nfo",false,40L,null,"work"))
             }
+            if (!tagged) every { MetadataCapabilityHost.movieDetail(any(),any()) } answers {
+                val id = firstArg<Int>()
+                val name = if (id == 408620) "阿修罗" else "黑亚当"
+                TmdbMovieMetadata(id,name,name,"",if (id == 408620) 2016 else if (id == 436270) 2022 else 1999,
+                    "",7.0,120,"",emptyList(),emptyList(),emptyList(),null,null,null)
+            }
             every { MetadataCapabilityHost.searchMovie(any(),any()) } returns listOf(
                 if (asura) DiscoveryTitle(408620,title,title,"","2016",null,null,"movie")
                 else DiscoveryTitle(436270,"黑亚当","黑亚当","","2022",null,null,"movie"),
@@ -4401,7 +4407,9 @@ class LibraryPublicationUiTest {
         if (mode == "lateMark") {
             files[filmIndex] = files[filmIndex].copy(name = "[受限] " + raw)
             button().performClick()
-            await { "流程已停止" in labels() }
+            await { "上架未完成" in labels() }
+            assertTrue(labels().any { "目录或文件已变化" in it })
+            assertTrue("重新审核" in labels())
             assertTrue(writes.isEmpty())
             panel.dispose()
             return
@@ -4427,13 +4435,14 @@ class LibraryPublicationUiTest {
                 files.add(QuarkDriveEntry("late",if (mode == "lateImage") "poster.jpg" else "movie.nfo",
                     false,77L,null,"lateWork"))
                 button().performClick()
-                await { "流程已停止" in labels() || "发现冲突" in labels() }
+                await { "上架未完成" in labels() }
+                assertTrue(labels().any { "目录或文件已变化" in it })
                 assertTrue(labels().any { "重新审核" in it })
                 assertTrue(writes.isEmpty())
                 assertEquals(before,files.filterNot { it.fid in setOf("late","lateWork") })
             } else {
                 button().performClick()
-                await { "上架完成" in labels() || "操作未全部完成" in labels() || "作品目录审核" in labels() }
+                await { "上架完成" in labels() || "上架未完成" in labels() || "作品目录审核" in labels() }
                 assertFalse("作品目录审核" in labels())
                 when(mode) {
                     "pending" -> {
@@ -4441,7 +4450,8 @@ class LibraryPublicationUiTest {
                         assertEquals(listOf(folder,"move"),writes)
                     }
                     "partial" -> {
-                        assertTrue("操作未全部完成" in labels())
+                        assertTrue("上架未完成" in labels())
+                        assertTrue(labels().any { "测试上传失败" in it && "原因" in it })
                         assertEquals("lib",files.single { it.fid=="work" }.parentFid)
                         assertFalse(files.any { it.name=="movie.nfo" })
                     }
@@ -5013,7 +5023,7 @@ class LibraryPublicationUiTest {
                 assertEquals(1,contents().count { it.tag == "organize_result_toggle" })
                 assertEquals(View.GONE,contents().single { it.tag == "organize_result_details" }.visibility)
                 assertTrue(labels().any { it.startsWith("原因：") })
-                assertTrue("最后一步未核实，请刷新后核对" in labels())
+                assertTrue(labels().any { it.startsWith("最后一步未核实，请刷新后核对") })
                 val card = contents().single { it.tag == "organize_result_status" }
                 assertEquals(FlowTone.WARNING.fill(RexMeeColors.forDark(dark)),
                     (card.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)

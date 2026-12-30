@@ -185,9 +185,9 @@ internal class MovieCandidatePosterRows(
                                 if (automatic) {
                                     currentTitle.contentDescription = null
                                     currentTitle.isEnabled = true
-                                    onNamingLoading(false)
                                 }
                             }
+                            if (automatic) onNamingLoading(false)
                         }
                     }
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
@@ -206,7 +206,7 @@ internal class MovieCandidatePosterRows(
                     RexMeeDialogs.titleOptions(activity, available, locale, ::select)
                 else requestTitles(automatic = false)
             }
-            if (titles == null && autoSelectNamingLocale != null) requestTitles(automatic = true)
+            if (titles == null && autoSelectNamingLocale != null) currentTitle.post { requestTitles(automatic = true) }
         }
         nameRow.addView(currentTitle, LinearLayout.LayoutParams(0, -2, 1f))
         if (controls?.result != true) labels.addView(nameRow)

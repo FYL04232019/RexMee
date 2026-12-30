@@ -94,6 +94,8 @@ internal object OrganizeResultSheet {
                     else -> report.stopped ?: "未完成"
                 }
                 posters.result(section,movie,details,state)
+                val missing = items.flatMap { it.assets }.filter { !it.available && it.replace == null }
+                if (missing.isNotEmpty()) section.addView(fullText("缺失（待补全）",14f,true),params(12))
             })
             for (notice in report.skipped) body.addView(ui.auditSummary("已跳过 · $notice",FlowTone.WARNING))
         } else for (versions in works.groupBy { it.identity?.id ?: it.finalPath ?: it.title }.values) {
