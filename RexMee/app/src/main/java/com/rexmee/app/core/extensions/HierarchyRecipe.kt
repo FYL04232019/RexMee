@@ -10,6 +10,11 @@ internal data class IndexReview(val source: IndexedSource, val id: Int?, val opt
 internal fun List<IndexReview>.rankedOptions() = flatMap { it.options }
     .sortedByDescending { it.score }.distinctBy { it.id }
 
+internal data class SeasonPick(val workId: Int, val number: Int)
+
+internal data class UnresolvedSeason(val fid: String, val parent: String, val work: String,
+    val id: Int, val filename: String, val candidates: List<SeasonCandidate>)
+
 internal data class HierarchyReview(val before: ScannedArea, val rows: List<IndexReview>, val skipped: List<String>,
     val claimed: Set<String>, val batch: Boolean, val language: String,
     val identities: List<ScrapeProviderIdentity>, val epoch: Long,
@@ -18,7 +23,8 @@ internal data class HierarchyReview(val before: ScannedArea, val rows: List<Inde
     val naming: Map<Int,MovieTitleChoice> = emptyMap(),
     val workNaming: Map<Int,MovieTitleChoice> = emptyMap(),
     val workDestination: String? = null,
-    val movieArtwork: Map<Int,Pair<String?,String?>> = emptyMap()) {
+    val movieArtwork: Map<Int,Pair<String?,String?>> = emptyMap(),
+    val seasonSelections: Map<String,SeasonPick> = emptyMap()) {
     fun title(source: IndexedSource, id: Int) = if (source.type == "movie") workNaming[id] else naming[id]
     fun titled(source: IndexedSource, id: Int, title: MovieTitleChoice) =
         if (source.type == "movie") copy(workNaming=workNaming + (id to title))
@@ -54,7 +60,9 @@ internal data class HierarchyPlan(val review: HierarchyReview, val snapshot: Sca
         val excluded = items.filterNot { it.key in selected }.map {
             it.source.file.path + " · " + (it.reason ?: "未选择")
         }
-        return review.copy(rows=review.rows.filter { it.source.file.fid in selected },skipped=skipped + excluded)
+        return review.copy(rows=review.rows.filter { it.source.file.fid in selected }.map { row ->
+            if (row.source.seasonInferred) row.copy(source=row.source.copy(branch=UNRESOLVED_SEASON,seasonInferred=false)) else row
+        },skipped=skipped + excluded)
     }
 }
 
@@ -343,6 +351,23 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             .sortedByDescending { it.score }
     }
 
+    private fun identity(row: IndexReview, choices: Map<String,Int>) =
+        row.id ?: choices[row.source.file.fid]?.takeIf { choice -> row.options.any { it.id == choice } }
+
+    // The same candidate list is recomputed when freezing, not accepted from the UI.
+    fun unresolvedSeasons(review: HierarchyReview, choices: Map<String,Int>, current: () -> Boolean): List<UnresolvedSeason> =
+        review.rows.mapNotNull { row ->
+            check(current()) { "审核已停止" }
+            val src = row.source
+            val id = identity(row,choices) ?: return@mapNotNull null
+            if (src.type != "tv" || src.branch != UNRESOLVED_SEASON) return@mapNotNull null
+            // A failed catalog lookup is reported by freeze for the same item.
+            val options = runCatching { catalog.seasons(id,src) }.getOrNull() ?: return@mapNotNull null
+            if (options.size <= 1) return@mapNotNull null
+            UnresolvedSeason(src.file.fid,src.file.parentFid, row.options.firstOrNull { it.id == id }?.title ?: src.query,
+                id,src.file.name,options)
+        }
+
     fun freeze(review: HierarchyReview, choices: Map<String,Int>, current: () -> Boolean,
                scan: (Set<String>) -> ScannedArea, conflict: PublicationConflicts): HierarchyPlan {
         val target = destination(review.action)
@@ -350,17 +375,38 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         guard(target)
         val route = policy.work.route(review.action)
         val skipped = review.skipped.toMutableList()
-        fun identity(row: IndexReview) = row.id ?: choices[row.source.file.fid]?.takeIf { choice ->
-            row.options.any { it.id == choice }
-        }
+        fun selectedIdentity(row: IndexReview) = identity(row,choices)
         require(review.rows.groupBy { it.group }.values.all { rows ->
-            rows.map(::identity).distinct().size == 1
+            rows.map(::selectedIdentity).distinct().size == 1
         }) { "同一作品的选择不一致" }
-        val resolved = review.copy(rows=review.rows.map { it.copy(id=identity(it)) })
-        val candidates = review.rows.mapNotNull { row ->
+        // Resolve all selected identities and seasons before constructing any
+        // path; shared-scope decisions see only positively verified seasons.
+        val resolvedRows = review.rows.map { row ->
             check(current()) { "审核已停止" }
+            val id = selectedIdentity(row)
             try {
-                val id = requireNotNull(identity(row)) { if (choices[row.source.file.fid] == 0) "已选择跳过" else "未确认作品" }
+                requireNotNull(id) { if (choices[row.source.file.fid] == 0) "已选择跳过" else "未确认作品" }
+                val src = row.source
+                if (src.type != "tv" || src.branch != UNRESOLVED_SEASON) row.copy(id=id) else {
+                    val options = catalog.seasons(id,src)
+                    val picked = review.seasonSelections[src.file.fid]?.takeIf { it.workId == id }?.number
+                    require(picked != UNRESOLVED_SEASON) { "已选择跳过" }
+                    val season = if (picked != null) {
+                        require(options.any { it.number == picked }) { "所选季已变化，请重新审核" }
+                        picked
+                    } else options.singleOrNull()?.number ?: error(if (options.isEmpty()) "未找到对应集号的季" else "季号待确认")
+                    row.copy(id=id,source=src.copy(branch=season,seasonInferred=true))
+                }
+            } catch (e: Exception) {
+                skipped.add(row.source.file.path + " · " + (e.message ?: "资料未核实"))
+                row.copy(id=null)
+            }
+        }
+        val resolved = review.copy(rows=resolvedRows)
+        val candidates = resolvedRows.mapNotNull { row ->
+            check(current()) { "审核已停止" }
+            val id = row.id ?: return@mapNotNull null
+            try {
                 item(resolved,row.source,id)
             } catch (e: Exception) {
                 skipped.add(row.source.file.path + " · " + (e.message ?: "资料未核实"))

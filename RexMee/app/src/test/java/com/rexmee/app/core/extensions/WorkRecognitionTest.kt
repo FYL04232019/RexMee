@@ -18,7 +18,7 @@ class WorkRecognitionTest {
                 .also { assertEquals(input,it) }
         }
     }
-    private val profile = read("MediaIntelligence","1.15.0","filename")
+    private val profile = read("MediaIntelligence","1.16.0","filename")
     private val catalog = read("TMDB","1.7.0","discover/hierarchy")
     private fun rule(key: String) = read("MediaOrganizer","1.18.0","publishLibraryFile/$key")
     private val key = "a".repeat(64)
@@ -27,7 +27,7 @@ class WorkRecognitionTest {
     private val organize = OrganizePreviewRules.parse(rule("organizePreview"),key,policy.ownership)
     private val transfer = TransferMovieRecognitionRules.parse(rule("transferMovieRecognition"),key,policy.ownership)
     private fun parse(name: String) = ExtensionMediaEngine.run(name,profile,"org.rexmee.media-intelligence",
-        "1.15.0",ExtensionMediaEngine.PARSE)
+        "1.16.0",ExtensionMediaEngine.PARSE)
     private val summer = "[x264 标清]菊次郎的夏天.1999.BluRay.1080P.H264.国日双语.中日特效字幕.mkv"
     private val lupin = "[x265 高码]鲁邦三世： 卡里奥斯特罗城.1979.BluRay.1080P.H265.10bit.mp4"
     private val rows = mutableListOf<ScannedCloudItem>()
@@ -183,7 +183,7 @@ class WorkRecognitionTest {
     }
 
     @Test fun tvQueriesUsePremiereYearAndDeferAllDetailsUntilConfirmed() {
-        val names = read("MediaIntelligence","1.15.0","planMovieName/hierarchy")
+        val names = read("MediaIntelligence","1.16.0","planMovieName/hierarchy")
         val calls = mutableListOf<String>()
         val service = HierarchyCatalog(catalog,"zh-CN") {
             calls.add(it)
@@ -209,7 +209,7 @@ class WorkRecognitionTest {
         assertEquals(7,result.rows.single { it.source.file==files[3] }.id)
     }
     @Test fun aliasOnlyHitNeverBecomesExactOrVerified() {
-        val names = read("MediaIntelligence","1.15.0","planMovieName/hierarchy")
+        val names = read("MediaIntelligence","1.16.0","planMovieName/hierarchy")
         val service = HierarchyCatalog(catalog,"zh-CN") {
             """{"results":[{"id":7,"name":"Actual Show","original_name":"Original Show","first_air_date":"2002-01-01","alternative_titles":{"results":[{"title":"Alias Only"}]}}]}"""
         }
@@ -249,7 +249,7 @@ class WorkRecognitionTest {
 
     @Test fun compactSeriesUsesSameTitleBoundaryAndNamingFields() {
         val input = file("Show.CC蓝光1080P.S01E02.H265.mkv")
-        val names = read("MediaIntelligence","1.15.0","planMovieName/hierarchy")
+        val names = read("MediaIntelligence","1.16.0","planMovieName/hierarchy")
         val index = HierarchyIndex(names,profile)
         val parsed = index.parse(input,emptyList(),FilenameParameters.load(profile).ids)
         assertEquals("Show",parsed.query)

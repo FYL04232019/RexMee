@@ -15,6 +15,8 @@ internal data class CatalogOption(val id: Int, val title: String, val year: Stri
         }
     }.filter { it.isNotBlank() }
 }
+internal data class SeasonCandidate(val number: Int, val label: String)
+
 internal data class CatalogPath(val root: Map<String,String>, val branch: Map<String,String>,
     val leaves: List<Map<String,String>>, val option: CatalogOption)
 
@@ -90,6 +92,34 @@ internal class HierarchyCatalog(raw: String, language: String, private val read:
         }
         return CatalogOption(v.id(),name,v["premiere"].orEmpty().take(4),v["original"].orEmpty(),
             v["poster"]?.takeIf { image(it) != null },complete,choices)
+    }
+
+    /** Exhaust the authoritative regular seasons before deciding uniqueness.
+     * A malformed/incomplete response is not evidence that another season wins. */
+    fun seasons(id: Int, source: IndexedSource): List<SeasonCandidate> {
+        require(id > 0 && source.branch == UNRESOLVED_SEASON)
+        val key = "id" to id.toString()
+        val detail = call("root",key)
+        require(values(detail).id() == id) { "作品身份不符" }
+        val refs = detail.rows(rule.getString("branches")).map(::values)
+        require(refs.size <= 128 && refs.map { it.number("branch") }.distinct().size == refs.size &&
+            refs.map { it.id() }.distinct().size == refs.size && refs.all { it.number("branch") >= 0 }) {
+            "季目录不完整或编号冲突"
+        }
+        return refs.filter { it.number("branch") > 0 }.mapNotNull { ref ->
+            val season = ref.number("branch")
+            val detailBranch = call("branch",key,"branch" to season.toString())
+            val branch = values(detailBranch)
+            require(branch.id() == ref.id() && branch.number("branch") == season) { "季目录身份冲突" }
+            val members = detailBranch.rows(rule.getString("leaves")).map(::values)
+            val numbers = members.map { it.number("leaf") }
+            require(numbers.distinct().size == numbers.size && members.map { it.id() }.distinct().size == members.size &&
+                members.all { it.number("branch") == season && ("root" !in it || it.number("root") == id) }) {
+                "集目录身份或编号冲突"
+            }
+            if (source.numbers.all { it in numbers }) SeasonCandidate(season,
+                branch["title"].orEmpty()) else null
+        }.sortedBy { it.number }
     }
 
     fun resolve(id: Int, source: IndexedSource, confirmed: CatalogOption? = null,

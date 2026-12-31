@@ -26,10 +26,12 @@ internal fun String.component() = also { name ->
         name.none { it.isISOControl() || it in "<>:\"/\\|?*" }) { "目标名称无效或过长" }
 }
 
+internal const val UNRESOLVED_SEASON = -1
+
 internal data class IndexedSource(val file: ScannedCloudItem, val branch: Int, val numbers: IntRange,
     val query: String, val year: Int?, val nested: Boolean, val container: ScannedCloudItem?,
     val clues: List<String>, val type: String = "tv",
-    val external: Set<String> = emptySet(), val alternate: String? = null)
+    val external: Set<String> = emptySet(), val alternate: String? = null, val seasonInferred: Boolean = false)
 
 internal data class IndexedName(val work: String, val branch: String, val number: String,
     val index: String, val filename: String, val shared: ScrapeReadyMovieName, val title: String, val year: Int)
@@ -105,7 +107,11 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
         for (text in listOf(before) + parents.map { it.name }) {
             for (m in context.findAll(text)) keys.add(m.groupValues.drop(1).single { it.isNotEmpty() }.toInt())
         }
-        val branch = keys.singleOrNull() ?: error("上级编号缺失或与目录冲突")
+        require(keys.size <= 1) { "季号与目录冲突" }
+        val branch = keys.singleOrNull() ?: run {
+            require(data.optString("missingBranch") == "verifiedCatalog") { "请更新 Media Intelligence 的缺失季号规则" }
+            UNRESOLVED_SEASON
+        }
         require(identity.pattern == parameters.ids.pattern) { "请同步更新作品识别插件" }
         val raw = mapOf("file" to before, "branch" to parent?.name?.takeIf { nested },
             "work" to source?.name)
@@ -152,6 +158,7 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
     }
 
     fun name(source: IndexedSource, title: String, year: Int, id: Int): IndexedName {
+        require(source.branch >= 0) { "季号未核实" }
         val shared = MovieNamingRuleEngine.plan(profile,source.file.name,title,year,id)
         fun number(n: Int) = n.toString().padStart(width,'0')
         val values = mutableMapOf("work" to shared.folder,"branch" to number(source.branch),

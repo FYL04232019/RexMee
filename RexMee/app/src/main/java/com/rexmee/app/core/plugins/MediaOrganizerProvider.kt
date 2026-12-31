@@ -436,6 +436,10 @@ internal class MediaOrganizerProvider(
 
     fun manualSearchPolicy() = businessQuery { store.transferRecognitionRules(it.packageHash).manual }
 
+    fun hierarchySeasons(ctx: Context, review: HierarchyReview, choices: Map<String,Int>,
+                        token: String?, cancelled: () -> Boolean): List<UnresolvedSeason> =
+        HierarchySession(store,dispatcher,ctx,cancelled,token,readFolder).use { it.unresolvedSeasons(review,choices) }
+
     fun hierarchyPlan(ctx: Context, review: HierarchyReview, choices: Map<String,Int>, token: String?,
         cookie: String?, agent: String?, cancelled: () -> Boolean): HierarchyPlan =
         HierarchySession(store,dispatcher,ctx,cancelled,token,readFolder).use { it.plan(review,choices,cookie,agent) }
