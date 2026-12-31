@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 341
-        versionName = "0.8.8-m6-243-recognition"
+        versionCode = 342
+        versionName = "0.8.9-m6-244-file-information"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

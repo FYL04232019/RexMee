@@ -8,6 +8,9 @@ import com.rexmee.app.core.extensions.WorkTransfer.Kind
 internal typealias PublicationConflicts =
     (List<OrganizeConflictTarget>, ScannedArea) -> List<OrganizeConflictStatus>?
 
+internal val MediaSidecarKind.scraped: Boolean
+    get() = this == MediaSidecarKind.POSTER || this == MediaSidecarKind.BACKDROP || this == MediaSidecarKind.NFO
+
 internal data class ApprovedArtwork(val fid: String, val name: String, val url: String)
 
 internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: ScannedCloudItem,
@@ -18,7 +21,15 @@ internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: Scanne
     val versionNamings: Map<String,ScrapeReadyMovieName> = emptyMap(),
     val supplies: List<ScrapeStep> = emptyList(),
     val continueAfterDownloadFailure: Boolean = false,
-    val verifiedWork: DiscoveryTitle? = null) {
+    val verifiedWork: DiscoveryTitle? = null,
+    val materialKinds: Map<String,String> = emptyMap()) {
+    fun material(id: String): MediaSidecarKind? = when (materialKinds[id]) {
+        "poster" -> MediaSidecarKind.POSTER
+        "background" -> MediaSidecarKind.BACKDROP
+        "nfo" -> MediaSidecarKind.NFO
+        else -> item?.companions?.firstOrNull { it.source.fid == id }?.kind?.takeIf { it.scraped }
+    }
+
     fun describe() = buildString {
         appendLine("最终位置：" + plan.finalPath)
         if (plan.review.destination == WorkBatchTransfer.PENDING_MOVIES)
@@ -275,6 +286,9 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         }
         return WorkApproval(plan,video,action,item,rules.packageHash,epoch,driverEpoch,id,
             missingAssets,artwork,folderScope,versionNamings,supplies.toList(),assetRules.continueAfterDownloadFailure(action),
+            materialKinds=plan.review.names.mapNotNull { (fid,target) ->
+                assetRules.materialKind(target,plan.review.names.getValue(video.fid))?.let { fid to it }
+            }.toMap(),
             verifiedWork=if (item != null) null else requireNotNull(match).groupValues.let {
                 DiscoveryTitle(id,it[1],it[1],"",it[2],null,null,"movie")
             })

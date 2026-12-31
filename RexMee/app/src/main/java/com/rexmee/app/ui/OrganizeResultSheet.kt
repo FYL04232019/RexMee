@@ -138,19 +138,18 @@ internal object OrganizeResultSheet {
                 }
                 return actions.distinct().joinToString(" · ")
             }
-            for (work in versions) {
-                val rows = group
-                if (work.completed) {
-                    for (detail in work.rows.filter { it.label == "正片" })
-                        ui.businessFile(rows,detail.name,detail.originalName,status(detail),result = true,
-                            fullPath = work.finalPath?.let { path -> detail.name?.let { "$path/$it" } },
-                            originalFullPath = work.originalPath?.let { path -> detail.originalName?.let { "$path/$it" } })
-                    ui.businessParameters(rows,work.parameters)
-                } else ui.group(rows,work.rows.map {
-                    ui.businessActionRow(it.label,it.name,status(it),GroupRole.LIST)
-                })
+            val completed = versions.filter { it.completed }
+            for (role in listOf(OrganizeCompletion.Role.PRIMARY,OrganizeCompletion.Role.COMPANION)) {
+                for (work in completed) for (detail in work.rows.filter { it.role == role })
+                    ui.businessFile(group,detail.name,detail.originalName,status(detail),result=true,
+                        fullPath=work.finalPath?.let { path -> detail.name?.let { "$path/$it" } },
+                        originalFullPath=detail.originalPath,companion=role == OrganizeCompletion.Role.COMPANION)
             }
-            val assets = versions.filter { it.completed }.flatMap { it.rows }.filter { it.label != "正片" }.distinct()
+            for (work in completed) ui.businessParameters(group,work.parameters)
+            for (work in versions.filterNot { it.completed }) ui.group(group,work.rows.map {
+                ui.businessActionRow(it.label,it.name,status(it),GroupRole.LIST)
+            })
+            val assets = completed.flatMap { it.rows }.filter { it.role == OrganizeCompletion.Role.ASSET }.distinct()
             ui.businessAssets(group,assets.map {
                 BusinessAssetRow(if (it.label == "封面") "海报" else it.label,it.name.orEmpty(),
                     status(it),original = it.originalName,issue=if (it.status == OrganizeCompletion.Status.MISSING) "缺失（待补全）" else null)
