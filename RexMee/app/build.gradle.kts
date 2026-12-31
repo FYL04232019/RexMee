@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 340
-        versionName = "0.8.7-m6-242-action-roles"
+        versionCode = 341
+        versionName = "0.8.8-m6-243-recognition"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
