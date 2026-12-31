@@ -7,6 +7,7 @@ import com.rexmee.app.core.extensions.MovieNamingRuleEngine
 import com.rexmee.app.core.extensions.FilenameAnalysis
 import com.rexmee.app.storage.ExtensionPackageStore
 import com.rexmee.app.storage.OfficialPluginPublisherRecovery
+import com.rexmee.app.storage.PluginVersionPolicy
 
 /** Pure filename parsing and authoritative confirmed naming from the verified publisher. */
 internal class MediaFilenameCapabilities(
@@ -18,6 +19,7 @@ internal class MediaFilenameCapabilities(
             UnifiedPluginCapability(ExtensionMediaEngine.PARSE),"extensions:$PROVIDER_ID",
             setOf(HostPermission.LOCAL_FILENAME_RULES),true))
         try {
+            requireCurrentRules(ticket.version)
             val rules = store.operationData(PROVIDER_ID,ExtensionMediaEngine.PARSE,"parseFilename",
                 requireNotNull(ticket.packageEvidence),null)
             val profile = requireNotNull(FilenameParameters.load(rules).identity) { FilenameParameters.UPDATE }
@@ -42,6 +44,7 @@ internal class MediaFilenameCapabilities(
                 throw HostDispatchException(HostDispatchError.UNVERIFIED,
                     "Media Intelligence 发布者与官方目录不匹配")
             }
+            requireCurrentRules(ticket.invocation.version)
             val analysis = store.runMediaCapability(PROVIDER_ID, capability.id, filename)
             dispatcher.completeTyped(ticket, HostCapabilityOutput.FilenameResult(
                 analysis.pluginId, analysis.pluginVersion, analysis.capability,
@@ -64,6 +67,7 @@ internal class MediaFilenameCapabilities(
             userInitiated = true
         ), input)
         try {
+            requireCurrentRules(ticket.invocation.version)
             if (ticket.invocation.publisherFingerprint != official.publisherFingerprint) {
                 throw HostDispatchException(HostDispatchError.UNVERIFIED,
                     "Media Intelligence 发布者与官方目录不匹配")
@@ -81,6 +85,10 @@ internal class MediaFilenameCapabilities(
         store.find(PROVIDER_ID)?.let {
             it.enabled && it.publisherTrusted && it.packageHash == packageHash
         } == true
+
+    private fun requireCurrentRules(version: String) {
+        require(PluginVersionPolicy.compare(version, "1.15.0") >= 0) { FilenameParameters.UPDATE }
+    }
 
     private fun isVerifiedPreviousPackage(
         current: TrustedCatalogEntry,

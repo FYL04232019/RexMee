@@ -11,3 +11,4 @@ f1e6209e8e42ad90499a299e3808aaf0ba2a98fb3ffc73ead9af12ae4755cc20  RexMee/tests/f
 a5a0580f4dcf20678a5cfe1e0692f8196f5d7c69281c4f66c8da6c53c59270c6  RexMee/tests/fixtures/plugins/MediaOrganizer/1.16.0/MediaOrganizer.rxp
 b23462ebb231b86c6c5aec1361ada9e50717c37f021ddb0f1610d7fae2a52ec0  RexMee/tests/fixtures/plugins/MediaOrganizer/1.17.0/MediaOrganizer.rxp
 8314209e9ac060d95c420f9f77dac4e79814a275a8ab907639acbc61ab7d734b  RexMee/tests/fixtures/plugins/MediaIntelligence/1.13.0/MediaIntelligence.rxp
+08c151eea8f196fa130cf4a04cbff5d6e5ddd057008d247d5838aec0fce459db  RexMee/tests/fixtures/plugins/MediaIntelligence/1.14.0/MediaIntelligence.rxp

@@ -14,7 +14,7 @@ expected = {
     "sites/HMXZ.rxp": ("hmxz", None),
     "drives/Quark.rxp": (None, None),
     "metadata/TMDB.rxp": ("org.rexmee.tmdb", "1.7.0"),
-    "metadata/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.14.0"),
+    "metadata/MediaIntelligence.rxp": ("org.rexmee.media-intelligence", "1.15.0"),
     "metadata/MediaCleanup.rxp": ("org.rexmee.media-cleanup", "1.0.0"),
     "metadata/MediaOrganizer.rxp": ("org.rexmee.media-organizer", "1.18.0"),
     "metadata/OrganizeConflictCheck.rxp": ("org.rexmee.organize-conflict-check", "1.0.0"),
@@ -62,6 +62,7 @@ assert {line.split("  ", 1)[1] for line in lines} == {
     "RexMee/tests/fixtures/plugins/TMDB/1.6.0/TMDB.rxp",
     "RexMee/tests/fixtures/plugins/MediaIntelligence/1.12.0/MediaIntelligence.rxp",
     "RexMee/tests/fixtures/plugins/MediaIntelligence/1.13.0/MediaIntelligence.rxp",
+    "RexMee/tests/fixtures/plugins/MediaIntelligence/1.14.0/MediaIntelligence.rxp",
     "RexMee/tests/fixtures/plugins/MediaOrganizer/1.16.0/MediaOrganizer.rxp",
     "RexMee/tests/fixtures/plugins/MediaOrganizer/1.17.0/MediaOrganizer.rxp",
 }

@@ -11,7 +11,7 @@ class StructuredIdentityTest {
     }
 
     private fun parse(file: String, rules: String = profile) = ExtensionMediaEngine.run(
-        file,rules,"org.rexmee.media-intelligence","1.14.0",ExtensionMediaEngine.PARSE)
+        file,rules,"org.rexmee.media-intelligence","1.15.0",ExtensionMediaEngine.PARSE)
 
     @Test fun successiveLabelsPreserveOriginalSpansAndDoNotChangeNaming() {
         val title = "请以你的名字呼唤我"
@@ -95,4 +95,42 @@ class StructuredIdentityTest {
         }
         assertEquals(2000,tested)
     }
+    @Test fun compactTechnologyAndRemarksShareTitleBoundaryAndConfirmedNaming() {
+        val pre = "Triangle.of.Sadness."
+        for (suffix in listOf("CC蓝光1080P","cc蓝光1080p","CC.BluRay.1080P",
+            "CC蓝光.1080P","蓝光.1080P","CCBluRay1080P","BluRay1080P")) {
+            val file = pre + suffix + ".中英特效字幕.亿万同人字幕组.mp4"
+            val result = parse(file)
+            assertEquals(file,listOf("Triangle of Sadness"),result.searchTitles)
+            assertNull(result.year)
+            assertEquals(mapOf("source" to "BluRay","resolution" to "1080p"),result.fields())
+            result.tags.forEach { assertEquals(it.original,file.substring(it.start,it.endExclusive)) }
+            val planned = MovieNamingRuleEngine.plan(profile,file,"Triangle of Sadness",2022,42)
+            assertEquals("BluRay.1080p",planned.versionLabel)
+            assertEquals(result.fields(),planned.reviewParameters.associate { it.field to it.value })
+        }
+        val r = parse(pre + "CC蓝光1080P.mp4")
+        assertEquals("CC",r.originalName.substring(r.work!!.releaseSpans.single()))
+        assertEquals(mapOf("resolution" to "1080p","videoCodec" to "H265","bitDepth" to "10bit"),
+            parse("Film.1080PH.26510bit.mp4").fields())
+    }
+
+    @Test fun compactRecognitionNeverStripsStandaloneTitlesOrOrdinaryWords() {
+        for ((name,title) in mapOf("CC.1080P.mp4" to "CC",
+            "[V1][x265]CC.1080P.mp4" to "CC","蓝光.1080P.mp4" to "蓝光",
+            "[V2]蓝光.1080P.mp4" to "蓝光","Webster.1080P.mp4" to "Webster",
+            "Film.FakeHEVC1080PX.mp4" to "Film FakeHEVC1080PX",
+            "Blade.Runner.2049.2017.BluRay1080P.mp4" to "Blade Runner 2049")) {
+            assertEquals(name,title,parse(name).title)
+        }
+        val prior = ZipFile("../tests/fixtures/plugins/MediaIntelligence/1.14.0/MediaIntelligence.rxp").use { zip ->
+            zip.getInputStream(zip.getEntry("rules/filename.json")).bufferedReader().readText()
+        }
+        // Historical revision 3 is still independently verifiable; it cannot
+        // silently claim revision-4 compact recognition.
+        assertTrue(parse("Film.CC蓝光1080P.mp4",prior).fields().isEmpty())
+        val bad = JSONObject(profile).also { it.getJSONObject("search").remove("compound") }
+        assertThrows(IllegalArgumentException::class.java) { parse("Film.mp4",bad.toString()) }
+    }
+
 }

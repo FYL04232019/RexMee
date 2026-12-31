@@ -6,13 +6,13 @@ import java.util.Locale
 /** Offsets refer to the unchanged input. A label may contain unclassified modifiers. */
 data class WorkEvidence(
     val tmdb: Set<Int>, val imdb: Set<String>, val technicalLabels: List<IntRange>,
-    val yearSpan: IntRange?, val titles: List<String>
+    val yearSpan: IntRange?, val titles: List<String>, val releaseSpans: List<IntRange> = emptyList()
 )
 
 /** Compiled alongside the provider's longest-match parameter index. */
 internal class FilenameIdentity(rule: JSONObject, private val ids: Regex) {
     init {
-        require(rule.optInt("revision") == 3 && rule.getString("prefix") == "structured" &&
+        require(rule.optInt("revision") in 3..4 && rule.getString("prefix") == "structured" &&
             rule.getString("labelRun") == "beforeTechnicalPrefix" &&
             rule.getString("suffix") == "firstTechnicalAfterTitle") { FilenameParameters.UPDATE }
     }
@@ -54,7 +54,7 @@ internal class FilenameIdentity(rule: JSONObject, private val ids: Regex) {
     private fun clean(raw: String) =
         compact.replace(separator.replace(raw.trim(' ','.','_','-')," "),"").trim()
 
-    fun parse(stem: String, tags: List<FilenameTag>): WorkEvidence {
+    fun parse(stem: String, tags: List<FilenameTag>, releaseSpans: List<IntRange> = emptyList()): WorkEvidence {
         require(stem.length <= 1024)
         val text = stem.toCharArray()
         fun mask(span: IntRange) { for (i in span) text[i] = ' ' }
@@ -90,6 +90,10 @@ internal class FilenameIdentity(rule: JSONObject, private val ids: Regex) {
         for (tag in technical) {
             boundaries.add(tag.start)
             mask(tag.start until tag.endExclusive)
+        }
+        for (span in releaseSpans) {
+            boundaries.add(span.first)
+            mask(span)
         }
 
         // Match isolated revision fields outside real bracketed titles as well.
@@ -135,7 +139,7 @@ internal class FilenameIdentity(rule: JSONObject, private val ids: Regex) {
             !separate -> listOf(title)
             else -> titles(head,title)
         }
-        return WorkEvidence(known,other,blocks,year?.range,names.distinct())
+        return WorkEvidence(known,other,blocks,year?.range,names.distinct(),releaseSpans)
     }
 
     private fun releaseYear(visible: String, first: Int): MatchResult? {

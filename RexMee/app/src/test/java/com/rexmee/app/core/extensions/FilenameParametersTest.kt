@@ -11,7 +11,7 @@ class FilenameParametersTest {
     }
 
     private fun parse(file: String, rules: String = raw) = ExtensionMediaEngine.run(
-        file, rules, "org.rexmee.media-intelligence", "1.14.0", ExtensionMediaEngine.PARSE)
+        file, rules, "org.rexmee.media-intelligence", "1.15.0", ExtensionMediaEngine.PARSE)
 
     private fun checkBoth(file: String, expected: String, title: String = "Film") {
         fun plan(name: String) = MovieNamingRuleEngine.plan(raw, name, title, 2014, 42)

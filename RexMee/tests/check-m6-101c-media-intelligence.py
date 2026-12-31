@@ -29,14 +29,14 @@ assert "unknownYearReturnsSafeOriginalFilenameWithoutFakeIdentity" in unit
 assert "noMatchingRuleDoesNotDiscardUnfamiliarTokens" in unit
 assert "class SitePluginStore" in (app/"storage/SitePluginStore.kt").read_text()
 assert "class DrivePluginStore" in (app/"storage/DrivePluginStore.kt").read_text()
-samples=[("1.0.0",1),("1.1.0",2),("1.2.0",2),("1.3.0",3),("1.4.0",3),("1.5.0",3),("1.6.0",3),("1.7.0",2),("1.8.0",2),("1.9.0",2),("1.10.0",2),("1.11.0",2),("1.12.0",2),("1.13.0",2),("1.14.0",2)]
+samples=[("1.0.0",1),("1.1.0",2),("1.2.0",2),("1.3.0",3),("1.4.0",3),("1.5.0",3),("1.6.0",3),("1.7.0",2),("1.8.0",2),("1.9.0",2),("1.10.0",2),("1.11.0",2),("1.12.0",2),("1.13.0",2),("1.14.0",2),("1.15.0",2)]
 catalog=json.loads((r.parent/"plugins/catalog-v1.json").read_text())
 official_fp=next(e["publisherFingerprint"] for e in catalog["entries"] if e["id"]=="org.rexmee.tmdb")
 public_key=None
 for version, count in samples:
-    if version == "1.14.0":
+    if version == "1.15.0":
         path=r.parent/"plugins/metadata/MediaIntelligence.rxp"
-    elif version in ("1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0","1.9.0" ,"1.10.0","1.11.0","1.12.0","1.13.0"):
+    elif version in ("1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0","1.9.0" ,"1.10.0","1.11.0","1.12.0","1.13.0","1.14.0","1.15.0"):
         path=r/f"tests/fixtures/plugins/MediaIntelligence/{version}/MediaIntelligence.rxp"
     else:
         path=r/f"app/src/test/resources/extensions/MediaIntelligence-{version}.rxp"
@@ -44,7 +44,7 @@ for version, count in samples:
     with ZipFile(path) as z:
         expected={"manifest.json","checksums.json","rules/filename.json",
                   "signatures/publisher.spki","signatures/package.ecdsa"}
-        if version in ("1.8.0","1.9.0","1.10.0","1.11.0","1.12.0","1.13.0","1.14.0"): expected.add("rules/planMovieName/hierarchy.json")
+        if version in ("1.8.0","1.9.0","1.10.0","1.11.0","1.12.0","1.13.0","1.14.0","1.15.0"): expected.add("rules/planMovieName/hierarchy.json")
         assert set(z.namelist()) == expected
         m=json.loads(z.read("manifest.json"))
         assert m["id"]=="org.rexmee.media-intelligence"
@@ -59,7 +59,7 @@ for version, count in samples:
                 old_rule.pop("naming")
                 assert rule==old_rule, "parse and authoritative naming rule drift"
             assert "media.naming.suggest" not in manager and "suggestedName" not in engine
-        if version in ("1.11.0","1.12.0","1.13.0","1.14.0"):
+        if version in ("1.11.0","1.12.0","1.13.0","1.14.0","1.15.0"):
             assert rule["schemaVersion"] == 2 and "entries" not in rule and "naming" not in rule
             assert set(rule["movieNaming"]) == {"idPattern","folderTemplate","suffixPrefix","parameters"}
             assert {c["id"] for c in m["capabilities"]} == {"media.filename.parse","media.naming.plan"}
@@ -72,7 +72,7 @@ for version, count in samples:
         if public_key is None: public_key=key
         actual_fp=hashlib.sha256(key).hexdigest()
         assert m["publisherKeyId"] == actual_fp
-        if version in ("1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0", "1.9.0","1.10.0","1.11.0","1.12.0","1.13.0","1.14.0"):
+        if version in ("1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0", "1.9.0","1.10.0","1.11.0","1.12.0","1.13.0","1.14.0","1.15.0"):
             assert actual_fp == official_fp and key != public_key
         else:
             assert key == public_key

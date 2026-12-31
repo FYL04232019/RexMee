@@ -121,7 +121,7 @@ object ExtensionMediaEngine {
             filename.substring(dot + 1) else ""
         val stem = if (extension.isNotEmpty()) filename.substring(0, dot) else filename
         val result = cfg.parameters?.extract(stem)
-        val work = cfg.parameters?.identity?.parse(stem,requireNotNull(result).evidence)
+        val work = cfg.parameters?.identify(stem,requireNotNull(result))
         val marker = if (work != null) work.yearSpan else yearPattern.find(stem)?.range
         val year = marker?.let { stem.substring(it).toInt() }
         val queries = work?.titles ?: run {

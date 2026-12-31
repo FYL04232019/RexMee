@@ -11,6 +11,7 @@ import com.rexmee.app.core.SitePluginRegistry
 import com.rexmee.app.core.SitePluginRuntime
 import com.rexmee.app.core.SitePluginSpec
 import com.rexmee.app.core.extensions.ExtensionMediaEngine
+import com.rexmee.app.core.extensions.FilenameParameters
 import com.rexmee.app.storage.ExtensionPackageStore
 import org.junit.Assert.*
 import org.junit.Test
@@ -147,9 +148,15 @@ class HostCapabilityAcceptanceU3dTest {
             assertThrows(IllegalArgumentException::class.java) {
                 suggestions.parse(filename, TrustedPluginCatalog.parse(wrongSigner.toByteArray()))
             }
+            val obsolete = assertThrows(IllegalArgumentException::class.java) {
+                suggestions.parse(filename, trusted)
+            }
+            assertEquals(FilenameParameters.UPDATE,obsolete.message)
+            val updated = store.preview(java.io.File("../../plugins/metadata/MediaIntelligence.rxp").inputStream())
+            store.install(updated, approvePublisher = false, approvePublisherChange = true)
             val result = suggestions.parse(filename, trusted)
             assertEquals(installed.manifest.id, result.pluginId)
-            assertEquals("1.1.0", result.pluginVersion)
+            assertEquals("1.15.0", result.pluginVersion)
             assertEquals("Avatar", result.title)
             assertEquals(2009, requireNotNull(result.year))
             assertEquals("2160p", result.fields()["resolution"])
@@ -215,7 +222,7 @@ class HostCapabilityAcceptanceU3dTest {
             requiresUpdate()
             val update = store.preview(ByteArrayInputStream(current))
             val now = store.install(update, approvePublisher = false)
-            assertEquals("1.14.0", now.manifest.version)
+            assertEquals("1.15.0", now.manifest.version)
             assertEquals(old.publisherFingerprint, now.publisherFingerprint)
             assertTrue(now.enabled)
             assertEquals(setOf("media.filename.parse", "media.naming.plan"),

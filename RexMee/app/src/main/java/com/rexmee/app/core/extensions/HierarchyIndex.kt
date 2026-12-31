@@ -53,7 +53,7 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
     private val parser = requireNotNull(parameters.identity) { FilenameParameters.UPDATE }
     private val parsed = mutableMapOf<String,WorkEvidence>()
     private fun evidence(text: String) = parsed.getOrPut(text) {
-        parser.parse(text,parameters.extract(text).evidence)
+        requireNotNull(parameters.identify(text))
     }
     private val width = data.getInt("width").also { require(it in 1..6) }
     private val limit = data.getInt("maxSpan").also { require(it in 1..1000) }
