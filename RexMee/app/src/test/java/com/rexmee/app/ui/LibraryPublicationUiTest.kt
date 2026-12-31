@@ -283,7 +283,7 @@ class LibraryPublicationUiTest {
             val fill = label.background as DiffuseDrawable
             assertTrue(fill.semanticStatus)
             assertEquals(semantic.fill(palette), requireNotNull(fill.color).defaultColor)
-            assertEquals(Diffusion.single(semantic.fill(palette), ink=palette.flowInk()), fill.field)
+            assertEquals(palette.flowField(semantic), fill.field)
             assertTrue(fill.field.strength().meets())
             assertEquals(palette.flowInk(),label.currentTextColor)
             assertTrue(SurfaceInk.limits(fill.field).contrast(label.currentTextColor)>=4.5)
@@ -968,7 +968,7 @@ class LibraryPublicationUiTest {
         list.addView(filename)
         for (tone in FlowTone.entries) {
             assertEquals(255, android.graphics.Color.alpha(tone.fill(palette)))
-            assertTrue(contrast(tone.fill(palette), palette.flowInk()) >= 4.5f)
+            assertTrue(SurfaceInk.limits(palette.flowField(tone)).contrast(palette.flowInk()) >= 4.5)
         }
         val warning = ui.text("目标已占用").apply { flowBlock(FlowTone.WARNING, palette) }
         val failure = ui.text("未核实").apply { flowBlock(FlowTone.ERROR, palette) }
@@ -5097,8 +5097,9 @@ class LibraryPublicationUiTest {
                     val card = contents().filterIsInstance<FlowStatusCard>().single()
                     val palette = RexMeeDialogs.palette(activity)
                     val field = (card.background as DiffuseDrawable).field
-                    assertEquals(Diffusion.single(FlowTone.ACTIVE.fill(palette),ink=palette.flowInk()),field)
+                    assertEquals(palette.flowField(FlowTone.ACTIVE),field)
                     val stop = card.tree().filterIsInstance<TextView>().single { it.text.toString()=="停止" }
+                    assertEquals(palette.stopField(),(stop.background as DiffuseDrawable).field)
                     assertTrue(card.tree().filterIsInstance<android.widget.ProgressBar>().single().isShown)
                     assertTrue(stop.performClick())
                     assertFalse(stop.isEnabled)

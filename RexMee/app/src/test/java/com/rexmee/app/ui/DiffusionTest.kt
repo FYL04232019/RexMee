@@ -72,6 +72,54 @@ class DiffusionTest {
                 "L=${means.minOf { it.l }}..${means.maxOf { it.l }} C=${means.minOf { it.c }}..${means.maxOf { it.c }} peak=$maxSpread")
         }
     }
+    @Test fun compositedPagesAndSemanticColorsUseIndependentActualPixelPolicies() {
+        val colors=RexMeeColors.forDark(false)
+        assertEquals(80,RenderedColorPolicy.PAGE_ALPHA)
+        assertEquals(50.0,RenderedColorPolicy.PAGE_MAX_DISTANCE,0.0)
+        assertEquals(15.0,RenderedColorPolicy.SEMANTIC_MAX_DISTANCE,0.0)
+        assertEquals(15.0,RenderedColorPolicy.SEMANTIC_HUE_SPAN,0.0)
+        val rail=0xFF4C6277.toInt()
+        assertTrue(GroupColorPool.contrast(rail,colors.flowInk())>=3.0)
+        assertTrue(SurfaceInk.limits(colors.flowField(FlowTone.ACTIVE)).contrast(rail)>=3.0)
+        for (base in PageRoute.entries.map { Diffusion.page(it,false) } +
+                DiscoveryCategory.entries.map { DiscoveryPalette.field(it,false) }) {
+            assertTrue(base.pageComposite)
+            for(mode in 0..3) {
+                val field=base.state(mode)
+                val px=field.pixels()
+                assertTrue(RenderedColorPolicy.diameter(px)<=50.0)
+                assertTrue(px.all { Color.alpha(it)==255 })
+                assertTrue(SurfaceInk.limits(field).contrast(field.ink)>=4.5)
+            }
+        }
+        for(a in DiscoveryCategory.entries)for(b in DiscoveryCategory.entries)for(i in 0..20) {
+            val field=DiscoveryPalette.blend(DiscoveryPalette.field(a,false),DiscoveryPalette.field(b,false),i/20f)
+            assertTrue(RenderedColorPolicy.diameter(field.pixels())<=50.0)
+        }
+        for(base in FlowTone.entries.map(colors::flowField)+listOf(colors.stopField(),colors.primaryActionField())) {
+            assertEquals(4,(0..3).map{base.state(it).stops}.distinct().size)
+            for(mode in 0..3) {
+                val field=base.state(mode)
+                assertNotNull(field.semanticBase)
+                assertFalse(field.pageComposite)
+                val px=field.pixels()
+                assertTrue(RenderedColorPolicy.diameter(px)<=15.0)
+                assertTrue(px.all { val t=PerceptualTone.tone(it); t.l in 75.0..80.0 && t.c in 35.0..50.0 })
+                assertTrue(SurfaceInk.limits(field).contrast(field.ink)>=4.5)
+                assertEquals(Color.BLACK,field.ink)
+            }
+        }
+        val source=Diffusion.page(PageRoute.SOURCES,false)
+        val before=ColorMesh.pixels(source.stops).map{c->
+            fun ch(s:Int,b:Int)=((c shr s and 255)*80+20*b+50)/100
+            Color.rgb(ch(16,246),ch(8,247),ch(0,249))
+        }.toIntArray()
+        assertTrue(RenderedColorPolicy.diameter(before)<=50.0)
+        assertArrayEquals(before,source.pixels())
+        assertTrue(Diffusion.Panel.entries.none{Diffusion.panel(it,false).pageComposite})
+        assertTrue(PageRoute.entries.none{Diffusion.page(it,true).pageComposite})
+    }
+
     @Test fun unchangedDarkAndFixedPixels() {
         fun digest(fields: List<Diffusion.Field>): String {
             val md = java.security.MessageDigest.getInstance("SHA-256")
@@ -95,7 +143,7 @@ class DiffusionTest {
         val fixed = DiscoveryCategory.entries.map { DiscoveryPalette.categoryBadge(it) } +
             DiscoveryPalette.ratingBadge() + listOf(false,true).flatMap { theme ->
                 val c = RexMeeColors.forDark(theme)
-                FlowTone.entries.map { Diffusion.single(it.fill(c),ink=c.flowInk()) } +
+                FlowTone.entries.map { Diffusion.single(it.fill(c),ink=Color.WHITE) } +
                     listOf(Diffusion.single(c.accent), Diffusion.single(c.secondaryActionFill()))
             }
         // v0.8.3 (4f615bc), native API 34. Includes ink, anchors and all
@@ -168,7 +216,9 @@ class DiffusionTest {
                         actual.getPixel((x*124).toInt(),(y*88).toInt())
                     } }
                     val mean = PerceptualTone.mean(samples)
-                    assertTrue("raster tone dark=$dark $mean",mean.within(band,1.5))
+                    if (f.pageComposite) {
+                        assertTrue(RenderedColorPolicy.diameter(f.pixels())<=RenderedColorPolicy.PAGE_MAX_DISTANCE)
+                    } else assertTrue("raster tone dark=$dark $mean",mean.within(band,1.5))
                     assertTrue(SurfaceInk.limits(f).contrast(f.ink)>=4.5)
                     for (mode in 1..3) {
                         val state = f.state(mode)
@@ -180,7 +230,7 @@ class DiffusionTest {
                 println("v2.34 dark=$dark normal tone L=${fields.minOf { it.toneMean().l }}..${fields.maxOf { it.toneMean().l }} C=${fields.minOf { it.toneMean().c }}..${fields.maxOf { it.toneMean().c }}")
             }
             assertTrue(PageRoute.entries.all { Diffusion.page(it,dark).perceptual == !dark })
-            assertTrue(FlowTone.entries.none { Diffusion.single(it.fill(colors),ink=colors.flowInk()).perceptual })
+            assertTrue(FlowTone.entries.all { (colors.flowField(it).semanticBase != null) == !dark })
             assertFalse(DiscoveryPalette.ratingBadge().perceptual)
             assertTrue(DiscoveryCategory.entries.none { DiscoveryPalette.categoryBadge(it).perceptual })
             // Actual ordinary row adjacency remains valid across all enabled/
@@ -200,8 +250,8 @@ class DiffusionTest {
     @Test fun actualCategoryAndFooterButtonsShareVisibleSingleHueStrength() {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()
         fun checkRendered(field: Diffusion.Field, width: Int, height: Int, radius: Float) {
-            assertTrue(field.strengthControlled)
-            verifyStrength(field)
+            if (field.semanticBase == null) { assertTrue(field.strengthControlled); verifyStrength(field) }
+            else assertTrue(RenderedColorPolicy.diameter(field.pixels())<=15.0)
             val drawable = DiffuseDrawable(field).apply {
                 cornerRadius = radius
                 setBounds(0,0,width,height)
@@ -214,7 +264,9 @@ class DiffusionTest {
             assertTrue(samples.all { Color.alpha(it)==255 })
             val actual = Diffusion.measureStrength(samples)
             // Allow half a Lab unit for filtered 8-bit destination sampling.
-            if (field.lightBase != null) {
+            if (field.semanticBase != null) {
+                assertTrue("semantic raster $actual",actual.distance<=15.5)
+            } else if (field.lightBase != null) {
                 assertTrue("raster $actual",actual.distance>=7.5 && actual.lightness<=5.0)
             } else assertTrue("raster $actual $width x $height", actual.meets(-.5))
             assertTrue(samples.all { GroupColorPool.contrast(it,field.ink) >= 4.5 })

@@ -64,7 +64,7 @@ internal class ExecutionProgress(
         val colors = RexMeeDialogs.palette(host)
         fun dp(n: Int) = host.rexDp(n.toFloat()).roundToInt()
         val card = FlowStatusCard(host, colors, title, FlowTone.ACTIVE, state.message)
-        val bar = roundedProgress(host,colors.flowInk(),0xFF092951.toInt()).apply { max = 1000 }
+        val bar = roundedProgress(host,colors.flowInk(),if(colors.darkTheme) 0xFF092951.toInt() else 0xFF4C6277.toInt()).apply { max = 1000 }
         card.addView(bar, LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(12) })
         val button = stop?.let { request ->
             HubWidgets(host, colors).text("停止", 15f, true).apply {
@@ -80,8 +80,8 @@ internal class ExecutionProgress(
         if (button != null) card.addView(flowActions(colors, button),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         button?.apply {
-            val base = Color.rgb(174,53,16)
-            val field = Diffusion.single(base,ink=colors.flowInk())
+            val base = colors.stopFill()
+            val field = colors.stopField()
             background = DiffuseDrawable(field,base,interactive=true,semanticStatus=true).apply {
                 cornerRadius = host.rexDp(999f)
             }

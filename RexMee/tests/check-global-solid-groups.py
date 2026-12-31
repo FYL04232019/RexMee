@@ -49,7 +49,12 @@ assert 'flowBlock(tone, colors)' in dialogs
 # Complete state cards keep the fixed token but use the global diffusion;
 # result subtitles, true update status, and small badges remain distinct.
 status_card = flow.split('internal fun View.flowBlock(',1)[1].split('internal fun HubWidgets.groupRow',1)[0]
-assert 'Diffusion.single(fill, ink = palette.flowInk())' in status_card
+assert 'palette.flowField(tone)' in status_card
+assert 'Diffusion.semantic(flowFill(tone),darkTheme,Color.WHITE)' in tokens
+assert 'if(dark) single(base,ink=legacyInk)' in all_ui['Diffusion.kt']
+assert 'PAGE_ALPHA = 80' in all_ui['RenderedColorPolicy.kt']
+assert 'PAGE_MAX_DISTANCE = 50.0' in all_ui['RenderedColorPolicy.kt']
+assert 'SEMANTIC_MAX_DISTANCE = 15.0' in all_ui['RenderedColorPolicy.kt']
 assert 'semanticStatus = true' in status_card
 assert 'roundedFill(' not in status_card
 assert 'GroupedRowColors.release(this)' in status_card

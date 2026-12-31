@@ -236,7 +236,7 @@ class AppUpdatesTest {
             val status = card.background as DiffuseDrawable
             assertTrue(status.semanticStatus)
             assertEquals(FlowTone.DONE.fill(palette),status.color!!.defaultColor)
-            assertEquals(Diffusion.single(FlowTone.DONE.fill(palette),ink=palette.flowInk()),status.field)
+            assertEquals(palette.flowField(FlowTone.DONE),status.field)
             assertTrue(status.field.strength().meets())
             assertTrue(SurfaceInk.limits(status.field).contrast(card.currentTextColor) >= 4.5)
             assertEquals(palette.flowInk(), card.currentTextColor)

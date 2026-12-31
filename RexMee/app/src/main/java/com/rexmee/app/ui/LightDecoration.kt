@@ -65,7 +65,7 @@ internal object LightDecoration {
 
     // At a given HSV angle keep the source saturation until V reaches 1.
     // Above that boundary reduce S at V=1. This preserves hue on both legs.
-    private fun atLightness(hue: Double, saturation: Double, level: Double): Int {
+    internal fun atLightness(hue: Double, saturation: Double, level: Double): Int {
         val h = ((hue % 360 + 360) % 360) / 60
         val target = ((level+16)/116).pow(3)
         fun rgb(path: Double): Int {

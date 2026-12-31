@@ -54,7 +54,7 @@ internal fun View.flowBlock(tone: FlowTone, palette: RexMeeColors) {
     ExteriorDepth.bind(this, SurfaceDepth.CARD, palette)
     SurfaceInk.releaseOrdinary(this)
     val fill = tone.fill(palette)
-    val field = Diffusion.single(fill, ink = palette.flowInk())
+    val field = palette.flowField(tone)
     backgroundTintList = null
     background = DiffuseDrawable(field, fill, semanticStatus = true).apply {
         cornerRadius = context.rexDp(20f)

@@ -338,13 +338,21 @@ internal object SurfaceInk {
 
 internal fun TextView.semanticAction(colors: RexMeeColors, primary: Boolean, radius: Float) {
     SurfaceInk.releaseOrdinary(this)
+    val danger = text.toString() in setOf("删除","清除","清空","卸载","移除","确认删除","确认清空")
+    val stop = !colors.darkTheme && primary && text.toString() in setOf("停止","停止中")
     val base = when {
         !primary -> colors.secondaryActionFill()
-        text.toString() in setOf("删除","清除","清空","卸载","移除","确认删除","确认清空") -> colors.flowFill(FlowTone.ERROR)
+        danger -> colors.flowFill(FlowTone.ERROR)
+        stop -> colors.stopFill()
         else -> colors.accent
     }
-    val field = Diffusion.single(base)
+    val field = when {
+        !primary || colors.darkTheme -> Diffusion.single(base)
+        danger -> colors.flowField(FlowTone.ERROR)
+        stop -> colors.stopField()
+        else -> colors.primaryActionField()
+    }
     backgroundTintList = null
-    background = DiffuseDrawable(field,base,true).apply { cornerRadius = context.rexDp(radius) }
+    background = DiffuseDrawable(field,base,true,semanticStatus=primary && !colors.darkTheme).apply { cornerRadius = context.rexDp(radius) }
     setTextColor(field.ink)
 }

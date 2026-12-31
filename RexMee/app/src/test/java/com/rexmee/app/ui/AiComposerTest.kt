@@ -185,6 +185,24 @@ class AiComposerTest {
         }
     }
 
+    @Test fun semanticSendAndStopRetainTheirRealActionAndOrdinaryModel() {
+        val host=Robolectric.buildActivity(Activity::class.java).setup().get()
+        for(dark in listOf(false,true))for(busy in listOf(false,true)){
+            val colors=RexMeeColors.forDark(dark)
+            val composer=AiComposer(host,colors,"model","",busy,{},{},{})
+            host.setContentView(composer,ViewGroup.LayoutParams(-1,-2))
+            val action=composer.tree().single{it.contentDescription == if(busy) "停止" else "发送"}
+            val surface=action.tree().firstNotNullOf{it.background as? DiffuseDrawable}
+            assertEquals(if(busy && !dark) colors.stopField() else colors.primaryActionField(),surface.field)
+            assertEquals(!dark,surface.semanticStatus)
+            assertTrue(SurfaceInk.limits(surface.field).contrast(surface.field.ink)>=4.5)
+            val model=composer.tree().filterIsInstance<TextView>().first{it.text.toString()=="model"}
+            val ordinary=model.background as DiffuseDrawable
+            assertNull(ordinary.field.semanticBase)
+            assertFalse((composer.background as DiffuseDrawable).field.pageComposite)
+        }
+    }
+
     @Test fun hitTargetsRouteBlankDraftModelSendAndStop() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val host = controller.get()

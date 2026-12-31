@@ -20,13 +20,15 @@ internal object Diffusion {
      * rectangular, circular and pill surfaces, not the unclipped corners. */
     data class Field(val stops: List<Int>, val ink: Int, val seed: Int, val multi: Boolean = false,
                      val strengthControlled: Boolean = false, val perceptual: Boolean = false,
-                     val lightBase: Int? = null, val lightHarmony: Harmony? = null) {
-        fun pixels(): IntArray = ColorMesh.pixels(stops)
+                     val lightBase: Int? = null, val lightHarmony: Harmony? = null, val pageComposite: Boolean = false,
+                     val semanticBase: Int? = null) {
+        fun pixels(): IntArray = if (pageComposite) RenderedColorPolicy.page(stops) else ColorMesh.pixels(stops)
         fun strength(): Strength = measureStrength(ColorMesh.inner(stops))
         fun toneMean(): PerceptualTone.Mean = PerceptualTone.mean(ColorMesh.inner(stops))
         // Selection, press and disabled states stay in the same hue family.
         fun state(mode: Int): Field {
             if (mode == 0) return this
+            semanticBase?.let { return copy(stops = RenderedColorPolicy.semantic(it,mode)) }
             lightBase?.let { return copy(stops = LightDecoration.ordinary(it,mode)) }
             lightHarmony?.let { return copy(stops = it.stops(mode)) }
             val scale = when (mode) { 1 -> 1.09f; 2 -> .54f; else -> .87f }
@@ -92,6 +94,11 @@ internal object Diffusion {
             shift(base,6f*sign,.91f,.055f,ink),shift(base,-3f*sign,1.13f,-.129f,ink),
             shift(base,0f,1f,0f,ink)),ink,seed,strengthControlled = true))
     }
+    /** Fixed status/action hue. The legacy dark and protected badge path remains exact. */
+    fun semantic(base:Int,dark:Boolean,legacyInk:Int=GroupColorPool.ink(base)):Field =
+        if(dark) single(base,ink=legacyInk) else Field(RenderedColorPolicy.semantic(base),Color.BLACK,base,
+            semanticBase=base)
+
     /** Ordinary decorative surfaces use the v2.33 perceptual tone policy;
      * fixed semantic badges/status/primary actions keep single() unchanged. */
     fun ordinary(base: Int, seed: Int = base): Field =
@@ -109,11 +116,11 @@ internal object Diffusion {
     data class Harmony(val angles: List<Double>, val saturation: List<Double>, val source: List<Int>) {
         fun stops(mode: Int) = LightDecoration.harmony(angles,saturation,source,mode)
     }
-    private val lightFields = LruCache<Pair<Int,Boolean>,Field>(48)
-    fun discovery(hue: Float, seed: Int) = harmony(hue,false,seed,false)
+    private val lightFields = LruCache<Triple<Float,Int,Boolean>,Field>(48)
+    fun discovery(hue: Float, seed: Int) = harmony(hue,false,seed,false).copy(pageComposite=true)
 
     private fun harmony(hue: Float, dark: Boolean, seed: Int, panel: Boolean): Field {
-        val key = seed to panel
+        val key = Triple(hue,seed,panel)
         if (!dark) lightFields.get(key)?.let { return it }
         val ink = if (dark) Color.WHITE else Color.BLACK
         val turns = if (!panel || seed and 1 == 0) 1f else -1f
@@ -144,11 +151,41 @@ internal object Diffusion {
     // route graph. Keep mesh direction aligned between related pages so
     // their edges cannot cross the same hue at the same screen position.
     private val sectors = intArrayOf(6,8,10,4,9,5,11,7,1,0,2,3)
+    private fun pageHue(slot:Int)=(sectors[slot]*150f+15f)%360f
+
+    /** Preserve original slots; only if compositing creates a collision, find
+     * the smallest uniform five-degree center correction on the related-slot
+     * graph. No route-specific exception, no lowered distance threshold. */
+    private val lightPages by lazy {
+        val slots=PageRoute.entries.map(PageColorPool::index).distinct().sorted()
+        val fields=slots.associateWith{harmony(pageHue(it),false,it,false).copy(pageComposite=true)}.toMutableMap()
+        val edges=PageColorPool.relatedRoutes.map{edge->edge.map(PageColorPool::index).sorted()}.distinct()
+        fun separates(a:Field,b:Field):Boolean {
+            val x=a.pixels();val y=b.pixels()
+            return x.indices.all{GroupColorPool.distance(x[it],y[it])>=PageColorPool.MIN_ROUTE_DISTANCE}
+        }
+        var bad=edges.filter{(a,b)->!separates(fields.getValue(a),fields.getValue(b))}
+        val corrected=mutableSetOf<Int>()
+        val candidates=(5..30 step 5).flatMap{listOf(-it,it)}
+        while(bad.isNotEmpty()){
+            val endpoints=bad.flatten().distinct().filter{it !in corrected}.sortedWith(
+                compareByDescending<Int>{slot->bad.count{slot in it}}.thenBy{it})
+            var changed=false
+            for(slot in endpoints){
+                val neighbors=edges.filter{slot in it}.map{it.first{n->n!=slot}}
+                val replacement=candidates.asSequence().map{offset->
+                    harmony(pageHue(slot)+offset,false,slot,false).copy(pageComposite=true)
+                }.firstOrNull{f->neighbors.all{separates(f,fields.getValue(it))}}
+                if(replacement!=null){fields[slot]=replacement;corrected+=slot;changed=true;break}
+            }
+            check(changed){"Composited page allocation cannot preserve route separation"}
+            bad=edges.filter{(a,b)->!separates(fields.getValue(a),fields.getValue(b))}
+        }
+        fields.toMap()
+    }
     fun page(route: PageRoute, dark: Boolean): Field {
-        // Keep the route graph and its paired identities across both themes.
-        // Spread hues evenly so two close legacy swatches cannot collapse.
-        val slot = PageColorPool.index(route)
-        return harmony((sectors[slot]*150f+15f)%360f,dark,slot,false)
+        val slot=PageColorPool.index(route)
+        return if(dark) harmony(pageHue(slot),true,slot,false) else lightPages.getValue(slot)
     }
     enum class Panel { LEADING, TITLE, ACTION, NAVIGATION, ASSISTANT, SELECTION, SHEET, FOOTER,
         SEARCH, BREADCRUMB, COMPOSER, BROWSER, LOADING, MODEL }

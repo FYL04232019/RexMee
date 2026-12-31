@@ -70,18 +70,19 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
         val action = FrameLayout(host).apply {
             contentDescription = if (busy) "停止" else "发送"
             isFocusable = true
+            val field = if (busy && !colors.darkTheme) colors.stopField() else colors.primaryActionField()
             val disk = FrameLayout(host).apply {
-                background = DiffuseDrawable(Diffusion.single(colors.accent), interactive = true).apply {
+                background = DiffuseDrawable(field, interactive = true, semanticStatus = !colors.darkTheme).apply {
                     cornerRadius = host.rexDp(20f)
                 }
                 isDuplicateParentStateEnabled = true
             }
             addView(disk, LayoutParams(px(36), px(36), Gravity.CENTER))
             if (busy) {
-                disk.addView(View(host).apply { background = roundedFill(host, colors.buttonText, 3f) },
+                disk.addView(View(host).apply { background = roundedFill(host, if (colors.darkTheme) colors.buttonText else field.ink, 3f) },
                     LayoutParams(px(14), px(14), Gravity.CENTER))
             } else {
-                disk.addView(materialSymbolView(host, R.drawable.ms_arrow_back, Color.WHITE).apply {
+                disk.addView(materialSymbolView(host, R.drawable.ms_arrow_back, if (colors.darkTheme) Color.WHITE else field.ink).apply {
                     rotation = 90f
                 }, LayoutParams(px(24), px(24), Gravity.CENTER))
             }

@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 338
-        versionName = "0.8.5-m6-240-five-color"
+        versionCode = 339
+        versionName = "0.8.6-m6-241-semantic-background"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
