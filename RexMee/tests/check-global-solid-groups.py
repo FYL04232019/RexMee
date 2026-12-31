@@ -117,7 +117,7 @@ assert 'assets.sortedBy { businessAssetDisplayRank(it.label) }' in all_ui['Busin
 panel = all_ui['OrganizeWorkbenchPanel.kt']
 assert 'candidates.partition { it.kind.scraped }' in panel
 assert 'assets.sortedBy { businessAssetDisplayRank(it.kind.label) }' in panel
-assert 'shared.choices[candidate.source.fid] = ReviewChoice' in panel and 'ui.finishReview(it)' in panel
+assert 'shared.choices[candidate.source.fid] = CompanionReviewChoice' in panel and 'ui.finishReview(it)' in panel
 rows = all_ui['ReviewedPlanRows.kt'].split('fun HubWidgets.finishReview',1)[1]
 assert rows.index('shared.companions.values') < rows.index('shared.parameters.forEach') < rows.index('businessAssets(shared.materials,shared.assets)')
 hierarchy = all_ui['HierarchyInformation.kt'].split('fun materialsFor(',1)[1]

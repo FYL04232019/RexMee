@@ -1426,7 +1426,7 @@ internal class OrganizeWorkbenchPanel(
                                 val choice = MediaCompanionSelection(candidate.source,
                                     mediaOrganizer.companionTargetName(name.filename,candidate),candidate.kind)
                                 val selections = publicationCompanions.getValue(sourceId)
-                                shared.choices[candidate.source.fid] = ReviewChoice(candidate,choice) {
+                                shared.choices[candidate.source.fid] = CompanionReviewChoice(candidate,choice) {
                                     CheckBox(activity).trailingChoice(colors).apply {
                                         colorKey("cloud:" + candidate.source.fid)
                                         minimumHeight = dp(48)

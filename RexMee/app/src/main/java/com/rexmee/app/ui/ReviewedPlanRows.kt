@@ -12,14 +12,14 @@ import com.rexmee.app.core.MediaCompanionSelection
 import com.rexmee.app.core.extensions.scraped
 import com.rexmee.app.core.ScrapeReadyMovieName
 
-internal class ReviewChoice(val candidate: MediaSidecarCandidate, val selection: MediaCompanionSelection,
+internal class CompanionReviewChoice(val candidate: MediaSidecarCandidate, val selection: MediaCompanionSelection,
                             val control: () -> View)
 
 /** Presentation grouping for several actual versions of one work. Duplicate
  * directory and material identities may share a row, not a plan or permission. */
 internal class WorkReviewInformation(val directories: LinearLayout, val files: LinearLayout,
                                      val materials: LinearLayout) {
-    val choices = linkedMapOf<String,ReviewChoice>()
+    val choices = linkedMapOf<String,CompanionReviewChoice>()
     private val displayed = mutableSetOf<String>()
     fun control(id: String): View? {
         displayed.add(id)
