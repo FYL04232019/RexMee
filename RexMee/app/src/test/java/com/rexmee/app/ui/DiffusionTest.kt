@@ -37,7 +37,9 @@ class DiffusionTest {
 
     @Test fun lightPoliciesCoverEveryIdentityAndInteraction() {
         assertEquals(listOf(-15.0,7.5,15.0,-7.5,0.0),LightDecoration.labOffsets)
-        assertEquals(listOf(-38,19,50,-16,2).map { it*60.0/88 },LightDecoration.hsvOffsets)
+        assertEquals(listOf(-38,19,50,-16,2).map { it*85.0/88 },LightDecoration.hsvOffsets)
+        assertEquals(LightDecoration.Policy(PerceptualTone.Band(75.0,85.0,30.0,65.0),85.0),LightDecoration.multi)
+        assertEquals(LightDecoration.Policy(PerceptualTone.Band(80.0,85.0,30.0,35.0),30.0,5.0),LightDecoration.single)
         assertEquals(22.0,GroupColorPool.MIN_DISTANCE,0.0)
         val colors = RexMeeColors.forDark(false)
         val ordinary = colors.groupColors().flatMapIndexed { i,c ->
@@ -66,7 +68,7 @@ class DiffusionTest {
                 }
             }
             if (policy == LightDecoration.multi) assertTrue(maxSpread>5.0)
-            println("DiscoveryLayout v2.33 ${policy.hueSpan} fields=${means.size} " +
+            println("DiscoveryLayout v2.34 ${policy.hueSpan} fields=${means.size} " +
                 "L=${means.minOf { it.l }}..${means.maxOf { it.l }} C=${means.minOf { it.c }}..${means.maxOf { it.c }} peak=$maxSpread")
         }
     }
@@ -175,7 +177,7 @@ class DiffusionTest {
                         assertTrue("state lightness drift $mean -> $next",kotlin.math.abs(next.l-f.toneMean().l)<=6.0)
                     }
                 }
-                println("v2.33 dark=$dark normal tone L=${fields.minOf { it.toneMean().l }}..${fields.maxOf { it.toneMean().l }} C=${fields.minOf { it.toneMean().c }}..${fields.maxOf { it.toneMean().c }}")
+                println("v2.34 dark=$dark normal tone L=${fields.minOf { it.toneMean().l }}..${fields.maxOf { it.toneMean().l }} C=${fields.minOf { it.toneMean().c }}..${fields.maxOf { it.toneMean().c }}")
             }
             assertTrue(PageRoute.entries.all { Diffusion.page(it,dark).perceptual == !dark })
             assertTrue(FlowTone.entries.none { Diffusion.single(it.fill(colors),ink=colors.flowInk()).perceptual })
