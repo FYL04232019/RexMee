@@ -25,10 +25,11 @@ class FlowStatusCardTest {
         val surface = view.background as DiffuseDrawable
         assertTrue(surface.semanticStatus)
         assertEquals(tone.fill(palette),surface.color!!.defaultColor)
-        assertEquals(Diffusion.single(tone.fill(palette),ink=palette.flowInk()),surface.field)
-        assertEquals(Color.WHITE,surface.field.ink)
-        assertTrue("strength ${surface.field.strength()} $tone",surface.field.strength().meets())
-        assertTrue(SurfaceInk.limits(surface.field).contrast(Color.WHITE) >= 4.5)
+        assertEquals(palette.flowField(tone),surface.field)
+        assertEquals(palette.flowInk(),surface.field.ink)
+        if(palette.darkTheme) assertTrue("strength ${surface.field.strength()} $tone",surface.field.strength().meets())
+        else assertTrue(RenderedColorPolicy.diameter(surface.field.pixels())<=15.0)
+        assertTrue(SurfaceInk.limits(surface.field).contrast(palette.flowInk()) >= 4.5)
         val bitmap = Bitmap.createBitmap(240,56,Bitmap.Config.ARGB_8888)
         val old = android.graphics.Rect(surface.bounds)
         surface.setBounds(0,0,bitmap.width,bitmap.height)
@@ -39,8 +40,9 @@ class FlowStatusCardTest {
         } }
         assertTrue(samples.all { Color.alpha(it)==255 })
         val strength = Diffusion.measureStrength(samples)
-        assertTrue("rendered $strength $tone",strength.meets(-.5))
-        assertTrue(samples.all { GroupColorPool.contrast(it,Color.WHITE)>=4.5 })
+        if(palette.darkTheme) assertTrue("rendered $strength $tone",strength.meets(-.5))
+        else assertTrue(strength.distance<=15.5)
+        assertTrue(samples.all { GroupColorPool.contrast(it,palette.flowInk())>=4.5 })
         assertEquals(0,Color.alpha(bitmap.getPixel(0,0)))
         assertEquals(20f,surface.cornerRadius,.01f)
         assertEquals(48,view.minimumHeight)
@@ -48,7 +50,7 @@ class FlowStatusCardTest {
         assertEquals(12,view.paddingRight)
     }
 
-    @Test fun fixedTonesRetainSemanticIdentityAndWhiteForegroundOnSharedRepaint() {
+    @Test fun fixedTonesRetainSemanticIdentityAndReadableForegroundOnSharedRepaint() {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()
         for (dark in listOf(false,true)) {
             val palette = RexMeeColors.forDark(dark)
@@ -69,7 +71,7 @@ class FlowStatusCardTest {
                 GroupedRowColors.reconcile(root)
                 SurfaceInk.reconcile(root,palette)
                 assertNull(GroupedRowColors.identityIndex(card))
-                assertEquals(Color.WHITE,title.currentTextColor)
+                assertEquals(palette.flowInk(),title.currentTextColor)
                 assertState(card,tone,palette)
                 ico.measure(View.MeasureSpec.makeMeasureSpec(24,View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(24,View.MeasureSpec.EXACTLY))
@@ -80,7 +82,8 @@ class FlowStatusCardTest {
                 image.getPixels(opaque,0,24,0,0,24,24)
                 assertTrue(opaque.any { Color.alpha(it)>250 })
                 assertTrue(opaque.filter { Color.alpha(it)>250 }.all {
-                    Color.red(it)>=250 && Color.green(it)>=250 && Color.blue(it)>=250
+                    if(palette.darkTheme) Color.red(it)>=250 && Color.green(it)>=250 && Color.blue(it)>=250
+                    else Color.red(it)<=5 && Color.green(it)<=5 && Color.blue(it)<=5
                 })
             }
         }
@@ -99,7 +102,7 @@ class FlowStatusCardTest {
         for (tone in FlowTone.entries) {
             val heading = flowHeading(host,"状态标题",tone).getChildAt(0)
             assertState(heading,tone,palette)
-            assertEquals(Color.WHITE,(heading.findViewWithTag<TextView>("flow_status_title")).currentTextColor)
+            assertEquals(palette.flowInk(),(heading.findViewWithTag<TextView>("flow_status_title")).currentTextColor)
             assertEquals(View.GONE,heading.findViewWithTag<TextView>("flow_status_summary").visibility)
         }
     }
@@ -114,7 +117,7 @@ class FlowStatusCardTest {
         assertNull(title.background)
         assertNull(summary.background)
         assertState(card,FlowTone.PREVIEW,palette)
-        assertEquals(Color.WHITE,summary.currentTextColor)
+        assertEquals(palette.flowInk(),summary.currentTextColor)
         fun measure() {
             card.measure(View.MeasureSpec.makeMeasureSpec(320,View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
@@ -134,7 +137,7 @@ class FlowStatusCardTest {
         assertEquals(View.VISIBLE,summary.visibility)
         assertEquals("将执行 3 项 · 已跳过 1 项",summary.text.toString())
         assertEquals(4,summary.top-title.bottom)
-        assertEquals(Color.WHITE,summary.currentTextColor)
+        assertEquals(palette.flowInk(),summary.currentTextColor)
     }
 
 }

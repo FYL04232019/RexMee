@@ -137,7 +137,7 @@ class PageColorPoolTest {
             for (category in com.rexmee.app.core.DiscoveryCategory.entries)
                 fields.add(DiscoveryPalette.field(category,dark))
             for (tone in FlowTone.entries) {
-                val field = Diffusion.single(tone.fill(palette),ink=palette.flowInk())
+                val field = palette.flowField(tone)
                 // Fixed status blocks use their semantic foreground, never a random slot.
                 assertTrue(SurfaceInk.limits(field).contrast(field.ink) >= 4.5)
                 assertEquals(field.ink,SurfaceInk.blueActionInk(palette,field,false))

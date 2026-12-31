@@ -121,19 +121,33 @@ class PathControlsTest {
                 for (x in listOf(b.width/8,b.width/2)) assertEquals(255,Color.alpha(b.getPixel(x,y)))
             }
         }
-        assertEquals(Color.WHITE,measured.getPixel(bar.width/8,bar.height/2))
-        assertNotEquals(Color.WHITE,measured.getPixel(bar.width/2,bar.height/2))
-        assertTrue(measured.getPixel(bar.width/4-1,0) != Color.WHITE)
+        val palette = RexMeeDialogs.palette(host)
+        val ink = palette.flowInk()
+        val rail = if (palette.darkTheme) 0xFF092951.toInt() else 0xFF4C6277.toInt()
+        assertEquals(ink,measured.getPixel(bar.width/8,bar.height/2))
+        assertEquals(rail,measured.getPixel(bar.width/2,bar.height/2))
+        assertTrue(measured.getPixel(bar.width/4-1,0) != ink)
         val stop = card.tree().filterIsInstance<TextView>().single { it.text=="停止" }
         val blue = (card.background as DiffuseDrawable).active
-        assertEquals(Color.WHITE,stop.currentTextColor)
+        val stopField = (stop.background as DiffuseDrawable).field
+        assertEquals(palette.stopField(),stopField)
+        assertEquals(ink,stop.currentTextColor)
         for (state in 0..3) {
-            val warm = (stop.background as DiffuseDrawable).field.state(state)
-            assertTrue(warm.pixels().all { 1.05 / (.05 + Color.luminance(it)) >= 4.5 })
+            val warm = stopField.state(state)
+            assertTrue(warm.pixels().all { GroupColorPool.contrast(it,ink) >= 4.5 })
             assertTrue(warm.pixels().all { Color.red(it) > Color.blue(it) })
             assertTrue(blue.pixels().all { Color.blue(it) > Color.red(it) })
+            if (!palette.darkTheme) {
+                assertTrue(RenderedColorPolicy.diameter(warm.pixels()) <= RenderedColorPolicy.SEMANTIC_MAX_DISTANCE)
+                assertTrue(warm.pixels().all {
+                    val tone = PerceptualTone.tone(it)
+                    tone.l in 75.0..80.0 && tone.c in 35.0..50.0
+                })
+            }
         }
-        assertTrue(blue.pixels().all { 1.05 / (.05 + Color.luminance(it)) >= 3.0 })
+        assertTrue(blue.pixels().all { GroupColorPool.contrast(it,ink) >= 3.0 })
+        assertTrue(blue.pixels().all { GroupColorPool.contrast(it,rail) >= 3.0 } || palette.darkTheme)
+        assertTrue(GroupColorPool.contrast(ink,rail) >= 3.0)
         task.close()
     }
 }

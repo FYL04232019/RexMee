@@ -41,7 +41,11 @@ internal data class RexMeeColors(
         FlowTone.ERROR -> 0xFFB72B43.toInt()
     }
     fun posterScore() = 0xFFB74810.toInt()
-    fun flowInk(): Int = Color.WHITE
+    fun flowInk(): Int = if (darkTheme) Color.WHITE else Color.BLACK
+    fun flowField(tone: FlowTone): Diffusion.Field = Diffusion.semantic(flowFill(tone),darkTheme,Color.WHITE)
+    fun stopFill(): Int = 0xffae3510.toInt()
+    fun stopField(): Diffusion.Field = Diffusion.semantic(stopFill(),darkTheme,Color.WHITE)
+    fun primaryActionField(): Diffusion.Field = Diffusion.semantic(accent,darkTheme)
     fun secondaryActionFill(): Int = if (Color.luminance(surface) < .5f) selected else Color.rgb(139, 192, 242)
     fun secondaryActionInk(): Int = if (Color.luminance(surface) < .5f) text else Color.rgb(32, 52, 79)
     companion object {
