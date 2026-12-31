@@ -284,7 +284,15 @@ class LibraryPublicationUiTest {
             assertTrue(fill.semanticStatus)
             assertEquals(semantic.fill(palette), requireNotNull(fill.color).defaultColor)
             assertEquals(palette.flowField(semantic), fill.field)
-            assertTrue(fill.field.strength().meets())
+            if (palette.darkTheme) assertTrue(fill.field.strength().meets())
+            else {
+                val pixels = fill.field.pixels()
+                assertTrue(RenderedColorPolicy.diameter(pixels) <= RenderedColorPolicy.SEMANTIC_MAX_DISTANCE)
+                assertTrue(pixels.all {
+                    val tone = PerceptualTone.tone(it)
+                    tone.l in 75.0..80.0 && tone.c in 35.0..50.0 && android.graphics.Color.alpha(it) == 255
+                })
+            }
             assertEquals(palette.flowInk(),label.currentTextColor)
             assertTrue(SurfaceInk.limits(fill.field).contrast(label.currentTextColor)>=4.5)
             assertEquals(255,android.graphics.Color.alpha(fill.color!!.defaultColor))

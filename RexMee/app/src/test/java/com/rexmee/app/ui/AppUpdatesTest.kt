@@ -237,7 +237,15 @@ class AppUpdatesTest {
             assertTrue(status.semanticStatus)
             assertEquals(FlowTone.DONE.fill(palette),status.color!!.defaultColor)
             assertEquals(palette.flowField(FlowTone.DONE),status.field)
-            assertTrue(status.field.strength().meets())
+            if (palette.darkTheme) assertTrue(status.field.strength().meets())
+            else {
+                val pixels = status.field.pixels()
+                assertTrue(RenderedColorPolicy.diameter(pixels) <= RenderedColorPolicy.SEMANTIC_MAX_DISTANCE)
+                assertTrue(pixels.all {
+                    val tone = PerceptualTone.tone(it)
+                    tone.l in 75.0..80.0 && tone.c in 35.0..50.0 && android.graphics.Color.alpha(it) == 255
+                })
+            }
             assertTrue(SurfaceInk.limits(status.field).contrast(card.currentTextColor) >= 4.5)
             assertEquals(palette.flowInk(), card.currentTextColor)
             assertEquals(0f, card.elevation, 0f)
