@@ -56,6 +56,12 @@ internal class ScrapePlanRules private constructor(
     }
 
     fun matches(key: String, filename: String, videoName: String) = matches(slot(key),filename,videoName)
+    // Carry the existing signed slot identity into the presentation inventory.
+    fun materialKind(filename: String, videoName: String): String? =
+        slots.firstOrNull { matches(it,filename,videoName) }?.kind?.let {
+            if (it == "fanart") "background" else it
+        }
+
     fun imageReference(key: String, filenames: List<String>, videoName: String): String? =
         filenames.firstOrNull { matches(key,it,videoName) }
 

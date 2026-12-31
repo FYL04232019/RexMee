@@ -16,9 +16,11 @@ internal data class OrganizeCompletion(
         UPDATED(true), UNCHANGED, SUPPLIED(true), REPLACED(true), MISSING, VERIFIED_STEP
     }
 
+    enum class Role { PRIMARY, COMPANION, ASSET }
     data class Row(val label: String, val status: Status,
         val name: String? = null, val originalName: String? = null,
-        val actions: List<Kind> = emptyList())
+        val actions: List<Kind> = emptyList(), val role: Role = Role.ASSET,
+        val originalPath: String? = null)
     data class Episode(val work: String, val season: String, val index: String)
     data class Work(
         val title: String,
@@ -91,8 +93,19 @@ internal data class OrganizeCompletion(
                                 plan.before.path(fid) != plan.finalPath + "/" + name -> Status.UPDATED
                                 else -> Status.UNCHANGED
                             }
-                            add(Row(if (fid == approval.source.fid) "正片" else assetLabel(name), status,
-                                name,plan.before.one(fid).name,result.verified.filter { it.id == fid }.map { it.kind }))
+                            val material = approval.material(fid)
+                            val role = when {
+                                fid == approval.source.fid || fid in approval.versionNamings -> Role.PRIMARY
+                                material != null -> Role.ASSET
+                                else -> Role.COMPANION
+                            }
+                            val label = when (role) {
+                                Role.PRIMARY -> "正片"
+                                Role.ASSET -> requireNotNull(material).label
+                                Role.COMPANION -> "配套文件"
+                            }
+                            add(Row(label,status,name,plan.before.one(fid).name,
+                                result.verified.filter { it.id == fid }.map { it.kind },role,plan.before.path(fid)))
                         }
                         val supplied = result.verified.filter { it.kind == Kind.SUPPLY }.map { it.name }.toSet()
                         for (step in plan.steps.filter { it.kind == Kind.SUPPLY }) {

@@ -101,7 +101,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
     }
 
     fun materials(rows: List<HierarchyItem>, level: String): List<ScopedMaterial> {
-        val entries = linkedMapOf<List<String>,ScopedMaterial>()
+        val entries = linkedMapOf<Pair<List<String>,String?>,ScopedMaterial>()
         for (row in rows.sortedBy { it.reason != null }) {
             fun record(paths: List<String>, spec: HierarchyAsset?, member: HierarchyMember? = null,
                        supply: Boolean = false) {
@@ -109,18 +109,20 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                 if (scope != level) return
                 val type = when {
                     spec != null -> spec.kind ?: "nfo"
-                    else -> "companion"
+                    member != null -> "companion"
+                    else -> "existing"
                 }
-                entries.putIfAbsent(paths,ScopedMaterial(level,type,paths,member?.file?.path,
-                    spec?.takeIf { supply },member))
+                // A conflict can give two independent files the same target.
+                val identity = if (type == "companion") member?.file?.fid else null
+                val key = paths to identity
+                val prior = entries[key]
+                if (prior == null || prior.asset == null && member != null && prior.member == null)
+                    entries[key] = ScopedMaterial(level,type,paths,member?.file?.path,spec?.takeIf { supply },member)
             }
             for (a in row.assets) if (a.level == level) record(a.paths,a,supply=true)
             for (path in row.existing) record(listOf(path),row.inventory.lastOrNull { path in it.paths })
             for (member in row.members.drop(1) + row.sharedMembers) {
-                val spec = row.inventory.firstOrNull { a -> a.paths.any { target ->
-                    target == member.target || (a.kind != null &&
-                        target.substringBeforeLast('.') == member.target.substringBeforeLast('.'))
-                } }
+                val spec = row.inventory.firstOrNull { member.target in it.paths }
                 record(listOf(member.target),spec,member)
             }
         }
@@ -133,7 +135,7 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             "background" -> "背景图"
             "thumbnail" -> "集缩略图"
             "nfo" -> "NFO"
-            else -> businessAssetLabel(m.paths.first().substringAfterLast('/'))
+            else -> "资料"
         }
         val a = m.asset
         fun action(path: String): Evidence = when {
@@ -178,10 +180,23 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                toggle: ((HierarchyAsset) -> View?)? = null,
                memberToggle: ((HierarchyMember) -> View?)? = null,
                compound: ((LinearLayout,List<HierarchyItem>,LinearLayout) -> Unit)? = null) {
-        fun assets(parent: LinearLayout, rows: List<HierarchyItem>, level: String) {
-            ui.businessAssets(parent,materials(rows,level).map { material ->
-                assetRow(material,material.asset?.takeIf { it.available }?.let { toggle?.invoke(it) }
-                    ?: material.member?.takeIf { it.reviewable }?.let { memberToggle?.invoke(it) },rows)
+        fun materialsFor(parent: LinearLayout, rows: List<HierarchyItem>, levels: List<String>,
+                         parameters: () -> Unit = {}) {
+            val (files,assets) = levels.flatMap { materials(rows,it) }.partition { it.type == "companion" }
+            fun choice(m: HierarchyMember) = if (m.reviewable) memberToggle?.invoke(m) else null
+            for (file in files) {
+                val m = requireNotNull(file.member)
+                val status = memberStatus(m)
+                val owners = rows.filter { m in it.members || m in it.sharedMembers }
+                ui.businessFile(parent,m.target.substringAfterLast('/'),m.file.name,status.action,
+                    result=report?.memberVerified(m) == true,fullPath=m.target,originalFullPath=m.file.path,
+                    bindAction=bind(owners) { it.memberStatus(m).action },selection=choice(m),
+                    issue=status.issue,companion=true)
+            }
+            parameters()
+            ui.businessAssets(parent,assets.map { m ->
+                assetRow(m,m.asset?.takeIf { it.available }?.let { toggle?.invoke(it) }
+                    ?: m.member?.let(::choice),rows)
             })
         }
         fun folder(parent: LinearLayout, path: String, originals: List<String>, owners: List<HierarchyItem>) {
@@ -218,8 +233,9 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                     ui.businessFile(member,primary.target.substringAfterLast('/'),file.name,result.action,issue=result.issue,
                         result=verified,fullPath=primary.target,originalFullPath=file.path,
                         bindAction=bind(listOf(row)) { it.memberStatus(primary).action },selection=select?.invoke(row))
-                    ui.businessParameters(member,row.name.shared.reviewParameters)
-                    if (branch !== work) assets(member,listOf(row),"leaf")
+                    if (branch !== work) materialsFor(member,listOf(row),listOf("leaf")) {
+                        ui.businessParameters(member,row.name.shared.reviewParameters)
+                    }
                     val incomplete = report != null && !report.complete(row)
                     val heading = if (report == null) row.name.filename else row.name.index +
                         if (incomplete) " · 未完成" else ""
@@ -227,19 +243,15 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                     else ui.addSection(branch,ui.collapsible(heading,member,season.size == 1 || incomplete,compact=true))
                 }
                 if (branch !== work) {
-                    assets(branch,season,"branch")
+                    materialsFor(branch,season,listOf("branch"))
                     ui.addSection(work,ui.collapsible(season.first().name.branch + " · ${season.size} 项",branch,true))
                 }
             }
-            // Movies have no season. Merge their companions and supplied artwork
-            // in one stable type order after every primary file and its parameters.
             if (rows.first().source.type == "movie") {
-                val materials = materials(rows,"work") + materials(rows,"leaf")
-                ui.businessAssets(work,materials.map { m ->
-                    assetRow(m,m.asset?.takeIf { it.available }?.let { toggle?.invoke(it) }
-                        ?: m.member?.takeIf { it.reviewable }?.let { memberToggle?.invoke(it) },rows)
-                })
-            } else assets(work,rows,"work")
+                materialsFor(work,rows,listOf("work","leaf")) {
+                    for (row in rows) ui.businessParameters(work,row.name.shared.reviewParameters)
+                }
+            } else materialsFor(work,rows,listOf("work"))
             ui.addSection(host,section)
         }
     }

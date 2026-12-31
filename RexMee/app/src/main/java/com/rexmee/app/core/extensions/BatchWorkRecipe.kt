@@ -214,7 +214,13 @@ internal class BatchWorkRecipe(
         val option = CatalogOption(id,title,year.toString(),original,
             metadata?.posterUrl?.substringAfterLast('/')?.let { "/$it" },true,
             if (subject == null) choices else emptyList(),candidate?.score,exact=candidate?.exact == true)
+        // Carried artwork/NFO can have no supply step. Keep its slot in the
+        // display inventory only, including operations with supply disabled.
+        val carriedMaterials = (members.drop(1) + shared).mapNotNull { member ->
+            val kind = scrape.materialKind(member.target.substringAfterLast('/'),filename) ?: return@mapNotNull null
+            HierarchyAsset(listOf(member.target),level="work",kind=kind.takeUnless { it == "nfo" })
+        }
         return HierarchyItem(src,label,work,members,supplies,workPath=work,
-            sharedMembers=shared,option=option,inventory=supplies,gallery=gallery,originalLanguage=metadata?.originalLanguage.orEmpty())
+            sharedMembers=shared,option=option,inventory=supplies + carriedMaterials,gallery=gallery,originalLanguage=metadata?.originalLanguage.orEmpty())
     }
 }

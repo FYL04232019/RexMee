@@ -114,7 +114,16 @@ check('ReviewedPlanRows.kt','val assets = mutableListOf<BusinessAssetRow>()','bu
     ['plan.review.names.filterKeys', 'entries[id]?.name', 'addAsset(', 'plan.steps.filter { it.kind == Kind.SUPPLY }'])
 assert 'businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true,bindAction=asset.bindAction)' in all_ui['BusinessInformationRows.kt']
 assert 'assets.sortedBy { businessAssetDisplayRank(it.label) }' in all_ui['BusinessInformationRows.kt']
-assert all_ui['OrganizeWorkbenchPanel.kt'].count('candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }') == 2
+panel = all_ui['OrganizeWorkbenchPanel.kt']
+assert 'candidates.partition { it.kind.scraped }' in panel
+assert 'assets.sortedBy { businessAssetDisplayRank(it.kind.label) }' in panel
+assert 'shared.choices[candidate.source.fid] = CompanionReviewChoice' in panel and 'ui.finishReview(it)' in panel
+rows = all_ui['ReviewedPlanRows.kt'].split('fun HubWidgets.finishReview',1)[1]
+assert rows.index('shared.companions.values') < rows.index('shared.parameters.forEach') < rows.index('businessAssets(shared.materials,shared.assets)')
+hierarchy = all_ui['HierarchyInformation.kt'].split('fun materialsFor(',1)[1]
+assert hierarchy.index('ui.businessFile(parent,') < hierarchy.index('parameters()') < hierarchy.index('ui.businessAssets(parent,')
+assert 'report?.memberVerified(m) == true' in hierarchy and 'originalFullPath=m.file.path' in hierarchy
+assert 'heading.addView(it,LinearLayout.LayoutParams(slot,slot))' in all_ui['BusinessInformationRows.kt']
 assert 'val rows = mutableListOf<android.view.View>(heading, clear)' in all_ui['TmdbArtworkPicker.kt']
 assert 'ui.businessActionRow("${label}候选", null, action, GroupRole.CHOICE, heading = true)' in all_ui['TmdbArtworkPicker.kt']
 assert 'ui.group(view, listOf(ui.field("图片语言", languageValue, GroupRole.LIST, short = true)' in all_ui['TmdbArtworkPicker.kt']

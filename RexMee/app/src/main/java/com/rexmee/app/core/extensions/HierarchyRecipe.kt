@@ -325,9 +325,15 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                     HierarchyMember(found,dest)
                 }
             }
+        // Record exact physical paths using the same recipe match as the
+        // inventory check. The UI must not infer image ownership from a stem.
+        val carriedMaterials = (members.drop(1) + shared).mapNotNull { member ->
+            known.firstOrNull { a -> a.paths.any { matches(member.target,it,a) } }
+                ?.copy(paths=listOf(member.target))
+        }
         return HierarchyItem(src,name,folder,members,assets,workPath=work,sharedMembers=shared,
             option=path.option.copy(score=option?.score,exact=option?.exact == true,
-                choices=if (inPlace) emptyList() else path.option.choices),inventory=known)
+                choices=if (inPlace) emptyList() else path.option.choices),inventory=known + carriedMaterials)
     }
 
     fun candidates(source: IndexedSource, query: MovieIdentity): List<CatalogOption> {

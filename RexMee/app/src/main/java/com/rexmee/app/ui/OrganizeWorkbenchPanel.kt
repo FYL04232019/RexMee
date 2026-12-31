@@ -31,8 +31,10 @@ import com.rexmee.app.core.ApprovedScrape
 import com.rexmee.app.core.ScrapeResumePreview
 import com.rexmee.app.core.extensions.WorkTransfer
 import com.rexmee.app.core.extensions.FolderPublicationScope
+import com.rexmee.app.core.extensions.scraped
 import com.rexmee.app.core.extensions.WorkApproval
 import com.rexmee.app.core.MediaAutoItem
+import com.rexmee.app.core.MediaSidecarCandidate
 import com.rexmee.app.core.MediaResultFormatter
 import com.rexmee.app.core.MediaAutoOrganize
 import com.rexmee.app.core.MediaAutoPreview
@@ -679,10 +681,10 @@ internal class OrganizeWorkbenchPanel(
             if (publishing) return
             val candidates = mediaOrganizer.companionCandidates(mediaSnapshot, owner)
             if (candidates.isEmpty()) return
-            target.addView(ui.subheading("配套文件"))
             val picked = mutableSetOf<String>()
             companionSelections[owner.fid] = picked
-            val choices = candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }.map { candidate ->
+            val (assets,files) = candidates.partition { it.kind.scraped }
+            fun choices(rows: List<MediaSidecarCandidate>) = rows.map { candidate ->
                 CheckBox(activity).trailingChoice(colors).apply {
                     minimumHeight = dp(48)
                     text = companionReviewLabel(candidate)
@@ -696,7 +698,14 @@ internal class OrganizeWorkbenchPanel(
                     }
                 }
             }
-            ui.group(target, choices, GroupRole.CHOICE)
+            if (files.isNotEmpty()) {
+                target.addView(ui.subheading("配套文件"))
+                ui.group(target,choices(files),GroupRole.CHOICE)
+            }
+            if (assets.isNotEmpty()) {
+                target.addView(ui.subheading("刮削资料"))
+                ui.group(target,choices(assets.sortedBy { businessAssetDisplayRank(it.kind.label) }),GroupRole.CHOICE)
+            }
         }
         val pickers = mutableListOf<Pair<com.rexmee.app.core.MediaAutoReview, TmdbCandidateReview>>()
         fun refreshRecognition() {
@@ -1290,7 +1299,7 @@ internal class OrganizeWorkbenchPanel(
                         else ui.showUnverifiedInformation(label,enriched.single { it.source.fid == id },
                             targetsBySource[id]?.singleOrNull { it.sourceId == id }?.path,versionChoice(id),shared)
                     }
-                    groups.forEach { ui.businessAssets(it.materials,it.assets) }
+                    groups.forEach { ui.finishReview(it) }
                     itemUpdates.forEach { it() }
                 }
                 var revision = 0
@@ -1413,27 +1422,26 @@ internal class OrganizeWorkbenchPanel(
                         if (publishing) {
                             val candidates = if (folderScope != null) emptyList()
                                 else mediaOrganizer.companionCandidates(mediaSnapshot,item.source,item.tmdbId)
-                            if (candidates.isNotEmpty()) workDetail.addView(ui.subheading("配套文件"))
-                            val candidateRows = candidates.sortedBy { businessAssetDisplayRank(it.kind.label) }.map { candidate ->
+                            for (candidate in candidates) {
                                 val choice = MediaCompanionSelection(candidate.source,
                                     mediaOrganizer.companionTargetName(name.filename,candidate),candidate.kind)
                                 val selections = publicationCompanions.getValue(sourceId)
-                                CheckBox(activity).trailingChoice(colors).apply {
-                                    colorKey("cloud:" + candidate.source.fid)
-                                    minimumHeight = dp(48)
-                                    text = businessAssetDisplayLabel(candidate.kind.label) + " · " + candidate.source.name + "\n" +
-                                        (if (candidate.selectable) "目标：" + choice.targetName else candidate.reason)
-                                    setTextColor(colors.text)
-                                    isEnabled = candidate.selectable
-                                    isChecked = choice in selections
-                                    setOnCheckedChangeListener { _, checked ->
-                                        if (checked) selections.add(choice) else selections.remove(choice)
-                                        artworkPickers[sourceId]?.updateExisting(keptArtwork("poster"),keptArtwork("fanart"))
-                                        refreshPlans()
+                                shared.choices[candidate.source.fid] = CompanionReviewChoice(candidate,choice) {
+                                    CheckBox(activity).trailingChoice(colors).apply {
+                                        colorKey("cloud:" + candidate.source.fid)
+                                        minimumHeight = dp(48)
+                                        contentDescription = "选择配套文件 · " + candidate.source.name
+                                        setTextColor(colors.text)
+                                        isEnabled = candidate.selectable
+                                        isChecked = choice in selections
+                                        setOnCheckedChangeListener { _, checked ->
+                                            if (checked) selections.add(choice) else selections.remove(choice)
+                                            artworkPickers[sourceId]?.updateExisting(keptArtwork("poster"),keptArtwork("fanart"))
+                                            refreshPlans()
+                                        }
                                     }
                                 }
                             }
-                            ui.group(workDetail, candidateRows, GroupRole.CHOICE)
                         }
                         if (!publishing && item.scrape == null)
                             card.addView(ui.auditSummary(if (returning) "TMDB 详情读取失败或未配置；必要资料缺失时不能下架。"

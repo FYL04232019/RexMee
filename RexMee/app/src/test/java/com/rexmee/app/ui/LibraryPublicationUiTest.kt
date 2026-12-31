@@ -51,28 +51,87 @@ class LibraryPublicationUiTest {
         val host = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ui = HubWidgets(host,RexMeeColors.forDark(false))
         val assets = listOf(
-            BusinessAssetRow("字幕","movie.zh.srt","保留"),
+            BusinessAssetRow("集缩略图","episode-thumb.jpg","补齐"),
             BusinessAssetRow("背景图","fanart.jpg","补齐","TMDB"),
             BusinessAssetRow("NFO","movie.nfo","生成"),
             BusinessAssetRow("封面","poster.png","替换","TMDB"),
             BusinessAssetRow("海报","poster.jpg","保留"),
-            BusinessAssetRow("外挂音轨","audio.mka","保留"))
+            BusinessAssetRow("集缩略图","second-thumb.jpg","保留"))
         val original = assets.toList()
         val layout = ui.column()
         ui.businessAssets(layout,assets)
         val texts = layout.tree().filterIsInstance<TextView>()
         assertEquals(listOf("poster.png · TMDB","poster.jpg","fanart.jpg · TMDB",
-            "movie.nfo","movie.zh.srt","audio.mka"),
+            "episode-thumb.jpg","second-thumb.jpg","movie.nfo"),
             texts.filter { it.tag == "business_asset_value" }.map { it.text.toString() })
-        assertEquals(listOf("替换","保留","补齐","生成","保留","保留"),
+        assertEquals(listOf("替换","保留","补齐","补齐","保留","生成"),
             texts.filter { it.tag == "business_action" }.map { it.text.toString() })
         assertEquals(2,texts.count { it.text == "海报" })
         assertFalse(texts.any { it.text == "封面" })
+        assertFalse(texts.any { it.text == "配套文件" })
         assertEquals(original,assets)
         val missing = ui.column()
         ui.businessAssets(missing,listOf(BusinessAssetRow("NFO","movie.nfo","待补全")))
         assertEquals(listOf("movie.nfo"),missing.tree().filterIsInstance<TextView>()
             .filter { it.tag == "business_asset_value" }.map { it.text.toString() })
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun fileNamesUseFullWidthAndKeepSelectionAndPaths() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ui = HubWidgets(host,RexMeeColors.forDark(false))
+        val layout = ui.column()
+        val target = "悲情三角 (2022) {tmdb-497828} - BluRay.1080p.sup"
+        val raw = "Triangle.of.Sadness.CC蓝光1080P.中英特效字幕.亿万同人字幕组.sup"
+        val audio = "movie.audio.zh.mka"
+        val toggles = mutableListOf<String>()
+        fun box(id: String) = android.widget.CheckBox(host).trailingChoice(ui.rowPalette()).apply {
+            isChecked = true
+            setOnCheckedChangeListener { _,_ -> toggles.add(id) }
+        }
+        val first = box("sub")
+        val second = box("audio")
+        ui.businessFile(layout,target,raw,"重命名",fullPath="/Media/$target",originalFullPath="/Library/$raw",
+            selection=first,companion=true)
+        ui.businessFile(layout,audio,audio,"移入",fullPath="/Media/$audio",originalFullPath="/Library/$audio",
+            selection=second,companion=true)
+        ui.businessParameters(layout,listOf(MovieNamingReviewParameter("resolution","1080p")))
+        ui.businessAssets(layout,listOf(BusinessAssetRow("集缩略图","VeryLongEpisodeName".repeat(6) + "-thumb.jpg",
+            "补齐",control=box("thumb"))))
+        val texts = layout.tree().filterIsInstance<TextView>()
+        assertEquals(listOf(target,raw,audio),texts.filter { it.tag in listOf("business_target_name","business_original_name") }
+            .map { it.text.toString() })
+        assertEquals(2,texts.count { it.text == "配套文件" })
+        assertEquals(1,texts.count { it.text.toString() == audio })
+        assertEquals(1,texts.count { it.text == "原始名称" })
+        val values = listOf(target,raw,audio).map { text -> texts.single { it.text.toString() == text } }
+        val action = (first.parent as View).tree().filterIsInstance<TextView>().single { it.tag == "business_action" }
+        assertEquals("重命名",action.text.toString())
+        for (width in listOf(320,412,600,280)) {
+            layout.measure(View.MeasureSpec.makeMeasureSpec(host.rexDp(width.toFloat()).toInt(),View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED))
+            layout.layout(0,0,layout.measuredWidth,layout.measuredHeight)
+            for (v in values + texts.single { it.tag == "business_asset_value" }) {
+                val row = v.parent as View
+                assertEquals(layout.width - row.paddingLeft - row.paddingRight,v.width)
+                assertTrue(v.lineCount >= 1)
+                assertEquals(v.text.length,v.layout.getLineEnd(v.lineCount-1))
+                assertNull(v.ellipsize)
+            }
+            assertTrue(first.left >= action.right && action.width > 0)
+        }
+        second.performClick()
+        assertTrue(first.isChecked)
+        assertEquals(listOf("audio"),toggles)
+        val clipboard = host.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        for ((index,path) in listOf("/Media/$target","/Library/$raw").withIndex()) {
+            assertTrue(values[index].performLongClick())
+            assertEquals(path,clipboard.primaryClip!!.getItemAt(0).text.toString())
+        }
+        assertTrue(values.last().performLongClick())
+        assertTrue(labels().containsAll(listOf("复制目标路径","复制原始路径")))
+        dialog().dismiss()
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp")
@@ -1721,6 +1780,82 @@ class LibraryPublicationUiTest {
         requireNotNull(com.rexmee.app.core.extensions.FilenameParameters.load(raw).identity)
     }
 
+    @Test fun signedOrganizeReviewKeepsSupOutOfScrapeAssets() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val ctx = activity.applicationContext
+        val provider = signedOrganizer(ctx,"hierarchy")
+        val title = "悲情三角"
+        val folderName = "Triangle.of.Sadness"
+        val original = "Triangle.of.Sadness.CC蓝光1080P.中英特效字幕.亿万同人字幕组.sup"
+        val video = original.removeSuffix(".sup") + ".mp4"
+        val target = "悲情三角 (2022) {tmdb-497828} - BluRay.1080p.sup"
+        files.add(QuarkDriveEntry("rawFolder",folderName,true,null,null,"media"))
+        files.add(QuarkDriveEntry("sourceMovie",video,false,99L,null,"rawFolder"))
+        files.add(QuarkDriveEntry("subtitle",original,false,10L,null,"rawFolder"))
+        val before = files.toList()
+        mockkConstructor(DiscoverySettingsStore::class)
+        every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+        mockkObject(MetadataCapabilityHost)
+        val calls = java.util.concurrent.CopyOnWriteArrayList<MovieIdentity>()
+        every { MetadataCapabilityHost.searchMovie(any(),any()) } answers {
+            calls.add(firstArg<MovieIdentity>())
+            listOf(DiscoveryTitle(497828,title,"Triangle of Sadness","","2022",null,null,"movie"))
+        }
+        every { MetadataCapabilityHost.movieTitles(any(),any(),any()) } returns emptyList()
+        every { MetadataCapabilityHost.movieImages(any(),any()) } returns TmdbArtworkGallery(emptyList(),emptyList())
+        every { MetadataCapabilityHost.movieDetail(497828,any()) } returns TmdbMovieMetadata(
+            497828,title,"Triangle of Sadness","",2022,"",8.0,116,"",emptyList(),emptyList(),
+            emptyList(),null,"https://fixture.invalid/front.jpg","https://fixture.invalid/back.jpg")
+        val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+            onParseFilename={ requireNotNull(LibraryResourcePolicy.store).runMediaCapability(
+                "org.rexmee.media-intelligence",ExtensionMediaEngine.PARSE,it) },
+            onCheckConflicts=conflicts,mediaOrganizer=provider)
+        activity.setContentView(panel.view)
+        panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+        run {
+            fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$folderName" }
+            await { row()!=null && !panel.isRunning() }
+            row()!!.performClick()
+        }
+        panel.selectedActions().single { it.label=="整理" }.run()
+        await { "下一步" in labels() && !panel.isRunning() }
+        assertEquals(listOf(MovieIdentity("Triangle of Sadness",0)),calls.toList())
+        assertTrue(labels().contains("TMDB ID：497828"))
+        await { button().isEnabled }
+        button().performClick()
+        await { "确认整理" in labels() && !panel.isRunning() }
+        expandWorkCards()
+        val sections = listOf("目录信息","正片文件","配套文件","命名参数","刮削资料")
+        assertEquals(sections,labels().filter { it in sections })
+        val texts = contents().filterIsInstance<TextView>()
+        val current = texts.single { it.text.toString() == target }
+        val source = texts.single { it.text.toString() == original }
+        assertTrue(current.isShown && source.isShown && texts.indexOf(current) < texts.indexOf(source))
+        assertEquals("business_target_name",current.tag)
+        assertEquals("business_original_name",source.tag)
+        assertEquals("/Media/Movies/$title (2022) {tmdb-497828}/$target",current.contentDescription)
+        assertEquals("/Media/$folderName/$original",source.contentDescription)
+        val group = current.parent.parent as View
+        val box = group.tree().filterIsInstance<android.widget.CheckBox>().single()
+        assertEquals("选择配套文件 · $original",box.contentDescription)
+        val header = box.parent as View
+        val action = header.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }
+        assertEquals("重命名",action.text.toString())
+        assertTrue(box.isChecked && box.isEnabled)
+        box.performClick()
+        assertFalse(box.isChecked)
+        assertEquals("未选择 · 保留原位",action.text.toString())
+        box.performClick()
+        assertTrue(box.isChecked)
+        assertEquals("重命名",action.text.toString())
+        assertTrue(button().isEnabled)
+        dialog().cancel()
+        assertEquals(before,files.toList())
+        assertEquals(0,contentAttempts.get())
+        assertTrue(writes.isEmpty())
+        panel.dispose()
+    }
+
     @Test fun signedFolderWithConsecutivePrefixesSearchesOnlyTheRealMovie() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
@@ -1944,7 +2079,10 @@ class LibraryPublicationUiTest {
                 assertEquals(8,episodeChoices.size)
                 assertTrue(episodeChoices.all { it.isChecked })
                 assertTrue(episodeChoices.all { box ->
-                    (box.parent as View).tree().filterIsInstance<TextView>().any { it.tag == "business_target_name" }
+                    (box.parent as View).tag == "business_heading" &&
+                        (box.parent.parent as View).tree().filterIsInstance<TextView>().single {
+                            it.tag == "business_target_name"
+                        }.text.toString() == box.contentDescription.toString().removePrefix("选择 ")
                 })
                 assertTrue(button().isEnabled)
                 assertEquals(1,labels().count { "TMDB ID：66732" in it })
@@ -2260,6 +2398,10 @@ class LibraryPublicationUiTest {
             for (n in 1..8) files.add(QuarkDriveEntry("ep$n",
                 if (verb=="刮削") "$title S01E0$n - BluRay.2160p.H264.AAC5.1.mp4" else "Stranger.Things.S01E0$n.HD2160P.BluRay.AAC5.1.H264.CHS-ENG.星球放映室4K小组@一番.mp4",
                 false,700L,null,parent))
+            val extras = if (verb == "刮削") emptyList() else listOf(".sup",".audio.zh.mka")
+            val stem = files.single { it.fid == "ep1" }.name.substringBeforeLast('.')
+            for ((n,suffix) in extras.withIndex())
+                files.add(QuarkDriveEntry("epExtra$n",stem+suffix,false,18L,null,parent))
             val before = files.toList()
             val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
                 onParseFilename={ error("movie fallback") },onCheckConflicts=conflicts,mediaOrganizer=provider)
@@ -2306,6 +2448,20 @@ class LibraryPublicationUiTest {
             assertTrue(writes.isEmpty() && button().isEnabled)
             val target = (if (verb=="下架") "/Library" else "/Media/TV Shows") + "/$title/Season 01"
             assertTrue(labels().toString(),labels().any { target in it })
+            fun verifyExtras(label: String) {
+                assertEquals(extras.size,labels().count { it == "配套文件" })
+                for (suffix in extras) {
+                    val name = "$title S01E01 - BluRay.2160p.H264.AAC5.1$suffix"
+                    val field = contents().filterIsInstance<TextView>().single {
+                        it.tag == "business_target_name" && it.text.toString() == name
+                    }
+                    assertEquals("$target/$name",field.contentDescription.toString())
+                    assertTrue((field.parent as View).tree().filterIsInstance<TextView>().any { it.text == label })
+                    assertTrue(labels().contains(stem+suffix))
+                    assertFalse(contents().filterIsInstance<TextView>().any { it.tag == "business_asset_value" && suffix in it.text })
+                }
+            }
+            verifyExtras("目标名称")
             assertEquals(before,files)
             button().performClick()
             await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
@@ -2315,6 +2471,7 @@ class LibraryPublicationUiTest {
             assertTrue(contents().single { it.tag == "organize_result_details" }.isShown)
             assertEquals(2,labels().count { it == "目录信息" })
             assertEquals(8,labels().count { it == "正片文件" })
+            verifyExtras("最终名称")
             assertFalse(labels().contains("资料"))
             assertTrue(writes.isNotEmpty())
             assertTrue(files.containsAll(before.filterNot { it.fid.startsWith("ep") || (verb != "刮削" && it.fid == parent) }))
@@ -3186,6 +3343,14 @@ class LibraryPublicationUiTest {
                             }.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
                             assertEquals("重命名 · 整夹移动",resultAction("目录信息"))
                             assertEquals("重命名",resultAction("正片文件"))
+                            assertEquals("重命名",resultAction("配套文件"))
+                            val sub = contents().filterIsInstance<TextView>().single {
+                                it.tag == "business_target_name" && it.text.toString() == "$folder.zh.srt"
+                            }
+                            assertTrue((sub.parent as View).tree().filterIsInstance<TextView>().any { it.text == "最终名称" })
+                            assertTrue(sub.performLongClick())
+                            val clipboard = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            assertEquals("/Media/Movies/$folder/$folder.zh.srt",clipboard.primaryClip!!.getItemAt(0).text.toString())
                             assertFalse(labels().any { it.startsWith("已核实 · 重命名") })
                             // Compare the visible reviewed operation lines with all actual fake-drive
                             // writes, in order, and the complete final inventory with the plan.
@@ -3303,8 +3468,16 @@ class LibraryPublicationUiTest {
         fun value(tag: String) = shown.single { it.tag == tag }
         val target = value("business_target_path")
         val original = value("business_original_path")
-        val name = value("business_target_name")
-        val oldName = value("business_original_name")
+        val names = shown.filter { it.tag == "business_target_name" }
+        val originals = shown.filter { it.tag == "business_original_name" }
+        assertEquals(2,names.size)
+        assertEquals(2,originals.size)
+        val (name,sub) = names
+        val (oldName,oldSub) = originals
+        assertEquals("Arrival.2016.zh.srt",oldSub.text.toString())
+        assertEquals("$folder.zh.srt",sub.text.toString())
+        assertEquals("/Media/Movies/$folder/$folder.zh.srt",sub.contentDescription.toString())
+        assertTrue(oldSub.contentDescription.toString().endsWith("/$originalFolder/Arrival.2016.zh.srt"))
         assertEquals("/Media/Movies/$folder",target.text.toString())
         assertTrue(original.text.toString().endsWith("/$originalFolder"))
         assertEquals(finalName,name.text.toString())
@@ -3316,7 +3489,7 @@ class LibraryPublicationUiTest {
         val headings = contents().filter { it.tag == "business_heading" && it.isShown }
         // This fixture's "Arrival.2016.mkv" has no source/resolution/codec
         // tokens. The signed parser must not fabricate the old mocked 1080p.
-        assertEquals(listOf("目录信息","正片文件","刮削资料"),headings.map {
+        assertEquals(listOf("目录信息","正片文件","配套文件","刮削资料"),headings.map {
             it.tree().filterIsInstance<TextView>().first().text.toString()
         })
         fun action(index: Int) = headings[index].tree().filterIsInstance<TextView>().single {
@@ -3324,6 +3497,10 @@ class LibraryPublicationUiTest {
         }.text.toString()
         assertEquals("重命名 · 整夹移动",action(0))
         assertEquals("重命名",action(1))
+        assertEquals("重命名",action(2))
+        assertTrue(shown.indexOf(sub) < shown.indexOf(oldSub))
+        assertEquals(1,shown.count { it.text.toString() == sub.text.toString() })
+        assertFalse(shown.any { it.tag == "business_asset_value" && ".srt" in it.text })
         assertTrue(shown.indexOf(target) < shown.indexOf(original))
         assertTrue(shown.indexOf(name) < shown.indexOf(oldName))
         assertEquals(1,shown.count { it.text.toString() == finalName })
@@ -3341,6 +3518,7 @@ class LibraryPublicationUiTest {
         val assets = shown.filter { it.tag == "business_asset_value" }
         val renamePairs = mutableListOf<Pair<String,String>>()
         if ("重命名" in action(1)) renamePairs.add(oldName.text.toString() to name.text.toString())
+        renamePairs.add(oldSub.text.toString() to sub.text.toString())
         for (asset in assets) {
             val row = asset.parent as InformationColumns
             val operation = row.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }.text.toString()
@@ -3359,6 +3537,7 @@ class LibraryPublicationUiTest {
             }) appendLine("改名 $old → $new")
             if ("整夹移动" in action(0)) appendLine("整夹移动 ${target.text.toString().substringAfterLast('/')}")
             appendLine("最终文件：" + name.text)
+            appendLine("最终文件：" + sub.text)
             assets.forEach {
                 appendLine("最终文件：" + it.text.toString().substringBefore(" · ").substringBefore("\n"))
             }
@@ -4208,7 +4387,11 @@ class LibraryPublicationUiTest {
                     assertTrue(checks.single { it.contentDescription == "选择配套文件 · $name" }.isChecked)
                 if (berlin || mode == "asuraTagged") renderStep("确认整理")
                 assertTrue("/Media/Movies/$title" in labels())
-                val target = (option("目标名称").parent as ViewGroup).tree().filterIsInstance<TextView>().single { it.text.endsWith(".mkv") }.text.toString()
+                val primary = option("正片文件").parent.parent as ViewGroup
+                val target = primary.tree().filterIsInstance<TextView>().single {
+                    it.tag == "business_target_name" && it.text.endsWith(".mkv")
+                }.text.toString()
+                assertTrue(primary.tree().filterIsInstance<TextView>().any { it.text.toString() == "目标名称" })
                 assertTrue(target.startsWith("$title - "))
                 if (!berlin) assertEquals("$title - BluRay.1080p.H265.10bit.DTS.mkv", target)
                 if (berlin || mode == "asuraTagged") {

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """U4d source gate: dedicated PUBLIC raw feed, signer, least-scope publisher, no private Pages."""
 from pathlib import Path
+from hashlib import sha256
+import runpy
 root = Path(__file__).resolve().parents[2]
 core = (root / "RexMee/app/src/main/java/com/rexmee/app/core/plugins/TrustedOnlinePluginFeed.kt").read_text()
 transport = (root / "RexMee/app/src/main/java/com/rexmee/app/core/plugins/GithubCatalogContentsTransport.kt").read_text()
@@ -63,6 +65,14 @@ version_code = int(next(line.split("=", 1)[1].strip() for line in gradle.splitli
     if line.strip().startswith("versionCode =")))
 version_name = next(line.split('"', 2)[1] for line in gradle.splitlines()
     if line.strip().startswith("versionName ="))
+# UI-only 0.8.9 must embed the same trusted catalogue as the previous release.
+# build_bytes also checks the size and digest of every archive against that index.
+if version_code == 342:
+    payload, catalog = runpy.run_path(str(root / "RexMee/tests/build-u4c-online-feed.py"))["build_bytes"]()
+    assert len(catalog["entries"]) == 8
+    assert sha256(payload).hexdigest() == "c0964764b00df358a87e9e159dd26dd925d71f42f498c2b8cdc12d3adca2efb9"
+    assert (root / "RexMee/app/src/main/assets/plugin_catalog/catalog-v1.json").read_bytes() == (
+        root / "plugins/catalog-v1.json").read_bytes()
 assert version_code >= 187
 assert tuple(map(int, version_name.split("-", 1)[0].split("."))) >= (0, 7, 50)
 assert 'python3 tests/check-m6-107c-u4c-online-feed.py' in main

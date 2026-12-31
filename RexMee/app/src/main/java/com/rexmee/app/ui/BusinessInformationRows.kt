@@ -88,9 +88,15 @@ internal fun HubWidgets.businessDirectory(host: LinearLayout, target: String?,
 internal fun HubWidgets.businessFile(host: LinearLayout, target: String?,
     original: String?, actions: String, result: Boolean = false, fullPath: String? = null, relativeDir: String? = null,
     originalFullPath: String? = null, bindAction: ((TextView) -> Unit)? = null,
-    selection: View? = null, issue: String? = null) {
+    selection: View? = null, issue: String? = null, companion: Boolean = false) {
     val role = GroupRole.PLAN
-    val rows = mutableListOf<View>(businessActionRow("正片文件",null,actions,role,true,bindAction=bindAction))
+    val heading = businessActionRow(if (companion) "配套文件" else "正片文件",
+        null,actions,role,true,bindAction=bindAction)
+    selection?.let {
+        val slot = it.context.rexDp(48f).toInt()
+        heading.addView(it,LinearLayout.LayoutParams(slot,slot))
+    }
+    val rows = mutableListOf<View>(heading)
     issue?.let { rows.add(groupText(it,role,14f,true).apply { tag = "business_issue" }) }
     if (!target.isNullOrBlank()) {
         val targetRow = businessValue(if (result) "最终名称" else "目标名称",
@@ -98,16 +104,8 @@ internal fun HubWidgets.businessFile(host: LinearLayout, target: String?,
         val value = targetRow.findViewWithTag<TextView>("business_target_name")
         if (fullPath != null) value.copyPath(fullPath,
             originalFullPath?.takeIf { original == target && it != fullPath })
-        rows.add(if (selection == null) targetRow else LinearLayout(value.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            colorKey("file:target")
-            applyCardGeometry()
-            targetRow.setPadding(0,0,0,0)
-            addView(targetRow,LinearLayout.LayoutParams(0,-2,1f))
-            addView(selection,LinearLayout.LayoutParams(
-                value.context.rexDp(48f).toInt(),value.context.rexDp(48f).toInt()))
-        })
+        else if (original == target && originalFullPath != null) value.copyPath(originalFullPath)
+        rows.add(targetRow)
     }
     if (!relativeDir.isNullOrBlank())
         rows.add(businessValue("所在目录",relativeDir,role,"file:relative",false))
@@ -147,7 +145,11 @@ internal fun HubWidgets.businessParameters(host: LinearLayout, parameters: List<
 /** Display order is independent of the reviewed/executable sequence.
  * Stable sort preserves each kind's original relative order and all unknown rows. */
 internal fun businessAssetDisplayLabel(label: String): String =
-    if (label == "封面") "海报" else label
+    when (label) {
+        "封面" -> "海报"
+        "电影信息" -> "NFO"
+        else -> label
+    }
 
 internal fun businessAssetDisplayRank(label: String): Int = when (businessAssetDisplayLabel(label)) {
     "海报" -> 0
@@ -179,12 +181,12 @@ internal fun HubWidgets.businessAssets(host: LinearLayout, assets: List<Business
     group(host,rows,role)
 }
 
-/** Display label only; classification cannot control the plan or the write path. */
-internal fun businessAssetLabel(name: String): String = when (name.substringBeforeLast('.').lowercase(java.util.Locale.ROOT)) {
+/** Only signed scrape slot IDs reach this mapping. */
+internal fun businessAssetLabel(slot: String): String = when (slot) {
     "poster" -> "海报"
     "fanart" -> "背景图"
-    "movie", "tvshow" -> if (name.endsWith(".nfo",true) || name == "movie") "NFO" else name
-    else -> if (name.endsWith(".nfo",true)) "NFO" else "配套文件"
+    "movie.nfo" -> "NFO"
+    else -> slot
 }
 
 /** Only the already-confirmed ordinary match explanation is redundant.
