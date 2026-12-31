@@ -655,7 +655,8 @@ internal class OrganizeWorkbenchPanel(
         }
         val summary = FlowStatusCard(activity,colors,"预览审核",FlowTone.PREVIEW)
         val scroll = ScrollView(activity).apply { addView(body) }
-        val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
+        val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
             .setCustomTitle(flowHeading(activity,summary))
             .setView(scroll)
             .setNegativeButton("取消", null)
@@ -983,7 +984,8 @@ internal class OrganizeWorkbenchPanel(
                         ui.group(information, listOf(language), GroupRole.CHOICE)
                         information.addView(ui.caption("仅影响图片候选排序，不修改现有片名或目录"))
                     }
-                    dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
+                    dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW,
+                        actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY, darkPositive = ActionRole.PRIMARY))
                         .setTitle("刮削资料补全与洗版审核")
                         .setView(body).setNegativeButton("取消", null)
                         .setPositiveButton("确认补全/洗版") { _, _ ->
@@ -1502,7 +1504,8 @@ internal class OrganizeWorkbenchPanel(
                     addView(body, FrameLayout.LayoutParams(-1, -2))
                 }
                 refreshReview()
-                RexMeeAlertBuilder(activity, tone).setCustomTitle(title)
+                val actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)
+                RexMeeAlertBuilder(activity, tone, actions = actions).setCustomTitle(title)
                     .setView(scroll).setNegativeButton("取消", null)
                     .setPositiveButton("确认执行") { _, _ ->
                         try {
@@ -1537,7 +1540,7 @@ internal class OrganizeWorkbenchPanel(
                         dialog.show()
                         confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                         if (blocked != null) confirmButton?.text = "禁止上架"
-                        styleFlowButtons(dialog, colors)
+                        styleFlowButtons(dialog, colors, actions)
                         refreshReview()
                     }
                 } catch (e: Exception) {
@@ -1728,7 +1731,8 @@ internal class OrganizeWorkbenchPanel(
                         else if (action == WorkTransfer.Action.PUBLISH && approved?.item != null && done != null)
                             failure + "。请刷新并核对已完成步骤，不要重复上架。" else failure
                         val conflict = listOf("冲突", "占用", "重名").any { it in reason }
-                        RexMeeAlertBuilder(activity, if (conflict) FlowTone.WARNING else FlowTone.ERROR)
+                        RexMeeAlertBuilder(activity, if (conflict) FlowTone.WARNING else FlowTone.ERROR,
+                            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
                             .setTitle(if (conflict) "发现冲突" else "流程已停止")
                             .setMessage(reason).apply {
                                 if (reReview) setNegativeButton("取消",null)
@@ -1769,7 +1773,8 @@ internal class OrganizeWorkbenchPanel(
                             if (done.missing.isNotEmpty()) ui.addSection(this,
                                 ui.auditSummary(done.missing.joinToString("\n"),FlowTone.WARNING))
                         }
-                        RexMeeAlertBuilder(activity, tone)
+                        RexMeeAlertBuilder(activity, tone,
+                            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
                             .setCustomTitle(flowHeading(activity,
                                 if (complete) verb + "完成" else "操作未全部完成",tone,
                                 "已核实 " + done.verified.size + " 步"))
@@ -1803,7 +1808,8 @@ internal class OrganizeWorkbenchPanel(
                             ui.showReviewedPlan(planRows, review)
                             ui.addSection(this,planRows)
                         }
-                        val builder = RexMeeAlertBuilder(activity, FlowTone.PREVIEW)
+                        val builder = RexMeeAlertBuilder(activity, FlowTone.PREVIEW,
+                            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
                             .setCustomTitle(flowHeading(activity,"作品目录审核",FlowTone.PREVIEW,
                                 verb + " · 共 " + review.plan.steps.size + " 步"))
                             .setView(summary).setNegativeButton("取消", null)

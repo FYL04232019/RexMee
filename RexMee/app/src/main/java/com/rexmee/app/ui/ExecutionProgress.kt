@@ -77,16 +77,8 @@ internal class ExecutionProgress(
                 }
             }
         }
-        if (button != null) card.addView(flowActions(colors, button),
+        if (button != null) card.addView(flowActions(colors, button to ActionRole.STOP),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        button?.apply {
-            val base = colors.stopFill()
-            val field = colors.stopField()
-            background = DiffuseDrawable(field,base,interactive=true,semanticStatus=true).apply {
-                cornerRadius = host.rexDp(999f)
-            }
-            setTextColor(field.ink)
-        }
         render = {
             val count = state.position?.let { " · ${it.current}/${it.total}" }.orEmpty()
             card.updateTitle(title + count)

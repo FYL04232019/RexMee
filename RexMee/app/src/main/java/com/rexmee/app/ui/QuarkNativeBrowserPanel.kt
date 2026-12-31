@@ -90,7 +90,7 @@ internal class QuarkNativeBrowserPanel(
     }
     private val status = ui.caption("").apply { visibility = View.GONE }
     private val items = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val moreButton: Button = ui.action("加载更多") { loadNext() }
+    private val moreButton: Button = ui.action("加载更多", ActionRole.ORDINARY) { loadNext() }
 
     private fun dp(value: Int) =
         (value * activity.resources.displayMetrics.density + 0.5f).toInt()

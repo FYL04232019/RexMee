@@ -87,20 +87,25 @@ internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boo
     }
 }
 
-internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
-    val buttons = listOfNotNull(dialog.getButton(AlertDialog.BUTTON_NEUTRAL), dialog.getButton(AlertDialog.BUTTON_NEGATIVE),
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE)).filter { it.visibility != View.GONE }
-    val original = buttons.firstOrNull()?.parent as? ViewGroup ?: return
-    if (original is FlowFooter || buttons.any { it.parent !== original }) return
+internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors, actions: AlertActions) {
+    val buttons = listOf(
+        AlertDialog.BUTTON_NEUTRAL to actions.neutral,
+        AlertDialog.BUTTON_NEGATIVE to actions.negative,
+        AlertDialog.BUTTON_POSITIVE to if (palette.darkTheme) actions.darkPositive else actions.positive
+    ).mapNotNull { (slot, role) ->
+        val button = dialog.getButton(slot)?.takeUnless { it.visibility == View.GONE } ?: return@mapNotNull null
+        button to requireNotNull(role) { "Missing explicit role for alert button $slot" }
+    }
+    val original = buttons.firstOrNull()?.first?.parent as? ViewGroup ?: return
+    if (original is FlowFooter || buttons.any { it.first.parent !== original }) return
     val container = original.parent as? ViewGroup ?: return
     val index = container.indexOfChild(original)
     val footer = FlowFooter(original.context).apply { id = original.id }
     // Keep AlertController's actual buttons, including their listeners and enabled state.
-    for (button in buttons) {
-        val primary = button === dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+    for ((button, role) in buttons) {
         original.removeView(button)
         footer.addView(button, -2, -2)
-        button.paintFlowAction(palette, primary)
+        button.paintFlowAction(palette, role)
     }
     container.removeViewAt(index)
     container.addView(footer, index, original.layoutParams.apply {
@@ -110,16 +115,15 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors) {
 }
 
 /** Own the painted bounds independently of the platform button bar and its spacer. */
-internal fun flowActions(palette: RexMeeColors, primary: android.widget.TextView,
-                         cancel: android.widget.TextView? = null): ViewGroup =
-    FlowFooter(primary.context).apply {
-        listOfNotNull(cancel, primary).forEach {
-            it.paintFlowAction(palette, it === primary)
-            addView(it, -2, -2)
+internal fun flowActions(palette: RexMeeColors, vararg actions: Pair<TextView, ActionRole>): ViewGroup =
+    FlowFooter(actions.first().first.context).apply {
+        for ((button, role) in actions) {
+            button.paintFlowAction(palette, role)
+            addView(button, -2, -2)
         }
     }
 
-private fun android.widget.TextView.paintFlowAction(palette: RexMeeColors, primary: Boolean) {
+private fun TextView.paintFlowAction(palette: RexMeeColors, role: ActionRole) {
         apply {
             fun px(dp: Int) = context.rexDp(dp.toFloat()).roundToInt()
             setSingleLine(false)
@@ -132,7 +136,7 @@ private fun android.widget.TextView.paintFlowAction(palette: RexMeeColors, prima
             stateListAnimator = null
             elevation = 0f
             backgroundTintList = null
-            semanticAction(palette,primary,999f)
+            semanticAction(palette, role, 999f)
             val pad = px(16)
             setPadding(pad, px(6), pad, px(6))
             minHeight = px(48)

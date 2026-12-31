@@ -36,8 +36,8 @@ check('queues after layout',
       'viewport.post { if (valid(id)) maybeLoadNextPage() }' in panel)
 check('no success button', 
       'more.visibility = if (autoLoadPaused) View.VISIBLE else View.GONE' in panel and
-      'more = ui.action("重试加载")' in panel and
-      'ui.action("加载更多")' not in panel)
+      'more = ui.action("重试加载", ActionRole.ORDINARY)' in panel and
+      'ui.action("加载更多"' not in panel)
 check('provider empty page prevents loop',
       'autoLoadPaused = uniqueTitles.isEmpty() && page <= maxPage' in panel)
 check('search and floating chrome intact',

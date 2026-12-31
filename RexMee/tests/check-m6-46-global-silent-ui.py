@@ -18,8 +18,8 @@ assert "override fun setView(view: View)" in builder
 assert "view is ScrollView" in builder
 assert "addView(view)" in builder
 assert "override fun create(): AlertDialog" in builder
-assert "RexMeeDialogs.installAlertSheet(host, dialog)" in builder
-assert "fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog)" in dialog
+assert "RexMeeDialogs.installAlertSheet(host, dialog, actions)" in builder
+assert "fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog, actions: AlertActions)" in dialog
 assert "decor.viewTreeObserver.addOnPreDrawListener" in dialog
 assert "decor.viewTreeObserver.removeOnPreDrawListener(this)" in dialog
 assert "dialog.isShowing" in dialog

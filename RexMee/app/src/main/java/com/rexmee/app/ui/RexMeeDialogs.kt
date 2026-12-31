@@ -40,10 +40,7 @@ internal object RexMeeDialogs {
         return RexMeeColors.forDark(luminance < 135)
     }
 
-    fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog) =
-        installAlertSheet(activity, dialog, flow = false)
-
-    fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog, flow: Boolean) {
+    fun installAlertSheet(activity: Activity, dialog: android.app.AlertDialog, actions: AlertActions) {
         val window = dialog.window ?: return
         configureBottomWindow(window)
         val softInput = window.attributes.softInputMode
@@ -59,7 +56,7 @@ internal object RexMeeDialogs {
                 if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) return true
                 val host = decor.findViewById<FrameLayout>(android.R.id.content) ?: return true
                 val panel = host.getChildAt(0) ?: return true
-                styleFlowButtons(dialog, palette(activity))
+                styleFlowButtons(dialog, palette(activity), actions)
                 val focused = panel.findFocus()
                 // Only AlertController's chrome. Preserve the supplied custom view.
                 panel.background = null

@@ -234,7 +234,7 @@ class PageColorPoolTest {
             val line = LinearLayout(host).apply { addView(label); addView(link) }
             row.addView(title); row.addView(line)
             root.addView(row,ui.groupRow(row,0,1))
-            val button = ui.action("确认",true) {}
+            val button = ui.action("确认", ActionRole.PRIMARY) {}
             root.addView(button)
             val buttonInk = button.currentTextColor
             val originalBg = link.background
@@ -290,7 +290,7 @@ class PageColorPoolTest {
             val input = ui.input("原输入")
             content.addView(input)
             var taps = 0
-            val button = ui.action("原按钮",true) { taps++ }
+            val button = ui.action("原按钮", ActionRole.PRIMARY) { taps++ }
             content.addView(button)
             GroupedRowColors.reconcile(root)
             val groupIndex = GroupedRowColors.identityIndex(group)

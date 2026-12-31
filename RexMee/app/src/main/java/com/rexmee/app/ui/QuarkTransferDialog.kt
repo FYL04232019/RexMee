@@ -94,7 +94,7 @@ internal class QuarkTransferDialog(
         cookie = snapshot.cookie
         ua = snapshot.agent
     }
-    private fun button(label: String, click: () -> Unit) = ui.action(label, false, click)
+    private fun button(label: String, click: () -> Unit) = ui.action(label, ActionRole.ORDINARY, click)
     private fun line() = ui.divider().apply { minimumHeight = px(1) }
     private fun box(): LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -198,8 +198,8 @@ internal class QuarkTransferDialog(
         }
         footer.addView(destinationRow, ui.groupRow(destinationRow, 0, 1, role = GroupRole.TARGET))
         val dialog = RexMeeDialogs.bottomDialog(activity)
-        save = ui.action("转存", true) { confirmSave(dialog) }
-        add(footer, flowActions(colors, save), 8)
+        save = ui.action("转存", ActionRole.PRIMARY) { confirmSave(dialog) }
+        add(footer, flowActions(colors, save to ActionRole.PRIMARY), 8)
 
         val heading = ui.heading("转存预览").apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isAccessibilityHeading = true
@@ -226,7 +226,7 @@ internal class QuarkTransferDialog(
     private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
     private fun textAction(label: String, onClick: () -> Unit) =
-        flatActionButton(activity, label, colors, false, 14f, onClick)
+        flatActionButton(activity, label, colors, ActionRole.ORDINARY, 14f, onClick)
 
     private fun retryWithPasscode() {
         if (busy || saving) return
@@ -470,7 +470,8 @@ internal class QuarkTransferDialog(
         pickerHost.addView(holder)
         val pickerLoading = centeredLoadingLayer(activity, colors)
         pickerHost.addView(pickerLoading, FrameLayout.LayoutParams(-1, -1))
-        val picker = RexMeeAlertBuilder(activity).setTitle("选择保存位置")
+        val picker = RexMeeAlertBuilder(activity,
+            actions = AlertActions(negative = ActionRole.SECONDARY)).setTitle("选择保存位置")
             .setView(ScrollView(activity).apply { addView(pickerHost) })
             .setNegativeButton("取消", null).create()
         var localTicket = 0
@@ -565,7 +566,8 @@ internal class QuarkTransferDialog(
         if (busy || saving) return
         val ref = share
         val parent = selectedParent
-        RexMeeAlertBuilder(activity,FlowTone.PREVIEW)
+        RexMeeAlertBuilder(activity,FlowTone.PREVIEW,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
             .setCustomTitle(flowHeading(activity,"转存预览",FlowTone.PREVIEW,"待转存 1 项"))
             .setView(transferPreview(activity, colors, destinationPath, listOf(entry.name),
                 "转存会在你的夸克网盘中创建文件。只提交一次，不能自动撤销。"))

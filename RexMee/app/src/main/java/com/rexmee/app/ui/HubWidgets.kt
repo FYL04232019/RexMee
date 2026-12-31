@@ -172,8 +172,8 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         }.apply { setColor(fill.toInt()) }
     }
 
-    fun action(value: String, primary: Boolean = false, onClick: () -> Unit): Button =
-        flatActionButton(context, value, colors, primary, 13f, onClick)
+    fun action(value: String, role: ActionRole, onClick: () -> Unit): Button =
+        flatActionButton(context, value, colors, role, 13f, onClick)
     /** App-owned icon controls only use bundled Google Material Symbols vectors. */
     fun iconAction(resource: Int, description: String, onClick: () -> Unit): FrameLayout =
         FrameLayout(context).apply {
@@ -220,13 +220,16 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            SurfaceInk.ordinary(this,"back:$label",colors,12f)
+            val ink = if (colors.darkTheme) {
+                SurfaceInk.ordinary(this,"back:$label",colors,12f)
+                colors.accent
+            } else paintActionSurface(colors, ActionRole.SECONDARY, 12f)
             contentDescription = "返回" + label
             isClickable = true
             isFocusable = true
-            addView(materialSymbolView(context, com.rexmee.app.R.drawable.ms_arrow_back, colors.accent),
+            addView(materialSymbolView(context, com.rexmee.app.R.drawable.ms_arrow_back, ink),
                 LinearLayout.LayoutParams(px(20), px(20)).apply { rightMargin = px(6) })
-            addView(text(label, 13f).apply { setTextColor(colors.accent) })
+            addView(text(label, 13f).apply { setTextColor(ink) })
             setOnClickListener { onClick() }
         }
     /** A single editable row, not a second independent input-shaped card.

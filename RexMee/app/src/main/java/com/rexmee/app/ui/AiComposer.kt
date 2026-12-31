@@ -70,7 +70,9 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
         val action = FrameLayout(host).apply {
             contentDescription = if (busy) "停止" else "发送"
             isFocusable = true
-            val field = if (busy && !colors.darkTheme) colors.stopField() else colors.primaryActionField()
+            val role = if (busy) ActionRole.STOP else ActionRole.PRIMARY
+            // The dark composer retains its original blue disk in both states.
+            val field = colors.actionField(if (colors.darkTheme) ActionRole.PRIMARY else role)
             val disk = FrameLayout(host).apply {
                 background = DiffuseDrawable(field, interactive = true, semanticStatus = !colors.darkTheme).apply {
                     cornerRadius = host.rexDp(20f)

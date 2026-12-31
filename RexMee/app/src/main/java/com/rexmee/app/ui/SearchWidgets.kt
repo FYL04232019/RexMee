@@ -46,8 +46,8 @@ internal class SearchWidgets(private val context: Context, private val colors: R
         addView(inner)
     }
 
-    fun action(value: String, prominent: Boolean = false, onClick: () -> Unit): Button =
-        flatActionButton(context, value, colors, prominent, 13f, onClick)
+    fun action(value: String, role: ActionRole, onClick: () -> Unit): Button =
+        flatActionButton(context, value, colors, role, 13f, onClick)
 
     /** Shared Material Symbols return control for the Search detail screen. */
     fun backAction(label: String, onClick: () -> Unit): LinearLayout =

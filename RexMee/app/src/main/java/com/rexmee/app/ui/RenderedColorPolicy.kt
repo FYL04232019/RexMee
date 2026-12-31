@@ -81,10 +81,69 @@ internal object RenderedColorPolicy {
         error("Page color diameter could not be constrained")
     }
 
+    private val offsets = doubleArrayOf(-.5, .25, .5, -.25, 0.0)
+
+    // Solve saturation on the same HSV ray, including the V=1 gamut boundary.
+    private fun anchor(h: Double, level: Double, goal: Double): Int {
+        var lo = 0.0
+        var hi = 1.0
+        repeat(14) {
+            val s = (lo + hi) / 2
+            if (PerceptualTone.tone(LightDecoration.atLightness(h, s, level)).c < goal) lo = s else hi = s
+        }
+        return LightDecoration.atLightness(h, (lo + hi) / 2, level)
+    }
+
+    private data class ButtonPolicy(val hue: Double, val band: PerceptualTone.Band, val maxDistance: Double) {
+        init {
+            require(listOf(hue, band.lowL, band.highL, band.lowC, band.highC, maxDistance, BUTTON_SPAN)
+                .all { it % STEP == 0.0 })
+        }
+    }
+    private const val STEP = 5.0
+    private const val BUTTON_SPAN = 10.0
+    private val secondary = ButtonPolicy(210.0, PerceptualTone.Band(80.0, 85.0, 5.0, 10.0), 10.0)
+    private val stop = ButtonPolicy(25.0, PerceptualTone.Band(75.0, 80.0, 40.0, 50.0), 15.0)
+    private val lightOffsets = doubleArrayOf(.6, 1.0, -1.4, -.8, 0.0)
+    private val chromaOffsets = doubleArrayOf(0.0, -1.5, 1.5, .8, 0.0)
+    private val buttons = java.util.concurrent.ConcurrentHashMap<Pair<ActionRole, Int>, List<Int>>()
+
+    fun button(role: ActionRole, mode: Int = 0): List<Int> = buttons.computeIfAbsent(role to mode) {
+        val policy = when (role) {
+            ActionRole.SECONDARY -> secondary
+            ActionRole.STOP -> stop
+            else -> error("No separate button band for $role")
+        }
+        val b = policy.band
+        val light = (b.lowL + b.highL) / 2 + when (mode) { 1 -> .4; 2 -> .8; 3 -> -.3; else -> 0.0 }
+        val chroma = b.highC - STEP / 2 + when (mode) { 1 -> .4; 2 -> -.6; 3 -> .5; else -> 0.0 }
+        // Keep hue and state fixed. Contract only the modulation if sRGB rounding
+        // pushes a texel out of band. Never substitute a different identity.
+        for (step in 0..10) {
+            val scale = 1.0 - step * .1
+            val stops = offsets.indices.map { i ->
+                val h = policy.hue + offsets[i] * BUTTON_SPAN
+                var l = light + lightOffsets[i] * scale
+                val target = chroma + chromaOffsets[i] * scale
+                // At V=1, reducing saturation alone pulls the warm edge towards
+                // danger red. Recover the band's midpoint first, on the same ray.
+                val floor = min(target, (b.lowC + b.highC) / 2)
+                fun capacity() = PerceptualTone.tone(LightDecoration.atLightness(h, 1.0, l)).c
+                while (capacity() < floor && l > b.lowL + .5) l = max(b.lowL + .5, l - .2)
+                anchor(h, l, min(target, capacity()))
+            }
+            val pixels = ColorMesh.pixels(stops)
+            if (pixels.distinct().all { c ->
+                    val t = PerceptualTone.tone(c)
+                    t.l in b.lowL..b.highL && t.c in b.lowC..b.highC
+                } && diameter(pixels) <= policy.maxDistance) return@computeIfAbsent stops
+        }
+        error("Button out of range: $role state $mode")
+    }
+
     private val semanticFields=java.util.concurrent.ConcurrentHashMap<Long,List<Int>>()
     fun semantic(base:Int,mode:Int=0):List<Int> = semanticFields.computeIfAbsent((base.toLong() shl 2) or mode.toLong()){
         val hue=FloatArray(3).also{Color.colorToHSV(base,it)}[0].toDouble()
-        val offsets=doubleArrayOf(-.5,.25,.5,-.25,0.0)
         val levels=doubleArrayOf(77.4,77.8,75.4,76.0,76.8)
         val chroma=doubleArrayOf(42.0,39.0,44.0,43.0,42.0)
         val dl=when(mode){1->.4;2->.8;3->-.3;else->0.0}
@@ -97,13 +156,7 @@ internal object RenderedColorPolicy {
                 val target=(chroma[i]+dc).coerceIn(36.5,49.0)
                 fun maxC(l:Double)=PerceptualTone.tone(LightDecoration.atLightness(h,1.0,l)).c
                 while(maxC(level)<36.5 && level>75.5)level=max(75.5,level-.2)
-                var lo=0.0;var hi=1.0
-                val goal=min(target,maxC(level))
-                repeat(14){
-                    val s=(lo+hi)/2
-                    if(PerceptualTone.tone(LightDecoration.atLightness(h,s,level)).c<goal)lo=s else hi=s
-                }
-                LightDecoration.atLightness(h,(lo+hi)/2,level)
+                anchor(h, level, min(target, maxC(level)))
             }
             val px=ColorMesh.pixels(stops);val tones=px.map(PerceptualTone::tone)
             if(diameter(px)<=SEMANTIC_MAX_DISTANCE && tones.all{it.l in semanticBand.lowL..semanticBand.highL && it.c in semanticBand.lowC..semanticBand.highC})return@computeIfAbsent stops

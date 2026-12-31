@@ -196,7 +196,7 @@ class LibraryPublicationUiTest {
         fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
         fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(px(n), View.MeasureSpec.EXACTLY)
         val widths = listOf("下一步", "确认执行").map { label ->
-            val sheet = RexMeeAlertBuilder(host, if (label == "下一步") null else FlowTone.PREVIEW).setTitle("预览审核")
+            val sheet = RexMeeAlertBuilder(host, if (label == "下一步") null else FlowTone.PREVIEW, actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("预览审核")
                 .setNegativeButton("取消", null).setPositiveButton(label, null).show()
             val decor = requireNotNull(sheet.window).decorView
             repeat(3) {
@@ -247,7 +247,7 @@ class LibraryPublicationUiTest {
         host.setTheme(com.rexmee.app.R.style.RexMeeThemeLight)
         fun px(n: Int) = host.rexDp(n.toFloat()).toInt()
         for (single in listOf(true, false)) {
-            val builder = RexMeeAlertBuilder(host, FlowTone.ERROR).setTitle("预览失败")
+            val builder = RexMeeAlertBuilder(host, FlowTone.ERROR, actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("预览失败")
             if (!single) builder.setNegativeButton("取消", null)
             val sheet = builder.setPositiveButton(if (single) "知道了" else "查看上架预览", null).show()
             val decor = requireNotNull(sheet.window).decorView
@@ -935,7 +935,8 @@ class LibraryPublicationUiTest {
             return (maxOf(first,second) + .05f) / (minOf(first,second) + .05f)
         }
         assertTrue(contrast(palette.accent,palette.buttonText) >= 4.5f)
-        assertTrue(contrast(palette.secondaryActionFill(),palette.secondaryActionInk()) >= 4.5f)
+        val secondary = palette.actionField(ActionRole.SECONDARY)
+        assertTrue(secondary.pixels().all { contrast(it, secondary.ink) >= 4.5f })
         val multi = ui.column()
         assertTrue(palette.groupColors().distinct().size >= 24)
         for (identity in palette.groupColors().indices) {
@@ -5378,7 +5379,7 @@ class LibraryPublicationUiTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val body = pluginUpdateBody(activity, "Media Organizer", "1.4.0", "1.3.0",
             "来源：官方目录\n发布者公钥指纹：fixture\n能力：organize.scrape.plan", "发布者身份已变化，必须明确确认")
-        val sheet = RexMeeAlertBuilder(activity).setTitle("发现新版本").setView(body)
+        val sheet = RexMeeAlertBuilder(activity, actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("发现新版本").setView(body)
             .setNegativeButton("取消", null).setPositiveButton("更新", null).show()
         val nodes = body.tree().filterIsInstance<TextView>()
         fun node(label: String) = nodes.single { it.text == label }

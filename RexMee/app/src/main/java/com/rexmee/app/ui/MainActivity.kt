@@ -343,7 +343,8 @@ class MainActivity : Activity() {
         showTab(navigationConfig.startTab)
         RexMeeDiagnostics.record("activity", "created", "MainActivity")
         if (savedInstanceState == null && sitePluginStore.needsCatalogMigration()) {
-            RexMeeAlertBuilder(this).setTitle("迁移海绵小站")
+            RexMeeAlertBuilder(this,
+                actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("迁移海绵小站")
                 .setMessage("旧版规则仅随原安装包提供。请在官方目录安装海绵小站，沿用原有启用状态、登录和来源设置。")
                 .setNegativeButton("稍后", null)
                 .setPositiveButton("官方目录") { _, _ -> openTrustedPluginCatalog() }.show()
@@ -498,7 +499,7 @@ class MainActivity : Activity() {
     }
 
     private fun button(value: String, tap: () -> Unit): Button =
-        flatActionButton(this, value, palette, false, 14f, tap)
+        flatActionButton(this, value, palette, ActionRole.ORDINARY, 14f, tap)
 
     private fun column(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -1141,10 +1142,10 @@ class MainActivity : Activity() {
             isVerticalScrollBarEnabled = false
             addView(ui.collapsible("版本详情", details, role = GroupRole.ORIGINAL))
         }
-        val footer = flowActions(palette, ui.action("检查更新") {
+        val footer = flowActions(palette, ui.action("检查更新", ActionRole.PRIMARY) {
             dialog.dismiss()
             appUpdates.checkForRelease(manual = true)
-        })
+        } to ActionRole.PRIMARY)
         versionLine.setOnClickListener {
             val now = android.os.SystemClock.elapsedRealtime()
             versionTapCount = if (now - lastVersionTapAt <= 2000) versionTapCount + 1 else 1
@@ -1166,7 +1167,8 @@ class MainActivity : Activity() {
     /** Crash details stay hidden until the version-tap gate is unlocked. */
     private fun showPreviousCrash() {
         if (!RexMeeDiagnostics.unlocked() || isFinishing || isDestroyed) return
-        RexMeeAlertBuilder(this).setTitle("检测到上一次异常退出")
+        RexMeeAlertBuilder(this,
+            actions = AlertActions(positive = ActionRole.PRIMARY)).setTitle("检测到上一次异常退出")
             .setMessage(RexMeeDiagnostics.crashSummary().take(15000))
             .setOnDismissListener { RexMeeDiagnostics.markCrashSeen() }
             .setPositiveButton("调试信息") { _, _ -> showDiagnostics() }.show()
@@ -1196,12 +1198,14 @@ class MainActivity : Activity() {
             textSize = 12f
             setTextIsSelectable(true)
         })
-        val dialog = RexMeeAlertBuilder(this).setTitle("调试信息")
+        val dialog = RexMeeAlertBuilder(this,
+            actions = AlertActions(negative = ActionRole.SECONDARY, neutral = ActionRole.SECONDARY)).setTitle("调试信息")
             .setView(body)
             .setNeutralButton("导出 TXT") { _, _ -> requestDiagnosticsExport() }
             .setNegativeButton("崩溃报告") { _, _ ->
                 if (RexMeeDiagnostics.unlocked()) {
-                    RexMeeAlertBuilder(this).setTitle("崩溃报告")
+                    RexMeeAlertBuilder(this,
+                        actions = AlertActions(negative = ActionRole.SECONDARY)).setTitle("崩溃报告")
                         .setMessage(RexMeeDiagnostics.crashSummary().take(24000))
                         .setNegativeButton("返回") { _, _ -> showDiagnostics() }
                         .show()
@@ -1219,7 +1223,8 @@ class MainActivity : Activity() {
                     1 -> "崩溃历史（最多 10 条）"
                     else -> "运行日志与崩溃历史"
                 }
-                RexMeeAlertBuilder(this).setTitle("确认清空？")
+                RexMeeAlertBuilder(this,
+                    actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY)).setTitle("确认清空？")
                     .setMessage("将永久清空" + summary +
                         "。不会清理应用配置。此操作不可撤销。")
                     .setNegativeButton("取消", null)
@@ -1539,7 +1544,8 @@ class MainActivity : Activity() {
             scroller.post { scroller.scrollTo(0, oldY) }
         }
         redraw()
-        RexMeeAlertBuilder(this).setTitle("自定义主导航")
+        RexMeeAlertBuilder(this,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("自定义主导航")
             .setView(scroller)
             .setNegativeButton("取消", null)
             .setPositiveButton("保存布局") { _, _ ->
@@ -1677,7 +1683,8 @@ class MainActivity : Activity() {
                 } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
             }
             add("卸载") {
-                RexMeeAlertBuilder(this).setTitle("卸载来源插件")
+                RexMeeAlertBuilder(this,
+                    actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY)).setTitle("卸载来源插件")
                     .setMessage("卸载 ${plugin.name} 的本地配置？不会清除网站 Cookie 或其他来源。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("卸载") { _, _ ->
@@ -2037,6 +2044,18 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    // Ordinary installs and upgrades remain primary. A change of trust boundary
+    // or replacement of installed plugins requires the risk presentation.
+    private fun installAction(proposal: UnifiedInstallPreview): ActionRole {
+        val risk = when (proposal) {
+            is UnifiedInstallPreview.Site -> proposal.preview.replacesInstalledIds.isNotEmpty()
+            is UnifiedInstallPreview.Drive -> false
+            is UnifiedInstallPreview.Extension ->
+                proposal.preview.publisherChange != null || proposal.preview.sourceChange != null
+        }
+        return if (risk) ActionRole.DANGER else ActionRole.PRIMARY
+    }
+
     private fun StringBuilder.appendSitePluginReplacements(proposal: UnifiedInstallPreview) {
         val replacements = (proposal as? UnifiedInstallPreview.Site)?.preview?.replacesInstalledIds
         if (!replacements.isNullOrEmpty()) {
@@ -2106,7 +2125,8 @@ class MainActivity : Activity() {
             newVersion -> "更新"
             else -> "确认"
         }
-        val builder = RexMeeAlertBuilder(this)
+        val builder = RexMeeAlertBuilder(this,
+            actions = AlertActions(positive = installAction(proposal), negative = ActionRole.SECONDARY, darkPositive = ActionRole.PRIMARY))
         if (newVersion) {
             val risks = buildString {
                 if (packageOffer.item.sample) append("示例插件\n")
@@ -2244,7 +2264,8 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            RexMeeAlertBuilder(this)
+            RexMeeAlertBuilder(this,
+                actions = AlertActions(positive = installAction(proposal), negative = ActionRole.SECONDARY, darkPositive = ActionRole.PRIMARY))
                 .setTitle(when {
                     sameVersionRecovery -> "确认同版本官方身份恢复"
                     publisherRecovery != null &&
@@ -2300,7 +2321,7 @@ class MainActivity : Activity() {
             val panel = ui.panel()
             panel.addView(ui.subheading("还没有添加网盘"))
             if (drivePluginStore.find("quark") == null) {
-                panel.addView(ui.action("官方目录") { openTrustedPluginCatalog() },
+                panel.addView(ui.action("官方目录", ActionRole.ORDINARY) { openTrustedPluginCatalog() },
                     LinearLayout.LayoutParams(-1, dp(48)))
             }
             content.addView(panel, LinearLayout.LayoutParams(-1, -2))
@@ -2428,10 +2449,10 @@ class MainActivity : Activity() {
             val panel = ui.panel()
             panel.addView(ui.caption(item.domain).apply { setPadding(0, dp(2), 0, dp(12)) })
             panel.addView(ui.subheading("官方网站"))
-            panel.addView(ui.action("打开官网 / 登录", true) {
+            panel.addView(ui.action("打开官网 / 登录", ActionRole.PRIMARY) {
                 openDriveOfficialWebsite(item, external = false)
             }, LinearLayout.LayoutParams(-1, dp(48)))
-            panel.addView(ui.action("系统浏览器打开官网") {
+            panel.addView(ui.action("系统浏览器打开官网", if (palette.darkTheme) ActionRole.ORDINARY else ActionRole.SECONDARY) {
                 openDriveOfficialWebsite(item, external = true)
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
             content.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
@@ -2589,7 +2610,8 @@ class MainActivity : Activity() {
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
             filters = arrayOf(android.text.InputFilter.LengthFilter(2048))
         }
-        RexMeeAlertBuilder(this).setTitle("转存夸克分享")
+        RexMeeAlertBuilder(this,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("转存夸克分享")
                         .setView(input)
             .setNegativeButton("取消", null)
             .setPositiveButton("预览") { _, _ ->
@@ -2657,7 +2679,8 @@ class MainActivity : Activity() {
     }
 
     private fun confirmRemoveDrive(item: DriveHomeItem) {
-        RexMeeAlertBuilder(this).setTitle("移除 ${item.name}")
+        RexMeeAlertBuilder(this,
+            actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY)).setTitle("移除 ${item.name}")
             .setMessage("仅从 RexMee 网盘首页移除。不会注销官网账号、清除 Cookie 或删除网盘文件。")
             .setNegativeButton("取消", null)
             .setPositiveButton("移除") { _, _ ->
@@ -2900,7 +2923,8 @@ class MainActivity : Activity() {
             } catch (e: Exception) { notice(e.message ?: "网盘首页状态更新失败") }
         }
         add("卸载") {
-            RexMeeAlertBuilder(this).setTitle("卸载网盘插件")
+            RexMeeAlertBuilder(this,
+                actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY)).setTitle("卸载网盘插件")
                 .setMessage("卸载 " + spec.name + " 的本地插件？")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("卸载") { _, _ ->
@@ -2956,7 +2980,8 @@ class MainActivity : Activity() {
             } catch (e: Exception) { notice(e.message ?: "更新插件状态失败") }
         }
         add("卸载") {
-            RexMeeAlertBuilder(this).setTitle("卸载来源插件")
+            RexMeeAlertBuilder(this,
+                actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY)).setTitle("卸载来源插件")
                 .setMessage("卸载 " + spec.name + " 的本地插件配置？不会清除网站 Cookie 和收藏网址。")
                 .setNegativeButton("取消", null)
                 .setPositiveButton("卸载") { _, _ ->
@@ -2985,7 +3010,8 @@ class MainActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         }
         box.addView(address)
-        val dialog = RexMeeAlertBuilder(this)
+        val dialog = RexMeeAlertBuilder(this,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
             .setTitle(if (kind == AccountKind.WEB_SOURCE) "添加来源" else "添加网盘")
             .setView(ScrollView(this).apply { addView(box) })
             .setNegativeButton("取消", null)
@@ -3010,7 +3036,8 @@ class MainActivity : Activity() {
     }
 
     private fun confirmDelete(record: AccountRecord) {
-        RexMeeAlertBuilder(this)
+        RexMeeAlertBuilder(this,
+            actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY))
             .setTitle("删除收藏")
             .setMessage("确定删除 ${record.name} 吗？不会清除浏览器 Cookie，也不会删除网站账号。")
             .setNegativeButton("取消", null)
@@ -3131,8 +3158,8 @@ class MainActivity : Activity() {
                 browser.addView(guidance, 0, LinearLayout.LayoutParams(-1, -2))
                 val ui = HubWidgets(this, palette)
                 browser.addView(flowActions(palette,
-                    ui.action("返回并重新检查") { finishThread("", true) },
-                    ui.action("取消") { finishThread("已退出，未自动补发") }))
+                    ui.action("取消", ActionRole.SECONDARY) { finishThread("已退出，未自动补发") } to ActionRole.SECONDARY,
+                    ui.action("返回并重新检查", ActionRole.PRIMARY) { finishThread("", true) } to ActionRole.PRIMARY))
                 view.evaluateJavascript(reply.prefillJs(threadBase, read, id, choice)) selected@{ result ->
                     if (webView !== view || request != siteRequest || replySubmitted) return@selected
                     val captcha = if (check == "CAPTCHA") "请按网站要求手动完成验证码。" else ""
@@ -4041,18 +4068,18 @@ class MainActivity : Activity() {
                 else -> if (inspecting) "正在检查" else "未找到链接"
             }))
             if (state?.state == "REPLY_REQUIRED" && replyPluginRules(item.hit.sourceId) != null) {
-                share.addView(ui.action("选择快捷回复", true) { showSiteQuickReplies(item) },
+                share.addView(ui.action("选择快捷回复", ActionRole.PRIMARY) { showSiteQuickReplies(item) },
                     LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
             }
             if (state?.state == "LOGIN_REQUIRED") {
-                share.addView(ui.action("登录") {
+                share.addView(ui.action("登录", ActionRole.ORDINARY) {
                     showSourceAuthentication(activePluginName(), activePluginBase(), sourcePluginId = item.hit.sourceId) {
                         retrySiteDetailCheck(item.hit.id)
                     }
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             if (state?.state == "CHECK_FAILED" || state?.state == "UNRECOGNIZED") {
-                share.addView(ui.action("重新检查此帖") { retrySiteDetailCheck(item.hit.id) },
+                share.addView(ui.action("重新检查此帖", ActionRole.ORDINARY) { retrySiteDetailCheck(item.hit.id) },
                     LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
             }
         }
@@ -4340,7 +4367,7 @@ class MainActivity : Activity() {
             val ui = HubWidgets(this, palette)
             content.addView(ui.caption("尚未接入可整理的网盘"))
             if (drivePluginStore.find("quark") == null) {
-                content.addView(ui.action("官方目录") { openTrustedPluginCatalog() },
+                content.addView(ui.action("官方目录", ActionRole.ORDINARY) { openTrustedPluginCatalog() },
                     LinearLayout.LayoutParams(-1, dp(48)))
             }
             return
@@ -4441,7 +4468,7 @@ class MainActivity : Activity() {
         if (profile == null) {
             val empty = ui.panel()
             empty.addView(ui.subheading("连接你的 AI 模型"))
-            empty.addView(ui.action("AI 设置", true) { showAiProfiles() }, LinearLayout.LayoutParams(-1, dp(48)))
+            empty.addView(ui.action("AI 设置", ActionRole.PRIMARY) { showAiProfiles() }, LinearLayout.LayoutParams(-1, dp(48)))
             content.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
             return
         }
@@ -4488,8 +4515,9 @@ class MainActivity : Activity() {
             onSubmit = { if (aiBusy) aiClient?.cancel() else sendAi(it) }),
             LinearLayout.LayoutParams(-1, -2))
         if (!aiBusy) {
-            if (aiHistory.isNotEmpty()) content.addView(ui.action("清空本次对话") {
-                RexMeeAlertBuilder(this).setTitle("清空对话")
+            if (aiHistory.isNotEmpty()) content.addView(ui.action("清空本次对话", if (palette.darkTheme) ActionRole.ORDINARY else ActionRole.DANGER) {
+                RexMeeAlertBuilder(this,
+                    actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY)).setTitle("清空对话")
                     .setMessage("只清除当前内存里的对话，不删除 API 配置。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("清空") { _, _ ->

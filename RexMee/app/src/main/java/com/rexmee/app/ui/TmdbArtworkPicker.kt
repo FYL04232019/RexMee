@@ -80,13 +80,13 @@ internal class TmdbArtworkPicker(
         choicesDialog = dialog
         (view.parent as? android.view.ViewGroup)?.removeView(view)
         val scroll = ScrollView(activity).apply { addView(view) }
-        val done = ui.action("完成", primary = true) { dialog.dismiss(); onDone() }
+        val done = ui.action("完成", ActionRole.PRIMARY) { dialog.dismiss(); onDone() }
         dialog.setOnDismissListener {
             scroll.removeView(view)
             if (choicesDialog === dialog) choicesDialog = null
         }
         RexMeeDialogs.showBottomReview(activity, dialog, ui.heading("选择海报与背景图"),
-            scroll, flowActions(ui.rowPalette(), done))
+            scroll, flowActions(ui.rowPalette(), done to ActionRole.PRIMARY))
     }
 
     fun close() {
@@ -173,7 +173,8 @@ internal class TmdbArtworkPicker(
             "语言：" + (item.language ?: "无语言") +
                 " · " + item.width + "×" + item.height +
                 " · TMDB评分：" + String.format(java.util.Locale.US, "%.1f", item.rating)))
-        RexMeeAlertBuilder(activity).setTitle(if (backdrop) "背景图预览" else "海报预览")
+        RexMeeAlertBuilder(activity,
+            actions = AlertActions(positive = ActionRole.PRIMARY)).setTitle(if (backdrop) "背景图预览" else "海报预览")
             .setView(holder)
             .setPositiveButton("选择这张") { _, _ -> if (!closed) choose() }.show()
     }

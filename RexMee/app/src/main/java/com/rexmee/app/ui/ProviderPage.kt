@@ -74,7 +74,7 @@ internal class ProviderPage(
             header.colorKey("provider:" + profile.id)
             list.addView(header, ui.groupRow(header, i, profiles.size))
         }
-        if (profiles.isEmpty()) list.addView(ui.action("添加服务商") { add() })
+        if (profiles.isEmpty()) list.addView(ui.action("添加服务商", ActionRole.ORDINARY) { add() })
     }
 
     private fun more(profile: AiProfile, current: String?) {
@@ -87,7 +87,8 @@ internal class ProviderPage(
                 else test(profile.copy(model = model))
             },
             RexMeeDialogs.Action("删除") {
-                RexMeeAlertBuilder(host).setTitle("删除 ${profile.name}？")
+                RexMeeAlertBuilder(host,
+                    actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY)).setTitle("删除 ${profile.name}？")
                     .setMessage("将删除此服务商、手动模型和密钥。")
                     .setNegativeButton("取消", null)
                     .setPositiveButton("删除") { _, _ ->
@@ -198,7 +199,7 @@ internal class ProviderPage(
                 } catch (e: Exception) { message(e.message ?: "保存失败") }
             }
         }
-        box.addView(flowActions(colors, save, cancel),
+        box.addView(flowActions(colors, cancel to ActionRole.SECONDARY, save to ActionRole.PRIMARY),
             LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = px(12)
             })

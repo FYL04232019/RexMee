@@ -33,10 +33,10 @@ internal class MediaMaintenancePanel(
     private val rootControls = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
     }
-    private val createMovies = ui.action("创建标准 Movies 分类目录") {
+    private val createMovies = ui.action("创建标准 Movies 分类目录", ActionRole.ORDINARY) {
         confirmRoot(MediaCollectionType.MOVIE)
     }
-    private val createSeries = ui.action("创建标准 TV Shows 分类目录") {
+    private val createSeries = ui.action("创建标准 TV Shows 分类目录", ActionRole.ORDINARY) {
         confirmRoot(MediaCollectionType.SERIES)
     }
     private fun dp(x: Int) = activity.rexDp(x.toFloat()).toInt()
@@ -126,7 +126,8 @@ internal class MediaMaintenancePanel(
                         RexMeeAlertBuilder(activity).setTitle("目录已存在").setMessage(writeFeedback.text.toString()).show()
                     }
                     CategoryAction.BLOCK -> showOutcome(MediaMaintainResult(false,approved.plan.target + " 存在同名文件或大小写冲突，禁止创建"))
-                    CategoryAction.CREATE -> RexMeeAlertBuilder(activity)
+                    CategoryAction.CREATE -> RexMeeAlertBuilder(activity,
+                        actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
                         .setTitle("真实创建标准分类目录")
                         .setView(ui.column().apply {
                             ui.businessDirectory(this,approved.plan.target,null,"创建")

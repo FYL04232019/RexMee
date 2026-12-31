@@ -32,7 +32,7 @@ assert 'checkCurrent()' in core and 'beforeSubmit?.invoke()' in core
 assert 'QuarkTransferState.DONE' in dialog
 assert 'provider.verify(target.id, entry.name, saved, c, agent)' in dialog
 assert 'val verified = current == QuarkTransferState.DONE &&' in dialog
-assert 'save = ui.action("转存", true) { confirmSave(dialog) }' in dialog
+assert 'save = ui.action("转存", ActionRole.PRIMARY) { confirmSave(dialog) }' in dialog
 verified_result = dialog.split('if (verified) {', 1)[1].split('saving = false', 1)[0]
 assert verified_result.index('preview.dismiss()') < verified_result.index('TransferFeedbackState.SUCCESS')
 assert 'return@runOnUiThread' in verified_result
