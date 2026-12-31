@@ -180,7 +180,7 @@ internal class DiscoveryPanel(private val activity: Activity,
         searchHeader = ui.row().apply {
             visibility = View.GONE
             addView(searchTitle, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(flatActionButton(activity, "返回榜单", colors, false) {
+            addView(flatActionButton(activity, "返回榜单", colors, if (colors.darkTheme) ActionRole.ORDINARY else ActionRole.SECONDARY) {
                 clearTitleSearch()
             })
         }
@@ -203,7 +203,7 @@ internal class DiscoveryPanel(private val activity: Activity,
         }
         panel.addView(paginationLoading, LinearLayout.LayoutParams(-1, -2))
         // Success uses infinite scroll; only an error exposes manual retry.
-        more = ui.action("重试加载") {
+        more = ui.action("重试加载", ActionRole.ORDINARY) {
             autoLoadPaused = false
             fetch()
         }

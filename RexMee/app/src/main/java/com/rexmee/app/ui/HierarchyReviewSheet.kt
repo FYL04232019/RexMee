@@ -80,7 +80,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val summary = FlowStatusCard(activity,colors,
             if (review.rows.isEmpty()) review.action.label() + "预览失败" else "预览审核",
             if (review.rows.isEmpty()) FlowTone.WARNING else FlowTone.PREVIEW)
-        val dialog = RexMeeAlertBuilder(activity,FlowTone.PREVIEW)
+        val dialog = RexMeeAlertBuilder(activity,FlowTone.PREVIEW,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
             .setCustomTitle(flowHeading(activity,summary)).setView(host).setNegativeButton("取消",null)
             .apply { if (review.rows.isNotEmpty()) setPositiveButton("下一步",null) }.create()
         fun refresh() {
@@ -163,7 +164,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val summary = FlowStatusCard(activity,colors,verb + "审核",FlowTone.PREVIEW)
         val failure = ui.auditSummary("",FlowTone.WARNING)
         host.addView(failure)
-        val dialog = RexMeeAlertBuilder(activity,FlowTone.PREVIEW)
+        val dialog = RexMeeAlertBuilder(activity,FlowTone.PREVIEW,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
             .setCustomTitle(flowHeading(activity,summary)).setView(host)
             .setNegativeButton("取消",null).setPositiveButton("确认$verb",null).create()
         var approval: HierarchyApproval? = null

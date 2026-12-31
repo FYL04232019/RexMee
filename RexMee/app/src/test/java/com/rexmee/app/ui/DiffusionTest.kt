@@ -144,7 +144,7 @@ class DiffusionTest {
             DiscoveryPalette.ratingBadge() + listOf(false,true).flatMap { theme ->
                 val c = RexMeeColors.forDark(theme)
                 FlowTone.entries.map { Diffusion.single(it.fill(c),ink=Color.WHITE) } +
-                    listOf(Diffusion.single(c.accent), Diffusion.single(c.secondaryActionFill()))
+                    listOf(Diffusion.single(c.accent), Diffusion.single(if (c.darkTheme) c.selected else Color.rgb(139,192,242)))
             }
         // v0.8.3 (4f615bc), native API 34. Includes ink, anchors and all
         // 5184 pixels for each identity/state, in the order above.
@@ -158,7 +158,7 @@ class DiffusionTest {
                 Diffusion.Panel.entries.map { Diffusion.panel(it,dark) } +
                 colors.groupColors().flatMapIndexed { i,c ->
                     listOf(c,colors.groupSelectedFill(i),colors.groupDisabledFill(i)).map { Diffusion.ordinary(it,i) }
-                } + listOf(colors.accent,colors.secondaryActionFill(),colors.posterScore()).map { Diffusion.single(it) }
+                } + listOf(colors.accent,if (colors.darkTheme) colors.selected else Color.rgb(139,192,242),colors.posterScore()).map { Diffusion.single(it) }
             var text = 21.0
             var symbol = 21.0
             for (base in fields) for (mode in 0..3) {
@@ -273,10 +273,10 @@ class DiffusionTest {
         }
         for (dark in listOf(false,true)) {
             val colors = RexMeeColors.forDark(dark)
-            val primary = TextView(host).apply { text = "保存布局"; semanticAction(colors,true,999f) }
-            val cancel = TextView(host).apply { text = "取消"; semanticAction(colors,false,999f) }
-            val danger = TextView(host).apply { text = "删除"; semanticAction(colors,true,999f) }
-            val footer = flowActions(colors,primary,cancel)
+            val primary = TextView(host).apply { text = "保存布局"; semanticAction(colors,ActionRole.PRIMARY,999f) }
+            val cancel = TextView(host).apply { text = "取消"; semanticAction(colors,ActionRole.SECONDARY,999f) }
+            val danger = TextView(host).apply { text = "删除"; semanticAction(colors,ActionRole.DANGER,999f) }
+            val footer = flowActions(colors, cancel to ActionRole.SECONDARY, primary to ActionRole.PRIMARY)
             assertEquals(2,footer.childCount)
             listOf(primary,cancel,danger).forEach { button ->
                 val field = (button.background as DiffuseDrawable).field

@@ -161,7 +161,7 @@ internal object OrganizeResultSheet {
         val dialog = RexMeeDialogs.bottomDialog(activity)
         var rechecking = false
         if (onRecheck != null && outcome.stopped && !outcome.uncertain && outcome.writes == 0) {
-            ui.addSection(body,ui.action("重新审核",primary=true) {
+            ui.addSection(body,ui.action("重新审核", ActionRole.PRIMARY) {
                 rechecking = true
                 dialog.dismiss()
                 onRecheck()

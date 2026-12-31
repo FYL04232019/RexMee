@@ -79,24 +79,24 @@ internal class LibraryMediaScanPanel(
     private val browserRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val browserPath = RexMeePathBar(activity, colors)
     private val browserEmpty = ui.caption("").apply { visibility = View.GONE }
-    private val browserMore = ui.action("加载更多") {
+    private val browserMore = ui.action("加载更多", ActionRole.ORDINARY) {
         if (!scanning && searchField.text.isNullOrBlank() && currentArea()?.recursive != true &&
             pager().more(browsingFolder)) start(currentScope(), folderRead = true)
         else more(activeArea)
     }
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val status = ui.caption("").apply { visibility = View.GONE }
-    private val libraryButton = ui.action("扫描 Library") { start(ScanScope.LIBRARY) }
-    private val mediaButton = ui.action("扫描 Media") { start(ScanScope.MEDIA) }
+    private val libraryButton = ui.action("扫描 Library", ActionRole.ORDINARY) { start(ScanScope.LIBRARY) }
+    private val mediaButton = ui.action("扫描 Media", ActionRole.ORDINARY) { start(ScanScope.MEDIA) }
     private val libCount = ui.auditSummary("尚未读取")
     private val medCount = ui.auditSummary("尚未读取")
     private val previewCount = ui.auditSummary("尚未扫描")
     private val libRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val medRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val previewRows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val moreLib = ui.action("Library · 加载更多") { more("Library") }
-    private val moreMed = ui.action("Media · 加载更多") { more("Media") }
-    private val morePreview = ui.action("审计问题 · 加载更多") { more("Preview") }
+    private val moreLib = ui.action("Library · 加载更多", ActionRole.ORDINARY) { more("Library") }
+    private val moreMed = ui.action("Media · 加载更多", ActionRole.ORDINARY) { more("Media") }
+    private val morePreview = ui.action("审计问题 · 加载更多", ActionRole.ORDINARY) { more("Preview") }
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
 
     init {

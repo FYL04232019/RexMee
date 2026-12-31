@@ -22,7 +22,7 @@ assert 'child.layoutParams = after' in spacing
 assert 'fun row(): LinearLayout = RexMeeActionRow(context)' in hub
 assert 'fun row(): LinearLayout = RexMeeActionRow(context)' in search
 assert 'val tools = RexMeeActionRow(activity)' in auth
-assert 'val footer = flowActions(colors, retry)' in auth
+assert 'val footer = flowActions(colors, retry to ActionRole.PRIMARY)' in auth
 assert 'row.addView(check, LinearLayout.LayoutParams(check.selectionSlotWidth(), check.selectionSlotHeight()))' in main
 assert 'val reorder = column()' in main
 # These are the screenshot-proven sites; each inherits the shared policy.

@@ -76,13 +76,15 @@ internal class AppUpdates(
     fun close() = cancel()
 
     private fun busy(title: String) {
-        display(RexMeeAlertBuilder(host).setTitle(title).setMessage("请稍候…")
+        display(RexMeeAlertBuilder(host,
+            actions = AlertActions(negative = ActionRole.SECONDARY)).setTitle(title).setMessage("请稍候…")
             .setNegativeButton("取消") { _, _ -> cancel() }
             .setOnCancelListener { cancel() }.create())
     }
 
     private fun failed(message: String, retry: () -> Unit) {
-        display(RexMeeAlertBuilder(host).setTitle("应用更新").setMessage(message)
+        display(RexMeeAlertBuilder(host,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("应用更新").setMessage(message)
             .setNegativeButton("取消", null).setPositiveButton("重试") { _, _ -> retry() }.create())
     }
 
@@ -173,7 +175,8 @@ internal class AppUpdates(
                 "安装后自动删除安装包", newest = false)
             addView(packageInfo, ui.groupRow(packageInfo, 1, 2, role = GroupRole.TARGET))
         }
-        display(RexMeeAlertBuilder(host).setTitle("发现新版本")
+        display(RexMeeAlertBuilder(host,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("发现新版本")
             .setView(body)
             .setNegativeButton("稍后") { _, _ ->
                 prefs.edit().putString("later", release.version).apply()

@@ -23,9 +23,9 @@ internal class QuarkMoveProbePanel(
     private val candidates = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
     }
-    private val checkButton = ui.action("检查测试目录", true) { inspect() }
-    private val forward = ui.action("Library → Media") { choose(true) }
-    private val reverse = ui.action("Media → Library") { choose(false) }
+    private val checkButton = ui.action("检查测试目录", ActionRole.PRIMARY) { inspect() }
+    private val forward = ui.action("Library → Media", ActionRole.ORDINARY) { choose(true) }
+    private val reverse = ui.action("Media → Library", ActionRole.ORDINARY) { choose(false) }
     val view = ui.panel()
 
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
@@ -110,9 +110,10 @@ internal class QuarkMoveProbePanel(
         val direction = fromLibrary
         val source = if (direction) "Library" else "Media"
         val target = if (direction) "Media" else "Library"
-        val btn = ui.action("测试移动：" + file.name) {
+        val btn = ui.action("测试移动：" + file.name, ActionRole.ORDINARY) {
             if (busy || disposed || generation != ticket || inspected !== env) return@action
-            RexMeeAlertBuilder(activity).setTitle("确认真实文件移动（实验性）")
+            RexMeeAlertBuilder(activity,
+                actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("确认真实文件移动（实验性）")
                 .setMessage("来源：/" + source + "/" + QuarkMoveProbe.FOLDER +
                     "/" + file.name +
                     "\n目标：/" + target + "/" + QuarkMoveProbe.FOLDER +

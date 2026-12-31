@@ -53,7 +53,7 @@ assert 'R.drawable.ic_rexmee_adaptive_art' in about
 assert "version.substringBefore('-')" in about
 assert '版本详情' in about and 'visibility = View.GONE' in about
 assert '完整版本：$version ($code)' in about and '更新渠道：GitHub' in about
-assert 'ui.action("检查更新")' in about
+assert 'ui.action("检查更新", ActionRole.PRIMARY)' in about
 assert "appUpdates.checkForRelease(manual = true)" in about
 assert "Intent.ACTION_VIEW" not in about and "startActivity(" not in about
 assert 'RexMeeDialogs.showBottomReview(this, dialog, heading, detailsScroll, footer)' in about

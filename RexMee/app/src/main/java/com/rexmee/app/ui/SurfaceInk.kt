@@ -336,23 +336,21 @@ internal object SurfaceInk {
     }
 }
 
-internal fun TextView.semanticAction(colors: RexMeeColors, primary: Boolean, radius: Float) {
-    SurfaceInk.releaseOrdinary(this)
-    val danger = text.toString() in setOf("删除","清除","清空","卸载","移除","确认删除","确认清空")
-    val stop = !colors.darkTheme && primary && text.toString() in setOf("停止","停止中")
-    val base = when {
-        !primary -> colors.secondaryActionFill()
-        danger -> colors.flowFill(FlowTone.ERROR)
-        stop -> colors.stopFill()
-        else -> colors.accent
-    }
-    val field = when {
-        !primary || colors.darkTheme -> Diffusion.single(base)
-        danger -> colors.flowField(FlowTone.ERROR)
-        stop -> colors.stopField()
-        else -> colors.primaryActionField()
-    }
+internal fun TextView.semanticAction(colors: RexMeeColors, role: ActionRole, radius: Float) {
     backgroundTintList = null
-    background = DiffuseDrawable(field,base,true,semanticStatus=primary && !colors.darkTheme).apply { cornerRadius = context.rexDp(radius) }
-    setTextColor(field.ink)
+    if (role == ActionRole.ORDINARY) {
+        SurfaceInk.ordinary(this, "action:$text", colors, radius)
+        return
+    }
+    setTextColor(paintActionSurface(colors, role, radius))
+}
+
+internal fun View.paintActionSurface(colors: RexMeeColors, role: ActionRole, radius: Float): Int {
+    SurfaceInk.releaseOrdinary(this)
+    val field = colors.actionField(role)
+    background = DiffuseDrawable(field, field.seed, interactive = true,
+        semanticStatus = !colors.darkTheme || role == ActionRole.STOP).apply {
+        cornerRadius = context.rexDp(radius)
+    }
+    return field.ink
 }

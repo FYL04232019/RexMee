@@ -71,7 +71,8 @@ internal class TmdbSettingsDialog(
             setPadding(dp(16), dp(8), dp(16), dp(8))
             addView(input)
         }
-        val dialog = RexMeeAlertBuilder(activity)
+        val dialog = RexMeeAlertBuilder(activity,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
             .setTitle("TMDB 读取令牌")
             .setView(body)
             .setNegativeButton("取消", null)
@@ -98,7 +99,8 @@ internal class TmdbSettingsDialog(
     }
 
     private fun confirmClear() {
-        RexMeeAlertBuilder(activity)
+        RexMeeAlertBuilder(activity,
+            actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY))
             .setTitle("清除 TMDB 令牌")
             .setMessage("将清除本机保存的 TMDB 令牌，发现页将不再加载影视内容。资源站搜索不受影响。")
             .setNegativeButton("取消") { _, _ -> show() }

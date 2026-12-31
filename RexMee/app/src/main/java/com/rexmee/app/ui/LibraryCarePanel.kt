@@ -102,7 +102,7 @@ internal class LibraryCarePanel(
             setOnClickListener { if (!busy) dialog.dismiss() }
         }
         val confirm = control("确认")
-        val footer = flowActions(colors, confirm, cancel)
+        val footer = flowActions(colors, cancel to ActionRole.SECONDARY, confirm to ActionRole.PRIMARY)
         fun render() {
             for ((state, button) in options) {
                 button.layoutParams = ui.groupRow(button, state.ordinal, LibraryCareState.entries.size,

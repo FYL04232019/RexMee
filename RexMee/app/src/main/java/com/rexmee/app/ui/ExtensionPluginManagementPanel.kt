@@ -95,7 +95,8 @@ internal class ExtensionPluginManagementPanel(
                         }
                     }
                     add("撤销发布者信任") {
-                        RexMeeAlertBuilder(activity).setTitle("撤销发布者信任")
+                        RexMeeAlertBuilder(activity,
+                            actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY, darkPositive = ActionRole.PRIMARY)).setTitle("撤销发布者信任")
                             .setMessage("停用 " + manifest.name +
                                 " 并阻止其能力运行？保留当前插件包、发布者记录与 RexMee 业务数据。" +
                                 "\n\n发布者指纹：\n" + item.publisherFingerprint)
@@ -112,7 +113,8 @@ internal class ExtensionPluginManagementPanel(
                     }
                 } else {
                     add("重新授权发布者") {
-                        RexMeeAlertBuilder(activity).setTitle("重新授权发布者")
+                        RexMeeAlertBuilder(activity,
+                            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("重新授权发布者")
                             .setMessage("仅为此插件重新信任当前已验签的发布者。" +
                                 "\n来源：" + item.installOrigin.displayName +
                                 "\n发布者 SHA-256：\n" + item.publisherFingerprint +
@@ -130,7 +132,8 @@ internal class ExtensionPluginManagementPanel(
                     }
                 }
                 add("卸载") {
-                    RexMeeAlertBuilder(activity).setTitle("卸载扩展插件")
+                    RexMeeAlertBuilder(activity,
+                        actions = AlertActions(positive = ActionRole.DANGER, negative = ActionRole.SECONDARY)).setTitle("卸载扩展插件")
                         .setMessage("卸载 " + manifest.name +
                             " 及本地规则？不会清理 RexMee 电影、云盘文件、账号或来源插件。")
                         .setNegativeButton("取消", null)
@@ -229,7 +232,7 @@ internal class ExtensionPluginManagementPanel(
                 }
             }.start()
         }
-        body.addView(ui.action("解析文件名") {
+        body.addView(ui.action("解析文件名", ActionRole.ORDINARY) {
             execute(ExtensionMediaEngine.PARSE)
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         body.addView(output, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -250,7 +253,7 @@ internal class ExtensionPluginManagementPanel(
         body.addView(a, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         body.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val output = ui.text("等待执行。", 13f)
-        body.addView(ui.action("执行算法", true) {
+        body.addView(ui.action("执行算法", ActionRole.PRIMARY) {
             val first = a.text.toString().trim().toIntOrNull()
             val second = b.text.toString().trim().toIntOrNull()
             if (first == null || second == null) {

@@ -185,7 +185,7 @@ class ReviewCardControlsTest {
         val picker = TmdbCandidateReview(activity,ui,posters,
             com.rexmee.app.core.AutoMovieSearchHints(2007,movie.title,listOf(movie.title),"original"),
             listOf(movie),null,{true})
-        val dialog = RexMeeAlertBuilder(activity,FlowTone.PREVIEW).setView(picker.view)
+        val dialog = RexMeeAlertBuilder(activity, FlowTone.PREVIEW, AlertActions(positive = ActionRole.PRIMARY)).setView(picker.view)
             .setPositiveButton("下一步",null).show()
         val window = requireNotNull(dialog.window)
         val root = window.decorView

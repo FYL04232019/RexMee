@@ -30,7 +30,7 @@ for marker in (
 assert wb.count('showBatchProgress("整理中",') == 1
 assert wb.count('showBatchProgress(approval.plan.review.action.label() + "中",') == 1
 for marker in ('FlowTone.ACTIVE', 'RexMeeDialogs.showBottomReview', 'android.R.attr.progressBarStyleHorizontal',
-               'card.addView(bar', 'card.addView(flowActions(colors, button)', 'button?.isEnabled = !stopping',
+               'card.addView(bar', 'card.addView(flowActions(colors, button to ActionRole.STOP)', 'button?.isEnabled = !stopping',
                'if (closed || stopping || dialog !== sheet || !sheet.isShowing)', 'stopping = true',
                'request()', 'host.application.unregisterActivityLifecycleCallbacks(this)',
                'dialog?.dismiss()', 'state.position?.let', 'card.updateTitle(title + count)'):
@@ -63,7 +63,7 @@ assert 'if (hasPending())' not in execution
 assert 'it.executeBatch(ctx,approved,{ batchCancel || disposed },' in execution
 assert 'invalidateAfterCloudAction()' in execution
 assert 'OrganizeResultSheet.show(activity, outcome, preview.items.size)' in execution
-assert 'RexMeeAlertBuilder(activity, if (conflict) FlowTone.WARNING else FlowTone.ERROR)' in wb
+assert 'RexMeeAlertBuilder(activity, if (conflict) FlowTone.WARNING else FlowTone.ERROR,\n                            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))' in wb
 assert 'if (reReview) setNegativeButton("取消",null)' in wb
 assert 'mediaOrganizer.previewOrganize(ctx, ::scan, selectedTargets, token,' in preview
 assert 'requestMethod = "POST"' not in wb

@@ -21,8 +21,8 @@ internal class QuarkOrganizeProbePanel(
     val view = ui.panel()
     private val status = ui.caption("")
     private val files = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val inspectButton = ui.action("检查整理测试环境", true) { inspect() }
-    private val mkdirButton = ui.action("真实创建测试子文件夹") { confirmCreate() }
+    private val inspectButton = ui.action("检查整理测试环境", ActionRole.PRIMARY) { inspect() }
+    private val mkdirButton = ui.action("真实创建测试子文件夹", ActionRole.ORDINARY) { confirmCreate() }
 
     private fun dp(n: Int) = activity.rexDp(n.toFloat()).toInt()
 
@@ -84,7 +84,7 @@ internal class QuarkOrganizeProbePanel(
                         ui.caption("尚无测试文件"))
                     for (item in available) {
                         val selectedName = item.name
-                        val button = ui.action("重命名测试文件：" + item.name) {
+                        val button = ui.action("重命名测试文件：" + item.name, ActionRole.ORDINARY) {
                             if (busy || disposed || generation != ticket || inspected !== env)
                                 return@action
                             confirmRename(item.fid, selectedName)
@@ -103,7 +103,8 @@ internal class QuarkOrganizeProbePanel(
         val env = inspected ?: return
         if (busy || disposed ||
             env.items.any { it.name == QuarkOrganizeProbe.TEST_CHILD }) return
-        RexMeeAlertBuilder(activity).setTitle("确认真实创建测试文件夹")
+        RexMeeAlertBuilder(activity,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("确认真实创建测试文件夹")
             .setMessage("目标：/Library/" + QuarkOrganizeProbe.TEST_PARENT +
                 "/" + QuarkOrganizeProbe.TEST_CHILD +
                 "\n\n这是非官方夸克 PC 接口实验；只提交一次 POST，未知结果不能重试。" +
@@ -124,7 +125,8 @@ internal class QuarkOrganizeProbePanel(
             status.text = "目标测试文件名称已存在，不能覆盖。"
             return
         }
-        RexMeeAlertBuilder(activity).setTitle("确认真实重命名测试文件")
+        RexMeeAlertBuilder(activity,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)).setTitle("确认真实重命名测试文件")
             .setMessage("来源：/Library/" + QuarkOrganizeProbe.TEST_PARENT +
                 "/" + name + "\n目标名称：" + target +
                 "\nFID：" + fid +

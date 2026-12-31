@@ -51,9 +51,9 @@ class GlobalComponentsTest {
             var clicked = -1
             path.showPath(listOf("Library", "a very long path segment", "current folder"), prefix = "/", navigate = { clicked = it })
             ui.addSection(root, path)
-            val ok = ui.action("确认", true) {}
-            val cancel = ui.action("取消") {}
-            val footer = flowActions(colors, ok, cancel)
+            val ok = ui.action("确认", ActionRole.PRIMARY) {}
+            val cancel = ui.action("取消", ActionRole.SECONDARY) {}
+            val footer = flowActions(colors, cancel to ActionRole.SECONDARY, ok to ActionRole.PRIMARY)
             ui.addSection(root, footer)
             host.setContentView(root)
             val exact = View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY)

@@ -84,7 +84,7 @@ for phrase in (
     'reviewHeading.updateSummary(',
     ".setCustomTitle(title)",
     "dialog.getButton(AlertDialog.BUTTON_POSITIVE)",
-    "styleFlowButtons(dialog, colors)",
+    "styleFlowButtons(dialog, colors, actions)",
     "startAutoMovies(preview.copy(items = items), approved)",
 ):
     assert phrase in final_review, phrase
@@ -122,7 +122,17 @@ assert 'for (versions in enriched.groupBy { it.tmdbId }.values)' in final_review
 assert 'body.addView(conflictNotice)' in final_review
 assert 'ReviewCardControls(workDetail,onSelect={ toggleSkipped(keys) }' in final_review
 flow = (ui / "FlowViews.kt").read_text()
-assert 'semanticAction(palette,primary,999f)' in flow
+assert 'semanticAction(palette, role, 999f)' in flow
+assert 'button === dialog.getButton' not in flow and 'it === primary' not in flow
+assert 'button to requireNotNull(role)' in flow
+assert 'AlertDialog.BUTTON_NEGATIVE to actions.negative' in flow
+assert 'AlertDialog.BUTTON_NEUTRAL to actions.neutral' in flow
+assert 'AlertDialog.BUTTON_POSITIVE to if (palette.darkTheme) actions.darkPositive else actions.positive' in flow
+ink = (ui / "SurfaceInk.kt").read_text().split('internal fun TextView.semanticAction', 1)[1]
+assert 'primary: Boolean' not in ink and 'text.toString()' not in ink
+assert 'if (role == ActionRole.ORDINARY)' in ink and 'SurfaceInk.ordinary(' in ink
+assert 'colors.actionField(role)' in ink
+assert 'actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY)' in workbench
 assert 'val pad = px(16)' in flow and 'minWidth = px(48)' in flow
 assert 'minHeight = px(48)' in flow
 assert 'textSize = 21f' in flow and 'flowBlock(tone, palette)' in flow

@@ -46,7 +46,7 @@ assert 'onBusyChanged = loadingSink(), viewport = homeScroll' in main
 # Retry, category isolation and security identity remain unchanged.
 assert 'viewport.viewTreeObserver.addOnScrollChangedListener(scrollListener)' in panel
 assert 'observer.removeOnScrollChangedListener(scrollListener)' in panel
-assert 'more = ui.action("重试加载")' in panel
+assert 'more = ui.action("重试加载", ActionRole.ORDINARY)' in panel
 assert 'if (!valid(id)) return@runOnUiThread' in panel
 assert 'launchDiscoveryResourceSearch(title)' in main
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173

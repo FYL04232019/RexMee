@@ -21,13 +21,14 @@ internal object Diffusion {
     data class Field(val stops: List<Int>, val ink: Int, val seed: Int, val multi: Boolean = false,
                      val strengthControlled: Boolean = false, val perceptual: Boolean = false,
                      val lightBase: Int? = null, val lightHarmony: Harmony? = null, val pageComposite: Boolean = false,
-                     val semanticBase: Int? = null) {
+                     val semanticBase: Int? = null, val buttonRole: ActionRole? = null) {
         fun pixels(): IntArray = if (pageComposite) RenderedColorPolicy.page(stops) else ColorMesh.pixels(stops)
         fun strength(): Strength = measureStrength(ColorMesh.inner(stops))
         fun toneMean(): PerceptualTone.Mean = PerceptualTone.mean(ColorMesh.inner(stops))
         // Selection, press and disabled states stay in the same hue family.
         fun state(mode: Int): Field {
             if (mode == 0) return this
+            buttonRole?.let { return copy(stops = RenderedColorPolicy.button(it, mode)) }
             semanticBase?.let { return copy(stops = RenderedColorPolicy.semantic(it,mode)) }
             lightBase?.let { return copy(stops = LightDecoration.ordinary(it,mode)) }
             lightHarmony?.let { return copy(stops = it.stops(mode)) }

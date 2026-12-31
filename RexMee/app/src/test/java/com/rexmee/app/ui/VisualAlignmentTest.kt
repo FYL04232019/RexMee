@@ -50,7 +50,7 @@ class VisualAlignmentTest {
         fun px(value: Float) = activity.rexDp(value).toInt()
         for (label in listOf("deepseek-flash","gy 3.7", "选择海报与背景图", "TMDB 4.5")) {
             for (v in listOf(ui.text(label,14f), SearchWidgets(activity,palette).text(label,14f),
-                ui.action(label) {})) {
+                ui.action(label, ActionRole.ORDINARY) {})) {
                 v.gravity = Gravity.CENTER
                 v.setTextColor(Color.BLACK)
                 v.setPadding(px(12f),0,px(12f),0)

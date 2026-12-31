@@ -13,6 +13,8 @@ import android.widget.ProgressBar
 import android.widget.Button
 import com.rexmee.app.core.RexMeeDestinations
 
+internal enum class ActionRole { ORDINARY, PRIMARY, SECONDARY, DANGER, STOP }
+
 /** UI-01 color tokens. Light/dark use the exact same geometry. */
 internal data class RexMeeColors(
     val background: Int, val surface: Int, val subtle: Int,
@@ -44,10 +46,18 @@ internal data class RexMeeColors(
     fun flowInk(): Int = if (darkTheme) Color.WHITE else Color.BLACK
     fun flowField(tone: FlowTone): Diffusion.Field = Diffusion.semantic(flowFill(tone),darkTheme,Color.WHITE)
     fun stopFill(): Int = 0xffae3510.toInt()
-    fun stopField(): Diffusion.Field = Diffusion.semantic(stopFill(),darkTheme,Color.WHITE)
-    fun primaryActionField(): Diffusion.Field = Diffusion.semantic(accent,darkTheme)
-    fun secondaryActionFill(): Int = if (Color.luminance(surface) < .5f) selected else Color.rgb(139, 192, 242)
-    fun secondaryActionInk(): Int = if (Color.luminance(surface) < .5f) text else Color.rgb(32, 52, 79)
+    fun stopField() = actionField(ActionRole.STOP)
+    fun primaryActionField() = actionField(ActionRole.PRIMARY)
+    fun actionField(role: ActionRole): Diffusion.Field = when (role) {
+        ActionRole.PRIMARY -> Diffusion.semantic(accent, darkTheme)
+        ActionRole.DANGER -> flowField(FlowTone.ERROR)
+        ActionRole.SECONDARY, ActionRole.STOP -> {
+            val base = if (role == ActionRole.STOP) stopFill() else selected
+            if (darkTheme) Diffusion.single(base) else Diffusion.Field(
+                RenderedColorPolicy.button(role), Color.BLACK, base, semanticBase = base, buttonRole = role)
+        }
+        ActionRole.ORDINARY -> error("Ordinary actions require a color identity")
+    }
     companion object {
         fun forDark(dark: Boolean) = if (dark) RexMeeColors(
             Color.rgb(9, 19, 35), Color.rgb(17, 31, 49), Color.rgb(25, 43, 64),
@@ -189,7 +199,7 @@ internal fun flatTextInput(context: Context, colors: RexMeeColors,
  * Press feedback uses the same opaque field as the shared footer.
  */
 internal fun flatActionButton(
-    context: Context, value: String, palette: RexMeeColors, primary: Boolean,
+    context: Context, value: String, palette: RexMeeColors, role: ActionRole,
     fontSizeSp: Float = 13f, onClick: () -> Unit
 ): Button = RexMeeButton(context).apply {
     text = value
@@ -205,9 +215,7 @@ internal fun flatActionButton(
     elevation = 0f
     translationZ = 0f
     backgroundTintList = null
-    if (primary) semanticAction(palette,true,12f)
-    else if (value == "取消") semanticAction(palette,false,12f)
-    else SurfaceInk.ordinary(this,"action:$value",palette,12f)
+    semanticAction(palette, role, 12f)
     setOnClickListener { onClick() }
 }
 
