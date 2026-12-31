@@ -103,7 +103,7 @@ class LibraryPublicationUiTest {
         assertEquals(listOf(target,raw,audio),texts.filter { it.tag in listOf("business_target_name","business_original_name") }
             .map { it.text.toString() })
         assertEquals(2,texts.count { it.text == "配套文件" })
-        assertEquals(1,texts.count { it.text == audio })
+        assertEquals(1,texts.count { it.text.toString() == audio })
         assertEquals(1,texts.count { it.text == "原始名称" })
         val values = listOf(target,raw,audio).map { text -> texts.single { it.text.toString() == text } }
         val action = (first.parent as View).tree().filterIsInstance<TextView>().single { it.tag == "business_action" }
@@ -1828,8 +1828,8 @@ class LibraryPublicationUiTest {
         val sections = listOf("目录信息","正片文件","配套文件","命名参数","刮削资料")
         assertEquals(sections,labels().filter { it in sections })
         val texts = contents().filterIsInstance<TextView>()
-        val current = texts.single { it.text == target }
-        val source = texts.single { it.text == original }
+        val current = texts.single { it.text.toString() == target }
+        val source = texts.single { it.text.toString() == original }
         assertTrue(current.isShown && source.isShown && texts.indexOf(current) < texts.indexOf(source))
         assertEquals("business_target_name",current.tag)
         assertEquals("business_original_name",source.tag)
@@ -1842,10 +1842,11 @@ class LibraryPublicationUiTest {
         val action = header.tree().filterIsInstance<TextView>().single { it.tag == "business_action" }
         assertEquals("重命名",action.text.toString())
         assertTrue(box.isChecked && box.isEnabled)
-        assertTrue(box.performClick())
+        box.performClick()
         assertFalse(box.isChecked)
         assertEquals("未选择 · 保留原位",action.text.toString())
-        assertTrue(box.performClick())
+        box.performClick()
+        assertTrue(box.isChecked)
         assertEquals("重命名",action.text.toString())
         assertTrue(button().isEnabled)
         dialog().cancel()
@@ -2452,7 +2453,7 @@ class LibraryPublicationUiTest {
                 for (suffix in extras) {
                     val name = "$title S01E01 - BluRay.2160p.H264.AAC5.1$suffix"
                     val field = contents().filterIsInstance<TextView>().single {
-                        it.tag == "business_target_name" && it.text == name
+                        it.tag == "business_target_name" && it.text.toString() == name
                     }
                     assertEquals("$target/$name",field.contentDescription.toString())
                     assertTrue((field.parent as View).tree().filterIsInstance<TextView>().any { it.text == label })
@@ -3344,7 +3345,7 @@ class LibraryPublicationUiTest {
                             assertEquals("重命名",resultAction("正片文件"))
                             assertEquals("重命名",resultAction("配套文件"))
                             val sub = contents().filterIsInstance<TextView>().single {
-                                it.tag == "business_target_name" && it.text == "$folder.zh.srt"
+                                it.tag == "business_target_name" && it.text.toString() == "$folder.zh.srt"
                             }
                             assertTrue((sub.parent as View).tree().filterIsInstance<TextView>().any { it.text == "最终名称" })
                             assertTrue(sub.performLongClick())
@@ -3498,7 +3499,7 @@ class LibraryPublicationUiTest {
         assertEquals("重命名",action(1))
         assertEquals("重命名",action(2))
         assertTrue(shown.indexOf(sub) < shown.indexOf(oldSub))
-        assertEquals(1,shown.count { it.text == sub.text })
+        assertEquals(1,shown.count { it.text.toString() == sub.text.toString() })
         assertFalse(shown.any { it.tag == "business_asset_value" && ".srt" in it.text })
         assertTrue(shown.indexOf(target) < shown.indexOf(original))
         assertTrue(shown.indexOf(name) < shown.indexOf(oldName))
@@ -4386,7 +4387,11 @@ class LibraryPublicationUiTest {
                     assertTrue(checks.single { it.contentDescription == "选择配套文件 · $name" }.isChecked)
                 if (berlin || mode == "asuraTagged") renderStep("确认整理")
                 assertTrue("/Media/Movies/$title" in labels())
-                val target = (option("目标名称").parent as ViewGroup).tree().filterIsInstance<TextView>().single { it.text.endsWith(".mkv") }.text.toString()
+                val primary = option("正片文件").parent.parent as ViewGroup
+                val target = primary.tree().filterIsInstance<TextView>().single {
+                    it.tag == "business_target_name" && it.text.endsWith(".mkv")
+                }.text.toString()
+                assertTrue(primary.tree().filterIsInstance<TextView>().any { it.text.toString() == "目标名称" })
                 assertTrue(target.startsWith("$title - "))
                 if (!berlin) assertEquals("$title - BluRay.1080p.H265.10bit.DTS.mkv", target)
                 if (berlin || mode == "asuraTagged") {
