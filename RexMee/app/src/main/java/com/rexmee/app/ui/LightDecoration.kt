@@ -1,6 +1,7 @@
 package com.rexmee.app.ui
 
 import kotlin.math.*
+import com.rexmee.app.core.DiscoveryCategory
 import com.rexmee.app.ui.PerceptualTone.Band
 import com.rexmee.app.ui.PerceptualTone.color
 import com.rexmee.app.ui.PerceptualTone.mean
@@ -15,7 +16,7 @@ internal object LightDecoration {
         }
     }
     val single = Policy(Band(80.0,85.0,30.0,35.0),30.0,5.0)
-    val multi = Policy(Band(80.0,85.0,30.0,45.0),60.0)
+    val multi = Policy(Band(75.0,85.0,30.0,65.0),85.0)
     val labOffsets = listOf(-.5,.25,.5,-.25,0.0).map { it * single.hueSpan }
     val hsvOffsets = listOf(-38,19,50,-16,2).map { it * multi.hueSpan / 88 }
 
@@ -85,6 +86,12 @@ internal object LightDecoration {
         return rgb((low+high)/2)
     }
 
+    // Keep the existing fixed category indicator readable across every five-color
+    // surface and transition. The extra Lab headroom accounts for RGB blending.
+    private val fiveAnchorFloor by lazy {
+        val y = DiscoveryCategory.entries.maxOf { GroupColorPool.luminance(DiscoveryPalette.accent(it,false)) }
+        116.0 * (3.0 * (y + .05) - .05).pow(1.0/3.0) - 16.0 + 2.0
+    }
     fun harmony(angles: List<Double>, saturation: List<Double>, source: List<Int>, mode: Int = 0): List<Int> {
         val levels = source.map { tone(it).l }
         val b = multi.band
@@ -94,7 +101,7 @@ internal object LightDecoration {
         var result = emptyList<Int>()
         repeat(12) {
             result = angles.indices.map { i ->
-                atLightness(angles[i],(saturation[i]*scale).coerceAtMost(.96),(levels[i]+shift).coerceIn(60.0,96.0))
+                atLightness(angles[i],(saturation[i]*scale).coerceAtMost(.96),(levels[i]+shift).coerceIn(fiveAnchorFloor,96.0))
             }
             val m = mean(ColorMesh.inner(result))
             if (m.within(b)) return result
