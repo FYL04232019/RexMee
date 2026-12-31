@@ -11,7 +11,7 @@ class StructuredIdentityTest {
     }
 
     private fun parse(file: String, rules: String = profile) = ExtensionMediaEngine.run(
-        file,rules,"org.rexmee.media-intelligence","1.15.0",ExtensionMediaEngine.PARSE)
+        file,rules,"org.rexmee.media-intelligence","1.16.0",ExtensionMediaEngine.PARSE)
 
     @Test fun successiveLabelsPreserveOriginalSpansAndDoNotChangeNaming() {
         val title = "请以你的名字呼唤我"

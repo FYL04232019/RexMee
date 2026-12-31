@@ -156,7 +156,7 @@ class HostCapabilityAcceptanceU3dTest {
             store.install(updated, approvePublisher = false, approvePublisherChange = true)
             val result = suggestions.parse(filename, trusted)
             assertEquals(installed.manifest.id, result.pluginId)
-            assertEquals("1.15.0", result.pluginVersion)
+            assertEquals("1.16.0", result.pluginVersion)
             assertEquals("Avatar", result.title)
             assertEquals(2009, requireNotNull(result.year))
             assertEquals("2160p", result.fields()["resolution"])
@@ -222,7 +222,7 @@ class HostCapabilityAcceptanceU3dTest {
             requiresUpdate()
             val update = store.preview(ByteArrayInputStream(current))
             val now = store.install(update, approvePublisher = false)
-            assertEquals("1.15.0", now.manifest.version)
+            assertEquals("1.16.0", now.manifest.version)
             assertEquals(old.publisherFingerprint, now.publisherFingerprint)
             assertTrue(now.enabled)
             assertEquals(setOf("media.filename.parse", "media.naming.plan"),

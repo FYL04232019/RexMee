@@ -1941,28 +1941,55 @@ internal class OrganizeWorkbenchPanel(
         sheet.identify(review) { identified,choices ->
             if (!guardIdle() || atHome || activeArea != review.before.name) return@identify
             val (cookie,agent) = DriveWebCredentials.capture(activity)
-            batchCancel = false
-            batchBusy = true
-            showBatchProgress()
-            Thread {
-                val result = runCatching {
-                    mediaOrganizer.hierarchyPlan(activity.applicationContext,identified,choices,token,cookie,agent) {
-                        batchCancel || disposed
+            fun plan(approvedSeasons: HierarchyReview) {
+                if (!guardIdle() || atHome || activeArea != review.before.name) return
+                batchCancel = false
+                batchBusy = true
+                showBatchProgress()
+                Thread {
+                    val result = runCatching {
+                        mediaOrganizer.hierarchyPlan(activity.applicationContext,approvedSeasons,choices,token,cookie,agent) {
+                            batchCancel || disposed
+                        }
                     }
-                }
-                activity.runOnUiThread {
-                    if (disposed) return@runOnUiThread
-                    batchBusy = false
-                    hideBatchProgress()
-                    if (batchCancel || atHome || activeArea != review.before.name) return@runOnUiThread
-                    result.fold({ sheet.show(it,::executeHierarchy,excluded) { subset,unchecked ->
-                        reviewHierarchy(subset,token,unchecked,sheet)
-                    } }, {
-                        RexMeeAlertBuilder(activity,FlowTone.ERROR).setTitle("审核失败")
-                            .setMessage(it.message ?: "请重新核对目录和插件").show()
-                    })
-                }
-            }.start()
+                    activity.runOnUiThread {
+                        if (disposed) return@runOnUiThread
+                        batchBusy = false
+                        hideBatchProgress()
+                        if (batchCancel || atHome || activeArea != review.before.name) return@runOnUiThread
+                        result.fold({ sheet.show(it,::executeHierarchy,excluded) { subset,unchecked ->
+                            reviewHierarchy(subset,token,unchecked,sheet)
+                        } }, {
+                            RexMeeAlertBuilder(activity,FlowTone.ERROR).setTitle("审核失败")
+                                .setMessage(it.message ?: "请重新核对目录和插件").show()
+                        })
+                    }
+                }.start()
+            }
+            if (identified.rows.none { it.source.type == "tv" && it.source.branch == com.rexmee.app.core.extensions.UNRESOLVED_SEASON }) {
+                plan(identified)
+            } else {
+                batchCancel = false
+                batchBusy = true
+                showBatchProgress()
+                Thread {
+                    val candidates = runCatching {
+                        mediaOrganizer.hierarchySeasons(activity.applicationContext,identified,choices,token) {
+                            batchCancel || disposed
+                        }
+                    }
+                    activity.runOnUiThread {
+                        if (disposed) return@runOnUiThread
+                        batchBusy = false
+                        hideBatchProgress()
+                        if (batchCancel || atHome || activeArea != review.before.name) return@runOnUiThread
+                        candidates.fold({ sheet.seasons(identified,it,::plan) }, {
+                            RexMeeAlertBuilder(activity,FlowTone.ERROR).setTitle("审核失败")
+                                .setMessage(it.message ?: "请重新核对季集资料").show()
+                        })
+                    }
+                }.start()
+            }
         }
     }
 

@@ -30,7 +30,7 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             requireNotNull(ticket.packageEvidence),operation)
     private val index by lazy {
         val ticket = extension("org.rexmee.media-intelligence",MovieNamingRuleEngine.PLAN,HostPermission.LOCAL_FILENAME_RULES)
-        require(com.rexmee.app.storage.PluginVersionPolicy.compare(ticket.version,"1.15.0") >= 0) { "请更新 Media Intelligence 至 1.15.0" }
+        require(com.rexmee.app.storage.PluginVersionPolicy.compare(ticket.version,"1.16.0") >= 0) { "请更新 Media Intelligence 至 1.16.0" }
         HierarchyIndex(rules(ticket,"planMovieName"),rules(ticket,"planMovieName",null))
     }
     private val organizer by lazy { extension(MediaOrganizerRules.PLUGIN_ID,MediaOrganizerRules.CAPABILITY,
@@ -158,6 +158,11 @@ internal class HierarchySession(private val store: ExtensionPackageStore,
             it.fid == before.rootFid || it.fid == after.rootFid
         }) { "跨库目录身份冲突" }
         return after.copy(entries=before.entries + after.entries,listedPaths=before.listedPaths + after.listedPaths)
+    }
+
+    fun unresolvedSeasons(review: HierarchyReview, choices: Map<String,Int>): List<UnresolvedSeason> {
+        requireReview(review)
+        return recipe.unresolvedSeasons(review,choices,::current).also { requireReview(review) }
     }
 
     fun plan(review: HierarchyReview, choices: Map<String,Int>, cookie: String?, agent: String?): HierarchyPlan {

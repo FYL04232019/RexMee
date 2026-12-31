@@ -152,6 +152,63 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         }
     }
 
+    /** Only genuinely ambiguous, verified season choices reach this sheet. */
+    fun seasons(review: HierarchyReview, candidates: List<UnresolvedSeason>, next: (HierarchyReview) -> Unit) {
+        if (candidates.isEmpty()) return next(review)
+        val host = body()
+        val groups = candidates.map { listOf(it) }
+        val selections = review.seasonSelections.toMutableMap()
+        val summary = FlowStatusCard(activity,colors,"确认季号",FlowTone.PREVIEW)
+        val dialog = RexMeeAlertBuilder(activity,FlowTone.PREVIEW,
+            actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
+            .setCustomTitle(flowHeading(activity,summary)).setView(host)
+            .setNegativeButton("取消",null).setPositiveButton("下一步",null).create()
+        fun refresh() {
+            val pending = candidates.count { it.fid !in selections }
+            summary.updateSummary("待确认 $pending 项")
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = pending == 0
+        }
+        for (group in groups) {
+            val first = group.first()
+            val options = first.candidates + SeasonCandidate(UNRESOLVED_SEASON,"暂不处理")
+            val saved = group.map { selections[it.fid]?.takeIf { pick -> pick.workId == it.id }?.number }.distinct().singleOrNull()
+            val selected = saved?.takeIf { value -> options.any { it.number == value } }
+            val title = ui.field("作品 · 季号待确认",first.work,GroupRole.PLAN)
+            ui.addSection(host,title)
+            ui.addSection(host,ui.collapsible("查看文件 · ${group.size} 项",
+                ui.caption(group.joinToString("\n") { it.filename }),compact=true))
+            val controls = options.map { option ->
+                val label = if (option.number == UNRESOLVED_SEASON) option.label else
+                    "第 ${option.number} 季" + option.label.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                radioChoice(activity,colors,label,selected == option.number)
+            }
+            val block = ui.column()
+            fun pick(number: Int) {
+                group.forEach { selections[it.fid] = SeasonPick(it.id,number) }
+                controls.forEachIndexed { i,control ->
+                    control.isChecked = options[i].number == number
+                    control.isSelected = control.isChecked
+                    control.layoutParams = ui.groupRow(control,i,controls.size,control.isChecked,GroupRole.CHOICE)
+                }
+                refresh()
+            }
+            for ((i,control) in controls.withIndex()) {
+                control.colorKey("season:${first.id}:${options[i].number}")
+                block.addView(control,ui.groupRow(control,i,controls.size,control.isChecked,GroupRole.CHOICE))
+                control.setOnClickListener { pick(options[i].number) }
+            }
+            if (selected == null) group.forEach { selections.remove(it.fid) }
+            ui.addSection(host,block)
+        }
+        dialog.show()
+        refresh()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            if (!it.isEnabled) return@setOnClickListener
+            dialog.dismiss()
+            next(review.copy(seasonSelections=selections))
+        }
+    }
+
     fun show(plan: HierarchyPlan, execute: (HierarchyApproval) -> Unit, excluded: Set<String>,
              recheck: (HierarchyReview, Set<String>) -> Unit) {
         val host = body()

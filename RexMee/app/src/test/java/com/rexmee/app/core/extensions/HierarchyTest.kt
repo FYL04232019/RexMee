@@ -23,10 +23,10 @@ class HierarchyTest {
                 actual.decodeToString()
             }
         }
-    private val names = rule("MediaIntelligence","1.15.0","planMovieName/hierarchy")
+    private val names = rule("MediaIntelligence","1.16.0","planMovieName/hierarchy")
     private val organizer = rule("MediaOrganizer","1.18.0","publishLibraryFile/hierarchy")
     private val metadata = rule("TMDB","1.7.0","discover/hierarchy")
-    private val profile = rule("MediaIntelligence","1.15.0","filename")
+    private val profile = rule("MediaIntelligence","1.16.0","filename")
     private val conflict = ZipFile("../../plugins/metadata/OrganizeConflictCheck.rxp").use { z ->
         z.getInputStream(z.entries().asSequence().single { it.name.startsWith("rules/") }).bufferedReader().readText()
     }
@@ -95,6 +95,90 @@ class HierarchyTest {
     private fun approve(p: HierarchyPlan) = HierarchyApproval.freeze(p,
         p.items.filter { it.reason == null }.map { it.key }.toSet(),
         p.items.flatMap { it.assets }.flatMap { it.paths }.toSet())
+
+    @Test fun missingSeasonUsesConfirmedCatalogAcrossSelectedEpisodes() {
+        val folder = row("大陆饭店（大陆酒店） 字幕组微信公众号 亿万同人字幕组",true)
+        val files = (1..3).map { n ->
+            row("大陆饭店.The Continental- From the World of John Wick.EP0$n.1080P.中英特效字幕.亿万同人字幕组.mp4",parent=folder)
+        }
+        val service = recipe(response={ route ->
+            val result = read(route)
+            if ("/search/" in route || "/season/" in route) result else
+                JSONObject(result).put("seasons",org.json.JSONArray("""[{"id":101,"season_number":1},{"id":100,"season_number":0}]""")).toString()
+        })
+        val review = service.discover(area(),listOf(folder),"zh-CN",emptyList(),0) { true }
+        assertEquals(review.skipped.toString(),3,review.rows.size)
+        assertTrue(review.skipped.isEmpty())
+        assertTrue(review.rows.all { it.source.branch == UNRESOLVED_SEASON && it.source.query.isNotBlank() })
+        assertEquals((1..3).toList(),review.rows.map { it.source.numbers.first })
+        assertTrue(requests.all { "search" in it })
+        val decisions = review.rows.associate { it.source.file.fid to it.options.single().id }
+        assertTrue(service.unresolvedSeasons(review,decisions) { true }.isEmpty())
+        val frozen = service.freeze(review,decisions,{true},{area()}) { targets,a ->
+            OrganizeConflictRules.evaluate(conflict,targets,a)
+        }
+        assertEquals(frozen.skipped.toString(),3,frozen.items.size)
+        assertEquals(listOf("S01E01","S01E02","S01E03"),frozen.items.map { it.name.index })
+        assertTrue(frozen.items.all { it.directory.endsWith("/Season 01") && it.source.seasonInferred })
+        assertEquals(1,requests.count { "/season/1?" in it })
+        assertFalse(requests.any { "/season/0?" in it })
+        assertEquals(files.map { it.fid }.toSet(),review.claimed)
+        assertTrue(approve(frozen).steps.isNotEmpty())
+    }
+
+    @Test fun ambiguousSeasonsRequireExplicitChoiceAndRejectStaleOrInvalidChoice() {
+        val a = row("Test.EP01.mkv")
+        val service = recipe()
+        val review = service.discover(area(),listOf(a),"zh-CN",emptyList(),0) { true }
+        val decisions = mapOf(a.fid to 1396)
+        assertEquals(listOf(1,2),service.unresolvedSeasons(review,decisions) { true }.single().candidates.map { it.number })
+        fun freeze(pick: SeasonPick?) = service.freeze(review.copy(seasonSelections=pick?.let { mapOf(a.fid to it) }.orEmpty()),
+            decisions,{true},{area()}) { targets,area -> OrganizeConflictRules.evaluate(conflict,targets,area) }
+        val unconfirmed = freeze(null)
+        assertTrue(unconfirmed.items.isEmpty())
+        assertTrue(unconfirmed.skipped.single().contains("季号待确认"))
+        assertEquals("S02E01",freeze(SeasonPick(1396,2)).items.single().name.index)
+        assertTrue(freeze(SeasonPick(7,1)).items.isEmpty())
+        assertTrue(freeze(SeasonPick(1396,3)).items.isEmpty())
+        assertTrue(freeze(SeasonPick(1396,UNRESOLVED_SEASON)).items.isEmpty())
+    }
+
+    @Test fun missingSeasonRetainsRangesExplicitAndDirectoryContextAndRejectsConflict() {
+        val show = row("Test",true)
+        val season = row("Season 02",true,show)
+        val a = row("Test.E01-E03.mkv",parent=show)
+        val b = row("Test.第2集.mkv",parent=season)
+        val c = row("Test.S00E01.mkv",parent=show)
+        val bad = row("Test.S01E01.mkv",parent=season)
+        val missing = row("Test.E04.mkv",parent=show)
+        val service = recipe()
+        val review = service.discover(area(),listOf(show),"zh-CN",emptyList(),0) { true }
+        assertEquals(UNRESOLVED_SEASON,review.rows.single { it.source.file == a }.source.branch)
+        assertEquals(1..3,review.rows.single { it.source.file == a }.source.numbers)
+        assertEquals(2,review.rows.single { it.source.file == b }.source.branch)
+        assertEquals(0,review.rows.single { it.source.file == c }.source.branch)
+        assertTrue(review.skipped.any { bad.path in it && "季号与目录冲突" in it })
+        val choices = review.rows.associate { it.source.file.fid to 1396 }
+        val frozen = service.freeze(review.copy(seasonSelections=mapOf(a.fid to SeasonPick(1396,1))),
+            choices,{true},{area()}) { targets,area -> OrganizeConflictRules.evaluate(conflict,targets,area) }
+        assertTrue(frozen.items.any { it.key == a.fid && it.name.index == "S01E01-E03" })
+        assertTrue(frozen.items.any { it.key == b.fid && it.name.index == "S02E02" })
+        assertTrue(frozen.items.any { it.key == c.fid && it.name.index == "S00E01" })
+        assertTrue(frozen.skipped.any { missing.path in it && "未找到对应集号的季" in it })
+    }
+
+    @Test fun failedOrContradictorySeasonResponseIsNotEvidenceOfUniqueMatch() {
+        val file = row("Test.E01.mkv")
+        val service = recipe(response={ route -> if ("/season/2?" in route) error("offline") else read(route) })
+        val review = service.discover(area(),listOf(file),"zh-CN",emptyList(),0) { true }
+        val frozen = service.freeze(review,mapOf(file.fid to 1396),{true},{area()}) { targets,area ->
+            OrganizeConflictRules.evaluate(conflict,targets,area)
+        }
+        assertTrue(frozen.items.isEmpty())
+        assertTrue(frozen.skipped.single().contains("offline"))
+        val stopped = runCatching { service.unresolvedSeasons(review,mapOf(file.fid to 1396)) { false } }
+        assertTrue(stopped.isFailure)
+    }
 
     @Test fun sameMovieFolderFidForSingleAndBatchAndWholeWorkBeforeNext() {
         val first = row("raw first",true)
