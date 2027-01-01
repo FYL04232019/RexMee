@@ -87,9 +87,11 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
         marker.containsMatchIn(file.name) || context.containsMatchIn(file.name) || suspect.containsMatchIn(file.name) ||
             context.containsMatchIn(file.path.substringBeforeLast('/').substringAfterLast('/'))
 
-    fun parse(file: ScannedCloudItem, parents: List<ScannedCloudItem>, identity: Regex): IndexedSource {
-        require(!excluded.containsMatchIn(file.path)) { "额外内容，保持原样" }
-        val stem = file.name.substringBeforeLast('.')
+    private data class Numbering(val before: String, val seasons: Set<Int>, val episodes: IntRange, val suffix: String)
+
+    // Share the signed captures, span and ambiguity checks without asking the
+    // title parser or catalog to interpret a subtitle's unrelated stem.
+    private fun numbering(stem: String, contextNames: List<String>): Numbering {
         val hit = marker.findAll(stem).singleOrNull() ?: error("编号缺失、多段或不明确")
         val suffix = stem.substring(hit.range.last + 1)
         require(!ambiguous.containsMatchIn(suffix) && !suspect.containsMatchIn(suffix)) { "范围或编号不明确" }
@@ -100,14 +102,29 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
             .mapNotNull { groups[it].toIntOrNull() }.distinct().singleOrNull()
         require(first > 0 && (last == null || last > first && last - first < limit)) { "连续编号无效" }
         val before = stem.take(hit.range.first)
-        val parent = parents.firstOrNull()
-        val nested = parent != null && context.containsMatchIn(parent.name)
-        val source = parents.getOrNull(if (nested) 1 else 0)
         val keys = captures.mapNotNull { groups[it.getInt("branch")].toIntOrNull() }.toMutableSet()
-        for (text in listOf(before) + parents.map { it.name }) {
+        for (text in listOf(before) + contextNames) {
             for (m in context.findAll(text)) keys.add(m.groupValues.drop(1).single { it.isNotEmpty() }.toInt())
         }
         require(keys.size <= 1) { "季号与目录冲突" }
+        return Numbering(before,keys,first..(last ?: first),suffix)
+    }
+
+    fun subtitleEpisode(name: String, season: Int): Int? = runCatching {
+        val stem = name.substringBeforeLast('.')
+        val number = numbering(stem,emptyList())
+        require(!suspect.containsMatchIn(context.replace(number.before," ")) && !context.containsMatchIn(number.suffix))
+        require(number.seasons.all { it == season })
+        number.episodes.singleOrNull()
+    }.getOrNull()
+
+    fun parse(file: ScannedCloudItem, parents: List<ScannedCloudItem>, identity: Regex): IndexedSource {
+        require(!excluded.containsMatchIn(file.path)) { "额外内容，保持原样" }
+        val stem = file.name.substringBeforeLast('.')
+        val (before,keys,numbers) = numbering(stem,parents.map { it.name })
+        val parent = parents.firstOrNull()
+        val nested = parent != null && context.containsMatchIn(parent.name)
+        val source = parents.getOrNull(if (nested) 1 else 0)
         val branch = keys.singleOrNull() ?: run {
             require(data.optString("missingBranch") == "verifiedCatalog") { "请更新 Media Intelligence 的缺失季号规则" }
             UNRESOLVED_SEASON
@@ -138,7 +155,7 @@ internal class HierarchyIndex(raw: String, private val profile: String) {
             nested && source != null && key(clue) == key(source.name) ||
                 key(clue) in key(query).split(" ") || key(query).startsWith(key(clue) + " ")
         }
-        return IndexedSource(file,branch,first..(last ?: first),query,dates[key(query)],nested,source,hints,
+        return IndexedSource(file,branch,numbers,query,dates[key(query)],nested,source,hints,
             external=ids,alternate=alternate)
     }
 

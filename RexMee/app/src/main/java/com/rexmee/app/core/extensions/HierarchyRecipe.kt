@@ -57,7 +57,8 @@ internal data class HierarchyPlan(val review: HierarchyReview, val snapshot: Sca
     val movieSupplyOrder: List<String> = emptyList(),
     // One physical source, zero or one user-selected primary. Never default to the first option.
     val subtitleOptions: Map<String,Map<String,HierarchyMember>> = emptyMap(),
-    val blockedSubtitles: Set<HierarchyMember> = emptySet()) {
+    val blockedSubtitles: Set<HierarchyMember> = emptySet(),
+    val defaultSubtitleOwners: Map<String,String> = emptyMap()) {
     fun restrictTo(selected: Set<String>): HierarchyReview {
         val keep = items.filter { it.key in selected && it.reason == null }
         require(keep.isNotEmpty() && keep.size == selected.size && keep.size < items.size)
@@ -117,6 +118,27 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         return requireNotNull(policy.work.destinationPath(targetAction,series)) { "缺少已签名目标" }
     }
 
+    private fun parentsOf(file: ScannedCloudItem, area: ScannedArea,
+                          byId: Map<String,ScannedCloudItem>): List<ScannedCloudItem> {
+        val parents = mutableListOf<ScannedCloudItem>()
+        var node = file
+        while (node.parentFid != area.rootFid && parents.size < depth) {
+            val parent = byId.getValue(node.parentFid)
+            require(parent.folder && parent.path + "/" + node.name == node.path)
+            if (parent.parentFid == area.rootFid && parent.name.lowercase() in policy.work.protectedCategories) break
+            parents.add(parent)
+            node = parent
+        }
+        return parents
+    }
+
+    private fun workIds(file: ScannedCloudItem, parents: List<ScannedCloudItem>, src: IndexedSource): Set<Int> {
+        val evidence = mapOf("file" to file,"branch" to parents.firstOrNull()?.takeIf { src.nested },
+            "work" to src.container)
+        return data.words("identity").mapNotNull { evidence.getValue(it) }
+            .flatMap { ownership.ids(it.name) }.toSet()
+    }
+
     fun discover(area: ScannedArea, selected: List<ScannedCloudItem>?, language: String,
                  identities: List<ScrapeProviderIdentity>, epoch: Long,
                  action: WorkTransfer.Action = WorkTransfer.Action.ORGANIZE, current: () -> Boolean): HierarchyReview {
@@ -138,20 +160,9 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                         .discover(area,file,action,contract.operation(action),guard,current)
                 guard(file.path)
                 require(file.size != null && file.size >= 0) { "文件大小未核实" }
-                val parents = mutableListOf<ScannedCloudItem>()
-                var node = file
-                while (node.parentFid != area.rootFid && parents.size < depth) {
-                    val parent = byId.getValue(node.parentFid)
-                    require(parent.folder && parent.path + "/" + node.name == node.path)
-                    if (parent.parentFid == area.rootFid && parent.name.lowercase() in policy.work.protectedCategories) break
-                    parents.add(parent)
-                    node = parent
-                }
+                val parents = parentsOf(file,area,byId)
                 val src = index.parse(file,parents,policy.ownershipRules.identity)
-                val evidence = mapOf("file" to file,"branch" to parents.firstOrNull()?.takeIf { src.nested },
-                    "work" to src.container)
-                val ids = data.words("identity").mapNotNull { evidence.getValue(it) }
-                    .flatMap { ownership.ids(it.name) }.toSet()
+                val ids = workIds(file,parents,src)
                 val explicit = ownership.recognition.resolve(ids,src.external,catalog::find)
                 fun matches(o: CatalogOption) = o.names(fields).map(index::key).contains(index.key(src.query))
                 fun trusted(options: List<CatalogOption>) = options.singleOrNull()?.takeIf {
@@ -372,6 +383,54 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 id,src.file.name,options)
         }
 
+    // A partial selection cannot prove that its folder contains only one
+    // episode. Check unselected siblings against the same signed index and
+    // reviewed work. They never become targets or enter the execution queue.
+    private fun episodeDefaults(review: HierarchyReview, rows: List<HierarchyItem>,
+                                siblings: List<ScannedCloudItem>, byId: Map<String,ScannedCloudItem>): Map<String,String> {
+        val first = rows.first()
+        val season = first.source.branch
+        val id = first.option.id
+        if (rows.any { it.source.type != "tv" || it.option.id != id || it.source.branch != season })
+            return emptyMap()
+        val videos = siblings.filter { ownership.video(it.name) }
+        if (videos.size < 2) return emptyMap()
+        val subtitles = siblings.filter { ownership.subtitleSuffix(first.source.file,it) != null }
+        if (subtitles.isEmpty()) return emptyMap()
+        val reviewed = rows.associateBy { it.key }
+        val episodes = mutableMapOf<Int,String>()
+        for (video in videos) {
+            val source = reviewed[video.fid]?.source ?: run {
+                if (video.fid in review.claimed || video.size == null || video.size < 0) return emptyMap()
+                try {
+                    val parents = parentsOf(video,review.before,byId)
+                    val other = index.parse(video,parents,policy.ownershipRules.identity)
+                    val ids = workIds(video,parents,other)
+                    if (other.external.isNotEmpty() || ids.isNotEmpty()) {
+                        if (ownership.recognition.resolve(ids,other.external,catalog::find) != id) return emptyMap()
+                    } else if (other.query.isBlank() || rows.none {
+                        index.key(it.source.query) == index.key(other.query) && it.source.year == other.year
+                    }) return emptyMap()
+                    val branch = if (other.branch == UNRESOLVED_SEASON)
+                        catalog.seasons(id,other).singleOrNull()?.number else other.branch
+                    if (branch != season) return emptyMap()
+                    other.copy(branch=season).also { catalog.resolve(id,it) }
+                } catch (_: Exception) {
+                    return emptyMap()
+                }
+            }
+            val episode = source.numbers.singleOrNull() ?: return emptyMap()
+            if (episodes.put(episode,video.fid) != null) return emptyMap()
+        }
+        return buildMap {
+            for (subtitle in subtitles) {
+                val number = index.subtitleEpisode(subtitle.name,season) ?: continue
+                val owner = episodes[number] ?: continue
+                if (owner in reviewed) put(subtitle.fid,owner)
+            }
+        }
+    }
+
     fun freeze(review: HierarchyReview, choices: Map<String,Int>, current: () -> Boolean,
                scan: (Set<String>) -> ScannedArea, conflict: PublicationConflicts): HierarchyPlan {
         val target = destination(review.action)
@@ -424,6 +483,13 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         val options = linkedMapOf<String,MutableMap<String,HierarchyMember>>()
         val subtitles = mutableSetOf<HierarchyMember>()
         val parentsById = review.before.entries.filterNot { it.folder }.groupBy { it.area to it.parentFid }
+        val defaults = mutableMapOf<String,String>()
+        if (route.members && review.before.complete) {
+            val byId = review.before.entries.associateBy { it.fid }
+            for ((parent,rows) in candidates.groupBy { it.source.file.area to it.source.file.parentFid }) {
+                defaults.putAll(episodeDefaults(review,rows,parentsById.getValue(parent),byId))
+            }
+        }
         val draft = candidates.map { row ->
             val primary = row.source.file
             val siblings = parentsById.getValue(primary.area to primary.parentFid)
@@ -694,6 +760,6 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             policy.assetRules.mode(review.action).existingSelected == "REPLACE",movieStageParents.toMap(),
             policy.work.supplyOrder(safeItems.filter { it.source.type == "movie" }.flatMap { it.assets }
                 .flatMap { it.paths }.map { it.substringAfterLast('/') }.toSet()),
-            options.mapValues { it.value.toMap() },blockedSubtitles.toSet())
+            options.mapValues { it.value.toMap() },blockedSubtitles.toSet(),defaults.toMap())
     }
 }
