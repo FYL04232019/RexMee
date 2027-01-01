@@ -26,6 +26,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
     private data class Slot(val type: String, val id: Int, val level: String,
         val season: Int?, val file: String?, val kind: String?, val replacement: String?, val url: String?)
     private val remembered = mutableMapOf<Slot,Boolean>()
+    private data class SubtitleChoice(val owner: String, val work: Int, val season: Int)
+    private val rememberedSubtitles = mutableMapOf<String,SubtitleChoice?>()
     private val rememberedCompanions = mutableMapOf<Triple<String,Int,String>,Boolean>()
     private fun slot(row: HierarchyItem, asset: HierarchyAsset) =
         Slot(row.source.type,row.option.id,asset.level,row.source.branch.takeIf { asset.level == "branch" },
@@ -216,7 +218,17 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val selected = plan.items.filter { it.reason == null && it.key !in excluded }.mapTo(mutableSetOf()) { it.key }
         val supplies = mutableSetOf<String>()
         val excludedCompanions = mutableSetOf<String>()
-        val subtitleOwners = mutableMapOf<String,String>()
+        val subtitleOwners = plan.defaultSubtitleOwners.toMutableMap()
+        fun choiceFor(row: HierarchyItem) = SubtitleChoice(row.key,row.option.id,row.source.branch)
+        for ((fid,choice) in rememberedSubtitles) {
+            subtitleOwners.remove(fid)
+            if (choice != null && plan.subtitleOptions[fid]?.containsKey(choice.owner) == true &&
+                plan.items.any { choiceFor(it) == choice }) subtitleOwners[fid] = choice.owner
+        }
+        fun assign(fid: String, owner: String?) {
+            if (owner == null) subtitleOwners.remove(fid) else subtitleOwners[fid] = owner
+            rememberedSubtitles[fid] = owner?.let { key -> choiceFor(plan.items.single { it.key == key }) }
+        }
         val subtitleRows = mutableListOf<(HierarchyInformation) -> Unit>()
         val category = ui.caption("")
         host.addView(category)
@@ -243,8 +255,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             all.isChecked = selected.size == selectable && selectable > 0
             workControls.forEach { (control,keys) -> control.refresh(workChoice(keys,selected)) }
             for ((choice,owners) in available) choice.isEnabled = owners.any { it in selected }
-            subtitleOwners.values.retainAll(selected)
-            val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies,excludedCompanions,subtitleOwners) }
+            val activeOwners = subtitleOwners.filterValues { it in selected }
+            val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies,excludedCompanions,activeOwners) }
             approval = result.getOrNull().takeIf { invalidTitles.isEmpty() }
             val steps = approval?.steps.orEmpty()
             summary.updateSummary("已选 ${selected.size} 项 · ${steps.size} 步 · 跳过 ${plan.skipped.size + plan.items.size - selected.size} 项")
@@ -390,29 +402,42 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             val source = options.values.first().file
             val block = ui.column()
             ui.addSection(host,block)
-            val choose = ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz,"选择字幕归属 · " + source.name) {
+            val label = "选择字幕归属 · " + source.name
+            fun chooseOwner() {
                 val owners = plan.items.filter { it.key in selected && it.key in options }
                 val labels = listOf("保留原位") + owners.map { it.target + "\n" + it.source.file.path }
                 RexMeeDialogs.options(activity,"选择字幕归属 · " + source.name,labels.toTypedArray(),
                     owners.indexOfFirst { it.key == subtitleOwners[fid] } + 1) { index ->
                     if (dialog.isShowing) {
-                        if (index == 0) subtitleOwners.remove(fid) else subtitleOwners[fid] = owners[index-1].key
+                        assign(fid,if (index == 0) null else owners[index-1].key)
                         refresh()
                     }
                 }
             }
             subtitleRows.add { current ->
-                val member = options[subtitleOwners[fid]]
-                (choose.parent as? android.view.ViewGroup)?.removeView(choose)
+                val owner = subtitleOwners[fid]?.takeIf { it in selected }
+                val member = options[owner]
                 block.removeAllViews()
-                choose.isEnabled = options.keys.any { it in selected }
+                val default = plan.defaultSubtitleOwners[fid]?.takeIf { it in selected }
+                val toggle = if (default != null) {
+                    choice("",member != null) { assign(fid,if (it) default else null) }.apply {
+                        contentDescription = "选择配套文件 · " + source.name
+                    }
+                } else ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz,label) { chooseOwner() }.apply {
+                    isEnabled = options.keys.any { it in selected }
+                }
                 val action = when {
                     member == null -> "选择归属 · 未选保留原位"
                     approval == null -> "待重新审核"
                     else -> current.companionAction(member)
                 }
-                ui.businessFile(block,member?.target?.substringAfterLast('/'),source.name,action,
-                    fullPath=member?.target,originalFullPath=source.path,selection=choose,companion=true,
+                ui.businessFile(block,member?.target?.substringAfterLast('/'),source.name,
+                    if (default != null && member != null) "$action · 调整归属" else action,
+                    bindAction={ view -> if (default != null) {
+                        view.contentDescription = label
+                        view.setOnClickListener { chooseOwner() }
+                    } },
+                    fullPath=member?.target,originalFullPath=source.path,selection=toggle,companion=true,
                     relativeDir=(member?.target ?: source.path).substringBeforeLast('/'))
             }
         }

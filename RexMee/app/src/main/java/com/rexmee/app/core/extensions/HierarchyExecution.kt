@@ -25,7 +25,7 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
     companion object {
         fun freeze(plan: HierarchyPlan, selected: Set<String>, supplies: Set<String>,
                    excludedCompanions: Set<String> = emptySet(),
-                   subtitleOwners: Map<String,String> = emptyMap()): HierarchyApproval {
+                   subtitleOwners: Map<String,String> = plan.defaultSubtitleOwners.filterValues { it in selected }): HierarchyApproval {
             val optional = plan.items.flatMap { it.members.drop(1) + it.sharedMembers }
                 .filter { it.reviewable }.mapTo(hashSetOf()) { it.file.fid }
             require(excludedCompanions.all { it in optional }) { "未授权的配套选择" }

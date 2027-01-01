@@ -380,7 +380,7 @@ class HierarchyTest {
         assertFalse(result.uncertain)
     }
 
-    @Test fun sharedSubtitleRequiresAnOwnerEvenForOneSelectedEpisode() {
+    @Test fun uniqueEpisodeDefaultsAllowExplicitReassignmentAndRejectTwoOwners() {
         val season = row("incoming",true)
         val first = row("Test.S01E01.mkv",parent=season)
         val second = row("Test.S01E02.mkv",parent=season)
@@ -388,7 +388,12 @@ class HierarchyTest {
         val other = row("conflicting.SUP",parent=season)
         val foreign = row("stray.ass",parent=row("elsewhere",true))
         val single = plan(second)
+        val onlyFirst = plan(first)
         val batch = plan(first,second)
+        assertTrue(single.defaultSubtitleOwners.isEmpty())
+        assertEquals(mapOf(sub.fid to first.fid),onlyFirst.defaultSubtitleOwners)
+        assertEquals(onlyFirst.defaultSubtitleOwners,batch.defaultSubtitleOwners)
+        assertTrue(approve(batch).items.single { it.key == first.fid }.members.any { it.file == sub })
         assertEquals(setOf(sub.fid,other.fid),batch.subtitleOptions.keys)
         assertEquals(single.subtitleOptions.getValue(sub.fid)[second.fid],batch.subtitleOptions.getValue(sub.fid)[second.fid])
         assertTrue(approve(single).steps.none { it.sourceId == sub.fid })
@@ -407,6 +412,79 @@ class HierarchyTest {
         assertTrue(foreign in entries)
         assertTrue(entries.single { it.fid == sub.fid }.name.endsWith("S01E02.sup"))
         assertTrue(entries.single { it.fid == other.fid }.name.endsWith("S01E01.sup"))
+    }
+
+    @Test fun subtitleNumberUsesOnlySignedCapturesAndAnUnambiguousSeason() {
+        val dir = row("raw",true)
+        val one = row("Test.S01E01.mp4",parent=dir)
+        val two = row("Test.S01E02.mp4",parent=dir)
+        val manual = listOf("EP02.EP01","EP03","EP01-02","S02E01","S02.EP01","EP01.S02",
+            "EP01+02","EP01-EP02","2023","乱码","EP00","S01E01E02").map { row("$it.SUP",parent=dir) }
+        val auto = listOf("a.ep02.sUp","第2集.sRt","b.1x02.ass","S01E02.sSa","E2.VTT").map { row(it,parent=dir) }
+        row("EP02.txt",parent=dir)
+        row("EP02.sup",true,dir)
+        row("EP02.ass",parent=row("sub",true,dir))
+        val result = plan(two,one)
+        assertEquals(auto.associate { it.fid to two.fid },result.defaultSubtitleOwners)
+        assertEquals((auto+manual).map { it.fid }.toSet(),result.subtitleOptions.keys)
+        val selected = setOf(one.fid,two.fid)
+        assertTrue(HierarchyApproval.freeze(result,selected,emptySet(),subtitleOwners=emptyMap())
+            .items.all { it.members.size == 1 })
+        val approved = HierarchyApproval.freeze(result,selected,emptySet())
+        assertEquals(auto.toSet(),approved.items.single { it.key == two.fid }.members.drop(1).map { it.file }.toSet())
+        assertTrue(approved.steps.none { step -> step.sourceId == dir.fid || manual.any { it.fid == step.sourceId } })
+    }
+
+    @Test fun skippedAndUnselectedSiblingsCannotManufactureASoleOwner() {
+        for (name in listOf("Test.S01E01.mkv","Test.S02E02.mp4","Test.S01E02-03.mp4","Film.mp4",
+                "Other.S01E02.mkv","Other.S01E02.{tmdb-99}.mp4","Test.EP02.mkv","Test.EP02.EP03.mkv")) {
+            entries.clear()
+            val video = row("Test.S01E01.mp4")
+            row(name)
+            val sub = row("unrelated.ep01.sup")
+            val review = plan(video)
+            assertTrue(name,review.defaultSubtitleOwners.isEmpty())
+            assertEquals(setOf(video.fid),review.subtitleOptions.getValue(sub.fid).keys)
+            assertTrue(name,approve(review).steps.none { it.sourceId == sub.fid })
+        }
+    }
+
+    @Test fun duplicateSubtitleTargetsRequireReviewAndChangedInventoryStopsBeforeWrites() {
+        val first = row("Test.S01E01.mp4")
+        val second = row("Test.S01E02.mp4")
+        val a = row("a.EP01.sup")
+        val b = row("b.EP01.SUP")
+        val p = plan(first,second)
+        assertEquals(mapOf(a.fid to first.fid,b.fid to first.fid),p.defaultSubtitleOwners)
+        assertThrows(IllegalStateException::class.java) { approve(p) }
+        val frozen = HierarchyApproval.freeze(p,setOf(first.fid),emptySet(),subtitleOwners=mapOf(b.fid to first.fid))
+        assertTrue(frozen.steps.none { it.sourceId == a.fid })
+        row("late.EP01.mkv")
+        val drive = Drive()
+        assertTrue(HierarchyExecution.execute(frozen,true,drive,{true}) {}.stopped)
+        assertTrue(drive.writes.isEmpty())
+    }
+
+    @Test fun occupiedAutomaticDestinationBlocksOnlyTheCheckedSubtitle() {
+        val folder = row("incoming",true)
+        val first = row("Test.S01E01.mp4",parent=folder)
+        val second = row("Test.S01E02.mp4",parent=folder)
+        val a = row("A.EP01.sup",parent=folder)
+        val b = row("B.EP02.sup",parent=folder)
+        val dest = row("Season 01",true,row(work,true,row("TV Shows",true)))
+        val existing = row("$work S01E01.sup",parent=dest)
+        val p = plan(first,second)
+        assertEquals(mapOf(a.fid to first.fid,b.fid to second.fid),p.defaultSubtitleOwners)
+        assertThrows(IllegalStateException::class.java) { approve(p) }
+        val approved = HierarchyApproval.freeze(p,setOf(first.fid,second.fid),emptySet(),
+            subtitleOwners=mapOf(b.fid to second.fid))
+        assertEquals(listOf(WorkTransfer.Kind.MOVE,WorkTransfer.Kind.RENAME),
+            approved.steps.filter { it.sourceId == b.fid }.map { it.kind })
+        val drive = Drive()
+        val result = HierarchyExecution.execute(approved,true,drive,{true}) {}
+        assertFalse(result.message,result.stopped)
+        assertTrue(existing in entries && a in entries && folder in entries)
+        assertEquals(dest.path + "/$work S01E02.sup",entries.single { it.fid == b.fid }.path)
     }
 
     @Test fun soleEpisodeDefaultsAllSubtitlesAndAllowsResolvingActualCollisions() {

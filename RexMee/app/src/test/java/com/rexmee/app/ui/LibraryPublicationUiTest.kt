@@ -1789,15 +1789,20 @@ class LibraryPublicationUiTest {
     @Test fun signedOrganizeReviewKeepsSupOutOfScrapeAssets() = reviewSup(false)
     @Test fun mediaBrowserShowsUnrelatedSupAndSingleMovieIncludesIt() = reviewSup(true)
 
-    private fun reviewSup(single: Boolean) {
+    @Test fun sawXSingleMovieDefaultsUnrelatedSupWithoutReadingIt() = reviewSup(true,true)
+
+    private fun reviewSup(single: Boolean, saw: Boolean = false) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
         val provider = signedOrganizer(ctx,"hierarchy")
-        val title = "悲情三角"
-        val folderName = "Triangle.of.Sadness"
-        val video = "Triangle.of.Sadness.CC蓝光1080P.中英特效字幕.亿万同人字幕组.mp4"
+        val title = if (saw) "电锯惊魂10" else "悲情三角"
+        val year = if (saw) 2023 else 2022
+        val movieId = if (saw) 951491 else 497828
+        val originalTitle = if (saw) "Saw X" else "Triangle of Sadness"
+        val folderName = if (saw) "SawX" else "Triangle.of.Sadness"
+        val video = if (saw) "SawX.蓝光1080P.中英特效字幕.亿万同人字幕组.mp4" else "Triangle.of.Sadness.CC蓝光1080P.中英特效字幕.亿万同人字幕组.mp4"
         val original = if (single) "Saw.x.2023.1080p.chseng.sup" else video.removeSuffix(".mp4") + ".sup"
-        val target = "悲情三角 (2022) {tmdb-497828} - BluRay.1080p.sup"
+        val target = "$title ($year) {tmdb-$movieId} - BluRay.1080p.sup"
         files.add(QuarkDriveEntry("rawFolder",folderName,true,null,null,"media"))
         files.add(QuarkDriveEntry("sourceMovie",video,false,99L,null,"rawFolder"))
         files.add(QuarkDriveEntry("subtitle",original,false,10L,null,"rawFolder"))
@@ -1808,12 +1813,12 @@ class LibraryPublicationUiTest {
         val calls = java.util.concurrent.CopyOnWriteArrayList<MovieIdentity>()
         every { MetadataCapabilityHost.searchMovie(any(),any()) } answers {
             calls.add(firstArg<MovieIdentity>())
-            listOf(DiscoveryTitle(497828,title,"Triangle of Sadness","","2022",null,null,"movie"))
+            listOf(DiscoveryTitle(movieId,title,originalTitle,"",year.toString(),null,null,"movie"))
         }
         every { MetadataCapabilityHost.movieTitles(any(),any(),any()) } returns emptyList()
         every { MetadataCapabilityHost.movieImages(any(),any()) } returns TmdbArtworkGallery(emptyList(),emptyList())
-        every { MetadataCapabilityHost.movieDetail(497828,any()) } returns TmdbMovieMetadata(
-            497828,title,"Triangle of Sadness","",2022,"",8.0,116,"",emptyList(),emptyList(),
+        every { MetadataCapabilityHost.movieDetail(movieId,any()) } returns TmdbMovieMetadata(
+            movieId,title,originalTitle,"",year,"",8.0,116,"",emptyList(),emptyList(),
             emptyList(),null,"https://fixture.invalid/front.jpg","https://fixture.invalid/back.jpg")
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
             onParseFilename={ requireNotNull(LibraryResourcePolicy.store).runMediaCapability(
@@ -1834,8 +1839,8 @@ class LibraryPublicationUiTest {
         }
         panel.selectedActions().single { it.label=="整理" }.run()
         await { "下一步" in labels() && !panel.isRunning() }
-        assertEquals(listOf(MovieIdentity("Triangle of Sadness",0)),calls.toList())
-        assertTrue(labels().contains("TMDB ID：497828"))
+        if (saw) assertTrue(calls.isNotEmpty()) else assertEquals(listOf(MovieIdentity("Triangle of Sadness",0)),calls.toList())
+        assertTrue(labels().contains("TMDB ID：$movieId"))
         await { button().isEnabled }
         button().performClick()
         await { "确认整理" in labels() && !panel.isRunning() }
@@ -1848,7 +1853,7 @@ class LibraryPublicationUiTest {
         assertTrue(current.isShown && source.isShown && texts.indexOf(current) < texts.indexOf(source))
         assertEquals("business_target_name",current.tag)
         assertEquals("business_original_name",source.tag)
-        assertEquals("/Media/Movies/$title (2022) {tmdb-497828}/$target",current.contentDescription)
+        assertEquals("/Media/Movies/$title ($year) {tmdb-$movieId}/$target",current.contentDescription)
         assertEquals("/Media/$folderName/$original",source.contentDescription)
         val group = current.parent.parent as View
         val box = group.tree().filterIsInstance<android.widget.CheckBox>().single()
@@ -2382,6 +2387,92 @@ class LibraryPublicationUiTest {
         }
     }
 
+    @Test fun continentalFromLibrarySelectionToVerifiedSubtitlePaths() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val provider = signedOrganizer(activity.applicationContext,"hierarchy")
+        mockkConstructor(DiscoverySettingsStore::class)
+        every { anyConstructed<DiscoverySettingsStore>().token() } returns "fixture"
+        seriesDrive()
+        val fixture = HierarchyTest()
+        every { DiscoveryCatalog.readRelative(any(),any()) } answers {
+            fixture.stranger(firstArg()).replace("怪奇物语","大陆饭店").replace("Stranger Things","The Continental")
+                .replace("2016-07-15","2023-09-22").replace("66732","72710")
+                .replace(""",{"id":1002,"season_number":2}""","")
+        }
+        val roots = files.toList()
+        val folderName = "大陆饭店"
+        fun stem(n: Int) = "大陆饭店.The Continental-From the World of John Wick.EP0$n.1080P.中英特效字幕.亿万同人字幕组"
+        fun path(fid: String): String {
+            if (fid == "0") return ""
+            val file = files.single { it.fid == fid }
+            return path(requireNotNull(file.parentFid)) + "/" + file.name
+        }
+        for (single in listOf(true,false)) {
+            files.clear()
+            files.addAll(roots)
+            writes.clear()
+            files.add(QuarkDriveEntry("flat",folderName,true,null,null,"media"))
+            for (n in listOf(3,1,2)) files.add(QuarkDriveEntry("ep$n",stem(n)+".mp4",false,900L,null,"flat"))
+            for (n in listOf(2,3,1)) files.add(QuarkDriveEntry("sub$n",
+                if (single) "乱码.eP0$n.SuP" else stem(n)+".sup",false,30L,null,"flat"))
+            val before = files.toList()
+            val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
+                onParseFilename={ error("movie fallback") },onCheckConflicts=conflicts,mediaOrganizer=provider)
+            activity.setContentView(panel.view)
+            panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
+            fun pick(name: String): View {
+                fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$name" }
+                await { row() != null && !panel.isRunning() }
+                return requireNotNull(row())
+            }
+            (pick(folderName).parent as View).performClick()
+            val picked = if (single) listOf(2) else listOf(1,2,3)
+            for (n in picked) pick(stem(n)+".mp4").performClick()
+            panel.selectedActions().single { it.label == "整理" }.run()
+            await { "下一步" in labels() && !panel.isRunning() }
+            button().performClick()
+            await { "确认整理" in labels() && !panel.isRunning() }
+            expandWorkCards()
+            fun source(n: Int) = before.single { it.fid == "sub$n" }.name
+            fun box(n: Int) = contents().filterIsInstance<android.widget.CheckBox>().single {
+                it.contentDescription == "选择配套文件 · " + source(n)
+            }
+            assertEquals(3,labels().count { it == "配套文件" })
+            assertEquals(3-picked.size,labels().count { it == "选择归属 · 未选保留原位" })
+            for (n in picked) assertTrue(box(n).isChecked)
+            box(2).performClick()
+            assertFalse(box(2).isChecked)
+            if (!single) {
+                episodeChoice("S01E01").performClick()
+                assertFalse(box(2).isChecked)
+                episodeChoice("S01E01").performClick()
+                assertTrue(box(1).isChecked)
+            }
+            box(2).performClick()
+            assertTrue(box(2).isChecked)
+            assertTrue(writes.isEmpty() && button().isEnabled)
+            assertEquals(before,files)
+            button().performClick()
+            await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
+            assertTrue(labels().toString(),labels().any { it.startsWith("整理完成") })
+            contents().single { it.tag == "organize_result_toggle" }.performClick()
+            for (n in 1..3) {
+                if (n !in picked) {
+                    for (key in listOf("ep$n","sub$n")) assertEquals(before.single { it.fid == key },files.single { it.fid == key })
+                    continue
+                }
+                val video = path("ep$n")
+                assertTrue(video,video.startsWith("/Media/TV Shows/") && "/Season 01/" in video && "S01E0$n" in video)
+                val subtitle = video.removeSuffix(".mp4") + ".sup"
+                assertEquals(subtitle,path("sub$n"))
+                assertTrue(contents().any { it.tag == "business_target_name" && it.contentDescription == subtitle })
+            }
+            assertEquals(0,contentAttempts.get())
+            dialog().dismiss()
+            panel.dispose()
+        }
+    }
+
     @Test fun hierarchyStrangerThingsRealSeasonFromFolderClickToVerifiedResult() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
@@ -2465,7 +2556,9 @@ class LibraryPublicationUiTest {
             val target = (if (verb=="下架") "/Library" else "/Media/TV Shows") + "/$title/Season 01"
             assertTrue(labels().toString(),labels().any { target in it })
             if (verb != "刮削") {
-                assertTrue("选择归属 · 未选保留原位" in labels())
+                assertTrue(contents().filterIsInstance<android.widget.CheckBox>().single {
+                    it.contentDescription == "选择配套文件 · $stem.sup"
+                }.isChecked)
                 assignSubtitle("$stem.sup","$target/$title S01E01 - BluRay.2160p.H264.AAC5.1.mp4")
             }
             fun verifyExtras(label: String) {
