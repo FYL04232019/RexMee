@@ -221,7 +221,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             val ink = if (colors.darkTheme) {
-                SurfaceInk.ordinary(this,"back:$label",colors,12f)
+                SurfaceInk.ordinary(this,"back:$label",colors,12f,preserveInk = true)
                 colors.accent
             } else paintActionSurface(colors, ActionRole.SECONDARY, 12f)
             contentDescription = "返回" + label

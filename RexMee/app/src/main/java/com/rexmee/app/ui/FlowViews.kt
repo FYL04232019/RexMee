@@ -21,6 +21,10 @@ internal enum class FlowTone {
  * No business view/listener or displayed value is replaced. */
 internal fun View.paintGroupForeground(ink: Int, disabledInk: Int, root: Boolean = true,
     actionColors: RexMeeColors? = null, actionField: Diffusion.Field? = null) {
+    if (this is ObjectCardIcon) {
+        actionField?.cardIndex?.let(::applyIdentity)
+        return
+    }
     if (!root && background != null && this !is android.widget.CompoundButton) return
     when (this) {
         is TextView -> {

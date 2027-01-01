@@ -171,12 +171,17 @@ internal object PerceptualTone {
         }
         return result
     }
-    /** Symbol color retains an independent hue. Its lightness is intentionally
-     * outside the surface band because it is foreground, not another face. */
-    fun symbol(rgb: Int,darkSurface: Boolean): Int {
-        val t = tone(rgb)
-        return color(if (darkSurface) 83.0 else 25.0,
-            (t.c*.65+18).coerceIn(28.0,66.0),t.h)
+    // Ordinary foregrounds stay on the card hue. Keep a reserve for the
+    // legacy identity swatch as well as the rendered field and its states.
+    private val inks = java.util.concurrent.ConcurrentHashMap<Int,Int>()
+    fun cardInk(fill: Int) = inks.computeIfAbsent(fill) {
+        val t = tone(fill)
+        val dark = t.l < 52
+        val center = if (dark) t.h else tone(LightDecoration.ordinary(fill).last()).h
+        val level = if (dark) 90.0 else 30.0
+        val preferred = color(level,45.0,center)
+        if (GroupColorPool.contrast(fill,preferred) >= 4.55) preferred
+        else color(level + if (dark) 5.0 else -5.0,45.0,center)
     }
 }
 

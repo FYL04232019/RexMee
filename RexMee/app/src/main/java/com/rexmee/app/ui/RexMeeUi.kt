@@ -32,7 +32,7 @@ internal data class RexMeeColors(
     /** One indexed color family in both themes; identity is independent of GroupRole. */
     fun groupColors(): IntArray = GroupColorPool.colors(Color.luminance(surface) < .5f)
     fun groupFill(identity: Int): Int = groupColors()[identity]
-    fun groupInk(fill: Int): Int = GroupColorPool.ink(fill)
+    fun groupInk(fill: Int): Int = PerceptualTone.cardInk(fill)
     fun groupSelectedFill(identity: Int): Int = GroupColorPool.variant(groupFill(identity), .14)
     fun groupDisabledFill(identity: Int): Int = GroupColorPool.variant(groupFill(identity), .27)
     fun flowFill(tone: FlowTone): Int = when (tone) {
@@ -170,7 +170,7 @@ internal fun flatTextInput(context: Context, colors: RexMeeColors,
     textSize = 15f
     backgroundTintList = null
     val fill = colors.groupFill(GroupColorPool.preferred(GroupColorPool.hash("input")))
-    val field = Diffusion.ordinary(fill)
+    val field = Diffusion.ordinary(fill, preserveInk = true)
     // Keep the existing preferred ink; SurfaceInk reconciles embedded text
     // and hints against the actual parent surface, including focus changes.
     setTextColor(field.ink)
@@ -320,11 +320,7 @@ internal class ObjectCardIcon(context: Context, resource: Int, private val color
         if (identityIndex == index) return
         identityIndex = index
         pairing = ObjectIconPool.pair(index, Color.luminance(colors.surface) < .5f)
-        val field = Diffusion.ordinary(pairing.circle,index)
-        val hsv = FloatArray(3)
-        Color.colorToHSV(pairing.symbol,hsv)
-        if (SurfaceInk.limits(field).contrast(pairing.symbol) < 3)
-            pairing = pairing.copy(symbol = SurfaceInk.symbol(hsv[0], field))
+        val field = Diffusion.Field(pairing.stops,pairing.symbol,index,perceptual = true)
         background = DiffuseDrawable(field,pairing.circle).apply { cornerRadius = context.rexDp(24f) }
         symbol.setColorFilter(pairing.symbol)
     }
