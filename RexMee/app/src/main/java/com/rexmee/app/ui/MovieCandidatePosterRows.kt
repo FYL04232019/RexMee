@@ -50,13 +50,14 @@ internal class MovieCandidatePosterRows(
         titlesExecutor.shutdownNow()
     }
 
-    fun result(host: LinearLayout, movie: DiscoveryTitle, details: LinearLayout, status: String, namingTitle: String = movie.title) {
+    fun result(host: LinearLayout, movie: DiscoveryTitle, details: LinearLayout, status: String, namingTitle: String = movie.title,
+               enter: (() -> Unit)? = null) {
         host.tag = "organize_result_work"
         details.tag = "organize_result_details"
-        val controls = ReviewCardControls(details,onSelect={},enabled=false,result=true)
+        val controls = ReviewCardControls(details,onSelect={},enabled=false,result=true,enter=enter)
         addRow(host,movie,0,{ !activity.isFinishing && !activity.isDestroyed && host.isAttachedToWindow },
             initialNamingTitle=namingTitle,matchingSummary=status,controls=controls)
-        ui.addSection(host,details)
+        if (enter == null) ui.addSection(host,details)
     }
 
     fun confirmed(host: LinearLayout, item: MediaAutoItem, valid: () -> Boolean,

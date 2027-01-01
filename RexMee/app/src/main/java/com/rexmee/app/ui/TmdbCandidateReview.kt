@@ -91,8 +91,25 @@ internal class WorkCandidateGroup<T : Any>(
         render()
     }
 
+    // The header may restore the current card, never a search hit or a
+    // placeholder. Keep the original preselection status across bulk toggles.
+    val selectable get() = anchor != null
+    val checked get() = decision.id != null
+    private var restorePreselection = decision.preselected
+    fun include(value: Boolean) {
+        val movie = anchor ?: return
+        if (closed || !valid() || value == checked) return
+        if (!value) restorePreselection = decision.preselected
+        decision.set(if (value) id(movie) else null,value && restorePreselection)
+        searchTicket++
+        loading(false)
+        render()
+        changed()
+    }
+
     private fun choose(movie: T) {
         if (closed || !valid() || lockedId != null && id(movie) != lockedId) return
+        restorePreselection = false
         decision.toggle(id(movie))
         anchor = movie
         if (decision.id != null) {

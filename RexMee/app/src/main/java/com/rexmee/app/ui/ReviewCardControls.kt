@@ -22,6 +22,7 @@ internal class ReviewCardControls(
     val details: View?, val onSelect: () -> Unit, val onPoster: (() -> Unit)? = null,
     val enabled: Boolean = true, initiallyExpanded: Boolean = false,
     val result: Boolean = false,
+    val enter: (() -> Unit)? = null,
     val onExpandedChanged: (Boolean) -> Unit = {}
 ) {
     private var expanded = initiallyExpanded
@@ -35,7 +36,7 @@ internal class ReviewCardControls(
     fun bindLeading(row: LinearLayout, colors: RexMeeColors) {
         if (result) return
         card = row
-        val choice = selectionIndicator(row.context,colors,false,false).compactChoice(visualOnly = true)
+        val choice = selectionIndicator(row.context,colors,false,multiple=true).compactChoice(visualOnly = true)
         selector = choice
         row.accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
@@ -47,9 +48,15 @@ internal class ReviewCardControls(
         row.addView(choice,LinearLayout.LayoutParams(choice.selectionSlotWidth(),requireNotNull(choice.compoundDrawables[2]).intrinsicHeight))
     }
     fun bindTrailing(row: LinearLayout, ink: Int) {
-        val content = details ?: return
         val icon = OpticalFoldIndicator(row.context,ink,true)
-        if (result) icon.tag = "organize_result_toggle"
+        if (result && details != null) icon.tag = "organize_result_toggle"
+        if (enter != null) {
+            icon.contentDescription = "进入详情"
+            row.addView(icon,icon.foldIndicatorParams())
+            icon.independentAction(row,enter)
+            return
+        }
+        val content = details ?: return
         fun display() {
             icon.showFoldState(expanded)
             content.visibility = if (expanded) View.VISIBLE else View.GONE
@@ -61,7 +68,7 @@ internal class ReviewCardControls(
         icon.independentAction(row) { expanded = !expanded; display(); onExpandedChanged(expanded) }
     }
     fun refresh(state: ReviewChoice) {
-        selector?.isChecked = state != ReviewChoice.NONE
+        selector?.showChoice(state)
         selector?.isEnabled = enabled
         card?.let {
             it.isSelected = state != ReviewChoice.NONE

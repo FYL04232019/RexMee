@@ -177,18 +177,21 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             })
     }
 
-    fun render(ui: HubWidgets, host: LinearLayout,
-               candidate: (LinearLayout,HierarchyItem) -> Unit,
+    fun render(ui: HubWidgets, pages: WorkPages,
+               compound: (LinearLayout,List<HierarchyItem>,WorkPages.Page) -> Unit,
                select: ((HierarchyItem) -> View)? = null,
-               toggle: ((HierarchyAsset) -> View?)? = null,
-               memberToggle: ((HierarchyMember) -> View?)? = null,
-               compound: ((LinearLayout,List<HierarchyItem>,LinearLayout) -> Unit)? = null) {
-        fun materialsFor(parent: LinearLayout, rows: List<HierarchyItem>, levels: List<String>,
+               toggle: ((HierarchyAsset,WorkPages.Page) -> View?)? = null,
+               memberToggle: ((HierarchyMember,WorkPages.Page) -> View?)? = null,
+               navigate: ((WorkPages.Page) -> ReviewCardControls)? = null) {
+        val shown = mutableSetOf<String>()
+        fun materialsFor(page: WorkPages.Page, rows: List<HierarchyItem>, levels: List<String>,
                          parameters: () -> Unit = {}) {
+            val parent = page.body
             val (files,assets) = levels.flatMap { materials(rows,it) }.partition { it.type == "companion" }
-            fun choice(m: HierarchyMember) = if (m.reviewable) memberToggle?.invoke(m) else null
+            fun choice(m: HierarchyMember) = if (m.reviewable) memberToggle?.invoke(m,page) else null
             for (file in files) {
                 val m = requireNotNull(file.member)
+                if (!shown.add(m.file.fid)) continue
                 val status = memberStatus(m)
                 val owners = rows.filter { m in it.members || m in it.sharedMembers }
                 ui.businessFile(parent,m.target.substringAfterLast('/'),m.file.name,status.action,
@@ -196,9 +199,10 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
                     bindAction=bind(owners) { it.memberStatus(m).action },selection=choice(m),
                     issue=status.issue,companion=true)
             }
+            if (report == null) ui.addSection(parent,page.companions)
             parameters()
             ui.businessAssets(parent,assets.map { m ->
-                assetRow(m,m.asset?.takeIf { it.available }?.let { toggle?.invoke(it) }
+                assetRow(m,m.asset?.takeIf { it.available }?.let { toggle?.invoke(it,page) }
                     ?: m.member?.let(::choice),rows)
             })
         }
@@ -208,54 +212,70 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             ui.businessDirectory(parent,path,null,result.action,result=verified,issue=result.issue,
                 originals=originals,locationTag=verified,bindAction=bind(owners) { it.directory(path).action })
         }
-        for (rows in items.groupBy { it.source.type to it.workPath }.values) {
-            val workPath = rows.first().workPath
-            val section = ui.column()
-            val work = if (compound == null) section else ui.column()
-            if (compound == null) candidate(work,rows.first())
-            else {
-                compound(section,rows,work)
-                rows.filter { it.reason != null }.forEach { row ->
-                    section.addView(ui.auditSummary(row.source.file.name + " · " + row.reason,FlowTone.WARNING))
+        fun link(parent: LinearLayout, page: WorkPages.Page, label: String) {
+            val control = navigate?.invoke(page) ?: ReviewCardControls(null,{},enabled=false,
+                result=true,enter=page::enter)
+            val row = LinearLayout(parent.context).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                colorKey("cloud:" + page.items.first().key + ":" + page.depth)
+                control.bindLeading(this,ui.rowPalette())
+                addView(ui.groupText(label,GroupRole.LIST,if (page.depth == 2) 16f else 15f,page.depth == 2),LinearLayout.LayoutParams(0,-2,1f))
+                control.bindTrailing(this,ui.rowPalette().text)
+                if (control.enabled) {
+                    isFocusable = true
+                    setOnClickListener { control.onSelect() }
                 }
-                if (work.parent == null) ui.addSection(section,work)
             }
-            folder(work,workPath,rows.map { it.source.container?.path ?: it.source.file.path.substringBeforeLast('/') },rows)
-            for ((path,season) in rows.groupBy { it.directory }) {
-                val branch = if (path == workPath) work else ui.column()
-                if (branch !== work) {
-                    folder(branch,path,season.map { it.source.file.path.substringBeforeLast('/') },season)
-                }
-                for (row in season) {
-                    val file = row.source.file
-                    val primary = row.members.first()
-                    if (compound == null) row.reason?.let { branch.addView(ui.auditSummary(it,FlowTone.WARNING)) }
-                    val member = ui.column().apply { colorScope("cloud:" + file.fid) }
-                    val verified = report?.memberVerified(primary) == true
-                    val result = memberStatus(primary)
-                    ui.businessFile(member,primary.target.substringAfterLast('/'),file.name,result.action,issue=result.issue,
-                        result=verified,fullPath=primary.target,originalFullPath=file.path,
-                        bindAction=bind(listOf(row)) { it.memberStatus(primary).action },selection=select?.invoke(row))
-                    if (branch !== work) materialsFor(member,listOf(row),listOf("leaf")) {
-                        ui.businessParameters(member,row.name.shared.reviewParameters)
-                    }
-                    val incomplete = report != null && !report.complete(row)
-                    val heading = if (report == null) row.name.filename else row.name.index +
-                        if (incomplete) " · 未完成" else ""
-                    if (branch === work) ui.addSection(branch,member)
-                    else ui.addSection(branch,ui.collapsible(heading,member,season.size == 1 || incomplete,compact=true))
-                }
-                if (branch !== work) {
-                    materialsFor(branch,season,listOf("branch"))
-                    ui.addSection(work,ui.collapsible(season.first().name.branch + " · ${season.size} 项",branch,true))
-                }
+            ui.group(parent,listOf(row),GroupRole.CHOICE)
+        }
+        fun primary(page: WorkPages.Page,row: HierarchyItem) {
+            val file = row.source.file
+            val primary = row.members.first()
+            val result = memberStatus(primary)
+            val member = ui.column().apply { colorScope("cloud:" + file.fid) }
+            ui.businessFile(member,primary.target.substringAfterLast('/'),file.name,result.action,issue=result.issue,
+                result=report?.memberVerified(primary) == true,fullPath=primary.target,originalFullPath=file.path,
+                bindAction=bind(listOf(row)) { it.memberStatus(primary).action },selection=select?.invoke(row))
+            ui.addSection(page.body,member)
+        }
+        for (rows in items.groupBy { it.source.type to it.option.id }.values) {
+            val page = pages.root.child(rows)
+            val work = page.body
+            val section = ui.column()
+            compound(section,rows,page)
+            rows.filter { it.reason != null }.forEach { row ->
+                section.addView(ui.auditSummary(row.source.file.name + " · " + row.reason,FlowTone.WARNING))
+            }
+            ui.addSection(pages.root.body,section)
+            for ((workPath,versions) in rows.groupBy { it.workPath }) {
+                folder(work,workPath,versions.map { it.source.container?.path ?: it.source.file.path.substringBeforeLast('/') },versions)
             }
             if (rows.first().source.type == "movie") {
-                materialsFor(work,rows,listOf("work","leaf")) {
+                rows.forEach { primary(page,it) }
+                materialsFor(page,rows,listOf("work","leaf")) {
                     for (row in rows) ui.businessParameters(work,row.name.shared.reviewParameters)
                 }
-            } else materialsFor(work,rows,listOf("work"))
-            ui.addSection(host,section)
+                continue
+            }
+            for ((path,season) in rows.groupBy { it.directory }) {
+                val seasonPage = page.child(season)
+                val branch = seasonPage.body
+                link(work,seasonPage,season.first().name.branch + " · ${season.size} 项")
+                folder(branch,path,season.map { it.source.file.path.substringBeforeLast('/') },season)
+                for (row in season) {
+                    val episode = seasonPage.child(listOf(row))
+                    val heading = if (report == null) row.name.filename else row.name.index +
+                        if (!report.complete(row)) " · 未完成" else ""
+                    link(branch,episode,heading)
+                    primary(episode,row)
+                    materialsFor(episode,listOf(row),listOf("leaf")) {
+                        ui.businessParameters(episode.body,row.name.shared.reviewParameters)
+                    }
+                }
+                materialsFor(seasonPage,season,listOf("branch"))
+            }
+            materialsFor(page,rows,listOf("work"))
         }
+        if (report == null) ui.addSection(pages.root.body,pages.root.companions)
     }
 }

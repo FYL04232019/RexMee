@@ -86,7 +86,20 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             actions = AlertActions(positive = ActionRole.PRIMARY, negative = ActionRole.SECONDARY))
             .setCustomTitle(flowHeading(activity,summary)).setView(host).setNegativeButton("取消",null)
             .apply { if (review.rows.isNotEmpty()) setPositiveButton("下一步",null) }.create()
+        val groups = mutableListOf<WorkCandidateGroup<CatalogOption>>()
+        val all = if (review.rows.isEmpty()) null else summary.selectAll()
+        all?.setOnClickListener {
+            val include = groups.any { it.selectable && !it.checked }
+            groups.forEach { it.include(include) }
+        }
         fun refresh() {
+            val eligible = groups.filter { it.selectable }
+            all?.isEnabled = eligible.isNotEmpty()
+            all?.showChoice(when {
+                eligible.none { it.checked } -> ReviewChoice.NONE
+                eligible.all { it.checked } -> ReviewChoice.ALL
+                else -> ReviewChoice.PARTIAL
+            })
             val unresolved = decisions.values.count { it.id == null }
             val confirmed = review.rows.count { if (it.id != null) it.source.file.fid in verifiedSelected else (decisions[it.group]?.id ?: 0) > 0 }
             val preselected = review.rows.count { decisions[it.group]?.preselected == true }
@@ -94,7 +107,6 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             summary.updateSummary("待确认 $unresolved 部 · 已确认 ${confirmed-preselected} 项$suggested · 跳过 ${review.skipped.size + verifiedRows.size - verifiedSelected.size} 项")
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = confirmed > 0 && titleLoading == 0
         }
-        val groups = mutableListOf<WorkCandidateGroup<CatalogOption>>()
         fun attach(rows: List<IndexReview>, decision: WorkSelection, verified: Int? = null) {
             val src = rows.first().source
             val original = if (verified == null) ranked.getValue(rows.first().group) else rows.rankedOptions()
@@ -231,7 +243,6 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         }
         val subtitleRows = mutableListOf<(HierarchyInformation) -> Unit>()
         val category = ui.caption("")
-        host.addView(category)
         val summary = FlowStatusCard(activity,colors,verb + "审核",FlowTone.PREVIEW)
         val failure = ui.auditSummary("",FlowTone.WARNING)
         host.addView(failure)
@@ -243,18 +254,14 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         var replan = false
         val invalidTitles = mutableMapOf<Pair<String,Int>,String>()
         val information = HierarchyInformation(plan.items,emptyList())
-        val available = mutableListOf<Pair<CheckBox,Set<String>>>()
-        val boxes = mutableMapOf<String,CheckBox>()
-        val workControls = mutableListOf<Pair<ReviewCardControls,Set<String>>>()
+        val pages = WorkPages(host,plan.items,summary)
+        pages.attach(dialog)
+        pages.root.body.addView(category)
         val artworkPickers = mutableListOf<TmdbArtworkPicker>()
-        val all = CheckBox(activity).trailingChoice(colors).apply { text = "全选" }
-        val selectable = plan.items.count { it.reason == null }
-        var updating = false
+        lateinit var scope: WorkSelectionScope
         fun refresh() {
-            if (updating) return
-            all.isChecked = selected.size == selectable && selectable > 0
-            workControls.forEach { (control,keys) -> control.refresh(workChoice(keys,selected)) }
-            for ((choice,owners) in available) choice.isEnabled = owners.any { it in selected }
+            if (scope.updating) return
+            scope.refresh()
             val activeOwners = subtitleOwners.filterValues { it in selected }
             val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies,excludedCompanions,activeOwners) }
             approval = result.getOrNull().takeIf { invalidTitles.isEmpty() }
@@ -279,6 +286,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 isEnabled = selected.isNotEmpty() && (approval != null || replan)
             }
         }
+        scope = WorkSelectionScope(pages,selected,summary.selectAll(),::refresh)
         fun choice(label: String, checked: Boolean, change: (Boolean) -> Unit) =
             CheckBox(activity).trailingChoice(colors).apply {
                 text = label
@@ -288,21 +296,11 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             }
         val owners = plan.items.filter { it.reason == null }.flatMap { row -> row.assets.map { it.paths to row.key } }
             .groupBy({ it.first },{ it.second })
-        if (selectable > 1) {
-            all.setOnClickListener {
-                updating = true
-                boxes.values.forEach { it.isChecked = all.isChecked }
-                updating = false
-                refresh()
-            }
-            ui.group(host,listOf(all),GroupRole.CHOICE)
-        }
-        information.render(ui,host,
-            candidate = { _,_ -> },
+        information.render(ui,pages,
+            navigate = { scope.card(it) },
             compound = { work,rows,details ->
                 val first = rows.first()
                 val option = first.option
-                val keys = rows.filter { it.reason == null }.mapTo(linkedSetOf()) { it.key }
                 val picker = first.gallery?.takeIf { it.posters.isNotEmpty() || it.backdrops.isNotEmpty() }?.let { gallery ->
                     val existing = rows.flatMap { it.existing } + rows.flatMap { it.members.drop(1) + it.sharedMembers }.map { it.target }
                     TmdbArtworkPicker(activity,ui,gallery,plan.review.title(first.source,option.id)?.key ?: plan.review.language,
@@ -314,13 +312,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                         artworkPickers.add(picker)
                     }
                 }
-                val controls = ReviewCardControls(details,onSelect={
-                    updating = true
-                    toggleWork(keys,selected)
-                    keys.forEach { key -> boxes[key]?.isChecked = key in selected }
-                    updating = false
-                    refresh()
-                },onPoster=picker?.let { art -> {
+                val controls = scope.card(details,picker?.let { art -> {
                     art.showChoices {
                         val choice = art.selectedPosterUrl() to art.selectedBackdropUrl()
                         val previous = plan.review.movieArtwork[option.id] ?: (null to null)
@@ -333,10 +325,9 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                             recheck(updated,unchecked)
                         }
                     }
-                } },enabled=keys.isNotEmpty())
-                workControls.add(controls to keys)
+                } })
                 candidate(work,option,first.source,plan.review.language,plan.review.title(first.source,option.id),
-                    keys.any { it in selected },{ dialog.isShowing },controls=controls) { title ->
+                    details.keys.any { it in selected },{ dialog.isShowing },controls=controls) { title ->
                     val key = first.source.type to option.id
                     val invalid = runCatching { MediaScrapeNaming.safeTitle(title.title) }.exceptionOrNull()
                     if (invalid != null) {
@@ -364,35 +355,36 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                     if (it) selected.add(row.key) else selected.remove(row.key)
                 }.apply {
                     contentDescription = "选择 " + row.name.filename
-                    isEnabled = row.reason == null; if (isEnabled) boxes[row.key] = this
+                    isEnabled = row.reason == null; if (isEnabled) scope.primary(row.key,this)
                 }
             },
-            memberToggle = { member ->
+            memberToggle = { member,page ->
                 val rows = plan.items.filter { member in it.members.drop(1) || member in it.sharedMembers }
                 val owner = rows.first()
                 val key = Triple(owner.source.type,owner.option.id,member.file.fid)
                 val checked = rememberedCompanions[key] ?: true
                 if (!checked) excludedCompanions.add(member.file.fid)
-                choice("",checked) {
-                    rememberedCompanions[key] = it
-                    if (it) excludedCompanions.remove(member.file.fid) else excludedCompanions.add(member.file.fid)
-                }.apply {
+                CheckBox(activity).trailingChoice(colors).apply {
                     contentDescription = "选择配套文件 · " + member.file.name
-                    available.add(this to rows.filter { it.reason == null }.mapTo(hashSetOf()) { it.key })
+                    scope.option(page,rows.filter { it.reason == null }.mapTo(hashSetOf()) { it.key },
+                        this,{ member.file.fid !in excludedCompanions }) {
+                        rememberedCompanions[key] = it
+                        if (it) excludedCompanions.remove(member.file.fid) else excludedCompanions.add(member.file.fid)
+                    }
                 }
             },
-            toggle = { asset ->
+            toggle = { asset,page ->
                 owners[asset.paths]?.let { keys ->
                     val replace = asset.replace != null
                     val slot = slot(plan.items.first { it.key == keys.first() },asset)
                     val checked = remembered[slot] ?: (!replace || asset.chosen)
                     if (checked) supplies.addAll(asset.paths)
-                    choice("",checked) {
-                        remembered[slot] = it
-                        if (it) supplies.addAll(asset.paths) else supplies.removeAll(asset.paths.toSet())
-                    }.apply {
+                    CheckBox(activity).trailingChoice(colors).apply {
                         contentDescription = (if (replace) "同名替换" else "补齐") + " · " + asset.paths.joinToString("、")
-                        available.add(this to keys.toSet())
+                        scope.option(page,keys.toSet(),this,{ supplies.containsAll(asset.paths) }) {
+                            remembered[slot] = it
+                            if (it) supplies.addAll(asset.paths) else supplies.removeAll(asset.paths.toSet())
+                        }
                     }
                 }
             })
@@ -401,7 +393,15 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         for ((fid,options) in plan.subtitleOptions) {
             val source = options.values.first().file
             val block = ui.column()
-            ui.addSection(host,block)
+            var placement = subtitleOwners[fid] ?: plan.defaultSubtitleOwners[fid]
+            val unassigned = pages.common(options.keys).let { page ->
+                // A single reviewed episode need not be the only video in its source folder.
+                if (page.depth == 3) requireNotNull(page.parent) else page
+            }
+            fun eligible() = placement?.takeIf { it in pages.root.keys && it in options }
+            scope.subtitle(::eligible,{ fid in subtitleOwners }) { include ->
+                assign(fid,if (include) eligible() else null)
+            }
             val label = "选择字幕归属 · " + source.name
             fun chooseOwner() {
                 val owners = plan.items.filter { it.key in selected && it.key in options }
@@ -409,7 +409,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 RexMeeDialogs.options(activity,"选择字幕归属 · " + source.name,labels.toTypedArray(),
                     owners.indexOfFirst { it.key == subtitleOwners[fid] } + 1) { index ->
                     if (dialog.isShowing) {
-                        assign(fid,if (index == 0) null else owners[index-1].key)
+                        if (index != 0) placement = owners[index-1].key
+                        assign(fid,if (index == 0) null else placement)
                         refresh()
                     }
                 }
@@ -418,7 +419,16 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                 val owner = subtitleOwners[fid]?.takeIf { it in selected }
                 val member = options[owner]
                 block.removeAllViews()
-                val default = plan.defaultSubtitleOwners[fid]?.takeIf { it in selected }
+                val target = (placement?.let(pages::owner) ?: unassigned).companions
+                if (block.parent !== target) {
+                    (block.parent as? LinearLayout)?.let { previous ->
+                        previous.removeView(block)
+                        if (previous.childCount == 0) previous.visibility = android.view.View.GONE
+                    }
+                    target.visibility = android.view.View.VISIBLE
+                    ui.addSection(target,block)
+                }
+                val default = eligible()?.takeIf { it in selected }
                 val toggle = if (default != null) {
                     choice("",member != null) { assign(fid,if (it) default else null) }.apply {
                         contentDescription = "选择配套文件 · " + source.name
@@ -441,7 +451,7 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                     relativeDir=(member?.target ?: source.path).substringBeforeLast('/'))
             }
         }
-        notices(host,plan.skipped)
+        notices(pages.root.body,plan.skipped)
         dialog.setOnDismissListener { artworkPickers.forEach { it.close() } }
         dialog.show()
         refresh()
