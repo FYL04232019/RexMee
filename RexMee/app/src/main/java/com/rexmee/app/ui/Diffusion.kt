@@ -33,7 +33,10 @@ internal object Diffusion {
             if (mode == 0) return this
             buttonRole?.let { return copy(stops = RenderedColorPolicy.button(it, mode)) }
             semanticBase?.let { return copy(stops = RenderedColorPolicy.semantic(it,mode)) }
-            lightBase?.let { return copy(stops = LightDecoration.ordinary(it,mode)) }
+            lightBase?.let {
+                return copy(stops = if (cardInk == null) LightDecoration.ordinary(it,mode)
+                    else LightDecoration.card(it,mode))
+            }
             lightHarmony?.let { return copy(stops = it.stops(mode)) }
             val scale = when (mode) { 1 -> 1.09f; 2 -> .54f; else -> .87f }
             val dv = when (mode) { 1 -> .075f; 2 -> -.04f; else -> -.115f }
@@ -106,7 +109,8 @@ internal object Diffusion {
     /** Ordinary decorative surfaces use the v2.33 perceptual tone policy;
      * fixed semantic badges/status/primary actions keep single() unchanged. */
     fun ordinary(base: Int, seed: Int = base, preserveInk: Boolean = false): Field =
-        Field(PerceptualTone.ordinaryStops(base,seed),
+        Field(if (!preserveInk && PerceptualTone.tone(base).l >= 52) LightDecoration.card(base)
+              else PerceptualTone.ordinaryStops(base,seed),
             GroupColorPool.ink(base),seed,strengthControlled=true,perceptual=true,
             lightBase=base.takeIf { PerceptualTone.tone(it).l >= 52 },
             cardIndex=seed.takeUnless { preserveInk }, cardInk=if (preserveInk) null else PerceptualTone.cardInk(base))

@@ -20,20 +20,27 @@ internal object LightDecoration {
     val labOffsets = listOf(-.5,.25,.5,-.25,0.0).map { it * single.hueSpan }
     val hsvOffsets = listOf(-38,19,50,-16,2).map { it * multi.hueSpan / 88 }
 
-    // The paired legacy swatch is an identity only. Both allocation and
-    // drawing use the same rendered field, including interaction variants.
+    // Preserve the original allocation graph and input meshes. All eligible
+    // edges are checked with both sets of actual pixels, including mixed pairs.
     private val fields = java.util.concurrent.ConcurrentHashMap<Long,List<Int>>()
     fun ordinary(base: Int, mode: Int = 0): List<Int> =
         fields.computeIfAbsent((base.toLong() shl 2) or mode.toLong()) { buildSingle(base,mode) }
 
-    private fun buildSingle(base: Int, mode: Int): List<Int> {
+    private val cardFields = java.util.concurrent.ConcurrentHashMap<Long,List<Int>>()
+    fun card(base: Int, mode: Int = 0): List<Int> =
+        cardFields.computeIfAbsent((base.toLong() shl 2) or mode.toLong()) {
+            buildSingle(base,mode,align = true)
+        }
+
+    private fun buildSingle(base: Int, mode: Int, align: Boolean = false): List<Int> {
         val b = single.band
         val t = tone(base)
         // A monotone, periodic spacing correction for crowded families at
         // lower chroma. No reordering, per-slot exceptions or changes to IDs.
         val center = t.h + 4*sin(Math.toRadians(5*t.h))
         val delta = when (mode) { 1 -> -.5; 2 -> .65; 3 -> -.85; else -> 0.0 }
-        val level = (b.lowL+b.highL)/2 + ((t.l-75)*.2).coerceIn(-1.2,1.2) + delta
+        val offset = if (align) 0.0 else ((t.l-75)*.2).coerceIn(-1.2,1.2)
+        val level = (b.lowL+b.highL)/2 + offset + delta
         val chroma = b.highC - when (mode) { 1 -> .7; 2 -> 1.8; 3 -> .6; else -> .9 }
         // Reserve quantization headroom. Darker outer hue anchors
         // preserve chromatic separation near the sRGB red/blue boundary.
@@ -45,6 +52,7 @@ internal object LightDecoration {
             }
         val normal = build(level,chroma,.45)
         if (mean(ColorMesh.inner(normal)).within(b)) return normal
+        if (align) return ordinary(base,mode)
         // At the gamut edge, search the low-L* end of the band first.
         // Quantized channels change discretely. Keep the best attainable
         // chroma without crossing the lightness floor or rotating the hue.
