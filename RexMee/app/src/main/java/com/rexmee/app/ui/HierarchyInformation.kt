@@ -88,6 +88,8 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
             "随目录移动" else "保留")
     }
 
+    fun companionAction(member: HierarchyMember) = memberStatus(member).action
+
     private fun memberStatus(member: HierarchyMember): Evidence {
         if (member.file.fid in excludedCompanions) return Evidence("未选择 · 保留原位")
         val queue = bySource[member.file.fid].orEmpty()
@@ -105,7 +107,8 @@ internal class HierarchyInformation(val items: List<HierarchyItem>, val steps: L
         for (row in rows.sortedBy { it.reason != null }) {
             fun record(paths: List<String>, spec: HierarchyAsset?, member: HierarchyMember? = null,
                        supply: Boolean = false) {
-                val scope = spec?.level ?: "leaf"
+                val scope = if (member?.retainedSubtitle == true && row.source.type == "tv") "branch"
+                    else spec?.level ?: "leaf"
                 if (scope != level) return
                 val type = when {
                     spec != null -> spec.kind ?: "nfo"

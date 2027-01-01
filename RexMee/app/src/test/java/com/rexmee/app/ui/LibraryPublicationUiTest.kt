@@ -1135,6 +1135,18 @@ class LibraryPublicationUiTest {
         assertFalse(dialog().isShowing)
     }
     private fun labels() = contents().filterIsInstance<TextView>().map { it.text.toString() }
+    private fun assignSubtitle(source: String, targetVideo: String) {
+        val parent = dialog()
+        val choose = contents().single { it.contentDescription == "选择字幕归属 · $source" }
+        assertTrue(choose.performClick())
+        await { dialog() !== parent && "保留原位" in labels() }
+        val target = contents().single {
+            it.isClickable && it.contentDescription?.toString()?.substringBefore('\n') == targetVideo
+        }
+        assertTrue(target.performClick())
+        await { dialog() === parent }
+        assertTrue(writes.isEmpty())
+    }
     private fun expandWorkCards() {
         contents().filter { it.contentDescription == "展开详情" }.forEach { it.performClick() }
     }
@@ -1774,14 +1786,17 @@ class LibraryPublicationUiTest {
         requireNotNull(com.rexmee.app.core.extensions.FilenameParameters.load(raw).identity)
     }
 
-    @Test fun signedOrganizeReviewKeepsSupOutOfScrapeAssets() {
+    @Test fun signedOrganizeReviewKeepsSupOutOfScrapeAssets() = reviewSup(false)
+    @Test fun mediaBrowserShowsUnrelatedSupAndSingleMovieIncludesIt() = reviewSup(true)
+
+    private fun reviewSup(single: Boolean) {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
         val provider = signedOrganizer(ctx,"hierarchy")
         val title = "悲情三角"
         val folderName = "Triangle.of.Sadness"
-        val original = "Triangle.of.Sadness.CC蓝光1080P.中英特效字幕.亿万同人字幕组.sup"
-        val video = original.removeSuffix(".sup") + ".mp4"
+        val video = "Triangle.of.Sadness.CC蓝光1080P.中英特效字幕.亿万同人字幕组.mp4"
+        val original = if (single) "Saw.x.2023.1080p.chseng.sup" else video.removeSuffix(".mp4") + ".sup"
         val target = "悲情三角 (2022) {tmdb-497828} - BluRay.1080p.sup"
         files.add(QuarkDriveEntry("rawFolder",folderName,true,null,null,"media"))
         files.add(QuarkDriveEntry("sourceMovie",video,false,99L,null,"rawFolder"))
@@ -1809,7 +1824,13 @@ class LibraryPublicationUiTest {
         run {
             fun row() = panel.view.tree().find { it.contentDescription == "选择资源：$folderName" }
             await { row()!=null && !panel.isRunning() }
-            row()!!.performClick()
+            if (single) {
+                (row()!!.parent as View).performClick()
+                await { panel.view.tree().any { it.contentDescription == "文件 $original" } && !panel.isRunning() }
+                val subtitle = panel.view.tree().single { it.contentDescription == "文件 $original" }
+                assertTrue(subtitle.tree().filterIsInstance<TextView>().any { it.text == "字幕文件" })
+                panel.view.tree().single { it.contentDescription == "选择资源：$video" }.performClick()
+            } else row()!!.performClick()
         }
         panel.selectedActions().single { it.label=="整理" }.run()
         await { "下一步" in labels() && !panel.isRunning() }
@@ -2393,6 +2414,7 @@ class LibraryPublicationUiTest {
                 if (verb=="刮削") "$title S01E0$n - BluRay.2160p.H264.AAC5.1.mp4" else "Stranger.Things.S01E0$n.HD2160P.BluRay.AAC5.1.H264.CHS-ENG.星球放映室4K小组@一番.mp4",
                 false,700L,null,parent))
             val extras = if (verb == "刮削") emptyList() else listOf(".sup",".audio.zh.mka")
+            if (verb == "刮削") files.add(QuarkDriveEntry("epSub","乱码.SuP",false,15L,null,parent))
             val stem = files.single { it.fid == "ep1" }.name.substringBeforeLast('.')
             for ((n,suffix) in extras.withIndex())
                 files.add(QuarkDriveEntry("epExtra$n",stem+suffix,false,18L,null,parent))
@@ -2442,7 +2464,16 @@ class LibraryPublicationUiTest {
             assertTrue(writes.isEmpty() && button().isEnabled)
             val target = (if (verb=="下架") "/Library" else "/Media/TV Shows") + "/$title/Season 01"
             assertTrue(labels().toString(),labels().any { target in it })
+            if (verb != "刮削") {
+                assertTrue("选择归属 · 未选保留原位" in labels())
+                assignSubtitle("$stem.sup","$target/$title S01E01 - BluRay.2160p.H264.AAC5.1.mp4")
+            }
             fun verifyExtras(label: String) {
+                if (verb == "刮削") {
+                    assertEquals(1,labels().count { it == "乱码.SuP" })
+                    assertEquals(before.single { it.fid == "epSub" },files.single { it.fid == "epSub" })
+                    return
+                }
                 assertEquals(extras.size,labels().count { it == "配套文件" })
                 for (suffix in extras) {
                     val name = "$title S01E01 - BluRay.2160p.H264.AAC5.1$suffix"
@@ -3094,6 +3125,7 @@ class LibraryPublicationUiTest {
                 await { "/Media/Movies/$folder" in labels() && !panel.isRunning() }
                 assertTrue(evidence in labels())
                 assertFalse("/Media/Movies/$translated" in labels())
+                assignSubtitle("Arrival.2016.zh.srt","/Media/Movies/$folder/$finalName")
             }
             if (mode == "folderMulti" || mode == "folderNestedMulti") {
                 expandWorkCards()
@@ -5260,6 +5292,7 @@ class LibraryPublicationUiTest {
             dialog().cancel()
             assertEquals(before,files.toList())
         } else {
+            if (sameSource) assignSubtitle("$asura.srt","/Media/Movies/$asura/$asuraName")
             if (mode == "artwork") {
                 openArtwork()
                 await { labels().contains("点图片看大图，点此行选择") }

@@ -118,11 +118,12 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
             for (file in files) {
                 rules.guardPath(state.path(file.id))
                 if (file in episodes) continue
-                require(!file.directory && episodes.any {
+                require(!file.directory && (business.directory.subtitleExtension(file.name) != null ||
+                    file.name.endsWith("." + business.directory.seriesNfo.substringAfterLast('.'),true) && episodes.any {
                     val prefix = it.name.substringBeforeLast('.') + "."
                     file.name.startsWith(prefix) && file.name.removePrefix(prefix)
                         .matches(business.directory.seriesCompanion)
-                }) { "季目录含未确认内容，未移动" }
+                })) { "季目录含未确认内容，未移动" }
             }
         }
         require(video.fid in owned)

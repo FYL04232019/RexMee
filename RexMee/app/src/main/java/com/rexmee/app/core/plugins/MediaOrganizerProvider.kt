@@ -225,6 +225,7 @@ internal class MediaOrganizerProvider(
                 val states = snapshot.media.entries.filterNot { it.folder }.associate { item ->
                     val parent = MediaDirectoryRules.parentPath(item.path)
                     item.fid to when {
+                        directory.subtitleExtension(item.name) != null -> "字幕文件"
                         item.fid !in videos -> "其他文件"
                         item.path in problems -> "待核对"
                         directory.movieWorkFolder(parent) && directory.movieVideoMatchesFolder(item.name,parent.substringAfterLast('/')) -> "目录规范"

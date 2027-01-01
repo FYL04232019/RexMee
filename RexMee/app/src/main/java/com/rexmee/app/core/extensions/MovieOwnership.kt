@@ -144,10 +144,19 @@ internal class MovieOwnership(private val rules: WorkBusinessPolicy.Ownership,
     }
 
     fun subtitleSuffix(video: ScannedCloudItem, row: ScannedCloudItem): String? {
+        if (row.folder || row.fid == video.fid || row.area != video.area || row.parentFid != video.parentFid)
+            return null
+        return directory.subtitleExtension(row.name)?.let { ".$it" }
+    }
+
+    /** Naming only. Preserve an existing signed, structured tail verbatim.
+     * Never search arbitrary source text for language or episode clues. */
+    fun subtitleTail(video: ScannedCloudItem, row: ScannedCloudItem): String {
+        val extension = requireNotNull(subtitleSuffix(video,row))
         val stem = video.name.substringBeforeLast('.')
-        if (row.folder || row.area != video.area || row.parentFid != video.parentFid ||
-            !row.name.startsWith("$stem.",true)) return null
-        return row.name.drop(stem.length).takeIf { rules.subtitle.matches(it) }
+        val tail = row.name.drop(stem.length)
+        return if (row.name.startsWith(stem,true) && rules.subtitle.matches(tail))
+            tail.substringBeforeLast('.') + extension else extension
     }
 
     data class Bundle(val names: Map<String,String>, val missing: Set<String>,
@@ -156,7 +165,7 @@ internal class MovieOwnership(private val rules: WorkBusinessPolicy.Ownership,
     fun classify(video: ScannedCloudItem, siblings: List<ScannedCloudItem>,
                  canonicalName: String, workId: Int, folderName: String,
                  root: Boolean, excludedIds: Set<String> = emptySet(),
-                 selectedDedicated: Boolean? = null): Bundle {
+                 selectedDedicated: Boolean? = null, approvedSubtitles: Set<String> = emptySet()): Bundle {
         require(video in siblings && !video.folder && this.video(video.name))
         require(siblings.all { it.parentFid == video.parentFid && it.area == video.area })
         require(siblings.distinctBy { it.fid }.size == siblings.size && workId > 0)
@@ -186,8 +195,8 @@ internal class MovieOwnership(private val rules: WorkBusinessPolicy.Ownership,
                 val key = match.groupValues[1].lowercase()
                 require(slots.remove(key)) { "同类图片存在多个版本：$key" }
                 names[row.fid] = row.name
-            } else if (!shared) {
-                subtitleSuffix(video,row)?.let { names[row.fid] = normalized + it }
+            } else if ((videos.size == 1 || row.fid in approvedSubtitles) && subtitleSuffix(video,row) != null) {
+                names[row.fid] = normalized + subtitleTail(video,row)
             }
         }
         val retained = siblings.filterNot { it.fid in names }

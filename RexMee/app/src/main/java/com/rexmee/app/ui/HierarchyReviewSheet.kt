@@ -216,6 +216,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         val selected = plan.items.filter { it.reason == null && it.key !in excluded }.mapTo(mutableSetOf()) { it.key }
         val supplies = mutableSetOf<String>()
         val excludedCompanions = mutableSetOf<String>()
+        val subtitleOwners = mutableMapOf<String,String>()
+        val subtitleRows = mutableListOf<(HierarchyInformation) -> Unit>()
         val category = ui.caption("")
         host.addView(category)
         val summary = FlowStatusCard(activity,colors,verb + "审核",FlowTone.PREVIEW)
@@ -241,12 +243,14 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
             all.isChecked = selected.size == selectable && selectable > 0
             workControls.forEach { (control,keys) -> control.refresh(workChoice(keys,selected)) }
             for ((choice,owners) in available) choice.isEnabled = owners.any { it in selected }
-            val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies,excludedCompanions) }
+            subtitleOwners.values.retainAll(selected)
+            val result = runCatching { HierarchyApproval.freeze(plan,selected,supplies,excludedCompanions,subtitleOwners) }
             approval = result.getOrNull().takeIf { invalidTitles.isEmpty() }
             val steps = approval?.steps.orEmpty()
             summary.updateSummary("已选 ${selected.size} 项 · ${steps.size} 步 · 跳过 ${plan.skipped.size + plan.items.size - selected.size} 项")
             val current = HierarchyInformation(plan.items,steps,excludedCompanions=excludedCompanions)
             information.refresh(current,selected,result.isSuccess)
+            subtitleRows.forEach { it(current) }
             category.text = current.category()
             category.visibility = if (category.text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
             val problem = result.exceptionOrNull() ?: invalidTitles.values.firstOrNull()?.let(::IllegalArgumentException)
@@ -380,6 +384,38 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
                     }
                 }
             })
+        // A physical subtitle appears once, even when only one of its many
+        // possible owners is in the current selection.
+        for ((fid,options) in plan.subtitleOptions) {
+            val source = options.values.first().file
+            val block = ui.column()
+            ui.addSection(host,block)
+            val choose = ui.iconAction(com.rexmee.app.R.drawable.ms_more_horiz,"选择字幕归属 · " + source.name) {
+                val owners = plan.items.filter { it.key in selected && it.key in options }
+                val labels = listOf("保留原位") + owners.map { it.target + "\n" + it.source.file.path }
+                RexMeeDialogs.options(activity,"选择字幕归属 · " + source.name,labels.toTypedArray(),
+                    owners.indexOfFirst { it.key == subtitleOwners[fid] } + 1) { index ->
+                    if (dialog.isShowing) {
+                        if (index == 0) subtitleOwners.remove(fid) else subtitleOwners[fid] = owners[index-1].key
+                        refresh()
+                    }
+                }
+            }
+            subtitleRows.add { current ->
+                val member = options[subtitleOwners[fid]]
+                (choose.parent as? android.view.ViewGroup)?.removeView(choose)
+                block.removeAllViews()
+                choose.isEnabled = options.keys.any { it in selected }
+                val action = when {
+                    member == null -> "选择归属 · 未选保留原位"
+                    approval == null -> "待重新审核"
+                    else -> current.companionAction(member)
+                }
+                ui.businessFile(block,member?.target?.substringAfterLast('/'),source.name,action,
+                    fullPath=member?.target,originalFullPath=source.path,selection=choose,companion=true,
+                    relativeDir=(member?.target ?: source.path).substringBeforeLast('/'))
+            }
+        }
         notices(host,plan.skipped)
         dialog.setOnDismissListener { artworkPickers.forEach { it.close() } }
         dialog.show()

@@ -24,15 +24,31 @@ internal class HierarchyApproval private constructor(val plan: HierarchyPlan, va
 
     companion object {
         fun freeze(plan: HierarchyPlan, selected: Set<String>, supplies: Set<String>,
-                   excludedCompanions: Set<String> = emptySet()): HierarchyApproval {
+                   excludedCompanions: Set<String> = emptySet(),
+                   subtitleOwners: Map<String,String> = emptyMap()): HierarchyApproval {
             val optional = plan.items.flatMap { it.members.drop(1) + it.sharedMembers }
                 .filter { it.reviewable }.mapTo(hashSetOf()) { it.file.fid }
             require(excludedCompanions.all { it in optional }) { "未授权的配套选择" }
+            val assigned = subtitleOwners.entries.groupBy({ it.value }) { (fid,owner) ->
+                require(owner in selected) { "字幕归属的正片未选中，请重新选择" }
+                requireNotNull(plan.subtitleOptions[fid]?.get(owner)) { "字幕归属已变化，请重新审核" }
+            }
+            val observed = mutableSetOf<String>()
             val items = plan.items.filter { it.key in selected && it.reason == null }.map { row ->
-                row.copy(members=row.members.filter { it.file.fid !in excludedCompanions },
+                val members = row.members.filter { it.file.fid !in excludedCompanions &&
+                    (!it.retainedSubtitle || observed.add(it.file.fid)) }
+                row.copy(members=members + assigned[row.key].orEmpty(),
                     sharedMembers=row.sharedMembers.filter { it.file.fid !in excludedCompanions })
             }
             require(items.isNotEmpty() && items.size == selected.size) { "请选择无冲突的文件" }
+            val files = items.flatMap { it.members }
+            require(files.distinctBy { it.file.fid }.size == files.size) { "同一文件不能归属多份正片" }
+            files.firstOrNull { it in plan.blockedSubtitles }?.let {
+                error("字幕目标冲突，请取消该项或调整归属：${it.target}")
+            }
+            files.groupBy { it.target.lowercase() }.values.firstOrNull { it.size > 1 }?.let {
+                error("配套目标重名，请调整选择：${it.first().target}")
+            }
             val steps = mutableListOf<HierarchyStep>()
             val carried = items.flatMap { it.sharedMembers }.distinct()
             if (plan.items.any { row -> row.key !in selected && row.sharedMembers.any { it in carried } })

@@ -164,7 +164,9 @@ internal class BatchWorkRecipe(
             val bundle = ownership.classify(file,siblings,filename,id,owner?.name.orEmpty(),root,
                 selectedDedicated=dedicated.takeIf { it })
             val related = policy.companions.candidates(area,file,id).filter { it.selectable && it.suggested }
-            for (source in siblings.filter { it != file && it.fid in bundle.names }) {
+            // Subtitle ownership is resolved once for movies and episodes together.
+            for (source in siblings.filter { it != file && it.fid in bundle.names &&
+                ownership.subtitleSuffix(file,it) == null }) {
                 val target = if (dedicated || folder != null) bundle.names.getValue(source.fid) else {
                     val entry = related.singleOrNull { it.source == source } ?: continue
                     policy.companions.targetName(filename,entry)

@@ -46,7 +46,7 @@ class WorkBusinessPolicyTest {
         fun row(name:String) = ScannedCloudItem("Media",name,"w","/Media/Film/$name",name,false,42)
         val video=row("Film.mkv")
         val subtitle=row("Film.srt")
-        val chinese=row("Film.zh.srt")
+        val chinese=row("乱码.无关.zh.SuP")
         val rows=listOf(video,subtitle,chinese)
         val area=ScannedArea("Media","m",rows,true,"")
         val canonical="New (2016) {tmdb-1}.mkv"

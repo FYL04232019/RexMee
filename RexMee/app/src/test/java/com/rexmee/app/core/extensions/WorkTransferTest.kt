@@ -89,7 +89,8 @@ class WorkTransferTest {
                 ScannedCloudItem("Media",row.id,row.parent,s.path(row.id),row.name,row.directory,row.size)
             }
             val video = siblings.single { it.fid == id }
-            val bundle = officialBusiness().ownership.classify(video,siblings,"$folder.mkv",tmdb,"Raw",false)
+            val bundle = officialBusiness().ownership.classify(video,siblings,"$folder.mkv",tmdb,"Raw",false,
+                approvedSubtitles=if (id=="a") setOf("s") else emptySet())
             return plan(s,Review(Action.ORGANIZE,id,folder,bundle.names,bundle.missing,null,bundle.dedicated))
         }
         val first = approved(state,"a","Alpha",1)
@@ -182,11 +183,12 @@ class WorkTransferTest {
         val video = row("[黑亚当][Black.Adam].mkv")
         val subtitle = row("[黑亚当][Black.Adam].zh.srt")
         val retained = listOf(row("SUP").copy(folder=true,size=null),row("字幕组招募.jpg"),
-            row("unrelated.srt"),row("unknown.jpg"),row("other.nfo"))
-        val bundle = officialBusiness().ownership.classify(video,retained + listOf(video,subtitle,row("poster.jpg")),
+            row("unknown.jpg"),row("other.nfo"))
+        val bundle = officialBusiness().ownership.classify(video,retained + listOf(video,subtitle,row("poster.jpg"),row("unrelated.srt")),
             "New.mkv",12,"黑亚当",false)
         assertEquals(retained,bundle.retained)
         assertEquals("New.zh.srt",bundle.names[subtitle.fid])
+        assertEquals("New.srt",bundle.names["unrelated.srt"])
         assertTrue("poster.jpg" in bundle.names)
         assertNull(officialBusiness().ownership.subtitleSuffix(video,subtitle.copy(parentFid="sup")))
     }

@@ -380,6 +380,56 @@ class HierarchyTest {
         assertFalse(result.uncertain)
     }
 
+    @Test fun sharedSubtitleRequiresAnOwnerEvenForOneSelectedEpisode() {
+        val season = row("incoming",true)
+        val first = row("Test.S01E01.mkv",parent=season)
+        val second = row("Test.S01E02.mkv",parent=season)
+        val sub = row("Test.S01E01.SuP",parent=season)
+        val other = row("conflicting.SUP",parent=season)
+        val foreign = row("stray.ass",parent=row("elsewhere",true))
+        val single = plan(second)
+        val batch = plan(first,second)
+        assertEquals(setOf(sub.fid,other.fid),batch.subtitleOptions.keys)
+        assertEquals(single.subtitleOptions.getValue(sub.fid)[second.fid],batch.subtitleOptions.getValue(sub.fid)[second.fid])
+        assertTrue(approve(single).steps.none { it.sourceId == sub.fid })
+        val selected = setOf(first.fid,second.fid)
+        fun choose(vararg owners: Pair<String,String>) =
+            HierarchyApproval.freeze(batch,selected,emptySet(),subtitleOwners=mapOf(*owners))
+        assertThrows(IllegalArgumentException::class.java) { choose(foreign.fid to second.fid) }
+        assertThrows(IllegalStateException::class.java) { choose(sub.fid to first.fid,other.fid to first.fid) }
+        val approved = choose(sub.fid to second.fid,other.fid to first.fid)
+        assertEquals(1,approved.steps.count { it.kind == WorkTransfer.Kind.MOVE && it.sourceId == sub.fid })
+        val drive = Drive()
+        HierarchyExecution.execute(approved,false,drive,{true}) {}
+        assertTrue(drive.writes.isEmpty())
+        val result = HierarchyExecution.execute(approved,true,drive,{true}) {}
+        assertFalse(result.message,result.stopped)
+        assertTrue(foreign in entries)
+        assertTrue(entries.single { it.fid == sub.fid }.name.endsWith("S01E02.sup"))
+        assertTrue(entries.single { it.fid == other.fid }.name.endsWith("S01E01.sup"))
+    }
+
+    @Test fun soleEpisodeDefaultsAllSubtitlesAndAllowsResolvingActualCollisions() {
+        val dir = row("incoming",true)
+        val file = row("Test.S02E01.mkv",parent=dir)
+        val sub = row("乱码.sRt",parent=dir)
+        val duplicate = row("unrelated.SRT",parent=dir)
+        val ass = row("S11E21.ass",parent=dir)
+        val p = plan(file)
+        assertEquals(setOf(file,sub,duplicate,ass),p.items.single().members.map { it.file }.toSet())
+        assertThrows(IllegalStateException::class.java) { approve(p) }
+        val selected = HierarchyApproval.freeze(p,setOf(file.fid),emptySet(),setOf(duplicate.fid))
+        assertTrue(selected.steps.none { it.sourceId in setOf(dir.fid,duplicate.fid) })
+        val d = Drive()
+        val result = HierarchyExecution.execute(selected,true,d,{true}) {}
+        assertFalse(result.message,result.stopped)
+        assertTrue(duplicate in entries && dir in entries)
+        for (source in listOf(sub,ass)) {
+            val actual = entries.single { it.fid == source.fid }
+            assertEquals("/Media/TV Shows/$work/Season 02/$work S02E01." + source.name.substringAfterLast('.').lowercase(),actual.path)
+        }
+    }
+
     @Test fun oneMemberCancelExecuteAndRepeatWithExactFids() {
         val folder = row("incoming",true)
         val file = row("Test.S01E01.BluRay.1080P.HEVC.MKV",parent=folder)
