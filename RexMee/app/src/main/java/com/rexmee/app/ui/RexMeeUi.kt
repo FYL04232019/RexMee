@@ -43,7 +43,6 @@ internal data class RexMeeColors(
         FlowTone.ERROR -> 0xFFB72B43.toInt()
     }
     fun posterScore() = 0xFFB74810.toInt()
-    fun flowInk(): Int = if (darkTheme) Color.WHITE else Color.BLACK
     fun flowField(tone: FlowTone): Diffusion.Field = Diffusion.semantic(flowFill(tone),darkTheme,Color.WHITE)
     fun stopFill(): Int = 0xffae3510.toInt()
     fun stopField() = actionField(ActionRole.STOP)
@@ -53,7 +52,8 @@ internal data class RexMeeColors(
         ActionRole.DANGER -> flowField(FlowTone.ERROR)
         ActionRole.SECONDARY, ActionRole.STOP -> {
             val base = if (role == ActionRole.STOP) stopFill() else selected
-            if (darkTheme) Diffusion.single(base) else Diffusion.Field(
+            if (darkTheme) Diffusion.single(base).copy(foregroundBase=base,
+                foregroundChroma=if (role == ActionRole.SECONDARY) 10 else 45) else Diffusion.Field(
                 RenderedColorPolicy.button(role), Color.BLACK, base, semanticBase = base, buttonRole = role)
         }
         ActionRole.ORDINARY -> error("Ordinary actions require a color identity")
@@ -171,10 +171,10 @@ internal fun flatTextInput(context: Context, colors: RexMeeColors,
     backgroundTintList = null
     val fill = colors.groupFill(GroupColorPool.preferred(GroupColorPool.hash("input")))
     val field = Diffusion.ordinary(fill, preserveInk = true)
-    // Keep the existing preferred ink; SurfaceInk reconciles embedded text
-    // and hints against the actual parent surface, including focus changes.
-    setTextColor(field.ink)
-    setHintTextColor(field.ink)
+    // Initial hue derives from the shared input face; SurfaceInk resolves
+    // embedded text and hints against the actual parent on attachment.
+    setTextColor(field.foreground)
+    setHintTextColor(field.foreground)
     if (role == InputRole.STANDALONE)
         SurfaceInk.ordinary(this,"input",colors,12f)
     else background = null

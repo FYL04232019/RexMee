@@ -115,6 +115,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                 minWidth = dp(74)
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 setTextColor(Color.WHITE)
+                SurfaceInk.protectFixed(this)
                 background = badgeSurface(field, 7, 15)
                 isClickable = true
                 isFocusable = true
@@ -383,6 +384,7 @@ internal class DiscoveryPanel(private val activity: Activity,
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                     setTextColor(Color.WHITE)
+                    SurfaceInk.protectFixed(this)
                     typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     setLineSpacing(0f, 1f)
                     setPadding(dp(6), dp(1), dp(6), dp(1))
@@ -512,9 +514,7 @@ internal class DiscoveryPanel(private val activity: Activity,
         addRow(tags, groupGap)
         header.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = gap })
         body.addView(header)
-        val dark = Color.luminance(colors.surface) < .5f
         if (movie.overview.isNotBlank()) body.addView(ui.text(movie.overview, 14f).apply {
-            setTextColor(if (dark) 0xFFD1D1D1.toInt() else 0xFF555555.toInt())
             includeFontPadding = false
             val line = android.util.TypedValue.applyDimension(
                 android.util.TypedValue.COMPLEX_UNIT_SP, 21f, resources.displayMetrics)
@@ -541,7 +541,6 @@ internal class DiscoveryPanel(private val activity: Activity,
                     .forEachIndexed { index, value ->
                         addRow(ui.text(value, 13f, secondary = true).apply {
                             includeFontPadding = false
-                            setTextColor(if (dark) 0xFFACB0B6.toInt() else 0xFF777B82.toInt())
                         }, if (index == 0) groupGap else rowGap)
                     }
             }

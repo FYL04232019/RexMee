@@ -27,7 +27,7 @@ assert transfer.index('telemetry(step,target,true)') > transfer.index('check(exp
 assert 'completed.coerceAtLeast(0) * 1000L / it' in stage and 'coerceAtMost(990)' in stage
 for part in ('ScaleDrawable(track(ink), Gravity.LEFT, 1f, -1f)',
              'indeterminateDrawable = MovingTrack(ink,rail)', 'canvas.drawRoundRect(',
-             'roundedProgress(host,colors.flowInk()', 'setPadding(0,0,0,0)',
+             'roundedProgress(host,progressInk(colors.flowFill(FlowTone.ACTIVE),rail)', 'setPadding(0,0,0,0)',
              'cornerRadius = dp(2).toFloat()', 'setId(1, android.R.id.progress)',
              'card.addView(bar, LinearLayout.LayoutParams(-1, dp(4))',
              'bar.isIndeterminate = value == null', 'bar.setProgress(value, false)',

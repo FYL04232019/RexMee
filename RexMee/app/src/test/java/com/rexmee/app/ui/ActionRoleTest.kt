@@ -150,7 +150,12 @@ class ActionRoleTest {
                 2 to intArrayOf(android.R.attr.state_pressed), 0 to intArrayOf(android.R.attr.state_enabled))) {
                 drawable.state = flags
                 assertEquals(field.state(mode), drawable.active)
-                assertTrue(SurfaceInk.limits(drawable.active).contrast(button.currentTextColor) >= 4.5)
+                // The global foreground is resolved before painting each frame.
+                // Here the drawable state is injected directly, so explicitly run
+                // that same reconciliation instead of checking a stale frame.
+                SurfaceInk.reconcile(button,colors)
+                assertEquals(drawable.active.foreground,button.currentTextColor)
+                assertTrue("$role/$mode",SurfaceInk.limits(drawable.active).contrast(button.currentTextColor) >= 4.5)
             }
         }
     }

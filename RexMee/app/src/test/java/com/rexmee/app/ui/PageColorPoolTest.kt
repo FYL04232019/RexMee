@@ -83,7 +83,7 @@ class PageColorPoolTest {
                 assertEquals(expected(),refresh.currentTextColor)
                 assertTrue(GroupColorPool.contrast(controller.fill,stop.currentTextColor) >= 4.5)
                 assertTrue(GroupColorPool.contrast(controller.fill,refresh.currentTextColor) >= 4.5)
-                assertEquals(palette.accent,other.currentTextColor)
+                assertEquals((root.background as DiffuseDrawable).active.foreground,other.currentTextColor)
                 assertTrue(stop.performClick())
                 assertTrue(refresh.performClick())
             }
@@ -140,10 +140,10 @@ class PageColorPoolTest {
                 val field = palette.flowField(tone)
                 // Fixed status blocks use their semantic foreground, never a random slot.
                 assertTrue(SurfaceInk.limits(field).contrast(field.ink) >= 4.5)
-                assertEquals(field.ink,SurfaceInk.blueActionInk(palette,field,false))
+                assertEquals(field.foreground,SurfaceInk.blueActionInk(palette,field,false))
                 val block = ui.caption("状态").apply { flowBlock(tone,palette) }
                 assertNull(GroupedRowColors.identityIndex(block))
-                assertEquals(field.ink,block.currentTextColor)
+                assertEquals(field.foreground,block.currentTextColor)
             }
             for (field in fields) {
                 val ink = SurfaceInk.blueActionInk(palette,field)
@@ -322,7 +322,7 @@ class PageColorPoolTest {
             assertEquals(first,(root.background as DiffuseDrawable).color!!.defaultColor)
             assertNull(scroll.background) // 2dp seams and viewport reveal the same continuous field
             assertEquals((root.background as DiffuseDrawable).field,(overlay.background as DiffuseDrawable).field)
-            assertEquals(palette.text,header.currentTextColor)
+            assertEquals((root.background as DiffuseDrawable).active.foreground,header.currentTextColor)
             assertTrue(GroupColorPool.contrast(first,caption.currentTextColor) >= 4.5)
             controller.show(PageRoute.PLUGINS)
             assertNotEquals(first,controller.fill)

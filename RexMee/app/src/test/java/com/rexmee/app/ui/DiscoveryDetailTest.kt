@@ -209,8 +209,6 @@ class DiscoveryDetailTest {
         assertNull(overview.ellipsize)
         assertTrue(overview.maxLines < 0 || overview.maxLines >= 200)
         assertTrue(body.parent is ScrollView)
-        assertEquals(if (dark) Color.parseColor("#D1D1D1") else Color.parseColor("#555555"),
-            overview.currentTextColor)
         val tags = listOf(if (dark) "剧集" else "电影", "2026", "TMDB 7.7").map { label(it) }
         assertEquals(1, tags.map { it.textSize }.distinct().size)
         assertEquals(1, tags.map { it.height }.distinct().size)
@@ -224,6 +222,10 @@ class DiscoveryDetailTest {
         SurfaceInk.reconcile(decor,RexMeeDialogs.palette(activity))
         val field = generateSequence<View>(titleLink) { it.parent as? View }
             .mapNotNull { (it.background as? DiffuseDrawable)?.active }.first()
+        for (ordinary in listOf(overview,label("Clayface"),region,summary)) {
+            assertEquals(field.foreground,ordinary.currentTextColor)
+            assertTrue(SurfaceInk.limits(field).contrast(ordinary.currentTextColor) >= 4.5)
+        }
         assertEquals(SurfaceInk.blueActionInk(RexMeeDialogs.palette(activity),field),titleLink.currentTextColor)
         assertTrue(SurfaceInk.limits(field).contrast(titleLink.currentTextColor) >= 4.5)
         assertNotEquals(field.ink,titleLink.currentTextColor)

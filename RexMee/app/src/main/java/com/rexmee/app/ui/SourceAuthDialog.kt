@@ -132,7 +132,7 @@ internal class SourceAuthDialog(private val activity: Activity) {
         }
         content.addView(tools, LinearLayout.LayoutParams(-1, dp(42)))
 
-        val progress = roundedProgress(activity,colors.accent,colors.outline).apply {
+        val progress = roundedProgress(activity,progressInk(colors.accent,colors.outline),colors.outline).apply {
             max = 100
             progress = 0
             visibility = View.GONE

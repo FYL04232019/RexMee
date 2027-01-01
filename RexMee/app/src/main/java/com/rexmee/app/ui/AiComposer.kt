@@ -81,10 +81,13 @@ internal class AiComposer(host: Activity, private val colors: RexMeeColors,
             }
             addView(disk, LayoutParams(px(36), px(36), Gravity.CENTER))
             if (busy) {
-                disk.addView(View(host).apply { background = roundedFill(host, if (colors.darkTheme) colors.buttonText else field.ink, 3f) },
-                    LayoutParams(px(14), px(14), Gravity.CENTER))
+                disk.addView(View(host).apply {
+                    val mark = roundedFill(host, field.foreground, 3f)
+                    background = mark
+                    SurfaceInk.solidMark(this,mark)
+                }, LayoutParams(px(14), px(14), Gravity.CENTER))
             } else {
-                disk.addView(materialSymbolView(host, R.drawable.ms_arrow_back, if (colors.darkTheme) Color.WHITE else field.ink).apply {
+                disk.addView(materialSymbolView(host, R.drawable.ms_arrow_back, field.foreground).apply {
                     rotation = 90f
                 }, LayoutParams(px(24), px(24), Gravity.CENTER))
             }

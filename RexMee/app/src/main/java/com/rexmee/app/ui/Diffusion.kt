@@ -22,9 +22,10 @@ internal object Diffusion {
                      val strengthControlled: Boolean = false, val perceptual: Boolean = false,
                      val lightBase: Int? = null, val lightHarmony: Harmony? = null, val pageComposite: Boolean = false,
                      val semanticBase: Int? = null, val buttonRole: ActionRole? = null,
-                     val cardIndex: Int? = null, val cardInk: Int? = null) {
+                     val cardIndex: Int? = null, val cardInk: Int? = null,
+                     val foregroundBase: Int? = null, val foregroundChroma: Int? = null) {
         // ink remains the contrast pole used by the original state transforms.
-        val foreground get() = cardInk ?: ink
+        val foreground get() = SurfaceInk.foreground(this)
         fun pixels(): IntArray = if (pageComposite) RenderedColorPolicy.page(stops) else ColorMesh.pixels(stops)
         fun strength(): Strength = measureStrength(ColorMesh.inner(stops))
         fun toneMean(): PerceptualTone.Mean = PerceptualTone.mean(ColorMesh.inner(stops))
@@ -103,7 +104,7 @@ internal object Diffusion {
     }
     /** Fixed status/action hue. The legacy dark and protected badge path remains exact. */
     fun semantic(base:Int,dark:Boolean,legacyInk:Int=GroupColorPool.ink(base)):Field =
-        if(dark) single(base,ink=legacyInk) else Field(RenderedColorPolicy.semantic(base),Color.BLACK,base,
+        if(dark) single(base,ink=legacyInk).copy(foregroundBase=base) else Field(RenderedColorPolicy.semantic(base),Color.BLACK,base,
             semanticBase=base)
 
     /** Ordinary decorative surfaces use the v2.33 perceptual tone policy;

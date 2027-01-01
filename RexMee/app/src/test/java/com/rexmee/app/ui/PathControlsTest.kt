@@ -122,8 +122,8 @@ class PathControlsTest {
             }
         }
         val palette = RexMeeDialogs.palette(host)
-        val ink = palette.flowInk()
         val rail = if (palette.darkTheme) 0xFF092951.toInt() else 0xFF4C6277.toInt()
+        val ink = progressInk(palette.flowFill(FlowTone.ACTIVE),rail)
         assertEquals(ink,measured.getPixel(bar.width/8,bar.height/2))
         assertEquals(rail,measured.getPixel(bar.width/2,bar.height/2))
         assertTrue(measured.getPixel(bar.width/4-1,0) != ink)
@@ -131,10 +131,10 @@ class PathControlsTest {
         val blue = (card.background as DiffuseDrawable).active
         val stopField = (stop.background as DiffuseDrawable).field
         assertEquals(palette.stopField(),stopField)
-        assertEquals(ink,stop.currentTextColor)
+        assertEquals(stopField.foreground,stop.currentTextColor)
         for (state in 0..3) {
             val warm = stopField.state(state)
-            assertTrue(warm.pixels().all { GroupColorPool.contrast(it,ink) >= 4.5 })
+            assertTrue(warm.pixels().all { GroupColorPool.contrast(it,warm.foreground) >= 4.5 })
             assertTrue(warm.pixels().all { Color.red(it) > Color.blue(it) })
             assertTrue(blue.pixels().all { Color.blue(it) > Color.red(it) })
             if (!palette.darkTheme) {
@@ -145,7 +145,6 @@ class PathControlsTest {
                 })
             }
         }
-        assertTrue(blue.pixels().all { GroupColorPool.contrast(it,ink) >= 3.0 })
         assertTrue(blue.pixels().all { GroupColorPool.contrast(it,rail) >= 3.0 } || palette.darkTheme)
         assertTrue(GroupColorPool.contrast(ink,rail) >= 3.0)
         task.close()

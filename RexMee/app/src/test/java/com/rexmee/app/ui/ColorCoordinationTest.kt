@@ -7,7 +7,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import com.rexmee.app.core.AiApiProtocol
 import com.rexmee.app.core.NavigationConfig
+import com.rexmee.app.storage.AiSettingsStore
 import com.rexmee.app.core.RexMeeDestinations
 import com.rexmee.app.core.RexMeeThemeMode
 import com.rexmee.app.storage.NavigationPreferences
@@ -73,6 +75,12 @@ class ColorCoordinationTest {
             File("../../plugins/sites/$site.rxp").inputStream().use { store.install(it) }
         for (plugin in store.registry().all()) store.setEnabled(plugin.id,true)
         val palette = RexMeeColors.forDark(dark)
+        // A fresh install deliberately hides the composer until an AI profile
+        // exists. Seed offline profile metadata through the real settings API.
+        val ai = AiSettingsStore(app)
+        val profile = ai.save(null,"测试模型",AiApiProtocol.OPENAI_CHAT,
+            "https://example.invalid/v1","test-model","")
+        ai.select(profile.id,"test-model")
         prefs.save(NavigationConfig(startTab=RexMeeDestinations.SOURCES,
             theme=if (dark) RexMeeThemeMode.DARK else RexMeeThemeMode.LIGHT))
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -140,6 +148,17 @@ class ColorCoordinationTest {
                 render("tab-$id")
                 assertTrue(destination(id).isSelected)
                 verifyChrome()
+                if (id == RexMeeDestinations.AI) {
+                    val composer = root.tree().filterIsInstance<AiComposer>().single()
+                    val editor = composer.tree().filterIsInstance<EditText>().single()
+                    val expected = (composer.background as DiffuseDrawable).active.foreground
+                    assertEquals(expected,editor.currentHintTextColor)
+                    assertEquals(expected,editor.currentTextColor)
+                    editor.setText("测试输入")
+                    root.viewTreeObserver.dispatchOnPreDraw()
+                    assertEquals(expected,editor.currentTextColor)
+                    editor.setText("")
+                }
             }
             assertTrue(root.tree().single { it.contentDescription == "展开当前页面搜索" }.performClick())
             render("search")
@@ -147,6 +166,8 @@ class ColorCoordinationTest {
             val bg = input.background as DiffuseDrawable
             assertNotNull(bg.face)
             assertNull(bg.active.cardInk)
+            assertEquals(bg.active.foreground,input.currentHintTextColor)
+            assertEquals(bg.active.foreground,input.currentTextColor)
             val initial = bg.active.pixels()
             val level = initial.map { PerceptualTone.tone(it).l }
             println("DiscoveryLayout search $tag seed=${bg.field.seed} mean=${bg.active.toneMean()} peak=${level.max()-level.min()}")
@@ -161,6 +182,7 @@ class ColorCoordinationTest {
         } finally {
             controller.pause().stop().destroy()
             prefs.save(saved)
+            ai.remove(profile.id)
         }
     }
 }

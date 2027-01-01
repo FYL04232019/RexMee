@@ -367,8 +367,7 @@ internal class RexMeeFloatingSearch(
                 imeOptions = EditorInfo.IME_ACTION_SEARCH
                 hint = spec.placeholder
                 textSize = 14f
-                setTextColor(colors.text)
-                setHintTextColor(colors.secondaryText)
+                // Retain the input factory foreground until the actual surface is reconciled.
                 (background as? DiffuseDrawable)?.cornerRadius = activity.rexDp(ChromeMetrics.RADIUS_DP)
                 minHeight = chrome.bar
                 minimumHeight = chrome.bar

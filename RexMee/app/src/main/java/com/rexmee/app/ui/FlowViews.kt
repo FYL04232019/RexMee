@@ -65,7 +65,7 @@ internal fun View.flowBlock(tone: FlowTone, palette: RexMeeColors) {
     }
     minimumHeight = maxOf(minimumHeight, px(48))
     applyCardGeometry()
-    paintGroupForeground(palette.flowInk(), palette.flowInk(), actionColors = palette, actionField = field)
+    paintGroupForeground(field.foreground, field.foreground, actionColors = palette, actionField = field)
 }
 
 internal fun HubWidgets.groupRow(row: View, index: Int, count: Int, current: Boolean = false,

@@ -64,7 +64,8 @@ internal class ExecutionProgress(
         val colors = RexMeeDialogs.palette(host)
         fun dp(n: Int) = host.rexDp(n.toFloat()).roundToInt()
         val card = FlowStatusCard(host, colors, title, FlowTone.ACTIVE, state.message)
-        val bar = roundedProgress(host,colors.flowInk(),if(colors.darkTheme) 0xFF092951.toInt() else 0xFF4C6277.toInt()).apply { max = 1000 }
+        val rail = if(colors.darkTheme) 0xFF092951.toInt() else 0xFF4C6277.toInt()
+        val bar = roundedProgress(host,progressInk(colors.flowFill(FlowTone.ACTIVE),rail),rail).apply { max = 1000 }
         card.addView(bar, LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(12) })
         val button = stop?.let { request ->
             HubWidgets(host, colors).text("停止", 15f, true).apply {
@@ -131,6 +132,13 @@ internal class MovingTrack(private val ink: Int, private val rail: Int) : Drawab
     @Deprecated("Deprecated in Android")
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
+
+/** The progress stroke is drawn over the original rail, not over the outer
+ * status card. Resolve the fixed semantic hue on that actually painted face. */
+internal fun progressInk(base: Int, rail: Int): Int =
+    ForegroundTone.resolve(base, GroupColorPool.luminance(rail) < .30,45,3.0) {
+        GroupColorPool.contrast(it,rail)
+    }
 
 internal fun roundedProgress(host: android.content.Context, ink: Int, rail: Int): ProgressBar {
     fun dp(n: Int) = host.rexDp(n.toFloat()).roundToInt()
