@@ -30,7 +30,8 @@ internal data class HierarchyReview(val before: ScannedArea, val rows: List<Inde
         if (source.type == "movie") copy(workNaming=workNaming + (id to title))
         else copy(naming=naming + (id to title))
 }
-internal data class HierarchyMember(val file: ScannedCloudItem, val target: String, val reviewable: Boolean = false)
+internal data class HierarchyMember(val file: ScannedCloudItem, val target: String,
+    val reviewable: Boolean = false, val retainedSubtitle: Boolean = false)
 internal data class HierarchyAsset(val paths: List<String>, val xml: String? = null,
     val url: String? = null, val mime: String? = null, val level: String, val kind: String?,
     val replace: ScannedCloudItem? = null, val chosen: Boolean = false) {
@@ -53,7 +54,10 @@ internal data class HierarchyPlan(val review: HierarchyReview, val snapshot: Sca
     val requiredReuses: Map<String,String> = emptyMap(),
     val reviewedMovieReplacement: Boolean = false,
     val movieStageParents: Map<String,String> = emptyMap(),
-    val movieSupplyOrder: List<String> = emptyList()) {
+    val movieSupplyOrder: List<String> = emptyList(),
+    // One physical source, zero or one user-selected primary. Never default to the first option.
+    val subtitleOptions: Map<String,Map<String,HierarchyMember>> = emptyMap(),
+    val blockedSubtitles: Set<HierarchyMember> = emptySet()) {
     fun restrictTo(selected: Set<String>): HierarchyReview {
         val keep = items.filter { it.key in selected && it.reason == null }
         require(keep.isNotEmpty() && keep.size == selected.size && keep.size < items.size)
@@ -183,7 +187,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             workDestination=destination(action,false).takeIf { rows.any { it.source.type == "movie" } })
     }
 
-    private fun companions(area: ScannedArea, file: ScannedCloudItem): List<ScannedCloudItem> {
+    private fun linkedAssets(area: ScannedArea, file: ScannedCloudItem): List<ScannedCloudItem> {
         val stem = file.name.substringBeforeLast('.')
         val siblings = area.entries.filter { !it.folder && it.parentFid == file.parentFid }
         if (siblings.count { ownership.video(it.name) && it.name.substringBeforeLast('.').equals(stem,true) } != 1)
@@ -191,7 +195,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         return siblings.filter { row ->
             if (row == file || !row.name.startsWith(stem,true)) return@filter false
             val suffix = row.name.drop(stem.length)
-            ownership.subtitleSuffix(file,row) != null || audio.matches(suffix) || linked.matches(suffix)
+            audio.matches(suffix) || linked.matches(suffix)
         }
     }
 
@@ -286,7 +290,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         val path = catalog.resolve(id,src,option,review.naming[id])
         val name = index.name(src,path.root.getValue("title"),path.root.getValue("year").toInt(),id)
         val file = src.file
-        val owned = companions(review.before,file)
+        val owned = linkedAssets(review.before,file)
         val parent = src.container
         val config = mode(review.action)
         val inPlace = config.getString("destination") == "canonicalSource"
@@ -417,8 +421,37 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         }
         // Never carry shared files on behalf of an unverified member.
         val accepted = candidates.map { it.key }.toSet()
+        val options = linkedMapOf<String,MutableMap<String,HierarchyMember>>()
+        val subtitles = mutableSetOf<HierarchyMember>()
+        val parentsById = review.before.entries.filterNot { it.folder }.groupBy { it.area to it.parentFid }
         val draft = candidates.map { row ->
-            row.copy(sharedMembers=row.sharedMembers.filter { member ->
+            val primary = row.source.file
+            val siblings = parentsById.getValue(primary.area to primary.parentFid)
+            val multiple = siblings.count { ownership.video(it.name) } > 1
+            val extras = siblings.mapNotNull { source ->
+                if (ownership.subtitleSuffix(primary,source) == null) return@mapNotNull null
+                if (!route.members) {
+                    // Inventory only. The original path is never normalized by a scrape.
+                    return@mapNotNull HierarchyMember(source,source.path,retainedSubtitle=true)
+                }
+                require(mode(review.action).getBoolean("carry") && policy.reviewedCompanions(review.action)) {
+                    "Media Organizer 不支持当前配套审核，请更新插件"
+                }
+                guard(source.path)
+                val tail = ownership.subtitleTail(primary,source)
+                val name = if (multiple && row.source.type == "movie") {
+                    policy.companions.subtitleName(row.name.filename,tail)
+                } else row.name.filename.substringBeforeLast('.') + tail
+                name.component()
+                val member = HierarchyMember(source,"${row.directory}/$name",reviewable=true)
+                guard(member.target)
+                subtitles.add(member)
+                if (!multiple) member else {
+                    options.getOrPut(source.fid) { linkedMapOf() }[row.key] = member
+                    null
+                }
+            }
+            row.copy(members=row.members + extras,sharedMembers=row.sharedMembers.filter { member ->
                 val base = member.file.path.substringBeforeLast('/') + "/"
                 resolved.rows.none { it.source.file.path.startsWith(base) && it.source.file.fid !in accepted }
             })
@@ -478,7 +511,20 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
         require(fresh.entries.filter { it.parentFid in parents }.toSet() ==
             review.before.entries.filter { it.parentFid in parents }.toSet() &&
             draft.all { it.source.container == null || it.source.container in fresh.entries }) { "源目录已变化" }
-        val members = draft.flatMap { it.members } + draft.flatMap { it.sharedMembers }.distinct()
+        // Alternatives are not simultaneous writes. Check each against the same
+        // fresh snapshot, then check collisions on the actual selection at freeze.
+        val blockedSubtitles = mutableSetOf<HierarchyMember>()
+        val grouped = subtitles.groupBy { it.target.lowercase() }.values
+        for (i in 0 until (grouped.maxOfOrNull { it.size } ?: 0)) {
+            val batch = grouped.mapNotNull { it.getOrNull(i) }
+            val verdicts = requireNotNull(conflict(batch.map { OrganizeConflictTarget(it.target,it.file.fid) },fresh))
+            require(verdicts.size == batch.size) { "字幕目标核验数量不一致" }
+            batch.zip(verdicts).filter { it.second != OrganizeConflictStatus.SAME_FILE &&
+                it.second != OrganizeConflictStatus.AVAILABLE }.mapTo(blockedSubtitles) { it.first }
+        }
+        val members = draft.flatMap { row -> row.members.filterNot {
+            it in subtitles || it.retainedSubtitle
+        } } + draft.flatMap { it.sharedMembers }.distinct()
         val targets = members.map { OrganizeConflictTarget(it.target,it.file.fid) }
         val checks = if (targets.isEmpty()) emptyList() else requireNotNull(conflict(targets,fresh))
         require(checks.size == targets.size) { "文件目标冲突核验数量不一致" }
@@ -501,12 +547,22 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             review.selectedFolders.any { fid -> fresh.entries.singleOrNull { it.fid == fid }?.let {
                 folder.path == it.path || folder.path.startsWith(it.path + "/")
             } == true }
+        // For reuse this is only a coverage proof. Execution proves the tree
+        // again using the actual assignments, never these possible destinations.
+        fun coverage(group: List<HierarchyItem>): List<HierarchyItem> {
+            val possible = options.values.mapNotNull { byOwner ->
+                group.mapNotNull { byOwner[it.key] }.distinctBy { it.target.substringBeforeLast('/') }.singleOrNull()
+            }
+            return if (possible.isEmpty()) group else group.mapIndexed { i,item ->
+                if (i == 0) item.copy(members=item.members + possible) else item
+            }
+        }
         fun sameWorkReuse(row: HierarchyItem, other: ScannedCloudItem): Boolean {
             val group = draft.filter { it.source.type == row.source.type && it.option.id == row.option.id && it.workPath == row.workPath }
             if (!reviewedFolder || group.any { it.source.container != other } ||
                 row.source.type != "movie" && !selectedFolder(other) ||
                 group.flatMap { it.members + it.sharedMembers }.any { !it.file.path.startsWith(other.path + "/") } ||
-                verifiedFolderMap(fresh,protectedFolders,other,row.workPath,group) == null) return false
+                verifiedFolderMap(fresh,protectedFolders,other,row.workPath,coverage(group)) == null) return false
             requiredReuses[row.workPath] = other.fid
             return true
         }
@@ -514,7 +570,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             val group = draft.filter { it.source.type == row.source.type && it.option.id == row.option.id && it.directory == row.directory }
             if (!reviewedFolder || !selectedFolder(other) ||
                 group.any { !it.source.nested || it.source.file.parentFid != other.fid } ||
-                verifiedFolderMap(fresh,protectedFolders,other,row.directory,group) == null) return false
+                verifiedFolderMap(fresh,protectedFolders,other,row.directory,coverage(group)) == null) return false
             requiredReuses[row.directory] = other.fid
             return true
         }
@@ -637,6 +693,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
             reviewedFolder,protectedFolders,requiredReuses.toMap(),
             policy.assetRules.mode(review.action).existingSelected == "REPLACE",movieStageParents.toMap(),
             policy.work.supplyOrder(safeItems.filter { it.source.type == "movie" }.flatMap { it.assets }
-                .flatMap { it.paths }.map { it.substringAfterLast('/') }.toSet()))
+                .flatMap { it.paths }.map { it.substringAfterLast('/') }.toSet()),
+            options.mapValues { it.value.toMap() },blockedSubtitles.toSet())
     }
 }

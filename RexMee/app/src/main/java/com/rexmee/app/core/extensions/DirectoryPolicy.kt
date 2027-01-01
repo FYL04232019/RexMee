@@ -108,6 +108,12 @@ internal class DirectoryPolicy private constructor(
         return match.groupValues[1].toIntOrNull()
     }
 
+    /** Only the final extension reaches the authorized file type rule. */
+    fun subtitleExtension(name: String): String? {
+        val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return ext.takeIf { it.isNotEmpty() && ownership.subtitle.matches(".$it") }
+    }
+
     fun video(name: String): Boolean =
         name.substringAfterLast('.', "").lowercase(Locale.ROOT) in ownership.videoExtensions
 

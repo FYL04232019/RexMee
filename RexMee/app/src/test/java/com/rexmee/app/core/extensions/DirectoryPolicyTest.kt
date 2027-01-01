@@ -10,6 +10,34 @@ import java.io.File
 import java.nio.file.Files
 
 class DirectoryPolicyTest {
+    @Test fun subtitleTypeAndInclusionUseOnlyTheSignedFinalExtensionAndParent() {
+        val policy = officialBusiness()
+        fun file(name:String) = ScannedCloudItem("Media",name,"work","/Media/raw/$name",name,false,7)
+        val movie = file("SawX.蓝光1080P.中英特效字幕.亿万同人字幕组.mp4")
+        val subtitles = listOf("Saw.x.2023.1080p.chseng.sup","乱码�.SrT","{}.ASS",
+            "S99E20 {tmdb-123}.SsA",".VtT").map(::file)
+        val other = listOf("other.sup.jpg","sub","file.","srt","other.nfo","audio.mka").map(::file)
+        val folder = file("directory.sup").copy(folder=true,size=null)
+        val remote = file("outside.sup").copy(parentFid="other",path="/Media/else/outside.sup")
+        val area = ScannedArea("Media","m",subtitles + movie + other + folder + remote,true,"")
+        val snapshot = DualScanResult(ScannedArea("Library","l",emptyList(),true,""),area,true)
+        val states = MediaOrganizerProvider.DirectoryPresentation.from(snapshot,policy.directory).states
+        assertTrue((subtitles + remote).all { states[it.fid] == "字幕文件" })
+        assertTrue(other.all { states[it.fid] == "其他文件" })
+        assertFalse(folder.fid in states)
+        val choices = policy.companions.candidates(area,movie)
+        assertEquals(subtitles.toSet(),choices.filter { it.suggested && it.selectable }.map { it.source }.toSet())
+        assertTrue(choices.none { it.source == remote || it.source == folder })
+        val sup = choices.single { it.source == subtitles.first() }
+        assertEquals("Saw X.und.sup",policy.companions.targetName("Saw X.mp4",sup))
+        val version = file(movie.name.substringBeforeLast('.') + ".mkv")
+        val shared = policy.companions.candidates(area.copy(entries=area.entries+version),movie)
+        assertEquals(subtitles.size,shared.count { it.kind == MediaSidecarKind.SUBTITLE && it.selectable && !it.suggested })
+        val library = area.copy(name="Library",entries=(subtitles + movie).map { it.copy(area="Library") })
+        assertEquals(subtitles.size,policy.companions.candidates(library,library.entries.last()).count { it.suggested })
+        assertTrue(policy.companions.candidates(area.copy(complete=false),movie).isEmpty())
+    }
+
     @Test fun changedSignedRulesChangeClassificationAuditAndWriteEligibility() {
         val (json,hash) = signedBusinessRuleJson(WorkBusinessPolicy.OPERATION)
         val original = officialBusiness(hash).directory

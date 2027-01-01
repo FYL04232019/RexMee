@@ -60,7 +60,8 @@ internal fun MediaOrganizerRules.movieWorkPlan(scan: DualScanResult, video: Scan
     }
     val bundle = if (folderScope == null) ownership.classify(video,siblings,fileName,workId,parent.name,
         parent.id in state.protectedRoots,excluded + if (selected == null) emptySet()
-        else siblings.map { it.fid }.filter { it != video.fid && it !in selected })
+        else siblings.map { it.fid }.filter { it != video.fid && it !in selected },
+        approvedSubtitles=selected?.keys.orEmpty())
     else {
         require(action == Action.PUBLISH && folderScope.representative == video &&
             folderScope.folder.fid == parent.id && folderScope.hash == packageHash &&
