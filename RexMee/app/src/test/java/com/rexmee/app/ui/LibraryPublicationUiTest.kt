@@ -1138,6 +1138,7 @@ class LibraryPublicationUiTest {
     private fun assignSubtitle(source: String, targetVideo: String) {
         val parent = dialog()
         val choose = contents().single { it.contentDescription == "选择字幕归属 · $source" }
+        assertTrue("Owner action must be visible",choose.isShown)
         assertTrue(choose.performClick())
         await { dialog() !== parent && "保留原位" in labels() }
         val target = contents().single {
@@ -1147,16 +1148,31 @@ class LibraryPublicationUiTest {
         await { dialog() === parent }
         assertTrue(writes.isEmpty())
     }
+    private fun visibleLabels() = contents().filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+    private fun allWorks() = contents().filterIsInstance<android.widget.CheckBox>().single { it.tag == "work_select_all" }
+    private fun backLevel() {
+        assertTrue(contents().single { it.contentDescription == "返回上一级" && it.isShown }.performClick())
+    }
+    private fun enterLevel(text: String = "") {
+        val arrow = contents().first { arrow ->
+            arrow.isShown && arrow.contentDescription == "进入详情" &&
+                (arrow.parent as View).tree().filterIsInstance<TextView>().any { text in it.text }
+        }
+        assertTrue(arrow.performClick())
+        assertFalse(arrow.isShown)
+    }
     private fun expandWorkCards() {
-        contents().filter { it.contentDescription == "展开详情" }.forEach { it.performClick() }
+        if (contents().any { it.tag == "work_page_0" && it.isShown }) enterLevel()
     }
     private fun episodeChoice(episode: String): android.widget.CheckBox {
-        expandWorkCards()
-        contents().firstOrNull {
-            it.contentDescription?.toString()?.let { desc ->
-                episode in desc && desc.endsWith("点击展开")
-            } == true
-        }?.performClick()
+        while (contents().any { it.contentDescription == "返回上一级" && it.isShown }) backLevel()
+        enterLevel(when {
+            "TMDB ID：72710" in labels() -> "TMDB ID：72710"
+            labels().count { it == "TMDB ID：66732" } > 1 -> "怪奇物语" // Same numeric movie ID.
+            else -> "TMDB ID：66732"
+        })
+        enterLevel("Season 01")
+        enterLevel(episode)
         return contents().filterIsInstance<android.widget.CheckBox>().single {
             it.contentDescription?.toString()?.let { desc -> desc.startsWith("选择 ") && episode in desc } == true
         }.also { assertTrue("Episode checkbox must be reachable",it.isShown) }
@@ -1963,6 +1979,16 @@ class LibraryPublicationUiTest {
             val label = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：$id" }
             return label.parent.parent as View
         }
+        val header = allWorks()
+        assertSame(header.parent,contents().single { it.tag == "flow_status_title" }.parent)
+        assertTrue(header.isChecked)
+        header.performClick()
+        assertFalse(button().isEnabled)
+        assertEquals(2,contents().filterIsInstance<EditText>().size)
+        header.performClick()
+        await { button().isEnabled }
+        assertTrue(labels().any { "已预选 3 项" in it })
+        assertEquals(2,contents().count { it.contentDescription == "展开详情" })
         val section = card(10001).parent.parent as View
         val secondSection = card(15371).parent.parent as View
         assertTrue(listOf(section,secondSection).any {
@@ -2119,8 +2145,11 @@ class LibraryPublicationUiTest {
                     fun sharedNfo() = contents().filterIsInstance<android.widget.CheckBox>().single {
                         it.contentDescription?.toString()?.endsWith("/tvshow.nfo") == true
                     }
-                    assertTrue(sharedNfo().isChecked)
+                    backLevel()
+                    backLevel()
+                    assertTrue(sharedNfo().isShown && sharedNfo().isChecked)
                     sharedNfo().performClick()
+                    backLevel()
                     contents().filterIsInstance<TextView>().single {
                         it.text.toString() == "怪奇物语" && it.isClickable
                     }.performClick()
@@ -2387,6 +2416,72 @@ class LibraryPublicationUiTest {
         }
     }
 
+    @Test fun reviewRestoresPositionAndScopesSeasonArtworkAndSiblingSelections() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val palette = RexMeeColors.forDark(false)
+        val posters = MovieCandidatePosterRows(activity,HubWidgets(activity,palette))
+        val plan = HierarchyTest().twoSeasonReview()
+        val poster = plan.items.first { it.source.branch == 1 }.assets.single {
+            it.level == "branch" && it.kind == "poster"
+        }
+        assertEquals(2,poster.paths.map { it.substringBeforeLast('/') }.distinct().size)
+        var approval: HierarchyApproval? = null
+        HierarchyReviewSheet(activity,palette,posters,null) { _,_,_ -> error("search") }
+            .show(plan,{ approval = it },emptySet()) { _,_ -> error("replan") }
+        try {
+            val decor = dialog().window!!.decorView
+            fun layout() {
+                fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(activity.rexDp(n.toFloat()).toInt(),
+                    View.MeasureSpec.EXACTLY)
+                repeat(2) {
+                    decor.measure(exact(320),exact(568))
+                    decor.layout(0,0,decor.measuredWidth,decor.measuredHeight)
+                    decor.viewTreeObserver.dispatchOnPreDraw()
+                }
+            }
+            fun artwork() = contents().filter { it.isShown && it.tag=="business_asset_value" }
+                .flatMap { it.contentDescription.toString().lines() }
+            enterLevel()
+            assertTrue(artwork().none { it in poster.paths })
+            enterLevel("Season 01")
+            assertTrue(artwork().containsAll(poster.paths))
+            layout()
+            val visible = visibleLabels()
+            assertTrue(visible.indexOf("目录信息") < visible.indexOfFirst { "S01E01" in it })
+            assertTrue(visible.indexOfFirst { "S01E02" in it } < visible.indexOf("刮削资料"))
+            val scroll = contents().filterIsInstance<android.widget.ScrollView>().single {
+                it.tree().any { child -> child.tag == "work_page_0" }
+            }
+            scroll.scrollTo(0,100)
+            val position = scroll.scrollY
+            assertTrue(position > 0)
+            enterLevel("S01E01")
+            layout()
+            assertTrue(artwork().none { it in poster.paths })
+            assertTrue(visibleLabels().filter { it in listOf("正片文件","配套文件","命名参数","刮削资料") }
+                == listOf("正片文件","配套文件","命名参数","刮削资料"))
+            allWorks().performClick()
+            assertTrue(button().isEnabled)
+            for (action in listOf(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.ACTION_UP))
+                assertTrue(dialog().dispatchKeyEvent(android.view.KeyEvent(action,android.view.KeyEvent.KEYCODE_BACK)))
+            layout()
+            assertEquals(position,scroll.scrollY)
+            assertTrue(allWorks().isActivated)
+            allWorks().performClick()
+            assertTrue(allWorks().isChecked)
+            allWorks().performClick()
+            backLevel()
+            assertTrue(allWorks().isActivated)
+            enterLevel("Season 02")
+            assertTrue(allWorks().isChecked)
+            button().performClick()
+            assertEquals(listOf(2),requireNotNull(approval).items.map { it.source.branch })
+        } finally {
+            dialog().dismiss()
+            posters.dispose()
+        }
+    }
+
     @Test fun continentalFromLibrarySelectionToVerifiedSubtitlePaths() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val provider = signedOrganizer(activity.applicationContext,"hierarchy")
@@ -2432,7 +2527,15 @@ class LibraryPublicationUiTest {
             await { "下一步" in labels() && !panel.isRunning() }
             button().performClick()
             await { "确认整理" in labels() && !panel.isRunning() }
+            assertEquals(1,visibleLabels().count { it == "TMDB ID：72710" })
+            assertFalse("配套文件" in visibleLabels())
+            assertTrue(allWorks().isChecked)
             expandWorkCards()
+            assertTrue("目录信息" in visibleLabels() && "配套文件" !in visibleLabels())
+            enterLevel("Season 01")
+            assertFalse("正片文件" in visibleLabels())
+            assertEquals(3-picked.size,visibleLabels().count { it == "选择归属 · 未选保留原位" })
+            enterLevel("S01E02")
             fun source(n: Int) = before.single { it.fid == "sub$n" }.name
             fun box(n: Int) = contents().filterIsInstance<android.widget.CheckBox>().single {
                 it.contentDescription == "选择配套文件 · " + source(n)
@@ -2440,15 +2543,49 @@ class LibraryPublicationUiTest {
             assertEquals(3,labels().count { it == "配套文件" })
             assertEquals(3-picked.size,labels().count { it == "选择归属 · 未选保留原位" })
             for (n in picked) assertTrue(box(n).isChecked)
+            assertTrue(box(2).isShown)
+            assertEquals(1,visibleLabels().count { it == "配套文件" })
+            if (!single) assertFalse(box(1).isShown || box(3).isShown)
             box(2).performClick()
             assertFalse(box(2).isChecked)
-            if (!single) {
-                episodeChoice("S01E01").performClick()
-                assertFalse(box(2).isChecked)
-                episodeChoice("S01E01").performClick()
-                assertTrue(box(1).isChecked)
+            assertTrue(allWorks().isActivated && !allWorks().isChecked)
+            repeat(3) {
+                backLevel()
+                assertTrue(allWorks().isActivated && !allWorks().isChecked)
             }
-            box(2).performClick()
+            val video = episodeChoice("S01E02")
+            assertTrue(video.isChecked && !box(2).isChecked)
+            allWorks().performClick()
+            assertTrue(box(2).isChecked && allWorks().isChecked)
+            allWorks().performClick()
+            assertFalse(video.isChecked || allWorks().isChecked || allWorks().isActivated)
+            if (!single) assertTrue(box(1).isChecked && box(3).isChecked)
+            allWorks().performClick()
+            assertTrue(video.isChecked && box(2).isChecked)
+            if (!single) {
+                val targets = contents().filter { it.tag == "business_target_name" }
+                    .mapNotNull { it.contentDescription?.toString() }.filter { it.endsWith(".mp4") }
+                fun videoPath(n: Int) = targets.single { "S01E0$n" in it }
+                assignSubtitle(source(2),videoPath(1))
+                assertFalse(box(2).isShown)
+                assertFalse(button().isEnabled)
+                episodeChoice("S01E01")
+                assertTrue(box(1).isShown && box(2).isShown)
+                assertEquals(3,labels().count { it == "配套文件" })
+                assignSubtitle(source(2),videoPath(2))
+                assertFalse(box(2).isShown)
+                assertTrue(button().isEnabled)
+                backLevel()
+                allWorks().performClick()
+                assertFalse(button().isEnabled)
+                allWorks().performClick()
+                assertTrue(button().isEnabled && box(1).isChecked && box(3).isChecked)
+                backLevel()
+                allWorks().performClick()
+                assertFalse(button().isEnabled)
+                allWorks().performClick()
+                assertTrue(allWorks().isChecked)
+            }
             assertTrue(box(2).isChecked)
             assertTrue(writes.isEmpty() && button().isEnabled)
             assertEquals(before,files)
@@ -2456,6 +2593,7 @@ class LibraryPublicationUiTest {
             await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
             assertTrue(labels().toString(),labels().any { it.startsWith("整理完成") })
             contents().single { it.tag == "organize_result_toggle" }.performClick()
+            enterLevel("Season 01")
             for (n in 1..3) {
                 if (n !in picked) {
                     for (key in listOf("ep$n","sub$n")) assertEquals(before.single { it.fid == key },files.single { it.fid == key })
@@ -2465,7 +2603,10 @@ class LibraryPublicationUiTest {
                 assertTrue(video,video.startsWith("/Media/TV Shows/") && "/Season 01/" in video && "S01E0$n" in video)
                 val subtitle = video.removeSuffix(".mp4") + ".sup"
                 assertEquals(subtitle,path("sub$n"))
-                assertTrue(contents().any { it.tag == "business_target_name" && it.contentDescription == subtitle })
+                enterLevel("S01E0$n")
+                assertEquals(1,visibleLabels().count { it == "配套文件" })
+                assertTrue(contents().single { it.tag == "business_target_name" && it.contentDescription == subtitle }.isShown)
+                backLevel()
             }
             assertEquals(0,contentAttempts.get())
             dialog().dismiss()
@@ -2547,8 +2688,17 @@ class LibraryPublicationUiTest {
             assertTrue(contents().none { it.tag == "organize_result_details" || it.tag == "organize_result_toggle" })
             val workCard = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：66732" }.parent.parent as View
             assertTrue(workCard.tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
-            assertTrue(workCard.tree().single { it.contentDescription == "展开详情" }.performClick())
-            assertTrue(workCard.tree().any { it.contentDescription == "收起详情" })
+            assertTrue(workCard.tree().single { it.contentDescription == "进入详情" }.performClick())
+            assertFalse(workCard.isShown)
+            assertEquals(1,visibleLabels().count { it=="目录信息" })
+            assertTrue(visibleLabels().none { it == "正片文件" || it.contains("S01E01") })
+            enterLevel("Season 01")
+            assertEquals(1,visibleLabels().count { it=="目录信息" })
+            assertTrue("正片文件" !in visibleLabels())
+            if (verb == "刮削") assertEquals(1,visibleLabels().count { it == "乱码.SuP" })
+            enterLevel("S01E01")
+            assertEquals(1,visibleLabels().count { it == "正片文件" })
+            assertFalse("目录信息" in visibleLabels())
             assertEquals(2,labels().count { it == "目录信息" })
             assertEquals(8,labels().count { it == "正片文件" })
             assertTrue(labels().any { "已选 8 项" in it && "跳过 0 项" in it })
@@ -2587,6 +2737,13 @@ class LibraryPublicationUiTest {
             assertEquals(View.GONE,contents().single { it.tag == "organize_result_details" }.visibility)
             contents().single { it.tag == "organize_result_toggle" }.performClick()
             assertTrue(contents().single { it.tag == "organize_result_details" }.isShown)
+            assertTrue("正片文件" !in visibleLabels())
+            enterLevel("Season 01")
+            assertEquals(1,visibleLabels().count { it == "目录信息" })
+            assertTrue(contents().none { it is android.widget.CompoundButton })
+            enterLevel("S01E01")
+            assertEquals(1,visibleLabels().count { it == "正片文件" })
+            assertEquals(extras.size,visibleLabels().count { it == "配套文件" })
             assertEquals(2,labels().count { it == "目录信息" })
             assertEquals(8,labels().count { it == "正片文件" })
             verifyExtras("最终名称")
@@ -3196,7 +3353,7 @@ class LibraryPublicationUiTest {
                 assertTrue(evidence in labels())
                 assertEquals(2,labels().count { it=="正片文件" })
                 val workCard = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：329865" }.parent.parent as View
-                val fold = workCard.tree().single { it.contentDescription == "展开详情" }
+                val fold = workCard.tree().single { it.contentDescription == "进入详情" }
                 assertTrue(fold.performClick())
                 val versions = contents().filterIsInstance<android.widget.CheckBox>().filter {
                     it.contentDescription?.toString()?.startsWith("选择 ") == true && it.isShown
@@ -3205,7 +3362,11 @@ class LibraryPublicationUiTest {
                 assertTrue(versions[0].isChecked && versions[1].isChecked)
                 versions[0].performClick()
                 assertFalse(versions[0].isChecked); assertTrue(versions[1].isChecked)
-                fold.performClick(); fold.performClick()
+                assertTrue(allWorks().isActivated)
+                backLevel()
+                assertTrue(workCard.tree().filterIsInstance<android.widget.CheckBox>().single().isActivated)
+                fold.performClick()
+                backLevel()
                 assertFalse(versions[0].isChecked); assertTrue(versions[1].isChecked)
                 workCard.performClick()
                 assertTrue(versions.none { it.isChecked }); assertFalse(button().isEnabled)
@@ -3218,12 +3379,14 @@ class LibraryPublicationUiTest {
                 await { "/Media/Movies/$folder" in labels() && !panel.isRunning() }
                 assertTrue(evidence in labels())
                 assertFalse("/Media/Movies/$translated" in labels())
+                enterLevel("TMDB ID：329865")
+                assertFalse(visibleLabels().any { it.startsWith("Season ") })
                 assignSubtitle("Arrival.2016.zh.srt","/Media/Movies/$folder/$finalName")
             }
             if (mode == "folderMulti" || mode == "folderNestedMulti") {
-                expandWorkCards()
+                enterLevel("Other")
                 contents().filterIsInstance<android.widget.CheckBox>().single {
-                    it.contentDescription?.toString()?.startsWith("选择 Other") == true
+                    it.isShown && it.contentDescription?.toString()?.startsWith("选择 Other") == true
                 }.performClick()
             }
             assertTrue(labels().toString(),button().isEnabled)
@@ -3256,7 +3419,8 @@ class LibraryPublicationUiTest {
             await { reviewTitleText in labels() }
             val reviewTitle = contents().filterIsInstance<TextView>().single { it.tag == "flow_status_title" }
             val reviewSummary = contents().filterIsInstance<TextView>().single { it.tag == "flow_status_summary" }
-            assertSame(reviewTitle.parent,reviewSummary.parent)
+            assertSame(reviewTitle.parent,allWorks().parent)
+            assertSame(reviewTitle.parent.parent,reviewSummary.parent)
             assertTrue(reviewSummary.text.toString().contains("已选 1 项") && reviewSummary.text.toString().contains("1 步"))
             assertTrue(writes.isEmpty())
             confirmedReturn.set(true)
@@ -4466,7 +4630,8 @@ class LibraryPublicationUiTest {
                 val summaryView = contents().filterIsInstance<TextView>().single { it.tag == "flow_status_summary" }
                 assertEquals("整理审核",titleView.text.toString())
                 assertTrue(summaryView.text.toString().startsWith("已选 "))
-                assertSame(titleView.parent,summaryView.parent)
+                assertSame(titleView.parent,allWorks().parent)
+                assertSame(titleView.parent.parent,summaryView.parent)
                 assertTrue("目标路径" in labels())
                 assertTrue(contents().any { it is android.widget.ImageView })
                 fun renderStep(label: String) {
@@ -4748,7 +4913,7 @@ class LibraryPublicationUiTest {
                 toggles[0].performClick()
                 assertEquals(View.VISIBLE, sections[0].visibility)
                 assertEquals(View.GONE, sections[1].visibility)
-                toggles[0].performClick()
+                backLevel()
                 toggles[1].performClick()
                 assertEquals(View.GONE, sections[0].visibility)
                 assertEquals(View.VISIBLE, sections[1].visibility)
@@ -5493,7 +5658,7 @@ class LibraryPublicationUiTest {
                 val detail = resultViews.single { it.tag == "organize_result_details" }
                 val toggle = resultViews.single { it.tag == "organize_result_toggle" }
                 assertEquals(View.GONE, detail.visibility)
-                assertEquals("展开详情", toggle.contentDescription)
+                assertEquals("进入详情", toggle.contentDescription)
                 assertTrue(toggle is OpticalFoldIndicator)
                 assertTrue("查看详情" !in labels())
                 assertTrue(groups.single().tree().none { it is android.widget.CompoundButton })
@@ -5519,7 +5684,7 @@ class LibraryPublicationUiTest {
                     assertTrue(scroll.height > 0 && scroll.height <= px(568))
                     assertTrue(path.width <= px(320))
                 }
-                toggle.performClick()
+                backLevel()
                 assertEquals(View.GONE, detail.visibility)
             }
             val destination = files.single { it.name == asura && it.parentFid == "movies" }

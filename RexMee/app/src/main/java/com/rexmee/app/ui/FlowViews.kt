@@ -197,8 +197,8 @@ internal class FlowFooter(context: android.content.Context) : ViewGroup(context)
 
 /** One semantic surface for a title and its own real summary. Other warnings or
  * distinct information remain separate. The summary may change during review. */
-internal class FlowStatusCard(context: android.content.Context, palette: RexMeeColors,
-    title: CharSequence, tone: FlowTone, summary: CharSequence? = null) : LinearLayout(context) {
+internal class FlowStatusCard(context: android.content.Context, private val palette: RexMeeColors,
+    title: CharSequence, private val tone: FlowTone, summary: CharSequence? = null) : LinearLayout(context) {
     private val summaryView = RexMeeTextView(context).apply {
         tag = "flow_status_summary"
         textSize = 14f
@@ -219,6 +219,38 @@ internal class FlowStatusCard(context: android.content.Context, palette: RexMeeC
         addView(summaryView, LayoutParams(-1, -2))
         updateSummary(summary)
         flowBlock(tone, palette)
+    }
+
+    private fun titleRow(): LinearLayout {
+        val title = findViewWithTag<TextView>("flow_status_title")
+        if (title.parent !== this) return title.parent as LinearLayout
+        removeView(title)
+        val row = LinearLayout(context).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
+            addView(title,LayoutParams(0,-2,1f))
+        }
+        addView(row,0,LayoutParams(-1,-2))
+        return row
+    }
+
+    fun selectAll() = android.widget.CheckBox(context).trailingChoice(palette).apply {
+        text = "全选"
+        tag = "work_select_all"
+        titleRow().addView(this,LayoutParams(-2,-2))
+        this@FlowStatusCard.flowBlock(tone,palette)
+    }
+
+    fun backButton(up: () -> Unit) = materialSymbolView(context,
+        com.rexmee.app.R.drawable.ms_arrow_back,palette.text).apply {
+        val side = context.rexDp(48f).toInt()
+        setPadding(side/4,side/4,side/4,side/4)
+        visibility = View.GONE
+        contentDescription = "返回上一级"
+        isFocusable = true
+        setOnClickListener { up() }
+        titleRow().addView(this,0,LayoutParams(side,side))
+        this@FlowStatusCard.flowBlock(tone,palette)
     }
 
     fun updateTitle(title: CharSequence) {

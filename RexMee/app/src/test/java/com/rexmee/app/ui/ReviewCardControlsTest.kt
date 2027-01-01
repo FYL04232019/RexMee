@@ -114,6 +114,31 @@ class ReviewCardControlsTest {
         }
     }
 
+    @Test fun partialMarkUsesNativeSquareAndChangesVisiblePixels() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val palette = RexMeeColors.forDark(false)
+        val box = selectionIndicator(host,palette,false,true).compactChoice(visualOnly=true)
+        host.setContentView(box)
+        val side = box.selectionSlotWidth()
+        val exact = View.MeasureSpec.makeMeasureSpec(side,View.MeasureSpec.EXACTLY)
+        box.measure(exact,exact)
+        box.layout(0,0,side,side)
+        fun pixels(choice: ReviewChoice): android.graphics.Bitmap {
+            box.showChoice(choice)
+            box.jumpDrawablesToCurrentState()
+            return android.graphics.Bitmap.createBitmap(side,side,android.graphics.Bitmap.Config.ARGB_8888)
+                .also { box.draw(android.graphics.Canvas(it)) }
+        }
+        val empty = pixels(ReviewChoice.NONE)
+        val partial = pixels(ReviewChoice.PARTIAL)
+        assertFalse(box.isChecked)
+        assertTrue(box.isActivated)
+        val y = side/2
+        assertTrue((0 until side).count { empty.getPixel(it,y) != partial.getPixel(it,y) } >= side/4)
+        assertFalse(partial.sameAs(pixels(ReviewChoice.ALL)))
+        assertTrue(box.isChecked)
+    }
+
     @Test fun resultKeepsAdoptedTitleAndNaturalActionWidth() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ui = HubWidgets(activity,RexMeeColors.forDark(false))
@@ -149,7 +174,7 @@ class ReviewCardControlsTest {
         } finally { posters.dispose() }
     }
 
-    @Test fun identityCardOnlyUsesCircleAndNoFold() {
+    @Test fun identityCardUsesCheckboxAndNoFold() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ui = HubWidgets(activity,RexMeeColors.forDark(false))
         val host = ui.column()
@@ -164,7 +189,7 @@ class ReviewCardControlsTest {
             rows.addRow(host,DiscoveryTitle(1,"起风了","The Wind Rises","","2013",null,null,"movie"),
                 2013,{ true },selectionChecked=true,controls=controls)
             val row=host.getChildAt(0)
-            val circle=row.tree().filterIsInstance<CompoundButton>().single()
+            val circle=row.tree().filterIsInstance<android.widget.CheckBox>().single()
             assertTrue(circle.isChecked)
             assertTrue(row.tree().none { it is OpticalFoldIndicator })
             row.performClick()

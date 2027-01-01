@@ -8,9 +8,9 @@ internal class WorkSelection(recommended: Int?) {
     var preselected = recommended != null
         private set
     fun toggle(candidate: Int) = set(if (id == candidate) null else candidate)
-    fun set(value: Int?) {
+    fun set(value: Int?, suggested: Boolean = false) {
         id = value
-        preselected = false
+        preselected = suggested
     }
 }
 

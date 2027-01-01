@@ -60,6 +60,13 @@ class HierarchyTest {
             OrganizeConflictRules.evaluate(conflict,targets,a)
         }
     }
+    internal fun twoSeasonReview(): HierarchyPlan {
+        val first = row("Test.S01E01.BluRay.1080p.mkv")
+        val second = row("Test.S01E02.mkv")
+        val third = row("Test.S02E01.mkv",parent=row("sourceB",true))
+        row("Test.S01E01.BluRay.1080p.sup")
+        return plan(first,second,third)
+    }
     private inner class Drive : HierarchyDrive {
         val writes = mutableListOf<String>()
         val downloads = mutableListOf<String>()

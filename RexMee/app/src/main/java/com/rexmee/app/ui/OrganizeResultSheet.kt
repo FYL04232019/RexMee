@@ -73,12 +73,15 @@ internal object OrganizeResultSheet {
                 addView(fullText("分类目录：已创建并核实 $path", 13f, secondary = true), params(8))
             }
         }
+        val dialog = RexMeeDialogs.bottomDialog(activity)
         val report = completion?.hierarchy
         if (report != null) {
             val information = HierarchyInformation(report.items,report.steps,report)
+            val pages = WorkPages(body,report.items,status)
+            pages.attach(dialog)
             val category = information.category()
-            if (category.isNotBlank()) body.addView(fullText(category,13f,secondary=true),params(8))
-            information.render(ui,body,candidate={ _,_ -> },compound={ section,items,details ->
+            if (category.isNotBlank()) pages.root.body.addView(fullText(category,13f,secondary=true),params(8))
+            information.render(ui,pages,compound={ section,items,details ->
                 val first = items.first()
                 val option = first.option
                 val movie = DiscoveryTitle(option.id,option.title,option.original,"",first.name.year.toString(),
@@ -99,11 +102,11 @@ internal object OrganizeResultSheet {
                     !report.checked || report.uncertainStep != null -> "待核实"
                     else -> report.stopped ?: "未完成"
                 }
-                posters.result(section,movie,details,state,first.name.title)
+                posters.result(section,movie,details.body,state,first.name.title,details::enter)
                 val missing = items.flatMap { it.assets }.filter { !it.available && it.replace == null }
                 if (missing.isNotEmpty()) section.addView(fullText("缺失（待补全）",14f,true),params(12))
             })
-            for (notice in report.skipped) body.addView(ui.auditSummary("已跳过 · $notice",FlowTone.WARNING))
+            for (notice in report.skipped) pages.root.body.addView(ui.auditSummary("已跳过 · $notice",FlowTone.WARNING))
         } else for (versions in works.groupBy { it.identity?.id ?: it.finalPath ?: it.title }.values) {
             val first = versions.first()
             val section = column().apply { colorScope("result:" + (first.finalPath ?: first.title)) }
@@ -157,7 +160,6 @@ internal object OrganizeResultSheet {
             if (group.childCount == 0) group.addView(ui.caption("暂无已核实步骤"))
             ui.addSection(body,section)
         }
-        val dialog = RexMeeDialogs.bottomDialog(activity)
         var rechecking = false
         if (onRecheck != null && outcome.stopped && !outcome.uncertain && outcome.writes == 0) {
             ui.addSection(body,ui.action("重新审核", ActionRole.PRIMARY) {

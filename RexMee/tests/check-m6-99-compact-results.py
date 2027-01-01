@@ -28,13 +28,13 @@ assert "work.rows.count { it.status.updated }" in completion
 assert "if (work.finalPath != null) ui.businessDirectory(group,work.finalPath" in sheet
 assert sheet.count("ui.businessDirectory(group,work.finalPath") == 1
 hierarchy = (core.parent / "ui/HierarchyInformation.kt").read_text()
-assert "information.render(ui,body" in sheet and "seasons.getOrPut(" not in sheet
+assert "information.render(ui,pages" in sheet and "seasons.getOrPut(" not in sheet
 assert "rows.groupBy { it.directory }" in hierarchy and "folder(branch,path,season.map" in hierarchy
-assert "folder(work,workPath,rows.map" in hierarchy and "ui.businessDirectory(parent,path" in hierarchy
+assert "folder(work,workPath,versions.map" in hierarchy and "ui.businessDirectory(parent,path" in hierarchy
 assert '"查看详情"' not in sheet and 'posters.result(section,movie,group,state,first.title)' in sheet
-assert 'posters.result(section,movie,details,state,first.name.title)' in sheet
+assert 'posters.result(section,movie,details.body,state,first.name.title,details::enter)' in sheet
 assert ui.count('candidatePosterRows.result(') == 2
-assert 'ReviewCardControls(details,onSelect={},enabled=false,result=true)' in (core.parent/'ui/MovieCandidatePosterRows.kt').read_text()
+assert 'ReviewCardControls(details,onSelect={},enabled=false,result=true,enter=enter)' in (core.parent/'ui/MovieCandidatePosterRows.kt').read_text()
 assert "versions.any { it.needsAttention }" in sheet
 assert "ui.businessAssets(group,assets.map" in sheet
 assert "outcome.reportLines" not in sheet and "take(80)" not in sheet

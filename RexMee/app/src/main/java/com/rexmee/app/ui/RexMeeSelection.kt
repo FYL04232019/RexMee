@@ -100,7 +100,7 @@ internal fun <T : CompoundButton> T.trailingChoice(colors: RexMeeColors): T = ap
     // and one physical pixel of safety on both edges. Never scale the glyph.
     val top = 1 - glyph.top
     val bottom = 1 - (glyph.height - glyph.bottom)
-    val indicator = InsetDrawable(native, left, top, right, bottom)
+    val indicator = choiceDrawable(native, glyph, left, top, right, bottom)
     setButtonDrawable(null as android.graphics.drawable.Drawable?)
     setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null)
     compoundDrawablePadding = CardGeometry.px(context, CardGeometry.COMPONENT_DP)
@@ -156,7 +156,7 @@ internal fun CompoundButton.compactChoice(visualOnly: Boolean = false): Compound
     val visible = glyph.right - glyph.left
     val width = if (visualOnly) visible + 2 else maxOf(context.rexDp(24f).toInt(), visible + 2)
     val start = (width - visible) / 2
-    val inset = InsetDrawable(native, start - glyph.left, 1 - glyph.top,
+    val inset = choiceDrawable(native, glyph, start - glyph.left, 1 - glyph.top,
         width - start - visible - (glyph.width - glyph.right), 1 - (glyph.height - glyph.bottom))
     setCompoundDrawablesWithIntrinsicBounds(null,null,inset,null)
     minimumWidth = width
@@ -217,4 +217,35 @@ internal fun LinearLayout.addSelectionIndicator(colors: RexMeeColors, checked: B
     }
     if (android.os.Build.VERSION.SDK_INT >= 30) stateDescription = if (checked) "已选择" else "未选择"
     return indicator
+}
+
+// Draw the partial mark within the measured native unchecked square. Keep
+// platform state, inset, surface tint, and touch geometry for all three states.
+private fun CompoundButton.choiceDrawable(native: Drawable, glyph: ChoiceInk,
+    left: Int, top: Int, right: Int, bottom: Int): InsetDrawable {
+    if (this !is CheckBox) return InsetDrawable(native, left, top, right, bottom)
+    return object : InsetDrawable(native, left, top, right, bottom) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun draw(canvas: Canvas) {
+            super.draw(canvas)
+            if (!isActivated) return
+            val center = native.bounds.left + (glyph.left + glyph.right) / 2f
+            val y = native.bounds.top + (glyph.top + glyph.bottom) / 2f
+            val half = (glyph.right - glyph.left) / 4f
+            paint.color = compoundDrawableTintList?.defaultColor ?: currentTextColor
+            paint.strokeWidth = (glyph.visibleHeight / 9f).coerceAtLeast(1f)
+            canvas.drawLine(center-half,y,center+half,y,paint)
+        }
+    }
+}
+
+internal fun CompoundButton.showChoice(value: ReviewChoice) {
+    isChecked = value == ReviewChoice.ALL
+    isActivated = value == ReviewChoice.PARTIAL
+    if (android.os.Build.VERSION.SDK_INT >= 30) stateDescription = when (value) {
+        ReviewChoice.NONE -> "未选择"
+        ReviewChoice.PARTIAL -> "部分选择"
+        ReviewChoice.ALL -> "已选择"
+    }
+    invalidate()
 }
