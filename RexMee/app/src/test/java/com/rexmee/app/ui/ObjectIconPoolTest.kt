@@ -2,48 +2,66 @@ package com.rexmee.app.ui
 
 import org.junit.Assert.*
 import org.junit.Test
-import kotlin.random.Random
+import kotlin.math.abs
 
 class ObjectIconPoolTest {
-    @Test fun actualOpaquePairsAreChromaticReadableAndDiverse() {
+    private fun hueError(a: Int, b: Int) =
+        abs((PerceptualTone.tone(a).h - PerceptualTone.tone(b).h + 540) % 360 - 180)
+
+    @Test fun allCardStatesOwnTheirDiskGlyphAndText() {
         for (dark in listOf(false,true)) {
-            val pairs = (0 until ObjectIconPool.size).map { ObjectIconPool.pair(it,dark) }
+            val pool = GroupColorPool.colors(dark)
+            val pairs = pool.indices.map { ObjectIconPool.pair(it,dark) }
             assertEquals(24,pairs.map { it.circle }.distinct().size)
-            assertEquals(24,pairs.map { it.symbol }.distinct().size)
-            for ((circle,symbol) in pairs) {
-                for (color in listOf(circle,symbol)) {
-                    assertEquals(255,color ushr 24)
-                    val channels = listOf((color ushr 16) and 255,(color ushr 8) and 255,color and 255)
-                    assertTrue(channels.maxOrNull()!! - channels.minOrNull()!! >= 20)
+            var minimum = 200.0
+            var error = 0.0
+            for ((i,pair) in pairs.withIndex()) {
+                val disk = PerceptualTone.sampled(pair.stops)
+                for (j in 0 until i) if (GroupColorPool.compatible(i,j,dark)) {
+                    assertTrue(PerceptualTone.separated(disk,PerceptualTone.sampled(pairs[j].stops),22.0))
                 }
-                assertTrue(GroupColorPool.contrast(circle,symbol) >= 3)
-                assertTrue(GroupColorPool.distance(circle,symbol) >= GroupColorPool.MIN_DISTANCE)
+                for (amount in listOf(0.0,.14,.27)) {
+                    val fill = GroupColorPool.variant(pool[i],amount)
+                    val center = PerceptualTone.ordinaryStops(fill,i).last()
+                    val text = PerceptualTone.cardInk(fill)
+                    for (ink in listOf(pair.circle,pair.symbol,text)) {
+                        assertEquals(255,ink ushr 24)
+                        assertTrue(PerceptualTone.tone(ink).c >= 5)
+                        error = maxOf(error,hueError(ink,center))
+                    }
+                    assertTrue(PerceptualTone.tone(text).l in if (dark) 85.0..96.0 else 24.0..35.0)
+                }
+                for (state in PerceptualTone.variants(pool[i],i)) {
+                    for (k in disk.indices) {
+                        val d = kotlin.math.sqrt((0..2).sumOf { j ->
+                            val x = state[k][j] - disk[k][j]
+                            x*x
+                        })
+                        minimum = minOf(minimum,d)
+                    }
+                }
             }
-            for (card in 0 until GroupColorPool.size)
-                assertTrue((0 until ObjectIconPool.size).count { ObjectIconPool.compatibleWithCard(card,it,dark) } >= 16)
+            println("DiscoveryLayout v2.38 dark=$dark diskDelta=$minimum maxHueError=$error")
+            assertTrue("disk delta $minimum",minimum >= 5)
+            assertTrue("hue $error",error <= 10)
         }
     }
 
-    @Test fun paginationAndReorderKeepUniqueAdjacentPairsWithoutChangingCards() {
-        val random = Random(141)
-        for (dark in listOf(false,true)) repeat(200) {
-            val ids = (0 until 72).map { GroupColorPool.Key(141,GroupColorPool.hash("fixture:$it")) }
-            val cards = GroupColorPool.assign(ids,darkTheme=dark)
-            val items = ids.mapIndexed { i,key -> ObjectIconPool.Item(key,cards[i]) }
-            val first = ObjectIconPool.assign(items.take(18),emptyMap(),dark)
-            val prior = items.take(18).map { it.key }.zip(first).toMap()
-            val all = ObjectIconPool.assign(items,prior,dark)
-            assertEquals(first,all.take(18))
-            fun verify(input: List<ObjectIconPool.Item>, output: List<Int>) {
-                output.chunked(ObjectIconPool.size).forEach { assertEquals(it.size,it.distinct().size) }
-                output.zipWithNext().forEach { (a,b) -> assertTrue(ObjectIconPool.compatibleNeighbors(a,b,dark)) }
-                input.zip(output).forEach { (item,icon) -> assertTrue(ObjectIconPool.compatibleWithCard(item.card,icon,dark)) }
+    @Test fun derivedPairsFollowCardAllocationThroughPaginationAndReorder() {
+        for (dark in listOf(false,true)) {
+            val keys = (0..71).map { GroupColorPool.Key(141,GroupColorPool.hash("fixture:$it")) }
+            val initial = GroupColorPool.assign(keys.take(18),darkTheme=dark)
+            val cards = GroupColorPool.assign(keys,keys.zip(initial).toMap(),dark)
+            val reordered = GroupColorPool.assign(keys.reversed(),keys.zip(cards).toMap(),dark)
+            fun verify(slots: List<Int>) {
+                slots.map { ObjectIconPool.pair(it,dark) }.chunked(24).forEach {
+                    assertEquals(it.size,it.distinct().size)
+                }
+                slots.zipWithNext().forEach { (a,b) -> assertTrue(GroupColorPool.compatible(a,b,dark)) }
             }
-            verify(items,all)
-            val saved = ids.zip(all).toMap()
-            assertEquals(all,ObjectIconPool.assign(items,saved,dark))
-            val moved = items.take(24).shuffled(random)
-            verify(moved,ObjectIconPool.assign(moved,saved,dark))
+            assertEquals(initial,cards.take(initial.size))
+            verify(cards)
+            verify(reordered)
         }
     }
 }

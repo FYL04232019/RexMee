@@ -155,7 +155,7 @@ class PageColorPoolTest {
                 assertTrue("blue hue ${hsv[0]}",hsv[0] in 200f..228f)
                 assertTrue(Color.blue(ink)-Color.red(ink) >= 64)
                 assertNotEquals(field.ink,ink)
-                assertEquals(field.ink,SurfaceInk.blueActionInk(palette,field,false))
+                assertEquals(field.foreground,SurfaceInk.blueActionInk(palette,field,false))
             }
         }
     }
@@ -205,7 +205,7 @@ class PageColorPoolTest {
                         val hsv = FloatArray(3)
                         Color.colorToHSV(ink,hsv)
                         assertTrue(hsv[0] in 200f..228f && Color.blue(ink)-Color.red(ink) >= 64)
-                    } else assertEquals(field.ink,ink)
+                    } else assertEquals(field.foreground,ink)
                     assertTrue(SurfaceInk.limits(field).contrast(ink) >= 4.5)
                     val pixels = field.pixels()
                     val n = Diffusion.N
@@ -241,8 +241,8 @@ class PageColorPoolTest {
             fun verify() {
                 val field = (row.background as DiffuseDrawable).active
                 assertEquals(SurfaceInk.blueActionInk(palette,field,link.isEnabled),link.currentTextColor)
-                assertEquals(field.ink,title.currentTextColor)
-                assertEquals(field.ink,label.currentTextColor)
+                assertEquals(field.foreground,title.currentTextColor)
+                assertEquals(field.foreground,label.currentTextColor)
                 assertSame(originalBg,link.background)
                 assertEquals(buttonInk,button.currentTextColor)
             }

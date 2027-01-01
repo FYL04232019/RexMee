@@ -539,6 +539,7 @@ class MainActivity : Activity() {
         })
         toolbarTitle = label("", 21f, true).apply {
             gravity = Gravity.CENTER
+            SurfaceInk.title(this)
             background = palette.panel(this@MainActivity, Diffusion.Panel.TITLE, ChromeMetrics.RADIUS_DP)
             cleanSurfaceShadow(palette, SurfaceDepth.FLOATING)
             minimumHeight = chrome.bar
@@ -1311,6 +1312,7 @@ class MainActivity : Activity() {
         tabs.removeAllViews()
 
         fun tabItem(id: Int, selected: Boolean): LinearLayout = column().apply {
+            SurfaceInk.destination(this,id)
             gravity = Gravity.CENTER
             contentDescription = RexMeeDestinations.title(id) +
                 if (selected) "，当前页面" else "，切换页面"

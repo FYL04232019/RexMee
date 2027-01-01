@@ -825,15 +825,9 @@ class LibraryPublicationUiTest {
         assertObjectIconSequence(pluginRows, palette)
         val drivePluginRow = pluginRows.single { it.contentDescription.toString().startsWith("夸克网盘 ·") }
         val drivePluginIcon = drivePluginRow.tree().filterIsInstance<ObjectCardIcon>().single()
-        // Cross-page pairing keeps the same identity unless the new card or neighbors conflict.
-        val at = pluginRows.indexOf(drivePluginRow)
-        val neighboring = listOfNotNull(pluginRows.getOrNull(at-1),pluginRows.getOrNull(at+1))
-            .map { it.tree().filterIsInstance<ObjectCardIcon>().single().identityIndex }
-        if (ObjectIconPool.compatibleWithCard(requireNotNull(GroupedRowColors.identityIndex(drivePluginRow)),driveIcon)
-            && driveIcon !in pluginRows.filter { it !== drivePluginRow }.map { it.tree().filterIsInstance<ObjectCardIcon>().single().identityIndex }
-            && neighboring.all { ObjectIconPool.compatibleNeighbors(driveIcon,it) }) {
-            assertEquals(driveIcon,drivePluginIcon.identityIndex)
-        }
+        // A related icon follows the actual card, including any adjacency repair.
+        assertEquals(GroupedRowColors.identityIndex(driveRows.single()),driveIcon)
+        assertEquals(GroupedRowColors.identityIndex(drivePluginRow),drivePluginIcon.identityIndex)
         pluginRows.filter { it.contentDescription.toString().substringBefore(" ·") in sourceIcons }.forEach {
             assertEquals(sourceIcons[it.contentDescription.toString().substringBefore(" ·")],
                 it.tree().filterIsInstance<ObjectCardIcon>().single().identityIndex)
@@ -1439,13 +1433,13 @@ class LibraryPublicationUiTest {
             assertEquals(px(24), icon.getChildAt(0).layoutParams.height)
             assertFalse(icon.isClickable)
             val card = requireNotNull(GroupedRowColors.identityIndex(row))
-            assertTrue(ObjectIconPool.compatibleWithCard(card, icon.identityIndex))
+            assertEquals(card,icon.identityIndex)
             assertTrue(GroupColorPool.contrast(icon.pairing.circle, icon.pairing.symbol) >= 3.0)
-            assertTrue(GroupColorPool.distance(palette.groupFill(card), icon.pairing.circle) >= GroupColorPool.MIN_DISTANCE)
+            assertEquals(ObjectIconPool.pair(card,palette.darkTheme),icon.pairing)
             icon.identityIndex
         }
-        icons.chunked(ObjectIconPool.size).forEach { assertEquals(it.size, it.distinct().size) }
-        icons.zipWithNext().forEach { (a,b) -> assertTrue(ObjectIconPool.compatibleNeighbors(a,b)) }
+        icons.chunked(GroupColorPool.size).forEach { assertEquals(it.size, it.distinct().size) }
+        icons.zipWithNext().forEach { (a,b) -> assertTrue(GroupColorPool.compatible(a,b,palette.darkTheme)) }
     }
 
     @Test fun nativeDrivePaginationUsesOneMulticolorAllocation() {

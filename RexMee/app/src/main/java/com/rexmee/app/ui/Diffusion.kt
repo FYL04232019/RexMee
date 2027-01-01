@@ -21,7 +21,10 @@ internal object Diffusion {
     data class Field(val stops: List<Int>, val ink: Int, val seed: Int, val multi: Boolean = false,
                      val strengthControlled: Boolean = false, val perceptual: Boolean = false,
                      val lightBase: Int? = null, val lightHarmony: Harmony? = null, val pageComposite: Boolean = false,
-                     val semanticBase: Int? = null, val buttonRole: ActionRole? = null) {
+                     val semanticBase: Int? = null, val buttonRole: ActionRole? = null,
+                     val cardIndex: Int? = null, val cardInk: Int? = null) {
+        // ink remains the contrast pole used by the original state transforms.
+        val foreground get() = cardInk ?: ink
         fun pixels(): IntArray = if (pageComposite) RenderedColorPolicy.page(stops) else ColorMesh.pixels(stops)
         fun strength(): Strength = measureStrength(ColorMesh.inner(stops))
         fun toneMean(): PerceptualTone.Mean = PerceptualTone.mean(ColorMesh.inner(stops))
@@ -30,7 +33,10 @@ internal object Diffusion {
             if (mode == 0) return this
             buttonRole?.let { return copy(stops = RenderedColorPolicy.button(it, mode)) }
             semanticBase?.let { return copy(stops = RenderedColorPolicy.semantic(it,mode)) }
-            lightBase?.let { return copy(stops = LightDecoration.ordinary(it,mode)) }
+            lightBase?.let {
+                return copy(stops = if (cardInk == null) LightDecoration.ordinary(it,mode)
+                    else LightDecoration.card(it,mode))
+            }
             lightHarmony?.let { return copy(stops = it.stops(mode)) }
             val scale = when (mode) { 1 -> 1.09f; 2 -> .54f; else -> .87f }
             val dv = when (mode) { 1 -> .075f; 2 -> -.04f; else -> -.115f }
@@ -102,10 +108,12 @@ internal object Diffusion {
 
     /** Ordinary decorative surfaces use the v2.33 perceptual tone policy;
      * fixed semantic badges/status/primary actions keep single() unchanged. */
-    fun ordinary(base: Int, seed: Int = base): Field =
-        Field(PerceptualTone.ordinaryStops(base,seed),
+    fun ordinary(base: Int, seed: Int = base, preserveInk: Boolean = false): Field =
+        Field(if (!preserveInk && PerceptualTone.tone(base).l >= 52) LightDecoration.card(base)
+              else PerceptualTone.ordinaryStops(base,seed),
             GroupColorPool.ink(base),seed,strengthControlled=true,perceptual=true,
-            lightBase=base.takeIf { PerceptualTone.tone(it).l >= 52 })
+            lightBase=base.takeIf { PerceptualTone.tone(it).l >= 52 },
+            cardIndex=seed.takeUnless { preserveInk }, cardInk=if (preserveInk) null else PerceptualTone.cardInk(base))
 
     /** The approved orange-gold score uses its existing two-tone anchors.
      * It shares the exact mesh and contrast constraint, not the single-hue

@@ -45,7 +45,7 @@ class DiffusionTest {
         val ordinary = colors.groupColors().flatMapIndexed { i,c ->
             assertTrue(SurfaceInk.supportsBlue(colors,i))
             listOf(c,colors.groupSelectedFill(i),colors.groupDisabledFill(i)).map { Diffusion.ordinary(it,i) }
-        } + (0 until ObjectIconPool.size).map { i -> Diffusion.ordinary(ObjectIconPool.pair(i,false).circle,i) }
+        }
         val five = PageRoute.entries.map { Diffusion.page(it,false) } +
             Diffusion.Panel.entries.map { Diffusion.panel(it,false) } +
             DiscoveryCategory.entries.map { DiscoveryPalette.field(it,false) }
@@ -139,16 +139,17 @@ class DiffusionTest {
             DiscoveryCategory.entries.map { DiscoveryPalette.field(it,true) } +
             colors.groupColors().flatMapIndexed { i,fill ->
                 listOf(fill,colors.groupSelectedFill(i),colors.groupDisabledFill(i)).map { Diffusion.ordinary(it,i) }
-            } + (0 until ObjectIconPool.size).map { Diffusion.ordinary(ObjectIconPool.pair(it,true).circle,it) }
+            }
         val fixed = DiscoveryCategory.entries.map { DiscoveryPalette.categoryBadge(it) } +
             DiscoveryPalette.ratingBadge() + listOf(false,true).flatMap { theme ->
                 val c = RexMeeColors.forDark(theme)
                 FlowTone.entries.map { Diffusion.single(it.fill(c),ink=Color.WHITE) } +
                     listOf(Diffusion.single(c.accent), Diffusion.single(if (c.darkTheme) c.selected else Color.rgb(139,192,242)))
             }
-        // v0.8.3 (4f615bc), native API 34. Includes ink, anchors and all
+        // v0.8.10, native API 34, excluding the retired independent disk pool.
+        // Includes contrast pole, anchors and all
         // 5184 pixels for each identity/state, in the order above.
-        assertEquals("aa31fcf27b8cfc01aa11ba3682c07c19c5b6e7a5de1af9d9ba7e7d24308c1e3b",digest(dark))
+        assertEquals("3bee5f2a1f5d542a419088e61f0d91a5666ba4562710a341bd1d5d5b055d5ed4",digest(dark))
         assertEquals("c373a980fb2dcb3c222c946a0b151ce8267bdb0dde8cd5e5130d564854923675",digest(fixed))
     }
     @Test fun fullInterpolationAndStateBounds() {
@@ -165,7 +166,7 @@ class DiffusionTest {
                 val f = base.state(mode)
                 val limits = SurfaceInk.limits(f)
                 if (f.strengthControlled) verifyStrength(f,mode)
-                val ratio = limits.contrast(f.ink)
+                val ratio = limits.contrast(f.foreground)
                 assertTrue("text $ratio $f",ratio >= 4.5)
                 text = minOf(text,ratio)
                 for (id in 0..23) {
@@ -179,11 +180,11 @@ class DiffusionTest {
                 assertTrue(raster.all { Color.alpha(it)==255 })
                 assertTrue(raster.distinct().size>40)
             }
-            for (i in 0 until ObjectIconPool.size) {
+            for (i in 0 until GroupColorPool.size) {
                 val icon = ObjectCardIcon(RuntimeEnvironment.getApplication(),com.rexmee.app.R.drawable.ms_folder,colors)
                 icon.applyIdentity(i)
                 val f = (icon.background as DiffuseDrawable).field
-                verifyStrength(f)
+                assertTrue(f.strength().distance >= 8)
                 val ratio = SurfaceInk.limits(f).contrast(icon.pairing.symbol)
                 assertTrue("object $ratio $i",ratio>=3)
                 symbol = minOf(symbol,ratio)
@@ -196,13 +197,10 @@ class DiffusionTest {
         for (dark in listOf(false,true)) {
             val colors = RexMeeColors.forDark(dark)
             val ordinary = colors.groupColors().mapIndexed { i,c -> Diffusion.ordinary(c,i) }
-            val circles = (0 until ObjectIconPool.size).map { i ->
-                Diffusion.ordinary(ObjectIconPool.pair(i,dark).circle,i)
-            }
             val panels = Diffusion.Panel.entries.map { Diffusion.panel(it,dark) }
             val pages = if (dark) emptyList() else PageRoute.entries.map { Diffusion.page(it,false) } +
                 DiscoveryCategory.entries.map { DiscoveryPalette.field(it,false) }
-            for (fields in listOf(ordinary,circles,panels+pages)) {
+            for (fields in listOf(ordinary,panels+pages)) {
                 val band = if (dark) PerceptualTone.darkBand else if (fields.first().multi)
                     LightDecoration.multi.band else LightDecoration.single.band
                 for (f in fields) {
@@ -289,9 +287,14 @@ class DiffusionTest {
                 assertEquals(Diffusion.single(DiscoveryPalette.categoryBase(category),200+category.ordinal,Color.WHITE),field)
                 checkRendered(field,74,32,7f)
             }
-            for (i in 0 until ObjectIconPool.size) {
-                val field = Diffusion.ordinary(ObjectIconPool.pair(i,dark).circle,i)
-                checkRendered(field,48,48,24f)
+            for (i in 0 until GroupColorPool.size) {
+                val pair = ObjectIconPool.pair(i,dark)
+                val disk = Diffusion.Field(pair.stops,pair.symbol,i)
+                val frame = Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888)
+                DiffuseDrawable(disk).apply { cornerRadius=24f; setBounds(0,0,48,48) }.draw(Canvas(frame))
+                val samples = listOf(12,24,36).flatMap { y -> listOf(12,24,36).map { x -> frame.getPixel(x,y) } }
+                assertTrue(Diffusion.measureStrength(samples).distance >= 7.5)
+                assertTrue(samples.all { Color.alpha(it)==255 && GroupColorPool.contrast(it,pair.symbol)>=3.0 })
             }
         }
         // Fixed orange-gold is a distinct approved chromatic gradient.
