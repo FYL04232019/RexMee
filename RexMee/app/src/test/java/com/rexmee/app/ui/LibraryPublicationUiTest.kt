@@ -352,7 +352,7 @@ class LibraryPublicationUiTest {
                     tone.l in 75.0..80.0 && tone.c in 35.0..50.0 && android.graphics.Color.alpha(it) == 255
                 })
             }
-            assertEquals(palette.flowInk(),label.currentTextColor)
+            assertEquals(fill.field.foreground,label.currentTextColor)
             assertTrue(SurfaceInk.limits(fill.field).contrast(label.currentTextColor)>=4.5)
             assertEquals(255,android.graphics.Color.alpha(fill.color!!.defaultColor))
             assertTrue(dialog() is AlertDialog)
@@ -1030,7 +1030,7 @@ class LibraryPublicationUiTest {
         list.addView(filename)
         for (tone in FlowTone.entries) {
             assertEquals(255, android.graphics.Color.alpha(tone.fill(palette)))
-            assertTrue(SurfaceInk.limits(palette.flowField(tone)).contrast(palette.flowInk()) >= 4.5)
+            assertTrue(SurfaceInk.limits(palette.flowField(tone)).contrast(palette.flowField(tone).foreground) >= 4.5)
         }
         val warning = ui.text("目标已占用").apply { flowBlock(FlowTone.WARNING, palette) }
         val failure = ui.text("未核实").apply { flowBlock(FlowTone.ERROR, palette) }

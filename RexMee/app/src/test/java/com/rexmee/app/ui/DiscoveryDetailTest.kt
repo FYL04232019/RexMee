@@ -224,6 +224,8 @@ class DiscoveryDetailTest {
         SurfaceInk.reconcile(decor,RexMeeDialogs.palette(activity))
         val field = generateSequence<View>(titleLink) { it.parent as? View }
             .mapNotNull { (it.background as? DiffuseDrawable)?.active }.first()
+        assertEquals(field.foreground, overview.currentTextColor)
+        assertEquals(field.foreground, label("Clayface").currentTextColor)
         assertEquals(SurfaceInk.blueActionInk(RexMeeDialogs.palette(activity),field),titleLink.currentTextColor)
         assertTrue(SurfaceInk.limits(field).contrast(titleLink.currentTextColor) >= 4.5)
         assertNotEquals(field.ink,titleLink.currentTextColor)

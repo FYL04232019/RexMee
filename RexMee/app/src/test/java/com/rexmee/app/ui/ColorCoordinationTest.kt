@@ -140,6 +140,17 @@ class ColorCoordinationTest {
                 render("tab-$id")
                 assertTrue(destination(id).isSelected)
                 verifyChrome()
+                if (id == RexMeeDestinations.AI) {
+                    val composer = root.tree().filterIsInstance<AiComposer>().single()
+                    val editor = composer.tree().filterIsInstance<EditText>().single()
+                    val expected = (composer.background as DiffuseDrawable).active.foreground
+                    assertEquals(expected,editor.currentHintTextColor)
+                    assertEquals(expected,editor.currentTextColor)
+                    editor.setText("测试输入")
+                    root.viewTreeObserver.dispatchOnPreDraw()
+                    assertEquals(expected,editor.currentTextColor)
+                    editor.setText("")
+                }
             }
             assertTrue(root.tree().single { it.contentDescription == "展开当前页面搜索" }.performClick())
             render("search")
@@ -147,6 +158,8 @@ class ColorCoordinationTest {
             val bg = input.background as DiffuseDrawable
             assertNotNull(bg.face)
             assertNull(bg.active.cardInk)
+            assertEquals(bg.active.foreground,input.currentHintTextColor)
+            assertEquals(bg.active.foreground,input.currentTextColor)
             val initial = bg.active.pixels()
             val level = initial.map { PerceptualTone.tone(it).l }
             println("DiscoveryLayout search $tag seed=${bg.field.seed} mean=${bg.active.toneMean()} peak=${level.max()-level.min()}")

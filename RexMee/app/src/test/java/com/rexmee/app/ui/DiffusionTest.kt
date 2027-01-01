@@ -79,7 +79,7 @@ class DiffusionTest {
         assertEquals(15.0,RenderedColorPolicy.SEMANTIC_MAX_DISTANCE,0.0)
         assertEquals(15.0,RenderedColorPolicy.SEMANTIC_HUE_SPAN,0.0)
         val rail=0xFF4C6277.toInt()
-        assertTrue(GroupColorPool.contrast(rail,colors.flowInk())>=3.0)
+        assertTrue(GroupColorPool.contrast(rail,progressInk(colors.flowFill(FlowTone.ACTIVE),rail))>=3.0)
         assertTrue(SurfaceInk.limits(colors.flowField(FlowTone.ACTIVE)).contrast(rail)>=3.0)
         for (base in PageRoute.entries.map { Diffusion.page(it,false) } +
                 DiscoveryCategory.entries.map { DiscoveryPalette.field(it,false) }) {
@@ -169,13 +169,11 @@ class DiffusionTest {
                 val ratio = limits.contrast(f.foreground)
                 assertTrue("text $ratio $f",ratio >= 4.5)
                 text = minOf(text,ratio)
-                for (id in 0..23) {
-                    val tint = SurfaceInk.symbol((id*137.508f)%360f,f,mode==2)
-                    val score = limits.contrast(tint)
-                    assertTrue("glyph $score $f",score>=3)
-                    assertTrue(Color.red(tint)!=Color.green(tint) || Color.green(tint)!=Color.blue(tint))
-                    symbol = minOf(symbol,score)
-                }
+                val tint = f.foreground
+                val score = limits.contrast(tint)
+                assertTrue("glyph $score $f",score>=3)
+                assertTrue(Color.red(tint)!=Color.green(tint) || Color.green(tint)!=Color.blue(tint))
+                symbol = minOf(symbol,score)
                 val raster = f.pixels()
                 assertTrue(raster.all { Color.alpha(it)==255 })
                 assertTrue(raster.distinct().size>40)

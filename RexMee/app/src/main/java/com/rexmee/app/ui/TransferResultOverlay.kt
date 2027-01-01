@@ -61,13 +61,13 @@ internal object TransferResultOverlay {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             contentDescription = "$label。$detail"
         }
-        surface.addView(materialSymbolView(activity, iconRes, colors.flowInk()),
+        surface.addView(materialSymbolView(activity, iconRes, colors.flowField(tone).foreground),
             LinearLayout.LayoutParams(px(40f), px(40f)))
         surface.addView(RexMeeTextView(activity).apply {
             text = label
             textSize = 14f
             gravity = Gravity.CENTER
-            setTextColor(colors.flowInk())
+            setTextColor(colors.flowField(tone).foreground)
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(9f) })
         surface.flowBlock(tone, colors)

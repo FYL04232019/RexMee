@@ -247,7 +247,7 @@ class AppUpdatesTest {
                 })
             }
             assertTrue(SurfaceInk.limits(status.field).contrast(card.currentTextColor) >= 4.5)
-            assertEquals(palette.flowInk(), card.currentTextColor)
+            assertEquals(status.field.foreground, card.currentTextColor)
             assertEquals(0f, card.elevation, 0f)
             assertFalse(card.isClickable)
             assertTrue(card.compoundDrawables.all { it == null })

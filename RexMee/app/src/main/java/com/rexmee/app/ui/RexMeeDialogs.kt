@@ -446,7 +446,7 @@ internal object RexMeeDialogs {
                     return true
                 }
             }
-            background = roundedFill(activity, colors.text, 2f)
+            background = roundedFill(activity, Diffusion.panel(Diffusion.Panel.SHEET,colors.darkTheme).foreground, 2f).also { SurfaceInk.solidMark(this,it) }
 
         }
         sheet.addView(handle, LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 4)).apply {

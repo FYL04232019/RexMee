@@ -63,6 +63,28 @@ internal object SurfaceInk {
         return Limits(low,high)
     }
 
+    private val foregroundCache = android.util.LruCache<Diffusion.Field,Int>(512)
+    /** The previous field.ink is the polarity for the unchanged mesh, not
+     * the actual displayed foreground. Protected fixed badges opt out at the view. */
+    fun foreground(field: Diffusion.Field): Int {
+        field.cardInk?.let { if (limits(field).contrast(it) >= 4.5) return it }
+        foregroundCache.get(field)?.let { return it }
+        val base = field.foregroundBase ?: field.semanticBase ?: field.stops.last()
+        val chroma = field.foregroundChroma ?: if (field.buttonRole == ActionRole.SECONDARY) 10 else 45
+        val result = ForegroundTone.resolve(base,field.ink == Color.WHITE,chroma,4.5,limits(field)::contrast)
+        return result.also { foregroundCache.put(field,it) }
+    }
+
+    private val fixedViews = WeakHashMap<View,Unit>()
+    fun protectFixed(view: View) { fixedViews[view] = Unit }
+    fun isFixed(view: View) = fixedViews.containsKey(view)
+
+    /** The sheet handle is a painted shape rather than an ImageView. */
+    private val solidMarks = WeakHashMap<View,android.graphics.drawable.GradientDrawable>()
+    fun solidMark(view: View, drawable: android.graphics.drawable.GradientDrawable) {
+        solidMarks[view] = drawable
+    }
+
     // Search within the blue family. Never blend into ordinary text. An identity
     // that cannot support the minimum chroma is rejected before allocation.
     private data class BlueKey(val range: Limits, val ordinaryInk: Int, val accent: Int)
@@ -161,7 +183,6 @@ internal object SurfaceInk {
 
     private val symbols = WeakHashMap<ImageView,Long>()
     fun register(view: ImageView, resource: Int) { symbols[view] = GroupColorPool.hash(view.resources.getResourceEntryName(resource)) }
-    private val originals = WeakHashMap<TextView,Pair<Int,Int>>()
     private data class Ordinary(val key: String, val preserveInk: Boolean)
     private val ordinary = WeakHashMap<View,Ordinary>()
     private val assigned = WeakHashMap<View,Int>()
@@ -190,17 +211,6 @@ internal object SurfaceInk {
         }
     }
 
-    fun symbol(hue: Float, field: Diffusion.Field, muted: Boolean = false): Int {
-        val range = limits(field)
-        val light = field.ink == Color.WHITE
-        val hsv = floatArrayOf(hue,if (muted) .38f else if (light) .54f else .93f,if (light) 1f else .67f)
-        repeat(24) {
-            val c = Color.HSVToColor(hsv)
-            if (range.contrast(c) >= 3.05) return c
-            if (light) hsv[1] = max(.10f,hsv[1]-.025f) else hsv[2] = max(.16f,hsv[2]-.025f)
-        }
-        return Color.HSVToColor(hsv)
-    }
     private val destinations = WeakHashMap<View,Int>()
     private val titles = WeakHashMap<TextView,Unit>()
     fun destination(item: View, id: Int) { destinations[item] = id }
@@ -216,6 +226,7 @@ internal object SurfaceInk {
                   material: Int?, colors: RexMeeColors): Int {
         val key = ChromeKey(field,id,selected,pressed,material)
         chromeCache.get(key)?.let { return it }
+        if (id == null && !pressed && material == null) return field.foreground
         val base = limits(field)
         val overlay = material?.let { compositeLimits(field,it) }
         // Include the bare field along the antialiased indicator edges.
@@ -262,9 +273,7 @@ internal object SurfaceInk {
     fun reconcile(root: View, colors: RexMeeColors) {
         val dark = colors.darkTheme
         val used = mutableSetOf<Int>()
-        val iconSlots = mutableSetOf<Int>()
         var last = -1
-        var lastIcon = -1
         fun choose(id: Long, prior: Int?, seen: MutableSet<Int>, before: Int, blue: Boolean = false): Int {
             fun allowed(slot: Int) = !blue || supportsBlue(colors,slot)
             if (seen.size == GroupColorPool.size) seen.clear()
@@ -279,8 +288,9 @@ internal object SurfaceInk {
                 (before < 0 || GroupColorPool.compatible(before,it,dark)) }
                 .minBy { (it-start+GroupColorPool.size)%GroupColorPool.size }
         }
-        fun walk(v: View, parent: Diffusion.Field?, parentSemantic: Boolean, key: Long, parentTabInk: Int? = null) {
-            if (v.visibility != View.VISIBLE || v is android.webkit.WebView) return
+        fun walk(v: View, parent: Diffusion.Field?, key: Long, parentTabInk: Int? = null) {
+            if (v.visibility != View.VISIBLE || v is android.webkit.WebView || isFixed(v)) return
+            if (parent != null) solidMarks[v]?.let { if (it.color?.defaultColor != parent.foreground) it.setColor(parent.foreground); return }
             if (v is ObjectCardIcon) {
                 parent?.cardIndex?.let(v::applyIdentity)
                 return
@@ -307,53 +317,34 @@ internal object SurfaceInk {
             val tabInk = destinations[v]?.let { id ->
                 field?.let { chromeInk(it,id,v.isSelected,v.isPressed,(surface as? NavigationIndicator)?.material,colors) }
             } ?: parentTabInk.takeIf { field === parent }
-            // Semantic state icons and text retain the fixed state ink. Nested
-            // independently painted controls still resolve their own fields.
-            val semantic = if (surface is DiffuseDrawable) surface.semanticStatus
-                else field != null && field === parent && parentSemantic
             if (v is TextView && (if (field != null) applyBlueAction(v,colors,field)
                     else applyBlueActionOnSolid(v,colors))) {
                 // Explicit text actions are complete; do not run the ordinary
                 // text/semantic fallback which would overwrite the blue ink.
-                originals.remove(v)
             } else if (field != null && v is TextView) {
                 val current = v.currentTextColor
-                val old = originals[v]
-                val original = if (old?.second == current) old.first else current
-                val range = limits(field)
                 val target = when {
                     tabInk != null -> tabInk
-                    semantic -> field.ink
                     titles.containsKey(v) -> chromeInk(field,null,false,v.isPressed,null,colors)
-                    field.cardInk != null && v !is EditText -> field.cardInk
-                    Color.alpha(original)==255 && range.contrast(original)>=4.5 -> original
-                    original == colors.accent && range.contrast(colors.pageBlueActionText())>=4.5 -> colors.pageBlueActionText()
-                    else -> field.ink
+                    else -> field.foreground
                 }
-                if (target != current) {
-                    originals[v] = original to target
-                    v.setTextColor(target)
-                }
-                if (v is EditText && range.contrast(v.currentHintTextColor)<4.5) v.setHintTextColor(field.ink)
-                if (v is CompoundButton) v.tintChoice(field.ink)
+                if (target != current) v.setTextColor(target)
+                if (v is EditText && v.currentHintTextColor != target) v.setHintTextColor(target)
+                if (v is CompoundButton) v.tintChoice(target)
             }
-            if (field != null && v is ProgressBar && v.isIndeterminate) {
-                val tint = if (semantic) field.ink else symbol(215f,field)
+            if (field != null && v is ProgressBar && v.isIndeterminate &&
+                    v.indeterminateDrawable !is MovingTrack) {
+                val tint = field.foreground
                 if (v.indeterminateTintList?.defaultColor != tint)
                     v.indeterminateTintList = ColorStateList.valueOf(tint)
             }
-            if (field != null && v is ImageView) symbols[v]?.let { res ->
-                val tint = tabInk ?: field.cardInk ?: if (semantic) field.ink else {
-                    val slot = choose(identity xor res,previous[v],iconSlots,lastIcon)
-                    previous[v] = slot; iconSlots.add(slot); lastIcon = slot
-                    val hue = (slot * 137.508f)%360f
-                    symbol(hue,field,!v.isEnabled)
-                }
+            if (field != null && v is ImageView && symbols.containsKey(v)) {
+                val tint = tabInk ?: field.foreground
                 if (lastTint[v] != tint || v.colorFilter == null) { v.setColorFilter(tint); lastTint[v] = tint }
             }
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i),field,semantic,identity,tabInk)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i),field,identity,tabInk)
         }
-        walk(root,null,false,0L)
+        walk(root,null,0L)
     }
 }
 
@@ -373,5 +364,5 @@ internal fun View.paintActionSurface(colors: RexMeeColors, role: ActionRole, rad
         semanticStatus = !colors.darkTheme || role == ActionRole.STOP).apply {
         cornerRadius = context.rexDp(radius)
     }
-    return field.ink
+    return field.foreground
 }

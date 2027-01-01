@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 344
-        versionName = "0.8.11-m6-246-color-coordination"
+        versionCode = 345
+        versionName = "0.8.12-m6-247-global-foreground"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -130,11 +130,11 @@ internal class PageBackdrop(
                         SurfaceInk.applyBlueAction(view,colors,field)
                     }
                 } else {
-                    val secondary = current == colors.secondaryText || PageTextRoles.isSecondary(view)
-                    if (!dark && current != colors.pageSecondaryText() && secondary &&
-                        GroupColorPool.contrast(fill,current) < 4.5) {
-                        adjusted[view] = Applied(view.textColors,colors.pageSecondaryText())
-                        view.setTextColor(colors.pageSecondaryText())
+                    val field = (root.background as? DiffuseDrawable)?.active
+                    val ink = field?.foreground
+                    if (ink != null && current != ink && !SurfaceInk.isFixed(view)) {
+                        adjusted[view] = Applied(view.textColors,ink)
+                        view.setTextColor(ink)
                     }
                 }
             }
