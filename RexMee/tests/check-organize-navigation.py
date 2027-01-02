@@ -7,7 +7,6 @@ ui=r/"app/src/main/java/com/rexmee/app/ui"
 main=(ui/"MainActivity.kt").read_text()
 wb=(ui/"OrganizeWorkbenchPanel.kt").read_text()
 scanner=(ui/"LibraryMediaScanPanel.kt").read_text()
-maint=(ui/"MediaMaintenancePanel.kt").read_text()
 pub=historical("ui/LibraryPublishPanel.kt")
 care=(ui/"LibraryCarePanel.kt").read_text()
 ret=historical("ui/MediaReturnPanel.kt")
@@ -31,11 +30,10 @@ for item in [
     'option("批量整理") { previewAutoMovies() }',
     'dispatchSelection(listOf(file),WorkTransfer.Action.PUBLISH)', 'care.selectSource(it)',
     'previewMovies(selectedTargets, publishing = false)', 'dispatchSelection(listOf(file),WorkTransfer.Action.RETURN)',
-    'maintenance.acceptScan(newResult.media)', 'mediaOrganizer.work(file,action',
+    'mediaOrganizer.work(file,action',
     'care.acceptScan(newResult)', 'session.review(file,action,item)',
     'scanner.scanActiveArea()', 'scanner.invalidateSnapshot()',
     'if (isRunning())', 'private fun guardIdle()',
-    'onCloudMutation = { invalidateAfterCloudAction() }',
     'fun selectedActions(): List<SelectionAction>',
     'picked.any { file -> !area.readable(file) }',
     'if (classified == null || item.name in classified)', 'dispatchSelection(listOf(file),WorkTransfer.Action.RETURN)',
@@ -61,27 +59,22 @@ for src in (scanner,wb):
     for forbidden in ('requestMethod = "POST"', 'requestMethod = "DELETE"',
                       '/file/move', '/file/delete', '/file/rename'):
         assert forbidden not in src,forbidden
-assert 'fun selectSource(' not in maint
-assert 'maintenance.view.visibility = if (operation == Operation.ROOTS)' in wb
 assert 'fun canReturn(file: ScannedCloudItem)' in ret
 assert 'fresh.coversOperation(file, candidate)' in ret
 assert 'if (!embedded) view.addView(list)' in ret
-for src in (maint,pub,ret):
+for src in (pub,ret):
     assert 'onCloudMutation()' in src
-assert 'mediaOrganizer.executeCategory(' in maint
-assert 'QuarkMediaMaintainer.executeMovie(' not in maint
 assert 'QuarkMovieOrganizer.execute(' in pub
 assert 'mediaOrganizer.execute(' in pub
 # Both single-file publication entries share an immediate plugin prerequisite check.
 assert 'selectAndOpen(item, Operation.PUBLISH)' in wb
 assert 'option("上架至 Media") { openOperation(Operation.PUBLISH) }' in wb
-open_operation = wb.split('private fun openOperation(', 1)[1].split('private fun openRoots(', 1)[0]
+open_operation = wb.split('private fun openOperation(', 1)[1].split('private fun showActivePanel(', 1)[0]
 assert open_operation.index('mediaOrganizer.unavailableReason()') < open_operation.index('operation = next')
 assert 'setTitle("暂时无法上架")' in open_operation and 'setMessage(blocker)' in open_operation
 assert 'val publicationProblem = s?.let' in pub
 assert "dispatchSelection(listOf(file),WorkTransfer.Action.PUBLISH)" in open_operation
 assert "dispatchSelection(listOf(file),WorkTransfer.Action.RETURN)" in open_operation
-assert 'operation != Operation.ROOTS && !publishing' in wb
 assert 'val inDetail = publishing || selected != null' in wb
 assert 'toolbarTitle.text = if (publishing) "上架至 Media" else areaTitle("Library")' in main
 assert 'if (publishing) homeScroll.scrollTo(0, 0)' in main

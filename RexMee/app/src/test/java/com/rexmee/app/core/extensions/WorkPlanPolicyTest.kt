@@ -20,6 +20,25 @@ internal fun officialWorkPolicy(hash: String? = null): WorkPlanPolicy =
     officialWorkPlanJson().let { WorkPlanPolicy.parse(it.first,hash ?: it.second) }
 
 class WorkPlanPolicyTest {
+    @Test fun organizer119EnablesOnlyReviewedOrganizeAndPublishTargetCreation() {
+        val policy = officialWorkPolicy()
+        for (action in WorkTransfer.Action.entries) {
+            val expected = action in setOf(WorkTransfer.Action.ORGANIZE,WorkTransfer.Action.PUBLISH)
+            assertEquals(expected,policy.route(action).createTarget)
+            if (expected) {
+                assertEquals("/Media/Movies",policy.destinationPath(action))
+                assertEquals("/Media/TV Shows",policy.destinationPath(action,series=true))
+            }
+        }
+        val oldBytes = File("../tests/fixtures/plugins/MediaOrganizer/1.18.0/MediaOrganizer.rxp").readBytes()
+        val pkg = ExtensionPackageInspector.inspect(oldBytes.inputStream())
+        assertTrue(pkg.publisherSignatureVerified)
+        val old = WorkPlanPolicy.parse(ExtensionPackageInspector.capabilityRuleJson(oldBytes,pkg,
+            MediaOrganizerRules.CAPABILITY,MediaOrganizerRules.ENTRY,WorkPlanPolicy.OPERATION),pkg.packageSha256)
+        assertTrue(old.route(WorkTransfer.Action.ORGANIZE).createTarget)
+        assertFalse(old.route(WorkTransfer.Action.PUBLISH).createTarget)
+    }
+
     @Test fun officialRuleControlsActualTargetPlacementAndOrderedSteps() {
         val (json,hash) = officialWorkPlanJson()
         val original = WorkPlanPolicy.parse(json,hash)
@@ -83,7 +102,7 @@ class WorkPlanPolicyTest {
             store.setEnabled(old.manifest.id,true)
             assertThrows(IllegalArgumentException::class.java) { store.workPlanRules(old.packageHash) }
             val current = install(File("../../plugins/metadata/MediaOrganizer.rxp"))
-            assertEquals("1.18.0",current.manifest.version)
+            assertEquals("1.19.0",current.manifest.version)
             assertEquals(current.packageHash,store.workPlanRules(current.packageHash).packageHash)
             assertThrows(IllegalArgumentException::class.java) { store.workPlanRules(old.packageHash) }
             store.setEnabled(current.manifest.id,false)

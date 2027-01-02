@@ -101,8 +101,8 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
         else -> error("Unexpected directory step")
     }}.distinct()
     val extra = mutableListOf<View>()
-    if (plan.review.destination == WorkBatchTransfer.PENDING_MOVIES)
-        extra.add(field("创建缺失分类目录",before.path(WorkBatchTransfer.PENDING_MOVIES) + "（本次仅一次）",GroupRole.TARGET))
+    if (plan.review.destination == WorkBatchTransfer.PENDING_CATEGORY)
+        extra.add(field("创建缺失分类目录",before.path(WorkBatchTransfer.PENDING_CATEGORY) + "（本次仅一次）",GroupRole.TARGET))
     // If a work must be staged in a different parent, retain that distinct
     // condition, without repeating the final path or recreating business logic.
     for (step in directorySteps.filter { it.kind == Kind.CREATE }) {
@@ -180,7 +180,7 @@ internal fun HubWidgets.showReviewedPlan(host: LinearLayout, approval: WorkAppro
         addSection(host,auditSummary("已到位，无需写入"))
     // Unselected files/outer wrapper content is never moved. Preserve these
     // distinct facts, not a second copy of the reviewed filenames.
-    group(host,plan.retained.filter { it.id != WorkBatchTransfer.PENDING_MOVIES && shared?.choices?.containsKey(it.id) != true }.map {
+    group(host,plan.retained.filter { it.id != WorkBatchTransfer.PENDING_CATEGORY && shared?.choices?.containsKey(it.id) != true }.map {
         businessActionRow("原位保留",it.name,"保留",GroupRole.LIST).apply { colorKey("plan-retained:" + it.id) }
     })
 }

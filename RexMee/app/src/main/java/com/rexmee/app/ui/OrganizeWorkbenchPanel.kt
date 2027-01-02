@@ -98,7 +98,7 @@ internal class OrganizeWorkbenchPanel(
     private var scanResult: DualScanResult? = null
     private var selected: ScannedCloudItem? = null
     private var folderPublication: FolderPublicationScope? = null
-    private enum class Operation { NONE, PUBLISH, RETURN, ROOTS }
+    private enum class Operation { NONE, PUBLISH, RETURN }
     private var operation = Operation.NONE
     private var publicationPageVisible = false
 
@@ -117,11 +117,6 @@ internal class OrganizeWorkbenchPanel(
         gravity = android.view.Gravity.CENTER_VERTICAL
         setOnClickListener { if (guardIdle()) selected?.let { care.selectSource(it) } }
     }
-    private val currentAction = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-
-    private val maintenance = MediaMaintenancePanel(activity, ui,
-        onCloudMutation = { invalidateAfterCloudAction() },
-        onBusyChanged = readBusySink(), mediaOrganizer = mediaOrganizer)
     private val care = LibraryCarePanel(activity, ui, colors, mediaOrganizer,
         onStatusChanged = ::markUpdated, onBusyChanged = readBusySink())
 
@@ -197,10 +192,6 @@ internal class OrganizeWorkbenchPanel(
         view.addView(selectionCard, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(12)
         })
-        view.addView(currentAction, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(10); bottomMargin = dp(12)
-        })
-        currentAction.addView(maintenance.view)
         showActivePanel()
         // The home itself is read-only and requires no cloud requests.
     }
@@ -212,7 +203,7 @@ internal class OrganizeWorkbenchPanel(
     fun searchAllowed(): Boolean = searchContext() != null
     fun canReturnToRoot() = !disposed && searchAllowed() && scanner.canReturnToRoot()
     fun returnToRoot(): Boolean {
-        if (!canReturnToRoot() || maintenance.isRunning() || care.isRunning()) return false
+        if (!canReturnToRoot() || care.isRunning()) return false
         scanner.returnToRoot()
         return true
     }
@@ -222,7 +213,7 @@ internal class OrganizeWorkbenchPanel(
     }
 
     fun isRunning(): Boolean = batchBusy || scanner.isRunning() ||
-        maintenance.isRunning() || care.isRunning()
+        care.isRunning()
 
     fun dispose() {
         batchCancel = true
@@ -230,7 +221,6 @@ internal class OrganizeWorkbenchPanel(
         hideBatchProgress()
         candidatePosterRows.dispose()
         scanner.dispose()
-        maintenance.dispose()
         care.dispose()
         readOwners.clear()
         onBusyChanged(false)
@@ -398,7 +388,6 @@ internal class OrganizeWorkbenchPanel(
         val old = selected
         val chosenOperation = operation
         scanResult = newResult
-        maintenance.acceptScan(newResult.media)
         care.acceptScan(newResult)
         // Preserve selection only if FID, path, name and size still match a complete scan.
         val area = if (activeArea == "Library") newResult.library else newResult.media
@@ -411,8 +400,7 @@ internal class OrganizeWorkbenchPanel(
         status.text = if (area.complete || area.browsedPaths.isNotEmpty()) "" else area.message
         if (selected != null) {
             showSelectedActions()
-            if (chosenOperation != Operation.ROOTS)
-                openOperation(chosenOperation)
+            openOperation(chosenOperation)
         } else showActivePanel()
     }
 
@@ -476,8 +464,6 @@ internal class OrganizeWorkbenchPanel(
             option("清理") { cleanArea(area) }
             option("刷新") { scanCurrent() }
             if (activeArea == "Media") option("批量整理") { previewAutoMovies() }
-            if (activeArea == "Media" && operation == Operation.NONE && !scanner.selectionActive())
-                option("创建标准分类目录") { openRoots() }
             option("默认片名") {
                 val preference = com.rexmee.app.storage.DefaultMovieTitle(activity)
                 val languages = com.rexmee.app.storage.DefaultMovieTitle.languages
@@ -1835,8 +1821,7 @@ internal class OrganizeWorkbenchPanel(
     private fun openOperation(next: Operation) {
         if (!guardIdle()) return
         val file = selected
-        if (next != Operation.NONE && next != Operation.ROOTS &&
-            file == null) return
+        if (next != Operation.NONE && file == null) return
         if (next == Operation.RETURN && file != null) {
             dispatchSelection(listOf(file),WorkTransfer.Action.RETURN)
             return
@@ -1858,27 +1843,13 @@ internal class OrganizeWorkbenchPanel(
         showActivePanel()
     }
 
-    private fun openRoots() {
-        if (!guardIdle() || activeArea != "Media") return
-        operation = Operation.ROOTS
-        selected = null
-        folderPublication = null
-        status.text = "仅在确认后创建缺少的标准分类目录；不会自动移动资源。"
-        showActivePanel()
-    }
-
-
     private fun showActivePanel(revealPublication: Boolean = false) {
         val publishing = !atHome && operation == Operation.PUBLISH
-        val selectedVisible = selected != null &&
-            operation != Operation.ROOTS && !publishing
-        val inDetail = publishing || selected != null ||
-            operation == Operation.ROOTS
+        val selectedVisible = selected != null && !publishing
+        val inDetail = publishing || selected != null
         homeList.visibility = if (atHome) View.VISIBLE else View.GONE
         browserCard.visibility = if (!atHome && !inDetail) View.VISIBLE else View.GONE
         selectionCard.visibility = if (!atHome && selectedVisible) View.VISIBLE else View.GONE
-        currentAction.visibility = if (atHome || operation == Operation.NONE) View.GONE else View.VISIBLE
-        maintenance.view.visibility = if (operation == Operation.ROOTS) View.VISIBLE else View.GONE
         if (publishing != publicationPageVisible || revealPublication) {
             publicationPageVisible = publishing
             onPublicationPageChanged(publishing)

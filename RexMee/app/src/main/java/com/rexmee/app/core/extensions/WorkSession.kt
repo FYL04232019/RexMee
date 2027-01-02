@@ -32,8 +32,8 @@ internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: Scanne
 
     fun describe() = buildString {
         appendLine("最终位置：" + plan.finalPath)
-        if (plan.review.destination == WorkBatchTransfer.PENDING_MOVIES)
-            appendLine("创建缺失分类目录：" + plan.before.path(WorkBatchTransfer.PENDING_MOVIES) + "（本次仅一次）")
+        if (plan.review.destination == WorkBatchTransfer.PENDING_CATEGORY)
+            appendLine("创建缺失分类目录：" + plan.before.path(WorkBatchTransfer.PENDING_CATEGORY) + "（本次仅一次）")
         for (step in plan.steps) {
             val title = when (step.kind) {
                 Kind.CREATE -> "创建作品目录"
@@ -48,7 +48,7 @@ internal data class WorkApproval(val plan: WorkTransfer.Plan, val source: Scanne
         for (asset in artwork) appendLine("已选同名图片替换：" + asset.name)
         for (slot in missingAssets) appendLine("待补全：" + slot)
         for (name in plan.review.names.values) appendLine("最终文件：" + name)
-        val retained = plan.retained.filter { it.id != WorkBatchTransfer.PENDING_MOVIES }
+        val retained = plan.retained.filter { it.id != WorkBatchTransfer.PENDING_CATEGORY }
         if (retained.isNotEmpty()) appendLine("原位保留：" + retained.joinToString("、") { it.name })
     }
 }
@@ -145,16 +145,16 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         return ownership.resolveId(area,video,folderName,root)
     }
 
-    private fun withOrganizeCategory(scan: DualScanResult): DualScanResult {
+    private fun withCategory(scan: DualScanResult, action: Action, series: Boolean = false): DualScanResult {
         // A virtual approved category row; creation remains a reviewed step.
-        val route = policy.route(Action.ORGANIZE)
+        val route = policy.route(action)
         if (!route.createTarget) return scan
-        val path = requireNotNull(route.movieTarget)
+        val path = requireNotNull(policy.destinationPath(action,series))
         require(path.substringBeforeLast('/') == "/" + scan.media.name)
         val step = QuarkMediaMaintainer.rootStep(scan.media,path) ?: return scan
         val root = requireNotNull(step.rootId)
         rules.guardPath(path)
-        val virtual = ScannedCloudItem(scan.media.name,WorkBatchTransfer.PENDING_MOVIES,root,
+        val virtual = ScannedCloudItem(scan.media.name,WorkBatchTransfer.PENDING_CATEGORY,root,
             path,path.substringAfterLast('/'),true,null)
         return scan.copy(media=scan.media.copy(entries=scan.media.entries+virtual))
     }
@@ -162,13 +162,13 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
     fun review(video: ScannedCloudItem, action: Action, item: MediaAutoItem?,
                folderScope: FolderPublicationScope? = null): WorkApproval? {
         val scan = read()
-        return reviewAt(if (action == Action.ORGANIZE && item != null) withOrganizeCategory(scan) else scan,
+        return reviewAt(withCategory(scan,action,business.directory.episode(video.name) != null),
             video,action,item,folderScope)
     }
 
     fun reviewBatch(items: List<MediaAutoItem>): List<WorkApproval> {
         require(items.isNotEmpty())
-        val scan = withOrganizeCategory(read())
+        val scan = withCategory(read(),Action.ORGANIZE)
         val approvals = items.map { requireNotNull(reviewAt(scan,it.source,Action.ORGANIZE,it)) }
         WorkBatchTransfer.preview(approvals.map { it.plan })
         return approvals
@@ -301,9 +301,24 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         require(approval.hash == rules.packageHash && approval.epoch == epoch && approval.driverEpoch == driverEpoch)
         approval.versionNamings.values.forEach(MediaScrapeNaming::requireCurrent)
         require(review(approval.source,approval.action,approval.item,approval.folderScope) == approval) { "审核后网盘或授权已变化" }
-        val total = approval.plan.steps.size
+        val pending = approval.plan.before.rows.singleOrNull { it.id == WorkBatchTransfer.PENDING_CATEGORY }
+        val total = approval.plan.steps.size + if (pending != null) 1 else 0
         var ordinal = 0
         var verified = 0
+        if (pending != null) {
+            val batch = WorkBatchTransfer.preview(listOf(approval.plan))
+            val result = WorkBatchTransfer.execute(batch,{ drive(ctx,approval,cancelled) },cancelled,
+                progress = { _,step,path,done ->
+                    if (step != null) {
+                        if (done) verified++ else ordinal++
+                        progress(ExecutionStage(operation(step),ObjectPosition(1,1),verified,total+1,
+                            OperationStep(ordinal,total,path)))
+                    }
+                })
+            val item = result.items.singleOrNull()
+            val category = if (result.categoryCreated) listOf(WorkTransfer.Step(Kind.CREATE,"",pending.parent,pending.name)) else emptyList()
+            return WorkTransfer.Result(category + item?.verified.orEmpty(),result.issue,result.uncertain,item?.missing.orEmpty())
+        }
         return WorkTransfer.execute(approval.plan,drive(ctx,approval,cancelled),true,
             telemetry = { step,path,done ->
                 if (done) verified++ else ordinal++
@@ -402,7 +417,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
         val batch = WorkBatchTransfer.preview(approvals.map { it.plan })
         val positions = workPositions(approvals.map { it.identity })
         val total = approvals.sumOf { it.plan.steps.size + it.artwork.size } +
-            if (batch.before.rows.any { it.id == WorkBatchTransfer.PENDING_MOVIES }) 1 else 0
+            if (batch.before.rows.any { it.id == WorkBatchTransfer.PENDING_CATEGORY }) 1 else 0
         var ordinal = 0
         var verifiedCount = 0
         fun report(index: Int, message: String, path: String?) {
@@ -459,7 +474,7 @@ internal class WorkSession(val rules: MediaOrganizerRules, val business: WorkBus
                 expected
             })
         val lines = mutableListOf<String>()
-        if (execution.categoryCreated) lines.add("分类目录：已创建并核实 " + batch.before.path(WorkBatchTransfer.PENDING_MOVIES))
+        if (execution.categoryCreated) lines.add("分类目录：已创建并核实 " + batch.before.path(WorkBatchTransfer.PENDING_CATEGORY))
         for ((index,result) in execution.items.withIndex()) {
             val ap = approvals[index]
             val item = requireNotNull(ap.item)

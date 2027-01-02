@@ -47,9 +47,9 @@ class MediaOrganizerRulesTest {
                 "Example S01E01.mkv",false,123L)
             val files = listOf(show,season,episode,episode.copy(fid="sub",name="Example S01E01.zh.srt",
                 path=season.path+"/Example S01E01.zh.srt"))
-            fun inspect(rows:List<ScannedCloudItem>):WorkApproval? {
+            fun inspect(rows:List<ScannedCloudItem>, categories: List<ScannedCloudItem> = listOf(tv)):WorkApproval? {
                 val both = DualScanResult(ScannedArea("Library","library",rows,true,"ok"),
-                    ScannedArea("Media","media",listOf(tv),true,"ok"),jointlyScanned=true)
+                    ScannedArea("Media","media",categories,true,"ok"),jointlyScanned=true)
                 val session = WorkSession(rules,store.workBusinessRules(installed.packageHash),store.scrapeRules(installed.packageHash),store.organizePreviewRules(installed.packageHash),1L,1L,null,null,{both},{_,_->emptyList()},{})
                 return session.review(episode,WorkTransfer.Action.PUBLISH,null)
             }
@@ -57,6 +57,12 @@ class MediaOrganizerRulesTest {
             assertEquals("show",transfer.id)
             assertEquals("tv",transfer.parent)
             assertEquals(WorkTransfer.Kind.TRANSFER,transfer.kind)
+            val noTv = requireNotNull(inspect(files,emptyList()))
+            assertEquals(WorkBatchTransfer.PENDING_CATEGORY,noTv.plan.review.destination)
+            assertEquals("/Media/TV Shows",noTv.plan.before.path(WorkBatchTransfer.PENDING_CATEGORY))
+            assertThrows(com.rexmee.app.core.MediaMaintainBlocked::class.java) {
+                inspect(files,listOf(tv.copy(name="tv shows",path="/Media/tv shows")))
+            }
             assertThrows(IllegalArgumentException::class.java) {
                 inspect(files + episode.copy(fid="other",name="other.txt",path=season.path+"/other.txt"))
             }
@@ -75,6 +81,14 @@ class MediaOrganizerRulesTest {
             assertEquals("/Media/Movies/$name",approved.plan.finalPath)
             assertEquals(folder.fid,approved.plan.steps.single().id)
             assertEquals(installed.packageHash,approved.hash)
+            val missing = scoped.copy(media=scoped.media.copy(entries=emptyList(),listedPaths=setOf("/Media")))
+            val auto = requireNotNull(movieSession(missing).review(movie,WorkTransfer.Action.PUBLISH,null))
+            assertEquals(WorkBatchTransfer.PENDING_CATEGORY,auto.plan.review.destination)
+            assertEquals("/Media/Movies/$name",auto.plan.finalPath)
+            assertThrows(com.rexmee.app.core.MediaMaintainBlocked::class.java) {
+                movieSession(missing.copy(media=missing.media.copy(entries=listOf(movies.copy(folder=false,size=3L)))))
+                    .review(movie,WorkTransfer.Action.PUBLISH,null)
+            }
             assertThrows(IllegalArgumentException::class.java) {
                 movieSession(scoped.copy(operationScoped=false)).review(movie,WorkTransfer.Action.PUBLISH,null)
             }

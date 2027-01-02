@@ -46,7 +46,7 @@ assert 'if (picked.size == 1)' in wb
 assert 'if (classified == null || item.name in classified)' in wb
 assert "returner.canReturn(item)" not in wb and "Operation.RETURN" in wb
 assert 'picked.any { it.folder || classified == null || it.name in classified }' in wb
-assert 'onCloudMutation = { invalidateAfterCloudAction() }' in wb
+assert 'invalidateAfterCloudAction()' in wb
 selector=(ui/"RexMeeSelection.kt").read_text()
 assert "native.intrinsicWidth" in selector and "InsetDrawable(native, left, top, right, bottom)" in selector
 assert "nativeChoiceInk(native)" in selector and "glyph.width - glyph.right" in selector

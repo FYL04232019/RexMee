@@ -134,7 +134,7 @@ internal data class OrganizeCompletion(
                 }
             }
             return OrganizeCompletion(works, execution.categoryCreated,
-                if (execution.categoryCreated) approvals.first().plan.before.path(WorkBatchTransfer.PENDING_MOVIES) else null)
+                if (execution.categoryCreated) approvals.first().plan.before.path(WorkBatchTransfer.PENDING_CATEGORY) else null)
         }
     }
 }

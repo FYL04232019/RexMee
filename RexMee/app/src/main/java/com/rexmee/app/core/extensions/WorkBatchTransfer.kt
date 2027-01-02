@@ -8,9 +8,9 @@ package com.rexmee.app.core.extensions
  * Used by both the single and multi-work organize entry.
  */
 internal object WorkBatchTransfer {
-    // A missing canonical category is the existing automatic organize prerequisite.
+    // A missing canonical category is the reviewed automatic transfer prerequisite.
     // Its FID is bound only after exactly one reviewed and verified CREATE.
-    const val PENDING_MOVIES = "@reviewed-movies"
+    const val PENDING_CATEGORY = "@reviewed-category"
     data class Approval(val before: WorkTransfer.Inventory, val plans: List<WorkTransfer.Plan>)
     class AfterFailure(message: String, val uncertain: Boolean) : IllegalStateException(message)
     data class Result(val items: List<WorkTransfer.Result>, val issue: String?, val uncertain: Boolean, val completed: Int, val categoryCreated: Boolean)
@@ -21,7 +21,8 @@ internal object WorkBatchTransfer {
         require(plans.isNotEmpty()) { "需审核作品" }
         val before = plans.first().before
         require(before.complete && plans.all { it.before == before &&
-            it.review.action == WorkTransfer.Action.ORGANIZE }) { "需使用同一完整批量审核快照" }
+            it.review.action == plans.first().review.action &&
+            (it.review.action == WorkTransfer.Action.ORGANIZE || plans.size == 1 && it.review.action == WorkTransfer.Action.PUBLISH) }) { "需使用同一完整批量审核快照" }
         val owned = mutableSetOf<String>()
         val paths = mutableListOf<String>()
         for (plan in plans) {
@@ -89,9 +90,9 @@ internal object WorkBatchTransfer {
                 val drive = driveFor(index)
                 for (step in plan.steps) drive.authorize(step)
             }
-            val virtual = approval.before.rows.singleOrNull { it.id == PENDING_MOVIES }
+            val virtual = approval.before.rows.singleOrNull { it.id == PENDING_CATEGORY }
             var expected = if (virtual == null) approval.before else approval.before.copy(
-                rows=approval.before.rows-virtual,protectedRoots=approval.before.protectedRoots-PENDING_MOVIES)
+                rows=approval.before.rows-virtual,protectedRoots=approval.before.protectedRoots-PENDING_CATEGORY)
             val rootDrive = driveFor(0)
             val rootStep = virtual?.let {
                 check(it.directory && it.parent in approval.before.protectedRoots &&
@@ -119,7 +120,7 @@ internal object WorkBatchTransfer {
                 progress(0,rootStep,expected.path(rootStep.parent) + "/" + rootStep.name,true)
                 if (failure != null) return stop("分类目录已核实，但接口报错，停止")
             }
-            fun bind(id: String) = if (id == PENDING_MOVIES) checkNotNull(actualRoot) else id
+            fun bind(id: String) = if (id == PENDING_CATEGORY) checkNotNull(actualRoot) else id
             for ((index, original) in approval.plans.withIndex()) {
                 // Bind only the returned category FID, never regenerate a source or target.
                 val plan = if (actualRoot == null) original else original.copy(
@@ -141,7 +142,12 @@ internal object WorkBatchTransfer {
                 // No extra GET is used to adopt unexpected changes between items.
                 expected = checkNotNull(lastRead)
                 require(plan.review.names.all { (id,name) ->
-                    expected.path(id) == plan.finalPath + "/" + name
+                    val beforePath = original.before.path(id)
+                    val wholeTree = original.steps.singleOrNull()?.takeIf { it.kind == WorkTransfer.Kind.TRANSFER &&
+                        original.before.one(it.id).directory }?.let { original.before.path(it.id) }
+                    if (wholeTree != null && beforePath.startsWith("$wholeTree/"))
+                        expected.one(id).name == name && expected.path(id) == plan.finalPath + beforePath.removePrefix(wholeTree)
+                    else expected.path(id) == plan.finalPath + "/" + name
                 }) { "最终作品路径或文件名回读不符，请重新核对" }
                 try { expected = after(index,expected) }
                 catch (e: Exception) { return stop(e.message ?: "图片替换结果未核实", (e as? AfterFailure)?.uncertain ?: true) }
