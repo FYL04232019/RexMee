@@ -68,7 +68,7 @@ class ReviewCardControlsTest {
             assertTrue(pixels.minOf { it.first } <= 2)
             assertNotNull(row.touchDelegate)
             val clock=android.os.SystemClock.uptimeMillis()
-            val x=(row.width-3).toFloat()
+            val x=(row.width-48).toFloat()
             val y=row.height/2f
             for (action in listOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP)) {
                 val event=android.view.MotionEvent.obtain(clock,clock,action,x,y,0)
@@ -93,7 +93,16 @@ class ReviewCardControlsTest {
             assertEquals(1,posterClicks)
             assertEquals(setOf("video2160"),selected)
             val title = row.tree().filterIsInstance<TextView>().single { it.text == "Example" }
-            assertTrue(title.performClick())
+            val titleBounds = android.graphics.Rect(0,0,title.width,title.height)
+            row.offsetDescendantRectToMyCoords(title,titleBounds)
+            assertTrue("independent fold target",titleBounds.right <= row.width-48)
+            val start = android.os.SystemClock.uptimeMillis()
+            // Just outside the short label but inside its own row-level target.
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP)) {
+                val e = android.view.MotionEvent.obtain(start,start,action,titleBounds.exactCenterX(),titleBounds.top-1f,0)
+                try { assertTrue(row.dispatchTouchEvent(e)) } finally { e.recycle() }
+            }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             val dialog = requireNotNull(ShadowDialog.getLatestDialog())
             val choice = dialog.window!!.decorView.tree().filterIsInstance<TextView>().single { it.text == "简体中文" }
             (choice.parent.parent as View).performClick()

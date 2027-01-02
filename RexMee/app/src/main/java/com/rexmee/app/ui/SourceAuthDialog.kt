@@ -113,7 +113,8 @@ internal class SourceAuthDialog(private val activity: Activity) {
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             background = null
             contentDescription = description
-            setPadding(dp(9), dp(9), dp(9), dp(9))
+            // Preserve the 22dp vector viewport inside the independent 48dp target.
+            setPadding(dp(13), dp(13), dp(13), dp(13))
         }
         val back = navButton(com.rexmee.app.R.drawable.ms_arrow_back, "返回上一网页")
         val forward = navButton(com.rexmee.app.R.drawable.ms_arrow_forward, "前往下一网页")
@@ -124,13 +125,13 @@ internal class SourceAuthDialog(private val activity: Activity) {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
             gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(dp(7), 0, 0, 0)
+            setPadding(CardGeometry.px(activity,CardGeometry.INSET_DP), 0, 0, 0)
         }
-        tools.addView(address, LinearLayout.LayoutParams(0, dp(40), 1f))
+        tools.addView(address, LinearLayout.LayoutParams(0, dp(48), 1f))
         for (button in listOf(back, forward, reload)) {
-            tools.addView(button, LinearLayout.LayoutParams(dp(43), dp(40)))
+            tools.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
-        content.addView(tools, LinearLayout.LayoutParams(-1, dp(42)))
+        content.addView(tools, LinearLayout.LayoutParams(-1, -2))
 
         val progress = roundedProgress(activity,progressInk(colors.accent,colors.outline),colors.outline).apply {
             max = 100

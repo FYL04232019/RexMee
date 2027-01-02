@@ -184,9 +184,7 @@ internal object RexMeeDialogs {
             val value = values.getOrNull(i)
             if (value != null) {
                 row.contentDescription = "$titleText，$value"
-                row.addView(widgets.text(value, 13f, secondary = true).apply {
-                    setPadding(dp(activity, 8), 0, 0, 0)
-                })
+                row.addView(widgets.text(value, 13f, secondary = true))
             }
             if (selectedIndex != null) row.addSelectionIndicator(colors, selectedIndex == i)
             row.colorKey(keys?.get(i) ?: "operation:$titleText")

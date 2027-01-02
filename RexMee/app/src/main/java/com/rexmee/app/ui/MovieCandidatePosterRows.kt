@@ -236,6 +236,16 @@ internal class MovieCandidatePosterRows(
         host.addView(line, ui.groupRow(line, 0, 1, current = selectionChecked == true, role = GroupRole.CHOICE).apply {
             if (host.childCount > 0) topMargin = dp(12)
         })
+        if (currentTitle.isClickable) {
+            // Only the interactive name line must end before the independent
+            // arrow hit region. Other metadata keeps the full column width.
+            val arrow = line.getChildAt(line.childCount-1) as? OpticalFoldIndicator
+            val reserved = if (arrow == null) 0 else CardGeometry.px(activity,48)
+            val tail = line.paddingRight + (labels.layoutParams as LinearLayout.LayoutParams).rightMargin +
+                (arrow?.layoutParams?.width ?: 0)
+            (nameRow.layoutParams as LinearLayout.LayoutParams).rightMargin = (reserved-tail).coerceAtLeast(0)
+            currentTitle.expandIndependentTouch(line,reserved)
+        }
         loadPoster(movie, poster, valid)
     }
 

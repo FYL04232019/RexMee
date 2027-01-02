@@ -639,7 +639,7 @@ internal class LibraryMediaScanPanel(
         // Tapping the checkbox selects; tapping the file/folder body retains browsing.
         val checked = selectedResources.containsKey(item.fid)
         row.isSelected = checked
-        val checkedIndicator = selectionIndicator(activity, colors, checked, multiple = true)
+        val checkedIndicator = selectionIndicator(activity, colors, checked, multiple = true).compactChoice(visualOnly = true)
         val circleControl = FrameLayout(activity).apply {
             isClickable = true
             isFocusable = true
@@ -680,6 +680,7 @@ internal class LibraryMediaScanPanel(
         }
         row.addView(circleControl, LinearLayout.LayoutParams(checkedIndicator.selectionSlotWidth(),
             checkedIndicator.selectionSlotHeight()))
+        circleControl.expandIndependentTouch(row)
         row.colorKey("cloud:" + item.fid)
         host.colorScope("library-media:" + item.area + ":" + browsingFolder)
         ui.appendGroupRow(host, row, checked)

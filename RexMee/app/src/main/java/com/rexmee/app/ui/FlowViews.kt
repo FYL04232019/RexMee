@@ -231,9 +231,7 @@ internal class FlowStatusCard(context: android.content.Context, private val pale
         val title = findViewWithTag<TextView>("flow_status_title")
         if (title.parent !== this) return title.parent as LinearLayout
         removeView(title)
-        val row = LinearLayout(context).apply {
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            isBaselineAligned = false
+        val row = InlineHeading(context).apply {
             addView(title,LayoutParams(0,-2,1f))
         }
         addView(row,0,LayoutParams(-1,-2))

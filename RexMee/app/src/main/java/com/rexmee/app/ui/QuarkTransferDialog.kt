@@ -141,8 +141,14 @@ internal class QuarkTransferDialog(
         }
         breadcrumb = RexMeePathBar(activity, colors).apply { showPath(listOf("分享根目录")) }
         up = FrameLayout(activity).apply {
-            addView(materialSymbolView(activity, com.rexmee.app.R.drawable.ms_arrow_back,
-                colors.accent), FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            // The path bar is a separate painted surface. End the arrow
+            // 12dp before its outer edge inside the existing 48dp action.
+            val arrow = OpticalFoldIndicator(activity,colors.accent,true,
+                com.rexmee.app.R.drawable.ms_arrow_back,20)
+            val slot = arrow.foldIndicatorParams()
+            addView(arrow, FrameLayout.LayoutParams(slot.width,slot.height,Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                rightMargin = OpticalSpacing.gap(arrow)-arrow.guard
+            })
             contentDescription = "返回分享上级"
             isFocusable = true
             visibility = View.GONE
@@ -403,7 +409,7 @@ internal class QuarkTransferDialog(
         up.visibility = if (shareFolders.size > 1) View.VISIBLE else View.GONE
         for (entry in shareEntries) {
             val selectedHere = selected?.fid == entry.fid && selectedParent == shareFolders.last().id
-            val check = selectionIndicator(activity, colors, selectedHere, multiple = false).apply {
+            val check = selectionIndicator(activity, colors, selectedHere, multiple = false).compactChoice(visualOnly = true).apply {
                 isClickable = true
                 isFocusable = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -449,6 +455,7 @@ internal class QuarkTransferDialog(
             val row = ui.row().apply {
                 addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(check, LinearLayout.LayoutParams(check.selectionSlotWidth(), check.selectionSlotHeight()))
+                check.expandIndependentTouch(this)
             }
             row.colorKey("share-file:" + entry.fid)
             ui.appendGroupRow(list, row, role = GroupRole.CHOICE)
