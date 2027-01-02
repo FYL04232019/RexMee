@@ -199,7 +199,7 @@ internal class ProviderPage(
                 } catch (e: Exception) { message(e.message ?: "保存失败") }
             }
         }
-        box.addView(flowActions(colors, cancel to ActionRole.SECONDARY, save to ActionRole.PRIMARY),
+        box.addView(flowActions(colors, cancel to ActionRole.SECONDARY, save to ActionRole.PRIMARY).apply { useEnclosingSheet() },
             LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = px(12)
             })

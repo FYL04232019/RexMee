@@ -78,7 +78,7 @@ internal class ExecutionProgress(
                 }
             }
         }
-        if (button != null) card.addView(flowActions(colors, button to ActionRole.STOP),
+        if (button != null) card.addView(flowActions(colors, button to ActionRole.STOP).apply { useEnclosingSheet() },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         render = {
             val count = state.position?.let { " · ${it.current}/${it.total}" }.orEmpty()

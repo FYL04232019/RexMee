@@ -30,7 +30,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
     fun subheading(value: String) = text(value, 16f, true)
     fun caption(value: String) = text(value, 12f, secondary = true)
     /** Every continuous group goes through groupRow, including information rows. */
-    fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    fun column() = SectionColumn(context)
     fun groupText(value: String, role: GroupRole, size: Float = 14f, bold: Boolean = false) =
         text(value, size, bold).apply {
             setSingleLine(false)
@@ -67,9 +67,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         if (rows.isEmpty()) return
         val section = column()
         rows.forEachIndexed { i, row -> section.addView(row, groupRow(row, i, rows.size, current = row.isSelected, role = role)) }
-        host.addView(section, LinearLayout.LayoutParams(-1, -2).apply {
-            if (host.childCount > 0) topMargin = px(12)
-        })
+        SectionSpacing.add(host,section)
     }
 
     /** A collapsed section hides its actual content, including its touch targets. */
@@ -126,9 +124,7 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
         host.addView(row, groupRow(row, index, index + 1, selected, role))
     }
     fun addSection(host: LinearLayout, section: View) {
-        host.addView(section, LinearLayout.LayoutParams(-1, -2).apply {
-            if (host.childCount > 0) topMargin = px(12)
-        })
+        SectionSpacing.add(host,section)
     }
     /** Unpainted row; only groupRow owns its final surface. */
     fun listRow(): LinearLayout = RexMeeCardColumn(context).apply {

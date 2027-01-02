@@ -92,10 +92,7 @@ internal fun HubWidgets.businessFile(host: LinearLayout, target: String?,
     val role = GroupRole.PLAN
     val heading = businessActionRow(if (companion) "配套文件" else "正片文件",
         null,actions,role,true,bindAction=bindAction)
-    selection?.let {
-        val slot = it.context.rexDp(48f).toInt()
-        heading.addView(it,LinearLayout.LayoutParams(slot,slot))
-    }
+    selection?.let { heading.addIndependentChoice(it) }
     val rows = mutableListOf<View>(heading)
     issue?.let { rows.add(groupText(it,role,14f,true).apply { tag = "business_issue" }) }
     if (!target.isNullOrBlank()) {
@@ -167,7 +164,7 @@ internal fun HubWidgets.businessAssets(host: LinearLayout, assets: List<Business
             .joinToString(" · ") + (asset.original?.takeIf { it != asset.name }
                 ?.let { "\n原始名称：$it" } ?: "")
         val line = businessActionRow(businessAssetDisplayLabel(asset.label),value,asset.action,role,inlineValue = true,bindAction=asset.bindAction).apply {
-            asset.control?.let { addView(it) }
+            asset.control?.let { addIndependentChoice(it) }
             if (asset.paths.isNotEmpty()) findViewWithTag<TextView>("business_asset_value")?.apply {
                 contentDescription = asset.paths.joinToString("\n")
                 if (asset.paths.size == 1) copyPath(asset.paths.single())

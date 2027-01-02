@@ -2661,6 +2661,18 @@ class LibraryPublicationUiTest {
                 if (folder == folders.last()) row()!!.performClick() else (row()!!.parent as View).performClick()
             }
             panel.selectedActions().single { it.label == verb }.run()
+            fun layoutAndAssertEdges(body: View) {
+                val active = dialog() as AlertDialog
+                val decor = active.window!!.decorView as ViewGroup
+                fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec(activity.rexDp(dp.toFloat()).toInt(),View.MeasureSpec.EXACTLY)
+                repeat(3) {
+                    decor.measure(exact(320),exact(568))
+                    decor.layout(0,0,decor.measuredWidth,decor.measuredHeight)
+                    decor.viewTreeObserver.dispatchOnPreDraw()
+                }
+                val heading = contents().filterIsInstance<FlowStatusCard>().single { it.isShown }
+                assertPanelEdges(decor,heading,body,active.getButton(AlertDialog.BUTTON_POSITIVE))
+            }
             if (verb != "刮削") {
                 await { "下一步" in labels() && !panel.isRunning() }
                 // The first-ranked real candidate is preselected, not verified or executed.
@@ -2669,6 +2681,7 @@ class LibraryPublicationUiTest {
                 assertTrue(button().isEnabled)
                 assertTrue(labels().any { "已预选 8 项" in it && "已确认 0 项" in it })
                 assertTrue(candidateCard().tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
+                layoutAndAssertEdges(candidateCard())
                 assertTrue(candidateCard().tree().any { it.contentDescription == "展开详情" })
                 assertTrue(writes.isEmpty())
                 assertEquals(before,files)
@@ -2688,6 +2701,7 @@ class LibraryPublicationUiTest {
             assertTrue(contents().none { it.tag == "organize_result_details" || it.tag == "organize_result_toggle" })
             val workCard = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：66732" }.parent.parent as View
             assertTrue(workCard.tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
+            layoutAndAssertEdges(workCard)
             assertTrue(workCard.tree().single { it.contentDescription == "进入详情" }.performClick())
             assertFalse(workCard.isShown)
             assertEquals(1,visibleLabels().count { it=="目录信息" })
@@ -2698,6 +2712,8 @@ class LibraryPublicationUiTest {
             if (verb == "刮削") assertEquals(1,visibleLabels().count { it == "乱码.SuP" })
             enterLevel("S01E01")
             assertEquals(1,visibleLabels().count { it == "正片文件" })
+            layoutAndAssertEdges(contents().single { it.isShown && it.tag == "business_heading" &&
+                it.tree().filterIsInstance<TextView>().any { label -> label.text == "正片文件" } })
             assertFalse("目录信息" in visibleLabels())
             assertEquals(2,labels().count { it == "目录信息" })
             assertEquals(8,labels().count { it == "正片文件" })

@@ -22,6 +22,9 @@ internal class InformationColumns(context: Context, private val label: TextView,
 
     private var stacked = false
     private var headingHeight = 0
+    private var stackedTop = 0
+    private var stackedBottom = 0
+    private val stackedLineGap get() = CardGeometry.px(context,CardGeometry.LINE_DP)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED)
@@ -40,31 +43,46 @@ internal class InformationColumns(context: Context, private val label: TextView,
         if (!stacked) return
         val freeHeight = MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED)
         val trailing = (2 until childCount).map(::getChildAt)
-        val controls = trailing.filter { it !== action }.sumOf { it.measuredWidth }
-        val textWidth = (inner - controls).coerceAtLeast(1)
+        val controls = trailing.filter { it !== action }.sumOf {
+            it.measuredWidth + (it.layoutParams as LayoutParams).rightMargin +
+                (it.layoutParams as LayoutParams).leftMargin
+        }
+        val gap = CardGeometry.px(context,CardGeometry.COMPONENT_DP)
+        val textWidth = (inner - controls -
+            (if (trailing.any { it !== action }) gap else 0) -
+            (if (action != null) gap else 0)).coerceAtLeast(1)
         label.measure(MeasureSpec.makeMeasureSpec(if (action == null) textWidth else textWidth / 2,
             MeasureSpec.AT_MOST),freeHeight)
-        action?.measure(MeasureSpec.makeMeasureSpec(textWidth - label.measuredWidth,MeasureSpec.EXACTLY),freeHeight)
-        headingHeight = maxOf(label.measuredHeight,trailing.maxOfOrNull { it.measuredHeight } ?: 0)
+        action?.measure(MeasureSpec.makeMeasureSpec((textWidth - label.measuredWidth).coerceAtLeast(1),MeasureSpec.EXACTLY),freeHeight)
+        // In compact selection rows CardGeometry moved the vertical insets to
+        // the individual children. Stacked layout owns the real text insets.
+        val inset = CardGeometry.px(context,CardGeometry.INSET_DP)
+        val visualHeight = maxOf(label.measuredHeight,trailing.maxOfOrNull { it.measuredHeight } ?: 0)
+        headingHeight = maxOf(visualHeight,if (trailing.any { it.embeddedChoice() != null })
+            CardGeometry.px(context,48) else 0)
+        stackedTop = maxOf(paddingTop,(inset-(headingHeight-visualHeight)/2).coerceAtLeast(0))
+        stackedBottom = maxOf(paddingBottom,inset)
         value.measure(MeasureSpec.makeMeasureSpec(inner,MeasureSpec.EXACTLY),freeHeight)
         setMeasuredDimension(measuredWidth,resolveSize(maxOf(minimumHeight,
-            paddingTop + headingHeight + value.measuredHeight + paddingBottom),heightMeasureSpec))
+            stackedTop + headingHeight + stackedLineGap + value.measuredHeight + stackedBottom),heightMeasureSpec))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         if (!stacked) return super.onLayout(changed,l,t,r,b)
         fun place(child: android.view.View, x: Int) {
-            val y = paddingTop + (headingHeight - child.measuredHeight) / 2
+            val y = stackedTop + (headingHeight - child.measuredHeight) / 2
             child.layout(x,y,x + child.measuredWidth,y + child.measuredHeight)
         }
         place(label,paddingLeft)
         var right = width - paddingRight
         for (i in childCount - 1 downTo 2) {
             val child = getChildAt(i)
-            right -= child.measuredWidth
+            val lp = child.layoutParams as LayoutParams
+            right -= child.measuredWidth + lp.rightMargin
             place(child,right)
+            right -= lp.leftMargin
         }
-        val top = paddingTop + headingHeight
+        val top = stackedTop + headingHeight + stackedLineGap
         value.layout(paddingLeft,top,width - paddingRight,top + value.measuredHeight)
     }
 }

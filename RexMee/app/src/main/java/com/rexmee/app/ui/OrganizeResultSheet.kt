@@ -46,7 +46,7 @@ internal object OrganizeResultSheet {
         else "$total $unit · $updates 项更新"
 
         fun px(n: Int) = activity.rexDp(n.toFloat()).toInt()
-        fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        fun column() = SectionColumn(activity)
         fun params(top: Int = 0) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(top) }
         fun fullText(value: String, size: Float, bold: Boolean = false, secondary: Boolean = false) =
             ui.text(value, size, bold, secondary).apply {

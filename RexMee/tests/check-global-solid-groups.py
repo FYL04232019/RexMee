@@ -40,7 +40,10 @@ assert 'palette.selected' not in flow.split('internal fun HubWidgets.groupRow',1
 assert all(x in flow for x in ('ctx.rexDp(20f)', 'ctx.rexDp(4f)', 'ctx.rexDp(2f)', 'ctx.rexDp(48f)', 'row.removeSurfaceShadow()'))
 assert 'groupRow(last, index - 1, index + 1, last.isSelected, role)' in widgets
 assert 'groupRow(row, index, index + 1, selected, role)' in widgets
-assert 'if (host.childCount > 0) topMargin = px(12)' in widgets
+assert widgets.count('SectionSpacing.add(host,section)') == 2
+geometry = all_ui['RexMeeSheetGeometry.kt']
+assert 'child.visibility != View.GONE' in geometry and 'if (previous) SheetGeometry.px(host.context,SheetGeometry.SECTION_DP) else 0' in geometry
+assert 'SectionSpacing.normalize(this)' in geometry
 assert 'body.visibility = if (expanded) View.VISIBLE else View.GONE' in widgets
 assert 'val role = if (selectedIndex == null) GroupRole.ACTION else GroupRole.CHOICE' in dialogs
 assert 'size, selectedIndex == i, role)' in dialogs
@@ -123,7 +126,13 @@ assert rows.index('shared.companions.values') < rows.index('shared.parameters.fo
 hierarchy = all_ui['HierarchyInformation.kt'].split('fun materialsFor(',1)[1]
 assert hierarchy.index('ui.businessFile(parent,') < hierarchy.index('parameters()') < hierarchy.index('ui.businessAssets(parent,')
 assert 'report?.memberVerified(m) == true' in hierarchy and 'originalFullPath=m.file.path' in hierarchy
-assert 'heading.addView(it,LinearLayout.LayoutParams(slot,slot))' in all_ui['BusinessInformationRows.kt']
+assert 'heading.addIndependentChoice(it)' in all_ui['BusinessInformationRows.kt']
+assert 'asset.control?.let { addIndependentChoice(it) }' in all_ui['BusinessInformationRows.kt']
+assert 'choice.expandIndependentTouch(this)' in all_ui['RexMeeSelection.kt']
+assert 'compactLabelledChoice()' in flow
+assert 'SheetGeometry.alertBody(scroll)' in all_ui['RexMeeAlertBuilder.kt']
+assert 'SheetGeometry.heading(this)' in flow
+assert 'SheetGeometry.enclosedReview(heading,scroll,footer)' in dialogs
 assert 'val rows = mutableListOf<android.view.View>(heading, clear)' in all_ui['TmdbArtworkPicker.kt']
 assert 'ui.businessActionRow("${label}候选", null, action, GroupRole.CHOICE, heading = true)' in all_ui['TmdbArtworkPicker.kt']
 assert 'ui.group(view, listOf(ui.field("图片语言", languageValue, GroupRole.LIST, short = true)' in all_ui['TmdbArtworkPicker.kt']
