@@ -12,7 +12,6 @@ maint=get('core/QuarkMediaMaintainer.kt')
 publish=historical("core/QuarkLibraryPublisher.kt")
 organ=historical("core/QuarkMovieOrganizer.kt")
 plan=historical("core/MediaOrganizePlan.kt")
-panel=get('ui/MediaMaintenancePanel.kt')
 libpanel=historical("ui/LibraryPublishPanel.kt")
 rules=get('core/extensions/DirectoryPolicy.kt')
 for token in ['fun read(', 'fun save(', 'fun migrateVerified(',
@@ -48,8 +47,6 @@ assert 'fun movieFolderName(' in rules and 'name.none { it.isISOControl() }' in 
 workbench=get('ui/OrganizeWorkbenchPanel.kt')
 assert 'TmdbCandidateReview(activity, ui, candidatePosterRows,' in workbench
 assert 'showScrapeReview(preview.copy(items = approvedItems), token,' in workbench
-assert 'MetadataCapabilityHost.searchMovie(' not in panel
-assert 'QuarkMediaMaintainer' not in panel
 for forbidden in ['requestMethod = "POST"', '/file/move', '/file/rename', '/file/delete']:
     for readOnly in [store,naming,companions]:
         assert forbidden not in readOnly,forbidden

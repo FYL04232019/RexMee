@@ -31,6 +31,6 @@ assert "onMediaInspect" not in browser and "onMediaInspect" not in main
 # This is an additive, explicitly requested read-only command. The legacy
 # business operation plans still own every move/rename/upload.
 assert 'MediaAutoOrganize' in workbench
-assert 'onCloudMutation = { invalidateAfterCloudAction() }' in workbench
+assert 'invalidateAfterCloudAction()' in workbench
 assert 'publisherSignatureVerified' in store
 print("PASS M6-123: contextual stream actions removed; existing organize writes preserved")

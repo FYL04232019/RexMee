@@ -8,7 +8,6 @@ get=lambda name:(ui/name).read_text()
 main=get('MainActivity.kt')
 common=get('RexMeeUi.kt')
 work=get('OrganizeWorkbenchPanel.kt')
-maintenance=get('MediaMaintenancePanel.kt')
 publish=historical("ui/LibraryPublishPanel.kt")
 returner=historical("ui/MediaReturnPanel.kt")
 care=get('LibraryCarePanel.kt')
@@ -63,7 +62,7 @@ assert 'resultLabel.visibility = View.VISIBLE' in tmdb
 
 # Library/Media pending writes now report the shared busy lifecycle, preserving
 # read-only reconciliation and single-POST guards.
-for p in (maintenance,publish,returner,care):
+for p in (publish,returner,care):
     assert 'private fun setWriteBusy(value: Boolean)' in p
     assert 'setWriteBusy(true)' in p
     assert 'setWriteBusy(false)' in p
@@ -72,7 +71,6 @@ for p in (publish,returner,care):
     assert 'onBusyChanged(false)' in p
 assert 'onBusyChanged = readBusySink()' in work
 assert 'onBusyChanged(busy || matchBusy)' in publish
-assert 'onBusyChanged(busy)' in maintenance
 assert 'val task = showBatchProgress("整理中",' in work
 
 # Share transfer confirmation has visible pending state and restores on either

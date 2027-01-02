@@ -40,6 +40,68 @@ class WorkBatchTransferTest {
             state = state.copy(rows=state.rows.filterNot { it == old }.toSet() + updated)
         }
     }
+    @Test fun reviewedMissingCategoryBindsActualFidOnceForSinglePublication() {
+        val pending = WorkBatchTransfer.PENDING_CATEGORY
+        val base = Inventory(setOf(Entry("l","","Library",true),Entry("m","","Media",true),
+            Entry("raw","l","Alpha",true),Entry("a","raw","Alpha.mkv",size=42)),true,setOf("l","m"))
+        val virtual = base.copy(rows=base.rows+Entry(pending,"m","Movies",true),protectedRoots=base.protectedRoots+pending)
+        val plan = WorkTransfer.preview(virtual,Review(Action.PUBLISH,"a","Alpha",
+            mapOf("a" to "Alpha.mkv"),emptySet(),pending,true),officialWorkPolicy()) {}
+        val approved = WorkBatchTransfer.preview(listOf(plan))
+        fun drive(fake: Fake) = object: Drive by fake {
+            override fun write(step: Step) {
+                fake.write(step)
+                if (step.kind == Kind.CREATE && step.parent == "m") {
+                    fake.state.rows.singleOrNull { it.name == "Movies" && it.parent == "m" }?.let {
+                        fake.state = fake.state.copy(protectedRoots=fake.state.protectedRoots+it.id)
+                    }
+                }
+            }
+        }
+        val cancelled = Fake(base)
+        assertNotNull(WorkBatchTransfer.execute(approved,drive(cancelled),false){false}.issue)
+        assertTrue(cancelled.writes.isEmpty())
+        val stale = Fake(base.copy(rows=base.rows+Entry("late","m","Movies",true),protectedRoots=base.protectedRoots+"late"))
+        assertNotNull(WorkBatchTransfer.execute(approved,drive(stale),true){false}.issue)
+        assertTrue(stale.writes.isEmpty())
+        val lost = Fake(base).apply { lose=1 }
+        val uncertain = WorkBatchTransfer.execute(approved,drive(lost),true){false}
+        assertTrue(uncertain.uncertain)
+        assertEquals(1,lost.writes.size)
+        val fake = Fake(base)
+        val result = WorkBatchTransfer.execute(approved,drive(fake),true){false}
+        assertNull(result.issue)
+        assertTrue(result.categoryCreated)
+        assertEquals(1,fake.writes.count { it.kind == Kind.CREATE && it.parent == "m" })
+        assertEquals("/Media/Movies/Alpha/Alpha.mkv",fake.state.path("a"))
+    }
+
+    @Test fun reviewedMissingTvRootPreservesWholeSeriesSeasonPath() {
+        val pending = WorkBatchTransfer.PENDING_CATEGORY
+        val base = Inventory(setOf(Entry("l","","Library",true),Entry("m","","Media",true),
+            Entry("show","l","Show",true),Entry("season","show","Season 01",true),
+            Entry("ep","season","Show S01E01.mkv",size=42)),true,setOf("l","m"))
+        val virtual = base.copy(rows=base.rows+Entry(pending,"m","TV Shows",true),protectedRoots=base.protectedRoots+pending)
+        val review = Review(Action.PUBLISH,"ep","Show",mapOf("ep" to "Show S01E01.mkv"),emptySet(),pending,true)
+        val plan = WorkTransfer.Plan(virtual,review,listOf(Step(Kind.TRANSFER,"show",pending,"Show")),emptySet(),"/Media/TV Shows/Show")
+        val fake = Fake(base)
+        val drive = object: Drive by fake {
+            override fun write(step: Step) {
+                fake.write(step)
+                if (step.kind == Kind.CREATE) {
+                    val root = fake.state.rows.single { it.parent == "m" && it.name == "TV Shows" }
+                    fake.state = fake.state.copy(protectedRoots=fake.state.protectedRoots+root.id)
+                }
+            }
+        }
+        val result = WorkBatchTransfer.execute(WorkBatchTransfer.preview(listOf(plan)),drive,true){false}
+        assertNull(result.issue)
+        assertTrue(result.categoryCreated)
+        assertEquals(listOf(Kind.CREATE,Kind.TRANSFER),fake.writes.map { it.kind })
+        assertEquals("/Media/TV Shows/Show/Season 01/Show S01E01.mkv",fake.state.path("ep"))
+        assertEquals(base.one("ep"),fake.state.one("ep"))
+    }
+
     @Test fun sharedFolderTwoFrozenPlansUseOneVerifiedSequence() {
         val drive = Fake(initial)
         val result = WorkBatchTransfer.execute(approval,drive,true){false}

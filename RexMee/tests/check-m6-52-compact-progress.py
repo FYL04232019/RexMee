@@ -36,7 +36,7 @@ for marker in ('FlowTone.ACTIVE', 'RexMeeDialogs.showBottomReview', 'android.R.a
                'dialog?.dismiss()', 'state.position?.let', 'card.updateTitle(title + count)'):
     assert marker in surface, marker
 assert 'performClick()' not in surface and 'TextWatcher' not in surface
-for name in ('AppUpdates', 'MainActivity', 'LibraryCarePanel', 'MediaMaintenancePanel',
+for name in ('AppUpdates', 'MainActivity', 'LibraryCarePanel',
              'QuarkDirectTransfer', 'QuarkTransferDialog'):
     assert 'ExecutionProgress(' in (ui / (name + '.kt')).read_text(), name
 # Number labels reflect the engine's real work item counts, not fabricated estimates.

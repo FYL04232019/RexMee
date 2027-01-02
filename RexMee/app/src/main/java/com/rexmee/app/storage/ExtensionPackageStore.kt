@@ -553,15 +553,6 @@ class ExtensionPackageStore(
         return com.rexmee.app.core.extensions.ScrapePlanRules.parse(json, hash, workBusinessRules(hash))
     }
 
-    @Synchronized internal fun categoryRules(hash: String): com.rexmee.app.core.extensions.CategoryCreateRules {
-        val (pkg, json) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
-            MediaOrganizerRules.CAPABILITY, MediaOrganizerRules.ENTRY, separate = true,
-            operation = com.rexmee.app.core.extensions.CategoryCreateRules.OPERATION)
-        require(pkg.publisherFingerprint == MediaOrganizerRules.OFFICIAL_PUBLISHER &&
-            pkg.packageSha256 == hash) { "Media Organizer 插件身份或内容发生变化" }
-        return com.rexmee.app.core.extensions.CategoryCreateRules.parse(json, hash)
-    }
-
     @Synchronized internal fun organizePreviewRules(hash: String): com.rexmee.app.core.extensions.OrganizePreviewRules {
         val (pkg, json) = verifiedDeclarativeRules(MediaOrganizerRules.PLUGIN_ID,
             MediaOrganizerRules.CAPABILITY, MediaOrganizerRules.ENTRY, separate = true,

@@ -9,7 +9,6 @@ sheets=(ui/"RexMeeDialogs.kt").read_text()
 main=(ui/"MainActivity.kt").read_text()
 scanner=(ui/"LibraryMediaScanPanel.kt").read_text()
 auto=(r/"app/src/main/java/com/rexmee/app/core/MediaAutoOrganize.kt").read_text()
-manual=(ui/"MediaMaintenancePanel.kt").read_text()
 gradle=(r/"app/build.gradle.kts").read_text()
 wf=(r.parent/".github/workflows/build.yml").read_text()
 selected=wb.split("fun selectedActions(): List<SelectionAction> {",1)[1].split("return choices",1)[0]
@@ -29,11 +28,8 @@ assert selected.index('add("详情", com.rexmee.app.R.drawable.ms_info)') > sele
 assert 'if (classified == null || item.name in classified)' in selected
 assert "returner.canReturn(item)" not in selected and "Operation.RETURN" in selected
 # The old manual UI and obsolete execution path are removed.
-assert "private val maintenance = MediaMaintenancePanel(activity, ui," in wb
 assert 'Operation.RECOVERY && maintenancePending' not in wb
 assert 'previewMovies(selectedTargets, publishing = false)' in wb
-assert 'QuarkMediaMaintainer.prepare(' not in manual
-assert 'QuarkMediaMaintainer.executeMovie(' not in manual
 assert 'fun run(' not in auto
 assert 'it.executeBatch(ctx,approved,' in wb
 assert 'fun selectedVideoFiles(' in auto

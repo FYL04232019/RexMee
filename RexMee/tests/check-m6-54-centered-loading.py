@@ -12,7 +12,6 @@ workbench = read("OrganizeWorkbenchPanel.kt")
 drive = read("QuarkNativeBrowserPanel.kt")
 discover = read("DiscoveryPanel.kt")
 transfer = read("QuarkTransferDialog.kt")
-maintenance = read("MediaMaintenancePanel.kt")
 match = historical("ui/LibraryMovieMatchPanel.kt")
 publish = historical("ui/LibraryPublishPanel.kt")
 audit = historical("ui/MediaInventoryAuditPanel.kt")
@@ -47,8 +46,6 @@ assert '"暂无可显示的资源。点击右上角刷新读取。"' not in scan
 for source in (drive, discover, match):
     assert 'onBusyChanged(true)' in source, source[:40]
     assert 'onBusyChanged(false)' in source, source[:40]
-assert 'onBusyChanged(busy)' in maintenance
-assert 'setWriteBusy(true)' in maintenance and 'setWriteBusy(false)' in maintenance
 assert 'onBusyChanged = loadingSink()' in main
 assert 'onBusyChanged = { active ->' in publish
 assert 'status.visibility = View.GONE' in drive
@@ -72,7 +69,7 @@ assert 'val task = showBatchProgress("整理中",' in workbench
 assert 'QuarkMediaMaintainer.hasPending(' not in workbench
 assert 'onBusyChanged = readBusySink()' in workbench
 assert 'if (hasPending()) {' not in workbench
-for source in (main, scanner, workbench, drive, discover, maintenance, match):
+for source in (main, scanner, workbench, drive, discover, match):
     assert 'requestMethod = "POST"' not in source
 assert int(__import__("re").search(r"versionCode\s*=\s*(\d+)", gradle).group(1)) >= 173
 assert __import__("re").search(r'versionName = "(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-m6-[^"]+"', gradle)

@@ -3,7 +3,6 @@
 from pathlib import Path
 r = Path(__file__).resolve().parents[1]
 app = r/"app/src/main/java/com/rexmee/app"
-manual = (app/"ui/MediaMaintenancePanel.kt").read_text()
 auto = (app/"ui/OrganizeWorkbenchPanel.kt").read_text()
 rows = (app/"ui/MovieCandidatePosterRows.kt").read_text()
 writer = (app/"core/QuarkMediaMaintainer.kt").read_text()
@@ -23,8 +22,6 @@ for token in [
 assert "lookupPosterById" not in rows and "api.themoviedb.org/3/movie/" not in rows
 assert "item.cardTitle()" in auto and "selectedPosterUrl ?: scrape?.posterUrl" in rows
 # The category-only panel no longer owns movie/poster approval.
-assert 'MovieCandidatePosterRows' not in manual
-assert 'confirmMovie(' not in manual
 for token in [
     'candidatePosterRows.addRow(parent,entry,item.year,active,',
     'reviewHierarchy(hierarchy,token)',

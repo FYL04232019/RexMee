@@ -14,7 +14,6 @@ data class MediaMaintainStep(
     val summary: String,
     val approvedNaming: ScrapeReadyMovieName? = null
 )
-data class MediaMaintainResult(val verified: Boolean, val message: String)
 internal class MediaMaintainBlocked(val reason: String) : Exception()
 
 /** Read-only canonical category check retained for WorkSession review. */
@@ -25,7 +24,8 @@ object QuarkMediaMaintainer {
 
     private fun common(area: ScannedArea) {
         need(area.name == "Media" && area.complete &&
-            area.rootFid != null && QuarkDriveBrowser.validFolderId(area.rootFid),
+            area.rootFid != null && QuarkDriveBrowser.validFolderId(area.rootFid) &&
+            (area.recursive || "/${area.name}" in area.listedPaths),
             "必须使用完整 Media 扫描")
         need(area.entries.map { it.fid }.distinct().size == area.entries.size,
             "Media 出现重复 FID，无法确定资源身份")
@@ -40,7 +40,7 @@ object QuarkMediaMaintainer {
         }
         need(same.size <= 1, "Media 根目录存在同名项目，拒绝覆盖")
         if (same.isNotEmpty()) {
-            need(same.single().folder && same.single().path == target,
+            need(same.single().folder && same.single().path == target && same.single().area == area.name,
                 "目标分类根与现有非目录文件冲突")
             return null
         }

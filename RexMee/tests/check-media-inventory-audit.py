@@ -66,7 +66,8 @@ assert 'scope != ScanScope.LIBRARY' in scanpanel
 assert 'organizer.directoryPresentation(snapshot)' in scanpanel
 assert 'MediaInventoryAuditPanel(' not in main
 workbench=(src/'ui/OrganizeWorkbenchPanel.kt').read_text()
-assert 'maintenance.acceptScan(newResult.media)' in workbench
+assert 'care.acceptScan(newResult)' in workbench
+assert 'maintenance.acceptScan' not in workbench
 assert 'scanner.scanActiveArea()' in workbench
 import re
 m = re.search(r'versionCode\s*=\s*(\d+)', build)

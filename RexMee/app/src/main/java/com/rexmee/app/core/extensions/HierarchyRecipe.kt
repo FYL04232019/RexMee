@@ -563,7 +563,7 @@ internal class HierarchyRecipe(raw: String, private val policy: WorkBusinessPoli
                 QuarkMediaMaintainer.rootStep(fresh,target)
             } else require(fresh.entries.singleOrNull { it.path.equals(target,true) }?.let {
                 it.folder && it.path == target && it.parentFid == fresh.rootFid && it.area == fresh.name
-            } == true) { "找不到唯一目标分类：$target" }
+            } == true) { "找不到唯一目标分类：$target；请核对目录或更新 Media Organizer" }
         }
         if (!review.before.recursive) {
             val sourcePaths = review.before.listedPaths

@@ -2180,6 +2180,10 @@ class LibraryPublicationUiTest {
     @Test fun mixedSelectionLeavesUncheckedEpisodeAndMaterialsUntouched() = batchEntry(true,"partial")
     @Test fun mixedLooseFilesFromSelectionThroughCompletion() = batchEntry(true,"loose")
     @Test fun looseMovieTransfersFromSelectionThroughCompletion() = batchEntry(false,"loose")
+    @Test fun mixedBatchOrganizeAndPublishCreateOnlyRequiredCategoriesOnce() = batchEntry(true,"missingCategories")
+    @Test fun singleMovieOrganizeAndPublishCreateOnlyMovies() = batchEntry(false,"missingSingle")
+    @Test fun singleSeriesOrganizeAndPublishCreateOnlyTvShows() = batchEntry(true,"missingSeries")
+    @Test fun singleEpisodeOrganizeAndPublishCreateOnlyTvShows() = batchEntry(true,"missingEpisode")
     private fun batchEntry(mixed: Boolean, variant: String = "default") {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
@@ -2204,7 +2208,9 @@ class LibraryPublicationUiTest {
         }
         // Standalone scrape is always in place. Flat movie organize has its
         // own tests for subtitle approval, stop, missing category and aliases.
+        val missingCategory = variant.startsWith("missing")
         val actions = when {
+            missingCategory -> listOf("整理","上架")
             variant != "loose" -> listOf("整理","刮削","上架","下架")
             mixed -> listOf("整理","上架","下架")
             else -> listOf("上架","下架")
@@ -2212,6 +2218,7 @@ class LibraryPublicationUiTest {
         for (verb in actions) {
             files.clear()
             files.addAll(roots)
+            if (missingCategory) files.removeAll { it.fid in setOf("movies","tv") }
             writes.clear()
             val area = if (verb == "上架") "Library" else "Media"
             val root = if (area == "Library") "lib" else "media"
@@ -2244,12 +2251,22 @@ class LibraryPublicationUiTest {
             file("second","$second.mkv",if (scrape) "next" else root)
             file("untouched","untouched.txt",if (scrape) "first" else "incoming")
             file("unselected","Other.2012.mkv",root)
-            if (mixed) for (n in 1..8) file("ep$n","$series S01E0$n.mp4","season")
-            val seriesOnly = variant == "series"
+            val episodeCount = if (variant == "missingEpisode") 1 else 8
+            if (mixed) for (n in 1..episodeCount) file("ep$n","$series S01E0$n.mp4","season")
+            val seriesOnly = variant in setOf("series","missingSeries","missingEpisode")
+            val movieOnly = variant == "missingSingle"
             val partial = variant == "partial"
             if (seriesOnly) {
                 files.removeAll { it.fid in setOf("film","second","first","next","untouched") }
                 picks.removeAll { it == "Movies" || it == "$second.mkv" }
+            }
+            if (movieOnly || variant == "missingEpisode") {
+                val id = if (movieOnly) "film" else "ep1"
+                files.removeAll { it.fid == "second" }
+                val index = files.indexOfFirst { it.fid == id }
+                files[index] = files[index].copy(parentFid=root)
+                picks.clear()
+                picks.add(files[index].name)
             }
             if (!scrape && variant == "loose") {
                 picks.clear()
@@ -2259,6 +2276,36 @@ class LibraryPublicationUiTest {
                 }
             }
             val before = files.toList()
+            if (variant == "missingCategories") {
+                val action = if (verb == "上架") WorkTransfer.Action.PUBLISH else WorkTransfer.Action.ORGANIZE
+                fun auditMissing(): HierarchyPlan {
+                    val scan = QuarkDualLibraryScanner.scanPaths(area,setOf("/$area"),emptySet(),null,null,
+                        reader=reader,descend=setOf("/$area/US"))
+                    val selection = listOf("incoming","second").map { id -> scan.entries.single { it.fid == id } }
+                    val review = requireNotNull(provider.previewHierarchy(ctx,selection,action,"fixture",null,null) { false })
+                    return provider.hierarchyPlan(ctx,review,emptyMap(),"fixture",null,null) { false }
+                }
+                val plan = auditMissing()
+                val approval = HierarchyApproval.freeze(plan,plan.items.map { it.key }.toSet(),emptySet())
+                val targets = approval.steps.filter { it.kind == WorkTransfer.Kind.CREATE &&
+                    it.target in setOf("/Media/Movies","/Media/TV Shows") }
+                assertEquals(setOf("/Media/Movies","/Media/TV Shows"),targets.map { it.target }.toSet())
+                assertEquals(2,targets.size)
+                assertTrue(provider.executeHierarchy(ctx,approval,false,null,null,{false},{ }).stopped)
+                assertTrue(writes.isEmpty())
+                dir("lateCategory","Movies","media")
+                assertTrue(provider.executeHierarchy(ctx,approval,true,null,null,{false},{ }).stopped)
+                assertTrue(writes.isEmpty())
+                files.removeAll { it.fid == "lateCategory" }
+                dir("caseConflict","tv shows","media")
+                assertTrue(runCatching { auditMissing() }.isFailure)
+                files.removeAll { it.fid == "caseConflict" }
+                file("fileConflict","Movies","media")
+                assertTrue(runCatching { auditMissing() }.isFailure)
+                files.removeAll { it.fid == "fileConflict" }
+                assertEquals(before,files)
+                assertTrue(writes.isEmpty())
+            }
             if (mixed && variant == "default" && verb == "上架") {
                 fun audit(): HierarchyPlan {
                     val scan = QuarkDualLibraryScanner.scanPaths(area,setOf("/Library"),emptySet(),null,null,
@@ -2315,21 +2362,21 @@ class LibraryPublicationUiTest {
                 await { row() != null && !panel.isRunning() }
                 row()!!.performClick()
             }
-            val count = if (seriesOnly) 8 else if (mixed) 10 else 2
+            val count = if (movieOnly) 1 else if (seriesOnly) episodeCount else if (mixed) 10 else 2
             panel.selectedActions().single { it.label == verb }.run()
             await { "确认$verb" in labels() && !panel.isRunning() }
             assertEquals(labels().toString(),count,labels().count { it == "正片文件" })
             assertTrue(labels().none { it == "操作明细" || it == "执行证据" })
             if (!mixed) {
                 val sections = labels().filter { it in listOf("目录信息","正片文件","命名参数","刮削资料") }
-                assertEquals(2,sections.count { it == "目录信息" })
+                assertEquals(if (movieOnly) 1 else 2,sections.count { it == "目录信息" })
                 for ((i,field) in sections.withIndex()) if (field == "目录信息") {
                     val work = sections.drop(i+1).takeWhile { it != "目录信息" }
                     assertEquals("正片文件",work.first())
                     assertEquals(work.sortedBy { listOf("正片文件","命名参数","刮削资料").indexOf(it) },work)
                 }
             }
-            assertEquals(if (mixed && !seriesOnly) 2 else 1,labels().count { "TMDB ID：66732" in it })
+            assertEquals(if (movieOnly) 0 else if (mixed && !seriesOnly) 2 else 1,labels().count { "TMDB ID：66732" in it })
             val all = contents().filterIsInstance<android.widget.CheckBox>().single { it.text == "全选" }
             all.performClick()
             assertFalse(button().isEnabled)
@@ -2349,7 +2396,7 @@ class LibraryPublicationUiTest {
             assertTrue(labels().toString(),labels().any { it.startsWith(verb + "完成") })
             val completed = contents().filter { it.tag == "organize_result_details" }
             val arrows = contents().filter { it.tag == "organize_result_toggle" }
-            assertEquals(if (seriesOnly) 1 else if (mixed) 3 else 2,completed.size)
+            assertEquals(if (seriesOnly || movieOnly) 1 else if (mixed) 3 else 2,completed.size)
             assertEquals(completed.size,arrows.size)
             assertTrue(completed.all { it.visibility == View.GONE })
             assertTrue(contents().none { it is android.widget.CompoundButton })
@@ -2359,8 +2406,15 @@ class LibraryPublicationUiTest {
             assertEquals(if (partial) count-1 else count,labels().count { it == "正片文件" })
             val base = if (verb == "下架") "/Library" else "/Media/Movies"
             if (!seriesOnly) assertEquals("$base/$folder/$finalName",path("film"))
-            if (!seriesOnly) assertEquals("$base/$second/$second.mkv",path("second"))
-            if (mixed) for (n in 1..8) {
+            if (!seriesOnly && !movieOnly) assertEquals("$base/$second/$second.mkv",path("second"))
+            if (missingCategory) {
+                val categories = files.filter { it.parentFid == "media" && it.name in setOf("Movies","TV Shows") }
+                val expected = if (movieOnly) setOf("Movies") else if (seriesOnly) setOf("TV Shows") else setOf("Movies","TV Shows")
+                assertEquals(expected,categories.map { it.name }.toSet())
+                assertEquals(expected.size,categories.size)
+                assertTrue(categories.all { it.isDirectory && writes.count { id -> id == it.fid } == 1 })
+            }
+            if (mixed) for (n in 1..episodeCount) {
                 if (partial && n == 8) {
                     assertTrue(before.single { it.fid=="ep8" } in files)
                     assertTrue("ep8" !in writes)
@@ -5114,168 +5168,38 @@ class LibraryPublicationUiTest {
     @Test fun scrapeDisabledPlugin() = exercise(true,false,"scrapeDisabled")
     @Test fun scrapeIncompatiblePlugin() = exercise(true,false,"scrapeIncompatible")
 
-    /** Actual production Media workbench menu -> manual category buttons -> confirmation.
-     * All cloud access is the injected metadata-only fake; no real create request. */
-    private fun categoryCreation(series: Boolean, mode: String) {
+    @Test fun manualCategoryEntranceAbsentAtMediaRootAndNestedFolder() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val store = com.rexmee.app.storage.ExtensionPackageStore(java.io.File(activity.cacheDir, "category-$mode"))
-        val name = if (series) "TV Shows" else "Movies"
+        val provider = signedOrganizer(activity.applicationContext)
         files.removeAll { it.parentFid == "media" }
-        files.add(QuarkDriveEntry("unrelated","Other",true,null,null,"media"))
-        if (mode in setOf("exists","fileConflict","caseConflict")) {
-            files.add(QuarkDriveEntry("existing",if (mode == "caseConflict") name.lowercase() else name,
-                mode != "fileConflict",null,null,"media"))
-        }
-        val pkg = if (mode == "old") java.io.File("../tests/fixtures/plugins/MediaOrganizer/1.4.0/MediaOrganizer.rxp")
-            else java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
-        val installed = pkg.inputStream().use { store.install(store.preview(it), approvePublisher=true) }
-        store.setEnabled(installed.manifest.id,true)
-        val plugin = UnifiedPluginEntry(PluginFamily.EXTENSION,installed.manifest.id,installed.manifest.name,
-            installed.manifest.version,mode != "disabled",publisherFingerprint=installed.publisherFingerprint,
-            capabilities=installed.manifest.capabilities.map { UnifiedPluginCapability(it.id,it.version) })
-        val driveStore = com.rexmee.app.storage.DrivePluginStore(activity)
-        val driveBytes = java.io.File("../../plugins/drives/Quark.rxp").readBytes()
-        val driveHash = ExtensionPackageInspector.sha256(driveBytes)
-        val driveSpec = driveStore.preview(driveBytes.inputStream(),driveHash).first
-        driveStore.install(driveSpec,driveBytes,driveHash)
-        val drive = UnifiedPluginEntry(PluginFamily.DRIVE,"quark",driveSpec.name,driveSpec.version,mode != "driveDisabled",
-            capabilities=driveSpec.capabilities.map { LegacyPluginCapabilities.drive(it.name) })
-        var entries = listOf(plugin,drive).filterNot {
-            mode == "absent" && it == plugin || mode == "driveAbsent" && it == drive
-        }
-        val dispatch = HostCapabilityDispatcher({UnifiedPluginRegistry(entries)},
-            { if (it.family == PluginFamily.EXTENSION) installed.packageHash else driveHash })
-            .let { if (mode in setOf("permission","permissionAfter")) spyk(it) else it }
-        if (mode == "permission") every { dispatch.begin(match { it.capability.id == "drive.folder.create" }) } throws
-            HostDispatchException(HostDispatchError.PERMISSION_DENIED,"缺少授权")
-        var strictIncomplete = false
-        val fakeReader: (String,Int,String?,String?) -> QuarkDrivePage = { id,page,cookie,agent ->
-            if (strictIncomplete && id == "media") QuarkDrivePage(QuarkWebReadStatus.VERIFIED_READ,
-                emptyList(),total=1,hasMore=false,reliableForCleanup=false)
-            else reader(id,page,cookie,agent)
-        }
-        val provider = MediaOrganizerProvider(store,dispatch,fakeReader) { parent,target,_,_ ->
-            assertEquals("media",parent)
-            assertEquals(name,target)
-            writes.add("$parent/$target")
-            if (mode == "unknown") throw IllegalStateException("timeout")
-            if (mode != "unverified") files.add(QuarkDriveEntry("created",target,true,null,null,
-                if (mode == "wrongParent") "lib" else parent))
-        }
+        files.add(QuarkDriveEntry("other","Other",true,null,null,"media"))
         val panel = OrganizeWorkbenchPanel(activity,RexMeeColors.forDark(false),readFolder=reader,
-            onParseFilename={ error("分类创建不读取片名") },onCheckConflicts=conflicts,mediaOrganizer=provider)
+            onParseFilename={ error("菜单不读取片名") },onCheckConflicts=conflicts,mediaOrganizer=provider)
         activity.setContentView(panel.view)
         panel.view.tree().first { it.contentDescription == "Media，进入资源库" }.performClick()
         await { !panel.isRunning() && reads.contains("media") }
-        panel.showMoreActions()
-        contents().single { it.contentDescription == "创建标准分类目录" }.performClick()
-        val target = panel.view.tree().filterIsInstance<android.widget.Button>().single {
-            it.text.toString() == "创建标准 $name 分类目录"
+        fun auditMenu() {
+            panel.showMoreActions()
+            assertTrue(labels().containsAll(listOf("清理","刷新","批量整理","默认片名")))
+            assertFalse(labels().any { it.contains("创建标准分类目录") })
+            dialog().dismiss()
         }
-        val categoryButtons = (target.parent as View).tree().filterIsInstance<android.widget.Button>()
-        assertEquals(setOf("创建标准 Movies 分类目录","创建标准 TV Shows 分类目录"),
-            categoryButtons.map { it.text.toString() }.toSet())
-        assertEquals(2, categoryButtons.size)
-        assertTrue(categoryButtons.all { it.isEnabled })
-        assertLegacyOrganizerAbsent(panel.view)
-        if (mode == "incomplete") strictIncomplete = true
-        if (mode == "rootBefore") {
-            files.removeAll { it.fid == "media" }
-            files.add(QuarkDriveEntry("newRoot","Media",true,null,null,"0"))
-        }
-        target.performClick()
-        await { !panel.isRunning() && currentDialog()?.isShowing == true }
-        val blocked = mode in setOf("exists","fileConflict","caseConflict","absent","disabled","old",
-            "driveAbsent","driveDisabled","permission","incomplete","rootBefore")
-        if (blocked) {
-            assertFalse(labels().contains("确认创建"))
-            assertTrue(labels().any { it.contains(if (mode=="exists") "已存在" else
-                if (mode in setOf("fileConflict","caseConflict")) "冲突" else "无法预览分类创建") })
-        } else {
-            assertTrue(labels().any { it.contains("/Media/$name") })
-            assertTrue(writes.isEmpty())
-            if (mode == "cancel") {
-                (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
-                assertTrue(writes.isEmpty())
-                panel.dispose()
-                return
-            }
-            when (mode) {
-                "rootAfter" -> {
-                    files.removeAll { it.fid == "media" }
-                    files.add(QuarkDriveEntry("newRoot","Media",true,null,null,"0"))
-                }
-                "directoryAfter" -> files.add(QuarkDriveEntry("late",name,true,null,null,"media"))
-                "incompleteAfter" -> strictIncomplete = true
-                "disabledAfter" -> entries = listOf(plugin.copy(enabled=false),drive)
-                "permissionAfter" -> every { dispatch.begin(match { it.capability.id == "drive.folder.create" }) } throws
-                    HostDispatchException(HostDispatchError.PERMISSION_DENIED,"缺少授权")
-            }
-            button().performClick()
-            await { !panel.isRunning() && currentDialog()?.isShowing == true &&
-                labels().none { it == "确认创建" } }
-            val once = mode in setOf("success","unknown","unverified","wrongParent")
-            assertEquals(if (once) listOf("media/$name") else emptyList<String>(),writes)
-            assertEquals(mode == "success",labels().any { it.contains("已创建并核实") })
-            if (mode in setOf("unknown","unverified","wrongParent"))
-                assertTrue(labels().any { it.contains("不会自动重试") })
-        }
-        if (blocked) assertTrue(writes.isEmpty())
-        currentDialog()?.dismiss()
+        auditMenu()
+        val folder = panel.view.tree().single { it.contentDescription == "选择资源：Other" }
+        (folder.parent as View).performClick()
+        await { !panel.isRunning() && "other" in reads }
+        auditMenu()
+        assertTrue(writes.isEmpty())
         assertEquals(0,contentAttempts.get())
-        assertTrue(reads.all { it in setOf("0","media","newRoot") })
         panel.dispose()
     }
-
-    @Test fun categoryMoviesSuccess() = categoryCreation(false,"success")
-    @Test fun categoryShowsSuccess() = categoryCreation(true,"success")
-    @Test fun categoryMoviesExists() = categoryCreation(false,"exists")
-    @Test fun categoryShowsExists() = categoryCreation(true,"exists")
-    @Test fun categoryMoviesFileConflict() = categoryCreation(false,"fileConflict")
-    @Test fun categoryShowsFileConflict() = categoryCreation(true,"fileConflict")
-    @Test fun categoryMoviesCaseConflict() = categoryCreation(false,"caseConflict")
-    @Test fun categoryShowsCaseConflict() = categoryCreation(true,"caseConflict")
-    @Test fun categoryMoviesAbsent() = categoryCreation(false,"absent")
-    @Test fun categoryShowsAbsent() = categoryCreation(true,"absent")
-    @Test fun categoryMoviesDisabled() = categoryCreation(false,"disabled")
-    @Test fun categoryShowsDisabled() = categoryCreation(true,"disabled")
-    @Test fun categoryMoviesOld() = categoryCreation(false,"old")
-    @Test fun categoryShowsOld() = categoryCreation(true,"old")
-    @Test fun categoryMoviesDriveAbsent() = categoryCreation(false,"driveAbsent")
-    @Test fun categoryShowsDriveAbsent() = categoryCreation(true,"driveAbsent")
-    @Test fun categoryMoviesDriveDisabled() = categoryCreation(false,"driveDisabled")
-    @Test fun categoryShowsDriveDisabled() = categoryCreation(true,"driveDisabled")
-    @Test fun categoryMoviesPermission() = categoryCreation(false,"permission")
-    @Test fun categoryShowsPermission() = categoryCreation(true,"permission")
-    @Test fun categoryMoviesCancel() = categoryCreation(false,"cancel")
-    @Test fun categoryShowsCancel() = categoryCreation(true,"cancel")
-    @Test fun categoryMoviesIncomplete() = categoryCreation(false,"incomplete")
-    @Test fun categoryShowsIncomplete() = categoryCreation(true,"incomplete")
-    @Test fun categoryMoviesRootBefore() = categoryCreation(false,"rootBefore")
-    @Test fun categoryShowsRootBefore() = categoryCreation(true,"rootBefore")
-    @Test fun categoryMoviesRootAfter() = categoryCreation(false,"rootAfter")
-    @Test fun categoryShowsRootAfter() = categoryCreation(true,"rootAfter")
-    @Test fun categoryMoviesDirectoryAfter() = categoryCreation(false,"directoryAfter")
-    @Test fun categoryShowsDirectoryAfter() = categoryCreation(true,"directoryAfter")
-    @Test fun categoryMoviesIncompleteAfter() = categoryCreation(false,"incompleteAfter")
-    @Test fun categoryShowsIncompleteAfter() = categoryCreation(true,"incompleteAfter")
-    @Test fun categoryMoviesDisabledAfter() = categoryCreation(false,"disabledAfter")
-    @Test fun categoryShowsDisabledAfter() = categoryCreation(true,"disabledAfter")
-    @Test fun categoryMoviesPermissionAfter() = categoryCreation(false,"permissionAfter")
-    @Test fun categoryShowsPermissionAfter() = categoryCreation(true,"permissionAfter")
-    @Test fun categoryMoviesUnknown() = categoryCreation(false,"unknown")
-    @Test fun categoryShowsUnknown() = categoryCreation(true,"unknown")
-    @Test fun categoryMoviesUnverified() = categoryCreation(false,"unverified")
-    @Test fun categoryShowsUnverified() = categoryCreation(true,"unverified")
-    @Test fun categoryMoviesWrongParent() = categoryCreation(false,"wrongParent")
-    @Test fun categoryShowsWrongParent() = categoryCreation(true,"wrongParent")
 
     @Test fun approvedBatchArtworkChoiceIsNotAWorkTransferSupplyStep() {
         val ctx = Robolectric.buildActivity(Activity::class.java).setup().get().applicationContext
         val pkg = java.io.File("../../plugins/metadata/MediaOrganizer.rxp")
         val signedRules = java.util.zip.ZipFile(pkg).use { zip ->
             val manifest = JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).bufferedReader().use { it.readText() })
-            assertEquals("1.18.0",manifest.getString("version"))
+            assertEquals("1.19.0",manifest.getString("version"))
             val recipe = zip.getInputStream(zip.getEntry("rules/publication.json")).bufferedReader().use { it.readText() }
             val work = JSONObject(recipe).getJSONObject("work")
             assertFalse(work.getBoolean("overwrite"))
@@ -5819,7 +5743,7 @@ class LibraryPublicationUiTest {
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
             .single { it.text == "Media Organizer" }.currentTextColor)
         assertEquals(palette.groupInk(paint.color!!.defaultColor), row.tree().filterIsInstance<TextView>()
-            .single { it.text == "v1.18.0" }.currentTextColor)
+            .single { it.text == "v1.19.0" }.currentTextColor)
         val scroll = field("homeScroll").get(host) as android.widget.ScrollView
         val decor = host.window.decorView
         decor.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
@@ -5828,7 +5752,7 @@ class LibraryPublicationUiTest {
         scroll.scrollTo(0, 200)
         val before = scroll.scrollY
         row.performClick()
-        await { "发现新版本" in labels() && "v1.18.0" in labels() }
+        await { "发现新版本" in labels() && "v1.19.0" in labels() }
         assertEquals("1.3.0", store.find(old.manifest.id)?.manifest?.version)
         assertTrue(labels().any { it.contains("新增能力") })
         (dialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
@@ -5852,11 +5776,11 @@ class LibraryPublicationUiTest {
         assertNotEquals("已更新", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         dialog().dismiss()
         row.performClick()
-        await { dialog().isShowing && "发现新版本" in labels() && "v1.18.0" in labels() }
+        await { dialog().isShowing && "发现新版本" in labels() && "v1.19.0" in labels() }
         button().performClick()
-        await { store.find(old.manifest.id)?.manifest?.version == "1.18.0" && !dialog().isShowing }
+        await { store.find(old.manifest.id)?.manifest?.version == "1.19.0" && !dialog().isShowing }
         val installed = requireNotNull(store.find(old.manifest.id))
-        assertEquals("1.18.0", installed.manifest.version)
+        assertEquals("1.19.0", installed.manifest.version)
         assertEquals(old.publisherFingerprint, installed.publisherFingerprint)
         assertTrue(installed.enabled)
         assertEquals("Media Organizer · 已安装", row.contentDescription)

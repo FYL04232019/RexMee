@@ -6,7 +6,6 @@ r=Path(__file__).resolve().parents[1]
 app=r/'app/src/main/java/com/rexmee/app'
 read=lambda x:(app/x).read_text()
 parser=read('core/MediaAutoMovieQuery.kt')
-panel=read('ui/MediaMaintenancePanel.kt')
 posters=read('ui/MovieCandidatePosterRows.kt')
 search=read('core/TmdbMovieLookup.kt')
 store=historical("storage/MediaMovieBindingStore.kt")
@@ -37,8 +36,6 @@ for phrase in ['BitmapFactory.decodeByteArray', 'movie.posterPath',
     'loadPoster(movie, poster, valid)']:
     assert phrase in posters, phrase
 assert 'requestMethod = "GET"' in search and 'requestMethod = "POST"' not in search
-assert 'reviewed = file to MediaMovieMatch(' not in panel
-assert 'QuarkMediaMaintainer.executeMovie(' not in panel
 assert 'MediaMovieBindingStore' not in writer
 assert 'fun read(file: ScannedCloudItem)' in store
 for forbidden in ['requestMethod = "POST"', '/file/delete', '/file/move', 'saveBatch(']:

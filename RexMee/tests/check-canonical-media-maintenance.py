@@ -8,7 +8,6 @@ read=lambda p:(app/p).read_text()
 rules=read("core/extensions/DirectoryPolicy.kt")
 inventory=read("core/MediaInventoryAuditor.kt")
 engine=read("core/QuarkMediaMaintainer.kt")
-ui=read("ui/MediaMaintenancePanel.kt")
 auditor=historical("ui/MediaInventoryAuditPanel.kt")
 main=read("ui/MainActivity.kt")
 publisher=read("core/QuarkLibraryPublisher.kt")
@@ -34,10 +33,19 @@ for token in ['fun rootStep(',
 for forbidden in ['fun prepare(', 'fun executeMovie(', 'fun executeCompanion(',
                   'fun executeStep(', 'fun postOnce(', 'requestMethod', 'java.net.URL']:
     assert forbidden not in engine,forbidden
-for token in ['mediaOrganizer.executeCategory(', 'mediaOrganizer.previewCategory(',
-              'setPositiveButton("确认创建")', 'MediaCollectionType.MOVIE',
-              'MediaCollectionType.SERIES']:
-    assert token in ui,token
+# 0.8.18: standalone manual creation is retired. The signed work route
+# controls automatic category prerequisites for both movie and TV plans.
+assert not (app/"ui/MediaMaintenancePanel.kt").exists()
+assert not (app/"core/QuarkCategoryDrive.kt").exists()
+assert not (app/"core/extensions/CategoryCreateRules.kt").exists()
+provider=read("core/plugins/MediaOrganizerProvider.kt")
+assert 'previewCategory(' not in provider and 'executeCategory(' not in provider
+hierarchy=read("core/extensions/HierarchyRecipe.kt")
+assert 'if (route.createTarget)' in hierarchy
+assert 'QuarkMediaMaintainer.rootStep(fresh,target)' in hierarchy
+execution=read("core/extensions/HierarchyExecution.kt")
+assert 'ensure(owner,path.substringBeforeLast' in execution
+assert 'if (path in dirs) return' in execution
 # All production sources: no old method references or old action state.
 for path in app.rglob("*.kt"):
     text = path.read_text()
@@ -49,21 +57,13 @@ for path in app.rglob("*.kt"):
 auto=read("core/MediaAutoOrganize.kt")
 assert 'fun run(' not in auto and 'QuarkMediaMaintainer' not in auto
 assert 'QuarkMediaMaintainer.rootStep(scan.media,path)' in read("core/extensions/WorkSession.kt")
-assert 'fun selectSource(' not in ui and 'fun restoreSelection(' not in ui
 assert 'fun executeRoot(' not in engine
-assert 'QuarkMediaMaintainer.rootStep(' not in ui
-assert 'QuarkMediaMaintainer.executeRoot(' not in ui
-assert 'rules.plan(approved.plan.type,fresh) == approved.plan' in read("core/plugins/MediaOrganizerProvider.kt")
-assert 'drive.create(approved.plan)' in read("core/plugins/MediaOrganizerProvider.kt")
-assert 'cleanupListing(' in read("core/QuarkCategoryDrive.kt")
 assert 'onAreaScanned(snapshot.media)' in auditor
 workbench=read("ui/OrganizeWorkbenchPanel.kt")
-assert 'MediaMaintenancePanel(activity, ui,' in workbench
-assert 'maintenance.acceptScan(newResult.media)' in workbench
-assert 'maintenance.dispose()' in workbench
-assert 'maintenance.view.visibility = if (operation == Operation.ROOTS)' in workbench
+assert 'MediaMaintenancePanel' not in workbench
+assert 'Operation.ROOTS' not in workbench
+assert '创建标准分类目录' not in workbench
 assert 'Operation.ORGANIZE' not in workbench
-assert 'option("创建标准分类目录") { openRoots() }' in workbench
 assert 'workbench = OrganizeWorkbenchPanel(this, palette,' in main
 for text in other:
     assert 'QuarkMediaMaintainer.hasPending(ctx)' not in text
