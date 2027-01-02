@@ -14,7 +14,8 @@ import android.widget.ImageView
 
 /** Measure the original Material vector's visible pixels, not its transparent
  * 24dp viewport. Matrix transforms retain its size and original artwork. */
-internal class OpticalFoldIndicator(context: Context, ink: Int, private val horizontal: Boolean) : ImageView(context) {
+internal class OpticalFoldIndicator(context: Context, ink: Int, private val horizontal: Boolean,
+    resource: Int = com.rexmee.app.R.drawable.ms_chevron_right) : ImageView(context) {
     private val artSize = CardGeometry.px(context, 24)
     private val sourceBounds: RectF
     internal var foldAngle = 0f
@@ -22,8 +23,8 @@ internal class OpticalFoldIndicator(context: Context, ink: Int, private val hori
     private var slotWidth = artSize
     private var slotHeight = artSize
     init {
-        setImageResource(com.rexmee.app.R.drawable.ms_chevron_right)
-        SurfaceInk.register(this,com.rexmee.app.R.drawable.ms_chevron_right)
+        setImageResource(resource)
+        SurfaceInk.register(this,resource)
         setColorFilter(ink)
         scaleType = ScaleType.MATRIX
         val art = requireNotNull(drawable)
@@ -79,20 +80,30 @@ internal class OpticalFoldIndicator(context: Context, ink: Int, private val hori
         isClickable=true
         isFocusable=true
         setOnClickListener { click() }
-        fun updateTouchRegion() {
-            if (row.width==0 || row.height==0) return
-            val target=CardGeometry.px(context,48)
-            val rect=Rect()
-            getHitRect(rect)
-            val x=(rect.centerX()-target/2).coerceIn(0,(row.width-target).coerceAtLeast(0))
-            val y=(rect.centerY()-target/2).coerceIn(0,(row.height-target).coerceAtLeast(0))
-            row.touchDelegate=TouchDelegate(Rect(x,y,minOf(x+target,row.width),minOf(y+target,row.height)),this)
-        }
-        row.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> updateTouchRegion() }
-        addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> updateTouchRegion() }
+        expandIndependentTouch(row)
     }
 }
 
 /** Ordinary folding rows keep the existing up/down direction and row click. */
 internal fun foldIndicator(context: Context, ink: Int): OpticalFoldIndicator =
     OpticalFoldIndicator(context,ink,false)
+
+/** A single independent compact target in a row delegates at least 48dp,
+ * clamped to the row's real hit area; it does not enlarge layout measurement. */
+internal fun View.expandIndependentTouch(row: LinearLayout) {
+    fun updateTouchRegion() {
+        if (row.width == 0 || row.height == 0) return
+        if (visibility != View.VISIBLE || !isEnabled) {
+            row.touchDelegate = null
+            return
+        }
+        val target = CardGeometry.px(context,48)
+        val rect = Rect()
+        getHitRect(rect)
+        val x = (rect.centerX()-target/2).coerceIn(0,(row.width-target).coerceAtLeast(0))
+        val y = (rect.centerY()-target/2).coerceIn(0,(row.height-target).coerceAtLeast(0))
+        row.touchDelegate = TouchDelegate(Rect(x,y,minOf(x+target,row.width),minOf(y+target,row.height)),this)
+    }
+    row.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> updateTouchRegion() }
+    addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> updateTouchRegion() }
+}

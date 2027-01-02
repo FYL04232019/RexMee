@@ -151,6 +151,15 @@ internal fun selectionIndicator(context: Context, colors: RexMeeColors,
  * drawable bounds and align only the measured ink, including both states. */
 internal fun CompoundButton.compactChoice(visualOnly: Boolean = false): CompoundButton = apply {
     require(selectionOnly[this] == true && !isClickable)
+    compactChoiceDrawable(visualOnly)
+    if (visualOnly) {
+        visualChoice[this] = true
+        minimumHeight = requireNotNull(compoundDrawables[2]).intrinsicHeight
+    }
+}
+
+/** Compact ink only; the caller separately owns the touch rectangle. */
+private fun CompoundButton.compactChoiceDrawable(visualOnly: Boolean) {
     val glyph = choiceInks.getValue(this)
     val native = requireNotNull((compoundDrawables[2] as InsetDrawable).drawable)
     val visible = glyph.right - glyph.left
@@ -160,10 +169,39 @@ internal fun CompoundButton.compactChoice(visualOnly: Boolean = false): Compound
         width - start - visible - (glyph.width - glyph.right), 1 - (glyph.height - glyph.bottom))
     setCompoundDrawablesWithIntrinsicBounds(null,null,inset,null)
     minimumWidth = width
-    if (visualOnly) {
-        visualChoice[this] = true
-        minimumHeight = requireNotNull(compoundDrawables[2]).intrinsicHeight
+}
+
+/** The labelled header action owns its actual 48dp hit area, not a
+ * second 48dp transparent drawable slot inside that hit area. */
+internal fun <T : CompoundButton> T.compactLabelledChoice(): T = apply {
+    compactChoiceDrawable(true)
+    val ink = Rect()
+    val label = text.toString()
+    paint.getTextBounds(label,0,label.length,ink)
+    val trailing = if (ink.isEmpty) 0 else kotlin.math.ceil(paint.measureText(label)).toInt() - ink.right
+    compoundDrawablePadding = (CardGeometry.px(context,CardGeometry.COMPONENT_DP)-1-trailing).coerceAtLeast(0)
+    setPadding(0,0,0,0)
+    minimumWidth = CardGeometry.px(context,48)
+    minimumHeight = CardGeometry.px(context,48)
+}
+
+/** Existing independent, empty-label checkbox retains its state/listeners.
+ * Move its transparent hit volume out of the card's visual calculation. */
+internal fun LinearLayout.addIndependentChoice(control: View) {
+    val choice = control as? CompoundButton
+    if (choice == null || choice.text.isNotEmpty() || !choiceInks.containsKey(choice)) {
+        addView(control)
+        return
     }
+    selectionOnly[choice] = true
+    visualChoice[choice] = true
+    choice.compactChoiceDrawable(true)
+    choice.compoundDrawablePadding = 0
+    choice.setPadding(0,0,0,0)
+    choice.minimumHeight = requireNotNull(choice.compoundDrawables[2]).intrinsicHeight
+    addView(choice,LinearLayout.LayoutParams(choice.selectionSlotWidth(),choice.minimumHeight))
+    minimumHeight = maxOf(minimumHeight,CardGeometry.px(context,48))
+    choice.expandIndependentTouch(this)
 }
 
 internal fun CompoundButton.isCompactVisualChoice() = visualChoice[this] == true

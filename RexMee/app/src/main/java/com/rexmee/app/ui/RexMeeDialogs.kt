@@ -265,7 +265,7 @@ internal object RexMeeDialogs {
             isVerticalScrollBarEnabled = false
             addView(rows)
         }
-        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 8, scroll = scroll)
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = SheetGeometry.SIDE_DP, scroll = scroll)
         if (!title.isNullOrBlank()) {
             dialog.setTitle(title)
             sheet.addView(RexMeeTextView(activity).apply {
@@ -275,7 +275,7 @@ internal object RexMeeDialogs {
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8))
+                setPadding(0, dp(activity, 8), 0, dp(activity, 8))
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isAccessibilityHeading = true
             }, LinearLayout.LayoutParams(-1, -2))
         }
@@ -286,7 +286,7 @@ internal object RexMeeDialogs {
     fun showStatus(activity: Activity, message: String, tone: FlowTone) {
         val colors = palette(activity)
         val dialog = bottomDialog(activity)
-        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 16)
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = SheetGeometry.SIDE_DP)
         sheet.addView(RexMeeTextView(activity).apply {
             text = message
             textSize = 16f
@@ -316,7 +316,7 @@ internal object RexMeeDialogs {
     fun showModelPicker(activity: Activity, dialog: Dialog, heading: View, rows: View) {
         val colors = palette(activity)
         val scroll = ScrollView(activity).apply { addView(rows) }
-        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 16, scroll = scroll)
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = SheetGeometry.SIDE_DP, scroll = scroll)
         heading.setPadding(0, dp(activity, 6), 0, dp(activity, 4))
         sheet.addView(heading, LinearLayout.LayoutParams(-1, -2))
         sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))
@@ -331,7 +331,7 @@ internal object RexMeeDialogs {
             isVerticalScrollBarEnabled = false
             addView(content, FrameLayout.LayoutParams(-1, -2))
         }
-        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 16, scroll = scroll)
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = SheetGeometry.SIDE_DP, scroll = scroll)
         sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2))
         showBottomSheet(activity, dialog, sheet, colors)
     }
@@ -346,7 +346,8 @@ internal object RexMeeDialogs {
     fun showBottomReview(activity: Activity, dialog: Dialog, heading: View,
                          scroll: ScrollView, footer: View) {
         val colors = palette(activity)
-        val sheet = bottomSheet(activity, dialog, colors, contentPadding = 20, scroll = scroll)
+        val sheet = bottomSheet(activity, dialog, colors, contentPadding = SheetGeometry.SIDE_DP, scroll = scroll)
+        SheetGeometry.enclosedReview(heading,scroll,footer)
         sheet.addView(ReviewContent(activity, heading, scroll, footer), LinearLayout.LayoutParams(-1, -2))
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -366,7 +367,7 @@ internal object RexMeeDialogs {
             addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
 
-        private val sectionGap = dp(activity, 12)
+        private val sectionGap = dp(activity, SheetGeometry.SECTION_DP)
         private var headingGap = 0
         private var footerGap = 0
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

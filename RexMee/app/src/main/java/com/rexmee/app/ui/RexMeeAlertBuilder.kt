@@ -32,6 +32,7 @@ internal class RexMeeAlertBuilder(
             isVerticalScrollBarEnabled = false
             addView(view)
         }
+        SheetGeometry.alertBody(scroll)
         return super.setView(scroll)
     }
 

@@ -119,7 +119,7 @@ internal fun styleFlowButtons(dialog: AlertDialog, palette: RexMeeColors, action
 }
 
 /** Own the painted bounds independently of the platform button bar and its spacer. */
-internal fun flowActions(palette: RexMeeColors, vararg actions: Pair<TextView, ActionRole>): ViewGroup =
+internal fun flowActions(palette: RexMeeColors, vararg actions: Pair<TextView, ActionRole>): FlowFooter =
     FlowFooter(actions.first().first.context).apply {
         for ((button, role) in actions) {
             button.paintFlowAction(palette, role)
@@ -154,8 +154,14 @@ internal class FlowFooter(context: android.content.Context) : ViewGroup(context)
     // Layout only: the sheet or page paints the single background.
     init { background = null }
     private val gap = context.rexDp(8f).roundToInt()
-    private val side = context.rexDp(16f).roundToInt()
+    private var side = SheetGeometry.px(context,SheetGeometry.SIDE_DP)
+    private var verticalGap = SheetGeometry.px(context,SheetGeometry.HALF_SECTION_DP)
     private var stacked = false
+    fun useEnclosingSheet() {
+        side = 0
+        verticalGap = 0
+        requestLayout()
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val limit = MeasureSpec.getSize(widthMeasureSpec)
@@ -178,7 +184,7 @@ internal class FlowFooter(context: android.content.Context) : ViewGroup(context)
             child.measure(MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(tallest, MeasureSpec.EXACTLY))
         }
-        val height = 2 * gap + if (stacked) childCount * tallest + (childCount - 1) * gap else tallest
+        val height = 2 * verticalGap + if (stacked) childCount * tallest + (childCount - 1) * gap else tallest
         // AlertDialogLayout reserves this height before assigning space to the scroll body.
         if (minimumHeight != height) minimumHeight = height
         setMeasuredDimension(limit, resolveSize(height, heightMeasureSpec))
@@ -186,7 +192,7 @@ internal class FlowFooter(context: android.content.Context) : ViewGroup(context)
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         var end = width - side
-        var bottom = height - gap
+        var bottom = height - verticalGap
         for (i in childCount - 1 downTo 0) {
             val child = getChildAt(i)
             child.layout(end - child.measuredWidth, bottom - child.measuredHeight, end, bottom)
@@ -236,21 +242,48 @@ internal class FlowStatusCard(context: android.content.Context, private val pale
 
     fun selectAll() = android.widget.CheckBox(context).trailingChoice(palette).apply {
         text = "全选"
+        compactLabelledChoice()
         tag = "work_select_all"
         titleRow().addView(this,LayoutParams(-2,-2))
         this@FlowStatusCard.flowBlock(tone,palette)
     }
 
-    fun backButton(up: () -> Unit) = materialSymbolView(context,
-        com.rexmee.app.R.drawable.ms_arrow_back,palette.text).apply {
-        val side = context.rexDp(48f).toInt()
-        setPadding(side/4,side/4,side/4,side/4)
+    fun backButton(up: () -> Unit) = OpticalFoldIndicator(context,palette.text,true,
+        com.rexmee.app.R.drawable.ms_arrow_back).apply {
         visibility = View.GONE
         contentDescription = "返回上一级"
-        isFocusable = true
-        setOnClickListener { up() }
-        titleRow().addView(this,0,LayoutParams(side,side))
+        val row = titleRow()
+        row.addView(this,0,foldIndicatorParams())
+        independentAction(row,up)
         this@FlowStatusCard.flowBlock(tone,palette)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val title = findViewWithTag<TextView>("flow_status_title")
+        val row = title.parent as? LinearLayout
+        if (row == null || row === this) {
+            super.onMeasure(widthMeasureSpec,heightMeasureSpec)
+            return
+        }
+        val hasControl = (0 until row.childCount).any { row.getChildAt(it) !== title &&
+            row.getChildAt(it).visibility == View.VISIBLE }
+        val touch = if (hasControl) CardGeometry.px(context,48) else 0
+        if (row.minimumHeight != touch) row.minimumHeight = touch
+        // Measure actual text/controls first. The unused top half of the
+        // hit target contributes to the existing 12dp visual inset once.
+        super.onMeasure(widthMeasureSpec,heightMeasureSpec)
+        val inset = CardGeometry.px(context,CardGeometry.INSET_DP)
+        val visibleHeight = title.measuredHeight.coerceAtLeast(
+            if (hasControl) CardGeometry.px(context,24) else 0)
+        val spare = (row.measuredHeight-visibleHeight).coerceAtLeast(0)/2
+        val top = (inset-spare).coerceAtLeast(0)
+        val lp = summaryView.layoutParams as LayoutParams
+        val margin = (CardGeometry.px(context,CardGeometry.LINE_DP)-spare).coerceAtLeast(0)
+        if (paddingTop != top || lp.topMargin != margin) {
+            setPadding(paddingLeft,top,paddingRight,paddingBottom)
+            lp.topMargin = margin
+            super.onMeasure(widthMeasureSpec,heightMeasureSpec)
+        }
     }
 
     fun updateTitle(title: CharSequence) {
@@ -267,9 +300,8 @@ internal class FlowStatusCard(context: android.content.Context, private val pale
 }
 
 internal fun flowHeading(host: Activity, card: FlowStatusCard): LinearLayout {
-    val margin = host.rexDp(16f).toInt()
     return LinearLayout(host).apply {
-        setPadding(margin, margin / 2, margin, margin / 2)
+        SheetGeometry.heading(this)
         addView(card, LinearLayout.LayoutParams(-1, -2))
     }
 }

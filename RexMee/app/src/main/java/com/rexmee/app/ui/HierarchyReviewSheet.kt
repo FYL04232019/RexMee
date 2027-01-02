@@ -33,11 +33,8 @@ internal class HierarchyReviewSheet(private val activity: Activity, private val 
         Slot(row.source.type,row.option.id,asset.level,row.source.branch.takeIf { asset.level == "branch" },
             row.key.takeIf { asset.level == "leaf" },asset.kind,asset.replace?.fid,asset.url)
 
-    private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private fun body() = column().apply {
-        val pad = activity.rexDp(12f).toInt()
-        setPadding(pad,pad/2,pad,pad)
-    }
+    private fun column() = SectionColumn(activity)
+    private fun body() = column()
     private fun CatalogOption.card(type: String) = DiscoveryTitle(id,title,original,"",year,null,poster,type)
 
     private fun candidate(host: LinearLayout, option: CatalogOption, src: IndexedSource,

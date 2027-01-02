@@ -15,18 +15,18 @@ internal class WorkPages(private val host: LinearLayout, rows: List<HierarchyIte
                          private val heading: FlowStatusCard) {
     inner class Page(val parent: Page?, val items: List<HierarchyItem>, val depth: Int) {
         val keys = items.filter { it.reason == null }.mapTo(linkedSetOf()) { it.key }
-        val body = LinearLayout(host.context).apply {
+        val body = SectionColumn(host.context).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (depth == 0) View.VISIBLE else View.GONE
             tag = "work_page_$depth"
         }
-        val companions = LinearLayout(host.context).apply {
+        val companions = SectionColumn(host.context).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
         var position = 0
         init {
-            host.addView(body)
+            SectionSpacing.add(host,body)
             items.forEach { leaves[it.key] = this }
         }
         fun child(rows: List<HierarchyItem>) = Page(this,rows,depth+1)
