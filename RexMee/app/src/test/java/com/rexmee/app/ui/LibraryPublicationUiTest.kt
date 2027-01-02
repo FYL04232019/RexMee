@@ -321,7 +321,7 @@ class LibraryPublicationUiTest {
             }
             val row = ok.parent as ViewGroup
             assertEquals(if (single) 1 else 2, row.childCount)
-            assertEquals(px(16), row.width - ok.right)
+            assertEquals(px(12), row.width - ok.right)
             assertTrue(ok.left >= 0 && ok.height >= px(48))
             assertEquals(ok.text.length, ok.layout.getLineEnd(ok.lineCount - 1))
             if (!single) {

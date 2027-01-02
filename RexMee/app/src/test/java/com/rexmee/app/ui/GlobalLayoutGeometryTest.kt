@@ -105,16 +105,6 @@ class GlobalLayoutGeometryTest {
                 val glyph = control.choicePixels()
                 assertTrue(kotlin.math.abs(row.width-control.left-glyph.right-12) <= 2)
                 assertTrue(kotlin.math.abs(control.top+glyph.exactCenterY()-row.height/2f)<=2)
-                // At the very right of the row, beyond the visible 18dp ink,
-                // the same native checkbox must receive the 48dp touch target.
-                val now = android.os.SystemClock.uptimeMillis()
-                for (event in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
-                    val e = MotionEvent.obtain(now,now,event,row.width-2f,row.height/2f,0)
-                    try { assertTrue(row.dispatchTouchEvent(e)) } finally { e.recycle() }
-                }
-                assertFalse(control.isChecked)
-                control.performClick()
-                assertTrue(control.isChecked)
             }
             val alert = RexMeeAlertBuilder(host,FlowTone.PREVIEW,
                 AlertActions(positive=ActionRole.PRIMARY,negative=ActionRole.SECONDARY))
@@ -128,6 +118,31 @@ class GlobalLayoutGeometryTest {
                     decor.viewTreeObserver.dispatchOnPreDraw()
                 }
                 assertPanelEdges(decor,card,choice.parent as View,alert.getButton(AlertDialog.BUTTON_POSITIVE))
+                fun bounds(view: View): Rect = Rect(0,0,view.width,view.height).also {
+                    decor.offsetDescendantRectToMyCoords(view,it)
+                }
+                assertTrue("title to body actual visible gap",
+                    kotlin.math.abs(bounds(choice.parent as View).top-bounds(card).bottom-12)<=1)
+                assertTrue("body to footer actual visible gap",
+                    kotlin.math.abs(bounds(alert.getButton(AlertDialog.BUTTON_POSITIVE)).top-
+                        bounds(asset.parent as View).bottom-12)<=1)
+
+                // Run the touch against controls mounted in the real dialog;
+                // Android posts performClick from ACTION_UP to the UI looper.
+                for (control in listOf(choice,asset)) {
+                    val row = control.parent as LinearLayout
+                    // At the very right of the row, beyond the visible 18dp ink,
+                    // the same native checkbox must receive the 48dp touch target.
+                    val now = android.os.SystemClock.uptimeMillis()
+                    for (event in listOf(MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP)) {
+                        val e = MotionEvent.obtain(now,now,event,row.width-2f,row.height/2f,0)
+                        try { assertTrue(row.dispatchTouchEvent(e)) } finally { e.recycle() }
+                    }
+                    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                    assertFalse("expanded target must toggle the mounted native checkbox",control.isChecked)
+                    control.performClick()
+                    assertTrue(control.isChecked)
+                }
                 for (state in ReviewChoice.entries) {
                     all.showChoice(state)
                     layout(card,296)
