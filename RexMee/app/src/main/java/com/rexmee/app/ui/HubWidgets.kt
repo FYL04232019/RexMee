@@ -213,7 +213,9 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
     }
 
     fun backAction(label: String, onClick: () -> Unit): LinearLayout =
-        LinearLayout(context).apply {
+        InlineHeading(context).apply {
+            minimumHeight = px(48)
+            minimumWidth = px(48)
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             val ink = if (colors.darkTheme) {
@@ -223,8 +225,8 @@ internal class HubWidgets(private val context: Context, private val colors: RexM
             contentDescription = "返回" + label
             isClickable = true
             isFocusable = true
-            addView(materialSymbolView(context, com.rexmee.app.R.drawable.ms_arrow_back, ink),
-                LinearLayout.LayoutParams(px(20), px(20)).apply { rightMargin = px(6) })
+            val arrow = OpticalFoldIndicator(context,ink,true,com.rexmee.app.R.drawable.ms_arrow_back,20)
+            addView(arrow,arrow.foldIndicatorParams())
             addView(text(label, 13f).apply { setTextColor(ink) })
             setOnClickListener { onClick() }
         }

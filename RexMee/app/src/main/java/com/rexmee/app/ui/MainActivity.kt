@@ -1439,7 +1439,7 @@ class MainActivity : Activity() {
                     colorKey("navigation:$id")
                 }
                 row.addView(ui.text(RexMeeDestinations.title(id), 15f), LinearLayout.LayoutParams(0, -2, 1f))
-                val check = selectionIndicator(this, palette, id in draft.visible, multiple = true).apply {
+                val check = selectionIndicator(this, palette, id in draft.visible, multiple = true).compactChoice(visualOnly = true).apply {
                     isClickable = true
                     isFocusable = true
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -1451,6 +1451,7 @@ class MainActivity : Activity() {
                     }
                 }
                 row.addView(check, LinearLayout.LayoutParams(check.selectionSlotWidth(), check.selectionSlotHeight()))
+                check.expandIndependentTouch(row)
                 row.setOnLongClickListener {
                     if (id !in draft.visible) false else {
                         activeDrag = id
@@ -2345,10 +2346,8 @@ class MainActivity : Activity() {
             val plugin = item.pluginId?.let { drivePluginStore.find(it) }
             // A website login is not proof that RexMee can read files or capacity.
             row.addView(ui.pill(if (plugin != null && !drivePluginStore.isEnabled(plugin.id)) "未启用" else "已添加"))
-            row.addView(materialSymbolView(this, com.rexmee.app.R.drawable.ms_chevron_right,
-                palette.secondaryText), LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-                leftMargin = dp(8)
-            })
+            val arrow = OpticalFoldIndicator(this,palette.secondaryText,true,com.rexmee.app.R.drawable.ms_chevron_right)
+            row.addView(arrow,arrow.foldIndicatorParams())
             panel.addView(row)
             panel.colorKey(item.pluginId?.let { "plugin:drive:$it" } ?: "drive:" + (item.recordId ?: item.website))
             content.addView(panel, ui.groupRow(panel, index, items.size))

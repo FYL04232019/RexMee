@@ -52,8 +52,8 @@ android {
         applicationId = "com.rexmee.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 349
-        versionName = "0.8.16-m6-251-layout-geometry"
+        versionCode = 350
+        versionName = "0.8.17-m6-252-optical-spacing"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

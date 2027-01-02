@@ -2614,6 +2614,8 @@ class LibraryPublicationUiTest {
         }
     }
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w320dp-h640dp-mdpi")
     @Test fun hierarchyStrangerThingsRealSeasonFromFolderClickToVerifiedResult() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val ctx = activity.applicationContext
@@ -2661,8 +2663,8 @@ class LibraryPublicationUiTest {
                 if (folder == folders.last()) row()!!.performClick() else (row()!!.parent as View).performClick()
             }
             panel.selectedActions().single { it.label == verb }.run()
-            fun layoutAndAssertEdges(body: View) {
-                val active = dialog() as AlertDialog
+            fun layoutHeading(back: Boolean, body: View? = null) {
+                val active = dialog()
                 val decor = active.window!!.decorView as ViewGroup
                 fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec(activity.rexDp(dp.toFloat()).toInt(),View.MeasureSpec.EXACTLY)
                 repeat(3) {
@@ -2671,7 +2673,8 @@ class LibraryPublicationUiTest {
                     decor.viewTreeObserver.dispatchOnPreDraw()
                 }
                 val heading = contents().filterIsInstance<FlowStatusCard>().single { it.isShown }
-                assertPanelEdges(decor,heading,body,active.getButton(AlertDialog.BUTTON_POSITIVE))
+                heading.checkHeadingPixels(back)
+                if (body != null) assertPanelEdges(decor,heading,body,(active as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE))
             }
             if (verb != "刮削") {
                 await { "下一步" in labels() && !panel.isRunning() }
@@ -2681,7 +2684,7 @@ class LibraryPublicationUiTest {
                 assertTrue(button().isEnabled)
                 assertTrue(labels().any { "已预选 8 项" in it && "已确认 0 项" in it })
                 assertTrue(candidateCard().tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
-                layoutAndAssertEdges(candidateCard())
+                layoutHeading(false,candidateCard())
                 assertTrue(candidateCard().tree().any { it.contentDescription == "展开详情" })
                 assertTrue(writes.isEmpty())
                 assertEquals(before,files)
@@ -2701,18 +2704,20 @@ class LibraryPublicationUiTest {
             assertTrue(contents().none { it.tag == "organize_result_details" || it.tag == "organize_result_toggle" })
             val workCard = contents().filterIsInstance<TextView>().single { it.text == "TMDB ID：66732" }.parent.parent as View
             assertTrue(workCard.tree().filterIsInstance<android.widget.CompoundButton>().single().isChecked)
-            layoutAndAssertEdges(workCard)
+            layoutHeading(false,workCard)
             assertTrue(workCard.tree().single { it.contentDescription == "进入详情" }.performClick())
             assertFalse(workCard.isShown)
             assertEquals(1,visibleLabels().count { it=="目录信息" })
             assertTrue(visibleLabels().none { it == "正片文件" || it.contains("S01E01") })
+            layoutHeading(true)
             enterLevel("Season 01")
+            layoutHeading(true)
             assertEquals(1,visibleLabels().count { it=="目录信息" })
             assertTrue("正片文件" !in visibleLabels())
             if (verb == "刮削") assertEquals(1,visibleLabels().count { it == "乱码.SuP" })
             enterLevel("S01E01")
             assertEquals(1,visibleLabels().count { it == "正片文件" })
-            layoutAndAssertEdges(contents().single { it.isShown && it.tag == "business_heading" &&
+            layoutHeading(true,contents().single { it.isShown && it.tag == "business_heading" &&
                 it.tree().filterIsInstance<TextView>().any { label -> label.text == "正片文件" } })
             assertFalse("目录信息" in visibleLabels())
             assertEquals(2,labels().count { it == "目录信息" })
@@ -2751,13 +2756,17 @@ class LibraryPublicationUiTest {
             await { !panel.isRunning() && contents().any { it.tag == "organize_result_status" } }
             assertTrue(labels().toString(),labels().any { it.startsWith(verb + "完成") })
             assertEquals(View.GONE,contents().single { it.tag == "organize_result_details" }.visibility)
+            layoutHeading(false)
             contents().single { it.tag == "organize_result_toggle" }.performClick()
             assertTrue(contents().single { it.tag == "organize_result_details" }.isShown)
             assertTrue("正片文件" !in visibleLabels())
+            layoutHeading(true)
             enterLevel("Season 01")
+            layoutHeading(true)
             assertEquals(1,visibleLabels().count { it == "目录信息" })
             assertTrue(contents().none { it is android.widget.CompoundButton })
             enterLevel("S01E01")
+            layoutHeading(true)
             assertEquals(1,visibleLabels().count { it == "正片文件" })
             assertEquals(extras.size,visibleLabels().count { it == "配套文件" })
             assertEquals(2,labels().count { it == "目录信息" })

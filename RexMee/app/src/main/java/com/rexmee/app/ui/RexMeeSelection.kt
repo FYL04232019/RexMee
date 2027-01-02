@@ -83,14 +83,15 @@ internal fun CompoundButton.choiceVerticalInset(target: Int, slotHeight: Int): I
 
 /** Keep the native stateful control drawable at the physical trailing edge
  * without forcing RTL (which is ignored when the application disables RTL). */
-internal fun <T : CompoundButton> T.trailingChoice(colors: RexMeeColors): T = apply {
+internal fun <T : CompoundButton> T.trailingChoice(colors: RexMeeColors, standaloneIndicator: Boolean = false): T = apply {
     val native = requireNotNull(buttonDrawable).mutate()
     // The platform drawable includes its own transparent inset. Retain its
     // intrinsic size and native state list; align the visible ink in a common slot rather
     // than setting a 24dp child View which clips the native drawing.
     val glyph = nativeChoiceInk(native)
     choiceInks[this] = glyph
-    val slot = maxOf(context.rexDp(48f).toInt(), glyph.width)
+    val slot = if (standaloneIndicator) maxOf(context.rexDp(48f).toInt(), glyph.width)
+        else glyph.right - glyph.left + 2
     // Right-align the ACTUAL visible figure inside the slot. A negative
     // trailing inset moves only transparent native pixels out of the slot.
     // Keep a 1px safety margin for antialiasing and state changes.
@@ -103,7 +104,7 @@ internal fun <T : CompoundButton> T.trailingChoice(colors: RexMeeColors): T = ap
     val indicator = choiceDrawable(native, glyph, left, top, right, bottom)
     setButtonDrawable(null as android.graphics.drawable.Drawable?)
     setCompoundDrawablesWithIntrinsicBounds(null, null, indicator, null)
-    compoundDrawablePadding = CardGeometry.px(context, CardGeometry.COMPONENT_DP)
+    compoundDrawablePadding = OpticalSpacing.gap(this) - 1
     textDirection = View.TEXT_DIRECTION_FIRST_STRONG
     gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
     background = null
@@ -135,7 +136,7 @@ internal fun radioChoice(context: Context, colors: RexMeeColors, label: String,
  * Visual indicator itself is not a second action; the caller owns semantics. */
 internal fun selectionIndicator(context: Context, colors: RexMeeColors,
                                 checked: Boolean, multiple: Boolean): CompoundButton =
-    (if (multiple) CheckBox(context) else RadioButton(context)).trailingChoice(colors).apply {
+    (if (multiple) CheckBox(context) else RadioButton(context)).trailingChoice(colors, standaloneIndicator = true).apply {
         isChecked = checked
         selectionOnly[this] = true
         isClickable = false
@@ -175,11 +176,7 @@ private fun CompoundButton.compactChoiceDrawable(visualOnly: Boolean) {
  * second 48dp transparent drawable slot inside that hit area. */
 internal fun <T : CompoundButton> T.compactLabelledChoice(): T = apply {
     compactChoiceDrawable(true)
-    val ink = Rect()
-    val label = text.toString()
-    paint.getTextBounds(label,0,label.length,ink)
-    val trailing = if (ink.isEmpty) 0 else kotlin.math.ceil(paint.measureText(label)).toInt() - ink.right
-    compoundDrawablePadding = (CardGeometry.px(context,CardGeometry.COMPONENT_DP)-1-trailing).coerceAtLeast(0)
+    compoundDrawablePadding = (OpticalSpacing.gap(this)-1-OpticalSpacing.trailing(this)).coerceAtLeast(0)
     setPadding(0,0,0,0)
     minimumWidth = CardGeometry.px(context,48)
     minimumHeight = CardGeometry.px(context,48)
@@ -211,14 +208,11 @@ internal fun LinearLayout.spaceChoiceCapsule(label: android.widget.TextView, ind
     val spare = indicator.selectionSlotWidth() - (glyph.right - glyph.left)
     val pad = CardGeometry.px(context,CardGeometry.INSET_DP)
     val gap = CardGeometry.px(context,CardGeometry.COMPONENT_DP)
-    val ink = Rect()
-    val text = label.text.toString()
-    label.paint.getTextBounds(text,0,text.length,ink)
-    val trailing = if (ink.isEmpty) 0 else kotlin.math.ceil(label.paint.measureText(text)).toInt() - ink.right
+    val trailing = OpticalSpacing.trailing(label)
     isBaselineAligned = false
     minimumHeight = maxOf(ChromeMetrics(context).bar, indicator.selectionSlotHeight())
     minimumWidth = ChromeMetrics(context).touch
-    setPadding((pad - ink.left).coerceAtLeast(0),0,(pad - (spare - spare/2)).coerceAtLeast(0),0)
+    setPadding((pad - OpticalSpacing.leading(label)).coerceAtLeast(0),0,(pad - (spare - spare/2)).coerceAtLeast(0),0)
     label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
     label.setPadding(0,0,(gap - spare/2 - trailing).coerceAtLeast(0),0)
 }
@@ -227,6 +221,7 @@ internal fun CompoundButton.selectionSlotWidth(): Int =
     maxOf(minimumWidth, compoundDrawables[2]?.intrinsicWidth ?: 0)
 
 internal fun CompoundButton.selectionSlotHeight(): Int =
+    if (isCompactVisualChoice()) minimumHeight else
     maxOf(context.rexDp(48f).toInt(), compoundDrawables[2]?.intrinsicHeight ?: 0)
 
 internal fun FrameLayout.addCenteredSelection(indicator: CompoundButton) {

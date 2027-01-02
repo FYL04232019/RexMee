@@ -22,9 +22,10 @@ internal class RexMeePathBar(context: Context, private val colors: RexMeeColors)
         orientation = VERTICAL
         background = colors.panel(context, Diffusion.Panel.BREADCRUMB, 16f)
         cleanSurfaceShadow(colors, SurfaceDepth.CARD)
-        setPadding(CardGeometry.px(context, CardGeometry.INSET_DP), dp(8),
-            CardGeometry.px(context, CardGeometry.INSET_DP), dp(8))
-        addView(scroll, LayoutParams(-1, dp(44)))
+        setPadding(CardGeometry.px(context, CardGeometry.INSET_DP), dp(6),
+            CardGeometry.px(context, CardGeometry.INSET_DP), dp(6))
+        scroll.minimumHeight = dp(48)
+        addView(scroll, LayoutParams(-1, -2))
     }
     fun showPath(parts: List<String>, separator: String = " / ", prefix: String = "",
                  suffix: String = "", navigate: ((Int) -> Unit)? = null,
@@ -46,7 +47,9 @@ internal class RexMeePathBar(context: Context, private val colors: RexMeeColors)
                     contentDescription = "目录导航：" + label
                     setOnClickListener { onWholePath() }
                 }
-            }, LayoutParams(-2, dp(44)))
+                if (isClickable) minimumWidth = dp(48)
+                minimumHeight = dp(48)
+            }, LayoutParams(-2, -2))
         }
         if (suffix.isNotEmpty()) segments.addView(ui.caption(suffix).apply { gravity = Gravity.CENTER_VERTICAL })
         contentDescription = prefix + parts.joinToString(separator) + suffix

@@ -20,7 +20,11 @@ internal object CardGeometry {
     // Both optical slots retain one physical pixel for native antialiasing.
     // This pixel is part of, not additional to, the visual inset/gap.
     private fun opticalSafety(view: View?): Int =
-        if (view is OpticalFoldIndicator || view?.embeddedChoice()?.isCompactVisualChoice() == true) 1 else 0
+        when {
+            view is OpticalFoldIndicator -> view.guard
+            view?.embeddedChoice()?.isCompactVisualChoice() == true -> 1
+            else -> 0
+        }
 
     fun apply(view: View) {
         val inset = px(view.context, INSET_DP)
@@ -65,17 +69,43 @@ internal object CardGeometry {
      * and action areas retain their own geometry. */
     private fun layoutChildren(row: LinearLayout) {
         val children = (0 until row.childCount).map(row::getChildAt).filter { it.visibility != View.GONE }
-        if (children.isEmpty()) return
+        if (children.isEmpty() || row is InlineHeading) return
         if (row.orientation == LinearLayout.HORIZONTAL) {
             children.forEachIndexed { index, child ->
                 val lp = child.layoutParams as? LinearLayout.LayoutParams ?: return@forEachIndexed
                 val next = children.getOrNull(index + 1)
-                val actionPair = child is Button && next is Button
-                val gap = if (next == null) 0 else
+                val actionPair = child is Button && child !is CompoundButton && next is Button && next !is CompoundButton
+                var gap = if (next == null) 0 else
                     (px(row.context, if (actionPair) ACTION_DP else COMPONENT_DP) -
                         opticalSafety(child) - opticalSafety(next)).coerceAtLeast(0)
-                if (lp.leftMargin != 0 || lp.rightMargin != gap) {
-                    lp.leftMargin = 0
+                val previous = children.getOrNull(index-1)
+                val besideGraphic = previous is ObjectCardIcon || previous is OpticalFoldIndicator ||
+                    previous?.embeddedChoice() != null || previous is RexMeeArtworkView
+                var start = if (besideGraphic) -OpticalSpacing.columnBearing(child) else 0
+                if (previous != null && previous === children.first() && opticalSafety(previous) > 0 &&
+                    previous.isClickable && (child.isClickable || child.isLongClickable)) {
+                    val slot = previous.layoutParams as LinearLayout.LayoutParams
+                    start = maxOf(start,px(row.context,48)-row.paddingLeft-slot.width-slot.rightMargin)
+                    child.expandIndependentTouch(row)
+                }
+                if (besideGraphic && child is RexMeeTextView && !child.isTextSelectable && child.background == null)
+                    VisualAlignment.groupedText(child)
+                if (next != null && opticalSafety(next) > 0 && child is RexMeeTextView &&
+                    child.gravity and android.view.Gravity.END == android.view.Gravity.END) {
+                    gap = (gap - OpticalSpacing.trailing(child)).coerceAtLeast(0)
+                }
+                // Reserve only the part of the trailing hit region not covered
+                // by the visual inset, ink and gap when its peer also acts.
+                if (next != null && next === children.last() && next.isClickable && opticalSafety(next) > 0 &&
+                    (child.isClickable || child.isLongClickable)) {
+                    val slot = (next.layoutParams as LinearLayout.LayoutParams).width
+                    gap = maxOf(gap,px(row.context,48)-slot-row.paddingRight)
+                    val touch = px(row.context,48)
+                    if (child.minimumWidth < touch) child.minimumWidth = touch
+                    child.expandIndependentTouch(row)
+                }
+                if (lp.leftMargin != start || lp.rightMargin != gap) {
+                    lp.leftMargin = start
                     lp.rightMargin = gap
                     child.layoutParams = lp
                 }

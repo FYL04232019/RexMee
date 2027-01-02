@@ -51,25 +51,22 @@ internal object TransferResultOverlay {
             if (layer != null) root.removeView(layer) else (old.parent as? ViewGroup)?.removeView(old)
         }
         val px = { value: Float -> activity.rexDp(value).toInt() }
-        val surface = LinearLayout(activity).apply {
+        val surface = SymbolCaption(activity).apply {
             tag = RESULT_TAG
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(px(10f), px(16f), px(10f), px(12f))
             isClickable = false
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             contentDescription = "$label。$detail"
         }
-        surface.addView(materialSymbolView(activity, iconRes, colors.flowField(tone).foreground),
-            LinearLayout.LayoutParams(px(40f), px(40f)))
+        val symbol = OpticalFoldIndicator(activity,colors.flowField(tone).foreground,true,iconRes,40)
+        surface.addView(symbol,symbol.foldIndicatorParams())
         surface.addView(RexMeeTextView(activity).apply {
             text = label
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(colors.flowField(tone).foreground)
             typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(9f) })
+        }, LinearLayout.LayoutParams(-1, -2))
         surface.flowBlock(tone, colors)
         surface.cleanSurfaceShadow(colors, SurfaceDepth.FLOATING, capsule = false)
         val chrome = ChromeMetrics(activity)
